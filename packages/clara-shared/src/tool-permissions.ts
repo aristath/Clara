@@ -118,14 +118,6 @@ export function toolPermissionFor(
 	return profileSettings.tools[toolName] ?? profileSettings.default
 }
 
-export function isToolAllowed(
-	settings: { toolPermissions?: ToolPermissionsSettings | null | undefined },
-	profile: ToolPermissionProfileId,
-	toolName: string,
-): boolean {
-	return toolPermissionFor(settings, profile, toolName) === "allow"
-}
-
 function normalizeToolMap(
 	rawTools: unknown,
 	fallback: Record<string, ToolPermissionValue>,

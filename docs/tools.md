@@ -52,9 +52,20 @@ starts with the permitted direct tools and discovery.
 For example, call `tools_list({"group":"documentation"})`, then call `read_doc`
 with `{"path":"playbooks.md"}` using its revealed schema. Listing tools grants no additional permissions.
 
-Permissions filter exact operational names before binding. Revealing schemas does
-not grant permission. Device settings contain Chat and Playbooks permission
-profiles; durable autonomy runs reuse Chat permissions. Contextual capabilities
+Go evaluates profile permissions, advanced-tool inheritance, delegated-worker restrictions,
+grouping, discovery responses, visible schemas, and tool-family retention through the
+existing conversations bridge. Permission defaults reuse the settings package. Each
+calculation shares a normalized profile and its conversation reads; no policy cache
+survives between requests.
+
+Core retains executable bindings, MCP connections, cancellation, and the run-local
+discovered/used tool names. Calculation-worker replacement preserves those names
+without replaying effects. A new Core run starts fresh. Execution checks current
+authorization again, including after an awaited MCP reconnect.
+
+Permissions filter exact operational names before advertising. Revealing schemas does
+not grant permission. Device settings contain Chat, Playbooks, Inner thoughts,
+and Self-directed time permission profiles. Contextual capabilities
 also require their `ToolContext` callbacks/data.
 
 MCP names are canonical `mcp__<server>__<tool>`. Invalid/overlong/colliding names

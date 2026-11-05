@@ -1,5 +1,5 @@
-import { isInnerProfile, isToolAllowed } from "@clara/shared"
-import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
+import { isInnerProfile } from "@clara/shared"
+import { assertToolAllowed, permittedTools, type ToolPermissionScope } from "../tools/permissions"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 
 // These caller-owned workflows retain media tool permissions while their scripts stay editable.
@@ -20,8 +20,7 @@ export function assertInnerPlaybookAllowed(playbook: PlaybookDefinition, scope?:
 				const capabilities = mediaBackends[playbook.id]
 				if (!capabilities || !playbook.playbookDir || step.file !== "playbook.js")
 					throw new Error("Arbitrary script playbooks are unavailable to the inner voice.")
-				if (!capabilities.some((capability) => isToolAllowed(scope.settings, scope.profile, capability)))
-					assertToolAllowed(scope, capabilities[0])
+				if (!permittedTools(scope, capabilities).length) assertToolAllowed(scope, capabilities[0])
 			}
 			if (step.type === "condition") {
 				visit(step.yes)

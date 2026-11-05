@@ -174,6 +174,8 @@ it("keeps permitted guidance stable while TODOs, events and the note become empt
 it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
 	"does not expose denied TODO or note guidance in %s",
 	async (profile) => {
+		const sessionId = `denied-context-${profile}`
+		fixtureSession(chatStore(), sessionId)
 		const todo = vi.spyOn(await import("../todos/context"), "todoContext")
 		const deniedSettings: Settings = {
 			...settings,
@@ -191,13 +193,13 @@ it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
 				release: () => Promise.resolve(),
 			},
 			mcpServers: [],
-			permissionScope: { profile, settings: deniedSettings, sessionId: "denied-context" },
+			permissionScope: { profile, settings: deniedSettings, sessionId },
 		})
 		try {
 			const frame = await prepareSystemContext({
 				settings: deniedSettings,
 				workspace: "/tmp",
-				sessionId: "denied-context",
+				sessionId,
 				exposure,
 				workingMemory: "PRIVATE_NOTE_MARKER",
 			})

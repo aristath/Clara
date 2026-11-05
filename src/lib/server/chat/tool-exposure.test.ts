@@ -6,7 +6,9 @@ import type { MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
 import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
 import * as mcp from "../integrations/mcp"
-import { createRunToolExposure } from "./tool-exposure"
+import { createRunToolExposure as originalExposure } from "./tool-exposure"
+import { compareToolPolicyPredecessor } from "./tool-policy-predecessor-comparison"
+const createRunToolExposure = compareToolPolicyPredecessor(originalExposure)
 afterEach(() => vi.restoreAllMocks())
 
 const initialTools = ["tools_list", "generate_image", "edit_image"]
@@ -597,4 +599,51 @@ describe("run-scoped tool exposure", () => {
 
 		await expect(exposure.execute("web_search", {})).rejects.toThrow("not available")
 	})
+})
+
+it("retains stable discovery ordering for canonically equivalent Unicode group identifiers", async () => {
+	const e = createRunToolExposure({
+		mcpLease: lease({}),
+		mcpServers: ["é", "é", "Å", "a", "A"].map((group, index) => ({
+			name: `unicode${index}`,
+			group,
+			command: "controlled",
+		})),
+	})
+	result(await e.execute("tools_list", {}))
+	names(e.visibleTools())
+})
+it("preserves denied-tool diagnostics for unknown quoted and Unicode names", async () => {
+	const e = createRunToolExposure({
+		mcpLease: lease({}),
+		mcpServers: [],
+		permissionScope: {
+			profile: "chat",
+			settings: { toolPermissions: { profiles: { chat: { default: "deny", tools: {} } } } },
+		},
+	})
+	for (const name of ['bad"name', "α\nβ"]) {
+		await expect(e.execute(name, {})).rejects.toThrow(`Tool "${name}" is denied for Chat.`)
+	}
+})
+
+it("retains discovery argument validation and equivalent absent group representations", async () => {
+	const e = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+	for (const args of [
+		{ unknown: true },
+		{ group: "" },
+		{ group: "  " },
+		{ group: null },
+		{ group: 3 },
+		{ group: {} },
+		{ group: " files " },
+		{ group: undefined },
+	]) {
+		if (
+			(typeof args.group === "string" && args.group.trim()) ||
+			(Object.hasOwn(args, "group") && args.group === undefined)
+		)
+			await e.execute("tools_list", args)
+		else await expect(e.execute("tools_list", args)).rejects.toThrow()
+	}
 })

@@ -32,7 +32,14 @@ vi.mock("../../core/users", async (original) => ({
 	loadProfiles: () => Promise.resolve([]),
 }))
 vi.mock("../../core/settings", () => ({
-	loadDeviceSettings: () => ({ subconsciousEnabled: true }),
+	loadDeviceSettings: () => ({
+		subconsciousEnabled: true,
+		toolPermissions: {
+			profiles: {
+				chat: { default: "allow", tools: Object.fromEntries(mocks.denied.map((name) => [name, "deny"])) },
+			},
+		},
+	}),
 	loadSettings: () =>
 		Promise.resolve({
 			llmBaseUrl: "http://model.invalid/v1",

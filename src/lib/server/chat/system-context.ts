@@ -1,6 +1,7 @@
+import { permittedTools } from "../tools/permissions"
 import { readTopic } from "../autonomy/topics"
 import { llmString } from "../llm/strings"
-import { resolveChatCompaction, isToolAllowed } from "@clara/shared"
+import { resolveChatCompaction } from "@clara/shared"
 import type { ContextTemplateSource, ResolvedAgent, Settings } from "@clara/shared"
 import { loadIdentity } from "../core/identity"
 import type { Skill } from "../instructions/skills"
@@ -70,10 +71,11 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 	const template = loadContextTemplate(undefined, undefined, mode)
 	const tools = input.toolsEnabled !== false
 	const scope = input.exposure?.permissionScope
-	const todosAvailable = chat && (!scope || isToolAllowed(scope.settings, scope.profile, "todo_query"))
+	const permitted = new Set(permittedTools(scope, ["todo_query", "conversation_memory_read"]))
+	const todosAvailable = chat && permitted.has("todo_query")
 	const workingMemoryAvailable =
 		(Boolean(input.sessionId) || Boolean(scope?.sessionId) || Boolean(input.workingMemory)) &&
-		(!scope || isToolAllowed(scope.settings, scope.profile, "conversation_memory_read"))
+		permitted.has("conversation_memory_read")
 	const values: ContextValues = {
 		IS_CHAT: chat,
 		PRIVATE_WORKER: !!worker && mode !== "chat",

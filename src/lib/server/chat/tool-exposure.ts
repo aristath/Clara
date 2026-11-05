@@ -2,7 +2,7 @@ import type OpenAI from "openai"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { callMCPToolByRawName, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
-import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
+import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { llmString } from "../llm/strings"
 import {
 	callBuiltinTool,
@@ -11,38 +11,24 @@ import {
 	type ToolContext,
 	type ToolResult,
 } from "../tools/registry"
-import {
-	advancedToolsEnabled,
-	assertToolAllowed,
-	filterToolsForProfile,
-	type ToolPermissionScope,
-} from "../tools/permissions"
+import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
 import { splitExecutionArguments, normalizedExecutionArguments, executionResources } from "../tools/execution-policy"
 import { reuseAcceptedToolJob } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
-import { builtinGroup, mcpGroup, type ToolGroup } from "./tool-groups"
+import { toolPolicy } from "./tool-policy"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
-import { autonomyRestAvailable } from "../tools/autonomy"
-import { followUpAvailable } from "./follow-ups"
-import { normalizeToolPermissions } from "@clara/shared"
 
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
-const IMAGE_TOOLS = new Set(["generate_image", "edit_image"])
-const DIRECT_TOOLS = new Set([
-	"presence_write",
-	"display_set",
-	"display_attention",
-	"display_status",
-	"inner_thought_terminate",
-])
-
+interface ToolGroup {
+	id: string
+	description: string
+}
 interface ResolvedToolBinding {
 	name: string
 	definition: OpenAI.Chat.ChatCompletionTool
 	catalog: ToolCatalogItem
-	parentId: string
 	execute(
 		args: Record<string, unknown>,
 		signal?: AbortSignal,
@@ -77,27 +63,11 @@ export function createRunToolExposure(input: {
 }): ToolExposure {
 	const discoveryNames = new Set(["tools_list"])
 	const bindings = new Map<string, ResolvedToolBinding>()
-	const discoveredTools = new Set<string>()
-	const usedTools = new Set<string>()
-	let advanced = advancedToolsEnabled(input.permissionScope)
-
-	for (const binding of builtinBindings(
-		{
-			...input.toolContext,
-			profile: input.permissionScope?.profile ?? input.toolContext?.profile,
-			signal: input.signal ?? input.toolContext?.signal,
-			modelFacing: true,
-		},
-		input.permissionScope,
-		discoveryNames,
-	)) {
-		addBinding(bindings, binding)
-	}
-	const syncBuiltinBindings = () => {
-		const enabled = advancedToolsEnabled(input.permissionScope)
-		if (enabled === advanced) return
-		advanced = enabled
-		for (const [name, binding] of bindings) if (binding.catalog.source === "builtin") bindings.delete(name)
+	let discovered: string[] = []
+	let used: string[] = []
+	const syncBindings = (refreshMcp = true): void => {
+		for (const [name, binding] of bindings)
+			if (refreshMcp || binding.catalog.source === "builtin") bindings.delete(name)
 		for (const binding of builtinBindings(
 			{
 				...input.toolContext,
@@ -107,127 +77,91 @@ export function createRunToolExposure(input: {
 			},
 			input.permissionScope,
 			discoveryNames,
-		)) {
-			addBinding(bindings, binding)
-		}
-	}
-
-	const syncMcpBindings = (): void => {
-		syncBuiltinBindings()
-		for (const [name, binding] of bindings) {
-			if (binding.catalog.source === "mcp") bindings.delete(name)
-		}
-		for (const binding of mcpBindings(
-			input.mcpLease.handles(),
-			input.mcpLease,
-			input.permissionScope,
-			input.signal,
 		))
 			addBinding(bindings, binding)
+		if (refreshMcp)
+			for (const binding of mcpBindings(
+				input.mcpLease.handles(),
+				input.mcpLease,
+				input.permissionScope,
+				input.signal,
+			))
+				addBinding(bindings, binding)
 	}
-	syncMcpBindings()
 
-	const groupFor = (tool: ToolCatalogItem) =>
-		tool.source === "mcp"
-			? mcpGroup(input.mcpServers.find((server) => server.name === tool.serverName) ?? { name: tool.serverName! })
-			: builtinGroup(tool.category)
-	const permittedServers = () =>
-		input.mcpServers.filter((server) => {
-			const handle = input.mcpLease.handles().find((candidate) => candidate.name === server.name)
-			if (handle) return [...bindings.values()].some((binding) => binding.catalog.serverName === server.name)
-			if (!input.permissionScope) return true
-			const profile = normalizeToolPermissions(input.permissionScope.settings.toolPermissions).profiles[
-				input.permissionScope.profile
-			]!
-			if (profile.default === "allow") return true
-			const prefix = `mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`.slice(0, 54)
-			return Object.entries(profile.tools).some(([name, value]) => value === "allow" && name.startsWith(prefix))
+	syncBindings()
+
+	const policy = <T>(command: string, fields: Record<string, unknown> = {}): T => {
+		const listing = command === "discover" && !fields.prepare
+		return toolPolicy<T>(command, input.permissionScope, {
+			bindings: [...bindings.values()].map(({ name, catalog }) => ({
+				name,
+				catalog: listing
+					? catalog
+					: { category: catalog.category, source: catalog.source, serverName: catalog.serverName },
+			})),
+			servers: input.mcpServers.map(({ name, group, title, description }) => ({
+				name,
+				group,
+				title,
+				description,
+			})),
+			handles: input.mcpLease
+				.handles()
+				.map(({ name, instructions }) => ({ name, instructions: listing ? instructions : undefined })),
+			discovered,
+			used,
+			sessionId: input.toolContext?.sessionId ?? input.permissionScope?.sessionId,
+			...fields,
 		})
-	const catalogue = (): ToolCatalogItem[] => [...bindings.values()].map((binding) => binding.catalog)
-	const groups = (): ToolGroup[] => {
-		const result = new Map<string, ToolGroup>()
-		for (const tool of catalogue()) {
-			const group = groupFor(tool)
-			result.set(group.id, group)
-		}
-		for (const server of permittedServers()) {
-			const group = mcpGroup(server)
-			if (!result.has(group.id)) result.set(group.id, group)
-		}
-		return [...result.values()].sort((a, b) => a.id.localeCompare(b.id))
 	}
 
+	const permittedExecution = (name: string) =>
+		discoveryNames.has(name) ||
+		toolPolicy<boolean>("authorize", input.permissionScope, {
+			name,
+			exposure: true,
+			sessionId: input.toolContext?.sessionId ?? input.permissionScope?.sessionId,
+		})
 	const exposure: ToolExposure = {
 		permissionScope: input.permissionScope,
 		availableDefinitions: () => {
-			syncMcpBindings()
-			return [...bindings.values()].map((binding) => binding.definition)
+			syncBindings()
+			return policy<string[]>("catalog").map((name) => bindings.get(name)!.definition)
 		},
 		completeStep: (calledTools) => {
-			// Keep related tools available through a complete workflow.
-			const workingGroups = new Set(
-				calledTools.flatMap((name) => {
-					const binding = bindings.get(name)
-					return binding &&
-						(binding.catalog.source === "mcp" ||
-							["Memory", "Conversation memory"].includes(binding.catalog.category))
-						? [binding.parentId]
-						: []
-				}),
-			)
-			const retained = [
-				...new Set([
-					...calledTools,
-					...[...bindings.values()]
-						.filter((binding) => workingGroups.has(binding.parentId))
-						.map((binding) => binding.name),
-				]),
-			]
-			const definitions = retained.flatMap((name) => {
-				const binding = bindings.get(name)
-				return binding ? [binding.definition] : []
-			})
-			for (const definition of filterToolsForProfile(definitions, input.permissionScope))
-				if (definition.type === "function") usedTools.add(definition.function.name)
-			if (calledTools.some((name) => discoveredTools.has(name))) discoveredTools.clear()
+			const next = policy<{ used: string[]; discovered: string[] }>("complete", { called: calledTools })
+			used = next.used
+			discovered = next.discovered
 		},
 		discoveryToolNames: () => [...discoveryNames],
 		visibleTools: () => {
-			syncMcpBindings()
+			syncBindings()
+			const projection = policy<{ groups: ToolGroup[]; names: string[] }>("visible")
 			return [
-				...createDiscoveryDefinitions(groups()),
-				...[...bindings.values()]
-					.filter(
-						(binding) =>
-							(!!input.permissionScope &&
-								input.permissionScope.profile !== "playbooks" &&
-								DIRECT_TOOLS.has(binding.name)) ||
-							(input.permissionScope?.profile !== "playbooks" && IMAGE_TOOLS.has(binding.name)) ||
-							discoveredTools.has(binding.name) ||
-							usedTools.has(binding.name),
-					)
-					.map((binding) => binding.definition),
+				...createDiscoveryDefinitions(projection.groups),
+				...projection.names.map((name) => bindings.get(name)!.definition),
 			]
 		},
 		isDiscoveryTool: (name) => discoveryNames.has(name),
 		dispatch: async (name, inputArgs, callId, owner) => {
-			if (!discoveryNames.has(name)) assertToolAllowed(input.permissionScope, name)
+			const eligible = permittedExecution(name)
 			const { recoveryJobIds, maxContextBytes, ...jobOwner } = owner
 			const { args, options } = splitExecutionArguments(inputArgs)
 			if (discoveryNames.has(name)) {
 				if (options.depends_on?.length) throw new Error("Discovery tools require an immediate wait result")
 				return exposure.execute(name, args)
 			}
-			syncMcpBindings()
+			syncBindings()
 			if (!bindings.has(name) && name.startsWith("mcp__")) {
 				for (const server of input.mcpServers) {
 					if (!name.startsWith(`mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`)) continue
 					await input.mcpLease.ensureConnected(server.name, { wait: true, signal: input.signal })
-					syncMcpBindings()
+					syncBindings()
 				}
 			}
 			const binding = bindings.get(name)
-			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
+			if (!eligible || !binding) throw new Error(`Unknown or unavailable tool ${name}`)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
 			if (
 				[
@@ -307,20 +241,22 @@ export function createRunToolExposure(input: {
 			})
 		},
 		execute: async (name, args) => {
-			syncBuiltinBindings()
-			if (!discoveryNames.has(name)) assertToolAllowed(input.permissionScope, name)
+			// Keep the selected MCP binding through a failed invocation for completion/retention.
+			syncBindings(discoveryNames.has(name))
+			const eligible = permittedExecution(name)
 			if (name === "tools_list") {
-				syncMcpBindings()
-				if (Object.keys(args).some((key) => key !== "group"))
-					throw new Error("tools_list accepts only an optional group")
-				if (args.group !== undefined && (typeof args.group !== "string" || !args.group.trim()))
-					throw new Error("Tool group must be a nonempty string")
-				const group = typeof args.group === "string" ? args.group.trim() : undefined
-				const availableGroups = groups()
-				if (group === undefined) return JSON.stringify({ status: "groups", groups: availableGroups })
-				if (!availableGroups.some((candidate) => candidate.id === group))
-					return JSON.stringify({ status: "unknown_group", group, groups: availableGroups, tools: [] })
-				const servers = permittedServers().filter((server) => mcpGroup(server).id === group)
+				const prepared = policy<{
+					servers?: Pick<MCPServerConfig, "name" | "group" | "title" | "description">[]
+					status?: string
+					group?: string
+				}>("discover", {
+					args,
+					prepare: true,
+				})
+				if (prepared.status) return JSON.stringify(prepared)
+				const servers = prepared.servers!
+				const group = prepared.group!
+
 				const connections = await Promise.allSettled(
 					servers.map(async (server) => {
 						if (!input.mcpLease.handles().some((handle) => handle.name === server.name))
@@ -331,56 +267,27 @@ export function createRunToolExposure(input: {
 					}),
 				)
 				input.signal?.throwIfAborted()
-				syncMcpBindings()
-				const matches = catalogue().filter((tool) => groupFor(tool).id === group)
-				discoveredTools.clear()
-				for (const tool of matches) discoveredTools.add(tool.name)
-				const unavailableSources = servers.flatMap((server, index) => {
-					const state = stateFor(input.mcpLease, server.name)
-					if (connections[index].status === "fulfilled" && state.status === "available") return []
-					return [
-						{
-							name: server.name,
-							...publicState(state),
-							...(connections[index].status === "rejected"
-								? { status: "unavailable", reason: "connection_failed" }
-								: {}),
-						},
-					]
-				})
-				return JSON.stringify({
+				syncBindings()
+				const response = policy<{ tools: ToolCatalogItem[] }>("discover", {
 					group,
-					status: unavailableSources.length ? (matches.length ? "partial" : "unavailable") : "listed",
-					complete: unavailableSources.length === 0,
-					tools: matches.map((tool) => ({
-						...tool,
-						description: tool.description.slice(0, 500),
-						parent: bindings.get(tool.name)!.parentId,
-					})),
-					instructions: input.mcpLease
-						.handles()
-						.filter(
-							(handle) => servers.some((server) => server.name === handle.name) && handle.instructions,
-						)
-						.map((handle) => ({
-							server: handle.name,
-							text:
-								handle.name === "songya"
-									? `${handle.instructions}\n\nClara supplies user ${JSON.stringify(currentUserId())} automatically. Omit user to use the current user.`
-									: handle.instructions,
-						})),
-					unavailable_sources: unavailableSources,
+					selected: servers,
+					states: input.mcpLease.states(),
+					rejected: servers
+						.filter((_, index) => connections[index].status === "rejected")
+						.map((server) => server.name),
 				})
+				discovered = response.tools.map((tool) => tool.name)
+				return JSON.stringify(response)
 			}
 
-			let binding = bindings.get(name)
+			let binding = eligible ? bindings.get(name) : undefined
 			if (!binding && name.startsWith("mcp__")) {
 				const likelyServers = input.mcpServers.filter((server) =>
 					name.startsWith(`mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`),
 				)
 				for (const server of likelyServers) {
 					await input.mcpLease.ensureConnected(server.name, { wait: true, signal: input.signal })
-					syncMcpBindings()
+					syncBindings()
 					binding = bindings.get(name)
 					if (binding) break
 				}
@@ -425,14 +332,8 @@ function builtinBindings(
 	scope: ToolPermissionScope | undefined,
 	discoveryNames: ReadonlySet<string>,
 ): ResolvedToolBinding[] {
-	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(context), scope).filter(
-		(tool) =>
-			tool.type !== "function" ||
-			((tool.function.name !== "autonomy_rest" ||
-				autonomyRestAvailable(context?.sessionId ?? scope?.sessionId)) &&
-				(tool.function.name !== "chat_follow_up" || followUpAvailable(context?.sessionId ?? scope?.sessionId))),
-	)
-	const catalogByName = new Map(getBuiltinToolCatalog(context).map((item) => [item.name, item]))
+	const definitions = getBuiltinToolDefinitions(context)
+	const catalogByName = new Map(getBuiltinToolCatalog(context, definitions).map((item) => [item.name, item]))
 	return definitions.flatMap((definition) => {
 		if (definition.type !== "function") return []
 		const name = definition.function.name
@@ -446,7 +347,6 @@ function builtinBindings(
 				name,
 				definition,
 				catalog: { ...catalog, descriptionSource: "clara" },
-				parentId: `core:${builtinGroup(catalog.category).id}`,
 				execute: async (
 					args: Record<string, unknown>,
 					signal?: AbortSignal,
@@ -476,17 +376,18 @@ function mcpBindings(
 	signal: AbortSignal | undefined,
 ): ResolvedToolBinding[] {
 	const resolvedTools = getResolvedMcpTools(handles)
-	const allowedNames = new Set(
-		filterToolsForProfile(
-			resolvedTools.map((tool) => tool.definition),
+	return resolvedTools.map((tool) =>
+		bindingForMcp(
+			tool.name,
+			tool.definition,
+			tool.catalog,
+			lease,
+			tool.handle.name,
+			tool.rawToolName,
+			signal,
 			scope,
-		).flatMap((definition) => (definition.type === "function" ? [definition.function.name] : [])),
+		),
 	)
-	return resolvedTools
-		.filter((tool) => allowedNames.has(tool.name))
-		.map((tool) =>
-			bindingForMcp(tool.name, tool.definition, tool.catalog, lease, tool.handle.name, tool.rawToolName, signal),
-		)
 }
 
 function bindingForMcp(
@@ -497,17 +398,18 @@ function bindingForMcp(
 	serverName: string,
 	rawToolName: string,
 	signal: AbortSignal | undefined,
+	scope: ToolPermissionScope | undefined,
 ): ResolvedToolBinding {
 	return {
 		name,
 		definition,
 		catalog,
-		parentId: `mcp:${catalog.serverName}`,
 		execute: async (args, executionSignal, invocationId) => {
 			const handle =
 				lease.handles().find((candidate) => candidate.name === serverName) ??
 				(await lease.ensureConnected(serverName, { wait: true, signal: executionSignal ?? signal }))
 			if (!handle) throw new Error(`MCP server '${serverName}' is reconnecting`)
+			assertToolAllowed(scope, name)
 			return callMCPToolByRawName(handle, rawToolName, args, name, executionSignal ?? signal, invocationId)
 		},
 	}
@@ -516,22 +418,4 @@ function bindingForMcp(
 function addBinding(bindings: Map<string, ResolvedToolBinding>, binding: ResolvedToolBinding): void {
 	if (bindings.has(binding.name)) throw new Error(`Duplicate model tool name: ${binding.name}`)
 	bindings.set(binding.name, binding)
-}
-
-function stateFor(lease: MCPPoolLease, serverName: string): MCPServerState {
-	return (
-		lease.states().find((state) => state.name === serverName) ?? {
-			name: serverName,
-			status: "unavailable",
-			reason: "connection_failed",
-		}
-	)
-}
-
-function publicState(state: MCPServerState): Pick<MCPServerState, "status" | "reason" | "lastAttemptAt"> {
-	return {
-		status: state.status,
-		...(state.reason ? { reason: state.reason } : {}),
-		...(state.lastAttemptAt ? { lastAttemptAt: state.lastAttemptAt } : {}),
-	}
 }

@@ -202,6 +202,12 @@ func merge(base, override *j.Object) *j.Object {
 	}
 	return result
 }
+
+// NormalizeToolPermissions shares the canonical profile defaults with native callers.
+func NormalizeToolPermissions(v any) *j.Object {
+	return object(normalizedPermissions(v))
+}
+
 func normalizedPermissions(v any) any {
 	result := cloneObject(object(defaults.Get("toolPermissions")))
 	profiles := object(result.Get("profiles"))

@@ -248,3 +248,36 @@ replacing a newer edit. No grant file, privacy journal or additional service exi
 The captured failed-write unlock defect remains recorded in that oracle; replay
 explicitly requires the corrected result of no new access grant. Header-only
 foreground fallback and strict inspector reads retain their separate behavior.
+
+## Tool policy
+
+The existing calculation bridge owns server-side tool permissions and exposure.
+It reuses native settings normalization and the conversation privacy traversal for
+advanced-tool inheritance, including ownership, private-parent locks and cycles.
+One calculation caches its rows, then discards them; live changes are read again
+on the next request. The existing 32-row advanced-preference limit is preserved.
+
+Native operations select names from compact catalog metadata; schemas never cross
+the calculation bridge. They project the permitted catalog, discovery responses, visible
+schemas, and retained tool families. Core keeps schemas, effect callbacks, connections,
+cancellation, and run-local discovered/used names. Pure calculations can reconnect
+and repeat after a lost reply without repeating a tool or resetting those names.
+There is no new worker, service, persistent grant, catalog store, or configuration.
+
+`testdata/tool-policy.json` captures 477 actual TypeScript policy results; the
+exposure fixture fingerprints 142 public observations from the predecessor at
+`ca27a10c`. Filter fixtures retain ordered tool names; the exposure observations
+check the complete schema objects retained in Core. Only
+the nondeterministic MCP attempt timestamp is normalized. Separately captured
+predecessor defects are explicitly corrected to meet live authorization: revoked
+builtin schemas are withdrawn, and an MCP reconnect cannot execute a tool revoked
+while the connection was pending. Missing private-session metadata also cannot
+expose parent-private controls; the original missing-row captures remain in the
+fixture and the native comparison asserts the required recovery correction.
+
+Contextual rest and follow-up eligibility reuse their native metadata predicates
+in the same calculation. Core no longer reads the conversation or makes extra
+bridge calls to decide whether to advertise those tools. A readable header can
+keep unrelated tools usable when message history is damaged; the captured
+predecessor failed the whole fresh catalog. Follow-up execution still validates
+its full canonical history and preserves the damaged record on failure.
