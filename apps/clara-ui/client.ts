@@ -67,3 +67,6 @@ export {
 } from "../../packages/clara-shared/src/index"
 
 export { EXPECTED_USER_HEADER } from "../../packages/clara-shared/src/client"
+
+export { formatDateTime } from "../../packages/clara-shared/src/index"
+export { runStatusColor, runEventText } from "../clara-web/src/features/runs/view"

@@ -17,6 +17,8 @@ vi.mock("$lib/server/observability/chat-run-history", () => ({
 	listChatRunEvents: listChatRunEventsMock,
 }))
 
+vi.mock("$lib/server/core/users", () => ({ currentUserId: () => "user-1" }))
+
 beforeEach(() => {
 	appMock.getPlaybookRun.mockReset()
 	appMock.listPlaybookRunSteps.mockReset()
@@ -30,6 +32,7 @@ describe("/api/runs/[id]", () => {
 		appMock.getPlaybookRun.mockReturnValue({
 			id: "task-run",
 			playbookId: "daily-research",
+			runAsUserId: "clara",
 			title: "Daily research",
 			status: "running",
 			currentStepId: "fetch",
@@ -114,4 +117,23 @@ describe("/api/runs/[id]", () => {
 		).toThrow(expect.objectContaining({ status: 400 }))
 		expect(appMock.getPlaybookRun).not.toHaveBeenCalled()
 	})
+})
+
+it("does not expose another caller's inputs, steps or events through a guessed run ID", async () => {
+	appMock.getPlaybookRun.mockReturnValue({
+		id: "private",
+		playbookId: "private",
+		runAsUserId: "user-2",
+		triggeringUserId: "user-2",
+		inputs: { secret: "private" },
+	})
+	const { GET } = await import("./route")
+	expect(() =>
+		GET({ params: { id: "private" }, url: new URL("http://test/api/runs/private") } as unknown as Parameters<
+			typeof GET
+		>[0]),
+	).toThrow(expect.objectContaining({ status: 404 }))
+	expect(appMock.listPlaybookRunSteps).not.toHaveBeenCalled()
+	expect(appMock.listPlaybookRunEvents).not.toHaveBeenCalled()
+	expect(getChatRunRecordMock).not.toHaveBeenCalled()
 })

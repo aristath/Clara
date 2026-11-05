@@ -721,7 +721,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				if (!response.ok) throw await errorFromResponse(response)
 				return response.body
 			},
-			stopRun: (id: string) => requestEmpty(`/api/playbooks/${encodeURIComponent(id)}/run`, { method: "DELETE" }),
+			stopRun: (id: string, runId?: string) =>
+				requestEmpty(
+					`/api/playbooks/${encodeURIComponent(id)}/run${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`,
+					{ method: "DELETE" },
+				),
 		},
 
 		playbookQueue: {
