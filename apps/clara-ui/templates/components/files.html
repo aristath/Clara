@@ -25,7 +25,7 @@
 	.files-page th,
 	.files-page td {
 		text-align: left;
-		border-bottom: 1px solid #333;
+		border-bottom: 1px solid var(--clara-border);
 		padding: 0.5rem;
 		overflow-wrap: anywhere;
 	}
@@ -39,15 +39,15 @@
 	.files-page td:nth-child(2),
 	.files-page td:nth-child(3) {
 		font-size: 12px;
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.files-page tbody tr {
 		cursor: pointer;
 		min-height: 44px;
 	}
 	.files-page tbody tr[aria-selected="true"] {
-		background: #161616;
-		outline: 1px solid #999;
+		background: var(--clara-surface-raised);
+		outline: 1px solid var(--clara-muted-strong);
 		outline-offset: -1px;
 	}
 	.files-page .file-crumbs {
@@ -75,7 +75,7 @@
 		gap: 0.25rem 1rem;
 	}
 	.files-page .file-meta dt {
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.files-page .file-meta dd {
 		margin: 0;
@@ -104,9 +104,9 @@
 	.workbench-dialog .file-name {
 		width: 100%;
 		font: inherit;
-		background: #161616;
-		color: #eee;
-		border: 1px solid #444;
+		background: var(--clara-surface-raised);
+		color: var(--clara-text);
+		border: 1px solid var(--clara-border-strong);
 		min-height: 44px;
 		padding: 0.6rem;
 		margin: 0.5rem 0 1rem;
@@ -122,6 +122,7 @@
 </style>
 <main class="workbench-page files-page" x-data="filesPage">
 	<h1>Files</h1>
+	{{template "live-status" .}}
 	<button
 		type="button"
 		class="wb-options"

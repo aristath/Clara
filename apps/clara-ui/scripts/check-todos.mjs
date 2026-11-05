@@ -420,10 +420,14 @@ try {
 	const captured = new Promise((resolve) => {
 		capturedRead = resolve
 	})
-	const inflight = page.evaluate(async () => {
-		const { default: Alpine } = await import("/vendor/alpine.min.js")
-		await Alpine.$data(document.querySelector(".todos-page")).loadActive()
-	})
+	const inflight = page
+		.evaluate(async () => {
+			const { default: Alpine } = await import("/vendor/alpine.min.js")
+			await Alpine.$data(document.querySelector(".todos-page")).loadActive()
+		})
+		.catch((error) => {
+			if (!error.message.includes("Execution context was destroyed")) throw error
+		})
 	await captured
 	profile = "other"
 	reset()

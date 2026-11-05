@@ -8,7 +8,7 @@
 		padding: 0 1rem;
 		max-width: 62rem;
 		margin: auto;
-		color: #ccc;
+		color: var(--clara-text-secondary);
 		font-size: 14px;
 		line-height: 1.5;
 	}
@@ -41,7 +41,7 @@
 		width: 90%;
 		padding: 0.5rem 0.8rem;
 		border-radius: 16px;
-		background: #292929;
+		background: var(--clara-hover-strong);
 	}
 	.chat-history .chat-message.assistant {
 		align-self: stretch;
@@ -62,25 +62,25 @@
 	.chat-workspace button {
 		cursor: pointer;
 		background: transparent;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		padding: 0.5rem 0.75rem;
 	}
 	.chat-workspace button:hover {
-		background: #181818;
+		background: var(--clara-input);
 	}
 	.chat-workspace button:disabled {
 		opacity: 0.4;
 		cursor: default;
 	}
 	.chat-workspace :focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: 2px;
 	}
 	.chat-composer {
 		position: relative;
-		border: 1px solid #e1e1e124;
+		border: 1px solid var(--clara-selected);
 		border-radius: 1.6rem;
-		background: #181818;
+		background: var(--clara-input);
 		padding: 0.3rem;
 	}
 	.chat-composer textarea {
@@ -98,7 +98,7 @@
 		padding: 0.5rem;
 	}
 	.chat-composer:focus-within {
-		border-color: #888;
+		border-color: var(--clara-muted);
 	}
 	.chat-composer-actions {
 		display: flex;
@@ -128,8 +128,8 @@
 		left: 0;
 		display: grid;
 		min-width: 10rem;
-		background: #111;
-		border: 1px solid #444;
+		background: var(--clara-surface);
+		border: 1px solid var(--clara-border-strong);
 		padding: 0.25rem;
 		z-index: 3;
 	}
@@ -138,7 +138,7 @@
 		cursor: pointer;
 	}
 	.chat-attachment-menu label:hover {
-		background: #222;
+		background: var(--clara-hover);
 	}
 	.chat-file-input {
 		position: absolute;
@@ -155,19 +155,19 @@
 		margin-bottom: 0.5rem;
 	}
 	.chat-pending > div {
-		border: 1px solid #333;
+		border: 1px solid var(--clara-border);
 		padding: 0.4rem;
 		max-width: 12rem;
 		overflow-wrap: anywhere;
 	}
 	.chat-status {
 		font-size: 0.8rem;
-		color: #aaa;
+		color: var(--clara-text-subtle);
 		margin: 0.5rem 0;
 		overflow-wrap: anywhere;
 	}
 	.chat-error {
-		color: #ffb4b4;
+		color: var(--clara-danger);
 	}
 	.chat-outbox {
 		display: contents;
@@ -185,7 +185,7 @@
 		gap: 0.5rem;
 		margin-top: 0.35rem;
 		font-size: 0.75rem;
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.chat-send-status p {
 		margin: 0;
@@ -206,8 +206,8 @@
 		right: 0;
 		max-height: 35dvh;
 		overflow-y: auto;
-		border: 1px solid #444;
-		background: #0c0c0c;
+		border: 1px solid var(--clara-border-strong);
+		background: var(--clara-surface-soft);
 		padding: 0.5rem;
 		z-index: 3;
 	}
@@ -218,11 +218,11 @@
 		border: 0;
 	}
 	.chat-suggestions [aria-selected="true"] {
-		background: #292929;
+		background: var(--clara-hover-strong);
 	}
 	.chat-suggestions small {
 		display: block;
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.chat-suggestions .panel-close {
 		width: auto;
@@ -240,7 +240,7 @@
 	@dragover.prevent
 	@drop.prevent="addFiles([...$event.dataTransfer.files])"
 >
-	{{template "chat-controls" .}}
+	<div style="flex: none; min-height: 44px" aria-hidden="true"></div>
 	<div
 		class="chat-history"
 		x-show="!session?.locked && !session?.history_error"
@@ -939,7 +939,11 @@
 		get storageKey() {
 			return "clara-ui-draft:" + this.profile + ":" + (this.selectedId || "new")
 		},
+		disposed: false,
 		async init() {
+			this.$store.chatView.element = this.$el
+			this.$store.chatView.current = this
+			this.sessionBusy = this.$store.chatView.busy
 			this.inputElement = this.$refs.input
 			this.historyElement = this.$refs.history
 			if (typeof ResizeObserver !== "undefined") {
@@ -968,11 +972,18 @@
 			window.addEventListener("online", this.wakeHandler)
 			document.addEventListener("visibilitychange", this.wakeHandler)
 			await this.authenticate()
+			if (this.disposed) return
 			this.timer = setInterval(() => {
 				if (this.selectedId && document.visibilityState === "visible") void this.refresh()
 			}, 1000)
 		},
 		destroy() {
+			this.disposed = true
+			if (this.$store.chatView.element === this.$el) {
+				this.$store.chatView.current = null
+				this.$store.chatView.element = null
+			}
+			this.transcriptGeneration++
 			this.viewportResize?.disconnect()
 			this.stopReadReceipts?.()
 			clearInterval(this.timer)
@@ -989,6 +1000,7 @@
 		async authenticate() {
 			try {
 				const auth = await clara.auth.status()
+				if (this.disposed) return
 				this.profile = auth.activeUserId
 				if (!this.profile) return
 				this.stopActivity ||= live.subscribeActivity((event) => this.handleActivity(event))
@@ -1434,7 +1446,8 @@
 							const previous = this.storageKey
 							this.selectedId = sessionId
 							for (const queued of this.outbox) queued.sessionId ||= sessionId
-							history.replaceState(null, "", "/chat?session=" + encodeURIComponent(sessionId))
+							history.replaceState(history.state, "", "/chat?session=" + encodeURIComponent(sessionId))
+							window.dispatchEvent(new Event("clara-location-updated"))
 							sessionStorage.removeItem(previous)
 						}
 						this.outbox = this.outbox.filter((entry) => entry !== item)
@@ -1511,7 +1524,8 @@
 					this.historyLoaded = false
 					this.messages = []
 					this.session = created
-					history.replaceState(null, "", "/chat?session=" + encodeURIComponent(created.id))
+					history.replaceState(history.state, "", "/chat?session=" + encodeURIComponent(created.id))
+					window.dispatchEvent(new Event("clara-location-updated"))
 					sessionStorage.removeItem(previous)
 					this.queue = { messages: [], run: null }
 					this.reactions = {}

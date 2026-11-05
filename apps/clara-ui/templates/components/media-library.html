@@ -25,7 +25,7 @@
 		gap: 1rem;
 	}
 	.media-library .asset-card {
-		border: 1px solid #333;
+		border: 1px solid var(--clara-border);
 		padding: 0.75rem;
 		min-width: 0;
 	}
@@ -35,7 +35,7 @@
 		padding: 0;
 		aspect-ratio: 16/10;
 		overflow: hidden;
-		background: #111;
+		background: var(--clara-surface);
 	}
 	.media-library .asset-preview img {
 		width: 100%;
@@ -56,7 +56,7 @@
 	}
 	.media-library .asset-origin {
 		font-size: 12px;
-		color: #aaa;
+		color: var(--clara-text-subtle);
 	}
 	.media-library .asset-options {
 		width: 44px;
@@ -70,7 +70,7 @@
 		margin: 1.5rem 0;
 	}
 	.media-library .creation-jobs {
-		border-block: 1px solid #333;
+		border-block: 1px solid var(--clara-border);
 		padding: 0.75rem 0;
 		margin: 1rem 0;
 	}
@@ -80,7 +80,7 @@
 	}
 	.media-library .job {
 		padding: 0.75rem 0;
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 	}
 	.media-library .job-head,
 	.media-library .output-actions {
@@ -98,7 +98,7 @@
 		overflow-wrap: anywhere;
 	}
 	.media-library .creation-notice {
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		padding: 0.75rem;
 		margin: 0.75rem 0;
 	}
@@ -107,9 +107,9 @@
 	}
 	.media-library-dialog a {
 		display: block;
-		color: #eee;
-		background: #161616;
-		border: 1px solid #444;
+		color: var(--clara-text);
+		background: var(--clara-surface-raised);
+		border: 1px solid var(--clara-border-strong);
 		min-height: 48px;
 		padding: 0.6rem;
 		text-decoration: none;
@@ -150,6 +150,7 @@
 	@chat-access-revoked.window="reloadProfile()"
 >
 	<h1>Media library</h1>
+	{{template "live-status" .}}
 	<button
 		class="wb-options"
 		type="button"

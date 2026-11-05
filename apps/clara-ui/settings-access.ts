@@ -1,4 +1,5 @@
-import { createClaraClient, EXPECTED_USER_HEADER } from "../../packages/clara-shared/src/client"
+import { EXPECTED_USER_HEADER } from "../../packages/clara-shared/src/client"
+import { createClaraClient } from "./account"
 /** Each settings editor binds to the account that loaded its draft. */
 export function createSettingsAccess() {
 	let profile: string | null = null

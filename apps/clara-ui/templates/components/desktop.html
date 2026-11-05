@@ -1,7 +1,7 @@
 {{define "desktop"}} {{template "workbench-style" .}}
 <style>
 	.desktop-page:fullscreen {
-		background: #000;
+		background: var(--clara-background);
 		max-width: none;
 		height: 100dvh;
 		padding: 0.75rem;
@@ -27,14 +27,14 @@
 		gap: 1rem;
 	}
 	.desktop-page .desktop-surface {
-		height: calc(100dvh - 14rem);
+		height: calc(var(--clara-page-height, 100dvh) - 14rem);
 		min-height: 280px;
 		overflow: auto;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: #101010;
-		border: 1px solid #444;
+		background: var(--clara-surface-subtle);
+		border: 1px solid var(--clara-border-strong);
 		touch-action: none;
 		position: relative;
 	}
@@ -46,7 +46,7 @@
 		flex: none;
 	}
 	.desktop-page .desktop-surface:focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: 2px;
 	}
 	.desktop-page .desktop-surface:has(canvas) .desktop-placeholder {
@@ -55,10 +55,10 @@
 	.desktop-clipboard {
 		width: 100%;
 		min-height: 10rem;
-		background: #161616;
-		color: #eee;
+		background: var(--clara-surface-raised);
+		color: var(--clara-text);
 		font: inherit;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		padding: 0.6rem;
 	}
 	.workbench-dialog .desktop-clipboard + button {
@@ -67,6 +67,7 @@
 </style>
 <main class="workbench-page desktop-page" x-data="desktopPage">
 	<h1>Desktop</h1>
+	{{template "live-status" .}}
 	<button
 		type="button"
 		class="wb-options"

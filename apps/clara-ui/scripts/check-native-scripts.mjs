@@ -14,15 +14,17 @@ const lint = new ESLint({
 	],
 })
 const files = process.argv.slice(2)
-if (!files.length)
+if (!files.length) {
+	files.push(join(root, "apps/clara-ui/templates/layout.html"))
 	for (const folder of ["components", "pages"])
 		for (const name of await readdir(join(root, "apps/clara-ui/templates", folder)))
 			if (name.endsWith(".html")) files.push(join(root, "apps/clara-ui/templates", folder, name))
+}
 let errors = 0,
 	modules = 0
 for (const file of files) {
 	const html = await readFile(file, "utf8")
-	for (const block of html.matchAll(/<script\b[^>]*type="module"[^>]*>([\s\S]*?)<\/script>/g)) {
+	for (const block of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) {
 		modules++
 		const results = await lint.lintText(block[1], { filePath: "native-template.mjs" })
 		for (const result of results)
@@ -33,4 +35,4 @@ for (const file of files) {
 	}
 }
 if (errors) process.exitCode = 1
-else console.log(`PASS: ${modules} native template modules have no undefined JavaScript variables.`)
+else console.log(`PASS: ${modules} native template scripts have no undefined JavaScript variables.`)

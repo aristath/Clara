@@ -48,16 +48,16 @@
 	.voice-led {
 		width: 4px;
 		height: 5px;
-		background: #303030;
+		background: var(--clara-separator);
 	}
 	.voice-led[data-lit="true"][data-color="green"] {
-		background: #62a679;
+		background: var(--clara-positive);
 	}
 	.voice-led[data-lit="true"][data-color="yellow"] {
-		background: #d4ad51;
+		background: var(--clara-warning-muted);
 	}
 	.voice-led[data-lit="true"][data-color="red"] {
-		background: #d96a64;
+		background: var(--clara-negative);
 	}
 	.chat-composer-actions .voice-status {
 		display: block;
@@ -75,7 +75,7 @@
 		display: block;
 		padding: 0 0.5rem;
 		font-size: 0.75rem;
-		color: #aaa;
+		color: var(--clara-text-subtle);
 		overflow-wrap: anywhere;
 		max-height: 5rem;
 		overflow: auto;

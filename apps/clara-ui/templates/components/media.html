@@ -6,9 +6,9 @@
 		max-width: calc(100vw - 2rem);
 		max-height: 90dvh;
 		overflow: auto;
-		background: #111;
-		color: #ccc;
-		border: 1px solid #444;
+		background: var(--clara-surface);
+		color: var(--clara-text-secondary);
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 12px;
 		padding: 1rem;
 		font:
@@ -49,8 +49,8 @@
 		padding: 0.4rem 0.65rem;
 		min-height: 44px;
 		color: inherit;
-		background: #202020;
-		border: 1px solid #444;
+		background: var(--clara-button);
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 5px;
 		cursor: pointer;
 		text-decoration: none;
@@ -67,8 +67,8 @@
 	.chat-media-dialog textarea {
 		box-sizing: border-box;
 		width: 100%;
-		background: #181818;
-		border: 1px solid #555;
+		background: var(--clara-input);
+		border: 1px solid var(--clara-border-focus);
 		color: inherit;
 		font: inherit;
 		padding: 0.5rem;
@@ -82,7 +82,7 @@
 		overflow: auto;
 	}
 	.chat-media-dialog .media-meta {
-		color: #999;
+		color: var(--clara-muted-strong);
 		font-size: 0.8rem;
 	}
 	.chat-media-dialog .media-tags {
@@ -91,12 +91,12 @@
 		flex-wrap: wrap;
 	}
 	.chat-media-dialog .media-tags span {
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 1rem;
 		padding: 0.1rem 0.5rem;
 	}
 	.chat-media-dialog .danger {
-		color: #ffb4b4;
+		color: var(--clara-danger);
 	}
 </style>
 <div

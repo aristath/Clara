@@ -1,7 +1,7 @@
 {{define "calendar"}}
 <style>
 	.calendar-page {
-		color: #eee;
+		color: var(--clara-text);
 		box-sizing: border-box;
 		max-width: 54rem;
 		margin: auto;
@@ -32,8 +32,8 @@
 		width: 44px;
 		height: 44px;
 		border: 0;
-		background: #000;
-		color: #eee;
+		background: var(--clara-background);
+		color: var(--clara-text);
 		font-size: 24px;
 		z-index: 2;
 	}
@@ -54,21 +54,21 @@
 	.calendar-page button:focus-visible,
 	.calendar-page a:focus-visible,
 	.calendar-page summary:focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: 3px;
 	}
 	.calendar-muted,
 	.calendar-details,
 	.calendar-date {
-		color: #999;
+		color: var(--clara-muted-strong);
 		font-size: 0.8rem;
 	}
 	.calendar-error {
-		color: #e49a91;
+		color: var(--clara-error-soft);
 		overflow-wrap: anywhere;
 	}
 	.calendar-warning {
-		color: #d4ad51;
+		color: var(--clara-warning-muted);
 	}
 	.calendar-status {
 		margin-bottom: 1.5rem;
@@ -90,7 +90,7 @@
 		line-height: 1.3;
 	}
 	.calendar-date strong {
-		color: #eee;
+		color: var(--clara-text);
 		font-size: 1.4rem;
 		line-height: 1.5;
 	}
@@ -101,7 +101,7 @@
 		padding: 0.6rem 0;
 	}
 	.calendar-entry + .calendar-entry {
-		border-top: 1px solid #222;
+		border-top: 1px solid var(--clara-hover);
 	}
 	.calendar-entry-main {
 		flex: 1;
@@ -121,7 +121,7 @@
 	}
 	.calendar-entry.done .calendar-entry-title {
 		text-decoration: line-through;
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.calendar-details {
 		display: flex;
@@ -131,7 +131,7 @@
 	.calendar-entry-note {
 		margin: 0.35rem 0 0;
 		font-size: 0.85rem;
-		color: #aaa;
+		color: var(--clara-text-subtle);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
@@ -142,7 +142,7 @@
 		border: 0;
 		padding: 0;
 		background: none;
-		color: #bbb;
+		color: var(--clara-text-muted);
 		font-size: 21px;
 	}
 	.calendar-empty {
@@ -157,9 +157,9 @@
 	.calendar-plain {
 		min-height: 44px;
 		padding: 0.5rem 0.75rem;
-		color: #aaa;
+		color: var(--clara-text-subtle);
 		background: none;
-		border: 1px solid #333;
+		border: 1px solid var(--clara-border);
 		border-radius: 5px;
 	}
 	.calendar-more {
@@ -167,9 +167,9 @@
 		margin: 1.5rem auto 0;
 	}
 	.calendar-sheet {
-		color: #eee;
-		background: #111;
-		border: 1px solid #333;
+		color: var(--clara-text);
+		background: var(--clara-surface);
+		border: 1px solid var(--clara-border);
 		border-radius: 10px;
 		width: min(36rem, calc(100vw - 2rem));
 		max-height: 90dvh;
@@ -202,11 +202,11 @@
 		font-size: 0.9rem;
 	}
 	.calendar-sheet button {
-		border: 1px solid #3a3a3a;
+		border: 1px solid var(--clara-border-hover);
 		border-radius: 5px;
 		min-height: 44px;
 		padding: 0.5rem 0.75rem;
-		background: #191919;
+		background: var(--clara-input-active);
 		color: inherit;
 	}
 	.calendar-sheet .calendar-close {
@@ -243,17 +243,17 @@
 		width: 100%;
 		min-width: 0;
 		max-width: 100%;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 5px;
 		min-height: 44px;
 		padding: 0.6rem;
-		background: #080808;
-		color: #eee;
+		background: var(--clara-surface-low);
+		color: var(--clara-text);
 	}
 	.calendar-fields input:focus-visible,
 	.calendar-fields select:focus-visible,
 	.calendar-fields textarea:focus-visible {
-		outline: 1px solid #aaa;
+		outline: 1px solid var(--clara-text-subtle);
 		outline-offset: 1px;
 	}
 	.calendar-fields input[type="date"],
@@ -281,7 +281,7 @@
 		padding-top: 0.65rem;
 	}
 	.calendar-subsection {
-		border-inline-start: 1px solid #444;
+		border-inline-start: 1px solid var(--clara-border-strong);
 		padding-inline-start: 0.75rem;
 	}
 	.calendar-form-row {
@@ -296,9 +296,9 @@
 		margin-top: 0.5rem;
 	}
 	.calendar-form-actions .calendar-primary {
-		background: #e4e4e4;
-		border-color: #e4e4e4;
-		color: #111;
+		background: var(--clara-text-emphasis);
+		border-color: var(--clara-text-emphasis);
+		color: var(--clara-surface);
 	}
 	@media (max-width: 639px) {
 		.calendar-sheet,
@@ -325,6 +325,7 @@
 <main class="calendar-page" x-data="calendarPage" @clara-authenticated.window="authenticate()">
 	<header class="calendar-head">
 		<h1>Calendar</h1>
+		{{template "live-status" .}}
 		<button
 			class="calendar-options"
 			type="button"

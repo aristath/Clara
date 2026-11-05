@@ -3,172 +3,174 @@
 	import Alpine from "/vendor/alpine.min.js"
 	import { openDesktopSession } from "/generated/desktop.min.js"
 	import { createClaraClient, EXPECTED_USER_HEADER } from "/generated/client.min.js"
-	let scope = null
-	const clara = createClaraClient({
-		fetcher: (input, init = {}) => {
-			const headers = new Headers(init.headers)
-			if (scope) headers.set(EXPECTED_USER_HEADER, scope)
-			return fetch(input, {
-				...init,
-				headers,
-				signal: init.signal
-					? AbortSignal.any([init.signal, AbortSignal.timeout(45000)])
-					: AbortSignal.timeout(45000),
-			})
-		},
-	})
-	Alpine.data("desktopPage", () => ({
-		profile: null,
-		version: 0,
-		connection: "disconnected",
-		error: "",
-		session: null,
-		controller: null,
-		clipboard: "",
-		remoteClipboard: "",
-		clipboardDirty: false,
-		panel: "",
-		timer: null,
-		init() {
-			this.wake = async () => {
-				if (!this.profile || document.visibilityState !== "visible") return
-				try {
-					const auth = await clara.auth.status()
-					if (!auth.authenticated || auth.activeUserId !== this.profile) {
-						this.disconnect()
-						this.clipboard = this.remoteClipboard = ""
-						this.clipboardDirty = false
-						this.error = "Profile changed. Connect again for this account."
-						this.profile = scope = null
+	Alpine.data("desktopPage", () => {
+		let scope = null
+		const clara = createClaraClient({
+			fetcher: (input, init = {}) => {
+				const headers = new Headers(init.headers)
+				if (scope) headers.set(EXPECTED_USER_HEADER, scope)
+				return fetch(input, {
+					...init,
+					headers,
+					signal: init.signal
+						? AbortSignal.any([init.signal, AbortSignal.timeout(45000)])
+						: AbortSignal.timeout(45000),
+				})
+			},
+		})
+		return {
+			profile: null,
+			version: 0,
+			connection: "disconnected",
+			error: "",
+			session: null,
+			controller: null,
+			clipboard: "",
+			remoteClipboard: "",
+			clipboardDirty: false,
+			panel: "",
+			timer: null,
+			init() {
+				this.wake = async () => {
+					if (!this.profile || document.visibilityState !== "visible") return
+					try {
+						const auth = await clara.auth.status()
+						if (!auth.authenticated || auth.activeUserId !== this.profile) {
+							this.disconnect()
+							this.clipboard = this.remoteClipboard = ""
+							this.clipboardDirty = false
+							this.error = "Profile changed. Connect again for this account."
+							this.profile = scope = null
+						}
+					} catch (error) {
+						this.error = error.message
 					}
+				}
+				this.leave = () => this.disconnect()
+				window.addEventListener("pagehide", this.leave)
+				for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
+				document.addEventListener("visibilitychange", this.wake)
+				this.timer = setInterval(this.wake, 5000)
+			},
+			destroy() {
+				this.disconnect()
+				clearInterval(this.timer)
+				window.removeEventListener("pagehide", this.leave)
+				for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
+				document.removeEventListener("visibilitychange", this.wake)
+			},
+			async connect() {
+				if (this.connection !== "disconnected") return
+				this.disconnect()
+				const version = this.version,
+					controller = new AbortController()
+				this.controller = controller
+				this.connection = "connecting"
+				this.error = ""
+				const current = () => version === this.version && !controller.signal.aborted
+				try {
+					const session = await openDesktopSession(this.$refs.surface, {
+						signal: controller.signal,
+						checkAccess: async () => {
+							const auth = await clara.auth.status()
+							if (!current()) return
+							if (!auth.authenticated || !auth.activeUserId) {
+								this.forgetProfile()
+								throw Error("Sign in to connect to Clara's desktop.")
+							}
+							if (this.profile && this.profile !== auth.activeUserId) {
+								this.clipboard = this.remoteClipboard = ""
+								this.clipboardDirty = false
+							}
+							this.profile = scope = auth.activeUserId
+							const response = await fetch("/api/desktop", {
+								headers: { [EXPECTED_USER_HEADER]: scope },
+								signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
+							})
+							if (!current()) return
+							if (!response.ok) {
+								if (response.status === 401 || response.status === 409) this.forgetProfile()
+								throw Error("Could not check desktop access. Sign in again and retry.")
+							}
+							const status = await response.json(),
+								currentAuth = await clara.auth.status()
+							if (!current()) return
+							if (!currentAuth.authenticated || currentAuth.activeUserId !== this.profile) {
+								this.forgetProfile()
+								throw Error("Profile changed. Connect again for this account.")
+							}
+							if (!status.available) throw Error("Desktop access is not configured for this account.")
+						},
+						onState: (state) => {
+							if (current()) this.connection = state
+						},
+						onError: (message) => {
+							if (current()) this.error = message
+						},
+						onClipboard: (text) => {
+							if (current()) {
+								this.remoteClipboard = text
+								if (!this.clipboardDirty) this.clipboard = text
+							}
+						},
+					})
+					if (!current()) {
+						session.disconnect()
+						return
+					}
+					this.session = session
+				} catch (error) {
+					if (current()) {
+						this.error = error.message
+						this.disconnect()
+					}
+				}
+			},
+			forgetProfile() {
+				this.profile = scope = null
+				this.clipboard = this.remoteClipboard = ""
+				this.clipboardDirty = false
+			},
+			disconnect() {
+				this.version++
+				this.controller?.abort()
+				this.controller = null
+				this.session?.disconnect()
+				this.session = null
+				this.connection = "disconnected"
+				if (this.$refs.options?.open) this.closePanel()
+			},
+			openPanel(panel = "options") {
+				this.panel = panel
+				this.$refs.options.showModal()
+			},
+			closePanel() {
+				this.$refs.options.close()
+				this.panel = ""
+				this.$refs.optionsButton.focus()
+			},
+			sendClipboard() {
+				if (this.connection !== "connected" || !this.session) return
+				try {
+					this.session.paste(this.clipboard)
+					this.clipboardDirty = false
+					this.remoteClipboard = this.clipboard
+					this.closePanel()
+					this.session.focus()
 				} catch (error) {
 					this.error = error.message
 				}
-			}
-			this.leave = () => this.disconnect()
-			window.addEventListener("pagehide", this.leave)
-			for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
-			document.addEventListener("visibilitychange", this.wake)
-			this.timer = setInterval(this.wake, 5000)
-		},
-		destroy() {
-			this.disconnect()
-			clearInterval(this.timer)
-			window.removeEventListener("pagehide", this.leave)
-			for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
-			document.removeEventListener("visibilitychange", this.wake)
-		},
-		async connect() {
-			if (this.connection !== "disconnected") return
-			this.disconnect()
-			const version = this.version,
-				controller = new AbortController()
-			this.controller = controller
-			this.connection = "connecting"
-			this.error = ""
-			const current = () => version === this.version && !controller.signal.aborted
-			try {
-				const session = await openDesktopSession(this.$refs.surface, {
-					signal: controller.signal,
-					checkAccess: async () => {
-						const auth = await clara.auth.status()
-						if (!current()) return
-						if (!auth.authenticated || !auth.activeUserId) {
-							this.forgetProfile()
-							throw Error("Sign in to connect to Clara's desktop.")
-						}
-						if (this.profile && this.profile !== auth.activeUserId) {
-							this.clipboard = this.remoteClipboard = ""
-							this.clipboardDirty = false
-						}
-						this.profile = scope = auth.activeUserId
-						const response = await fetch("/api/desktop", {
-							headers: { [EXPECTED_USER_HEADER]: scope },
-							signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
-						})
-						if (!current()) return
-						if (!response.ok) {
-							if (response.status === 401 || response.status === 409) this.forgetProfile()
-							throw Error("Could not check desktop access. Sign in again and retry.")
-						}
-						const status = await response.json(),
-							currentAuth = await clara.auth.status()
-						if (!current()) return
-						if (!currentAuth.authenticated || currentAuth.activeUserId !== this.profile) {
-							this.forgetProfile()
-							throw Error("Profile changed. Connect again for this account.")
-						}
-						if (!status.available) throw Error("Desktop access is not configured for this account.")
-					},
-					onState: (state) => {
-						if (current()) this.connection = state
-					},
-					onError: (message) => {
-						if (current()) this.error = message
-					},
-					onClipboard: (text) => {
-						if (current()) {
-							this.remoteClipboard = text
-							if (!this.clipboardDirty) this.clipboard = text
-						}
-					},
-				})
-				if (!current()) {
-					session.disconnect()
-					return
-				}
-				this.session = session
-			} catch (error) {
-				if (current()) {
-					this.error = error.message
-					this.disconnect()
-				}
-			}
-		},
-		forgetProfile() {
-			this.profile = scope = null
-			this.clipboard = this.remoteClipboard = ""
-			this.clipboardDirty = false
-		},
-		disconnect() {
-			this.version++
-			this.controller?.abort()
-			this.controller = null
-			this.session?.disconnect()
-			this.session = null
-			this.connection = "disconnected"
-			if (this.$refs.options?.open) this.closePanel()
-		},
-		openPanel(panel = "options") {
-			this.panel = panel
-			this.$refs.options.showModal()
-		},
-		closePanel() {
-			this.$refs.options.close()
-			this.panel = ""
-			this.$refs.optionsButton.focus()
-		},
-		sendClipboard() {
-			if (this.connection !== "connected" || !this.session) return
-			try {
-				this.session.paste(this.clipboard)
-				this.clipboardDirty = false
-				this.remoteClipboard = this.clipboard
+			},
+			async fullscreen() {
 				this.closePanel()
-				this.session.focus()
-			} catch (error) {
-				this.error = error.message
-			}
-		},
-		async fullscreen() {
-			this.closePanel()
-			try {
-				if (document.fullscreenElement) await document.exitFullscreen()
-				else await this.$root.requestFullscreen()
-			} catch {
-				this.error = "Fullscreen is unavailable in this browser."
-			}
-		},
-	}))
+				try {
+					if (document.fullscreenElement) await document.exitFullscreen()
+					else await this.$root.requestFullscreen()
+				} catch {
+					this.error = "Fullscreen is unavailable in this browser."
+				}
+			},
+		}
+	})
 </script>
 {{end}}

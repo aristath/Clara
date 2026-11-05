@@ -1,7 +1,7 @@
 {{define "connect"}} {{template "workbench-style" .}}
 <style>
 	.connect-page .connect-card {
-		border: 1px solid #333;
+		border: 1px solid var(--clara-border);
 		padding: 1rem;
 		margin: 1rem 0;
 		min-width: 0;
@@ -23,7 +23,7 @@
 	.connect-page .connect-link {
 		display: block;
 		padding: 0.75rem;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		color: inherit;
 		text-align: center;
 		min-height: 44px;
@@ -34,7 +34,7 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 1rem;
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 		padding: 0.75rem 0;
 	}
 	.connect-page .connect-device > div {
@@ -52,7 +52,7 @@
 		text-decoration: line-through;
 	}
 	.connect-page .connect-pending {
-		border: 1px solid #555;
+		border: 1px solid var(--clara-border-focus);
 		padding: 0.75rem;
 		margin: 1rem 0;
 	}
@@ -83,6 +83,7 @@
 </style>
 <main class="workbench-page connect-page" x-data="connectPage" @chat-access-revoked.window="revoke()">
 	<h1>Connect</h1>
+	{{template "live-status" .}}
 	<button type="button" class="wb-options" aria-label="Connect options" aria-haspopup="dialog" @click="openOptions()">
 		⋮
 	</button>

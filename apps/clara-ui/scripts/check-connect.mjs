@@ -147,7 +147,7 @@ try {
 		true,
 	)
 	await page.getByRole("button", { name: "Open menu", exact: true }).click()
-	assert.equal(await page.getByRole("link", { name: "Connect", exact: true }).getAttribute("aria-current"), "page")
+	assert.equal(await page.getByRole("link", { name: "More", exact: true }).getAttribute("href"), "/more")
 	await page.keyboard.press("Escape")
 	const href = await page.getByRole("link", { name: "Open Clara on this phone", exact: true }).getAttribute("href")
 	assert.equal(href, payload())

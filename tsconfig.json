@@ -30,6 +30,9 @@
 	},
 	"include": [
 		"apps/clara-ui/core.ts",
+		"apps/clara-ui/navigation.ts",
+		"apps/clara-ui/terminal.ts",
+		"apps/clara-ui/shell.ts",
 		"apps/clara-ui/client.ts",
 		"apps/clara-ui/editor.ts",
 		"apps/clara-ui/desktop.ts",

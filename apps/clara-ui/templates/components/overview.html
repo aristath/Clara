@@ -1,7 +1,7 @@
 {{define "overview"}}
 <style>
 	.overview-page {
-		color: #eee;
+		color: var(--clara-text);
 		max-width: 54rem;
 		margin: auto;
 		padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom));
@@ -19,7 +19,7 @@
 		font-weight: 500;
 	}
 	.overview-page .runtime-status {
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.overview-page dl {
 		display: grid;
@@ -29,11 +29,11 @@
 	}
 	.overview-page dl > div {
 		padding: 1rem 0;
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 		min-width: 0;
 	}
 	.overview-page dt {
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.overview-page dd {
 		margin: 0;
@@ -44,23 +44,23 @@
 		margin: 0.5rem 0;
 	}
 	.overview-page .healthy {
-		color: #a6e3a1;
+		color: var(--clara-success);
 	}
 	.overview-page .offline,
 	.overview-page [role="alert"] {
-		color: #f38ba8;
+		color: var(--clara-error);
 	}
 	.overview-page button {
 		min-height: 44px;
 		padding: 0.5rem 0.75rem;
-		background: #161616;
-		border: 1px solid #444;
+		background: var(--clara-surface-raised);
+		border: 1px solid var(--clara-border-strong);
 		color: inherit;
 		font: inherit;
 		cursor: pointer;
 	}
 	.overview-page button:focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: 3px;
 	}
 	@media (min-width: 640px) {
@@ -71,6 +71,7 @@
 </style>
 <main class="overview-page" x-data="overviewPage">
 	<h1>Overview</h1>
+	{{template "live-status" .}}
 	<p class="runtime-status">Current server state from Clara API.</p>
 	<p role="status" x-show="loading && !data">Reading Clara runtime…</p>
 	<div x-show="!loading && !profile && !error">

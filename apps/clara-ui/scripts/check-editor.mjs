@@ -1,4 +1,4 @@
-/* global document, window, customElements */
+/* global document, window, customElements, getComputedStyle */
 import assert from "node:assert/strict"
 import { nativeFixture } from "./native-fixture.mjs"
 const fixture = await nativeFixture(),
@@ -46,6 +46,21 @@ try {
 	await page.keyboard.type("\n// appended")
 	assert.ok((await input.textContent()).includes("appended"))
 	assert.equal(await page.evaluate(() => window.documentChanges.at(-1).id), "one.js")
+	const textBeforeTheme = await input.textContent(),
+		changesBeforeTheme = await page.evaluate(() => window.documentChanges.length),
+		darkBackground = await page
+			.locator(".cm-editor")
+			.evaluate((element) => getComputedStyle(element).backgroundColor)
+	await page.evaluate(() => {
+		document.documentElement.dataset.claraTheme = "light"
+		window.dispatchEvent(new CustomEvent("clara-theme-changed", { detail: { theme: "light" } }))
+	})
+	assert.equal(await input.textContent(), textBeforeTheme)
+	assert.equal(await page.evaluate(() => window.documentChanges.length), changesBeforeTheme)
+	assert.notEqual(
+		await page.locator(".cm-editor").evaluate((element) => getComputedStyle(element).backgroundColor),
+		darkBackground,
+	)
 	await page.keyboard.press("Control+z")
 	assert.equal((await input.textContent()).includes("appended"), false)
 	await page.keyboard.press("Control+f")
@@ -85,7 +100,7 @@ try {
 	assert.deepEqual(errors, [])
 	await page.screenshot({ path: "/tmp/clara-native-code-editor-phone.png" })
 	console.log(
-		"PASS: native CodeMirror typing, parent updates, document ownership, undo, search, read-only state, same-language syntax highlighting and reconnect; isolated fixture.",
+		"PASS: native CodeMirror typing, theme changes without draft/history loss, parent updates, document ownership, undo, search, read-only state, syntax and reconnect; isolated fixture.",
 	)
 } finally {
 	await fixture.close()

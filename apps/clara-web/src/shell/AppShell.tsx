@@ -5,6 +5,7 @@ import { SetHeaderActionsProvider } from "./header-actions"
 import { NavDrawer } from "./NavDrawer"
 import { TopBar } from "./TopBar"
 import { SystemBar } from "./SystemBar"
+import { terminalSize as clampTerminalSize } from "./terminal-view"
 import "./shell.css"
 
 const TerminalPane = lazy(() => import("./TerminalPane"))
@@ -50,7 +51,7 @@ export function AppShell({
 
 	function resizeTerminal(event: PointerEvent<HTMLDivElement>) {
 		const bounds = workspace.current?.getBoundingClientRect()
-		if (bounds) setTerminalSize(Math.max(20, Math.min(80, ((bounds.bottom - event.clientY) / bounds.height) * 100)))
+		if (bounds) setTerminalSize(clampTerminalSize(((bounds.bottom - event.clientY) / bounds.height) * 100))
 	}
 
 	return (
@@ -112,7 +113,7 @@ export function AppShell({
 									if (event.key === "ArrowUp" || event.key === "ArrowDown") {
 										event.preventDefault()
 										setTerminalSize((size) =>
-											Math.max(20, Math.min(80, size + (event.key === "ArrowUp" ? 5 : -5))),
+											clampTerminalSize(size + (event.key === "ArrowUp" ? 5 : -5)),
 										)
 									}
 								}}

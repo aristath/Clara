@@ -808,7 +808,7 @@ try {
 	const beforeSwitch = writes.length
 	switchOnWrite = true
 	await main.getByRole("button", { name: "Save", exact: true }).click()
-	await page.waitForFunction(() => document.querySelector(".settings-page")._x_dataStack[0].profile === "user-2")
+	await page.waitForFunction(() => document.querySelector(".settings-page")?._x_dataStack?.[0]?.profile === "user-2")
 	await page.getByRole("textbox", { name: "Workspace", exact: true }).waitFor()
 	assert.equal(writes.length, beforeSwitch)
 	assert.equal(await page.getByRole("textbox", { name: "Workspace", exact: true }).inputValue(), "/fixture/user-2")
@@ -818,7 +818,7 @@ try {
 	await page.getByRole("textbox", { name: "Workspace", exact: true }).fill("Accepted before profile switch")
 	switchAfterWrite = true
 	await main.getByRole("button", { name: "Save", exact: true }).click()
-	await page.waitForFunction(() => document.querySelector(".settings-page")._x_dataStack[0].profile === "user-2")
+	await page.waitForFunction(() => document.querySelector(".settings-page")?._x_dataStack?.[0]?.profile === "user-2")
 	await page.getByRole("textbox", { name: "Workspace", exact: true }).waitFor()
 	assert.equal(preferences["user-1"].workspace, "Accepted before profile switch")
 	assert.equal(await page.getByRole("textbox", { name: "Workspace", exact: true }).inputValue(), "/fixture/user-2")

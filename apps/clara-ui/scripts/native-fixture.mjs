@@ -5,7 +5,7 @@ import { createServer } from "node:net"
 import { once } from "node:events"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-export async function nativeFixture() {
+export async function nativeFixture({ coreBaseUrl = "http://127.0.0.1:1" } = {}) {
 	const root = resolve(import.meta.dirname, "../../.."),
 		dir = await mkdtemp(join(tmpdir(), "clara-native-fixture-"))
 	const reservation = createServer()
@@ -14,10 +14,7 @@ export async function nativeFixture() {
 	await new Promise((r) => reservation.close(r))
 	execFileSync("go", ["build", "-o", join(dir, "ui"), "."], { cwd: join(root, "apps/clara-ui") })
 	for (const name of ["web", "templates"]) await symlink(join(root, "apps/clara-ui", name), join(dir, name))
-	await writeFile(
-		join(dir, "config.json"),
-		JSON.stringify({ listen: "127.0.0.1:" + port, coreBaseUrl: "http://127.0.0.1:1" }),
-	)
+	await writeFile(join(dir, "config.json"), JSON.stringify({ listen: "127.0.0.1:" + port, coreBaseUrl }))
 	const server = spawn(join(dir, "ui"), [], { cwd: dir, stdio: "ignore" }),
 		browser = await chromium.launch({ headless: true })
 
@@ -40,7 +37,7 @@ export async function nativeFixture() {
 				server.kill("SIGTERM")
 				await exited
 			}
-			await rm(dir, { recursive: true, force: true })
+			await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 		},
 	}
 }

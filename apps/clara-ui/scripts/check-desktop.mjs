@@ -177,11 +177,15 @@ try {
 	await held.promise
 	profile = "user-2"
 	release.resolve()
-	await page.getByRole("alert").filter({ hasText: "Profile changed. Connect again" }).first().waitFor()
+	await page.waitForFunction(
+		() => document.querySelector(".desktop-page")?._x_dataStack?.[0]?.connection === "disconnected",
+	)
 	await status.filter({ hasText: /^Disconnected$/ }).waitFor()
 	assert.equal(connections, 1)
 	assert.equal(await page.locator('[aria-label="Clipboard text"]').inputValue(), "")
 	profile = "user-1"
+	await page.reload()
+	await page.getByRole("button", { name: "Connect", exact: true }).waitFor()
 	held = Promise.withResolvers()
 	release = Promise.withResolvers()
 	// Cancelling a delayed access check must not open a late connection.
@@ -215,6 +219,7 @@ try {
 	assert.equal(await page.locator('[aria-label="Clipboard text"]').inputValue(), "")
 	assert.equal(await surface.locator("canvas").count(), 0)
 	profile = "user-1"
+	await page.reload()
 	await page.getByRole("button", { name: "Connect", exact: true }).click()
 	await status.filter({ hasText: /^Connected$/ }).waitFor()
 	const closesBefore = closeCount

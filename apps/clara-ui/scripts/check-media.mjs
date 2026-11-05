@@ -835,7 +835,7 @@ try {
 	switchOnWrite = true
 	await viewer.getByRole("button", { name: "Save details", exact: true }).click()
 	await viewer.waitFor({ state: "hidden" })
-	await page.waitForFunction(() => document.querySelector(".media-library")._x_dataStack[0].profile === "user-2")
+	await page.waitForFunction(() => document.querySelector(".media-library")?._x_dataStack?.[0]?.profile === "user-2")
 	assert.equal(writes.length, beforeSwitch)
 	assert.equal(await root.locator(".asset-card").count(), 0)
 	assert.equal(assets.find((item) => item.id === "image").filename, "changed.png")
@@ -846,7 +846,7 @@ try {
 	switchAfterWrite = true
 	await viewer.getByRole("button", { name: "Save details", exact: true }).click()
 	await viewer.waitFor({ state: "hidden" })
-	await page.waitForFunction(() => document.querySelector(".media-library")._x_dataStack[0].profile === "user-2")
+	await page.waitForFunction(() => document.querySelector(".media-library")?._x_dataStack?.[0]?.profile === "user-2")
 	assert.equal(await root.locator(".asset-card").count(), 0)
 	assert.equal(assets.find((item) => item.id === "image").filename, "accepted-before-switch.png")
 	profile = null

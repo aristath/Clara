@@ -23,7 +23,7 @@
 		grid-column: 1/-1;
 	}
 	.runs-page .run-row[aria-current="true"] {
-		border-color: #eee;
+		border-color: var(--clara-text);
 	}
 	.runs-page .run-row span {
 		overflow-wrap: anywhere;
@@ -40,7 +40,7 @@
 		overflow: auto;
 	}
 	.runs-page .run-event {
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 		padding-top: 0.75rem;
 	}
 	.runs-page .run-event header {
@@ -60,6 +60,7 @@
 </style>
 <main class="workbench-page runs-page" x-data="runsPage">
 	<h1>Runs</h1>
+	{{template "live-status" .}}
 	<button
 		class="wb-options"
 		type="button"

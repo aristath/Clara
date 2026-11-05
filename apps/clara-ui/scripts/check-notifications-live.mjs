@@ -19,6 +19,7 @@ try {
 		releaseList
 	page.on("pageerror", (error) => errors.push(error.message))
 	await page.addInitScript(() => {
+		window.notificationDocument = crypto.randomUUID()
 		window.permissionRequests = 0
 		window.Notification = class {
 			static permission = localStorage.getItem("fixture.permission") || "default"
@@ -149,8 +150,14 @@ try {
 	assert.equal(await page.evaluate(() => localStorage.getItem("clara.push.enabled.one")), null)
 	await dialog.getByRole("button", { name: "Enable notifications", exact: true }).click()
 	await dialog.getByText("Notifications enabled on this device.", { exact: true }).waitFor()
+	const previousDocument = await page.evaluate(() => window.notificationDocument),
+		previousProfileSockets = sockets.length
 	profile = "two"
 	await page.evaluate(() => window.dispatchEvent(new Event("clara-authenticated")))
+	await page.waitForFunction((previous) => window.notificationDocument !== previous, previousDocument)
+	while (sockets.length === previousProfileSockets) await page.waitForTimeout(10)
+	sockets.at(-1).send(JSON.stringify({ type: "hello", instance: "notifications-instance" }))
+	await settings()
 	await dialog.getByRole("button", { name: "Enable notifications", exact: true }).waitFor()
 	assert.equal(await page.evaluate(() => localStorage.getItem("clara.push.enabled.two")), null)
 	assert.equal(await page.evaluate(() => localStorage.getItem("clara.push.enabled.one")), "true")

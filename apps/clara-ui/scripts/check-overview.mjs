@@ -84,10 +84,8 @@ try {
 	assert.equal(typeof release, "function", "health request reached the fixture")
 	profile = "user-2"
 	release()
-	await page.getByText("Profile changed. Retry to refresh Overview.", { exact: true }).waitFor()
-	assert.equal(await page.getByText("user-1", { exact: true }).isVisible(), false)
-	await page.getByRole("button", { name: "Retry", exact: true }).click()
 	await page.getByText("user-2", { exact: true }).waitFor()
+	assert.equal(await page.getByText("user-1", { exact: true }).isVisible(), false)
 	await page.getByText("2 profiles", { exact: true }).waitFor()
 	await page.screenshot({ path: "/tmp/clara-native-overview-phone.png" })
 	for (const width of [320, 1280]) {
@@ -99,8 +97,8 @@ try {
 	await page.getByRole("button", { name: "Sign in", exact: true }).waitFor()
 	assert.equal(await page.getByText("user-2", { exact: true }).isVisible(), false)
 	await page.getByRole("button", { name: "Sign in", exact: true }).click()
-	await page.locator('.app-navigation a[href="/overview"]').waitFor()
-	assert.equal(await page.locator('.app-navigation a[href="/overview"]').getAttribute("aria-current"), "page")
+	await page.getByRole("link", { name: "More", exact: true }).waitFor()
+	assert.equal(await page.getByRole("link", { name: "More", exact: true }).getAttribute("href"), "/more")
 	assert.ok(healthReads >= 5)
 	assert.deepEqual(errors, [])
 	console.log(

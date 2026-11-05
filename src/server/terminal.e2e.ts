@@ -5,9 +5,11 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
 import { WebSocket } from "ws"
+import { nativeFixture, type NativeFixture } from "../../apps/clara-ui/scripts/native-fixture.mjs"
 
 let root: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
 let closeTerminals: () => void
+let nativeUI: NativeFixture, nativeContext: BrowserContext, nativePage: Page
 
 beforeAll(async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-terminal-"))
@@ -35,21 +37,39 @@ beforeAll(async () => {
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
 	page = await context.newPage()
 	page.setDefaultTimeout(10000)
+	nativeUI = await nativeFixture({ coreBaseUrl: baseURL })
+	nativeContext = await nativeUI.browser.newContext({
+		baseURL: `http://127.0.0.1:${nativeUI.port}`,
+		viewport: { width: 390, height: 844 },
+	})
+	expect((await nativeContext.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(
+		true,
+	)
+	nativePage = await nativeContext.newPage()
+	nativePage.setDefaultTimeout(10000)
+	await nativePage.route("**/api/**", (route) => {
+		if (new URL(route.request().url()).pathname.startsWith("/api/auth/")) return route.continue()
+		return route.fulfill({ status: 503, json: { message: "Isolated terminal fixture" } })
+	})
 }, 30000)
 
 afterAll(async () => {
+	await nativeContext?.close()
+	await nativeUI?.close()
 	await context?.close()
 	await browser?.close()
 	closeTerminals?.()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	rmSync(root, { recursive: true, force: true })
+	rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 	vi.doUnmock("$lib/server/core/paths")
 })
 
-it("rejects unauthenticated and cross-origin shell connections", async () => {
-	async function rejected(origin: string) {
+it("rejects unauthenticated, cross-origin and mismatched-profile shell connections", async () => {
+	async function rejected(origin: string, expectedUser = "", cookie = "") {
 		return new Promise<number>((resolve, reject) => {
-			const socket = new WebSocket(baseURL.replace("http:", "ws:") + "/api/terminal/ws", { origin })
+			const url = new URL("/api/terminal/ws", baseURL.replace("http:", "ws:"))
+			if (expectedUser) url.searchParams.set("expectedUser", expectedUser)
+			const socket = new WebSocket(url, { origin, headers: cookie ? { cookie } : {} })
 			socket.on("unexpected-response", (_, response) => {
 				response.resume()
 				socket.terminate()
@@ -64,6 +84,26 @@ it("rejects unauthenticated and cross-origin shell connections", async () => {
 	}
 	expect(await rejected(baseURL)).toBe(401)
 	expect(await rejected("http://unrelated.example")).toBe(403)
+	const cookie = (await context.cookies()).map((item) => item.name + "=" + item.value).join("; ")
+	expect(await rejected(baseURL, "user-2", cookie)).toBe(409)
+})
+
+it("accepts the matching expected profile without changing the terminal upgrade contract", async () => {
+	const cookie = (await context.cookies()).map((item) => item.name + "=" + item.value).join("; ")
+	await new Promise<void>((resolve, reject) => {
+		const socket = new WebSocket(baseURL.replace("http:", "ws:") + "/api/terminal/ws?expectedUser=user-1", {
+			origin: baseURL,
+			headers: { cookie },
+		})
+		socket.once("unexpected-response", (_, response) => {
+			response.resume()
+			socket.terminate()
+			reject(Error("Matching terminal profile rejected"))
+		})
+		socket.once("open", () => socket.close())
+		socket.once("close", () => resolve())
+		socket.once("error", reject)
+	})
 })
 
 it("executes in a real TTY and resizes the page and terminal together", async () => {
@@ -199,4 +239,123 @@ it("preserves Unicode across large browser input chunks", async () => {
 	})
 	expect(received.equals(Buffer.from(payload))).toBe(true)
 	await page.getByRole("button", { name: "Close Terminal 1", exact: true }).click()
+})
+
+it("keeps a real native PTY through page navigation, theme, hide, resize and independent tab closure", async () => {
+	await nativePage.goto("/more")
+	await nativePage
+		.getByRole("navigation", { name: "More destinations", exact: true })
+		.getByRole("link", { name: "Overview", exact: true })
+		.waitFor()
+	await nativePage.getByRole("button", { name: "Open menu", exact: true }).click()
+	await nativePage.getByRole("button", { name: "Open terminal", exact: true }).click()
+	const terminal = nativePage.getByRole("region", { name: "Terminal", exact: true }),
+		panel = () => terminal.getByRole("tabpanel"),
+		text = () => panel().locator(".xterm-rows").textContent(),
+		command = async (value: string) => {
+			await panel().locator(".xterm-helper-textarea").focus()
+			await nativePage.keyboard.type(value)
+			await nativePage.keyboard.press("Enter")
+		},
+		alive = (pid: number) => {
+			try {
+				process.kill(pid, 0)
+				return true
+			} catch {
+				return false
+			}
+		}
+	await terminal
+		.getByRole("status")
+		.filter({ hasText: /^Connected$/ })
+		.waitFor()
+	await command(
+		"export NATIVE_SESSION=kept; cd /tmp; test -t 0 && printf '\\nNATIVE_TTY_OK\\n'; tty; printf '\\nNATIVE_PID=%s\\n' \"$$\"; printf 'NATIVE_SIZE='; stty size",
+	)
+	await expect.poll(text).toMatch(/NATIVE_PID=\d+/)
+	let output = (await text())!
+	expect(output).toContain("NATIVE_TTY_OK")
+	expect(output).toContain("/dev/pts/")
+	const firstPid = Number(/NATIVE_PID=(\d+)/.exec(output)![1]),
+		rows = Number(/NATIVE_SIZE=(\d+) \d+/.exec(output)?.[1])
+	expect(firstPid).toBeGreaterThan(0)
+	expect(rows).toBeGreaterThan(3)
+	const main = nativePage.locator("#clara-page"),
+		height = (await main.boundingBox())!.height,
+		divider = nativePage.getByRole("separator", { name: "Resize terminal", exact: true })
+	await divider.focus()
+	await nativePage.keyboard.press("ArrowUp")
+	expect((await main.boundingBox())!.height).toBeLessThan(height)
+	await command("printf '\\nNATIVE_RESIZED='; stty size")
+	await expect.poll(async () => Number(/NATIVE_RESIZED=(\d+) \d+/.exec((await text())!)?.[1])).toBeGreaterThan(rows)
+	await nativePage
+		.getByRole("navigation", { name: "More destinations", exact: true })
+		.getByRole("link", { name: "Overview", exact: true })
+		.click()
+	await nativePage.getByRole("heading", { name: "Overview", exact: true }).waitFor()
+	await command('printf \'\\nNATIVE_NAV=%s:%s:%s\\n\' "$NATIVE_SESSION" "$PWD" "$$"')
+	await expect.poll(text).toContain(`NATIVE_NAV=kept:/tmp:${firstPid}`)
+	await nativePage.getByRole("button", { name: "Open menu", exact: true }).click()
+	await nativePage.getByRole("button", { name: "Light mode", exact: true }).click()
+	await terminal.getByRole("button", { name: "Hide terminal pane", exact: true }).click()
+	expect(alive(firstPid)).toBe(true)
+	await nativePage.getByRole("button", { name: "Open menu", exact: true }).click()
+	await nativePage.getByRole("button", { name: "Open terminal", exact: true }).click()
+	await command('printf \'\\nNATIVE_REOPEN=%s:%s\\n\' "$NATIVE_SESSION" "$$"')
+	await expect.poll(text).toContain(`NATIVE_REOPEN=kept:${firstPid}`)
+	await terminal.getByRole("button", { name: "New terminal session", exact: true }).click()
+	await terminal.getByRole("tab", { name: "Terminal 2", exact: true }).waitFor()
+	await terminal
+		.getByRole("status")
+		.filter({ hasText: /^Connected$/ })
+		.last()
+		.waitFor()
+	await command("printf '\\nNATIVE_SECOND_PID=%s\\n' \"$$\"")
+	await expect.poll(text).toMatch(/NATIVE_SECOND_PID=\d+/)
+	output = (await text())!
+	const secondPid = Number(/NATIVE_SECOND_PID=(\d+)/.exec(output)![1])
+	expect(secondPid).not.toBe(firstPid)
+	await terminal.getByRole("button", { name: "Close Terminal 1", exact: true }).click()
+	await expect.poll(() => alive(firstPid)).toBe(false)
+	expect(alive(secondPid)).toBe(true)
+	await terminal.getByRole("button", { name: "Close Terminal 2", exact: true }).click()
+	await expect.poll(() => alive(secondPid)).toBe(false)
+	await terminal.waitFor({ state: "hidden" })
+	await nativePage.getByRole("button", { name: "Open menu", exact: true }).click()
+	await nativePage.getByRole("button", { name: "Open terminal", exact: true }).click()
+	await terminal.getByRole("tab", { name: "Terminal 3", exact: true }).waitFor()
+	await terminal.getByRole("button", { name: "Close Terminal 3", exact: true }).click()
+})
+
+it("closes native shell processes when its actual authenticated session is revoked", async () => {
+	await nativePage.goto("/more")
+	await nativePage
+		.getByRole("navigation", { name: "More destinations", exact: true })
+		.getByRole("link", { name: "Overview", exact: true })
+		.waitFor()
+	await nativePage.getByRole("button", { name: "Open menu", exact: true }).click()
+	await nativePage.getByRole("button", { name: "Open terminal", exact: true }).click()
+	const terminal = nativePage.getByRole("region", { name: "Terminal", exact: true })
+	await terminal
+		.getByRole("status")
+		.filter({ hasText: /^Connected$/ })
+		.waitFor()
+	await terminal.locator(".xterm-helper-textarea").focus()
+	await nativePage.keyboard.type("printf '\\nLOGOUT_PID=%s\\n' \"$$\"")
+	await nativePage.keyboard.press("Enter")
+	await expect.poll(() => terminal.locator(".xterm-rows").textContent()).toMatch(/LOGOUT_PID=\d+/)
+	const pid = Number(/LOGOUT_PID=(\d+)/.exec((await terminal.locator(".xterm-rows").textContent())!)![1])
+	expect((await nativeContext.request.post("/api/auth/logout")).ok()).toBe(true)
+	await nativePage.evaluate(() => window.dispatchEvent(new Event("focus")))
+	await expect
+		.poll(() => {
+			try {
+				process.kill(pid, 0)
+				return true
+			} catch {
+				return false
+			}
+		})
+		.toBe(false)
+	await terminal.waitFor({ state: "hidden" })
 })

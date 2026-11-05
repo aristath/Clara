@@ -1,4 +1,4 @@
-export { createClaraClient } from "../../packages/clara-shared/src/client"
+export { createClaraClient, setExpectedRequestUser } from "./account"
 export { displayText, normalizeContent } from "../../packages/clara-shared/src/types"
 export { messageContentFromTextAndAttachments, setTextPart } from "../../packages/clara-shared/src/chat-content"
 export { SLASH_COMMANDS, parseSlashCommand } from "../../packages/clara-shared/src/slash-commands"
@@ -55,7 +55,7 @@ export * from "../clara-web/src/features/todos/todo-utils"
 export { todoTagColors } from "../clara-web/src/routes/todo-tag-colors"
 export { clientUuid } from "../../packages/clara-shared/src/client-id"
 
-export { clara as workbenchClient, setExpectedRequestUser } from "../clara-web/src/client"
+export { clara as workbenchClient } from "../clara-web/src/client"
 export { parsePlaybookMetadata, playbookMetadataPatch } from "../clara-web/src/features/playbooks/metadata"
 export {
 	initialPlaybookRunViewState,

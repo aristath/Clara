@@ -101,7 +101,7 @@ try {
 	assert.equal(await label.inputValue(), "Remember me")
 	user = "user-2"
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")))
-	await page.waitForFunction(() => document.querySelector('[aria-label="Display name"]').value === "Mary")
+	await page.waitForFunction(() => document.querySelector('[aria-label="Display name"]')?.value === "Mary")
 	assert.equal(await pin.inputValue(), "")
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent("open-chat-menu")))
 	await page.waitForFunction(() => document.querySelector(".chat-menu-profile-name").textContent === "Mary")
@@ -115,10 +115,8 @@ try {
 	assert.equal(typeof release, "function")
 	user = "user-1"
 	release()
-	await page.getByText("Profile changed. Retry to refresh your profile.", { exact: true }).waitFor()
-	await page.getByRole("button", { name: "Retry profile", exact: true }).click()
-	await label.waitFor()
-	assert.equal(await label.inputValue(), "Remember me")
+	await page.waitForFunction(() => document.querySelector('[aria-label="Display name"]')?.value === "Remember me")
+	assert.equal(await pin.inputValue(), "")
 	await page.screenshot({ path: "/tmp/clara-native-profile-phone.png" })
 	for (const width of [320, 1280]) {
 		await page.setViewportSize({ width, height: 900 })
