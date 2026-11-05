@@ -1,0 +1,533 @@
+{{define "skills-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		createClaraClient,
+		EXPECTED_USER_HEADER,
+		groupSkills,
+		skillDraft,
+		skillInput,
+		skillMatchesInput,
+		newSkillInput,
+	} from "/generated/client.min.js"
+	let scope = null
+	const clara = createClaraClient({
+		fetcher: (input, init = {}) => {
+			const headers = new Headers(init.headers)
+			if (scope) headers.set(EXPECTED_USER_HEADER, scope)
+			return fetch(input, {
+				...init,
+				headers,
+				signal: AbortSignal.any([AbortSignal.timeout(45000), ...(init.signal ? [init.signal] : [])]),
+			})
+		},
+	})
+	Alpine.data("skillsPage", () => ({
+		profile: null,
+		version: 0,
+		reads: 0,
+		writing: 0,
+		loading: true,
+		busy: false,
+		reloading: false,
+		items: [],
+		loaded: false,
+		selectedId: null,
+		record: null,
+		draft: skillDraft(null),
+		baseline: "",
+		hydrating: false,
+		draftBlocked: false,
+		error: "",
+		notice: "",
+		noticeError: false,
+		panel: "",
+		returnFocus: null,
+		pendingNew: null,
+		pendingBlocked: false,
+		pendingStorageFailed: false,
+		journalError: "",
+		recoveredId: null,
+		refreshPending: false,
+		staleSelection: false,
+		groupSkills,
+		get selected() {
+			return this.items.find((item) => item.id === this.selectedId) ?? null
+		},
+		get dirty() {
+			return !!this.record && JSON.stringify(this.draft) !== this.baseline
+		},
+		get changedElsewhere() {
+			return (
+				this.dirty &&
+				this.selected &&
+				!skillMatchesInput(this.selected, skillInput(skillDraft(this.record), this.record.id))
+			)
+		},
+		get draftKey() {
+			return "clara-ui-skill-draft:" + this.profile + ":" + this.selectedId
+		},
+		get pendingKey() {
+			return "clara-ui-skill-create:" + this.profile
+		},
+		init() {
+			this.$watch("draft", () => this.persist())
+			this.wake = () => {
+				if (document.visibilityState === "visible" && !this.reloading) void this.load()
+			}
+			for (const event of ["focus", "online", "clara-authenticated"]) window.addEventListener(event, this.wake)
+			this.authTimer = setInterval(() => {
+				if (this.profile && document.visibilityState === "visible")
+					void this.authorized().catch((error) => {
+						if (!this.scopeError(error)) this.error = error.message
+					})
+			}, 5000)
+			this.unload = (event) => {
+				if (this.dirty) {
+					this.persist()
+					event.preventDefault()
+				}
+			}
+			window.addEventListener("beforeunload", this.unload)
+			void this.load()
+		},
+		destroy() {
+			this.persist()
+			this.version++
+			clearInterval(this.authTimer)
+			for (const event of ["focus", "online", "clara-authenticated"]) window.removeEventListener(event, this.wake)
+			window.removeEventListener("beforeunload", this.unload)
+		},
+		async authorized() {
+			const auth = await clara.auth.status()
+			if (!auth.authenticated || !auth.activeUserId || (this.profile && auth.activeUserId !== this.profile))
+				throw Object.assign(Error("Profile changed. Refresh skills before continuing."), { status: 409 })
+			return auth.activeUserId
+		},
+		scopeError(error) {
+			if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+				this.revoke()
+				return true
+			}
+			return false
+		},
+		revoke() {
+			if (this.reloading) return
+			this.persist()
+			this.reloading = true
+			this.version++
+			this.profile = scope = null
+			this.items = []
+			this.record = null
+			this.draft = skillDraft(null)
+			this.pendingNew = null
+			this.recoveredId = null
+			this.selectedId = null
+			this.loaded = false
+			this.$refs.options.close()
+			this.$dispatch("chat-access-revoked")
+			location.reload()
+		},
+		async load() {
+			if (this.reloading) return
+			if (this.busy) {
+				this.refreshPending = true
+				return
+			}
+			const version = this.version,
+				request = ++this.reads,
+				epoch = this.writing
+			this.loading = true
+			try {
+				const auth = await clara.auth.status()
+				if (version !== this.version || request !== this.reads) return
+				if (this.profile && (!auth.authenticated || auth.activeUserId !== this.profile)) {
+					this.revoke()
+					return
+				}
+				if (!auth.authenticated || !auth.activeUserId) return
+				const profile = auth.activeUserId
+				if (!this.profile) {
+					this.profile = scope = profile
+					this.restorePending()
+				}
+				const items = await clara.skills.list()
+				await this.authorized()
+				if (version !== this.version || request !== this.reads || epoch !== this.writing) return
+				this.items = items
+				this.staleSelection = false
+				this.loaded = true
+				this.error = ""
+				const selected = items.find((item) => item.id === this.selectedId)
+				if (selected) {
+					if (!this.dirty && !this.busy) this.apply(selected)
+				} else if (!this.dirty && !this.busy) {
+					const first = items[0] ?? null
+					this.selectedId = first?.id ?? null
+					this.apply(first)
+					if (first) this.restore()
+				}
+				if (this.pendingNew) await this.recoverNew(false)
+			} catch (error) {
+				if (version === this.version && request === this.reads && !this.scopeError(error))
+					this.error = error.message
+			} finally {
+				if (version === this.version && request === this.reads) this.loading = false
+			}
+		},
+		apply(record) {
+			if (record?.id !== this.record?.id) this.draftBlocked = false
+			this.hydrating = true
+			this.record = record
+			this.selectedId = record?.id ?? null
+			this.draft = skillDraft(record)
+			this.baseline = JSON.stringify(this.draft)
+			this.hydrating = false
+		},
+		select(id) {
+			if (this.busy || id === this.selectedId) return
+			this.staleSelection = false
+			if (this.dirty && !confirm('Discard unsaved changes to "' + (this.record?.name ?? this.selectedId) + '"?'))
+				return
+			this.discard()
+			this.notice = ""
+			this.apply(this.items.find((item) => item.id === id) ?? null)
+			this.restore()
+			if (matchMedia("(max-width:48em)").matches)
+				this.$nextTick(() => this.$refs.editor.scrollIntoView({ block: "start" }))
+		},
+		editContent(event) {
+			if (!this.busy && event.id === this.selectedId) this.draft.content = event.value
+		},
+		persist() {
+			if (!this.profile || !this.record || this.hydrating || this.draftBlocked) return
+			try {
+				if (this.dirty) sessionStorage.setItem(this.draftKey, JSON.stringify(this.draft))
+				else sessionStorage.removeItem(this.draftKey)
+				this.journalError = ""
+			} catch {
+				this.journalError =
+					"Browser draft storage is unavailable. Keep this page open or save your edits before leaving."
+			}
+		},
+		restore() {
+			this.draftBlocked = false
+			let raw
+			try {
+				raw = sessionStorage.getItem(this.draftKey)
+				const saved = JSON.parse(raw || "null")
+				if (!saved) return
+				if (
+					!["name", "description", "content"].every((key) => typeof saved[key] === "string") ||
+					typeof saved.disabled !== "boolean"
+				)
+					throw Error("Unreadable skill draft")
+				this.draft = saved
+			} catch {
+				try {
+					if (raw) sessionStorage.setItem(this.draftKey + ":recovery:" + Date.now(), raw)
+				} catch {
+					this.draftBlocked = true
+				}
+				this.notice =
+					"Saved skill draft could not be read. Its original record is retained; the skill remains available."
+				this.noticeError = true
+			}
+		},
+		discard() {
+			if (!this.draftBlocked)
+				try {
+					sessionStorage.removeItem(this.draftKey)
+				} catch {}
+		},
+		resetDraft() {
+			if (this.busy || !this.selected) return
+			this.discard()
+			this.apply(this.selected)
+			this.notice = ""
+		},
+		openOptions() {
+			this.returnFocus = document.activeElement
+			this.panel = "options"
+			this.$refs.options.showModal()
+		},
+		backdrop(event) {
+			const dialog = this.$refs.options,
+				rect = dialog.getBoundingClientRect()
+			if (
+				event.target === dialog &&
+				(event.clientX < rect.left ||
+					event.clientX > rect.right ||
+					event.clientY < rect.top ||
+					event.clientY > rect.bottom)
+			)
+				this.closeOptions()
+		},
+		closeOptions() {
+			this.$refs.options.close()
+			this.panel = ""
+			this.returnFocus?.focus?.()
+		},
+		async operation(action) {
+			if (this.busy || !this.profile) return
+			const version = this.version
+			this.busy = true
+			this.writing++
+			this.reads++
+			this.loading = false
+			this.notice = ""
+			this.noticeError = false
+			try {
+				await this.authorized()
+				if (version !== this.version) return
+				await action(version)
+			} catch (error) {
+				if (version === this.version && !this.scopeError(error)) {
+					this.notice = error.message
+					this.noticeError = true
+					this.persist()
+				}
+			} finally {
+				if (version === this.version) {
+					this.busy = false
+					if (this.refreshPending) {
+						this.refreshPending = false
+						void this.load()
+					}
+				}
+			}
+		},
+		async save() {
+			if (!this.selected || !this.dirty || this.staleSelection) return
+			const id = this.selectedId,
+				input = skillInput(this.draft, id)
+			await this.operation(async (version) => {
+				let saved
+				try {
+					saved = await clara.skills.save(id, input)
+				} catch (error) {
+					if (this.scopeError(error)) return
+					let canonical
+					try {
+						canonical = await clara.skills.get(id)
+					} catch (readError) {
+						if (this.scopeError(readError)) return
+					}
+					if (!canonical || !skillMatchesInput(canonical, input)) throw error
+					saved = canonical
+				}
+				await this.authorized()
+				if (version !== this.version) return
+				this.discard()
+				this.items = this.items.map((item) => (item.id === id ? saved : item))
+				this.apply(saved)
+				this.notice = "Saved"
+				void this.load()
+			})
+		},
+		async remove(reset = false) {
+			const selected = this.selected
+			if (!selected || this.busy || (reset && !selected.hasOverlay)) return
+			const question = reset
+				? 'Remove local override for "' + selected.name + '"?'
+				: selected.hasCore
+					? "Disable this bundled skill locally?"
+					: 'Delete skill "' + selected.name + '"?'
+			if (!confirm(question)) return
+			this.closeOptions()
+			await this.operation(async (version) => {
+				let mode = selected.hasCore ? "disabled" : "removed"
+				try {
+					if (reset) await clara.skills.reset(selected.id)
+					else {
+						const result = await clara.skills.delete(selected.id)
+						mode = result.mode ?? mode
+					}
+				} catch (error) {
+					if (this.scopeError(error)) return
+					let canonical = null,
+						absent = false
+					try {
+						canonical = await clara.skills.get(selected.id)
+					} catch (readError) {
+						if (this.scopeError(readError)) return
+						absent = readError.status === 404
+					}
+					const confirmed = reset
+						? absent || (canonical && !canonical.hasOverlay)
+						: absent ||
+							(canonical?.disabled &&
+								!!canonical.coreSnapshot &&
+								skillMatchesInput(canonical, { ...canonical.coreSnapshot, disabled: true }))
+					if (canonical?.disabled) mode = "disabled"
+					if (!confirmed) throw error
+				}
+				await this.authorized()
+				if (version !== this.version) return
+				this.discard()
+				this.hydrating = true
+				this.draft = skillDraft(this.record)
+				this.baseline = JSON.stringify(this.draft)
+				this.hydrating = false
+				let items
+				try {
+					items = await clara.skills.list()
+				} catch (error) {
+					if (this.scopeError(error)) return
+					this.staleSelection = true
+					throw Error(
+						(reset ? "Reset" : mode === "disabled" ? "Disabled" : "Deleted") +
+							". Refresh skills to load the saved version. " +
+							error.message,
+					)
+				}
+				await this.authorized()
+				if (version !== this.version) return
+				this.items = items
+				this.apply(items.find((item) => item.id === selected.id) ?? items[0] ?? null)
+				this.notice = reset ? "Reset" : mode === "disabled" ? "Disabled" : "Deleted"
+			})
+		},
+		restorePending() {
+			let raw
+			try {
+				raw = sessionStorage.getItem(this.pendingKey)
+				const saved = JSON.parse(raw || "null")
+				if (!saved) return
+				if (!Array.isArray(saved.before) || saved.before.some((id) => typeof id !== "string"))
+					throw Error("Unreadable pending create")
+				if (
+					!saved.input ||
+					!["name", "description", "content"].every((key) => typeof saved.input[key] === "string") ||
+					typeof saved.input.disabled !== "boolean"
+				)
+					throw Error("Unreadable create input")
+				this.pendingNew = saved
+			} catch {
+				try {
+					if (raw) sessionStorage.setItem(this.pendingKey + ":recovery:" + Date.now(), raw)
+				} catch {
+					this.pendingBlocked = true
+				}
+				this.notice =
+					"Saved new-skill progress could not be read. Its original record is retained; check existing skills before creating another."
+				this.noticeError = true
+			}
+		},
+		async create() {
+			if (this.busy) return
+			if (this.dirty && !confirm('Discard unsaved changes to "' + (this.record?.name ?? this.selectedId) + '"?'))
+				return
+			this.closeOptions()
+			if (this.pendingNew) {
+				await this.recoverNew(true)
+				return
+			}
+			await this.operation(async (version) => {
+				const items = await clara.skills.list()
+				await this.authorized()
+				if (version !== this.version) return
+				this.pendingNew = { before: items.map((item) => item.id), input: { ...newSkillInput } }
+				this.pendingStorageFailed = false
+				try {
+					if (!this.pendingBlocked) sessionStorage.setItem(this.pendingKey, JSON.stringify(this.pendingNew))
+				} catch {
+					this.pendingStorageFailed = true
+				}
+				let skill
+				try {
+					skill = await clara.skills.create(newSkillInput)
+				} catch (error) {
+					if (this.scopeError(error)) return
+					let recovered
+					try {
+						recovered = await this.findNew()
+					} catch (readError) {
+						if (this.scopeError(readError)) return
+					}
+					if (!recovered)
+						throw Error(
+							"New skill was not confirmed. Its create intent is kept; check existing skills before trying another create. " +
+								error.message,
+						)
+					skill = recovered
+				}
+				await this.authorized()
+				if (version !== this.version) return
+				this.discard()
+				this.pendingNew = null
+				try {
+					if (!this.pendingBlocked) sessionStorage.removeItem(this.pendingKey)
+				} catch {}
+				this.items = [skill, ...this.items.filter((item) => item.id !== skill.id)]
+				this.apply(skill)
+				this.notice = "Created"
+				void this.load()
+			})
+		},
+		async findNew() {
+			if (!this.pendingNew) return null
+			const pending = this.pendingNew
+			const items = await clara.skills.list(),
+				matches = items.filter(
+					(item) => !pending.before.includes(item.id) && skillMatchesInput(item, pending.input),
+				)
+			return matches.length === 1 ? matches[0] : null
+		},
+		async recoverNew(interactive = false) {
+			if (!this.pendingNew) return
+			const version = this.version,
+				selectedId = this.selectedId,
+				epoch = this.writing,
+				pending = this.pendingNew
+			try {
+				const skill = await this.findNew()
+				await this.authorized()
+				if (version !== this.version || epoch !== this.writing || pending !== this.pendingNew) return
+				if (skill) {
+					this.pendingNew = null
+					try {
+						if (!this.pendingBlocked) sessionStorage.removeItem(this.pendingKey)
+					} catch {}
+					this.notice = "New skill recovered: " + skill.name
+					this.noticeError = false
+					this.recoveredId = skill.id
+					if (interactive || (!this.dirty && this.selectedId === selectedId)) {
+						if (this.dirty && !confirm("Discard the current draft and open the recovered skill?")) return
+						this.discard()
+						this.items = [skill, ...this.items.filter((item) => item.id !== skill.id)]
+						this.apply(skill)
+					}
+				} else {
+					this.notice = "A previous create was not confirmed. Check the skill list before starting another."
+					this.noticeError = true
+				}
+			} catch (error) {
+				if (
+					version === this.version &&
+					epoch === this.writing &&
+					pending === this.pendingNew &&
+					!this.scopeError(error)
+				) {
+					this.notice = error.message
+					this.noticeError = true
+				}
+			}
+		},
+		clearPending() {
+			if (
+				this.busy ||
+				!confirm(
+					"Check the skill list for the earlier creation before clearing it. Clear the unconfirmed create?",
+				)
+			)
+				return
+			this.pendingNew = null
+			try {
+				if (!this.pendingBlocked) sessionStorage.removeItem(this.pendingKey)
+			} catch {}
+			this.notice = "Unconfirmed create cleared. Existing skills are unchanged."
+		},
+	}))
+</script>
+{{end}}

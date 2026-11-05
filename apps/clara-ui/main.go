@@ -79,6 +79,8 @@ func newHandler(core *url.URL, assets, views fs.FS) http.Handler {
 			page = "media-library"
 		} else if r.URL.Path == "/memory" {
 			page = "memory"
+		} else if r.URL.Path == "/skills" {
+			page = "skills"
 		} else if r.URL.Path != "/chat" {
 			http.NotFound(w, r)
 			return
