@@ -102,7 +102,7 @@ async def run_cancellable(operation):
         raise
 
 
-@mcp.tool()
+@mcp.tool(structured_output=False)
 async def calendar_sync_snapshot(calendar_uid: str) -> str:
     """Read complete event series, including recurrence exceptions, for sync. No date window."""
 
@@ -127,7 +127,7 @@ async def calendar_sync_snapshot(calendar_uid: str) -> str:
     return await run_cancellable(run)
 
 
-@mcp.tool()
+@mcp.tool(structured_output=False)
 async def calendar_sync_write(
     calendar_uid: str, event_uid: str, expected_version: str | None, components: list[str]
 ) -> str:

@@ -152,7 +152,10 @@ podman exec --user aristath --env HOME=/var/home/aristath \
 If dependency manifests changed, install the locked dependencies with `npm ci`
 in that same container before building. Complete the [development gate](development.md)
 before activation. Account for
-active chat/queue/model/audio work before restarting. When deployment is authorized:
+active chat/queue/model/audio work before restarting. Include private
+`.bin/media --process` invocations and their ffmpeg/ffprobe children in the idle
+check; HTTP uploads can process media independently of chat runs.
+When deployment is authorized:
 
 ```sh
 systemctl --user restart clara.service

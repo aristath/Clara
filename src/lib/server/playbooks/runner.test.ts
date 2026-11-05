@@ -329,7 +329,7 @@ describe("pumpRun durable playbook run persistence", () => {
 			expect.any(AbortSignal),
 			undefined,
 			"xhigh",
-			{ completedOutputs: new Map([["fetch", "cached article list"]]) },
+			{ completedOutputs: new Map([["fetch", "cached article list"]]), interruptedSteps: new Set(["read"]) },
 			{ agentWorkOwned: false, ignoreAgentIdle: false, runId: "run-resume" },
 		)
 		expect(appMock.updatePlaybookRun).toHaveBeenCalledWith(
@@ -558,3 +558,36 @@ it("recovers a nested inner permission scope from durable run metadata instead o
 		toolPermissionScope: { profile: "inner_thought", sessionId: "inner_private" },
 	})
 })
+
+it.each(["auto", "idempotent"] as const)(
+	"handles interrupted shell policy %s without guessing about its effects",
+	async (policy) => {
+		const target = {
+			id: playbook.id,
+			name: playbook.name,
+			steps: [
+				{ id: "work", type: "shell", label: "Work", resumePolicy: policy, config: { command: "echo effect" } },
+			],
+		}
+		playbookToExecutionTargetMock.mockReturnValue(target)
+		appMock.getPlaybookRun.mockReturnValue({ id: "shell-resume", startedAt: 1000 })
+		appMock.listPlaybookRunSteps.mockReturnValue([
+			{ stepId: "work", stepType: "shell", status: "interrupted", resumePolicy: policy },
+		])
+		executePlaybookMock.mockImplementation(function* () {
+			yield { type: "node:complete", id: "work", label: "Work", output: "effect" }
+		})
+		const write = vi.fn()
+		const status = await pumpRun("shell-resume", playbook, settings, { abort: new AbortController() }, write, {
+			durablePlaybookRunId: "shell-resume",
+		})
+		if (policy === "auto") {
+			expect(status).toBe("error")
+			expect(executePlaybookMock).not.toHaveBeenCalled()
+			expect(write.mock.calls[0]?.[0]).toContain("inspect its outcome")
+		} else {
+			expect(status).toBe("done")
+			expect(executePlaybookMock).toHaveBeenCalledTimes(1)
+		}
+	},
+)

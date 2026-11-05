@@ -815,7 +815,10 @@ it("recovers accepted input and published partial text after a restart, then acc
 		.at(-1)!
 		.finish()
 	for (const entry of runs.slice(before + 1)) if (entry.sessionId !== sessionId) entry.finish()
-	await expect.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count()).toBe(0)
+	// Run reconnection can back off for five seconds before the finished state arrives.
+	await expect
+		.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count(), { timeout: 10_000 })
+		.toBe(0)
 	await expect
 		.poll(() => page.locator(".chat-message.assistant").filter({ hasText: "Published before restart" }).count(), {
 			timeout: 10_000,

@@ -28,6 +28,12 @@ interface PipelineConfig {
 	references?: MediaGenerationModel["references"]
 	properties: Record<string, Record<string, Record<string, unknown>>>
 }
+interface ImageChoice extends MediaGenerationChoice {
+	kind?: string
+	triggers?: string[]
+	pipeline?: string
+	models?: string[]
+}
 export function readImageRecipe() {
 	const files = new Map<string, unknown>()
 	const read = (name: string): unknown => {
@@ -42,6 +48,7 @@ export function readImageRecipe() {
 		pipelines: Record<string, PipelineDefinition>
 	}
 	const warnings: string[] = []
+	const choices: Record<string, (ImageChoice & { field: string })[]> = {}
 	const pipelines: Record<string, Omit<PipelineDefinition, "config"> & { config: PipelineConfig }> = {}
 	for (const [id, definition] of Object.entries(recipe.pipelines)) {
 		try {
@@ -69,6 +76,7 @@ export function readImageRecipe() {
 			}
 		let fields: MediaGenerationField[]
 		try {
+			const modelChoices: (ImageChoice & { field: string })[] = []
 			fields = pipeline.config.fields.map((field) => {
 				const { catalog: _catalog, ...presentation } = field
 				const result: MediaGenerationField = {
@@ -84,15 +92,14 @@ export function readImageRecipe() {
 					result[bound] = value
 				}
 				if (field.catalog) {
-					const choices = (
-						read(field.catalog) as (MediaGenerationChoice & { pipeline?: string; models?: string[] })[]
-					).filter(
+					const choices = (read(field.catalog) as ImageChoice[]).filter(
 						(choice) =>
 							(!choice.pipeline || choice.pipeline === model.pipeline) &&
 							(!choice.models || choice.models.includes(id)),
 					)
 					if (new Set(choices.map((choice) => choice.id)).size !== choices.length)
 						throw new Error("Duplicate catalog IDs")
+					modelChoices.push(...choices.map((choice) => ({ ...choice, field: field.key })))
 					const property = pipeline.config.properties[pipeline.config.operations[0]][field.key]
 					const items = property.items as
 						| { type?: string; properties?: { strength?: { minimum?: number; maximum?: number } } }
@@ -115,6 +122,7 @@ export function readImageRecipe() {
 				}
 				return result
 			})
+			choices[id] = modelChoices
 		} catch (error) {
 			warnings.push(`Image model ${id} needs repair: ${error instanceof Error ? error.message : String(error)}`)
 			return {
@@ -144,7 +152,49 @@ export function readImageRecipe() {
 			available: null,
 		}
 	})
-	return { recipe, pipelines, models, warnings }
+	return { recipe, pipelines, models, choices, warnings }
+}
+
+/** Compact selection data shared by generation and editing, without a model lookup round trip. */
+export function imageCatalogContext(catalog = readImageRecipe(), compact = false): string {
+	const groups = new Map<string, { models: string[]; choices: (ImageChoice & { field: string })[] }>()
+	for (const model of catalog.models) {
+		if (model.available === false) continue
+		const choices = catalog.choices[model.id] ?? []
+		const key = JSON.stringify(choices)
+		const group = groups.get(key) ?? { models: [], choices }
+		group.models.push(model.id)
+		groups.set(key, group)
+	}
+	return [
+		"# Available image models, content and styles",
+		compact
+			? `Default model: ${catalog.recipe.default_model}.`
+			: `Default model: ${catalog.recipe.default_model}. Models: ${catalog.models
+					.filter((model) => model.available !== false)
+					.map(({ id, name }) => `${id}: ${name}`)
+					.join("; ")}`,
+		...(compact ? ["Compact selection index; labels are shortened. Strengths and triggers are automatic."] : []),
+		...Array.from(groups.values(), ({ models, choices }) => {
+			const lines = [`Compatible models: ${models.join(", ")}`]
+			for (const field of new Set(choices.map((choice) => choice.field)))
+				for (const kind of new Set(
+					choices.filter((choice) => choice.field === field).map((choice) => choice.kind ?? "content"),
+				)) {
+					lines.push(`${kind} choices for ${field}:`)
+					for (const choice of choices.filter(
+						(choice) => choice.field === field && (choice.kind ?? "content") === kind,
+					))
+						lines.push(
+							compact
+								? `${choice.id} | ${(choice.description ?? choice.name).split(/\s+/).slice(0, 3).join(" ")}`
+								: `${choice.id} | ${choice.description ?? choice.name} [${(choice.tags ?? []).join(", ")}]${choice.triggers?.length ? ` Trigger: ${choice.triggers.join("; ")}` : ""}`,
+						)
+				}
+			return lines.join("\n")
+		}),
+		...catalog.warnings,
+	].join("\n")
 }
 
 export async function imageAvailability(catalog: ReturnType<typeof readImageRecipe>) {

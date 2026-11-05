@@ -233,6 +233,27 @@ func (s *store) effectBegin(runID, kind string, now float64) (any, error) {
 }
 func (s *store) effectReturn(q *Object) (any, error) {
 	id := string(j.Encode([]any{q.Get("runId"), q.Get("kind")}))
+	saved, err := s.files.read("effects", id)
+	if err != nil {
+		return nil, err
+	}
+	if saved.Get("state") == "returned" {
+		before, _ := canonical(saved.Get("value"))
+		after, _ := canonical(q.Get("value"))
+		if before == after {
+			return nil, nil
+		}
+		return nil, errors.New("automation_effect_result_conflict")
+	}
+	if saved == nil {
+		run, err := s.files.read("runs", text(q.Get("runId")))
+		if err != nil {
+			return nil, err
+		}
+		if run != nil && run.Get("completedAt") != nil {
+			return nil, nil
+		}
+	}
 	value := newObject("id", id, "runId", q.Get("runId"), "kind", q.Get("kind"), "state", "returned", "value", q.Get("value"), "startedAt", q.Get("startedAt"))
 	return nil, s.files.put("effects", id, value, []any{"value"})
 }
@@ -318,6 +339,9 @@ func (s *store) evaluationPlan(input *Object) (*Object, error) {
 	}
 	var candidates []*Object
 	if event.Has("targetRuleId") {
+		if err := s.files.completeInventory("rules"); err != nil {
+			return nil, err
+		}
 		rule, err := s.get("rules", event.Get("targetRuleId"))
 		if err != nil {
 			return nil, err

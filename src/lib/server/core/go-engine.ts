@@ -11,13 +11,18 @@ export class GoTransportError extends Error {
 	}
 }
 
-export function decodeGoReply<T>(output: string): T {
-	const reply = JSON.parse(output) as { value: T; error?: string; code?: string; errno?: number; published?: boolean }
+export function decodeGoReply<T>(
+	output: string | { value?: T; error?: string; code?: string; errno?: number; published?: boolean },
+): T {
+	const reply =
+		typeof output === "string"
+			? (JSON.parse(output) as { value: T; error?: string; code?: string; errno?: number; published?: boolean })
+			: output
 	if (reply.error !== undefined) {
 		const code = reply.errno === undefined ? reply.code : getSystemErrorName(reply.errno)
 		throw Object.assign(new Error(reply.error), { code, errno: reply.errno, published: reply.published })
 	}
-	return reply.value
+	return reply.value as T
 }
 
 interface Bridge {
@@ -115,8 +120,7 @@ export function createGoQuery(executable: () => string, script: () => string) {
 			}
 		}
 		const message = receiveMessageOnPort(current.port)?.message as
-			| { output?: string; error?: string; fatal?: boolean }
-			| undefined
+			{ output?: string; error?: string; fatal?: boolean } | undefined
 		const failure = message
 			? undefined
 			: (receiveMessageOnPort(current.errors)?.message as { error: string; fatal?: boolean } | undefined)

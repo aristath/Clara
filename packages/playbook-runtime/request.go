@@ -96,6 +96,11 @@ func (e *Engine) Execute(q *Object) *Object {
 	if q == nil {
 		return reply(nil, errors.New("Expected playbook request"))
 	}
+	if q.Get("domain") == "run-state" {
+		value, err := runStateRequest(q)
+		return reply(value, err)
+	}
+
 	if q.Get("domain") == "interpretation" {
 		if len(array(q.Get("numbers"))) > 0 || len(array(q.Get("missing"))) > 0 {
 			q = cloneObject(q)

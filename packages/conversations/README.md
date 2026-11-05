@@ -42,7 +42,7 @@ and automatic titles. Canonical cleanup removes obsolete derived context and kee
 accepted action records and outcomes when their messages disappear. History edits
 invalidate queued input in the same publication. Deletion keeps the existing hidden
 tombstone even without queue receipts, preventing late callbacks from recreating an ID.
-Core retains authorization, unlocked state, live aborts and job cancellation, model
+Core retains authenticated context, process-local unlock grants, live aborts and job cancellation, model
 requests, subscriptions, and in-memory caches. Those effects follow publication.
 Listening transfers disable other listeners before selecting the target and recover
 forward after failure; they never roll stale snapshots over concurrent edits.
@@ -224,3 +224,27 @@ states. Adapter comparisons include complete results/errors, live context and
 phase observations, exact payloads and unchanged canonical bytes. Fault tests
 kill the actual Go worker before/after a reply and the owning Node process, then
 verify read-only continuation. Native race tests cover shared readers and guards.
+
+## Conversation privacy
+
+The same native owner implements password-verifier creation/verification, privacy
+metadata changes, masked names and parent-chain locking. Inspector and foreground
+checks share the worker ownership, cycle and missing-parent rules. Public summaries
+retain their direct-session privacy semantics. Existing scrypt parameters and the
+stored salt string interpretation are unchanged; existing passwords need no reset.
+
+Core retains only process-local grant slots. Native worker replacement preserves
+unlocks; a full Core restart clears them. Explicit locks revoke immediately, even
+when damaged storage prevents the timestamp update. Other grants follow successful
+publication before subscribers are notified. Background recovery never grants
+access and cannot revoke a newer accepted unlock.
+
+Native preparation fixes the exact verifier, timestamp and source observation.
+The existing mutation writer publishes it, and the existing Core recovery loop
+reconciles the same plan after interruption without repeating a logical update or
+replacing a newer edit. No grant file, privacy journal or additional service exists.
+`testdata/privacy-predecessor.json` captures 108 real TypeScript operations at
+`d63e74cf`; native replay compares results, grant effects, exact Markdown and modes.
+The captured failed-write unlock defect remains recorded in that oracle; replay
+explicitly requires the corrected result of no new access grant. Header-only
+foreground fallback and strict inspector reads retain their separate behavior.

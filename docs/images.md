@@ -106,24 +106,19 @@ after the stack when no style is selected.
 
 ## Discovering adapters and styles
 
-Clara can use `run_playbook` with `playbook_id: "generate-clara-image"` and inputs:
+The initial model request includes `generate_image` and `edit_image` whenever
+permitted, plus a compact catalog of compatible models, content and styles.
+Clara can select IDs from their descriptions and tags and generate immediately;
+no user reminder, discovery call, lookup tool or paged result is needed. The
+catalog is shared once by both image tools. Models with identical choices share
+one list, without filenames, weight hashes, or provenance. Triggers are shown in the detailed catalog; strengths have defaults and the
+pipeline applies both automatically.
 
-```json
-{
-  "operation": "catalog",
-  "query": "ink wash",
-  "tags": ["monochrome"],
-  "kind": "style",
-  "limit": 20,
-  "offset": 0
-}
-```
-
-All filters are optional. `model` defaults to the recipe default; only compatible
-entries are returned. `ids` retrieves specific entries. Tags match exactly,
-ignoring case; all query words must occur in the entry metadata. Results include
-full entries, `total`, and `next_offset` for browsing. Pages default to 20 entries
-and support up to 100. Catalog lookup creates no image and uses no GPU.
+The context is rebuilt from editable playbook definitions for each run. If the detailed catalog cannot fit the context budget, it becomes a shorter
+selection index that still lists every ID, without another model request. Damaged
+pipelines report warnings while healthy definitions stay visible. Denied image
+tools do not expose the catalog. The normal path is a generation call in the
+first model request and, if needed, a final reply in the second.
 
 The single `adapters.json` catalog uses this entry format:
 

@@ -18,9 +18,8 @@ import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
 import { startSoulUpdate, stopSoulUpdate } from "$lib/server/soul/update"
 
-import { startAutomationScheduler, stopAutomationScheduler } from "$lib/server/automations/scheduler"
+import { startAutomationRuntime, stopAutomationRuntime } from "$lib/server/automations/runtime"
 import { startCalendarSync, stopCalendarSync } from "$lib/server/calendar/sync"
-import { startAutomationEventDispatcher, stopAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
 import { startClaraAutomationEventBridge, stopClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
 import { reconcileMcpPool, shutdownPool } from "$lib/server/integrations/mcp-pool"
 import { configureVoiceListener, shutdownVoiceListener } from "$lib/server/audio/voice-listener"
@@ -61,9 +60,8 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	startAutonomy()
 	startInnerVoice()
 	startFollowUps()
-	startAutomationScheduler()
+	startAutomationRuntime()
 	startCalendarSync()
-	startAutomationEventDispatcher()
 	startSoulUpdate()
 	void ensurePlaybookQueueStarted()
 		.then(startPlaybookCleanup)
@@ -89,9 +87,8 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopChatCompaction,
 		stopMemoryRecall,
 		stopMemoryConsolidation,
-		stopAutomationScheduler,
+		stopAutomationRuntime,
 		stopCalendarSync,
-		stopAutomationEventDispatcher,
 		stopClaraAutomationEventBridge,
 		stopSoulUpdate,
 		stopActivityHeartbeat,

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,14 +12,17 @@ import (
 	agenda "github.com/aristath/go-agenda"
 )
 
-func run(input io.Reader, output io.Writer) error {
+func run(input io.Reader, output io.Writer) (err error) {
 	reader := bufio.NewReader(input)
 	engine := agenda.NewEngine(agenda.SiblingCalculator())
-	defer engine.Automations.Close()
 	var pending sync.WaitGroup
 	var writing sync.Mutex
 	var writeError error
-	defer pending.Wait()
+	defer func() {
+		engine.Automations.Shutdown()
+		pending.Wait()
+		err = errors.Join(err, writeError, engine.Automations.Close())
+	}()
 	for {
 		line, readError := reader.ReadBytes('\n')
 		if readError != nil && readError != io.EOF {
@@ -62,8 +66,7 @@ func run(input io.Reader, output io.Writer) error {
 			break
 		}
 	}
-	pending.Wait()
-	return writeError
+	return nil
 }
 func main() {
 	if err := run(os.Stdin, os.Stdout); err != nil {

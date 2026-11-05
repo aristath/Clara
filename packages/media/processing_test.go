@@ -1,0 +1,226 @@
+package media
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	process "github.com/aristath/go-process-runtime"
+)
+
+func TestMain(m *testing.M) {
+	if len(os.Args) > 2 && os.Args[1] == "--child" {
+		if process.Child() != nil {
+			os.Exit(127)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func TestModelReadNeedsNoTemporaryFilesAndRetainsMissingAssetCode(t *testing.T) {
+	e := NewEngine()
+	root := t.TempDir()
+	data, err := os.ReadFile("testdata/processing/source.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.Catalog(root).Publish(bytes.NewReader(data), Record{"id": "image", "filename": "source.png", "mimeType": "image/png", "buffer": true}, 1); err != nil {
+		t.Fatal(err)
+	}
+	workspace := filepath.Join(os.TempDir(), "clara-media-"+filepath.Base(root))
+	q := Record{"op": "image-data-url", "id": "image", "directory": root, "workspace": workspace}
+	value, err := e.Process(context.Background(), q, nil, func(event process.Event) bool {
+		t.Errorf("Ordinary read created temporary state: %s", event.Type)
+		return true
+	})
+	if err != nil || value != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(data) {
+		t.Fatal(value, err)
+	}
+	if _, err := os.Stat(workspace); !os.IsNotExist(err) {
+		t.Fatal("Ordinary read created a workspace", err)
+	}
+	q["id"] = "missing"
+	_, err = e.Process(context.Background(), q, nil, func(process.Event) bool { return true })
+	if !errors.Is(err, syscall.ENOENT) || !bytes.Contains(Reply(nil, err), []byte(`"errno":-2`)) {
+		t.Fatal("Missing asset no longer follows the model's unavailable-media path", err)
+	}
+}
+
+func TestConvertedImageNames(t *testing.T) {
+	for name, expected := range map[string]string{"sample.AVIF": "sample.png", ".avif": ".avif.png", "a.b.heif": "a.b.png", "no-extension": "no-extension.png"} {
+		if result := replaceExtension(name, ".png"); result != expected {
+			t.Fatalf("%q converted to %q instead of %q", name, result, expected)
+		}
+	}
+}
+
+func TestProbeNormalizesNumbersAndRationalFrameRate(t *testing.T) {
+	root, e := t.TempDir(), NewEngine()
+	if _, err := e.Catalog(root).Publish(strings.NewReader("probe fixture"), Record{"id": "clip", "filename": "clip.mp4", "mimeType": "video/mp4"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(root, "probe")
+	if err := os.WriteFile(script, []byte(`#!/bin/sh
+printf '%s' '{"streams":[{"codec_type":"video","width":"96","height":64,"duration":"N/A","avg_frame_rate":"30000/1001"},{"codec_type":"audio"}],"format":{"duration":" 0.75 "}}'
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	controls := make(chan process.Control, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	p := &processor{ctx: ctx, engine: e, q: Record{"directory": root, "ffprobe": script}, controls: controls, emit: func(event process.Event) bool {
+		if event.Type == "started" {
+			controls <- process.Control{Type: "admit"}
+		}
+		return true
+	}}
+	info, err := p.inspect("clip")
+	if err != nil || info.duration != .75 || info.width != 96 || info.height != 64 || info.fps != float64(30000)/1001 || !info.audio {
+		t.Fatal(info, err)
+	}
+}
+
+func TestImageConverterFallbacks(t *testing.T) {
+	png, err := os.ReadFile("testdata/processing/source.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, ffmpeg, magick, convert, order string
+		fails                                bool
+	}{
+		{"configured converter", "copy", "", "", "ffmpeg", false},
+		{"missing first converter", "", "copy", "", "magick", false},
+		{"failed converters", "exit 1", "exit 1", "copy", "ffmpegmagickconvert", false},
+		{"successful exit without output", "exit 0", "copy", "", "ffmpegmagick", false},
+		{"no usable converter", "exit 1", "exit 1", "exit 1", "ffmpegmagickconvert", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			input := filepath.Join(root, "source.png")
+			if err := os.WriteFile(input, png, 0600); err != nil {
+				t.Fatal(err)
+			}
+			log := filepath.Join(root, "calls")
+			for name, body := range map[string]string{"ffmpeg": tc.ffmpeg, "magick": tc.magick, "convert": tc.convert} {
+				if body == "" {
+					continue
+				}
+				if body == "copy" {
+					body = "for output in \"$@\"; do :; done\n/bin/cp '" + input + "' \"$output\""
+				}
+				file := name
+				if name == "ffmpeg" {
+					file = "selected-ffmpeg"
+				}
+				if err := os.WriteFile(filepath.Join(root, file), []byte("#!/bin/sh\nprintf '"+name+"' >> '"+log+"'\n"+body+"\n"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("PATH", root)
+			controls := make(chan process.Control, 1)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			workspace := filepath.Join(root, "processing")
+			p := &processor{ctx: ctx, q: Record{"workspace": workspace, "ffmpeg": filepath.Join(root, "selected-ffmpeg")}, controls: controls, emit: func(event process.Event) bool {
+				if event.Type == "started" {
+					controls <- process.Control{Type: "admit"}
+				}
+				return true
+			}}
+			path, mime, err := p.normalize([]byte("input fixture"), "image/heif")
+			var unsupported *UnsupportedImageFormatError
+			if tc.fails {
+				if !errors.As(err, &unsupported) || !bytes.Contains(Reply(nil, err), []byte("UNSUPPORTED_IMAGE_FORMAT")) {
+					t.Fatal(err)
+				}
+			} else {
+				if err != nil || mime != "image/png" {
+					t.Fatal(mime, err)
+				}
+				if output, err := os.ReadFile(path); err != nil || !bytes.Equal(output, png) {
+					t.Fatal("Converted output was not preserved", err)
+				}
+			}
+			if calls, err := os.ReadFile(log); err != nil || string(calls) != tc.order {
+				t.Fatalf("Fallback order %q, expected %q: %v", calls, tc.order, err)
+			}
+		})
+	}
+}
+
+func TestProcessingRetainsProducedFrameThroughPublicationFailure(t *testing.T) {
+	restoreIO(t)
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	directory := filepath.Join(root, "assets")
+	e := NewEngine()
+	data, err := os.ReadFile("testdata/processing/clip-a.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.Catalog(directory).Publish(bytes.NewReader(data), Record{"id": "clip-a", "filename": "clip.mp4", "mimeType": "video/mp4", "source": "upload", "buffer": true}, 1); err != nil {
+		t.Fatal(err)
+	}
+	count := filepath.Join(root, "count")
+	script := filepath.Join(root, "codec")
+	if err = os.WriteFile(script, []byte("#!/bin/sh\nprintf x >> '"+count+"'\nexec '"+ffmpeg+"' \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	workspace := filepath.Join(os.TempDir(), "clara-media-"+filepath.Base(root))
+	controls := make(chan process.Control, 1)
+	failed := false
+	syncFile = func(f *os.File) error {
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if info.IsDir() && !failed {
+			failed = true
+			return syscall.EIO
+		}
+		return f.Sync()
+	}
+	value, err := e.Process(context.Background(), Record{"op": "extract-frame", "id": "clip-a", "frame": "middle", "directory": directory, "owner": "user-1", "ffmpeg": script, "ffprobe": ffprobe, "workspace": workspace}, controls, func(event process.Event) bool {
+		if event.Type == "started" {
+			controls <- process.Control{Type: "admit"}
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !failed {
+		t.Fatal("Publication fault was not exercised")
+	}
+	if raw, err := os.ReadFile(count); err != nil || string(raw) != "x" {
+		t.Fatalf("Codec repeated: %q %v", raw, err)
+	}
+	id := value.(string)
+	row, err := e.Catalog(directory).Get(id)
+	if err != nil || row == nil || number(row["width"]) != 96 || number(row["height"]) != 64 {
+		t.Fatal(row, err)
+	}
+	if _, err = os.Stat(workspace); !os.IsNotExist(err) {
+		t.Fatal("Workspace remained", err)
+	}
+	if !strings.HasPrefix(id, "video-frame-") {
+		t.Fatal(value)
+	}
+}

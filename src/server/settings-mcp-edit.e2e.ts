@@ -205,9 +205,9 @@ describe("audio mix settings", () => {
 		await page.reload()
 		expect(await page.getByRole("slider", { name: "Speech volume" }).getAttribute("aria-valuenow")).toBe("60")
 		expect(await page.getByRole("slider", { name: "Breathing volume" }).getAttribute("aria-valuenow")).toBe("20")
-		expect(await page.getByRole("combobox", { name: "Default breathing sound" }).inputValue()).toBe(
-			"calm-slow-breathing (looping preset)",
-		)
+		await expect
+			.poll(() => page.getByRole("combobox", { name: "Default breathing sound" }).inputValue())
+			.toBe("calm-slow-breathing (looping preset)")
 	})
 
 	it("rejects a missing default before changing preferences and supports Off", async () => {

@@ -2,8 +2,8 @@ import { currentUserId } from "../core/users"
 import { ensurePlaybookWorkspace, expandBasePath, expandPlaybookCwdPath } from "../core/workspace"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
+import { formatExecResult } from "../tools/shell"
 import { runShell } from "../integrations/shell"
-import { llmString } from "../llm/strings"
 import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
 import { substitute } from "./substitute"
@@ -43,21 +43,31 @@ export function prepareShellStep(
 	}
 }
 
-export async function runPreparedShellStep(step: PreparedShellStep): Promise<ShellStepResult> {
+export async function runPreparedShellStep(step: PreparedShellStep, signal?: AbortSignal): Promise<ShellStepResult> {
 	await ensurePlaybookWorkspace(step.playbookCwd)
-	const { stdout, stderr, exitCode } = await runShell(step.command, step.cwd, step.timeout, {
-		CLARA_USER_ID: currentUserId(),
-		CLARA_DATA_DIR: CLARA_DIR,
-		CLARA_APP_ROOT: appRoot(),
-	})
-	const output = formatShellOutput(stdout, stderr, exitCode)
+	const { stdout, stderr, exitCode } = await runShell(
+		step.command,
+		step.cwd,
+		step.timeout,
+		{
+			CLARA_USER_ID: currentUserId(),
+			CLARA_DATA_DIR: CLARA_DIR,
+			CLARA_APP_ROOT: appRoot(),
+		},
+		signal,
+	)
+	const output = formatExecResult(stdout, stderr, exitCode)
 	return { output, exitCode }
 }
 
 export function assertShellStepSucceeded(result: ShellStepResult): void {
 	const { exitCode } = result
-	if (exitCode !== null && exitCode !== 0) {
-		throw new Error(`Shell command exited with code ${exitCode}`)
+	if (exitCode !== 0) {
+		throw new Error(
+			exitCode === null
+				? "Shell command ended without an exit code"
+				: `Shell command exited with code ${exitCode}`,
+		)
 	}
 }
 
@@ -67,12 +77,4 @@ export function shellStartText(step: PreparedShellStep): string {
 
 export function shellResultText(output: string): string {
 	return `${output}\n${HR}\n`
-}
-
-function formatShellOutput(stdout: string, stderr: string, exitCode: number | null): string {
-	const parts: string[] = []
-	if (stdout.trim()) parts.push(stdout.trim())
-	if (stderr.trim()) parts.push(`${llmString("tool_results.stderr_header")}\n${stderr.trim()}`)
-	if (exitCode !== null && exitCode !== 0) parts.push(llmString("tool_results.exit_header", { exit_code: exitCode }))
-	return parts.join("\n") || llmString("tool_results.empty")
 }

@@ -1,0 +1,40 @@
+# Process runtime
+
+Owns direct argument-vector commands, shell commands and interactive Linux PTYs. Core supplies trusted command
+context and retains authentication, tool presentation, and WebSocket delivery.
+
+`npm run process:build` builds `.bin/process-runtime`; `npm run process:check`
+runs native race tests and vet. Normal application builds include the executable.
+
+Each invocation receives one JSON request over a private pipe. Core acknowledges
+the child’s identity before its shell can execute; losing the admission pipe
+starts no command. Commands return
+separate stdout/stderr, exit status, signal and timeout/cancellation information.
+Terminals stream output and accept input, resize and acknowledgement messages.
+The existing browser terminal protocol is unchanged. Output pauses above 128 KiB
+of unacknowledged text and resumes below 32 KiB. Commands retain their 8 MiB
+per-stream capture safeguard; timeouts come from their application callers.
+
+Go callers use `Run` for direct argument-vector execution. Binary stdout can
+stream into a caller-owned writer without UTF-8 conversion. These operations
+share command admission, capture safeguards, deadlines and session cleanup;
+writer failures stop and reap the owned process. Shell result strings retain
+their existing decoding and result shape.
+
+EOF or cancellation stops the owned session, including terminal job-control
+process groups. A native owner lost after admission is followed only by native
+cleanup using the recorded session identity. Commands are never automatically
+replayed. Completed detached background commands retain normal shell behavior.
+No command/session state is persisted.
+
+Working-directory checks and process metadata reads use shared storage. PTY
+allocation and terminal operations use [creack/pty](https://github.com/creack/pty).
+
+Playbook shell steps pass cancellation through to native execution and finish
+cleanup before releasing their step. Interrupted shell steps need an explicit
+`idempotent` resume policy before they can be repeated. Orchestrator `run()` calls
+record admission in their step’s checkpoint before execution, preserve completed
+outputs, and retain uncertain calls for inspection. Checkpoint publication uses
+the existing Go playbook owner and shared durable storage, without another file
+or execution ledger. Missing checkpoints on interrupted runs are errors rather
+than permission to execute their commands again.

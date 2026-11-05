@@ -12,7 +12,7 @@ import {
 	type AutomationTriggerInput,
 } from "$lib/server/automations/store"
 import { llmString } from "$lib/server/llm/strings"
-import { requestAutomationReschedule } from "$lib/server/automations/scheduler"
+import { requestAutomationScheduleRefresh } from "$lib/server/automations/reschedule-signal"
 import { completeDateSchema, recurrenceSchema } from "./schedule-schema"
 import { normalizeToolArguments } from "./argument-normalization"
 import {
@@ -80,7 +80,7 @@ export async function addAutomation(args: AutomationAddArgs, store: AutomationSt
 	if (args.cooldown_minutes !== undefined) input.cooldownMs = minutesArg(args.cooldown_minutes)
 	if (args.retention_days !== undefined) input.retentionDays = integerArg(args.retention_days, "retention_days")
 	const created = await store.createRule(input)
-	requestAutomationReschedule()
+	requestAutomationScheduleRefresh()
 	return publicRule(created)
 }
 export async function changeAutomation(args: AutomationChangeArgs, store: AutomationStore = getAutomationStore()) {
@@ -105,7 +105,7 @@ export async function changeAutomation(args: AutomationChangeArgs, store: Automa
 	if (args.cooldown_minutes !== undefined) patch.cooldownMs = minutesArg(args.cooldown_minutes)
 	if (args.retention_days !== undefined) patch.retentionDays = integerArg(args.retention_days, "retention_days")
 	const updated = await store.updateRule(id, patch, expectedRevision)
-	requestAutomationReschedule()
+	requestAutomationScheduleRefresh()
 	return publicRule(updated)
 }
 export function archiveAutomation(args: AutomationArchiveArgs, store: AutomationStore = getAutomationStore()) {
@@ -116,7 +116,7 @@ export function archiveAutomation(args: AutomationArchiveArgs, store: Automation
 		args.restore !== undefined && optionalBooleanArg(args.restore, "restore") === true
 			? store.restoreRule(id, revision)
 			: store.archiveRule(id, revision)
-	requestAutomationReschedule()
+	requestAutomationScheduleRefresh()
 	return publicRule(rule)
 }
 export function queryAutomations(args: AutomationQueryArgs, store: AutomationStore = getAutomationStore()) {

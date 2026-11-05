@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -168,4 +168,35 @@ it("preserves shells when hidden or switched and closes only the selected sessio
 		.filter({ hasText: /^Connected$/ })
 		.waitFor()
 	await page.getByRole("button", { name: "Close Terminal 3", exact: true }).click()
+})
+
+it("preserves Unicode across large browser input chunks", async () => {
+	await page.goto("/app/chat")
+	await page.getByRole("button", { name: "Open terminal", exact: true }).click()
+	await page
+		.getByRole("status")
+		.filter({ hasText: /^Connected$/ })
+		.waitFor()
+	const payload = "a".repeat(8191) + "🐶z"
+	const ready = join(root, "input-ready")
+	const output = join(root, "input-result")
+	await page.locator(".xterm-helper-textarea").focus()
+	await page.keyboard.type(
+		`stty -echo -icanon; python3 -c 'import pathlib,sys; pathlib.Path("${ready}").touch(); pathlib.Path("${output}").write_bytes(sys.stdin.buffer.read(${Buffer.byteLength(payload)}))'; exit`,
+	)
+	await page.keyboard.press("Enter")
+	await expect.poll(() => existsSync(ready)).toBe(true)
+	await page.locator(".xterm-helper-textarea").evaluate((element, text) => {
+		const clipboardData = new DataTransfer()
+		clipboardData.setData("text/plain", text)
+		element.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+	}, payload)
+	await expect.poll(() => existsSync(output)).toBe(true)
+	const received = readFileSync(output)
+	expect({ bytes: received.length, tail: received.subarray(-12).toString("hex") }).toEqual({
+		bytes: Buffer.byteLength(payload),
+		tail: Buffer.from(payload).subarray(-12).toString("hex"),
+	})
+	expect(received.equals(Buffer.from(payload))).toBe(true)
+	await page.getByRole("button", { name: "Close Terminal 1", exact: true }).click()
 })

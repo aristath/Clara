@@ -253,6 +253,11 @@ func assetRecord(opts Record, key string, dimensions Record, size int64, digest 
 		now = float64(time.Now().UnixMilli())
 	}
 	r := Record{"id": opts["id"], "storageKey": key, "filename": opts["filename"], "mimeType": opts["mimeType"], "sizeBytes": size, "sha256": digest, "width": dimensions["width"], "height": dimensions["height"], "source": source, "createdAt": now, "description": "", "people": []any{}, "tags": []any{}, "provenance": opts["provenance"]}
+	for _, key := range []string{"width", "height"} {
+		if value, ok := opts[key]; ok {
+			r[key] = value
+		}
+	}
 	if owned, ok := opts["ownedAssetIds"]; ok {
 		r["ownedAssetIds"] = owned
 	}

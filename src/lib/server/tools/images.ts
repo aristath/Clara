@@ -59,20 +59,18 @@ export const imageTools: BuiltinTool[] = [
 			}
 		},
 	},
-	...(["generate_image", "edit_image"] as const).map(
-		(name): BuiltinTool => ({
-			name,
-			get definition() {
-				return imageToolDefinition(name)
-			},
-			execute: async (args, ctx) =>
-				(await import("./playbooks")).executeToolPlaybook(
-					"generate-clara-image",
-					{ ...args, operation: name === "edit_image" ? "edit" : "generate" },
-					ctx,
-				),
-		}),
-	),
+	...(["generate_image", "edit_image"] as const).map((name): BuiltinTool => ({
+		name,
+		get definition() {
+			return imageToolDefinition(name)
+		},
+		execute: async (args, ctx) =>
+			(await import("./playbooks")).executeToolPlaybook(
+				"generate-clara-image",
+				{ ...args, operation: name === "edit_image" ? "edit" : "generate" },
+				ctx,
+			),
+	})),
 
 	{
 		name: "attach_image",

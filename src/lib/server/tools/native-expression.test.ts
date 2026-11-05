@@ -64,6 +64,8 @@ it("makes permitted expression tools available directly with complete schemas", 
 			"display_status",
 			"display_set",
 			"display_attention",
+			"generate_image",
+			"edit_image",
 		])
 		for (const [name, fields] of Object.entries({
 			presence_write: ["text"],

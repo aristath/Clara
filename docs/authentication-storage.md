@@ -53,6 +53,15 @@ reported for repair instead of being overwritten. Prepared plans stay in Core
 memory until applied; an operation interrupted before acknowledgement must not be
 assumed completed after a Core process crash.
 
+Mobile pairing tokens, challenges and browser handoffs remain temporary Core
+process state. Go owns their validation, expiry and consumption; replacing the
+native worker does not discard them. A Core restart does discard them, as before,
+while already issued device cookies remain valid against the saved credentials.
+Failed proofs consume challenges at the same protocol boundary as successful
+proofs. A handoff is activated after its device update is applied; retrying a
+retained publication cannot restore a consumed handoff. Device-cookie signing and
+push-binding derivation happen in Go, without a raw device-secret getter.
+
 A fresh installation with no security records or initialization guard creates
 both records and the guard. Partial initialization must be repaired explicitly.
 

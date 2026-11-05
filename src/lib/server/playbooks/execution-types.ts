@@ -2,4 +2,5 @@ export type { ExecutionEvent, ExecutionStep, ExecutionTarget } from "$lib/types/
 
 export interface PlaybookExecutionResumeState {
 	completedOutputs: Map<string, string>
+	interruptedSteps?: Set<string>
 }

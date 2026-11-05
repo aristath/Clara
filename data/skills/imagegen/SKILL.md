@@ -1,62 +1,23 @@
 ---
 name: imagegen
-description: Generate or edit images through the configured image playbook. Discover compatible adapters and styles, then combine them with individual strengths.
+description: Generate or edit images directly. Available models, content and styles are already in context; choose suitable IDs and combine them in the image tool.
 ---
 
-Use `generate_image` with a scene prompt describing subject, pose, clothing,
-lighting and framing. The editable `generate-clara-image` playbook supplies saved
-appearance through `visual-identity`. Omitted `entities` uses the recipe's subjects;
-`entities: []` inserts no identity. Describe appearance only for a deliberate change.
+Choose content and styles from the available image catalog in context. Use the
+short descriptions and tags to match the scene yourself, then call `generate_image`
+with `prompt` and `adapters: [{id: "chosen-id"}]`. Combine content and styles
+freely. No discovery or catalog lookup is needed. Strengths have defaults and
+required triggers are automatic.
 
-Use `edit_image` with an instruction and one required `input_path` (owned image
-asset ID or local path). The source establishes appearance; editing adds no
-automatic text identity. Both tools save, attach and display their result.
+Describe concrete visible subject, pose, clothing, lighting and framing.
+Omit `entities` for Clara's saved appearance; `entities: []` uses none.
+For edits, call `edit_image` with `instruction` and `input_path` (image asset ID
+or local path). The source establishes appearance. Both tools save and attach
+results automatically.
 
-## Discover and combine adapters
+Omit `adapters` for configured defaults; `[]` disables optional items. Each item
+may override `strength`; zero disables it. Required editing adapters remain
+independent.
 
-Before choosing adapters or styles, use `run_playbook` with
-`playbook_id: "generate-clara-image"` and inputs such as:
-
-```json
-{ "operation": "catalog", "query": "ink wash", "tags": ["monochrome"], "kind": "style", "limit": 20 }
-```
-
-Filters are optional. `model` selects compatibility; omission uses the image
-recipe's default. Use `ids` to retrieve known entries, or `offset` with the
-returned `next_offset` to browse more. Read the returned descriptions, tags,
-required triggers, default strengths, and compatibility before selecting.
-Catalog lookup generates no image and loads no GPU model.
-
-Pass one ordered `adapters` list to `generate_image` or `edit_image`:
-
-```json
-{
-  "prompt": "A small teapot beside a window",
-  "entities": [],
-  "adapters": [
-    { "id": "retroanime", "strength": 0.4 },
-    { "id": "darkbrush", "strength": 0.3 }
-  ]
-}
-```
-
-Multiple styles and content adapters may be combined and explored freely.
-Each item has an ID and optional strength; omission uses its catalog strength.
-Order is preserved. Omit the entire list for configured defaults; use `[]` to
-disable all optional adapters/styles. Strength zero disables that item.
-Required `triggers` are appended automatically once. Optional wording,
-alternatives, and combination advice are explained in each description; choose
-appropriate optional wording for the scene yourself. Tags are discovery metadata.
-
-For Krea2 editing, ReID remains independent of selected styles/content adapters;
-`reid_strength` controls likeness. Generation settings come from the selected pipeline/model.
-
-The playbook owns its JSON catalog (`adapters.json`), model recipe, controls,
-prompt construction, and backend scripts. Core handles durable execution,
-permissions, source bytes, storage and delivery. Queued requests and saved media
-retain the selected definitions and strengths for recovery and regeneration.
-
-Observe existing background work with `tool_job_status`/`tool_job_wait`, or cancel
-with `tool_job_cancel`. Never resubmit an accepted or uncertain generation to poll
-it. Successful results are already saved and attached. `view_image` inspects pixels;
-`attach_image` attaches an existing file without generating it.
+Wait for accepted background work with `tool_job_status`/`tool_job_wait`.
+Never resubmit an accepted or uncertain generation to poll it.

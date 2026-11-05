@@ -2,8 +2,18 @@
 
 Go owns browser credential initialization, user-profile discovery and persistence,
 PIN hashing and verification, login attempts and lockouts, and paired-device
-registration, credential rotation, revocation and metadata. TypeScript retains
-HTTP/cookies, request context, mobile challenges and identity initialization.
+registration, credential rotation, revocation and metadata. Go also owns mobile
+pairing grants, P-256 challenges/proofs, browser handoffs, device-cookie signing
+and verification. TypeScript retains HTTP/cookie writes, request context and
+identity initialization.
+
+Core carries opaque pairing/challenge/handoff snapshots in process memory;
+native auth decides their transitions and expiry. Worker replacement retains
+these temporary grants, while a Core restart discards them. Consumption is
+returned even on rejected proofs. New handoffs become available only after the
+associated device update is applied. Background publication retries cannot
+restore consumed grants or replace newer challenges. Notification callers use
+native derived device bindings instead of requesting signing secrets.
 
 All filesystem operations use `../storage`. Authentication records retain their
 existing JSON formats, revisions, private modes and server-only credentials.
@@ -29,7 +39,8 @@ successful read of an existing `users.json`, or before its first publication,
 then requires restoration; no credential is regenerated.
 
 Run `npm run auth:build` and `npm run auth:check` from the repository root.
-Tests replay 41 operations and their persisted snapshots captured from the
-TypeScript predecessor, plus profile parsing/ordering boundaries. Additional
+Tests replay record operations and mobile flows captured from the actual
+TypeScript predecessors, including compressed/hybrid P-256 key representations,
+token consumption, expiry, cookies and binding values. Additional
 fault tests cover interruption, pre/post-publication failures, conflicts,
 credential preservation, missing records, numeric boundaries and symlinks.

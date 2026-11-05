@@ -441,8 +441,12 @@ it("refreshes an override during a native tool continuation and keeps captured p
 			.slice(before)
 			.filter((r) => (r as { stream?: boolean }).stream) as OpenAI.Chat.ChatCompletionCreateParamsStreaming[]
 		expect(actual).toHaveLength(2)
-		expect(actual[0].messages[0].content).toBe('First template Inspector SOUL Discovery: ["tools_list"]')
-		expect(actual[1].messages[0].content).toBe('Second template Inspector SOUL Discovery: ["tools_list"]')
+		expect(actual[0].messages[0].content).toMatch(
+			/^First template Inspector SOUL Discovery: \["tools_list"\]\n\n# Available image models/,
+		)
+		expect(actual[1].messages[0].content).toMatch(
+			/^Second template Inspector SOUL Discovery: \["tools_list"\]\n\n# Available image models/,
+		)
 		expect(
 			actual[1].messages.filter(
 				(m) => m.role === "assistant" && m.tool_calls?.some((c) => c.id === "template-read"),
@@ -461,8 +465,8 @@ it("refreshes an override during a native tool continuation and keeps captured p
 		const preview = (await (
 			await context.request.get(`/api/sessions/${session.id}/context?source=preview`)
 		).json()) as { snapshot: ChatContextSnapshot }
-		expect((preview.snapshot.request.messages[0] as { content: string }).content).toBe(
-			'Third template Inspector SOUL Discovery: ["tools_list"]',
+		expect((preview.snapshot.request.messages[0] as { content: string }).content).toMatch(
+			/^Third template Inspector SOUL Discovery: \["tools_list"\]\n\n# Available image models/,
 		)
 		expect(preview.snapshot.template?.sha256).not.toBe(oldHash)
 		const retained = (await (await context.request.get(`/api/sessions/${session.id}/context`)).json()) as {

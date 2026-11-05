@@ -1,89 +1,51 @@
-import { homedir } from "node:os"
-import { statSync } from "node:fs"
-import { spawn } from "node-pty"
 import { WebSocket } from "ws"
 import { loadSettings } from "$lib/server/core/settings"
 import { runWithUserContext } from "$lib/server/core/users"
 import { expandPath } from "$lib/server/core/workspace"
+import { openNativeProcess } from "$lib/server/integrations/process-runtime"
 
 export async function openTerminalSocket(ws: WebSocket, userId: string, url: URL): Promise<void> {
 	const cwd = await runWithUserContext(userId, async () => expandPath((await loadSettings()).workspace))
 	if (ws.readyState !== WebSocket.OPEN) return
-	connectTerminal(ws, cwd, dimension(url.searchParams.get("cols"), 80), dimension(url.searchParams.get("rows"), 24))
-}
-
-function dimension(value: unknown, fallback: number): number {
-	const number = typeof value === "string" ? Number(value) : value
-	return typeof number === "number" && Number.isInteger(number) && number >= 2 && number <= 1000 ? number : fallback
-}
-
-function connectTerminal(ws: WebSocket, workspace: string, cols: number, rows: number): void {
-	let cwd = homedir()
-	try {
-		if (statSync(workspace).isDirectory()) cwd = workspace
-	} catch {
-		// A workspace not created yet still gets a usable shell in the OS home.
-	}
-	const terminal = spawn("/bin/bash", ["-l"], {
-		name: "xterm-256color",
-		cols,
-		rows,
+	const native = openNativeProcess({
+		terminal: true,
 		cwd,
-		env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" },
+		cols: url.searchParams.get("cols"),
+		rows: url.searchParams.get("rows"),
 	})
-	let disposed = false
-	let pending = 0
-	let paused = false
-	const output = terminal.onData((data) => {
-		if (ws.readyState !== WebSocket.OPEN) return
-		pending += Buffer.byteLength(data)
-		ws.send(JSON.stringify({ type: "output", data }))
-		if (pending > 128 * 1024 && !paused) {
-			terminal.pause()
-			paused = true
-		}
-	})
-	const exit = terminal.onExit(({ exitCode }) => {
-		if (ws.readyState === WebSocket.OPEN) {
-			ws.send(JSON.stringify({ type: "exit", exitCode }))
-			ws.close(1000, "Shell exited")
-		}
-	})
-	const dispose = () => {
-		if (disposed) return
-		disposed = true
-		output.dispose()
-		exit.dispose()
-		try {
-			terminal.kill()
-		} catch {
-			// The shell may already have exited.
-		}
-	}
-	ws.on("close", dispose)
-	ws.on("error", dispose)
+	ws.once("close", native.close)
+	ws.once("error", native.close)
 	ws.on("message", (raw, binary) => {
 		try {
 			if (binary) throw new Error("Expected text")
 			const bytes = Array.isArray(raw) ? Buffer.concat(raw) : Buffer.isBuffer(raw) ? raw : Buffer.from(raw)
-			const message = JSON.parse(bytes.toString("utf8")) as Record<string, unknown>
-			if (message.type === "input" && typeof message.data === "string") terminal.write(message.data)
-			else if (message.type === "resize")
-				terminal.resize(dimension(message.cols, cols), dimension(message.rows, rows))
-			else if (
-				message.type === "ack" &&
-				typeof message.bytes === "number" &&
-				Number.isSafeInteger(message.bytes) &&
-				message.bytes > 0
-			) {
-				pending = Math.max(0, pending - message.bytes)
-				if (paused && pending < 32 * 1024) {
-					terminal.resume()
-					paused = false
-				}
-			} else throw new Error("Invalid terminal message")
+			const message = JSON.parse(bytes.toString("utf8")) as { type?: unknown } | null
+			if (!message || typeof message.type !== "string" || !["input", "resize", "ack"].includes(message.type))
+				throw new Error("Invalid terminal message")
+			if (!native.send(message, () => ws.resume())) ws.pause()
 		} catch {
 			ws.close(1008, "Invalid terminal message")
+			native.close()
 		}
 	})
+	try {
+		for await (const event of native.events) {
+			if (ws.readyState !== WebSocket.OPEN) {
+				native.close()
+				continue
+			}
+			if (event.type === "output") ws.send(JSON.stringify({ type: "output", data: event.data }))
+			else if (event.type === "exit") {
+				ws.send(JSON.stringify({ type: "exit", exitCode: event.exitCode }))
+				ws.close(1000, "Shell exited")
+			} else if (event.type === "invalid") {
+				ws.close(1008, "Invalid terminal message")
+				native.close()
+			}
+		}
+	} finally {
+		native.close()
+		ws.off("close", native.close)
+		ws.off("error", native.close)
+	}
 }
