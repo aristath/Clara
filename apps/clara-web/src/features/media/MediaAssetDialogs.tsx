@@ -1,3 +1,5 @@
+import { mediaKind, downloadUrl, mediaOriginLabel, mediaIsText } from "./view"
+export { mediaKind, downloadUrl } from "./view"
 import { RegenerateMediaButton } from "./RegenerateMediaButton"
 import { SPEECH_RECIPE_MIME } from "@clara/shared/speech"
 import { SpeechPlayer } from "../chat/messages/SpeechPlayer"
@@ -19,7 +21,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Download, Eye, File, FileText, Film, Images, Monitor, Music2, Pencil, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
-import { formatFileSize, type Asset, type MediaKind } from "@clara/shared"
+import { formatFileSize, type Asset } from "@clara/shared"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane, errorMessage } from "@/components/DataState"
 import { queryKeys } from "@/query-keys"
@@ -490,31 +492,14 @@ function AssetDialogs({
 	)
 }
 
-export function mediaKind(asset: Asset): MediaKind {
-	return asset.mimeType.startsWith("image/")
-		? "image"
-		: asset.mimeType.startsWith("audio/")
-			? "audio"
-			: asset.mimeType.startsWith("video/")
-				? "video"
-				: "other"
-}
 export function MediaIcon({ asset, size = 36 }: { asset: Asset; size?: number }) {
 	const Icon = { image: Images, audio: Music2, video: Film, other: FileText }[mediaKind(asset)]
 	return <Icon size={size} strokeWidth={1.5} />
 }
-export function downloadUrl(asset: Asset) {
-	return `${asset.url}?download=1`
-}
-
 export function MediaOrigin({ asset }: { asset: Asset }) {
 	return (
 		<Badge size="xs" variant="light" color={asset.origin ? "violet" : undefined}>
-			{asset.origin === "clara-subconscious"
-				? "Clara · subconscious"
-				: asset.source === "tool"
-					? "tool output"
-					: (asset.source ?? "file")}
+			{mediaOriginLabel(asset)}
 		</Badge>
 	)
 }
@@ -556,7 +541,7 @@ function MediaPrompts({ asset }: { asset: Asset }) {
 }
 
 function MediaPreview({ asset }: { asset: Asset }) {
-	const isText = /^(text\/|application\/(?:json|[^;]*\+json|xml|[^;]*\+xml))/i.test(asset.mimeType)
+	const isText = mediaIsText(asset)
 	const textQuery = useQuery({
 		queryKey: [...queryKeys.assets, "preview", asset.id],
 		queryFn: () => clara.media.preview(asset.id),

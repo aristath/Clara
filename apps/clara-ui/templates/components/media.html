@@ -47,6 +47,7 @@
 		display: inline-block;
 		font: inherit;
 		padding: 0.4rem 0.65rem;
+		min-height: 44px;
 		color: inherit;
 		background: #202020;
 		border: 1px solid #444;
@@ -135,7 +136,11 @@
 					<template x-if="concealed"
 						><div class="concealed-media">
 							<p>NSFW media is hidden.</p>
-							<button type="button" aria-label="Reveal NSFW media" @click="revealed = true">
+							<button
+								type="button"
+								aria-label="Reveal NSFW media"
+								@click="revealed = true;if(isText)loadText()"
+							>
 								Reveal
 							</button>
 						</div></template
@@ -150,7 +155,7 @@
 						><audio :src="asset.url" controls preload="metadata"></audio
 					></template>
 					<template x-if="!concealed && kind === 'audio' && asset.mimeType === speechMime"
-						><clara-speech :asset-id="asset.id"></clara-speech
+						><clara-speech :asset-id="asset.id" :expected-user-id="profile"></clara-speech
 					></template>
 					<template x-if="!concealed && kind === 'other'"
 						><div>
@@ -212,7 +217,7 @@
 							Show on display
 						</button>
 						<button type="button" :disabled="busy" @click="edit()">Edit details</button>
-						<button type="button" :disabled="busy" @click="mode = 'delete'; error = ''">Delete</button>
+						<button type="button" :disabled="busy" @click="confirmDelete()">Delete</button>
 					</div>
 				</div>
 				<form x-show="mode === 'edit'" @submit.prevent="save()">
@@ -245,7 +250,7 @@
 						></textarea>
 					</label>
 					<div class="media-actions">
-						<button type="button" :disabled="busy" @click="mode = 'preview'; error = ''">Cancel</button
+						<button type="button" :disabled="busy" @click="cancelEdit()">Cancel</button
 						><button type="submit" :disabled="busy || !filename.trim()">Save details</button>
 					</div>
 				</form>
@@ -268,12 +273,54 @@
 </div>
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
-	import { createClaraClient, SPEECH_RECIPE_MIME } from "/generated/client.min.js"
-	const clara = createClaraClient()
+	import {
+		createClaraClient,
+		SPEECH_RECIPE_MIME,
+		EXPECTED_USER_HEADER,
+		clientUuid,
+		mediaKind,
+		mediaIsText,
+		formatFileSize,
+	} from "/generated/client.min.js"
+	let expectedUserId = null,
+		requestSignal = null
+	const clara = createClaraClient({
+		fetcher: (input, init = {}) => {
+			const headers = new Headers(init.headers)
+			if (expectedUserId) headers.set(EXPECTED_USER_HEADER, expectedUserId)
+			return fetch(input, {
+				...init,
+				headers,
+				signal: AbortSignal.any([
+					AbortSignal.timeout(45000),
+					...(init.signal ? [init.signal] : []),
+					...(requestSignal ? [requestSignal] : []),
+				]),
+			})
+		},
+	})
+	const lines = (value) => [
+		...new Set(
+			value
+				.split("\n")
+				.map((value) => value.trim())
+				.filter(Boolean),
+		),
+	]
+	const metadata = (asset) => ({
+		filename: asset.filename,
+		description: asset.description ?? "",
+		people: asset.people ?? [],
+		tags: asset.tags ?? [],
+		nsfw: !!asset.nsfw,
+	})
 	Alpine.data("chatMediaViewer", () => ({
 		asset: null,
 		id: null,
+		profile: null,
+		requestedProfile: null,
 		mode: "preview",
+		initialAction: "preview",
 		busy: false,
 		loading: false,
 		error: "",
@@ -286,33 +333,23 @@
 		people: "",
 		tags: "",
 		nsfw: false,
+		editBaseline: "",
+		draftBlocked: false,
+		regenerationReceipts: {},
 		previewText: "",
 		previewError: false,
 		truncated: false,
-		regenerationIds: {},
+		returnFocus: null,
 		speechMime: SPEECH_RECIPE_MIME,
-		formatBytes(value) {
-			if (typeof value !== "number") return "unknown size"
-			return value < 1024
-				? value + " B"
-				: value < 1024 * 1024
-					? (value / 1024).toFixed(1) + " KiB"
-					: (value / (1024 * 1024)).toFixed(1) + " MiB"
-		},
+		formatBytes: formatFileSize,
 		get kind() {
-			return this.asset?.mimeType?.split("/")[0] === "image"
-				? "image"
-				: this.asset?.mimeType?.split("/")[0] === "video"
-					? "video"
-					: this.asset?.mimeType?.split("/")[0] === "audio"
-						? "audio"
-						: "other"
+			return this.asset ? mediaKind(this.asset) : "other"
 		},
 		get concealed() {
 			return !!this.asset?.nsfw && !this.revealed
 		},
 		get isText() {
-			return /^(text\/|application\/(?:json|[^;]*\+json|xml|[^;]*\+xml))/i.test(this.asset?.mimeType || "")
+			return !!this.asset && mediaIsText(this.asset)
 		},
 		get downloadUrl() {
 			if (!this.asset) return null
@@ -320,141 +357,335 @@
 			url.searchParams.set("download", "1")
 			return url.href
 		},
-		open({ id }) {
-			if (this.busy) return
+		get editFields() {
+			return {
+				filename: this.filename.trim(),
+				description: this.description,
+				people: lines(this.people),
+				tags: lines(this.tags),
+				nsfw: this.nsfw,
+			}
+		},
+		get editKey() {
+			return "clara-ui-media-edit:" + this.profile + ":" + this.id
+		},
+		get regenerationKey() {
+			return "clara-ui-media-regenerate:" + this.profile + ":" + this.id
+		},
+		init() {
+			for (const field of ["filename", "description", "people", "tags", "nsfw"])
+				this.$watch(field, () => this.persist())
+		},
+		beginRequest() {
+			this.controller?.abort()
+			this.controller = new AbortController()
+			requestSignal = this.controller.signal
+		},
+		async authorized(expected = this.profile) {
+			const auth = await clara.auth.status()
+			if (!auth.authenticated || !auth.activeUserId || (expected && auth.activeUserId !== expected))
+				throw Object.assign(Error("Profile changed. Refresh media before continuing."), { status: 409 })
+			return auth.activeUserId
+		},
+		scopeError(error) {
+			if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+				this.close(true)
+				this.$dispatch("chat-access-revoked")
+				return true
+			}
+			return false
+		},
+		open({ id, action = "preview", profile = null }) {
+			if (this.busy || !id) return
+			this.persist()
 			this.generation++
 			this.controller?.abort()
-			this.id = id
+			this.id = String(id)
 			this.asset = null
+			this.profile = expectedUserId = null
 			this.revealed = false
 			this.mode = "preview"
-			this.error = ""
-			this.notice = ""
-			this.previewText = ""
+			this.initialAction = action
+			this.requestedProfile = profile
+			this.error = this.notice = this.previewText = ""
 			this.previewError = false
+			this.truncated = false
+			this.draftBlocked = false
+			this.returnFocus = document.activeElement
 			this.$refs.dialog.showModal()
 			void this.load()
 		},
+		pausePlayback() {
+			for (const player of this.$refs.dialog.querySelectorAll("audio,video")) player.pause()
+			for (const speech of this.$refs.dialog.querySelectorAll("clara-speech")) speech.controller?.abort()
+		},
+		confirmDelete() {
+			this.pausePlayback()
+			this.mode = "delete"
+			this.error = ""
+		},
 		close(force = false) {
 			if (this.busy && !force) return
+			this.persist()
 			this.generation++
 			this.controller?.abort()
+			this.pausePlayback()
+			for (const player of this.$refs.dialog.querySelectorAll("audio,video")) {
+				player.pause()
+				player.removeAttribute("src")
+				player.load()
+			}
 			this.$refs.dialog.close()
 			this.asset = null
-			this.error = ""
-			this.previewText = ""
+			this.id = null
+			this.profile = expectedUserId = null
+			this.error = this.previewText = ""
+			this.loading = this.busy = false
+			this.returnFocus?.focus?.()
 		},
 		async load() {
 			const generation = this.generation
+			this.beginRequest()
 			this.loading = true
 			this.error = ""
 			try {
+				const profile = await this.authorized(this.requestedProfile)
+				if (generation !== this.generation) return
+				this.profile = expectedUserId = profile
 				const asset = await clara.media.details(this.id)
+				await this.authorized(profile)
 				if (generation !== this.generation) return
 				this.asset = asset
-				if (this.isText) void this.loadText()
+				if (this.initialAction === "edit") this.edit()
+				else if (this.initialAction === "delete") this.mode = "delete"
+				else if (this.initialAction === "regenerate") void this.regenerate()
+				this.initialAction = "preview"
+				if (this.isText && !this.concealed) void this.loadText()
 			} catch (error) {
-				if (generation === this.generation) this.error = error.message
+				if (generation === this.generation && !this.scopeError(error)) this.error = error.message
 			} finally {
 				if (generation === this.generation) this.loading = false
 			}
 		},
 		async loadText() {
-			const generation = this.generation
+			if (this.concealed) return
+			const generation = this.generation,
+				signal = this.controller?.signal
 			this.previewError = false
 			this.error = ""
 			try {
 				const result = await clara.media.preview(this.id)
+				await this.authorized()
 				if (generation !== this.generation) return
 				this.previewText = result.text
 				this.truncated = result.truncated
 			} catch (error) {
-				if (generation === this.generation) {
+				if (generation === this.generation && !signal?.aborted && !this.scopeError(error)) {
 					this.error = error.message
 					this.previewError = true
 				}
 			}
 		},
+		persist() {
+			if (!this.profile || !this.id || this.mode !== "edit" || this.draftBlocked) return
+			try {
+				if (JSON.stringify(this.editFields) !== this.editBaseline)
+					sessionStorage.setItem(this.editKey, JSON.stringify(this.editFields))
+				else sessionStorage.removeItem(this.editKey)
+			} catch {}
+		},
 		edit() {
-			this.mode = "edit"
+			this.pausePlayback()
+			this.mode = "preview"
 			this.error = ""
-			this.filename = this.asset.filename
-			this.description = this.asset.description || ""
-			this.people = (this.asset.people || []).join("\n")
-			this.tags = (this.asset.tags || []).join("\n")
-			this.nsfw = !!this.asset.nsfw
+			this.draftBlocked = false
+			const value = metadata(this.asset)
+			this.filename = value.filename
+			this.description = value.description
+			this.people = value.people.join("\n")
+			this.tags = value.tags.join("\n")
+			this.nsfw = value.nsfw
+			this.editBaseline = JSON.stringify(value)
+			let raw
+			try {
+				raw = sessionStorage.getItem(this.editKey)
+				const draft = JSON.parse(raw || "null")
+				if (draft) {
+					if (
+						typeof draft.filename !== "string" ||
+						typeof draft.description !== "string" ||
+						!Array.isArray(draft.people) ||
+						!Array.isArray(draft.tags) ||
+						[...draft.people, ...draft.tags].some((value) => typeof value !== "string")
+					)
+						throw Error("Unreadable edit")
+					this.filename = draft.filename
+					this.description = draft.description
+					this.people = draft.people.join("\n")
+					this.tags = draft.tags.join("\n")
+					this.nsfw = !!draft.nsfw
+				}
+			} catch {
+				try {
+					if (raw) sessionStorage.setItem(this.editKey + ":recovery:" + Date.now(), raw)
+				} catch {
+					this.draftBlocked = true
+				}
+				this.error =
+					"Saved details could not be read. The original record is retained; this file remains available."
+			}
+			this.mode = "edit"
+		},
+		cancelEdit() {
+			if (this.busy) return
+			if (!this.draftBlocked)
+				try {
+					sessionStorage.removeItem(this.editKey)
+				} catch {}
+			this.mode = "preview"
+			this.error = ""
 		},
 		async operation(action) {
-			if (this.busy) return
+			if (this.busy || !this.asset) return
+			const generation = this.generation,
+				profile = this.profile
 			this.busy = true
 			this.error = ""
-			const generation = this.generation
+			this.beginRequest()
 			try {
+				await this.authorized(profile)
+				if (generation !== this.generation) return
 				await action(generation)
 			} catch (error) {
-				if (generation === this.generation) this.error = error.message
+				if (generation === this.generation && !this.scopeError(error)) this.error = error.message
 			} finally {
-				this.busy = false
+				if (generation === this.generation) this.busy = false
 			}
 		},
+		async isCurrent(generation) {
+			if (generation !== this.generation) return false
+			await this.authorized()
+			return generation === this.generation
+		},
 		async markNsfw(nsfw) {
-			if (nsfw) this.revealed = false
+			const previous = this.asset
 			await this.operation(async (generation) => {
-				const updated = await clara.media.update(this.id, { nsfw })
-				if (generation === this.generation) this.asset = { ...this.asset, ...updated }
+				this.asset = { ...this.asset, nsfw }
+				if (nsfw) this.revealed = false
+				let updated
+				try {
+					updated = await clara.media.update(this.id, { nsfw })
+				} catch (error) {
+					if (generation !== this.generation) throw error
+					if (this.scopeError(error)) return
+					const saved = await clara.media.details(this.id).catch(() => null)
+					if (generation !== this.generation) return
+					if (!saved || !!saved.nsfw !== nsfw) {
+						this.asset = previous
+						throw error
+					}
+					updated = saved
+				}
+				if (await this.isCurrent(generation)) {
+					this.asset = { ...this.asset, ...updated }
+					this.$dispatch("chat-media-updated", { id: this.id, asset: this.asset, action: "updated" })
+				}
 			})
-			if (this.asset) this.asset = { ...this.asset }
 		},
 		async save() {
+			if (!this.filename.trim()) return
+			const fields = this.editFields
 			await this.operation(async (generation) => {
-				const lines = (value) => [
-					...new Set(
-						value
-							.split("\n")
-							.map((v) => v.trim())
-							.filter(Boolean),
-					),
-				]
-				const updated = await clara.media.update(this.id, {
-					filename: this.filename.trim(),
-					description: this.description,
-					people: lines(this.people),
-					tags: lines(this.tags),
-					nsfw: this.nsfw,
-				})
-				if (generation === this.generation) {
+				let updated
+				try {
+					updated = await clara.media.update(this.id, fields)
+				} catch (error) {
+					if (generation !== this.generation) throw error
+					if (this.scopeError(error)) return
+					const saved = await clara.media.details(this.id).catch(() => null)
+					if (!saved || JSON.stringify(metadata(saved)) !== JSON.stringify(fields)) throw error
+					updated = saved
+				}
+				if (await this.isCurrent(generation)) {
 					this.asset = { ...this.asset, ...updated }
+					this.editBaseline = JSON.stringify(metadata(this.asset))
+					if (!this.draftBlocked)
+						try {
+							sessionStorage.removeItem(this.editKey)
+						} catch {}
 					this.revealed = false
 					this.mode = "preview"
-					this.$dispatch("chat-media-updated", { id: this.id })
+					this.$dispatch("chat-media-updated", { id: this.id, asset: this.asset, action: "updated" })
 				}
 			})
 		},
 		async regenerate() {
 			await this.operation(async (generation) => {
-				const id = this.id
-				this.regenerationIds[id] ||= crypto.randomUUID()
-				await clara.media.regenerate(id, this.regenerationIds[id])
-				delete this.regenerationIds[id]
-				if (generation === this.generation) this.notice = "Regeneration queued. The original is unchanged."
+				const key = this.regenerationKey
+				let receipt = this.regenerationReceipts[key]
+				if (!receipt) {
+					let requestId,
+						blocked = false
+					try {
+						requestId = sessionStorage.getItem(key)
+						if (requestId && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId)) {
+							try {
+								sessionStorage.setItem(key + ":recovery:" + Date.now(), requestId)
+							} catch {
+								blocked = true
+							}
+							requestId = null
+						}
+					} catch {}
+					receipt = this.regenerationReceipts[key] = { requestId: requestId || clientUuid(), blocked }
+				}
+				if (!receipt.blocked)
+					try {
+						sessionStorage.setItem(key, receipt.requestId)
+					} catch {}
+				const job = await clara.media.regenerate(this.id, receipt.requestId)
+				if (!(await this.isCurrent(generation))) return
+				delete this.regenerationReceipts[key]
+				if (!receipt.blocked)
+					try {
+						sessionStorage.removeItem(key)
+					} catch {}
+				this.notice = "Regeneration queued. The original is unchanged."
+				this.$dispatch("native-media-created", { job })
 			})
 		},
 		async showOnDisplay() {
+			if (this.concealed) return
 			await this.operation(async (generation) => {
 				await clara.media.showOnDisplay(this.id)
-				if (generation === this.generation) this.notice = "Shown on display."
+				if (await this.isCurrent(generation)) this.notice = "Shown on display."
 			})
 		},
 		async remove() {
 			await this.operation(async (generation) => {
-				await clara.media.delete(this.id)
-				if (generation === this.generation) {
-					this.$dispatch("chat-media-updated", { id: this.id })
+				let recovered = false
+				try {
+					await clara.media.delete(this.id)
+				} catch (error) {
+					if (generation !== this.generation) throw error
+					if (this.scopeError(error)) return
+					try {
+						await clara.media.details(this.id)
+					} catch (readError) {
+						if (readError.status === 404) recovered = true
+						else throw error
+					}
+					if (!recovered) throw error
+				}
+				if (await this.isCurrent(generation)) {
+					const asset = this.asset
+					this.$dispatch("chat-media-updated", { id: this.id, asset, action: "deleted", recovered })
 					this.close(true)
 				}
 			})
 		},
 		destroy() {
+			this.persist()
 			this.controller?.abort()
 		},
 	}))

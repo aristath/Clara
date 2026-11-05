@@ -1,0 +1,393 @@
+{{define "media-library"}} {{template "workbench-style" .}}
+<style>
+	.media-library .library-controls {
+		margin: 1rem 0;
+	}
+	.media-library input,
+	.media-library select {
+		width: 100%;
+		display: block;
+		margin: 0.4rem 0 1rem;
+	}
+	.media-library input[type="file"] {
+		display: none;
+	}
+	.media-library label {
+		display: block;
+	}
+	.media-library .filter-grid {
+		display: grid;
+		gap: 0.75rem;
+	}
+	.media-library .library-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
+	}
+	.media-library .asset-card {
+		border: 1px solid #333;
+		padding: 0.75rem;
+		min-width: 0;
+	}
+	.media-library .asset-preview {
+		display: block;
+		width: 100%;
+		padding: 0;
+		aspect-ratio: 16/10;
+		overflow: hidden;
+		background: #111;
+	}
+	.media-library .asset-preview img {
+		width: 100%;
+		height: 100%;
+		display: block;
+		object-fit: cover;
+	}
+	.media-library .asset-name {
+		margin: 0.6rem 0 0.2rem;
+		overflow-wrap: anywhere;
+		font-weight: 500;
+	}
+	.media-library .asset-bottom {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.media-library .asset-origin {
+		font-size: 12px;
+		color: #aaa;
+	}
+	.media-library .asset-options {
+		width: 44px;
+		font-size: 20px;
+	}
+	.media-library .sensitive {
+		filter: blur(12px);
+		opacity: 0.7;
+	}
+	.media-library .library-pagination {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 0.75rem;
+		margin: 1.5rem 0;
+	}
+	.media-library .creation-jobs {
+		border-block: 1px solid #333;
+		padding: 0.75rem 0;
+		margin: 1rem 0;
+	}
+	.media-library summary {
+		cursor: pointer;
+		min-height: 44px;
+	}
+	.media-library .job {
+		padding: 0.75rem 0;
+		border-top: 1px solid #333;
+	}
+	.media-library .job-head,
+	.media-library .output-actions {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.media-library .job p {
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+	}
+	.media-library .upload-list {
+		overflow-wrap: anywhere;
+	}
+	.media-library .creation-notice {
+		border: 1px solid #444;
+		padding: 0.75rem;
+		margin: 0.75rem 0;
+	}
+	.media-library .link-disabled {
+		opacity: 0.45;
+	}
+	.media-library-dialog a {
+		display: block;
+		color: #eee;
+		background: #161616;
+		border: 1px solid #444;
+		min-height: 48px;
+		padding: 0.6rem;
+		text-decoration: none;
+	}
+	.media-library-dialog a[aria-disabled="true"] {
+		opacity: 0.45;
+		pointer-events: none;
+	}
+	@media (min-width: 36em) {
+		.media-library .library-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.media-library .filter-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	@media (min-width: 62em) {
+		.media-library .library-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	@media (min-width: 75em) {
+		.media-library .library-grid {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+	}
+	@media (min-width: 88em) {
+		.media-library .library-grid {
+			grid-template-columns: repeat(5, minmax(0, 1fr));
+		}
+	}
+</style>
+<main
+	class="workbench-page media-library"
+	x-data="mediaLibrary"
+	@native-media-created.window="created($event.detail)"
+	@chat-media-updated.window="updated($event.detail)"
+	@chat-access-revoked.window="reloadProfile()"
+>
+	<h1>Media library</h1>
+	<button
+		class="wb-options"
+		type="button"
+		aria-label="Library options"
+		aria-haspopup="dialog"
+		x-ref="optionsButton"
+		:disabled="busy"
+		@click="openOptions()"
+	>
+		⋮
+	</button>
+	<p
+		class="muted"
+		x-text="result?result.total+' '+(result.total===1?'file':'files')+' · '+formatFileSize(result.sizeBytes):'Clara’s saved media and files'"
+	></p>
+	<p class="muted">Tool outputs, breathing presets, and uploaded files.</p>
+	<p role="status" x-show="loading&&!result">Loading media library…</p>
+	<div x-show="!loading&&!profile&&!error">
+		<p>Sign in to view the media library.</p>
+		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
+	</div>
+	<div class="library-controls">
+		<label
+			>Search<input
+				type="search"
+				aria-label="Search media"
+				maxlength="255"
+				placeholder="Search names, descriptions, people, tags"
+				:value="search"
+				@input.debounce.200ms="search=$event.target.value;filters()"
+		/></label>
+		<details>
+			<summary>Filters</summary>
+			<div class="filter-grid">
+				<label
+					>Media type<select aria-label="Media type" x-model="kind" @change="filters()">
+						<option value="all">All types</option>
+						<option value="image">Images</option>
+						<option value="audio">Audio</option>
+						<option value="video">Video</option>
+						<option value="other">Other files</option>
+					</select></label
+				>
+				<label
+					>Sensitive content<select aria-label="NSFW filter" x-model="nsfw" @change="filters()">
+						<option value="all">All content</option>
+						<option value="false">Non-NSFW</option>
+						<option value="true">NSFW</option>
+					</select></label
+				>
+				<label
+					>Media source<select aria-label="Media source" x-model="source" @change="filters()">
+						<option value="all">All sources</option>
+						<option value="generated">Tool outputs</option>
+						<option value="uploaded">Uploaded</option>
+					</select></label
+				>
+			</div>
+		</details>
+	</div>
+	<div x-show="error">
+		<p role="alert" x-text="error"></p>
+		<p class="muted" x-show="result">Showing the last loaded library.</p>
+		<button type="button" :disabled="loading" @click="refresh()">Retry library</button>
+	</div>
+	<p :role="noticeError?'alert':'status'" x-show="notice" x-text="notice"></p>
+	<section class="upload-list" aria-label="Media uploads" x-show="uploads.length||uploadJournal.length">
+		<p x-show="!uploads.length">
+			Upload progress was retained. Reselect the original files to recover interrupted uploads, or choose an
+			existing file from the library.
+		</p>
+		<ul>
+			<template x-for="(item,index) in uploads.length?uploads:uploadJournal" :key="index"
+				><li>
+					<span x-text="(item.file?.name??item.name)+' · '+item.status"></span
+					><span role="alert" x-show="item.error" x-text="item.error"></span></li
+			></template>
+		</ul>
+		<button
+			type="button"
+			:disabled="busy"
+			x-show="uploads.some(item=>item.file&&item.status!=='saved')"
+			@click="upload()"
+		>
+			Retry uploads</button
+		><button type="button" :disabled="busy" @click="clearUploads()">Clear upload list</button>
+	</section>
+	<section aria-label="Media creations">
+		<p role="alert" x-show="jobCancelError" x-text="jobCancelError"></p>
+		<div x-show="jobsError">
+			<p role="alert" x-text="'Could not load creations. '+jobsError"></p>
+			<button type="button" :disabled="jobsLoading" @click="loadJobs()">Retry creations</button>
+		</div>
+		<div class="creation-notice" x-show="jobNotice">
+			<p :role="jobNotice?.error?'alert':'status'" x-text="jobNotice?.text"></p>
+			<div class="output-actions">
+				<template x-for="id in jobNotice?.assets??[]" :key="id"
+					><button type="button" @click="preview(id)">View output</button></template
+				><button type="button" aria-label="Dismiss creation notice" @click="jobNotice=null">Dismiss</button>
+			</div>
+		</div>
+		<details class="creation-jobs" x-show="jobs.length" :open="jobsExpanded===null?activeCount>0:jobsExpanded">
+			<summary @click.prevent="jobsExpanded=!(jobsExpanded===null?activeCount>0:jobsExpanded)">
+				Creations · <span x-text="activeCount?activeCount+' in progress':jobs.length"></span>
+			</summary>
+			<template x-for="job in jobs.slice(0,shownJobs)" :key="job.id"
+				><article class="job">
+					<header class="job-head">
+						<strong x-text="job.kind+' · '+job.model"></strong
+						><span x-text="generationStatuses[job.status]??job.status"></span
+						><button
+							type="button"
+							x-show="generationActive(job)"
+							:aria-label="'Cancel '+job.kind+' creation'"
+							:disabled="!!cancelling[job.id]"
+							@click="cancelJob(job)"
+						>
+							Cancel
+						</button>
+					</header>
+					<p x-text="job.prompt"></p>
+					<p role="alert" x-show="job.error" x-text="job.error"></p>
+					<div class="output-actions">
+						<template x-for="(id,index) in job.assetIds" :key="id"
+							><button
+								type="button"
+								@click="preview(id)"
+								x-text="(job.kind==='image'?'View image':'View video')+(job.assetIds.length>1?' '+(index+1):'')"
+							></button
+						></template>
+					</div></article
+			></template>
+			<button
+				type="button"
+				x-show="jobs.length>shownJobs"
+				@click="shownJobs+=10"
+				x-text="'Show more creations ('+(jobs.length-shownJobs)+' remaining)'"
+			></button>
+		</details>
+	</section>
+	<div x-show="profile&&!loading&&!error&&result&&!result.items.length">
+		<h2 x-text="filtered?'No matching files':'Your media library is empty'"></h2>
+		<p class="muted" x-text="filtered?'Try another search or filter.':'Files saved by Clara will appear here.'"></p>
+	</div>
+	<div class="library-grid" aria-label="Media files">
+		<template x-for="asset in result?.items??[]" :key="asset.id"
+			><article class="asset-card">
+				<button
+					type="button"
+					class="asset-preview"
+					:aria-label="'Preview '+asset.filename"
+					@click="preview(asset)"
+				>
+					<template x-if="mediaKind(asset)==='image'"
+						><img
+							:src="asset.url"
+							:alt="asset.filename"
+							loading="lazy"
+							:class="asset.nsfw?'sensitive':''" /></template
+					><span
+						x-show="mediaKind(asset)!=='image'"
+						x-text="mediaKind(asset)==='other'?'File':mediaKind(asset)"
+					></span>
+				</button>
+				<h2 class="asset-name" x-text="asset.filename"></h2>
+				<p
+					class="muted"
+					x-text="formatFileSize(asset.sizeBytes)+(asset.width&&asset.height?' · '+asset.width+' × '+asset.height:'')"
+				></p>
+				<div class="asset-bottom">
+					<span class="asset-origin" x-text="mediaOriginLabel(asset)"></span
+					><button
+						type="button"
+						class="asset-options"
+						:aria-label="'Actions for '+asset.filename"
+						aria-haspopup="dialog"
+						:disabled="busy"
+						@click="openActions(asset)"
+					>
+						⋮
+					</button>
+				</div>
+			</article></template
+		>
+	</div>
+	<nav class="library-pagination" aria-label="Library pages" x-show="result&&result.total>48">
+		<button type="button" :disabled="page<=1||loading" @click="changePage(page-1)">Previous</button
+		><span x-text="'Page '+page+' of '+pageCount"></span
+		><button type="button" :disabled="page>=pageCount||loading" @click="changePage(page+1)">Next</button>
+	</nav>
+	<input
+		type="file"
+		multiple
+		aria-label="Upload files"
+		x-ref="upload"
+		:disabled="busy"
+		@change="chooseUploads($event.target.files)"
+	/>
+	<dialog
+		x-ref="options"
+		class="workbench-dialog media-library-dialog"
+		:aria-label="panel==='asset'?'Media actions':'Library options'"
+		@cancel.prevent="closeOptions()"
+	>
+		<header>
+			<h2 x-text="panel==='asset'?actionAsset?.filename:'Library options'"></h2>
+			<button type="button" aria-label="Close library options" @click="closeOptions()">Close</button>
+		</header>
+		<div class="wb-menu" x-show="panel==='options'">
+			<button type="button" :disabled="!profile" @click="create()">Create media</button
+			><button type="button" :disabled="!profile||busy" @click="closeOptions();$refs.upload.click()">
+				Upload files</button
+			><button type="button" :disabled="loading" @click="closeOptions();refresh()">Refresh library</button>
+		</div>
+		<div class="wb-menu" x-show="panel==='asset'&&actionAsset">
+			<button type="button" @click="assetAction('preview')">Preview</button
+			><button type="button" x-show="actionAsset?.canRegenerate" @click="assetAction('regenerate')">
+				Regenerate with new seed</button
+			><button type="button" x-show="actionAsset?.mimeType.startsWith('image/')" @click="create(actionAsset)">
+				Create video from this image</button
+			><button
+				type="button"
+				@click="copy(actionAsset)"
+				x-text="copiedId===actionAsset?.id?'Copied':'Copy Markdown'"
+			></button
+			><a
+				:href="actionAsset&&!actionAsset.nsfw?downloadUrl(actionAsset):null"
+				:aria-disabled="actionAsset?.nsfw?'true':null"
+				:tabindex="actionAsset?.nsfw?-1:0"
+				:download="actionAsset?.filename"
+				>Download</a
+			><button type="button" @click="assetAction('edit')">Edit details</button
+			><button type="button" @click="assetAction('delete')">Delete</button>
+		</div>
+	</dialog>
+</main>
+{{template "media-library-controller" .}} {{end}}

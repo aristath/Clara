@@ -78,3 +78,25 @@ export {
 	editorLanguageForPath,
 	editorLanguageLabel,
 } from "../../packages/clara-shared/src/index"
+
+export {
+	mediaKind,
+	downloadUrl,
+	mediaOriginLabel,
+	mediaMarkdown,
+	mediaIsText,
+	generationActive,
+	generationStatuses,
+} from "../clara-web/src/features/media/view"
+
+export {
+	defaultGenerationModel,
+	generationParameters,
+	updateGenerationParameter,
+	generationReferenceError,
+	generationPayload,
+} from "../clara-web/src/features/media/generation-form"
+
+export { sameBytes } from "../clara-web/src/features/files/stream-compare"
+
+export { findUploadedMedia } from "../clara-web/src/features/media/upload-recovery"

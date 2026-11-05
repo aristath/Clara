@@ -29,6 +29,13 @@ import type {
 	MediaGenerationRequest,
 } from "@clara/shared"
 import { clientUuid } from "@clara/shared"
+import {
+	defaultGenerationModel,
+	generationParameters,
+	updateGenerationParameter,
+	generationReferenceError,
+	generationPayload,
+} from "./generation-form"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane, errorMessage } from "@/components/DataState"
 import { GenerationSelection } from "./GenerationSelection"
@@ -71,18 +78,10 @@ export function MediaCreateDialog({
 	const chooseModel = useCallback((next: MediaGenerationModel) => {
 		setModelId(next.id)
 		if (next.references.startFrame) setSections((previous) => [...new Set([...previous, "references"])])
-		setParameters(
-			Object.fromEntries(
-				next.fields.flatMap((f) => (next.defaults[f.key] === undefined ? [] : [[f.key, next.defaults[f.key]]])),
-			),
-		)
+		setParameters(generationParameters(next))
 	}, [])
 	if (!model && catalog.data) {
-		const candidates = catalog.data.models.filter((m) => m.kind === kind)
-		const next =
-			candidates.find((m) => m.id === catalog.data.defaults[kind] && m.available !== false) ??
-			candidates.find((m) => m.available !== false) ??
-			candidates[0]
+		const next = defaultGenerationModel(catalog.data, kind)
 		if (next) chooseModel(next)
 	}
 	useEffect(() => {
@@ -106,15 +105,9 @@ export function MediaCreateDialog({
 		},
 	})
 	function update(field: MediaGenerationField, value: MediaGenerationValue) {
-		setParameters((previous) => {
-			const next = { ...previous }
-			if (value === "") delete next[field.key]
-			else next[field.key] = value
-			if (field.key === "steps" && modelId === "wan-remix" && Number(next.switch_step) >= Number(value))
-				next.switch_step = Math.max(1, Math.floor(Number(value) / 2))
-			return next
-		})
+		setParameters((previous) => updateGenerationParameter(previous, field, value, modelId))
 	}
+
 	function fieldControl(field: MediaGenerationField) {
 		const value = parameters[field.key]
 		if (field.choices)
@@ -217,15 +210,8 @@ export function MediaCreateDialog({
 	const basic = model?.fields.filter((f) => ["width", "height", "duration_seconds", "fps"].includes(f.key)) ?? [],
 		advanced = model?.fields.filter((f) => !basic.includes(f)) ?? []
 	const refCount = images.length + videos.length + audios.length
-	const refError =
-		kind === "video" &&
-		model &&
-		(model.references.startFrame
-			? !start.length
-			: images.length > model.references.images ||
-				videos.length > model.references.videos ||
-				audios.length > model.references.audios ||
-				refCount > model.references.total)
+	const refError = generationReferenceError(kind, model, { images, videos, audios, startFrame: start, endFrame: end })
+
 	return (
 		<Modal
 			opened={opened}
@@ -245,20 +231,13 @@ export function MediaCreateDialog({
 				onSubmit={(event) => {
 					event.preventDefault()
 					if (!model || !prompt.trim() || submit.isPending || refError) return
-					const payload: Omit<MediaGenerationRequest, "requestId"> = {
-						kind,
-						model: model.id,
-						prompt,
-						parameters,
-						identities,
-						references:
-							kind === "image"
-								? undefined
-								: model.references.startFrame
-									? { startFrame: start[0], endFrame: end[0] }
-									: { images, videos, audios },
-						...(sensitive === "auto" ? {} : { nsfw: sensitive === "yes" }),
-					}
+					const payload = generationPayload(kind, model, prompt, parameters, identities, sensitive, {
+						images,
+						videos,
+						audios,
+						startFrame: start,
+						endFrame: end,
+					})
 					submit.mutate(payload)
 				}}
 			>

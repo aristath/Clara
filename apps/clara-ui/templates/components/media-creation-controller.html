@@ -1,0 +1,624 @@
+{{define "media-creation-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		createClaraClient,
+		EXPECTED_USER_HEADER,
+		clientUuid,
+		defaultGenerationModel,
+		generationParameters,
+		updateGenerationParameter,
+		generationReferenceError,
+		generationPayload,
+		findUploadedMedia,
+	} from "/generated/client.min.js"
+	let scope = null
+	const scopedFetch = (input, init = {}) => {
+			const headers = new Headers(init.headers)
+			if (scope) headers.set(EXPECTED_USER_HEADER, scope)
+			return fetch(input, {
+				...init,
+				headers,
+				signal: AbortSignal.any([AbortSignal.timeout(45000), ...(init.signal ? [init.signal] : [])]),
+			})
+		},
+		clara = createClaraClient({ fetcher: scopedFetch })
+	Alpine.data("mediaCreation", () => ({
+		opened: false,
+		profile: null,
+		requestedProfile: null,
+		reference: null,
+		version: 0,
+		loading: false,
+		busy: false,
+		submitting: false,
+		hydrating: false,
+		error: "",
+		catalogError: "",
+		catalog: null,
+		draftBlocked: false,
+		kind: "image",
+		modelId: "",
+		prompt: "",
+		parameters: {},
+		identities: [],
+		sensitive: "auto",
+		refs: { images: [], videos: [], audios: [], startFrame: [], endFrame: [] },
+		receipts: {},
+		sections: [],
+		height: 0,
+		referenceSearch: {},
+		referenceOptions: {},
+		referenceAssets: {},
+		referenceErrors: {},
+		referenceLoading: {},
+		referenceReads: {},
+		referenceUploads: {},
+		adapterSearch: {},
+		fieldSearch: {},
+		identitySearch: "",
+		returnFocus: null,
+		get model() {
+			return this.catalog?.models.find((model) => model.id === this.modelId && model.kind === this.kind)
+		},
+		get models() {
+			return (this.catalog?.models ?? []).filter((model) => model.kind === this.kind)
+		},
+		get refError() {
+			return generationReferenceError(this.kind, this.model, this.refs)
+		},
+		get basicFields() {
+			return (
+				this.model?.fields.filter((field) =>
+					["width", "height", "duration_seconds", "fps"].includes(field.key),
+				) ?? []
+			)
+		},
+		get advancedFields() {
+			return (
+				this.model?.fields.filter(
+					(field) => !["width", "height", "duration_seconds", "fps"].includes(field.key),
+				) ?? []
+			)
+		},
+		get fields() {
+			return this.model?.fields ?? []
+		},
+		get referenceGroups() {
+			if (this.kind !== "video" || !this.model) return []
+			if (this.model.references.startFrame)
+				return [
+					{ key: "startFrame", label: "Starting image", kind: "image", max: 1 },
+					{ key: "endFrame", label: "Ending image (optional)", kind: "image", max: 1 },
+				]
+			return [
+				{ key: "images", label: "Reference images", kind: "image", max: this.model.references.images },
+				{ key: "videos", label: "Reference videos", kind: "video", max: this.model.references.videos },
+				{ key: "audios", label: "Reference audio", kind: "audio", max: this.model.references.audios },
+			].filter((group) => group.max || this.refs[group.key].length)
+		},
+		get draftKey() {
+			return "clara-ui-media-creation:" + this.profile + ":" + (this.reference?.id ?? "new")
+		},
+		get pendingReceipts() {
+			return Object.values(this.receipts)
+		},
+		init() {
+			for (const field of [
+				"kind",
+				"modelId",
+				"prompt",
+				"parameters",
+				"identities",
+				"sensitive",
+				"refs",
+				"sections",
+				"receipts",
+			])
+				this.$watch(field, () => this.persist())
+			this.resize = () => {
+				this.height = window.visualViewport?.height ?? window.innerHeight
+			}
+			window.visualViewport?.addEventListener("resize", this.resize)
+			this.resize()
+		},
+		destroy() {
+			this.persist()
+			this.version++
+			window.visualViewport?.removeEventListener("resize", this.resize)
+		},
+		async authorized(expected = this.profile) {
+			const auth = await clara.auth.status()
+			if (!auth.authenticated || !auth.activeUserId || (expected && auth.activeUserId !== expected))
+				throw Object.assign(Error("Profile changed. Refresh media before continuing."), { status: 409 })
+			return auth.activeUserId
+		},
+		scopeError(error) {
+			if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+				this.revoke()
+				this.$dispatch("chat-access-revoked")
+				return true
+			}
+			return false
+		},
+		reset() {
+			this.kind = this.reference ? "video" : "image"
+			this.modelId = this.prompt = ""
+			this.parameters = {}
+			this.identities = []
+			this.sensitive = "auto"
+			this.refs = {
+				images: this.reference ? [this.reference.id] : [],
+				videos: [],
+				audios: [],
+				startFrame: this.reference ? [this.reference.id] : [],
+				endFrame: [],
+			}
+			this.sections = this.reference ? ["references"] : []
+			this.receipts = {}
+			this.referenceAssets = {}
+			this.referenceOptions = {}
+			this.referenceErrors = {}
+			this.referenceSearch = {}
+			this.referenceLoading = {}
+			this.referenceReads = {}
+			this.referenceUploads = {}
+			this.adapterSearch = {}
+			this.fieldSearch = {}
+			this.identitySearch = ""
+		},
+		open({ reference = null, profile = null } = {}) {
+			if (this.busy) return
+			this.persist()
+			this.version++
+			this.hydrating = true
+			this.reference = reference
+			this.requestedProfile = profile
+			this.profile = scope = null
+			this.draftBlocked = false
+			this.catalog = null
+			this.catalogError = this.error = ""
+			this.reset()
+			this.returnFocus = document.activeElement
+			this.opened = true
+			this.resize()
+			this.$refs.dialog.showModal()
+			void this.loadCatalog(true)
+		},
+		close(force = false) {
+			if (this.submitting && !force) return
+			this.persist()
+			this.version++
+			this.opened = false
+			this.busy = this.loading = this.submitting = false
+			this.$refs.dialog.close()
+			this.returnFocus?.focus?.()
+		},
+		revoke() {
+			this.close(true)
+			this.hydrating = true
+			this.reference = null
+			this.reset()
+			this.profile = scope = null
+			this.catalog = null
+			this.error = ""
+			this.hydrating = false
+		},
+		backdrop(event) {
+			const rect = this.$refs.dialog.getBoundingClientRect()
+			if (
+				event.target === this.$refs.dialog &&
+				(event.clientX < rect.left ||
+					event.clientX > rect.right ||
+					event.clientY < rect.top ||
+					event.clientY > rect.bottom)
+			)
+				this.close()
+		},
+		persist() {
+			if (!this.opened || this.hydrating || !this.profile || this.draftBlocked) return
+			try {
+				sessionStorage.setItem(
+					this.draftKey,
+					JSON.stringify({
+						kind: this.kind,
+						modelId: this.modelId,
+						prompt: this.prompt,
+						parameters: this.parameters,
+						identities: this.identities,
+						sensitive: this.sensitive,
+						refs: this.refs,
+						sections: this.sections,
+						receipts: this.receipts,
+						referenceUploads: Object.fromEntries(
+							Object.entries(this.referenceUploads).map(([key, item]) => [
+								key,
+								{
+									name: item.file?.name ?? item.name,
+									size: item.file?.size ?? item.size,
+									unknown: !!item.unknown,
+								},
+							]),
+						),
+					}),
+				)
+			} catch {}
+		},
+		restore() {
+			let raw
+			try {
+				raw = sessionStorage.getItem(this.draftKey)
+				const saved = JSON.parse(raw || "null")
+				if (!saved) return
+				if (
+					!["image", "video"].includes(saved.kind) ||
+					typeof saved.prompt !== "string" ||
+					!saved.parameters ||
+					typeof saved.parameters !== "object" ||
+					Array.isArray(saved.parameters) ||
+					!saved.refs ||
+					["images", "videos", "audios", "startFrame", "endFrame"].some(
+						(key) =>
+							!Array.isArray(saved.refs[key]) || saved.refs[key].some((id) => typeof id !== "string"),
+					) ||
+					!Array.isArray(saved.identities) ||
+					saved.identities.some((id) => typeof id !== "string")
+				)
+					throw Error("Unreadable creation draft")
+				this.kind = saved.kind
+				this.modelId = typeof saved.modelId === "string" ? saved.modelId : ""
+				this.prompt = saved.prompt
+				this.parameters = saved.parameters
+				this.identities = saved.identities
+				this.sensitive = ["auto", "yes", "no"].includes(saved.sensitive) ? saved.sensitive : "auto"
+				this.refs = Object.fromEntries(
+					Object.entries(saved.refs)
+						.filter(([key]) => ["images", "videos", "audios", "startFrame", "endFrame"].includes(key))
+						.map(([key, ids]) => [key, [...new Set(ids)]]),
+				)
+				this.sections = Array.isArray(saved.sections) ? saved.sections : []
+				const receipts = saved.receipts ?? {},
+					uploads = saved.referenceUploads ?? {}
+				const validReceipts =
+					!Array.isArray(receipts) && receipts && typeof receipts === "object"
+						? Object.values(receipts).filter(
+								(item) =>
+									item &&
+									typeof item.requestId === "string" &&
+									/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(item.requestId) &&
+									item.payload &&
+									["image", "video"].includes(item.payload.kind) &&
+									typeof item.payload.model === "string" &&
+									typeof item.payload.prompt === "string",
+							)
+						: []
+				this.receipts = Object.fromEntries(validReceipts.map((item) => [JSON.stringify(item.payload), item]))
+				const validUploads =
+					!Array.isArray(uploads) && uploads && typeof uploads === "object"
+						? Object.entries(uploads).filter(
+								([key, item]) =>
+									["images", "videos", "audios", "startFrame", "endFrame"].includes(key) &&
+									item &&
+									typeof item.name === "string" &&
+									Number.isFinite(Number(item.size)) &&
+									Number(item.size) >= 0,
+							)
+						: []
+				this.referenceUploads = Object.fromEntries(
+					validUploads.map(([key, item]) => [
+						key,
+						{ name: item.name, size: Number(item.size), file: null, unknown: !!item.unknown },
+					]),
+				)
+				if (
+					validReceipts.length !== Object.keys(receipts ?? {}).length ||
+					validUploads.length !== Object.keys(uploads ?? {}).length ||
+					Array.isArray(receipts) ||
+					Array.isArray(uploads)
+				)
+					throw Error("Damaged saved request or upload record")
+			} catch {
+				try {
+					if (raw) sessionStorage.setItem(this.draftKey + ":recovery:" + Date.now(), raw)
+				} catch {
+					this.draftBlocked = true
+				}
+				this.error =
+					"Saved creation data could not be fully read. Its original record is retained; valid fields remain available."
+			}
+		},
+		async loadCatalog(initial = false) {
+			if (this.loading || !this.opened) return
+			const version = this.version
+			this.loading = true
+			try {
+				const profile = await this.authorized(this.requestedProfile)
+				if (version !== this.version) return
+				if (this.profile && this.profile !== profile) {
+					this.scopeError({ status: 409, message: "Profile changed" })
+					return
+				}
+				this.profile = scope = profile
+				if (initial) this.restore()
+				const catalog = await clara.media.generationCatalog()
+				await this.authorized(profile)
+				if (version !== this.version) return
+				this.catalog = catalog
+				this.catalogError = ""
+				if (!this.model) {
+					const model = defaultGenerationModel(catalog, this.kind)
+					if (model) this.chooseModel(model.id)
+				}
+				this.hydrating = false
+				this.persist()
+				void this.loadAllReferences()
+			} catch (error) {
+				if (version === this.version && !this.scopeError(error)) this.catalogError = error.message
+			} finally {
+				if (version === this.version) {
+					this.loading = false
+					this.hydrating = false
+				}
+			}
+		},
+		toggleSection(section) {
+			this.sections = this.sections.includes(section)
+				? this.sections.filter((value) => value !== section)
+				: [...this.sections, section]
+		},
+		chooseModel(id) {
+			const model = this.catalog?.models.find((model) => model.id === id && model.kind === this.kind)
+			if (!model) return
+			this.modelId = model.id
+			this.parameters = generationParameters(model)
+			if (model.references.startFrame) this.sections = [...new Set([...this.sections, "references"])]
+			void this.loadAllReferences()
+			this.persist()
+		},
+		chooseKind(kind) {
+			this.kind = kind === "video" ? "video" : "image"
+			if (this.kind === "video" && this.refs.images.length && !this.refs.startFrame.length)
+				this.refs = { ...this.refs, startFrame: [this.refs.images[0]] }
+			this.modelId = ""
+			this.parameters = {}
+			this.error = ""
+			if (this.catalog) {
+				const model = defaultGenerationModel(this.catalog, this.kind)
+				if (model) this.chooseModel(model.id)
+			}
+		},
+		update(field, value) {
+			this.parameters = updateGenerationParameter(this.parameters, field, value, this.modelId)
+		},
+		numeric(field, value) {
+			this.update(field, value === "" ? "" : Number(value))
+		},
+		toggleOption(field, value, checked) {
+			const values = Array.isArray(this.parameters[field.key]) ? this.parameters[field.key] : []
+			this.update(field, checked ? [...values, value] : values.filter((item) => item !== value))
+		},
+		selectedAdapters(field) {
+			return Array.isArray(this.parameters[field.key])
+				? this.parameters[field.key].filter((value) => value && typeof value === "object")
+				: []
+		},
+		adapterChoice(field, id) {
+			return field.choices?.find((choice) => choice.id === id)
+		},
+		adapterChoices(field) {
+			const selected = this.selectedAdapters(field),
+				query = (this.adapterSearch[field.key] ?? "").toLowerCase()
+			return (field.choices ?? [])
+				.filter(
+					(choice) =>
+						!selected.some((item) => item.id === choice.id) &&
+						[choice.name, choice.description ?? "", ...(choice.tags ?? [])]
+							.join(" ")
+							.toLowerCase()
+							.includes(query),
+				)
+				.slice(0, 30)
+		},
+		addAdapter(field, id) {
+			if (id) this.update(field, [...this.selectedAdapters(field), { id }])
+		},
+		strength(field, index, value) {
+			if (value === "" || !Number.isFinite(Number(value))) return
+			this.update(
+				field,
+				this.selectedAdapters(field).map((item, i) =>
+					i === index ? { ...item, strength: Number(value) } : item,
+				),
+			)
+		},
+		moveAdapter(field, index, delta) {
+			const values = [...this.selectedAdapters(field)]
+			if (index + delta < 0 || index + delta >= values.length) return
+			;[values[index], values[index + delta]] = [values[index + delta], values[index]]
+			this.update(field, values)
+		},
+		removeAdapter(field, index) {
+			this.update(
+				field,
+				this.selectedAdapters(field).filter((_, i) => i !== index),
+			)
+		},
+		setReference(key, values) {
+			this.refs = { ...this.refs, [key]: [...new Set(values)] }
+			this.persist()
+		},
+		addReference(group, id) {
+			if (id && this.refs[group.key].length < group.max && !this.refs[group.key].includes(id)) {
+				this.setReference(group.key, [...this.refs[group.key], id])
+				delete this.referenceUploads[group.key]
+				this.persist()
+			}
+		},
+		moveReference(group, index, delta) {
+			const values = [...this.refs[group.key]]
+			if (index + delta < 0 || index + delta >= values.length) return
+			;[values[index], values[index + delta]] = [values[index + delta], values[index]]
+			this.setReference(group.key, values)
+		},
+		async loadAllReferences() {
+			await Promise.allSettled(this.referenceGroups.map((group) => this.loadReferences(group)))
+		},
+		async loadReferences(group) {
+			if (!this.profile || !this.opened) return
+			const version = this.version,
+				request = (this.referenceReads[group.key] ?? 0) + 1
+			this.referenceReads[group.key] = request
+			this.referenceLoading[group.key] = true
+			const current = () => version === this.version && request === this.referenceReads[group.key]
+			try {
+				const [listed, selected] = await Promise.allSettled([
+					clara.media.list({ kind: group.kind, search: this.referenceSearch[group.key] ?? "", limit: 100 }),
+					Promise.allSettled(this.refs[group.key].map((id) => clara.assets.get(id))),
+				])
+				await this.authorized()
+				if (!current()) return
+				const values = selected.status === "fulfilled" ? selected.value : [],
+					items = [
+						...values.filter((result) => result.status === "fulfilled").map((result) => result.value),
+						...(listed.status === "fulfilled"
+							? listed.value.items
+							: (this.referenceOptions[group.key] ?? [])),
+					].filter((asset) => asset.source !== "breathing")
+				this.referenceOptions[group.key] = [...new Map(items.map((asset) => [asset.id, asset])).values()]
+				for (const asset of items) this.referenceAssets[asset.id] = asset
+				this.referenceErrors[group.key] =
+					listed.status === "rejected"
+						? listed.reason.message
+						: values.some((result) => result.status === "rejected")
+							? "Some selected references could not be loaded. Retry or remove unavailable entries."
+							: ""
+			} catch (error) {
+				if (current() && !this.scopeError(error)) this.referenceErrors[group.key] = error.message
+			} finally {
+				if (current()) this.referenceLoading[group.key] = false
+			}
+		},
+		findUploaded(file) {
+			return findUploadedMedia(clara, scopedFetch, file)
+		},
+		chooseReferenceUpload(group, file) {
+			if (!file || this.busy || this.refs[group.key].length >= group.max) return
+			const previous = this.referenceUploads[group.key]
+			this.referenceUploads[group.key] = {
+				file,
+				name: file.name,
+				size: file.size,
+				unknown: previous?.unknown && previous.name === file.name && previous.size === file.size,
+			}
+			this.persist()
+			void this.uploadReference(group)
+		},
+		async uploadReference(group) {
+			const pending = this.referenceUploads[group.key]
+			if (!pending?.file || this.busy || this.refs[group.key].length >= group.max) return
+			const version = this.version
+			this.busy = true
+			this.referenceErrors[group.key] = ""
+			try {
+				await this.authorized()
+				if (version !== this.version) return
+				let asset = pending.unknown ? await this.findUploaded(pending.file) : null
+				if (version !== this.version) return
+				if (
+					pending.unknown &&
+					!asset &&
+					!confirm(
+						"The previous reference upload was not confirmed. Choose it from the library if it exists. Upload again?",
+					)
+				)
+					return
+				pending.unknown = true
+				this.persist()
+				if (!asset) asset = await clara.assets.upload(pending.file)
+				await this.authorized()
+				if (version !== this.version) return
+				this.referenceAssets[asset.id] = asset
+				this.setReference(group.key, [...this.refs[group.key], asset.id])
+				delete this.referenceUploads[group.key]
+				void this.loadReferences(group)
+				this.$dispatch("chat-media-updated", { action: "uploaded", asset })
+			} catch (error) {
+				if (version === this.version && !this.scopeError(error)) {
+					const asset = await this.findUploaded(pending.file)
+					try {
+						await this.authorized()
+					} catch (readError) {
+						if (version === this.version && !this.scopeError(readError))
+							this.referenceErrors[group.key] = readError.message
+						return
+					}
+					if (version !== this.version) return
+					if (asset) {
+						this.referenceAssets[asset.id] = asset
+						this.setReference(group.key, [...this.refs[group.key], asset.id])
+						delete this.referenceUploads[group.key]
+					} else {
+						pending.unknown = !(error.status >= 400 && error.status < 500)
+						this.referenceErrors[group.key] =
+							"Reference upload not confirmed. The selected file is kept; check the library or retry. " +
+							error.message
+					}
+				}
+			} finally {
+				if (version === this.version) {
+					this.busy = false
+					this.persist()
+				}
+			}
+		},
+		async submit(receipt = null) {
+			if (
+				this.busy ||
+				(!receipt && (!this.model || this.model.available === false || !this.prompt.trim() || this.refError))
+			)
+				return
+			const payload =
+					receipt?.payload ??
+					generationPayload(
+						this.kind,
+						this.model,
+						this.prompt,
+						this.parameters,
+						this.identities,
+						this.sensitive,
+						this.refs,
+					),
+				fingerprint = JSON.stringify(payload)
+			const prepared = receipt ??
+				this.receipts[fingerprint] ?? { requestId: clientUuid(), payload: JSON.parse(fingerprint) }
+			this.receipts = { ...this.receipts, [fingerprint]: prepared }
+			this.persist()
+			const version = this.version
+			this.busy = this.submitting = true
+			this.error = ""
+			try {
+				await this.authorized()
+				if (version !== this.version) return
+				const job = await clara.media.generate({ ...prepared.payload, requestId: prepared.requestId })
+				await this.authorized()
+				if (version !== this.version) return
+				const next = { ...this.receipts }
+				delete next[fingerprint]
+				this.receipts = next
+				this.persist()
+				this.$dispatch("native-media-created", { job })
+				this.close(true)
+			} catch (error) {
+				if (version === this.version && !this.scopeError(error)) {
+					this.error =
+						"Creation was not confirmed. Your draft and request ID are retained; retrying this request will not start it twice. " +
+						error.message
+					this.persist()
+				}
+			} finally {
+				if (version === this.version) this.busy = this.submitting = false
+			}
+		},
+	}))
+</script>
+{{end}}
