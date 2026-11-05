@@ -13,6 +13,7 @@ await build({
 			entry: {
 				client: resolve(root, "apps/clara-ui/client.ts"),
 				editor: resolve(root, "apps/clara-ui/editor.ts"),
+				desktop: resolve(root, "apps/clara-ui/desktop.ts"),
 				notifications: resolve(root, "apps/clara-ui/notifications.ts"),
 				"firebase-messaging-sw": resolve(root, "apps/clara-ui/notification-worker.ts"),
 			},

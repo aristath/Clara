@@ -2,7 +2,7 @@ import { Alert, Button, Group, Modal, Stack, Text, Textarea } from "@mantine/cor
 import { Expand, Monitor, Power, Clipboard } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { apiUrl } from "../client"
-import { loadGuacamole, type Client } from "../features/desktop/guacamole"
+import { openDesktopSession, type DesktopSession } from "../features/desktop/session"
 import "./Desktop.css"
 
 type Connection = "disconnected" | "connecting" | "connected"
@@ -14,109 +14,53 @@ export function Desktop() {
 	const [generation, setGeneration] = useState(0)
 	const surface = useRef<HTMLDivElement>(null)
 	const container = useRef<HTMLDivElement>(null)
-	const client = useRef<Client | null>(null)
 	const paste = useRef<((text: string) => void) | null>(null)
 
 	useEffect(() => {
 		if (!generation || !surface.current) return
-		const target = surface.current
-		let cancelled = false
-		let stop = () => undefined as void
-		void (async () => {
-			const response = await fetch(apiUrl("/api/desktop"), { credentials: "same-origin" })
-			if (!response.ok) throw new Error("Could not check desktop access. Sign in again and retry.")
-			const status = (await response.json()) as { available: boolean }
-			if (!status.available) throw new Error("Desktop access is not configured for this account.")
-			const guac = await loadGuacamole()
-			if (cancelled) return
-			const url = new URL(apiUrl("/api/desktop/ws"), window.location.href)
-			url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-			const remote = new guac.Client(new guac.WebSocketTunnel(url.href))
-			client.current = remote
-			const display = remote.getDisplay()
-			const element = display.getElement()
-			element.tabIndex = 0
-			target.append(element)
-			const fit = () => {
-				if (display.getWidth() && display.getHeight())
-					display.scale(
-						Math.min(target.clientWidth / display.getWidth(), target.clientHeight / display.getHeight(), 1),
-					)
-			}
-			display.onresize = fit
-			const observer = new ResizeObserver(fit)
-			observer.observe(target)
-			const mouse = new guac.Mouse(element)
-			const touch = new guac.Mouse.Touchscreen(element)
-			for (const input of [mouse, touch])
-				input.onEach(["mousedown", "mousemove", "mouseup"], (event) => remote.sendMouseState(event.state, true))
-			const keyboard = new guac.Keyboard(element)
-			keyboard.onkeydown = (key) => {
-				remote.sendKeyEvent(1, key)
-				return false
-			}
-			keyboard.onkeyup = (key) => remote.sendKeyEvent(0, key)
-			const blur = () => keyboard.reset()
-			element.addEventListener("blur", blur)
-			const focus = () => element.focus({ preventScroll: true })
-			target.addEventListener("pointerdown", focus)
-			remote.onerror = (status) => {
-				if (!cancelled) setError(status.message ?? "Desktop connection failed. Try reconnecting.")
-			}
-			remote.onstatechange = (state) => {
-				if (cancelled) return
-				if (state === 3) {
-					setConnection("connected")
-					element.focus({ preventScroll: true })
-				} else if (state === 5) {
+		const controller = new AbortController()
+		let session: DesktopSession | null = null
+		void openDesktopSession(surface.current, {
+			signal: controller.signal,
+			tunnelUrl: apiUrl("/api/desktop/ws"),
+			checkAccess: async () => {
+				const response = await fetch(apiUrl("/api/desktop"), {
+					credentials: "same-origin",
+					signal: controller.signal,
+				})
+				if (!response.ok) throw new Error("Could not check desktop access. Sign in again and retry.")
+				const status = (await response.json()) as { available: boolean }
+				if (!status.available) throw new Error("Desktop access is not configured for this account.")
+			},
+			onState: (state) => {
+				if (!controller.signal.aborted) {
+					setConnection(state)
+					if (state === "disconnected") setGeneration(0)
+				}
+			},
+			onError: (message) => {
+				if (!controller.signal.aborted) setError(message)
+			},
+			onClipboard: (text) => {
+				if (!controller.signal.aborted) setClipboard(text)
+			},
+		})
+			.then((connected) => {
+				session = connected
+				if (controller.signal.aborted) connected.disconnect()
+				else paste.current = connected.paste
+			})
+			.catch((reason: unknown) => {
+				if (!controller.signal.aborted) {
+					setError(reason instanceof Error ? reason.message : "Could not connect to the desktop.")
 					setConnection("disconnected")
 					setGeneration(0)
 				}
-			}
-			remote.onclipboard = (stream, mimetype) => {
-				if (mimetype !== "text/plain") return
-				const reader = new guac.StringReader(stream)
-				let text = ""
-				reader.ontext = (part) => {
-					if (text.length < 1024 * 1024) text += part
-				}
-				reader.onend = () => {
-					if (!cancelled) setClipboard(text)
-				}
-			}
-			paste.current = (text) => {
-				const writer = new guac.StringWriter(remote.createClipboardStream("text/plain"))
-				writer.sendText(text)
-				writer.sendEnd()
-			}
-			stop = () => {
-				observer.disconnect()
-				keyboard.reset()
-				keyboard.onkeydown = null
-				keyboard.onkeyup = null
-				element.removeEventListener("blur", blur)
-				target.removeEventListener("pointerdown", focus)
-				remote.onerror = null
-				remote.onstatechange = null
-				remote.onclipboard = null
-				remote.disconnect()
-				element.remove()
-				if (client.current === remote) client.current = null
-				paste.current = null
-			}
-			remote.connect(
-				`width=${Math.max(200, Math.round(target.clientWidth))}&height=${Math.max(200, Math.round(target.clientHeight))}`,
-			)
-		})().catch((reason: unknown) => {
-			if (!cancelled) {
-				setError(reason instanceof Error ? reason.message : "Could not connect to the desktop.")
-				setConnection("disconnected")
-				setGeneration(0)
-			}
-		})
+			})
 		return () => {
-			cancelled = true
-			stop()
+			controller.abort()
+			session?.disconnect()
+			paste.current = null
 		}
 	}, [generation])
 

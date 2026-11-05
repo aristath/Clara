@@ -10,8 +10,8 @@ files are outside this migration.
 | Overview        | Complete (`31170cf2`) | LLM Healthy/Offline, selected model/fallback, active user, singular/plural profile count, connected indicator, loading/error/retry, 15-second refresh; phone/desktop.      |
 | Profile         | Complete (`5e911783`) | ID/name/PIN editing, reveal/validation/dirty state, interrupted-write retention, profile-safe saves, active-profile label and logout.                                      |
 | Playbooks       | Complete (`c69562f3`) | Native editor, metadata/file CRUD and core fallback, validation, configured reasoning and live run/reconnect/stop; parity, recovery, profile and responsive checks passed. |
-| Runs            | Complete              | 80 recent runs, details/200 events, 5-second refresh, exact-run Stop, typed Retry, recovery/profile/layout checks.                                                         |
-| Desktop         | Pending               | Include terminal and remote desktop workflows.                                                                                                                             |
+| Runs            | Complete (`c88a93a7`) | 80 recent runs, details/200 events, 5-second refresh, exact-run Stop, typed Retry, recovery/profile/layout checks.                                                         |
+| Desktop         | Complete              | Remote display/input, bidirectional UTF-8 clipboard and drafts, fullscreen, access/connection recovery and cleanup; native phone/desktop checks passed.                    |
 | Files           | Pending               | Include all file operations and navigation.                                                                                                                                |
 | Media library   | Pending               | Include creation, catalogs, selection and asset actions.                                                                                                                   |
 | Memory          | Pending               | Include editor, recall tester and settings.                                                                                                                                |
@@ -19,7 +19,7 @@ files are outside this migration.
 | Settings        | Pending               | Inventory every section and nested editor.                                                                                                                                 |
 | Connect         | Pending               | Include connection and device workflows.                                                                                                                                   |
 | Diagnostics     | Pending               | Include every inspector and diagnostic action.                                                                                                                             |
-| More/navigation | Pending               | Complete vertical destination list and route links; verify legacy redirects.                                                                                               |
+| More/navigation | Pending               | Vertical navigation and legacy redirects; global terminal with sessions, hide/reopen, keyboard tabs, resizing and live I/O.                                                |
 
 For each item: predecessor checklist → implementation → parity review/fixes until
 clean → implementation review/fixes until clean → browser verification → atomic
@@ -75,3 +75,18 @@ the goal complete until all rows and the final verification have current evidenc
 - Security/cancellation review fixed existing Runs API disclosure of private caller playbooks using the shared access predicate. Exact-run cancellation is passed through both UIs and the shared API client so an old selected record cannot cancel a newer run. Private/mismatched run cancellation is rejected before side effects. A fresh implementation pass found no remaining concrete issues.
 - `check-runs.mjs` passed isolated real-native-server/browser checks for every display/action, polling, text/JSON events, list/detail failures, overlapping reads, exact chat/playbook Stop and failed Stop, typed inputs/reasoning on Retry, interrupted starts and failed preflight retention, profile-switch races/signout, dialog focus/Escape, complete row content and 320/390/1280px layouts. Phone/desktop screenshots inspected.
 - Targeted API/access/cancellation and existing client suites: 22 tests passed; native template script lint, TypeScript/shared checks and Playbooks browser regression passed. Runs is included in `ui:check`; the required repository gate runs with this commit.
+
+## Desktop predecessor inventory
+
+- `Desktop.tsx`, `Desktop.css`, Guacamole loader: explicit Connect (no automatic remote access), account availability check, Connecting/Connected/Disconnected and actionable errors; disconnect/reconnect and cleanup on route exit.
+- Actual remote display, scaled to container without upscaling; resize/fullscreen fitting; mouse and scaled coordinates, touchscreen input, focused keyboard and key release on blur.
+- Bidirectional text clipboard, modal editor, send/focus restoration, incoming MIME filter and bounded accumulation; fullscreen toggle and browser failure message. Existing backend owns credentials and websocket authorization.
+- The terminal is in `AppShell.tsx`/`TerminalPane.tsx`, independent of Desktop. Its full migration remains required under shared shell/navigation: multiple sessions/new/close, hide/reopen retaining sessions, keyboard tabs, draggable/keyboard splitter, TTY input/output, Unicode-safe paste chunks, acknowledgements/backpressure, dimensions/status/exit/error and cleanup. This is not completed by the remote viewer.
+
+### Desktop review and verification
+
+- Shared `openDesktopSession` now serves both UIs: the existing pinned Guacamole client renders the actual display, fits without upscaling, handles scaled mouse/touch and focused keyboard, releases keys on blur and cleans up the owned tunnel/display/observer/listeners. API base URLs remain supported in React. The native page lazy-loads its own viewer asset and uses a compact options sheet.
+- Parity review covered all predecessor route actions/states and direct input/clipboard/fullscreen behavior. The independent shell terminal remains explicitly pending above. Fresh route parity review found no remaining gaps.
+- Implementation review fixed a rejected viewer-loader promise preventing retries, cancellation/stale access reads and profile changes during connection setup, clipboard draft loss from incoming updates, and the predecessor Guacamole StringReader/StringWriter corruption of four-byte Unicode. Shared standard TextDecoder/TextEncoder streams preserve split UTF-8 characters and keep the existing bounded incoming clipboard behavior. Fresh implementation review found no remaining concrete issues.
+- `check-desktop.mjs` passed using the real native Go server and real pinned Guacamole library with isolated protocol/API fixtures: actual canvas pixels, scaled mouse/touch/keyboard, split-chunk Unicode clipboard in both directions, local draft retention, fullscreen success/failure, unavailable/failed access retry, delayed-access cancellation and account-switch races, remote disconnect/reconnect, route-exit cleanup and 320/390/1280px geometry. Screenshots inspected at phone and desktop sizes.
+- Viewer-loader recovery tests passed (2 cases); native module lint and TypeScript checks passed. The predecessor Desktop integration suite passed (3 tests) against freshly rebuilt assets; the required repository gate runs with the commit. Native Desktop is included in `ui:check`.

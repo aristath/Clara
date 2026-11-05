@@ -32,6 +32,7 @@
 		"apps/clara-ui/core.ts",
 		"apps/clara-ui/client.ts",
 		"apps/clara-ui/editor.ts",
+		"apps/clara-ui/desktop.ts",
 		"apps/clara-ui/notifications.ts",
 		"apps/clara-ui/notification-worker.ts",
 		"src/**/*.ts",
