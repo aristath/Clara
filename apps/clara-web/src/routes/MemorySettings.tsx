@@ -14,7 +14,7 @@ import {
 	Button,
 } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
-import type { Settings } from "@clara/shared"
+import type { Settings, MemoryConfiguration } from "@clara/shared"
 import { clara } from "../client"
 import { ErrorPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
@@ -112,8 +112,9 @@ export function MemorySettings({
 		queryFn: () => clara.memory.configuration(),
 		retry: false,
 	})
-	const songya = configuration.data?.engine === "songya" ? configuration.data : undefined
-	const effective = configuration.data?.engine === "songya" ? undefined : configuration.data
+	const data: MemoryConfiguration | undefined = configuration.data
+	const songya = data?.engine === "songya" ? data : undefined
+	const effective = data?.engine === "songya" ? undefined : data
 	const legacy = draft.memoryEngine === "legacy"
 	const defaults = effective?.defaults
 	return (
