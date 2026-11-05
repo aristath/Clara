@@ -2,23 +2,29 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"html/template"
 	"io/fs"
 	"log"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"os"
+	"os/signal"
 	"path"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
+
+	corehost "github.com/aristath/Clara/packages/core"
 )
 
 type config struct {
-	Listen      string `json:"listen"`
-	CoreBaseURL string `json:"coreBaseUrl"`
+	Listen          string `json:"listen"`
+	CoreBaseURL     string `json:"coreBaseUrl"`
+	ServiceAuthPath string `json:"serviceAuthPath"`
 }
 
 var nativePages = map[string]string{
@@ -29,21 +35,8 @@ var nativePages = map[string]string{
 }
 var legacyPages = map[string]string{"/": "/chat", "/sessions": "/chat", "/archive": "/chat", "/artifacts": "/media"}
 
-func newHandler(core *url.URL, assets, views fs.FS) http.Handler {
-	proxy := &httputil.ReverseProxy{
-		Rewrite: func(r *httputil.ProxyRequest) {
-			r.SetURL(core)
-			r.Out.Host = r.In.Host
-			r.SetXForwarded()
-		},
-		FlushInterval: -1,
-		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			log.Printf("Core unavailable for %s %s: %v", r.Method, r.URL.Path, err)
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte(`{"message":"Local Core is not running."}`))
-		},
-	}
+func newHandler(core *url.URL, assets, views fs.FS, credentialPath string) http.Handler {
+	proxy := corehost.NewLegacyHandler(core, credentialPath)
 	mux := http.NewServeMux()
 	mux.Handle("/api/", proxy)
 	files := http.FileServerFS(assets)
@@ -120,13 +113,32 @@ func main() {
 	if err != nil || (core.Scheme != "http" && core.Scheme != "https") {
 		log.Fatal("config.json needs an HTTP coreBaseUrl")
 	}
-	server := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           newHandler(core, os.DirFS("web"), os.DirFS("templates")),
-		ReadHeaderTimeout: 10 * time.Second,
+	credential := cfg.ServiceAuthPath
+	if credential == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		credential = filepath.Join(home, ".clara", "shared", "service-auth.json")
 	}
-	log.Printf("Clara UI: http://%s (Core: %s)", cfg.Listen, cfg.CoreBaseURL)
+	server := corehost.NewServer(cfg.Listen, newHandler(core, os.DirFS("web"), os.DirFS("templates"), credential))
+	server.ReadHeaderTimeout = 10 * time.Second
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	drained := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		deadline, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		if err := server.Shutdown(deadline); err != nil {
+			log.Printf("Closing remaining UI connections: %v", err)
+			_ = server.Close()
+		}
+		close(drained)
+	}()
+	log.Printf("Clara UI: http://%s (Core: %s)", cfg.Listen, core.Redacted())
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+	<-drained
 }

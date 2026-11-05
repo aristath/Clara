@@ -592,7 +592,7 @@ try {
 	await root.locator('input[type="file"]').setInputFiles([upload("recovered.png"), upload("pending.png")])
 	await root.getByText(/Uploaded 1 files. Some uploads need attention/).waitFor()
 	assert.equal(assets.filter((item) => item.filename === "recovered.png").length, 1)
-	assert.equal(await root.getByRole("button", { name: "Preview recovered.png", exact: true }).isVisible(), true)
+	await root.getByRole("button", { name: "Preview recovered.png", exact: true }).waitFor()
 	await page.reload()
 	await root.getByText(/Upload progress was retained/).waitFor()
 	const uploadCount = () => writes.filter((item) => item.path === "/api/assets").length

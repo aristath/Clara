@@ -382,6 +382,15 @@ it("loads the actual website for the QR profile, isolates users and preserves na
 			.map((line) => JSON.parse(line) as unknown),
 	).toEqual([{ type: "text", text: "Local fixture reply", eventIndex: 0 }, { type: "stream_end" }])
 	expect(stream.chunks).toBeGreaterThan(0)
+	// The profile guard must survive the paired-phone proxy without becoming authority.
+	expect(
+		(
+			await context.request.get(`${origin}/api/settings`, { headers: { "X-Clara-Expected-User": "dafni" } })
+		).status(),
+	).toBe(200)
+	expect(
+		(await context.request.get(`${origin}/api/settings`, { headers: { "X-Clara-Expected-User": "ari" } })).status(),
+	).toBe(409)
 	await page.goto(`${origin}/app/settings`, { waitUntil: "domcontentloaded" })
 	await page.getByRole("tab", { name: "Automation", exact: true }).click()
 	await page.getByRole("button", { name: /new rule|add rule|create rule/i }).waitFor()

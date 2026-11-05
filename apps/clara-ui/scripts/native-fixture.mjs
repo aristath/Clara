@@ -5,7 +5,7 @@ import { createServer } from "node:net"
 import { once } from "node:events"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-export async function nativeFixture({ coreBaseUrl = "http://127.0.0.1:1" } = {}) {
+export async function nativeFixture({ coreBaseUrl = "http://127.0.0.1:1", serviceAuthPath } = {}) {
 	const root = resolve(import.meta.dirname, "../../.."),
 		dir = await mkdtemp(join(tmpdir(), "clara-native-fixture-"))
 	const reservation = createServer()
@@ -14,7 +14,14 @@ export async function nativeFixture({ coreBaseUrl = "http://127.0.0.1:1" } = {})
 	await new Promise((r) => reservation.close(r))
 	execFileSync("go", ["build", "-o", join(dir, "ui"), "."], { cwd: join(root, "apps/clara-ui") })
 	for (const name of ["web", "templates"]) await symlink(join(root, "apps/clara-ui", name), join(dir, name))
-	await writeFile(join(dir, "config.json"), JSON.stringify({ listen: "127.0.0.1:" + port, coreBaseUrl }))
+	await writeFile(
+		join(dir, "config.json"),
+		JSON.stringify({
+			listen: "127.0.0.1:" + port,
+			coreBaseUrl,
+			serviceAuthPath: serviceAuthPath ?? join(dir, "service-auth.json"),
+		}),
+	)
 	const server = spawn(join(dir, "ui"), [], { cwd: dir, stdio: "ignore" }),
 		browser = await chromium.launch({ headless: true })
 

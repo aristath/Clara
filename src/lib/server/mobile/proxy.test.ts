@@ -113,6 +113,9 @@ beforeEach(async () => {
 						user: authenticatedDevice(cookies)?.user,
 						host: req.headers.host,
 						service: req.headers["x-clara-service-token"],
+						expectedUser: req.headers["x-clara-expected-user"],
+						proxyToken: req.headers["x-clara-proxy-token"],
+						localService: req.headers["x-clara-local-service-request"],
 						authorization: req.headers.authorization,
 					}
 				res.writeHead(200, { "Content-Type": "application/json" })
@@ -156,11 +159,15 @@ it("forwards request bodies, keeps profile identity, and strips spoofed service 
 		Origin: `https://${host}`,
 		"X-Clara-Service-Token": "forged-service-token",
 		"X-Clara-Service-User": "another-user",
+		"X-Clara-Expected-User": "ari",
+		"X-Clara-Proxy-Token": "forged-proxy-token",
+		"X-Clara-Local-Service-Request": "1",
 		Authorization: "Bearer forged",
 	})
 	expect(result.status).toBe(200)
 	expect(JSON.parse(result.text)).toEqual({
 		body: "binary-ish payload",
+		expectedUser: "ari",
 		path: "/api/upload?name=a",
 		host,
 		user: "ari",
