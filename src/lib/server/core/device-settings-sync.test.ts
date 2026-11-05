@@ -12,30 +12,28 @@ vi.mock("../integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn() }))
 vi.mock("../integrations/breathing", () => ({ configureDefaultBreathing: vi.fn().mockResolvedValue(undefined) }))
 vi.mock("../integrations/audio-output", () => ({ applySpeechVolume: vi.fn().mockResolvedValue(undefined) }))
 describe("device settings durability and reconciliation", () => {
-	it.each([
-		{ llmApiKey: null, mcpServers: "invalid" },
-		{ mcpServers: [{ command: "unused" }] },
-		{ memoryStore: { embeddingApiKey: null } },
-	])("rejects malformed settings without replacing credentials or servers: %j", (invalid) => {
-		saveDeviceSettings({
-			llmBaseUrl: "http://test.invalid/v1",
-			llmApiKey: "retained-key",
-			defaultModel: "previous",
-			mcpServers: [{ name: "retained", command: "unused" }],
-			memoryStore: { embeddingApiKey: "retained-memory-key" },
-		})
-		const path = deviceSettingsPath()
-		const original = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
-		writeFileSync(path, JSON.stringify({ ...original, ...invalid }))
-		const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-		try {
-			expect(() => loadDeviceSettings()).toThrow("Invalid device settings field")
-			expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ ...original, ...invalid })
-		} finally {
-			writeFileSync(path, JSON.stringify(original))
-			warning.mockRestore()
-		}
-	})
+	it.each([{ llmApiKey: null, mcpServers: "invalid" }, { mcpServers: [{ command: "unused" }] }])(
+		"rejects malformed settings without replacing credentials or servers: %j",
+		(invalid) => {
+			saveDeviceSettings({
+				llmBaseUrl: "http://test.invalid/v1",
+				llmApiKey: "retained-key",
+				defaultModel: "previous",
+				mcpServers: [{ name: "retained", command: "unused" }],
+			})
+			const path = deviceSettingsPath()
+			const original = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
+			writeFileSync(path, JSON.stringify({ ...original, ...invalid }))
+			const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+			try {
+				expect(() => loadDeviceSettings()).toThrow("Invalid device settings field")
+				expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ ...original, ...invalid })
+			} finally {
+				writeFileSync(path, JSON.stringify(original))
+				warning.mockRestore()
+			}
+		},
+	)
 
 	it.each([1, 2])("reconciles only published settings after a failure at flush %i", async (failedFlush) => {
 		const { POST } = await import("../../../server/routes/api/settings/device/route")

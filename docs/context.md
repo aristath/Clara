@@ -221,8 +221,8 @@ flags for the guidance, independent of whether the current data contains entries
 Empty, populated and temporarily unavailable data therefore keep the same header
 while permissions and mode remain unchanged. The runtime snapshot reports missing
 data without claiming it does not exist.
-The shipped templates use this for TODOs, events, presence/weather, taxonomy
-names and the conversation note. Listening preferences and omission notices
+The shipped templates use this for TODOs, events, presence/weather
+and the conversation note. Listening preferences and omission notices
 retain their existing placement. For example:
 
 ```markdown
@@ -344,6 +344,10 @@ inside `RUNTIME_CONTEXT`. It does not grant read or write permissions.
 
 JSON object with this chat's effective listening preferences, or empty without a stored session and for tool/playbook prompts. It does not impose speech generation or restore retired TTS toggles.
 
+### `{{SONGYA_MEMORY}}`
+
+True when tools are enabled, to include Songya’s memory guidance.
+
 ### `{{MEMORY_ENABLED}}`
 
 Boolean automatic-recall master switch for chats; empty/false in tool/playbook prompts. It guards the recollection explanation, not memory-tool access. Actual recall controls remain in Settings → Memory.
@@ -359,10 +363,6 @@ Current profile's configured recent unique presence entries, newest first with s
 ### `{{DISCOVERY_TOOL_NAMES}}`
 
 JSON array of advertised discovery entry points, derived from the actual discovery definitions: currently `["tools_list"]`. Empty/disabled exposure gives `[]`. It never enumerates operational tools, inserts their schemas or grants permission. This replaces the removed full-inventory placeholder; update custom templates to this name.
-
-### `{{MEMORY_TAXONOMIES}}`
-
-JSON object with taxonomy `names` for Clara’s built-in `memory_*` tools only, never vocabulary entries or memory bodies. May include `incomplete:true` diagnostics. Failed discovery gives `{"unavailable":true,"incomplete":true}`. Empty when tools are disabled.
 
 ### `{{OMITTED_MESSAGES}}`
 

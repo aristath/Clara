@@ -71,6 +71,10 @@ try {
 	await page.getByRole("heading", { name: "More", exact: true }).waitFor()
 	await more().getByRole("link", { name: "Overview", exact: true }).waitFor()
 	assert.equal(await more().getByRole("link").count(), 12)
+	const memories = more().getByRole("link", { name: "Memories", exact: true })
+	assert.equal(await memories.getAttribute("href"), "http://127.0.0.1:8664/")
+	assert.equal(await memories.getAttribute("target"), "_blank")
+	assert.equal(await memories.getAttribute("rel"), "noopener noreferrer")
 	await menu()
 	const navigation = page.getByRole("navigation", { name: "Clara", exact: true })
 	await navigation.getByRole("link", { name: "More", exact: true }).waitFor()
@@ -152,7 +156,11 @@ try {
 	await more().getByRole("link", { name: "Overview", exact: true }).waitFor()
 	const destinations = await more()
 		.getByRole("link")
-		.evaluateAll((links) => links.map((link) => ({ label: link.textContent, path: new URL(link.href).pathname })))
+		.evaluateAll((links) =>
+			links
+				.filter((link) => link.target !== "_blank")
+				.map((link) => ({ label: link.textContent, path: new URL(link.href).pathname })),
+		)
 	for (const destination of destinations) {
 		await page.evaluate(() => {
 			window.lastNativeNavigation = ""

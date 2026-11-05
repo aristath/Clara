@@ -74,7 +74,6 @@ def main():
     units = home / ".config/systemd/user"
     for name in [
         "clara-video.service.d/single-gpu.conf",
-        "clara.service.d/single-gpu.conf",
     ]:
         destination = units / name
         destination.parent.mkdir(parents=True, exist_ok=True)

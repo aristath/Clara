@@ -1,0 +1,584 @@
+{
+	"baseline": "e716e6c816e2feff13ca5980d4fdbcc60e03b65b",
+	"cases": [
+		{
+			"name": "queued",
+			"result": {
+				"pumped": 1,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "done",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": null,
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:7a0d51990e36cab304671d707b44620162030241a8634fa8889b3d1b73f3daff",
+					"reasoningEffort": "medium",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"status": "succeeded",
+					"currentStepId": null,
+					"error": null,
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": null,
+					"completedAt": null,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "manual",
+			"result": {
+				"pumped": 1,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:manual",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "done",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": null,
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:7a0d51990e36cab304671d707b44620162030241a8634fa8889b3d1b73f3daff",
+					"reasoningEffort": "medium",
+					"mode": "manual",
+					"triggeringUserId": "user-1",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"status": "succeeded",
+					"currentStepId": null,
+					"error": null,
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": null,
+					"completedAt": null,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "matching resume",
+			"result": {
+				"pumped": 1,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "done",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": null,
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:7a0d51990e36cab304671d707b44620162030241a8634fa8889b3d1b73f3daff",
+					"reasoningEffort": "high",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"status": "succeeded",
+					"currentStepId": null,
+					"error": null,
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": 500,
+					"completedAt": null,
+					"updatedAt": 1000,
+					"inputs": {},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "changed resume",
+			"result": {
+				"pumped": 0,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "error",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": "Playbook definition changed since this run started; cannot resume automatically",
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:changed",
+					"reasoningEffort": "high",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": null,
+					"status": "failed",
+					"currentStepId": null,
+					"error": "Playbook definition changed since this run started; cannot resume automatically",
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": 500,
+					"completedAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "missing hash",
+			"result": {
+				"pumped": 0,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "error",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": "Playbook definition hash was not recorded before this run started; cannot resume automatically",
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": null,
+					"reasoningEffort": "high",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": null,
+					"status": "failed",
+					"currentStepId": null,
+					"error": "Playbook definition hash was not recorded before this run started; cannot resume automatically",
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": 500,
+					"completedAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "step history",
+			"result": {
+				"pumped": 0,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "error",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": "Playbook definition changed since this run started; cannot resume automatically",
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:changed",
+					"reasoningEffort": "high",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": null,
+					"status": "failed",
+					"currentStepId": null,
+					"error": "Playbook definition changed since this run started; cannot resume automatically",
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": null,
+					"completedAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {},
+					"outputArtifacts": []
+				},
+				"steps": [
+					{
+						"runId": "work",
+						"stepId": "previous",
+						"stepType": "prompt",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"events": []
+			}
+		},
+		{
+			"name": "fresh hash refresh",
+			"result": {
+				"pumped": 1,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "done",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": null,
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:7a0d51990e36cab304671d707b44620162030241a8634fa8889b3d1b73f3daff",
+					"reasoningEffort": "medium",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"status": "succeeded",
+					"currentStepId": null,
+					"error": null,
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": null,
+					"completedAt": null,
+					"updatedAt": 1000,
+					"inputs": {},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "missing definition",
+			"result": {
+				"pumped": 0,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "cancelled",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": "Playbook is no longer runnable",
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": null,
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "missing model",
+			"result": {
+				"pumped": 0,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "error",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": "Queued playbook Fixture skipped because no default model is configured",
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": null,
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "failed",
+			"result": {
+				"pumped": 1,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "error",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": "Step failed",
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:7a0d51990e36cab304671d707b44620162030241a8634fa8889b3d1b73f3daff",
+					"reasoningEffort": "medium",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"status": "failed",
+					"currentStepId": null,
+					"error": "Step failed",
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": null,
+					"completedAt": null,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "cancelled",
+			"result": {
+				"pumped": 1,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "cancelled",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": null,
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:7a0d51990e36cab304671d707b44620162030241a8634fa8889b3d1b73f3daff",
+					"reasoningEffort": "medium",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"status": "cancelled",
+					"currentStepId": null,
+					"error": null,
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": null,
+					"completedAt": null,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		},
+		{
+			"name": "thrown",
+			"result": {
+				"pumped": 1,
+				"work": {
+					"id": "work",
+					"scheduleId": "playbook:fixture:queue",
+					"playbookId": "fixture",
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"dedupeKey": null,
+					"priority": 0,
+					"reasoningEffort": "medium",
+					"status": "error",
+					"eligibleAt": 1000,
+					"claimedAt": 1000,
+					"startedAt": 1000,
+					"finishedAt": 1000,
+					"error": "host integration failed",
+					"createdAt": 1000,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					}
+				},
+				"run": {
+					"id": "work",
+					"playbookId": "fixture",
+					"playbookHash": "sha256:7a0d51990e36cab304671d707b44620162030241a8634fa8889b3d1b73f3daff",
+					"reasoningEffort": "medium",
+					"mode": "queued",
+					"triggeringUserId": null,
+					"runAsUserId": "user-1",
+					"title": "Requested title",
+					"status": "queued",
+					"currentStepId": null,
+					"error": null,
+					"workItemId": "work",
+					"createdAt": 1000,
+					"startedAt": null,
+					"completedAt": null,
+					"updatedAt": 1000,
+					"inputs": {
+						"source": "retained"
+					},
+					"outputArtifacts": []
+				},
+				"steps": [],
+				"events": []
+			}
+		}
+	]
+}

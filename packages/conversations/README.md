@@ -14,6 +14,12 @@ format. Atomic publication uses temporary files that are removed after writing.
 The package owns the Markdown codec, action encoding, document access and
 publication, archive placement, revisions, message ID allocation and lexical search. It also owns the tool-job ledger, call deduplication, dependency admission,
 interrupted-job recovery decisions, workflow coordination and failure/resume acknowledgements.
+It also owns queue selection, ordinary-worker budgets and coordinator exemptions,
+pending polling deadlines, resource reservation decisions, cancellation/shutdown
+classification, result normalization and external-job handle extraction. Core
+retains callbacks, promises, timers, abort controllers, execution registrations
+and host-wide resource leases. A replacement calculation worker cannot forget a
+live action or release its resources.
 Workflow parsing, typed substitution, iteration admission/linkage, worker outcomes,
 stopping, cancellation, aggregation and MAGI decisions use the same job/queue
 owner and canonical conversation files. Core retains execution and live signals;
@@ -32,16 +38,16 @@ completion/deadline decisions, claims and cancellation use this same worker.
 The durable chat queue uses this owner for receipt lookup/normalization, acceptance,
 FIFO admission, transcript linkage, claims, retries and guarded completion.
 Every canonical write applies history cutoffs and protects discarded/completed send
-receipts from stale restoration. Deleted chats with send receipts reuse the existing
-hidden tombstone representation, retaining hashes/identities without message content
-or queue options. No separate receipt ledger or persisted format is introduced.
+receipts from stale restoration. Deleting a chat removes its queue receipts with the Markdown file. No separate
+receipt ledger or persisted deletion format is introduced.
 
 Durable foreground conversation edits use this owner as well: session creation,
 metadata and listening focus, message append/replacement/clear, reactions, deletion,
 and automatic titles. Canonical cleanup removes obsolete derived context and keeps
 accepted action records and outcomes when their messages disappear. History edits
-invalidate queued input in the same publication. Deletion keeps the existing hidden
-tombstone even without queue receipts, preventing late callbacks from recreating an ID.
+invalidate queued input in the same publication. Deletion physically removes the Markdown file after Core settles active actions.
+The existing in-memory worker guard retains removed identities and compact send
+receipts, preventing late callbacks from recreating chats without persisting a tombstone.
 Core retains authenticated context, process-local unlock grants, live aborts and job cancellation, model
 requests, subscriptions, and in-memory caches. Those effects follow publication.
 Listening transfers disable other listeners before selecting the target and recover
@@ -72,8 +78,11 @@ Notifications share this owner: message publication/deduplication/recent selecti
 subscription registration and profile transfers, binding checks, ordered delivery
 selection, retry decisions and guarded acknowledgement. The existing Notifications
 Markdown chat and per-profile `push.json` remain authoritative. Core supplies
-current authenticated facts, public reply tokens, timers and Firebase SDK calls.
-Provider results are retained through local publication recovery. No new executable,
+authenticated registration facts and public reply tokens. The Go worker owns
+profile discovery, live device checks through the authentication package, polling,
+FCM sending with Google OAuth, and shutdown. Core supervises its opaque pending
+results across native worker replacement; provider results remain retained through
+local publication recovery. No new executable,
 message history or delivery ledger is introduced.
 
 Core retains native directory observations through worker replacement. Topic
@@ -109,6 +118,36 @@ Inventory discovery completes before indexing. Storage identifies its own
 temporary publication artifacts; the action loader ignores those artifacts in
 favor of the canonical Markdown records. A worker interrupted before publication
 therefore leaves accepted actions recoverable and resource admission available.
+
+Runtime planning reads metadata and prepares admissions in one request. Core
+registers each claim before publication, then retains its exact queued-to-running
+transition until acknowledgement. The existing running row is its receipt;
+reconciliation preserves newer cancellations and concurrent edits. No claim file,
+reservation store or additional recovery journal is introduced. Returned outcomes
+and accepted deliveries stay in Core until their publication/acknowledgement is
+confirmed, including during shutdown. Pure outcome normalization and external
+tracking share one request, outside the executable callback.
+Completion reads cancellation state, classifies the result and publishes it in
+one ledger request, replacing the former three separate bridge calls.
+
+`testdata/job-policy-predecessor.json` captures 408 actual TypeScript policy
+observations, and `testdata/job-runtime-predecessor.json` captures six actual public
+runtime traces. Replay covers queue/concurrency/resource order, cross-profile
+leases, poll timing, recovery, cancellation and delivery. Runtime traces exercise
+the corresponding real native tool classifications instead of test-only policy
+callbacks. Integration faults kill the actual conversations worker around planning,
+admission, outcome classification, release and delivery acknowledgement.
+
+Explicit recovery corrections accompany this migration: a lost admission reply
+previously left an unexecuted action classified as an unknown interrupted effect;
+Core now retains the pre-effect registration and reconciles the existing row.
+`testdata/job-profile-predecessor.json` records the old selector missing current
+chat/action stores because it required a retired `tool-jobs` directory. Discovery
+now enumerates real profile directories through storage and keeps resource
+admission closed until their inventories recover; resource-free work continues.
+Completed outcomes survive transient publication/release failures during shutdown,
+accepted delivery callbacks are not repeated merely to repair local acknowledgement,
+and runtime shutdown does not set a user-cancellation flag on Songya writes.
 
 `testdata/predecessor.json` contains synthetic examples captured from the original
 TypeScript implementation before replacement. Tests compare serialized Markdown,
@@ -248,3 +287,36 @@ replacing a newer edit. No grant file, privacy journal or additional service exi
 The captured failed-write unlock defect remains recorded in that oracle; replay
 explicitly requires the corrected result of no new access grant. Header-only
 foreground fallback and strict inspector reads retain their separate behavior.
+
+## Tool policy
+
+The existing calculation bridge owns server-side tool permissions and exposure.
+It reuses native settings normalization and the conversation privacy traversal for
+advanced-tool inheritance, including ownership, private-parent locks and cycles.
+One calculation caches its rows, then discards them; live changes are read again
+on the next request. The existing 32-row advanced-preference limit is preserved.
+
+Native operations select names from compact catalog metadata; schemas never cross
+the calculation bridge. They project the permitted catalog, discovery responses, visible
+schemas, and retained tool families. Core keeps schemas, effect callbacks, connections,
+cancellation, and run-local discovered/used names. Pure calculations can reconnect
+and repeat after a lost reply without repeating a tool or resetting those names.
+There is no new worker, service, persistent grant, catalog store, or configuration.
+
+`testdata/tool-policy.json` captures 477 actual TypeScript policy results; the
+exposure fixture fingerprints 142 public observations from the predecessor at
+`ca27a10c`. Filter fixtures retain ordered tool names; the exposure observations
+check the complete schema objects retained in Core. Only
+the nondeterministic MCP attempt timestamp is normalized. Separately captured
+predecessor defects are explicitly corrected to meet live authorization: revoked
+builtin schemas are withdrawn, and an MCP reconnect cannot execute a tool revoked
+while the connection was pending. Missing private-session metadata also cannot
+expose parent-private controls; the original missing-row captures remain in the
+fixture and the native comparison asserts the required recovery correction.
+
+Contextual rest and follow-up eligibility reuse their native metadata predicates
+in the same calculation. Core no longer reads the conversation or makes extra
+bridge calls to decide whether to advertise those tools. A readable header can
+keep unrelated tools usable when message history is damaged; the captured
+predecessor failed the whole fresh catalog. Follow-up execution still validates
+its full canonical history and preserves the damaged record on failure.

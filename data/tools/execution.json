@@ -427,8 +427,6 @@
 	"media_stitch_videos": {},
 	"media_list": {},
 	"media_update": {},
-	"memory_graph": {},
-	"memory_vocabulary": {},
 	"notify_user": {},
 	"presence_read": {},
 	"presence_write": {},
@@ -514,17 +512,11 @@
 	"sound_catalog": {},
 	"stop_sfx": {},
 	"next_chat_message": {},
-	"memory_search": {},
-	"memory_read": {},
-	"memory_update": {},
-	"memory_delete": {},
 	"display_set": {
 		"resource": "display"
 	},
 	"display_attention": {
 		"resource": "display"
 	},
-	"display_status": {},
-	"memory_create": {},
-	"memory_list": {}
+	"display_status": {}
 }

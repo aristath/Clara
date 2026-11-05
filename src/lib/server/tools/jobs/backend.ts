@@ -1,4 +1,5 @@
-import { loadSettings } from "../../core/settings"
+import { persistConversationState } from "../../chat/state-engine"
+import { loadDeviceSettings, loadSettings } from "../../core/settings"
 import { expandSettings } from "../../core/workspace"
 import { acquireMcpPool } from "../../integrations/mcp-pool"
 import { getResolvedMcpTools, callMCPToolByRawName } from "../../integrations/mcp"
@@ -31,13 +32,29 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 		return renderVideo(job, signal)
 	}
 
-	assertToolAllowed({ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId }, job.name)
+	const authorize = () =>
+		persistConversationState(
+			() =>
+				assertToolAllowed(
+					{
+						profile: job.owner.profile ?? "chat",
+						settings: loadDeviceSettings(),
+						sessionId: job.owner.sessionId,
+					},
+					job.name,
+				),
+			signal,
+		)
+	await authorize()
 	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
 	if (workflowNames.has(job.name)) return workflowCoordinator(getToolJobExecutor().store).start(job)
 	if (job.name === "spawn_agent") return isolatedAgent(job.args, signal)
-	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal, `${job.owner.runId}:${job.callId}`)
+	if (job.name.startsWith("mcp__"))
+		return callMcp(job.name, job.args, signal, `${job.owner.runId}:${job.callId}`, authorize)
 	const skills = await listSkills()
+	await authorize()
+	signal.throwIfAborted()
 	const result = await callBuiltinTool(job.name, job.args, {
 		profile: job.owner.profile,
 		invocationId: `${job.owner.runId}:${job.callId}`,
@@ -70,6 +87,7 @@ async function callMcp(
 	args: Record<string, unknown>,
 	signal: AbortSignal,
 	invocationId?: string,
+	authorize?: () => Promise<void>,
 ): Promise<string | ToolResult> {
 	const settings = expandSettings(await loadSettings())
 	const lease = await acquireMcpPool(settings.mcpServers ?? [], { waitForInitial: false, signal })
@@ -84,6 +102,7 @@ async function callMcp(
 			}
 		}
 		if (!resolved) throw new Error(`MCP tool ${name} is unavailable`)
+		await authorize?.()
 		signal.throwIfAborted()
 		return await callMCPToolByRawName(resolved.handle, resolved.rawToolName, args, name, signal, invocationId)
 	} finally {

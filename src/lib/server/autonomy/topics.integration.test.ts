@@ -9,7 +9,7 @@ import * as runner from "../chat/runner"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { chatStore } from "../chat/file-store"
 import { callBuiltinTool } from "../tools/registry"
-import { autonomyRestAvailable } from "../tools/autonomy"
+import { createRunToolExposure } from "../chat/tool-exposure"
 import type { Settings } from "@clara/shared"
 
 let release: () => void = () => undefined
@@ -46,7 +46,19 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 		const index = calls.length
 		const run = createPersistentChatRun(id, runId)
 		const topic = parseAutonomySessionMetadata(chatStore().session(id)?.meta)?.system.topic
-		expect(autonomyRestAvailable(id)).toBe(true)
+		const exposed = createRunToolExposure({
+			toolContext: { sessionId: id },
+			mcpServers: [],
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+		})
+		expect(
+			exposed.availableDefinitions!().some((t) => t.type === "function" && t.function.name === "autonomy_rest"),
+		).toBe(true)
 		const completion = (async () => {
 			if (index === 1) await firstTurn
 			await callBuiltinTool(
@@ -55,7 +67,7 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 				{ sessionId: id, invocationId: `rest-${index}` },
 			)
 			run.assistantContent = "An exploration in this thread."
-			finishRun(run, "done")
+			await finishRun(run, "done")
 		})()
 		return { run, completion }
 	})

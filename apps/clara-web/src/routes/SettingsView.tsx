@@ -183,7 +183,7 @@ export function SettingsView() {
 	const saveMutation = useMutation({
 		mutationFn: async (current: SettingsDraft) => {
 			if (!settingsQuery.data) throw new Error("Settings not loaded")
-			const { device, preferences, identity } = payloadFromDraft(current, settingsQuery.data)
+			const { device, preferences, identity } = payloadFromDraft(current)
 			const saves: Promise<unknown>[] = [
 				clara.settings.saveDevice(device),
 				clara.settings.saveUserPreferences(preferences),

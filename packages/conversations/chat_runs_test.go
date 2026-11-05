@@ -188,3 +188,18 @@ func TestChatRunDoesNotRestoreDeletedConversation(t *testing.T) {
 		t.Fatal("late completion changed deletion receipt")
 	}
 }
+
+// Legacy on-disk records remain readable until explicit operator cleanup.
+func queueDeletedChat(chat *Object) *Object {
+	next := New("metadata", clone(chat.Get("metadata")), "messages", []any{})
+	metadata := obj(next.Get("metadata"))
+	metadata.Set("name", "")
+	metadata.Set("meta", New("deleted", true))
+	for _, value := range obj(obj(chat.Get("state")).Get("queue")).Values() {
+		row := obj(value).Copy()
+		row.Set("status", "done")
+		row.Set("error", "Conversation history was edited")
+		next = queueWithRow(next, row)
+	}
+	return next
+}

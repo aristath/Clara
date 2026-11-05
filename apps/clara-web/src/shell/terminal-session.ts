@@ -41,6 +41,8 @@ export function openBrowserTerminal(host: HTMLElement, options: TerminalSessionO
 	}
 	socket.onopen = () => {
 		if (disposed) return
+		// Native panes can connect before their first ResizeObserver delivery.
+		if (host.clientWidth && host.clientHeight) fit.fit()
 		options.onStatus("Connected")
 		send({ type: "resize", cols: terminal.cols, rows: terminal.rows })
 		if (options.active()) terminal.focus()

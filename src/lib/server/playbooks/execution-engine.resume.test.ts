@@ -283,3 +283,32 @@ it("keeps different orchestrator steps' saved outputs independent on resume", as
 		rmSync(root, { recursive: true, force: true })
 	}
 })
+
+it("resumes a shell closed at its start banner without treating it as an accepted effect", async () => {
+	const cwd = join(playbookCwdRoot, "undispatched-shell")
+	const target: ExecutionTarget = {
+		id: "undispatched-shell",
+		name: "Undispatched shell",
+		cwd,
+		steps: [{ id: "work", label: "Work", type: "shell", config: { command: "printf x >> counter; printf done" } }],
+	}
+	const options = { runId: "undispatched-run" }
+	const first = executeExecutionTarget(target, settings, undefined, undefined, undefined, undefined, options)
+	expect((await first.next()).value).toMatchObject({ type: "node:start" })
+	expect((await first.next()).value).toMatchObject({ type: "node:token" })
+	await first.return(undefined)
+	expect(existsSync(join(cwd, "counter"))).toBe(false)
+	const events = []
+	for await (const event of executeExecutionTarget(
+		target,
+		settings,
+		undefined,
+		undefined,
+		undefined,
+		{ completedOutputs: new Map(), interruptedSteps: new Set(["work"]) },
+		options,
+	))
+		events.push(event)
+	expect(events).toContainEqual({ type: "node:complete", id: "work", label: "Work", output: "done" })
+	expect(readFileSync(join(cwd, "counter"), "utf8")).toBe("x")
+})

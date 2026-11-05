@@ -4,11 +4,7 @@
 			"llmBaseUrl": "http://synthetic.invalid",
 			"llmApiKey": "synthetic-key",
 			"defaultModel": "before",
-			"mcpServers": [],
-			"memoryStore": {
-				"embeddingApiKey": "synthetic-memory-key",
-				"embeddingDims": 2048
-			}
+			"mcpServers": []
 		},
 		"user": {
 			"workspace": "/before",
@@ -216,10 +212,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingApiKey": "synthetic-memory-key",
-					"embeddingDims": 2048
 				}
 			},
 			"user": {
@@ -411,10 +403,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingApiKey": "synthetic-memory-key",
-					"embeddingDims": 2048
 				},
 				"workspace": "/before",
 				"defaultBreathingPreset": "sfx:rain"
@@ -625,10 +613,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingApiKey": "synthetic-memory-key",
-					"embeddingDims": 2048
 				}
 			},
 			"user": {
@@ -826,10 +810,6 @@
 						"minIdleMs": 60000
 					}
 				},
-				"memoryStore": {
-					"embeddingApiKey": "synthetic-memory-key",
-					"embeddingDims": 2048
-				},
 				"workspace": "/before",
 				"defaultBreathingPreset": "sfx:rain"
 			}
@@ -843,10 +823,7 @@
 					"defaultModel": "",
 					"mcpServers": [],
 					"reasoningLevels": [],
-					"defaultReasoningEffort": "",
-					"memoryStore": {
-						"embeddingModel": "new"
-					}
+					"defaultReasoningEffort": ""
 				}
 			},
 			"device": {
@@ -1034,9 +1011,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingModel": "new"
 				}
 			},
 			"user": {
@@ -1228,9 +1202,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingModel": "new"
 				},
 				"workspace": "/before",
 				"defaultBreathingPreset": "sfx:rain"
@@ -1428,9 +1399,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingModel": "new"
 				}
 			},
 			"user": {
@@ -1622,9 +1590,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingModel": "new"
 				},
 				"workspace": "/after",
 				"defaultBreathingPreset": "sfx:rain"
@@ -1823,9 +1788,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingModel": "new"
 				}
 			},
 			"user": {
@@ -2017,9 +1979,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingModel": "new"
 				},
 				"workspace": "/fixture/users/user-1",
 				"defaultBreathingPreset": ""
@@ -2217,9 +2176,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingModel": "new"
 				}
 			},
 			"user": {
@@ -2411,9 +2367,6 @@
 						"intervalMs": 7200000,
 						"minIdleMs": 60000
 					}
-				},
-				"memoryStore": {
-					"embeddingModel": "new"
 				},
 				"workspace": "/last",
 				"defaultBreathingPreset": ""

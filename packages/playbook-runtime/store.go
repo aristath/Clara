@@ -819,6 +819,21 @@ func count(args []any, index, def int) float64 {
 func (f *Files) call(op string, args []any, now float64) (any, error) {
 	id := text(arg(args, 0))
 	switch op {
+	case "recordExecutionEvent":
+		return f.executionEvent(id, object(arg(args, 1)), object(arg(args, 2)), arg(args, 3), arg(args, 4) == true, at(args, 5, now))
+	case "prepareQueuedExecution":
+		return f.prepareQueuedExecution(id, object(arg(args, 1)), arg(args, 2), at(args, 3, now))
+	case "finishQueuedExecution":
+		return f.finishQueuedExecution(id, text(arg(args, 1)), at(args, 2, now))
+	case "prepareNestedExecution":
+		return f.prepareNestedExecution(object(arg(args, 0)), at(args, 1, now))
+	case "claimQueuedExecution":
+		busy, err := f.call("hasRunningWorkItems", nil, now)
+		if err != nil || busy == true {
+			return j.New("busy", busy), err
+		}
+		item, err := f.claim(at(args, 0, now))
+		return j.New("item", item), err
 	case "enqueueWorkItem":
 		return f.enqueue(object(arg(args, 0)), at(args, 1, now))
 	case "claimNextWorkItem":
@@ -899,6 +914,8 @@ func (f *Files) call(op string, args []any, now float64) (any, error) {
 		return f.getStep(id, text(arg(args, 1)))
 	case "listPlaybookRunSteps":
 		return f.listSteps(id)
+	case "prepareExecutionResume":
+		return f.executionResume(id, object(arg(args, 1)), text(arg(args, 2)))
 	case "appendPlaybookRunEvent":
 		return nil, f.appendEvent(id, text(arg(args, 1)), arg(args, 2), arg(args, 3), at(args, 4, now))
 	case "listPlaybookRunEvents":

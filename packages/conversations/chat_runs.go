@@ -68,7 +68,7 @@ func (a *autonomyRequest) chatRun() (any, error) {
 			if failure != nil {
 				return nil, stateStorage(failure)
 			}
-			if truth(obj(obj(obj(raw.Get("chat")).Get("metadata")).Get("meta")).Get("deleted")) {
+			if raw == nil || truth(obj(obj(obj(raw.Get("chat")).Get("metadata")).Get("meta")).Get("deleted")) {
 				return New("status", "cancelled", "error", nil, "published", false), a.stateConfirm(directory, raw)
 			}
 		}

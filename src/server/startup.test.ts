@@ -5,7 +5,6 @@ vi.mock("$lib/server/inner-voice/service", () => ({ startInnerVoice: vi.fn(), st
 import { beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
-	stopMemoryConsolidation: vi.fn(),
 	stopCompaction: vi.fn(),
 	stopPlaybooks: vi.fn(),
 	stopAutomationRuntime: vi.fn(),
@@ -24,10 +23,6 @@ const mocks = vi.hoisted(() => ({
 	stopMcp: vi.fn(),
 	stopPlayback: vi.fn(),
 	stopInput: vi.fn(),
-}))
-vi.mock("$lib/server/memory/consolidation-service", () => ({
-	startMemoryConsolidation: vi.fn(),
-	stopMemoryConsolidation: mocks.stopMemoryConsolidation,
 }))
 vi.mock("$lib/server/chat/message-queue", () => ({
 	startChatMessageQueue: vi.fn(),
@@ -92,7 +87,6 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 	for (const mock of [
 		mocks.stopPlaybooks,
 		mocks.stopQueue,
-		mocks.stopMemoryConsolidation,
 		mocks.stopAutomationRuntime,
 		mocks.stopBridge,
 		mocks.stopHeartbeat,

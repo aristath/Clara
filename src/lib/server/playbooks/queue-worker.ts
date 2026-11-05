@@ -1,3 +1,4 @@
+import { interpretationCall } from "./interpretation-engine"
 import { persistPlaybookChange } from "./runtime-files/files"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { getPlaybook } from "./definitions"
@@ -9,21 +10,36 @@ import { isManualPlaybookScheduleId } from "./queue"
 import { pumpRun } from "./runner"
 import {
 	acquirePlaybookRun,
-	abortActivePlaybookRun,
+	abortAllPlaybookRuns,
 	listActivePlaybookRuns,
 	PlaybookAlreadyRunningError,
 	playbookAlreadyRunningMessage,
 } from "./run-guard"
 
-let started = false
-let stopping = false
+interface QueueState {
+	started: boolean
+	stopping: boolean
+	starting: boolean
+	pumping: boolean
+	pumpingStartedAt: number | null
+	lastStartError: string | null
+}
+let state: QueueState | undefined
 let pumping: Promise<void> | null = null
-let pumpingStartedAt: number | null = null
 let startPromise: Promise<void> | null = null
-let lastStartError: string | null = null
-const PUMP_RETRY_DELAY_MS = 5_000
-function canRunQueuedWork() {
-	return !stopping && !getAppHandle().hasRunningWorkItems()
+const shutdown = new AbortController()
+let retryDelay = 5000
+function queue(op: string, fields: Record<string, unknown> = {}) {
+	const reply = interpretationCall<{ state: QueueState; command: string; retryDelay: number }>("queue-state", [
+		state,
+		{ op, now: Date.now(), shutdown: shutdown.signal.aborted, ...fields },
+	])
+	state = reply.state
+	retryDelay = reply.retryDelay
+	return reply
+}
+function retryPump() {
+	if (!shutdown.signal.aborted) setTimeout(() => wakePlaybookQueue(), retryDelay).unref?.()
 }
 async function runQueuedPlaybook(item: WorkItem) {
 	const runKey = `playbook:${item.playbookId}`
@@ -55,62 +71,32 @@ async function runQueuedPlaybook(item: WorkItem) {
 		try {
 			const playbook = getPlaybook(item.playbookId)
 			const settings = await loadSettings()
-			if (!playbook) {
-				getAppHandle().finishWorkItem(item.id, "cancelled", "Playbook is no longer runnable")
-				return
-			}
-			if (!settings.defaultModel) {
-				const msg = `Queued playbook ${playbook.name} skipped because no default model is configured`
-				console.warn(msg)
-				getAppHandle().finishWorkItem(item.id, "error", msg)
-				return
-			}
-
 			let status: "done" | "error" | "cancelled" = "done"
 			let error: string | null = null
 			try {
-				const playbookHash = playbookContentHash(playbook)
-				const existingPlaybookRun = getAppHandle().getPlaybookRun(item.id)
-				const hasExecutionHistory =
-					Boolean(existingPlaybookRun?.startedAt) ||
-					(existingPlaybookRun
-						? getAppHandle().listPlaybookRunSteps(existingPlaybookRun.id).length > 0
-						: false)
-				if (existingPlaybookRun && hasExecutionHistory && existingPlaybookRun.playbookHash !== playbookHash) {
-					error = existingPlaybookRun.playbookHash
-						? "Playbook definition changed since this run started; cannot resume automatically"
-						: "Playbook definition hash was not recorded before this run started; cannot resume automatically"
-					status = "error"
-					getAppHandle().updatePlaybookRun(item.id, {
-						status: "failed",
-						currentStepId: null,
-						completedAt: Date.now(),
-						error,
-					})
-					console.error(`Queued playbook ${playbook.name} cannot resume: ${error}`)
+				const prepared = await persistPlaybookChange(() =>
+					getAppHandle().prepareQueuedExecution(
+						item.id,
+						playbook
+							? {
+									id: playbook.id,
+									name: playbook.name,
+									...(settings.defaultModel ? { hash: playbookContentHash(playbook) } : {}),
+								}
+							: null,
+						settings.defaultModel,
+					),
+				)
+				const playbookRun = prepared?.run
+				if (!playbook || !playbookRun) {
+					if (prepared?.error && playbook) {
+						if (settings.defaultModel)
+							console.error(`Queued playbook ${playbook.name} cannot resume: ${prepared.error}`)
+						else console.warn(prepared.error)
+					}
 					return
 				}
 
-				const playbookRun = await persistPlaybookChange(() =>
-					existingPlaybookRun
-						? (getAppHandle().updatePlaybookRun(item.id, {
-								...(hasExecutionHistory ? {} : { playbookHash, reasoningEffort: item.reasoningEffort }),
-								title: item.title ?? playbook.name,
-								error: null,
-							}) ?? existingPlaybookRun)
-						: getAppHandle().createPlaybookRun({
-								id: item.id,
-								playbookId: playbook.id,
-								playbookHash,
-								reasoningEffort: item.reasoningEffort,
-								mode: isManualPlaybookScheduleId(item.scheduleId) ? "manual" : "queued",
-								triggeringUserId: isManualPlaybookScheduleId(item.scheduleId) ? item.runAsUserId : null,
-								runAsUserId: item.runAsUserId,
-								title: item.title ?? playbook.name,
-								inputs: item.inputs,
-								workItemId: item.id,
-							}),
-				)
 				const runStatus = await pumpRun(
 					item.id,
 					playbook,
@@ -127,27 +113,26 @@ async function runQueuedPlaybook(item: WorkItem) {
 					},
 				)
 				status = runStatus === "done" ? "done" : runStatus === "cancelled" ? "cancelled" : "error"
-				error =
-					getAppHandle().getPlaybookRun(playbookRun.id)?.error ??
-					(runStatus === "cancelled"
-						? "Queued run cancelled"
-						: runStatus === "error"
-							? "Queued run failed"
-							: null)
-				if (status === "done") {
-					console.info(`Queued playbook completed: ${playbook.name}`)
-				} else if (status === "cancelled") {
-					console.info(`Queued playbook cancelled: ${playbook.name}`)
-				} else {
-					console.error(`Queued playbook ${playbook.name} failed: ${error ?? "unknown error"}`)
-				}
 			} catch (err: unknown) {
 				status = "error"
 				error = err instanceof Error ? err.message : String(err)
 				console.error(`Queued ${runKey} crashed:`, error)
 			} finally {
-				if (!(abort.signal.reason instanceof RuntimeShutdownError))
-					await persistPlaybookChange(() => getAppHandle().finishWorkItem(item.id, status, error))
+				if (!(abort.signal.reason instanceof RuntimeShutdownError)) {
+					const finished = await persistPlaybookChange(() =>
+						error !== null
+							? getAppHandle().finishWorkItem(item.id, status, error)
+							: getAppHandle().finishQueuedExecution(item.id, status),
+					)
+					if (finished && playbook) {
+						if (status === "done") console.info(`Queued playbook completed: ${playbook.name}`)
+						else if (status === "cancelled") console.info(`Queued playbook cancelled: ${playbook.name}`)
+						else
+							console.error(
+								`Queued playbook ${playbook.name} failed: ${finished.error ?? "unknown error"}`,
+							)
+					}
+				}
 			}
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err)
@@ -161,14 +146,12 @@ async function runQueuedPlaybook(item: WorkItem) {
 
 function pumpPlaybookQueue() {
 	if (pumping) return pumping
-	pumpingStartedAt = Date.now()
-	const pump = (async () => {
-		while (canRunQueuedWork()) {
-			const item = await persistPlaybookChange(() => getAppHandle().claimNextWorkItem())
+	if (queue("pump").command !== "claim") return Promise.resolve()
+	const work = (async () => {
+		while (queue("poll").command === "claim") {
+			const { item, busy } = await persistPlaybookChange(() => getAppHandle().claimQueuedExecution())
 			if (!item) {
-				setTimeout(() => {
-					if (started && !stopping) void pumpPlaybookQueue()
-				}, PUMP_RETRY_DELAY_MS).unref?.()
+				if (!busy) retryPump()
 				return
 			}
 			try {
@@ -178,37 +161,37 @@ function pumpPlaybookQueue() {
 			}
 		}
 	})()
-	pumping = pump
-	const clearPump = () => {
+	const clearPump = async () => {
 		if (pumping === pump) {
+			await persistPlaybookChange(() => queue("pump-end"))
 			pumping = null
-			pumpingStartedAt = null
 		}
 	}
-	pump.then(clearPump, (err: unknown) => {
-		clearPump()
+	const pump = work.then(clearPump, async (err: unknown) => {
+		await clearPump()
 		console.error("Queued playbook queue pump failed:", err)
-		setTimeout(() => {
-			void pumpPlaybookQueue()
-		}, PUMP_RETRY_DELAY_MS).unref?.()
+		retryPump()
 	})
+	pumping = pump
 	return pumping
 }
 
 /** Recover explicitly requested work and resume the original durable queue. */
 export async function ensurePlaybookQueueStarted() {
-	if (stopping || started) return
+	if (shutdown.signal.aborted || state?.started) return
 	if (startPromise) return startPromise
 	const p = Promise.resolve().then(async () => {
+		if ((await persistPlaybookChange(() => queue("start"))).command !== "recover") return
 		try {
 			const app = getAppHandle()
 			await persistPlaybookChange(() => app.recoverInterruptedWorkItems())
 			await persistPlaybookChange(() => app.recoverInterruptedPlaybookRuns())
-			started = true
-			lastStartError = null
-			void pumpPlaybookQueue()
+			await persistPlaybookChange(() => queue("recovered"))
+			wakePlaybookQueue()
 		} catch (err) {
-			lastStartError = err instanceof Error ? err.message : String(err)
+			await persistPlaybookChange(() =>
+				queue("start-error", { error: err instanceof Error ? err.message : String(err) }),
+			)
 			throw err
 		}
 	})
@@ -220,21 +203,30 @@ export async function ensurePlaybookQueueStarted() {
 	}
 }
 export function wakePlaybookQueue() {
-	if (started && !stopping) void pumpPlaybookQueue()
+	if (shutdown.signal.aborted) return
+	try {
+		if (queue("wake").command === "pump") void pumpPlaybookQueue()
+	} catch (error) {
+		console.error("Queued playbook wake retained for reconnect:", error)
+		retryPump()
+	}
 }
 export async function stopPlaybookQueue(): Promise<void> {
-	stopping = true
-	for (const run of listActivePlaybookRuns()) abortActivePlaybookRun(run.playbookId, new RuntimeShutdownError())
+	const reason = new RuntimeShutdownError()
+	shutdown.abort(reason)
+	abortAllPlaybookRuns(reason)
+	await persistPlaybookChange(() => queue("stop"))
 	await Promise.allSettled([startPromise, pumping].filter((value) => value !== null))
-	started = false
+	await persistPlaybookChange(() => queue("stopped"))
 }
 export function readPlaybookQueueRuntimeState() {
+	const runtime = queue("read").state
 	return {
-		started,
+		started: runtime.started,
 		starting: Boolean(startPromise),
-		lastStartError,
-		pumping: Boolean(pumping),
-		pumpingStartedAt,
+		lastStartError: runtime.lastStartError,
+		pumping: runtime.pumping,
+		pumpingStartedAt: runtime.pumpingStartedAt,
 		runningPlaybookIds: getAppHandle()
 			.listRunningWorkItems()
 			.map((item) => `playbook:${item.playbookId}`)

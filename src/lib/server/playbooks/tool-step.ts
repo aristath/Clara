@@ -1,7 +1,8 @@
 import { toolResultToText } from "../tools/types"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { callMCPTool, getResolvedMcpTools } from "../integrations/mcp"
-import { ensurePlaybookWorkspace, valueUsesPlaybookCwd } from "../core/workspace"
+import { valueUsesPlaybookCwd } from "../core/workspace"
+import { ensurePlaybookWorkspace } from "./durable-run-state"
 import { expandToolArguments } from "../tools/argument-paths"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
 import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
@@ -50,7 +51,10 @@ export async function runPreparedToolStep(
 	toolPermissionScope?: ToolPermissionScope,
 ): Promise<string> {
 	assertToolAllowed(toolPermissionScope, step.toolName)
-	if (step.usesPlaybookCwd) await ensurePlaybookWorkspace(step.playbookCwd)
+	if (step.usesPlaybookCwd) {
+		await ensurePlaybookWorkspace(step.playbookCwd)
+		assertToolAllowed(toolPermissionScope, step.toolName)
+	}
 	const builtinResult = await callBuiltinTool(step.toolName, step.args, toolContext)
 	if (builtinResult !== null) return toolResultToText(builtinResult)
 

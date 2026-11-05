@@ -41,7 +41,10 @@ vi.mock("../../integrations/mcp", () => ({
 vi.mock("../../integrations/mcp-pool", () => ({
 	acquireMcpPool: () => Promise.resolve({ handles: () => [], release: () => Promise.resolve() }),
 }))
-vi.mock("../../core/settings", () => ({ loadSettings: () => Promise.resolve({ mcpServers: [] }) }))
+vi.mock("../../core/settings", () => ({
+	loadSettings: () => Promise.resolve({ mcpServers: [] }),
+	loadDeviceSettings: () => ({}),
+}))
 vi.mock("../../core/workspace", () => ({ expandSettings: (v: unknown) => v }))
 import { executeDetachedTool, pollExternalJobs } from "./backend"
 const signal = new AbortController().signal

@@ -4,7 +4,7 @@ import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
 import { innerObservations, returnThought, thoughtState } from "../inner-voice/store"
-import { isToolAllowed } from "@clara/shared"
+import { permittedTools } from "./permissions"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -46,7 +46,7 @@ it("starts a full source-bound private session without running isolated text inf
 it("requires a real source conversation and hides recursive private-session creation", async () => {
 	await expect(callBuiltinTool("inner_thought_start", { content: "Hello" })).rejects.toThrow(/foreground/)
 	for (const profile of ["inner_thought", "inner_autonomy", "playbooks"] as const)
-		expect(isToolAllowed({}, profile, "inner_thought_start")).toBe(false)
+		expect(permittedTools({ profile, settings: {} }, ["inner_thought_start"])).toEqual([])
 	const schema = getBuiltinToolDefinitions().find(
 		(tool) => tool.type === "function" && tool.function.name === "inner_thought_start",
 	)

@@ -23,7 +23,7 @@ The sessions are marked as internal metadata and excluded from ordinary chat
 lists, memory review, completion
 notifications, and chat-run history. That visibility boundary does not create a
 second execution system. Internal autonomy turns remain eligible for chat search
-and embeddings within their owning user store; generic autonomy is in the
+within their owning user store; generic autonomy is in the
 reserved Clara store, rather than an ordinary user's transcript store.
 
 When general autonomy wakes after **more than five hours of actual rest**, its
@@ -115,7 +115,7 @@ If no model route is configured, autonomy stays inert. The generic lane uses `in
 failure because there is no model-backed loop to run yet.
 
 Generic autonomy does not sample memories or replay sent notifications at wake-up.
-Clara can retrieve saved memories through the unified Markdown memory tools;
+Clara can retrieve saved memories through the Songya MCP tools;
 normal contextual recall remains available. Saving a memory does not schedule
 a notification.
 
@@ -138,7 +138,7 @@ intended use, not merely by whether the text contains a date. Chat and user auto
 occurrences as a separate `# Events` block: up to 10 past and 10 upcoming
 occurrences, bounded to two weeks in either direction.
 
-The unified [memory tools](memory.md) retrieve and maintain saved facts and
+The [Songya memory tools](memory.md) retrieve and maintain saved facts and
 accounts, including date-filtered personal history. Use event tools for calendar
 occurrences and recurring schedules, todo tools for tasks, and automation tools
 when a scheduled action or notification is needed. A memory write alone does
@@ -270,10 +270,9 @@ conversation. The scheduler additionally emits `autonomy.started`,
 
 ## Tool
 
-The native `memory_create` tool saves complete standalone content and returns its
-confirmed record. Use `memory_search` for ranked recall, `memory_list` for paginated
-listings and `memory_read` for a selected record. Saves use existing durable retry
-identity and queue reviewed background organization.
+Autonomy uses the active Songya MCP tools for deliberate long-term memory writes
+and retrieval. Automatic recall uses the current profile’s and Clara’s memories.
+See [memory](memory.md).
 
 For calendar entries and schedules, Clara should use the event tools:
 `event_item_add`, `event_item_change`, `event_item_remove`, `event_item_show`,

@@ -1,12 +1,12 @@
+import { permittedTools } from "../tools/permissions"
 import { readTopic } from "../autonomy/topics"
 import { llmString } from "../llm/strings"
-import { resolveChatCompaction, isToolAllowed } from "@clara/shared"
+import { resolveChatCompaction } from "@clara/shared"
 import type { ContextTemplateSource, ResolvedAgent, Settings } from "@clara/shared"
 import { loadIdentity } from "../core/identity"
 import type { Skill } from "../instructions/skills"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { formatEventContext } from "../events/context"
-import { memoryVocabularyContext } from "../memory/vocabulary-context"
 import { roomContext } from "../presence/context"
 import { imageCatalogContext, readImageRecipe } from "../integrations/image-recipes"
 import { soundCatalogContext } from "../integrations/sound-library"
@@ -70,12 +70,14 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 	const template = loadContextTemplate(undefined, undefined, mode)
 	const tools = input.toolsEnabled !== false
 	const scope = input.exposure?.permissionScope
-	const todosAvailable = chat && (!scope || isToolAllowed(scope.settings, scope.profile, "todo_query"))
+	const permitted = new Set(permittedTools(scope, ["todo_query", "conversation_memory_read"]))
+	const todosAvailable = chat && permitted.has("todo_query")
 	const workingMemoryAvailable =
 		(Boolean(input.sessionId) || Boolean(scope?.sessionId) || Boolean(input.workingMemory)) &&
-		(!scope || isToolAllowed(scope.settings, scope.profile, "conversation_memory_read"))
+		permitted.has("conversation_memory_read")
 	const values: ContextValues = {
 		IS_CHAT: chat,
+		SONGYA_MEMORY: tools,
 		PRIVATE_WORKER: !!worker && mode !== "chat",
 		NEW_THOUGHT: chat && input.newThought === true,
 		FOLLOW_UP: chat && input.newThought === true && input.followUp === true,
@@ -92,7 +94,6 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		WORKSPACE: input.workspace,
 		ADDITIONAL_INSTRUCTIONS: input.additionalSystemPrompt?.trim() ?? "",
 		DISCOVERY_TOOL_NAMES: JSON.stringify(tools ? (input.exposure?.discoveryToolNames?.() ?? []) : []),
-		MEMORY_TAXONOMIES: tools ? ((await memoryVocabularyContext(input.settings, input.signal)) ?? "") : "",
 		PLAYBOOK_ID: input.playbookId ?? "",
 		PLAYBOOK_CWD: input.playbookCwd ?? "",
 		WORKING_MEMORY: input.workingMemory ?? "",

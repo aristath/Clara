@@ -29,7 +29,7 @@ export function conversationStateQuery<T>(
 	fields: Record<string, unknown> = {},
 	changed?: () => void,
 ): T {
-	const filesystem = fields.directory !== undefined || ["observe", "plan", "settle"].includes(action)
+	const filesystem = fields.directory !== undefined || ["observe", "plan", "settle", "push-runtime"].includes(action)
 	const request = { op: "autonomy", action, ...fields }
 	const query = filesystem ? conversationGuardedQuery : conversationQuery
 	let reply: Reply<T>

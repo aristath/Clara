@@ -62,19 +62,3 @@ func invalidateQueue(chat, previous *Object) (*Object, error) {
 	}
 	return next, nil
 }
-
-// Use the existing deleted-conversation representation, retaining only compact
-// send receipts. A retry without a session ID can then find its original send.
-func queueDeletedChat(chat *Object) *Object {
-	next := New("metadata", clone(chat.Get("metadata")), "messages", []any{})
-	metadata := obj(next.Get("metadata"))
-	metadata.Set("name", "")
-	metadata.Set("meta", New("deleted", true))
-	for _, value := range obj(obj(chat.Get("state")).Get("queue")).Values() {
-		row := obj(value).Copy()
-		row.Set("status", "done")
-		row.Set("error", "Conversation history was edited")
-		next = queueWithRow(next, row)
-	}
-	return next
-}

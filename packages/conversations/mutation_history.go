@@ -32,7 +32,6 @@ func mutationHistoryResult(before, proposed, after *Object) *Object {
 		result.Set("readUpdated", []any{id})
 	}
 	oldFinal := map[string]bool{}
-	pruned := []any{}
 	for _, value := range arr(before.Get("messages")) {
 		message := obj(value)
 		if message.Get("state") != "final" {
@@ -44,11 +43,7 @@ func mutationHistoryResult(before, proposed, after *Object) *Object {
 		if changed {
 			result.Set("invalidateContext", true)
 		}
-		if changed || next.Get("state") != "final" {
-			pruned = append(pruned, message.Get("id"))
-		}
 	}
-	result.Set("pruned", pruned)
 	for _, value := range arr(after.Get("messages")) {
 		message := obj(value)
 		if message.Get("state") == "final" && !oldFinal[string(Encode(message.Get("id")))] {
@@ -154,10 +149,8 @@ func (a *autonomyRequest) mutationHistory(directory string, row, chat *Object) (
 		return nil, fmt.Errorf("Invalid conversation time")
 	}
 	if command == "delete" {
-		chat = queueDeletedChat(chat)
-		if actions := obj(before.Get("actions")); actions != nil {
-			chat.Set("actions", clone(actions))
-		}
+		a.rememberDeletedQueue(directory, before)
+		return a.deleteConversation(directory, id)
 	} else if command == "clear" {
 		chat.Set("messages", []any{})
 		meta := obj(obj(chat.Get("metadata")).Get("meta"))

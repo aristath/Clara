@@ -99,76 +99,6 @@ describe("settings ownership", () => {
 		saveDeviceSettings(olderClient)
 		expect(loadDeviceSettings().chatCompaction).toEqual(chatCompaction)
 	})
-	it("persists flat Markdown configuration and retains it when an older client omits memory settings", async () => {
-		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
-		const current = loadDeviceSettings()
-		const memoryStore = {
-			userId: "user-1",
-			collectionName: "personal",
-			embeddingModel: "BAAI/bge-m3",
-			embeddingDims: 768,
-			duplicateThreshold: 0,
-		}
-		saveDeviceSettings({ ...current, memoryStore })
-		expect((await loadSettings()).memoryStore).toEqual(memoryStore)
-		expect(persistedDeviceSettings().memoryStore).toEqual(memoryStore)
-		const { memoryStore: _memoryStore, ...olderClient } = loadDeviceSettings()
-		saveDeviceSettings(olderClient)
-		expect(loadDeviceSettings().memoryStore).toEqual(memoryStore)
-	})
-
-	it("uses only canonical flat Markdown settings", async () => {
-		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
-		const config = {
-			userId: "user-1",
-			collectionName: "my-memories",
-			embeddingModel: "custom",
-			embeddingBaseUrl: "http://embed/v1",
-			embeddingApiKey: "test-key",
-			embeddingDims: 384,
-		}
-		seedDeviceSettings({ memoryStore: config })
-		expect(loadDeviceSettings().memoryStore).toEqual(config)
-		saveDeviceSettings(loadDeviceSettings())
-		expect(persistedDeviceSettings().memoryStore).toEqual(config)
-	})
-
-	it("does not apply retired memory prompts to new roles and removes them on an explicit settings save", async () => {
-		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
-		seedDeviceSettings({
-			llmBaseUrl: "http://unused",
-			llmApiKey: "local",
-			defaultModel: "test",
-			mcpServers: [],
-			memoryStore: {
-				splittingPrompt: "Old splitting override.",
-				consolidationPrompt: "Old pairwise override.",
-				revisionPrompt: "New revision instruction.",
-				reviewPrompt: "New review instruction.",
-				organizationPrompt: "Organize existing memories.",
-				organizationTargetWords: 600,
-				organizationNeighbors: 10,
-			},
-		})
-		const loaded = loadDeviceSettings()
-		expect(loaded.memoryStore).toMatchObject({
-			revisionPrompt: "New revision instruction.",
-			reviewPrompt: "New review instruction.",
-		})
-		expect(loaded.memoryStore).not.toHaveProperty("splittingPrompt")
-		expect(loaded.memoryStore).not.toHaveProperty("consolidationPrompt")
-		expect(loaded.memoryStore).not.toHaveProperty("organizationTargetWords")
-		expect(persistedDeviceSettings().memoryStore).toHaveProperty("splittingPrompt")
-		saveDeviceSettings(loaded)
-		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("splittingPrompt")
-		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("consolidationPrompt")
-		expect(persistedDeviceSettings().memoryStore).not.toHaveProperty("organizationTargetWords")
-		expect(loadDeviceSettings().memoryStore?.revisionPrompt).toBe("New revision instruction.")
-		expect(loadDeviceSettings().memoryStore).toMatchObject({
-			organizationPrompt: "Organize existing memories.",
-			organizationNeighbors: 10,
-		})
-	})
 
 	beforeEach(async () => {
 		mockState.root = mkdtempSync(join(tmpdir(), "assistant-settings-"))
@@ -327,7 +257,6 @@ describe("settings ownership", () => {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
-			memoryStore: { collectionName: "clara_memories" },
 		}
 		const userPreferences: UserPreferences = {
 			workspace: "~/workspace",
@@ -347,7 +276,6 @@ describe("settings ownership", () => {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
-			memoryStore: { collectionName: "clara_memories" },
 		})
 		expect(persistedDeviceSettings()).toHaveProperty("contextSize", 4096)
 		expect(persistedDeviceSettings()).toHaveProperty("memoryContext.user.limit", 3)

@@ -1,16 +1,22 @@
 # Architecture
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
-Clara Core is a TypeScript modular monolith. It owns assistant execution and durable
-personal data; clients share the same contracts. Local inference and auxiliary
-services have separate process lifecycles.
+Clara Core has a [Go application host](../packages/core) and one temporary private
+Node execution Core. Go owns the public listener and connection lifecycle; Node
+retains application execution, authenticated domain APIs and the existing native
+store owners during M1. Clients share the same contracts. Inference and auxiliary
+services keep their separate process lifecycles.
 
 ## Runtime entry points
 
-- [src/server/index.ts](../src/server/index.ts) starts the standalone HTTP server.
+- [Go entry](../packages/core/cmd/core/main.go) starts the public HTTP/stream/WebSocket host.
+  Its [legacy handler](../packages/core/proxy.go) preserves the Node interface and
+  authenticates peer locality independently of application service/profile auth.
+- [src/server/index.ts](../src/server/index.ts) runs with `--legacy-core` on private
+  loopback `server.legacyPort`. It remains the single execution owner.
 - [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
   and bounds shutdown to 25 seconds before an unsuccessful exit.
-- [runtime.ts](../src/server/runtime.ts) owns HTTP binding, body limits, admission shutdown,
+- [runtime.ts](../src/server/runtime.ts) owns legacy binding, body limits, admission shutdown,
   and closure of persistent connections before awaiting service cleanup.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
   activity heartbeat, MCP pool, autonomy, automation scheduler/event dispatcher,
@@ -23,13 +29,17 @@ services have separate process lifecycles.
 - [app.ts](../src/server/app.ts) applies authentication/user context, mounts exported
   HTTP handlers, and serves React under `/app/`.
 
-`npm start` and `npm run server:start` run the same backend, including background
-runtime work. [clara.service](../systemd/clara.service) runs it inside the `clara`
-toolbox without a terminal or graphical-session dependency. See [operations](operations.md).
+`npm start` and `npm run server:start` use the same [launcher](../scripts/run.mjs)
+for Go and private Node, recovering each child independently. Production uses
+[clara.service](../systemd/clara.service) for the native Go process and
+[clara-legacy-core.service](../systemd/clara-legacy-core.service) for Node inside
+the toolbox. A Go-only restart leaves Node jobs and leases alive. Full application
+releases coordinate both units. See [operations](operations.md) and the
+[host handoff](go-host-handoff.md).
 
 ## Modules and ownership
 
-- [core](../src/lib/server/core): paths, databases, settings, authentication, profiles,
+- [legacy core adapters](../src/lib/server/core): paths, file facades, settings, authentication, profiles,
   profile-owned file identities, and agent busy state.
   [Go identity](../packages/identity) owns SOUL/USER revision rules and delegates
   filesystem operations to the shared [storage package](../packages/storage).
@@ -57,8 +67,7 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [automations](../src/lib/server/automations): user-store rules, triggers, durable
   runs, decisions, scheduling, and event dispatch.
 - [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
-- [memory](../src/lib/server/memory): unified Markdown records, the standalone Go engine, embeddings,
-  taxonomy-aware retrieval, and context recall.
+- [memory](../src/lib/server/memory): Songya MCP and query clients, record browsing, and automatic context recall.
 - [soul](../src/lib/server/soul): daily reaction-driven identity review. Go conversations
   selects and acknowledges reviewed reactions; Go identity prepares logical SOUL
   proposals for both the daily pipeline and interactive tools. Core retains the
@@ -145,7 +154,7 @@ Android uses the existing Cloudflare origin for the actual website and its APIs.
 
 The [Rust URL summarizer](../apps/url-summarizer/README.md) owns fetching,
 extraction, summaries, and its `content.sqlite` cache. Core's `read_url` calls it.
-The inference service owns chat models; the shared [embeddings client](../src/lib/server/embeddings.ts)
+The inference service owns chat models; Songya’s configured embedding client
 serves semantic memory retrieval. Chat search reads Markdown directly. Images/TTS share a B60 gateway; CPU ASR has
 independent admission. Breathing generation is CPU-only. See [images](images.md),
 [voice](voice.md) and [breathing](breathing.md).
@@ -155,9 +164,11 @@ are indexed separately as history, not current runtime specifications.
 
 ## Playbook pipelines
 
-`src/lib/server/playbooks/` contains the Markdown and folder orchestrator runtime,
-explicit queue worker, editing helpers, and checkpoints. Playbooks and their run
-history use server-owned `playbook-runtime/` files and the Playbooks permission profile. They are distinct
+`packages/playbook-runtime` owns definitions, execution coordination, queue state,
+checkpoints and run records. `src/lib/server/playbooks/` provides Core capability
+adapters, physical controls, live streams and the Node host for JavaScript playbooks.
+Playbooks and their run history use server-owned `playbook-runtime/` files and the
+Playbooks permission profile. They are distinct
 from user-owned automation rules and the tool-job/worker runtime; playbooks have
 no cron or freshness scheduler. See [playbooks](playbooks.md) and the
 [playbook queue](playbook-queue.md).

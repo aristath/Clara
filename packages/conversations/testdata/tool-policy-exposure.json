@@ -1,0 +1,1277 @@
+[
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_thought while retaining default write and shell denials",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "files"
+			}
+		],
+		"valueHash": "d2b1f6b7834b0e86bc5c4a6a09d493ec42dc6445d2c3af0d36e106868893cdd9"
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_thought while retaining default write and shell denials",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "e73184054a75f9a6292eb0b28257ec852c19216d32c0755f55770acbe5852aef"
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_thought while retaining default write and shell denials",
+		"method": "execute",
+		"args": ["write_file", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"write_file\" is denied for Inner thoughts."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_thought while retaining default write and shell denials",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "e73184054a75f9a6292eb0b28257ec852c19216d32c0755f55770acbe5852aef"
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_thought while retaining default write and shell denials",
+		"method": "execute",
+		"args": ["run_shell", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"run_shell\" is denied for Inner thoughts."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "files"
+			}
+		],
+		"valueHash": "d2b1f6b7834b0e86bc5c4a6a09d493ec42dc6445d2c3af0d36e106868893cdd9"
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "4817a69aa1459b1954bd3aa603647e0585412e926faf65a8247372f137292383"
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
+		"method": "execute",
+		"args": ["write_file", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"write_file\" is denied for Self-directed time."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "4817a69aa1459b1954bd3aa603647e0585412e926faf65a8247372f137292383"
+	},
+	{
+		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
+		"method": "execute",
+		"args": ["run_shell", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"run_shell\" is denied for Self-directed time."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > still honors an explicit read_file denial without advanced tools",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "f52f794e8d2cc36a56aea0717154bf5f86f781cd1b8b97452b327f7226a96a66"
+	},
+	{
+		"test": "run-scoped tool exposure > still honors an explicit read_file denial without advanced tools",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "files"
+			}
+		],
+		"valueHash": "70157bc5efc4ca34366cb7185df0d7a966cffde0cb295c3d84a247d54da61f8a"
+	},
+	{
+		"test": "run-scoped tool exposure > still honors an explicit read_file denial without advanced tools",
+		"method": "execute",
+		"args": ["read_file", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"read_file\" is denied for Chat."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > still honors an explicit list_directory denial without advanced tools",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "af348dd9e5c59ca8772d901d5bbbfdde5d5065fcfe65cd2b61d7e8f6f42b47d3"
+	},
+	{
+		"test": "run-scoped tool exposure > still honors an explicit list_directory denial without advanced tools",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "files"
+			}
+		],
+		"valueHash": "44c40dec34b91188da9f2789fb4d8d0f78971ed8fa892c359e3b869f69f23079"
+	},
+	{
+		"test": "run-scoped tool exposure > still honors an explicit list_directory denial without advanced tools",
+		"method": "execute",
+		"args": ["list_directory", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"list_directory\" is denied for Chat."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > advertises the permitted group guide immediately without connecting or revealing other operational schemas",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "9638c0932cbd81c5d031374de7817234c6ddf053a37438356e4dd9752557ae3d"
+	},
+	{
+		"test": "run-scoped tool exposure > advertises the permitted group guide immediately without connecting or revealing other operational schemas",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "9638c0932cbd81c5d031374de7817234c6ddf053a37438356e4dd9752557ae3d"
+	},
+	{
+		"test": "run-scoped tool exposure > advertises the permitted group guide immediately without connecting or revealing other operational schemas",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "747e1bdb2cded1161d79b01cd4cb48b5e72aea70b70d010b1d05defb2133ba10"
+	},
+	{
+		"test": "run-scoped tool exposure > advertises the permitted group guide immediately without connecting or revealing other operational schemas",
+		"method": "discoveryToolNames",
+		"args": [],
+		"valueHash": "bb4e0b35f5a5b8934897b2c010b9b059a588d6f8d825657aad8bde006f9b7eb7"
+	},
+	{
+		"test": "run-scoped tool exposure > lists groups without disturbing loaded tools or connecting any source",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "conversation-memory"
+			}
+		],
+		"valueHash": "d70c9d7234f1e0f92b5ac51fa999ac2a068483ad77ec8bed10d5937075eb96c2"
+	},
+	{
+		"test": "run-scoped tool exposure > lists groups without disturbing loaded tools or connecting any source",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "7b5e829207ea8f291d7d105baf94d401b336cb054c5fbe221048e3e62459e43a"
+	},
+	{
+		"test": "run-scoped tool exposure > lists groups without disturbing loaded tools or connecting any source",
+		"method": "execute",
+		"args": ["tools_list", {}],
+		"valueHash": "b04236c1356d9fb371621062e71b24fc0166656828a6e80cb17f9e083dd3d3f3"
+	},
+	{
+		"test": "run-scoped tool exposure > lists groups without disturbing loaded tools or connecting any source",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "7b5e829207ea8f291d7d105baf94d401b336cb054c5fbe221048e3e62459e43a"
+	},
+	{
+		"test": "run-scoped tool exposure > discovers every tool in a group, independent of descriptions and without a result cap",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "24ae4a266d615bce64aa8e7b008f13b9eb6a72dac7b1d2806c4b4458e2af2d1a"
+	},
+	{
+		"test": "run-scoped tool exposure > discovers every tool in a group, independent of descriptions and without a result cap",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "2f3915b3fc2f54e04bc4b8b60c9c09e900bd2d0e30f29ce47297d11b5d870045"
+	},
+	{
+		"test": "run-scoped tool exposure > discovers every tool in a group, independent of descriptions and without a result cap",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "2f3915b3fc2f54e04bc4b8b60c9c09e900bd2d0e30f29ce47297d11b5d870045"
+	},
+	{
+		"test": "run-scoped tool exposure > connects both configured web adapters on the first group call without opening unrelated sources",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "91835a387467db0cf6c256bec3209a393b68f5c26275c2b86882bdd7d5a4297b"
+	},
+	{
+		"test": "run-scoped tool exposure > connects both configured web adapters on the first group call without opening unrelated sources",
+		"method": "dispatch",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			},
+			"discover",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"valueHash": "91835a387467db0cf6c256bec3209a393b68f5c26275c2b86882bdd7d5a4297b"
+	},
+	{
+		"test": "run-scoped tool exposure > supports explicit cross-source groups and preserves arbitrary source identities",
+		"method": "execute",
+		"args": ["tools_list", {}],
+		"valueHash": "ad619ccee64ad938bd284d7cdc5f3176eda348b15241aeed68069ac8f55a0d2e"
+	},
+	{
+		"test": "run-scoped tool exposure > supports explicit cross-source groups and preserves arbitrary source identities",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "6d3de9c4dae5be6a6e325190df006b635fc83ca92879088697d4851a9024ea2d"
+	},
+	{
+		"test": "run-scoped tool exposure > supports explicit cross-source groups and preserves arbitrary source identities",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "mcp:deep_search"
+			}
+		],
+		"valueHash": "4e7a0290a1bef4ac0d8f8520a35ade7fca2807cfc51f5d139ec71ae4df046bec"
+	},
+	{
+		"test": "run-scoped tool exposure > returns valid identifiers for unknown groups without wiping usable schemas",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "conversation-memory"
+			}
+		],
+		"valueHash": "d70c9d7234f1e0f92b5ac51fa999ac2a068483ad77ec8bed10d5937075eb96c2"
+	},
+	{
+		"test": "run-scoped tool exposure > returns valid identifiers for unknown groups without wiping usable schemas",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "7b5e829207ea8f291d7d105baf94d401b336cb054c5fbe221048e3e62459e43a"
+	},
+	{
+		"test": "run-scoped tool exposure > returns valid identifiers for unknown groups without wiping usable schemas",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web search current news"
+			}
+		],
+		"valueHash": "20e23e9ba1eb6737cf004964f2bf38ab6f1af97bb0f2918467dae52ea592abf4"
+	},
+	{
+		"test": "run-scoped tool exposure > returns valid identifiers for unknown groups without wiping usable schemas",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "7b5e829207ea8f291d7d105baf94d401b336cb054c5fbe221048e3e62459e43a"
+	},
+	{
+		"test": "run-scoped tool exposure > rejects malformed listing arguments {\"group\":\"\"}",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": ""
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Tool group must be a nonempty string"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > rejects malformed listing arguments {\"group\":7}",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": 7
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Tool group must be a nonempty string"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > rejects malformed listing arguments {\"group\":null}",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": null
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Tool group must be a nonempty string"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > rejects malformed listing arguments {\"query\":\"web search\"}",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"query": "web search"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "tools_list accepts only an optional group"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > rejects malformed listing arguments {\"group\":\"web\",\"limit\":5}",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web",
+				"limit": 5
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "tools_list accepts only an optional group"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > keeps listing available under default-deny and advertises only permitted groups and schemas",
+		"method": "execute",
+		"args": ["tools_list", {}],
+		"valueHash": "285ff3251d0234cd98c0010b812caa1c0127bb3a23565142a24c2a55022b5549"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps listing available under default-deny and advertises only permitted groups and schemas",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "events"
+			}
+		],
+		"valueHash": "769e597547ee5f801d129fc022dd46061c4ab11e854d75f37daf58da30c48ffc"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps listing available under default-deny and advertises only permitted groups and schemas",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "adf10c4e22839668531c3807cb28e459aca0071ed2a70a13b97b038081dcebef"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps listing available under default-deny and advertises only permitted groups and schemas",
+		"method": "dispatch",
+		"args": [
+			"tools_list",
+			{
+				"group": "events",
+				"_execution": {
+					"mode": "async"
+				}
+			},
+			"bad",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Execution modes were removed; tool calls wait for their result"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > includes disconnected sources with explicitly permitted child names under default-deny",
+		"method": "execute",
+		"args": ["tools_list", {}],
+		"valueHash": "056e2f8a2a8b0c9c866a97c5925ac8677cce3cbc6355fceacb9b2ecd37332a15"
+	},
+	{
+		"test": "run-scoped tool exposure > includes disconnected sources with explicitly permitted child names under default-deny",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "82ad78447837e3a2fea7434565d2f6c9c19d09efc79b26ac68a5d76955cb144e"
+	},
+	{
+		"test": "run-scoped tool exposure > includes disconnected sources with explicitly permitted child names under default-deny",
+		"method": "execute",
+		"args": ["mcp__searxng__other", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"mcp__searxng__other\" is denied for Chat."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > keeps a disconnected source discoverable when permitted child identifiers are hashed",
+		"method": "execute",
+		"args": ["tools_list", {}],
+		"valueHash": "62eeeb01e309930b0daea539258a109ea7fc4b3a9a541b038329e92322a17967"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps a disconnected source discoverable when permitted child identifiers are hashed",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "mcp:archive-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			}
+		],
+		"valueHash": "f02795d050bdc171aee7078fb20fad9e51cd6cbda3d7cc6b2fba4804cb915cf3"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "events"
+			}
+		],
+		"valueHash": "922be2e5cd369b23c5428d6c0043f64bdc0f233a682ce083c3b8c9edccd12ea1"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "d7457263e3ebd4a5cf827c0a513371d16a97a5e0c449ffd3bec824515fc31c0d"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "fb9cf88e545a109be5c7587a8d4b864ca4f881e933b7ee887fa2646071fcdb5a"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "completeStep",
+		"args": [["mcp__searxng__web_search"]],
+		"valueHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "cee15358d68dfd6ace2311e4ace5e25416544450cfc50751053c3ae264746014"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "execute",
+		"args": [
+			"mcp__searxng__web_search",
+			{
+				"query": "coffee"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "temporary failure"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "conversation-memory"
+			}
+		],
+		"valueHash": "d70c9d7234f1e0f92b5ac51fa999ac2a068483ad77ec8bed10d5937075eb96c2"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "8dd1e3c22318880288c460d58f076f96a24bc7e84689659ce0bbeebff7fe0a53"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "8dd1e3c22318880288c460d58f076f96a24bc7e84689659ce0bbeebff7fe0a53"
+	},
+	{
+		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "8dd1e3c22318880288c460d58f076f96a24bc7e84689659ce0bbeebff7fe0a53"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "mcp:songya"
+			}
+		],
+		"valueHash": "731b65367f08e6414dc44adc2de615a05079740d8f7925517e734f9ddd8ed3d4"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "completeStep",
+		"args": [["mcp__songya__prepare_memory"]],
+		"valueHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "39ad632019c78224a74b3b93ccea35f402a46ad023f4db30903fea7f1dd63b6e"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "completeStep",
+		"args": [["mcp__songya__save_memory"]],
+		"valueHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "39ad632019c78224a74b3b93ccea35f402a46ad023f4db30903fea7f1dd63b6e"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "completeStep",
+		"args": [["mcp__songya__read_memory"]],
+		"valueHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "39ad632019c78224a74b3b93ccea35f402a46ad023f4db30903fea7f1dd63b6e"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "events"
+			}
+		],
+		"valueHash": "922be2e5cd369b23c5428d6c0043f64bdc0f233a682ce083c3b8c9edccd12ea1"
+	},
+	{
+		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "3108bdc5aab063321a96cb31c0755802c6fa6007f11e3c7a3c15d2734ca3e9f2"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the conversation-note family through another discovery for correction and read-back",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "conversation-memory"
+			}
+		],
+		"valueHash": "d70c9d7234f1e0f92b5ac51fa999ac2a068483ad77ec8bed10d5937075eb96c2"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the conversation-note family through another discovery for correction and read-back",
+		"method": "completeStep",
+		"args": [["conversation_memory_read"]],
+		"valueHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the conversation-note family through another discovery for correction and read-back",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "events"
+			}
+		],
+		"valueHash": "922be2e5cd369b23c5428d6c0043f64bdc0f233a682ce083c3b8c9edccd12ea1"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the conversation-note family through another discovery for correction and read-back",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "d2737c5e2838b7b21ae17eb82df8f4caf7cf29b2d7113e975dc0d362bd646aff"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the conversation-note family through another discovery for correction and read-back",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "d2737c5e2838b7b21ae17eb82df8f4caf7cf29b2d7113e975dc0d362bd646aff"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "chat"
+			}
+		],
+		"valueHash": "2b74c0ab90a6f0d0fed9abd9ea338349574bea8fac754e2bbff17e6099479479"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
+		"method": "completeStep",
+		"args": [["read_chat_messages"]],
+		"valueHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "events"
+			}
+		],
+		"valueHash": "922be2e5cd369b23c5428d6c0043f64bdc0f233a682ce083c3b8c9edccd12ea1"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "8c11dcc9a59296b1af6f3b7b020849dc200e1658599c5374648260d237c2a060"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "8c11dcc9a59296b1af6f3b7b020849dc200e1658599c5374648260d237c2a060"
+	},
+	{
+		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "8c11dcc9a59296b1af6f3b7b020849dc200e1658599c5374648260d237c2a060"
+	},
+	{
+		"test": "run-scoped tool exposure > offers image generation and editing on the first request and retains them after unrelated discovery",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "9638c0932cbd81c5d031374de7817234c6ddf053a37438356e4dd9752557ae3d"
+	},
+	{
+		"test": "run-scoped tool exposure > offers image generation and editing on the first request and retains them after unrelated discovery",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "events"
+			}
+		],
+		"valueHash": "922be2e5cd369b23c5428d6c0043f64bdc0f233a682ce083c3b8c9edccd12ea1"
+	},
+	{
+		"test": "run-scoped tool exposure > offers image generation and editing on the first request and retains them after unrelated discovery",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "f2aa45b5c3add855019b6e99601ee674e79f2023fd579975459d28002b4cf025"
+	},
+	{
+		"test": "run-scoped tool exposure > offers image generation and editing on the first request and retains them after unrelated discovery",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "f2aa45b5c3add855019b6e99601ee674e79f2023fd579975459d28002b4cf025"
+	},
+	{
+		"test": "run-scoped tool exposure > honors image permissions on the initial tool surface",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "5f25735de1b1cf762f1b28bb9e1b670c40d689418cc2cf8406472388ec55f26f"
+	},
+	{
+		"test": "run-scoped tool exposure > honors image permissions on the initial tool surface",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "9eaaf360ab3a665f208fdf805ef488cac01fe620d84189f754dee5efa80d3636"
+	},
+	{
+		"test": "run-scoped tool exposure > honors image permissions on the initial tool surface",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "930e77a2236171184a745a4eb5ab12b5f7d2087fc5a141aa065dc277ca59cc15"
+	},
+	{
+		"test": "run-scoped tool exposure > reports partial discovery and retries an offline source without losing local tools",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "84ac0db40d06c5210e1a2d20c15bebe640f9d9639172e3bc49d05c652f3febf3"
+	},
+	{
+		"test": "run-scoped tool exposure > reports partial discovery and retries an offline source without losing local tools",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "d7457263e3ebd4a5cf827c0a513371d16a97a5e0c449ffd3bec824515fc31c0d"
+	},
+	{
+		"test": "run-scoped tool exposure > reports unavailable when a group has no local tools and its connection rejects",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "mcp:archive"
+			}
+		],
+		"valueHash": "1ed482323c92a91acd8cd339f791a9a5c338e883368660dd972e32405f443a51"
+	},
+	{
+		"test": "run-scoped tool exposure > returns local tools and source failure with the real connection pool",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "b76cfd72dce70102db4a54489d9e0de069b2c96006192b16abd9af0d7b10b457"
+	},
+	{
+		"test": "run-scoped tool exposure > honors cancellation during connection discovery",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"error": {
+			"name": "AbortError",
+			"message": "This operation was aborted"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > honors cancellation during connection discovery",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "9638c0932cbd81c5d031374de7817234c6ddf053a37438356e4dd9752557ae3d"
+	},
+	{
+		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "d7457263e3ebd4a5cf827c0a513371d16a97a5e0c449ffd3bec824515fc31c0d"
+	},
+	{
+		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "90acd58c2f1acc96b2cee5b54bb22fd0a2e6241ab2fdef206bba9e5fac2c6539"
+	},
+	{
+		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "32aeeeccfa724bbf0baeb92a8bf4dcf936a1440a0296b07440b9a2bd1b2e5333"
+	},
+	{
+		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "ccfba13c41e4db6cb673ff541269847b472ffb8e15cecfa939b3b4a76464f50a"
+	},
+	{
+		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
+		"method": "execute",
+		"args": ["tools_list", {}],
+		"valueHash": "344fc7f0ead4dd90e3bd42800c4bdd98184b77a6b4661b67634c4fa7535a6c80"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery tool_search",
+		"method": "isDiscoveryTool",
+		"args": ["tool_search"],
+		"valueHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery tool_search",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "747e1bdb2cded1161d79b01cd4cb48b5e72aea70b70d010b1d05defb2133ba10"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery tool_search",
+		"method": "execute",
+		"args": ["tool_search", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool tool_search is not available in this assistant run."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery tool_search",
+		"method": "dispatch",
+		"args": [
+			"tool_search",
+			{},
+			"retired",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Unknown or unavailable tool tool_search"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_groups",
+		"method": "isDiscoveryTool",
+		"args": ["capability_groups"],
+		"valueHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_groups",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "747e1bdb2cded1161d79b01cd4cb48b5e72aea70b70d010b1d05defb2133ba10"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_groups",
+		"method": "execute",
+		"args": ["capability_groups", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool capability_groups is not available in this assistant run."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_groups",
+		"method": "dispatch",
+		"args": [
+			"capability_groups",
+			{},
+			"retired",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Unknown or unavailable tool capability_groups"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tools",
+		"method": "isDiscoveryTool",
+		"args": ["capability_tools"],
+		"valueHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tools",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "747e1bdb2cded1161d79b01cd4cb48b5e72aea70b70d010b1d05defb2133ba10"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tools",
+		"method": "execute",
+		"args": ["capability_tools", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool capability_tools is not available in this assistant run."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tools",
+		"method": "dispatch",
+		"args": [
+			"capability_tools",
+			{},
+			"retired",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Unknown or unavailable tool capability_tools"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tool_reveal",
+		"method": "isDiscoveryTool",
+		"args": ["capability_tool_reveal"],
+		"valueHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tool_reveal",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "747e1bdb2cded1161d79b01cd4cb48b5e72aea70b70d010b1d05defb2133ba10"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tool_reveal",
+		"method": "execute",
+		"args": ["capability_tool_reveal", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool capability_tool_reveal is not available in this assistant run."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tool_reveal",
+		"method": "dispatch",
+		"args": [
+			"capability_tool_reveal",
+			{},
+			"retired",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Unknown or unavailable tool capability_tool_reveal"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > starts each run with direct controls and discovery and bounds descriptions without truncating schemas",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "web"
+			}
+		],
+		"valueHash": "c2f8aaf944819b485d5a43a9f48630b56c6223b45ada534b3794e03077b9835f"
+	},
+	{
+		"test": "run-scoped tool exposure > starts each run with direct controls and discovery and bounds descriptions without truncating schemas",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "3fff4a0d0b3324f3354244b46b7c5f2afa23124dd4114662e34fce19fc713358"
+	},
+	{
+		"test": "run-scoped tool exposure > starts each run with direct controls and discovery and bounds descriptions without truncating schemas",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "9638c0932cbd81c5d031374de7817234c6ddf053a37438356e4dd9752557ae3d"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute removed goal_create",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "747e1bdb2cded1161d79b01cd4cb48b5e72aea70b70d010b1d05defb2133ba10"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute removed goal_create",
+		"method": "execute",
+		"args": ["goal_create", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool goal_create is not available in this assistant run."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute removed goal_update",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "747e1bdb2cded1161d79b01cd4cb48b5e72aea70b70d010b1d05defb2133ba10"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute removed goal_update",
+		"method": "execute",
+		"args": ["goal_update", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool goal_update is not available in this assistant run."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute removed goal_complete",
+		"method": "availableDefinitions",
+		"args": [],
+		"valueHash": "747e1bdb2cded1161d79b01cd4cb48b5e72aea70b70d010b1d05defb2133ba10"
+	},
+	{
+		"test": "run-scoped tool exposure > does not advertise or execute removed goal_complete",
+		"method": "execute",
+		"args": ["goal_complete", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool goal_complete is not available in this assistant run."
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > rejects async dispatch of write_file before executing a memory operation",
+		"method": "dispatch",
+		"args": [
+			"write_file",
+			{
+				"_execution": {
+					"mode": "async"
+				}
+			},
+			"async",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Execution modes were removed; tool calls wait for their result"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > rejects async dispatch of read_file before executing a memory operation",
+		"method": "dispatch",
+		"args": [
+			"read_file",
+			{
+				"_execution": {
+					"mode": "async"
+				}
+			},
+			"async",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Execution modes were removed; tool calls wait for their result"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > rejects async dispatch of conversation_memory_write before executing a memory operation",
+		"method": "dispatch",
+		"args": [
+			"conversation_memory_write",
+			{
+				"_execution": {
+					"mode": "async"
+				}
+			},
+			"async",
+			{
+				"runId": "run",
+				"workspace": "/tmp"
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Execution modes were removed; tool calls wait for their result"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > routes colliding MCP names through their exact resolved binding",
+		"method": "execute",
+		"args": ["mcp__files__read_file", {}],
+		"valueHash": "703c805b5a7eb24350b0ecf41ad52bbd77aad26224e628d0b1b461a7e2f50cc7"
+	},
+	{
+		"test": "run-scoped tool exposure > routes colliding MCP names through their exact resolved binding",
+		"method": "execute",
+		"args": ["read_file", {}],
+		"error": {
+			"name": "Error",
+			"message": "path must be a string"
+		}
+	},
+	{
+		"test": "run-scoped tool exposure > rejects raw MCP tool names without a compatibility alias",
+		"method": "execute",
+		"args": ["web_search", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool web_search is not available in this assistant run."
+		}
+	},
+	{
+		"test": "retains stable discovery ordering for canonically equivalent Unicode group identifiers",
+		"method": "execute",
+		"args": ["tools_list", {}],
+		"valueHash": "f44e4d57056542eb23326af930973bdeed36b01c6a915f3cd5a40534c0707f73"
+	},
+	{
+		"test": "retains stable discovery ordering for canonically equivalent Unicode group identifiers",
+		"method": "visibleTools",
+		"args": [],
+		"valueHash": "b75d7937455985eacf74e28312cd638735db18a89d794fad384089b77412eb9d"
+	},
+	{
+		"test": "preserves denied-tool diagnostics for unknown quoted and Unicode names",
+		"method": "execute",
+		"args": ["bad\"name", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"bad\"name\" is denied for Chat."
+		}
+	},
+	{
+		"test": "preserves denied-tool diagnostics for unknown quoted and Unicode names",
+		"method": "execute",
+		"args": ["α\nβ", {}],
+		"error": {
+			"name": "Error",
+			"message": "Tool \"α\nβ\" is denied for Chat."
+		}
+	},
+	{
+		"test": "retains discovery argument validation and equivalent absent group representations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"unknown": true
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "tools_list accepts only an optional group"
+		}
+	},
+	{
+		"test": "retains discovery argument validation and equivalent absent group representations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": ""
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Tool group must be a nonempty string"
+		}
+	},
+	{
+		"test": "retains discovery argument validation and equivalent absent group representations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": "  "
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Tool group must be a nonempty string"
+		}
+	},
+	{
+		"test": "retains discovery argument validation and equivalent absent group representations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": null
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Tool group must be a nonempty string"
+		}
+	},
+	{
+		"test": "retains discovery argument validation and equivalent absent group representations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": 3
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Tool group must be a nonempty string"
+		}
+	},
+	{
+		"test": "retains discovery argument validation and equivalent absent group representations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": {}
+			}
+		],
+		"error": {
+			"name": "Error",
+			"message": "Tool group must be a nonempty string"
+		}
+	},
+	{
+		"test": "retains discovery argument validation and equivalent absent group representations",
+		"method": "execute",
+		"args": [
+			"tools_list",
+			{
+				"group": " files "
+			}
+		],
+		"valueHash": "99de61b0c4787c61139a887b4d1e64fc966a09f96253288fe5c5461441aafb4d"
+	},
+	{
+		"test": "retains discovery argument validation and equivalent absent group representations",
+		"method": "execute",
+		"args": ["tools_list", {}],
+		"valueHash": "b04236c1356d9fb371621062e71b24fc0166656828a6e80cb17f9e083dd3d3f3"
+	}
+]

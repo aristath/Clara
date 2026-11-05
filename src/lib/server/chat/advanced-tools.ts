@@ -1,24 +1,5 @@
-import { chatStore } from "./file-store"
-import { currentUserId } from "../core/users"
-import { parseWorkerSessionMetadata } from "./internal-sessions"
-import { parseSessionMetadata, sessionIsLocked } from "./privacy"
+import { toolPolicy } from "./tool-policy"
 
-export const ADVANCED_TOOL_NAMES = new Set(["run_shell", "write_file"])
-
-/** Workers inherit the originating chat's live preference; missing preferences are off. */
 export function sessionAdvancedToolsEnabled(sessionId: string | undefined): boolean {
-	const visited = new Set<string>()
-	while (sessionId && !visited.has(sessionId) && visited.size < 32) {
-		visited.add(sessionId)
-		const session = chatStore().session(sessionId)
-		if (!session || sessionIsLocked({ id: sessionId, name: "", meta: session.meta })) return false
-		const worker = parseWorkerSessionMetadata(session.meta)
-		if (worker) {
-			if (worker.system.ownerUserId !== currentUserId()) return false
-			sessionId = worker.system.parentSessionId
-			continue
-		}
-		return parseSessionMetadata(session.meta).advanced_tools_enabled === true
-	}
-	return false
+	return toolPolicy("advanced", undefined, { sessionId })
 }

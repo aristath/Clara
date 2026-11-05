@@ -1,6 +1,5 @@
 import { mutateConversation } from "./mutation-engine.ts"
 import { emitActivity } from "../observability/activity.ts"
-import { pruneMessageEmbeddings } from "./message-embeddings.ts"
 import { recoverFileChats } from "./recovery.ts"
 import { conversationQuery } from "./conversation-engine.ts"
 import { join } from "node:path"
@@ -227,11 +226,6 @@ export class FileChatStore {
 			if (saved.reaction_created_at !== undefined) message.reaction_created_at = saved.reaction_created_at
 			if (saved.compact) message.compact = structuredClone(saved.compact)
 			else delete message.compact
-		}
-		try {
-			pruneMessageEmbeddings(this.directory, chat)
-		} catch {
-			console.warn("Could not prune derived message embeddings; source hashes exclude stale entries")
 		}
 		this.cache.delete(chat.metadata.id)
 		this.summaries.delete(chat.metadata.id)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +47,7 @@ func saveDevice(t *testing.T, s *store, value any) {
 }
 func TestUnknownFieldsAndExplicitRetirement(t *testing.T) {
 	s := testStore(t)
-	raw := j.New("llmApiKey", "synthetic", "future", j.New("enabled", false, "count", 0), "memoryStore", j.New("futureMemory", 7, "revisionPrompt", "retained", "splittingPrompt", "retired"), "mcpServers", []any{j.New("name", "server", "command", "old", "futureMetadata", "keep")})
+	raw := j.New("llmApiKey", "synthetic", "future", j.New("enabled", false, "count", 0), "workspace", "retired", "mcpServers", []any{j.New("name", "server", "command", "old", "futureMetadata", "keep")})
 	publishOK(t, s, prepare(t, s, "write-device", raw))
 	saveDevice(t, s, j.New("llmApiKey", "synthetic", "mcpServers", []any{j.New("name", "server", "command", "new")}))
 	value, err := evaluate(func() any { return s.load("device") })
@@ -57,9 +58,8 @@ func TestUnknownFieldsAndExplicitRetirement(t *testing.T) {
 	if object(record.Get("future")).Get("enabled") != false || object(record.Get("future")).Get("count") != float64(0) {
 		t.Fatal("unknown data lost")
 	}
-	memory := object(record.Get("memoryStore"))
-	if memory.Get("futureMemory") != float64(7) || memory.Get("revisionPrompt") != "retained" || memory.Has("splittingPrompt") {
-		t.Fatal("unknown/retired memory fields mishandled")
+	if record.Has("workspace") {
+		t.Fatal("retired workspace retained")
 	}
 	server := object(array(record.Get("mcpServers"))[0])
 	if server.Get("futureMetadata") != "keep" || server.Get("command") != "new" {
@@ -176,7 +176,7 @@ func TestDirectoryOutagesAndReplacementTrees(t *testing.T) {
 func TestMalformedReadsDoNotModifyCredentials(t *testing.T) {
 	s := testStore(t)
 	saveDevice(t, s, j.New("llmApiKey", "retained"))
-	for _, bad := range []string{`{"llmApiKey":null}`, `{"memoryStore":{"embeddingApiKey":null}}`, `{"llmApiKey":"NEVER_LOG_THIS_SECRET",bad`} {
+	for _, bad := range []string{`{"llmApiKey":null}`, `{"llmApiKey":"NEVER_LOG_THIS_SECRET",bad`} {
 		if err := os.WriteFile(s.DevicePath, []byte(bad), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -274,10 +274,10 @@ func TestEditorKeepsVoiceRoutingAndUsesHardwareEdits(t *testing.T) {
 }
 func TestMasterControlAndStaleEditorIsolation(t *testing.T) {
 	s := testStore(t)
-	publishOK(t, s, prepare(t, s, "write-device", j.New("future", false, "memoryStore", j.New("splittingPrompt", "legacy"))))
+	publishOK(t, s, prepare(t, s, "write-device", j.New("future", false, "futureOptions", j.New("custom", "retained"))))
 	publishOK(t, s, prepare(t, s, "set-subconscious", false))
 	current := object(s.load("device"))
-	if current.Get("subconsciousEnabled") != false || !object(current.Get("memoryStore")).Has("splittingPrompt") {
+	if current.Get("subconsciousEnabled") != false || !object(current.Get("futureOptions")).Has("custom") {
 		t.Fatal("control changed unrelated configuration")
 	}
 	stale := cloneObject(defaults)
@@ -316,16 +316,12 @@ func TestPreferenceSpecialFileCannotBlockOtherRecords(t *testing.T) {
 
 func TestJavaScriptNumericNormalizationEdges(t *testing.T) {
 	for _, value := range []string{"0x+1", "0x-1", "0b+1", "0o-1"} {
-		_, err := checked(func() any {
-			return validateDevice(j.New("mcpServers", []any{}, "llmBaseUrl", "", "llmApiKey", "", "defaultModel", "", "memoryStore", j.New("organizationNeighbors", value)), 1)
-		})
-		if err == nil {
+		if !math.IsNaN(jsNumber(value)) {
 			t.Errorf("JavaScript rejects numeric spelling %q", value)
 		}
 	}
 	value := float64(4503599627370497)
-	got := validateDevice(j.New("mcpServers", []any{}, "llmBaseUrl", "", "llmApiKey", "", "defaultModel", "", "memoryStore", j.New("organizationNeighbors", value)), 1)
-	if object(got.Get("memoryStore")).Get("organizationNeighbors") != value {
+	if jsNumber(value) != value {
 		t.Fatal("rounding changed an already integral number")
 	}
 }

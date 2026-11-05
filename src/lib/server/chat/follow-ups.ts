@@ -11,16 +11,6 @@ function locked(sessionId?: string): boolean {
 	const session = sessionId ? chatStore().session(sessionId) : null
 	return session ? sessionIsLocked(session) : false
 }
-export function followUpAvailable(sessionId?: string): boolean {
-	return sessionId
-		? conversationStateQuery("follow-up", {
-				command: "available",
-				directory: chatStore().directory,
-				id: sessionId,
-				locked: locked(sessionId),
-			})
-		: false
-}
 export function followUpSeconds(value: unknown): number {
 	return conversationStateQuery("follow-up", { command: "seconds", value })
 }

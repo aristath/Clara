@@ -48,7 +48,7 @@ function bearerToken(value: string | null): string | null {
 	return scheme?.toLowerCase() === "bearer" ? (token ?? null) : null
 }
 
-function tokenMatches(candidate: string | null, expectedToken: string): boolean {
+export function tokenMatches(candidate: string | null, expectedToken: string): boolean {
 	const token = candidate?.trim() ?? ""
 	if (!token || !expectedToken) return false
 	const tokenBytes = Buffer.from(token)

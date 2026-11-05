@@ -1,24 +1,11 @@
-import {
-	Card,
-	Checkbox,
-	Code,
-	NumberInput,
-	PasswordInput,
-	SimpleGrid,
-	Stack,
-	Text,
-	TextInput,
-	Title,
-	Textarea,
-	Button,
-} from "@mantine/core"
+import { Card, Checkbox, Code, NumberInput, SimpleGrid, Stack, Text, Title } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
 import { clara } from "../client"
 import { ErrorPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
 
-import { memorySettingsDraft, memoryStoreFromDraft, type MemorySettingsDraft } from "../features/memory/settings"
-export { memorySettingsDraft, memoryStoreFromDraft }
+import { type MemorySettingsDraft } from "../features/memory/settings"
+export { memorySettingsDraft } from "../features/memory/settings"
 export type { MemorySettingsDraft }
 
 export function MemorySettings({
@@ -33,211 +20,94 @@ export function MemorySettings({
 		queryFn: () => clara.memory.configuration(),
 		retry: false,
 	})
-	const effective = configuration.data
-	const defaults = effective?.defaults
+	const songya = configuration.data
 	return (
 		<Stack gap="md">
-			<Card className="panel settings-card">
-				<Stack gap="sm">
-					<Title order={2}>Markdown storage</Title>
-					<Text size="sm" c="dimmed">
-						Each memory is a Markdown file. All memories share one collection. Optional taxonomy labels help
-						organize them.
-					</Text>
-					<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-						<TextInput
-							label="Memory scope"
-							value={draft.memoryScope}
-							placeholder={defaults?.scope ?? "Server default"}
-							description="Leave blank to inherit the server setting."
-							onChange={(event) => onChange({ memoryScope: event.currentTarget.value })}
-						/>
-						<TextInput
-							label="Memory collection"
-							value={draft.memoryCollection}
-							placeholder={defaults?.collection ?? "Server default"}
-							description="Changing scope or collection selects different files; it does not move memories."
-							onChange={(event) => onChange({ memoryCollection: event.currentTarget.value })}
-						/>
-					</SimpleGrid>
-					{configuration.isError ? (
-						<ErrorPane error={configuration.error} onRetry={() => void configuration.refetch()} />
-					) : effective ? (
-						<>
-							<Text size="sm" fw={500}>
-								Saved storage locations
-							</Text>
-							<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-								<Stack gap={4}>
-									<Text size="sm">Memories</Text>
-									<Code block style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
-										{effective.collections.normal}
-									</Code>
-								</Stack>
-							</SimpleGrid>
-							<Text size="xs" c="dimmed">
-								The location reflects saved settings. All memories use this collection.
-							</Text>
-						</>
-					) : (
-						<Text size="sm" c="dimmed">
-							Loading storage locations…
-						</Text>
-					)}
-				</Stack>
-			</Card>
-			<Card className="panel settings-card">
-				<Stack gap="sm">
-					<Title order={2}>Memory processing</Title>
-					<Text size="sm" c="dimmed">
-						Between 1 a.m. and 6 a.m. local time, after five idle minutes, memory workers process incoming
-						accounts and organize related existing memories using xhigh reasoning. MAGI reviews each
-						proposal and publishes approved changes. Rejected proposals return to the same worker for
-						refinement. New memories save immediately; unfinished processing waits for the next night.
-					</Text>
-					<Text size="sm" c="dimmed">
-						Memory length follows its purpose and substance. Embedding matches are candidates; unrelated
-						memories stay untouched.
-					</Text>
-					<SimpleGrid cols={{ base: 1, sm: 2 }}>
-						<NumberInput
-							label="Related candidates per organization"
-							min={1}
-							allowDecimal={false}
-							value={draft.memoryOrganizationNeighbors}
-							onChange={(value) => onChange({ memoryOrganizationNeighbors: Number(value) || 8 })}
-						/>
-					</SimpleGrid>
-					{(
-						[
-							["revision", "memoryRevisionPrompt", "Revision prompt"],
-							["review", "memoryReviewPrompt", "Review prompt"],
-							["organization", "memoryOrganizationPrompt", "Organization prompt"],
-						] as const
-					).map(([stage, key, label]) => {
-						return (
-							<Stack key={stage} gap="xs">
-								<Textarea
-									label={label}
-									autosize
-									minRows={10}
-									value={draft[key] ?? effective?.[`${stage}Prompt`] ?? ""}
-									onChange={(event) => onChange({ [key]: event.currentTarget.value })}
-								/>
-								<Button variant="subtle" onClick={() => onChange({ [key]: undefined })}>
-									Use default {label.toLowerCase()}
-								</Button>
-							</Stack>
-						)
-					})}
-				</Stack>
-			</Card>
-			<SimpleGrid cols={{ base: 1, xl: 2 }} spacing="md">
+			{configuration.isError && (
+				<ErrorPane error={configuration.error} onRetry={() => void configuration.refetch()} />
+			)}
+			{songya && (
 				<Card className="panel settings-card">
 					<Stack gap="sm">
-						<Title order={2}>Automatic recall</Title>
-						<Text size="sm" c="dimmed">
-							These settings apply to all chats and private thinking. Memory access stays scoped to each
-							conversation.
+						<Title order={2}>Songya memory</Title>
+						{songya.incomplete && (
+							<Text c="orange">
+								Embedding configuration needs attention; readable settings and defaults are in use.
+							</Text>
+						)}
+						<Text>
+							Automatic recall uses the current user’s and Clara’s memories. Entities and topics are
+							shared.
 						</Text>
-						<Text size="sm" c="dimmed">
-							Add relevant memories to chat context automatically. Clara can still search memory and
-							always receives taxonomy names when this is off.
+						<Code block>{songya.store}</Code>
+						<Text size="sm">Embedding model: {songya.model}</Text>
+						<Text size="sm">Embedding endpoint: {songya.base_url}</Text>
+						<Text size="sm">
+							Configure embeddings in <Code>{songya.config}</Code>. Both queries and records use this
+							configuration.
 						</Text>
-						<Checkbox
-							label="Recall relevant memories automatically"
-							checked={draft.memoryContextEnabled}
-							onChange={(event) => onChange({ memoryContextEnabled: event.currentTarget.checked })}
-						/>
-						<Text size="sm" c="dimmed">
-							Recollections appear beside the message that evoked them, separately from the discussion.
-							Counts limit retrieved candidates; duplicates and low scores are skipped without
-							replacements. Zero disables that side. Full memories are included within the model’s context
-							window.
-						</Text>
-						{(["User", "Assistant"] as const).map((side) => (
-							<SimpleGrid key={side} cols={2}>
-								<NumberInput
-									label={
-										side === "User" ? "Memories per user message" : "Memories per Clara response"
-									}
-									value={draft[`memoryContext${side}Limit`]}
-									min={0}
-									max={100}
-									allowDecimal={false}
-									disabled={!draft.memoryContextEnabled}
-									onChange={(value) =>
-										onChange({ [`memoryContext${side}Limit`]: Number(value) || 0 })
-									}
-								/>
-								<NumberInput
-									label={
-										side === "User"
-											? "User message relevance threshold"
-											: "Clara response relevance threshold"
-									}
-									value={draft[`memoryContext${side}MinScore`]}
-									min={-1}
-									max={1}
-									step={0.05}
-									disabled={!draft.memoryContextEnabled}
-									onChange={(value) =>
-										onChange({ [`memoryContext${side}MinScore`]: Number(value) || 0 })
-									}
-								/>
-							</SimpleGrid>
-						))}
-						<NumberInput
-							label="Recall timeout (ms)"
-							description="Recall is skipped if this time is exceeded."
-							value={draft.memoryContextTimeoutMs}
-							min={100}
-							max={10000}
-							step={100}
-							disabled={!draft.memoryContextEnabled}
-							onChange={(value) => onChange({ memoryContextTimeoutMs: Number(value) || 1800 })}
-						/>
 					</Stack>
 				</Card>
-				<Card className="panel settings-card">
-					<Stack gap="sm">
-						<Title order={2}>Semantic search</Title>
-						<Text size="sm" c="dimmed">
-							Embeddings support semantic and hybrid searches in the unified collection. Saving memories,
-							text searches and taxonomy queries do not need embeddings.
-						</Text>
-						<Text size="sm" c="dimmed">
-							Leave fields blank to inherit server configuration.
-						</Text>
-						<TextInput
-							label="Embedding model"
-							value={draft.embeddingModel}
-							placeholder={defaults?.embedding.model ?? "Server default"}
-							onChange={(event) => onChange({ embeddingModel: event.currentTarget.value })}
-						/>
-						<NumberInput
-							label="Embedding dimensions"
-							value={draft.embeddingDimensions}
-							placeholder={defaults?.embedding.dimensions.toString() ?? "Server default"}
-							min={1}
-							allowDecimal={false}
-							onChange={(value) => onChange({ embeddingDimensions: String(value) })}
-						/>
-						<TextInput
-							label="Embedding base URL"
-							value={draft.embeddingBaseUrl}
-							placeholder={defaults?.embedding.baseUrl ?? "Server default"}
-							onChange={(event) => onChange({ embeddingBaseUrl: event.currentTarget.value })}
-						/>
-						<PasswordInput
-							label="Embedding API key"
-							value={draft.embeddingApiKey}
-							placeholder="Server default"
-							onChange={(event) => onChange({ embeddingApiKey: event.currentTarget.value })}
-						/>
-					</Stack>
-				</Card>
-			</SimpleGrid>
+			)}
+			<Card className="panel settings-card">
+				<Stack gap="sm">
+					<Title order={2}>Automatic recall</Title>
+					<Text size="sm" c="dimmed">
+						These settings apply to all chats and private thinking. Memory access stays scoped to each
+						conversation.
+					</Text>
+					<Text size="sm" c="dimmed">
+						Add relevant memories to chat context automatically. Clara can still search memory when this is
+						off.
+					</Text>
+					<Checkbox
+						label="Recall relevant memories automatically"
+						checked={draft.memoryContextEnabled}
+						onChange={(event) => onChange({ memoryContextEnabled: event.currentTarget.checked })}
+					/>
+					<Text size="sm" c="dimmed">
+						Recollections appear beside the message that evoked them, separately from the discussion. Counts
+						limit retrieved candidates; duplicates and low scores are skipped without replacements. Zero
+						disables that side. Full memories are included within the model’s context window.
+					</Text>
+					{(["User", "Assistant"] as const).map((side) => (
+						<SimpleGrid key={side} cols={2}>
+							<NumberInput
+								label={side === "User" ? "Memories per user message" : "Memories per Clara response"}
+								value={draft[`memoryContext${side}Limit`]}
+								min={0}
+								max={100}
+								allowDecimal={false}
+								disabled={!draft.memoryContextEnabled}
+								onChange={(value) => onChange({ [`memoryContext${side}Limit`]: Number(value) || 0 })}
+							/>
+							<NumberInput
+								label={
+									side === "User"
+										? "User message relevance threshold"
+										: "Clara response relevance threshold"
+								}
+								value={draft[`memoryContext${side}MinScore`]}
+								min={-1}
+								max={1}
+								step={0.05}
+								disabled={!draft.memoryContextEnabled}
+								onChange={(value) => onChange({ [`memoryContext${side}MinScore`]: Number(value) || 0 })}
+							/>
+						</SimpleGrid>
+					))}
+					<NumberInput
+						label="Recall timeout (ms)"
+						description="Recall is skipped if this time is exceeded."
+						value={draft.memoryContextTimeoutMs}
+						min={100}
+						max={10000}
+						step={100}
+						disabled={!draft.memoryContextEnabled}
+						onChange={(value) => onChange({ memoryContextTimeoutMs: Number(value) || 1800 })}
+					/>
+				</Stack>
+			</Card>
 		</Stack>
 	)
 }

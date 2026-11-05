@@ -33,6 +33,10 @@ current feature guide and inspect the actual operation's result.
 
 - [Repository setup](../README.md).
 - [Architecture](architecture.md) — runtime boundaries and source owners.
+- [Go migration roadmap](go-migration-roadmap.md) — ordered TODOs, ownership handoffs, and release gates for the full application migration.
+- [First Go host handoff](go-host-handoff.md) — current owners, proxy trust, process lifetimes, and the M1 cutover.
+- [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
+- [Go migration behavior baseline](go-migration-fixtures.md) — reusable fixtures and recovery checks for the application rewrite.
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
 - [Device settings](device-settings.md) — file storage, recovery.
@@ -83,9 +87,8 @@ current feature guide and inspect the actual operation's result.
 - [Todo storage](todo-storage.md) — per-task files, recovery.
 - [Automation storage](automation-storage.md) — per-user records, recovery.
 - [Automations](automations.md) — rules, revisions, triggers, and runs.
-- [Memory](memory.md) — unified records, taxonomy, retrieval, editing, and transcript evidence.
-- [Memory consolidation](memory-consolidation.md) — reviewed person/topic revisions and editable prompts.
-- [Markdown memory engine](markdown-memory-engine.md) — independent Go engine, indexes, maintenance, and taxonomy-aware retrieval.
+- [Memory](memory.md) — Songya tools, ownership, automatic recall and durable writes.
+- [Markdown memory engine](markdown-memory-engine.md) — Songya MCP, batched recall, configuration and automatic recall.
 - [Notifications](notifications.md) — messages in the web UI.
 - [Autonomy](autonomy.md) — durable self-directed and user-reminder conversations.
 - [Inner voice](inner-voice.md) — private thought sessions, source-bound contributions and separate permissions.

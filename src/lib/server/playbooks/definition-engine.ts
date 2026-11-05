@@ -2,6 +2,7 @@ import { join } from "node:path"
 import { appRoot } from "../core/app-root"
 import { PLAYBOOKS_DIR } from "../core/paths"
 import { playbookQuery } from "./runtime-files/engine"
+import { getSystemErrorName, getSystemErrorMessage } from "node:util"
 export interface DefinitionStoreOptions {
 	corePlaybookDir?: string
 	userPlaybookDir?: string
@@ -9,9 +10,21 @@ export interface DefinitionStoreOptions {
 export interface Failure {
 	message: string
 	cause?: Failure
+	errno?: number
+	path?: string
+	syscall?: string
+	outcomeUnknown?: boolean
 }
 export function playbookFailure(value: Failure): Error {
-	return new Error(value.message, value.cause ? { cause: playbookFailure(value.cause) } : undefined)
+	const code = value.errno === undefined ? undefined : getSystemErrorName(value.errno)
+	const message =
+		code && value.path !== undefined && value.syscall
+			? `${code}: ${getSystemErrorMessage(value.errno!)}, ${value.syscall} '${value.path}'`
+			: value.message
+	return Object.assign(new Error(message, value.cause ? { cause: playbookFailure(value.cause) } : undefined), {
+		...(code ? { code, errno: value.errno, path: value.path, syscall: value.syscall } : {}),
+		...(value.outcomeUnknown ? { outcomeUnknown: true } : {}),
+	})
 }
 export function definitionQuery<T>(op: string, args: unknown[] = [], options: DefinitionStoreOptions = {}): T {
 	const reply = playbookQuery<{ value: T; error?: Failure }>({

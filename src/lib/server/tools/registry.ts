@@ -23,8 +23,6 @@ import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
 import { speechTools } from "./speech"
 import { soundTools } from "./sounds"
-import { markdownMemoryTools } from "./markdown-memory"
-import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { workingMemoryTools } from "./working-memory"
@@ -67,8 +65,6 @@ const tools: BuiltinTool[] = [
 	...eventTools,
 	...todoTools,
 	...notificationTools,
-	...markdownMemoryTools,
-	...memoryTools,
 	...chatTools,
 	...chatFileTools,
 	...playbookTools,
@@ -136,14 +132,6 @@ const toolCategories: Record<string, string> = {
 	todo_show: "Todos",
 	todo_query: "Todos",
 	notify_user: "Notifications",
-	memory_vocabulary: "Memory details",
-	memory_graph: "Memory details",
-	memory_create: "Memory",
-	memory_list: "Memory",
-	memory_search: "Memory",
-	memory_read: "Memory",
-	memory_update: "Memory",
-	memory_delete: "Memory",
 	create_chat: "Chat",
 	search_previous_chats: "Chat",
 	read_chat_messages: "Chat",
@@ -234,8 +222,11 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 	]
 }
 
-export function getBuiltinToolCatalog(ctx?: ToolContext): ToolCatalogItem[] {
-	return getBuiltinToolDefinitions(ctx)
+export function getBuiltinToolCatalog(
+	ctx?: ToolContext,
+	definitions = getBuiltinToolDefinitions(ctx),
+): ToolCatalogItem[] {
+	return definitions
 		.filter((tool) => tool.type === "function")
 		.map((tool) => ({
 			name: tool.function.name,

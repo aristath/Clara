@@ -1,9 +1,8 @@
-import { createHash } from "node:crypto"
 import type { ModelClient } from "../llm/native-request"
 import { resolveReasoningEffort } from "@clara/shared"
 import { createAgentToolContext } from "./agent-tool-context"
 import { toolResultToText } from "../tools/types"
-import { readFileSync, readdirSync, statSync, rmSync } from "node:fs"
+export { pruneRunCheckpoints as pruneOrchestratorCheckpoints } from "./durable-run-state"
 import { basename, join } from "node:path"
 import { createRequire } from "node:module"
 import type { ExecutionEvent } from "./execution-types"
@@ -109,41 +108,8 @@ export interface OrchestratorCheckpoint {
 	delete(callKey: string): Promise<void>
 }
 
-/** Checkpoints older than this are treated as abandoned (crashed, never resumed). */
-const CHECKPOINT_TTL_MS = 7 * 24 * 60 * 60 * 1000
-
-/**
- * Sweep abandoned orchestrator checkpoint files from a playbook's `.work` dir — those
- * left by runs that crashed and were never resumed. The current run's file
- * (keepRunId) and any younger than the TTL are kept; only clearly-stale ones are
- * removed. Best-effort: never throws.
- */
 export function orchestratorCheckpointName(runId: string, stepId: string, loopPath: string): string {
-	const scope = createHash("sha256")
-		.update(JSON.stringify([loopPath, stepId]))
-		.digest("hex")
-	return `orchestrator.${runId}.${scope}.json`
-}
-
-export function pruneOrchestratorCheckpoints(workDir: string, keepRunId: string): void {
-	let entries: string[]
-	try {
-		entries = readdirSync(workDir)
-	} catch {
-		return // .work doesn't exist yet — nothing to prune
-	}
-	const keepPrefix = `orchestrator.${keepRunId}.`
-	const cutoff = Date.now() - CHECKPOINT_TTL_MS
-	for (const name of entries) {
-		if (name.startsWith(keepPrefix)) continue
-		if (!name.startsWith("orchestrator.") || !name.endsWith(".json")) continue
-		const full = join(workDir, name)
-		try {
-			if (statSync(full).mtimeMs < cutoff) rmSync(full, { force: true })
-		} catch {
-			// ignore — file vanished or unreadable
-		}
-	}
+	return interpretationCall("checkpoint-name", [runId, stepId, loopPath])
 }
 
 export interface OrchestratorRuntime {
@@ -220,7 +186,7 @@ export async function* runOrchestrator(
 		checkpoint,
 	} = runtime
 
-	const source = readFileSync(scriptPath, "utf8")
+	const source = interpretationCall<string>("read-text", [scriptPath])
 	const require = createRequire(scriptPath)
 
 	const eventQueue = new EventQueue()
@@ -233,7 +199,7 @@ export async function* runOrchestrator(
 	Object.assign(orchestratorEnv, initialOutputs ?? {})
 
 	function readPrompt(file: string, context?: Record<string, unknown>): string {
-		const content = readFileSync(file.startsWith("/") ? file : join(playbookDir, file), "utf8")
+		const content = interpretationCall<string>("read-text", [file.startsWith("/") ? file : join(playbookDir, file)])
 		if (!context || Object.keys(context).length === 0) return content
 		return interpretationCall<string>("prompt-context", [
 			content,
@@ -246,7 +212,8 @@ export async function* runOrchestrator(
 
 	async function executePrompt(
 		file: string,
-		options?: PromptOptions & { systemPrompt?: string; temperature?: number },
+		options: (PromptOptions & { systemPrompt?: string; temperature?: number }) | undefined,
+		started: () => void,
 	): Promise<string> {
 		const promptContent = readPrompt(file, options?.context)
 		const stepName = basename(file, ".md")
@@ -274,6 +241,7 @@ export async function* runOrchestrator(
 							skills: toolContext.skills,
 							signal: () => callSignal,
 						})
+			started()
 			const gen = yieldTokens(stepName, client, model, promptContent, mcpHandles, {
 				useTools: options?.useTools,
 				signal: callSignal,
@@ -303,7 +271,8 @@ export async function* runOrchestrator(
 
 	async function executeRun(
 		file: string,
-		options?: { env?: Record<string, string>; timeoutSeconds?: number; cwd?: string },
+		options: { env?: Record<string, string>; timeoutSeconds?: number; cwd?: string } | undefined,
+		started: () => void,
 	): Promise<string> {
 		const scriptFile = file.startsWith("/") ? file : join(playbookDir, file)
 		const ext = file.split(".").pop()?.toLowerCase()
@@ -324,6 +293,7 @@ export async function* runOrchestrator(
 				? options.cwd
 				: join(playbookDir, options.cwd)
 			: workDir
+		started()
 		const running = runShell(cmd, cwd, options?.timeoutSeconds, env, signal)
 		const result = await stepControl.wait(running).catch(async (error) => {
 			await running.catch(() => undefined)
@@ -337,9 +307,10 @@ export async function* runOrchestrator(
 
 	async function executeTool(
 		name: string,
-		args?: Record<string, unknown>,
-		options?: { timeoutSeconds?: number },
-		callKey?: string,
+		args: Record<string, unknown> | undefined,
+		options: { timeoutSeconds?: number } | undefined,
+		callKey: string,
+		started: () => void,
 	): Promise<string> {
 		assertToolAllowed(toolPermissionScope, name)
 
@@ -359,6 +330,7 @@ export async function* runOrchestrator(
 			)
 		}
 
+		started()
 		const builtinResult = await withTimeout(
 			callBuiltinTool(name, args ?? {}, {
 				...toolContext,
@@ -386,12 +358,15 @@ export async function* runOrchestrator(
 
 	async function executeMagi(
 		file: string,
-		options?: Pick<PromptOptions, "context" | "timeoutSeconds" | "reasoningEffort">,
+		options: Pick<PromptOptions, "context" | "timeoutSeconds" | "reasoningEffort"> | undefined,
+		started: () => void,
 	): Promise<string> {
 		const { signal: callSignal, cleanup } = deriveSignal(signal, options?.timeoutSeconds)
 		try {
+			const content = readPrompt(file, options?.context)
+			started()
 			return await stepControl.wait(
-				toolContext.agentRunner!(readPrompt(file, options?.context), {
+				toolContext.agentRunner!(content, {
 					agent: "magi",
 					signal: callSignal,
 					reasoningEffort: options?.reasoningEffort ?? reasoningEffort ?? undefined,
@@ -402,50 +377,51 @@ export async function* runOrchestrator(
 		}
 	}
 
-	// Each prompt/run/tool/magi call gets a stable sequential id. On a resumed run the
-	// checkpoint replays completed calls (skipping LLM work and side effects) and only
-	// later calls execute unless a shell result is uncertain. Requires deterministic
-	// call ordering (await calls in sequence).
 	let callIndex = 0
 	async function checkpointed(
 		kind: string,
 		label: string,
-		exec: (callKey: string) => Promise<string>,
+		exec: (callKey: string, started: () => void) => Promise<string>,
+		recoverable = false,
 	): Promise<string> {
 		const callKey = `call:${callIndex++}`
-		const cached = checkpoint?.get(callKey)
-		if (cached !== undefined) {
-			lastOutput = cached
-			return cached
-		}
 		const pendingKey = `${callKey}:run`
-		if (kind === "run") {
-			if (checkpoint?.get(pendingKey))
-				throw Object.assign(
-					new Error(
-						`Shell call ${callKey} has an uncertain result; it was not repeated. Inspect the retained run before resuming.`,
-					),
-					{ outcomeUnknown: true },
-				)
-			await checkpoint?.set(pendingKey, "started")
+		const plan = interpretationCall<{ cached?: string; intent?: boolean }>("helper-checkpoint", [
+			kind,
+			callKey,
+			checkpoint?.get(callKey),
+			checkpoint?.get(pendingKey),
+			recoverable,
+		])
+		if (plan.cached !== undefined) {
+			lastOutput = plan.cached
+			return plan.cached
 		}
+		if (plan.intent) await checkpoint?.set(pendingKey, "started")
 		let output: string
+		let dispatched = false
 		try {
-			output = await exec(callKey)
+			output = await exec(callKey, () => {
+				dispatched = true
+			})
 		} catch (error) {
 			if (
-				kind === "run" &&
-				!signal?.aborted &&
-				!(error instanceof Error && (error as Error & { outcomeUnknown?: boolean }).outcomeUnknown)
+				plan.intent &&
+				interpretationCall<boolean>("helper-clear-intent", [
+					kind,
+					signal?.aborted === true,
+					error instanceof Error && (error as Error & { outcomeUnknown?: boolean }).outcomeUnknown === true,
+					dispatched,
+				])
 			)
 				await checkpoint?.delete(pendingKey)
 			throw error
 		}
 		await checkpoint?.set(callKey, output)
-		if (kind === "run")
+		if (plan.intent)
 			await checkpoint
 				?.delete(pendingKey)
-				.catch((error) => console.warn("Shell result saved; checkpoint cleanup needs repair:", error))
+				.catch((error) => console.warn(`${label} result saved; checkpoint cleanup needs repair:`, error))
 		lastOutput = output
 		return output
 	}
@@ -522,52 +498,59 @@ export async function* runOrchestrator(
 			}),
 		toolResult: async (name, args = {}, options) =>
 			JSON.parse(
-				await checkpointed("tool-result", name, async (callKey) => {
-					assertToolAllowed(toolPermissionScope, name)
-					const execute = async (callSignal?: AbortSignal, parentJobId?: string) => {
-						const result = await callBuiltinTool(name, args, {
-							...toolContext,
-							signal: callSignal ?? signal,
-							parentJobId,
-							invocationId: `${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
-						})
-						if (!result || typeof result === "string")
-							throw new Error(`Tool "${name}" does not return a structured result`)
-						return result
-					}
-					let result: ToolResult
-					if (options?.durable) {
-						if (!runId) throw new Error("Durable tools require a durable playbook run")
-						const { dispatchToolJob } = await import("../tools/jobs/service")
-						result = await stepControl.wait(
-							dispatchToolJob({
-								name,
-								args,
-								callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
-								owner: {
-									userId: currentUserId(),
-									runId,
-									profile: toolPermissionScope.profile,
-									sessionId: toolPermissionScope.sessionId,
-									workspace,
-								},
-								resources: executionResources(name, currentUserId()),
-								dependencies: [],
-								signal,
-							}),
-						)
-					} else result = await stepControl.wait(execute())
-					return JSON.stringify(result)
-				}),
+				await checkpointed(
+					"tool-result",
+					name,
+					async (callKey, started) => {
+						assertToolAllowed(toolPermissionScope, name)
+						const execute = async (callSignal?: AbortSignal, parentJobId?: string) => {
+							started()
+							const result = await callBuiltinTool(name, args, {
+								...toolContext,
+								signal: callSignal ?? signal,
+								parentJobId,
+								invocationId: `${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+							})
+							if (!result || typeof result === "string")
+								throw new Error(`Tool "${name}" does not return a structured result`)
+							return result
+						}
+						let result: ToolResult
+						if (options?.durable) {
+							if (!runId) throw new Error("Durable tools require a durable playbook run")
+							const { dispatchToolJob } = await import("../tools/jobs/service")
+							result = await stepControl.wait(
+								dispatchToolJob({
+									name,
+									args,
+									callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+									owner: {
+										userId: currentUserId(),
+										runId,
+										profile: toolPermissionScope.profile,
+										sessionId: toolPermissionScope.sessionId,
+										workspace,
+									},
+									resources: executionResources(name, currentUserId()),
+									dependencies: [],
+									signal,
+								}),
+							)
+						} else result = await stepControl.wait(execute())
+						return JSON.stringify(result)
+					},
+					options?.durable === true,
+				),
 			) as ToolResult,
 		finish: async (result) => {
 			await checkpointed("result", "final", () => Promise.resolve(encodePlaybookResult(result)))
 		},
-		prompt: (file, options) => checkpointed("prompt", file, () => executePrompt(file, options)),
-		run: (file, options) => checkpointed("run", file, () => executeRun(file, options)),
+		prompt: (file, options) =>
+			checkpointed("prompt", file, (_key, started) => executePrompt(file, options, started)),
+		run: (file, options) => checkpointed("run", file, (_key, started) => executeRun(file, options, started)),
 		tool: (name, args, options) =>
-			checkpointed("tool", name, (callKey) => executeTool(name, args, options, callKey)),
-		magi: (file, options) => checkpointed("magi", file, () => executeMagi(file, options)),
+			checkpointed("tool", name, (callKey, started) => executeTool(name, args, options, callKey, started)),
+		magi: (file, options) => checkpointed("magi", file, (_key, started) => executeMagi(file, options, started)),
 		playbook: { id: playbookId, dir: playbookDir, cwd: workDir, runId },
 	}
 
@@ -667,27 +650,32 @@ export async function* runOrchestrator(
 			eventQueue.push({ type: "done" })
 		}
 	})()
+	void vmPromise.catch(() => undefined)
 
 	// Drain events in real time until the script finishes.
-	let done = false
-	while (!done) {
-		const event = await eventQueue.drain()
-		if (event === null) continue
-		if (event.type === "done") {
-			done = true
-			continue
+	try {
+		let done = false
+		while (!done) {
+			const event = await eventQueue.drain()
+			if (event === null) continue
+			if (event.type === "done") {
+				done = true
+				continue
+			}
+			yield event
 		}
-		yield event
-	}
 
-	// Wait for the script to fully settle (re-throws if it errored).
-	await vmPromise
-	if (exitError) {
-		// Re-bind through a typed const: `exitError` is closure-mutated above, so TS
-		// won't carry its non-null narrowing here on its own.
-		const settledError: Error = exitError
-		throw settledError
-	}
+		// Wait for the script to fully settle (re-throws if it errored).
+		await vmPromise
+		if (exitError) {
+			// Re-bind through a typed const: `exitError` is closure-mutated above, so TS
+			// won't carry its non-null narrowing here on its own.
+			const settledError: Error = exitError
+			throw settledError
+		}
 
-	return lastOutput
+		return lastOutput
+	} finally {
+		await vmPromise.catch(() => undefined)
+	}
 }

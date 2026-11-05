@@ -73,11 +73,20 @@ func TestMutationsConfirmLostRepliesWithoutRepeatingPublication(t *testing.T) {
 			q := mutationFrame(t, root, command).Merge(New("requestId", "append-receipt", "intentId", "replace-receipt", "role", "assistant", "content", "Saved answer", "changes", New("name", "Renamed"), "messages", []any{New("role", "user", "content", "New history")}, "messageId", 1, "type", "heart", "text", "Useful title"))
 			c := autonomyClient{t: t}
 			first := obj(c.ok("mutation", q))
-			saved := chatRunTestBytes(t, root)
+			var saved []byte
+			if command != "delete" {
+				saved = chatRunTestBytes(t, root)
+			}
 			q.Set("recovering", true)
 			// A fresh client carries only Core's directory observations and the same intent.
 			fresh := autonomyClient{t: t, guard: c.guard}
 			replayed := obj(fresh.ok("mutation", q))
+			if command == "delete" {
+				if _, err := os.Stat(filepath.Join(root, "chat.md")); !os.IsNotExist(err) {
+					t.Fatal("delete replay recreated file")
+				}
+				return
+			}
 			if !j.DeepEqual(first.Get("value"), replayed.Get("value")) || string(saved) != string(chatRunTestBytes(t, root)) || len(arr(replayed.Get("changed"))) != 1 {
 				t.Fatalf("%s replay changed the publication or lost its result: %s -> %s", command, Encode(first), Encode(replayed))
 			}
@@ -98,9 +107,11 @@ func TestMutationCreateReplayPreservesLaterRenameAndCannotRecreateDeletedID(t *t
 		t.Fatal("create replay restored an old name")
 	}
 	c.ok("mutation", mutationFrame(t, root, "delete"))
-	saved = chatRunTestBytes(t, root)
-	if !c.call("mutation", q).Has("error") || string(saved) != string(chatRunTestBytes(t, root)) {
+	if !c.call("mutation", q).Has("error") {
 		t.Fatal("create replay recreated a deleted conversation")
+	}
+	if _, err := os.Stat(filepath.Join(root, "chat.md")); !os.IsNotExist(err) {
+		t.Fatal("deleted file survived")
 	}
 }
 
@@ -163,7 +174,7 @@ func TestListeningTransferFailureRetriesForwardWithoutRollback(t *testing.T) {
 }
 
 func TestHistoryRemovalPreservesAcceptedActionsAndAllowsCancellation(t *testing.T) {
-	for _, command := range []string{"replace", "clear", "delete"} {
+	for _, command := range []string{"replace", "clear"} {
 		t.Run(command, func(t *testing.T) {
 			root := chatRunTestRoot(t)
 			c := autonomyClient{t: t}

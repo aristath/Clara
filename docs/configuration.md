@@ -14,7 +14,7 @@ Device settings in `~/.clara/shared/settings.json` include:
 - LLM base URL/API key, selected `defaultModel`, `innerVoiceModel`, `reasoningLevels`, and `defaultReasoningEffort`;
 - `contextSize` (default 0), `chatCompaction`, presence context count, and automatic recall policy in `memoryContext`;
 - MCP connections/metadata, tool permissions, and the tool-intent guard;
-- Markdown memory scope/collection, embedding settings, and processing prompts;
+- Songya MCP registration and automatic recall policy;
 - URL summarizer and browser-search service addresses;
 - activity heartbeat, generic/user autonomy, daily soul-update enablement;
 - host microphone/output, autoplay, speech/breathing gains, and wake detector.
@@ -88,8 +88,19 @@ See [chat](chat.md) for capacity checks and history retrieval.
 
 [Runtime settings](../data/runtime.json) hold the Core bind address, default profile,
 service addresses, native executable paths, and speech process settings.
-Core and the Python services read this JSON when they start. Edit the file and
-restart the affected process. There are no environment-variable overrides.
+Go, legacy Core and the Python services read this JSON at startup. Public
+`server.hostname`/`port` stay unchanged. `server.legacyPort` must be a separate
+port; Node binds it only on loopback. `internalMediaBaseUrl` and the mobile proxy
+still target the public Go port. Edit the file and restart the affected owners;
+a full application release restarts both Go and legacy Core. There are no
+environment-variable overrides.
+
+The Go host reads the existing supplied `~/.clara/shared/service-auth.json`
+credential through shared storage for private locality assertions. It never
+creates or rotates that file. Verify its availability before cutover. During an
+outage, cookie-authenticated requests can continue while local service shortcuts
+remain closed until repair. Private proxy credentials never authenticate a public
+service user or select a profile.
 Saved-file and live speech recognition use [`data/audio.json`](../data/audio.json).
 
 UI-managed settings, including LLM credentials and all memory settings, remain
@@ -97,26 +108,16 @@ in `~/.clara/shared/settings.json`. MCP headers contain their literal saved valu
 
 ## Memory configuration
 
-Markdown files are the only memory storage. Memory works without selecting a backend;
-**Settings > Memory** controls scope, embeddings, processing prompts and automatic recall.
+Songya stores long-term memory as Markdown files under the registered MCP store,
+normally `~/.clara/memory`. Its `config.json` controls query and record embeddings.
+**Settings > Memory** shows that configuration and edits automatic recall policy.
 See [engine integration](markdown-memory-engine.md).
-
-`memoryStore` directly contains `userId`, `collectionName`, `embeddingModel`,
-`embeddingBaseUrl`, `embeddingApiKey`, `embeddingDims`, `duplicateThreshold`,
-`revisionPrompt` and `reviewPrompt`. Only this flat configuration is supported.
-
-Memory uses only these saved values and its built-in defaults. See
-[configuration normalization](../src/lib/server/memory/config.ts) and
-[embeddings.ts](../src/lib/server/embeddings.ts).
-changing scope, collection, dimensions, or model.
 
 Automatic contextual recall is configured globally in shared `memoryContext`:
 `enabled` (master switch), `user: { limit: 3, minScore: 0.5 }`,
 `assistant: { limit: 1, minScore: 0.8 }`, and `timeoutMs: 1800` by default.
 The same policy applies to foreground chats, self-directed thinking and private inner-thought sessions. Memory access and conversation ownership remain scoped as before. Zero count disables that side. Counts limit candidates before threshold filtering
-and deduplication; there is no character budget. Legacy leading-recall
-`limit`/`minScore`/`maxChars` are retained for compatibility but ignored by this
-policy. Edit these controls in **Settings > Memory**; see [memory](memory.md).
+and deduplication; there is no character budget. Edit these controls in **Settings > Memory**; see [memory](memory.md).
 
 ## Tools and instruction overlays
 

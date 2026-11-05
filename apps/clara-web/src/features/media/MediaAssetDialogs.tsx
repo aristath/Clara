@@ -204,7 +204,7 @@ function AssetDialogs({
 								))}
 							</Group>
 						)}
-						<MediaPrompts key={preview.id} asset={preview} />
+						<MediaGenerationDetails key={preview.id} asset={preview} />
 						{displayMutation.isError && (
 							<Text role="alert" c="red" size="sm">
 								{errorMessage(displayMutation.error)}
@@ -430,26 +430,59 @@ export function MediaOrigin({ asset }: { asset: Asset }) {
 	)
 }
 
-function MediaPrompts({ asset }: { asset: Asset }) {
+function MediaGenerationDetails({ asset }: { asset: Asset }) {
 	const details = useQuery({
 		queryKey: [...queryKeys.assets, "details", asset.id],
 		queryFn: () => clara.media.details(asset.id),
 		staleTime: 30_000,
 	})
-	if (details.isLoading) return <LoadingPane label="Loading generation prompt" />
+	if (details.isLoading) return <LoadingPane label="Loading generation details" />
 	if (details.isError) return <ErrorPane error={details.error} onRetry={() => void details.refetch()} />
 	const requested = details.data?.requestedPrompt
 	const submitted = details.data?.generationPrompt
-	if (!requested && !submitted) return null
+	const adapters = details.data?.adapters
+	if (!requested && !submitted && !adapters && mediaKind(asset) !== "image") return null
 	const textStyle = { whiteSpace: "pre-wrap" as const, overflowWrap: "anywhere" as const }
 	return (
 		<Stack gap="xs">
-			<Text size="sm" fw={600}>
-				Clara’s prompt
-			</Text>
-			<Text size="sm" style={textStyle}>
-				{requested ?? submitted}
-			</Text>
+			{mediaKind(asset) === "image" && (
+				<Stack gap={4}>
+					<Text size="sm" fw={600}>
+						Adapters
+					</Text>
+					{adapters?.length ? (
+						adapters.map((adapter, index) => (
+							<div key={index}>
+								<Text size="sm">{adapter.name}</Text>
+								<Text size="xs" c="dimmed" style={textStyle}>
+									{[
+										adapter.id ?? adapter.filename,
+										adapter.strength === undefined ? null : `Strength ${adapter.strength}`,
+									]
+										.filter(Boolean)
+										.join(" · ")}
+								</Text>
+							</div>
+						))
+					) : (
+						<Text size="sm" c="dimmed">
+							{adapters
+								? "No adapters were enabled."
+								: "Adapter information was not saved for this image."}
+						</Text>
+					)}
+				</Stack>
+			)}
+			{(requested ?? submitted) && (
+				<>
+					<Text size="sm" fw={600}>
+						Clara’s prompt
+					</Text>
+					<Text size="sm" style={textStyle}>
+						{requested ?? submitted}
+					</Text>
+				</>
+			)}
 			{requested && submitted && requested !== submitted && (
 				<Accordion variant="contained">
 					<Accordion.Item value="submitted-prompt">

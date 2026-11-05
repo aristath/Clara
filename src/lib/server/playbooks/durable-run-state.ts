@@ -1,9 +1,20 @@
 import { playbookQuery } from "./runtime-files/engine"
 import { GoTransportError } from "../core/go-engine"
 import { playbookFailure, type Failure } from "./definition-engine"
+import { persistPlaybookChange } from "./runtime-files/files"
+import { PlaybookStorageError } from "./runtime-files/records"
+import { interpretationCallAsync } from "./interpretation-engine"
 
-export function durableStateKey(stepId: string, loopPath: string): string {
-	return loopPath ? `${loopPath}/${stepId}` : stepId
+export async function ensurePlaybookWorkspace(cwd: string): Promise<void> {
+	await persistPlaybookChange(() => interpretationCallAsync("ensure-workspace", [cwd]))
+}
+
+export function pruneRunCheckpoints(directory: string, runId: string): void {
+	try {
+		playbookQuery({ domain: "run-state", op: "prune-checkpoints", path: directory, runId, now: Date.now() })
+	} catch {
+		// Abandoned-checkpoint cleanup is optional; active execution remains available.
+	}
 }
 
 export class DurableRunState {
@@ -36,12 +47,6 @@ export class DurableRunState {
 		await this.write()
 	}
 
-	async removeFile(): Promise<void> {
-		this.state = {}
-		await this.pending.catch(() => undefined)
-		await stateRequest("remove", this.file)
-	}
-
 	flush(): Promise<void> {
 		return this.write()
 	}
@@ -61,6 +66,15 @@ async function stateRequest<T>(op: string, path: string, fields: Record<string, 
 		if (reply.error) throw playbookFailure(reply.error)
 		return reply.value
 	}
+	if (op !== "read")
+		return persistPlaybookChange(async () => {
+			try {
+				return await query()
+			} catch (error) {
+				if (error instanceof GoTransportError && !error.recoverable) throw error
+				throw new PlaybookStorageError("Playbook checkpoint save is pending", { cause: error })
+			}
+		})
 	try {
 		return await query()
 	} catch (error) {

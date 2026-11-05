@@ -1,4 +1,3 @@
-import { mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { Settings } from "$lib/types/settings"
@@ -122,10 +121,6 @@ export function resolvePlaybookCwd(playbookId: string, cwd?: string): string {
 		id,
 	)
 	return expandPath(raw, { playbookId: id, playbookCwd: defaultPlaybookCwd(id) })
-}
-
-export async function ensurePlaybookWorkspace(cwd: string): Promise<void> {
-	await mkdir(join(cwd, ".work"), { recursive: true })
 }
 
 export function valueUsesPlaybookCwd(value: unknown): boolean {

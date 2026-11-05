@@ -8,7 +8,7 @@ export function expandToolArguments(
 	args: Record<string, unknown>,
 	context: string | PathExpansionContext,
 ): Record<string, unknown> {
-	if (name.startsWith("memory_")) return args
+	if (name.startsWith("mcp__songya__")) return args
 	const mediaPlaybook =
 		name === "generate_video"
 			? "generate-clara-video"

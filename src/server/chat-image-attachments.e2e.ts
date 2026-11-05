@@ -1,4 +1,4 @@
-import { startTestEmbeddings } from "./test-embeddings"
+import { startTestModelServer } from "./test-model-server"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -13,7 +13,7 @@ const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
 	"base64",
 )
-let embeddings: Awaited<ReturnType<typeof startTestEmbeddings>>
+let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let claraDir: string
 let server: ServerType
 let browser: Browser
@@ -78,7 +78,7 @@ async function start() {
 }
 
 beforeAll(async () => {
-	embeddings = await startTestEmbeddings()
+	modelServer = await startTestModelServer()
 	claraDir = mkdtempSync(join(tmpdir(), "clara-image-e2e-"))
 	mkdirSync(join(claraDir, "tasks"))
 	writeFileSync(join(claraDir, "reference.png"), png)
@@ -208,8 +208,8 @@ beforeAll(async () => {
 				body: JSON.stringify({
 					contextSize: 262144,
 					defaultModel: "e2e-model",
-					llmBaseUrl: embeddings.baseUrl,
-					memoryStore: embeddings.memoryStore,
+					llmBaseUrl: modelServer.baseUrl,
+					memoryContext: { enabled: false },
 					llmApiKey: "e2e-key",
 					mcpServers: [],
 				}),
@@ -235,7 +235,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	await embeddings?.close()
+	await modelServer?.close()
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/imagegen")

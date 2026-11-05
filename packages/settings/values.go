@@ -202,6 +202,12 @@ func merge(base, override *j.Object) *j.Object {
 	}
 	return result
 }
+
+// NormalizeToolPermissions shares the canonical profile defaults with native callers.
+func NormalizeToolPermissions(v any) *j.Object {
+	return object(normalizedPermissions(v))
+}
+
 func normalizedPermissions(v any) any {
 	result := cloneObject(object(defaults.Get("toolPermissions")))
 	profiles := object(result.Get("profiles"))
@@ -378,20 +384,6 @@ func deviceFrom(raw *j.Object) *j.Object {
 	}
 	if p := object(in.Get("soulUpdate")); p != nil {
 		out.Set("soulUpdate", j.New("enabled", p.Get("enabled") != false))
-	}
-	if m := object(in.Get("memoryStore")); m != nil {
-		o := j.New()
-		for _, key := range []string{"revisionPrompt", "reviewPrompt", "organizationPrompt", "userId", "collectionName", "embeddingModel", "embeddingBaseUrl", "embeddingApiKey"} {
-			if _, ok := m.Get(key).(string); ok {
-				o.Set(key, m.Get(key))
-			}
-		}
-		for _, key := range []string{"embeddingDims", "duplicateThreshold", "organizationNeighbors"} {
-			if finite(m.Get(key)) {
-				o.Set(key, m.Get(key))
-			}
-		}
-		out.Set("memoryStore", o)
 	}
 	return out
 }

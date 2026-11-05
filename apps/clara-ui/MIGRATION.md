@@ -5,21 +5,21 @@ components/client calls. Preserve the existing Chat, Calendar and TODO pages.
 Work on the existing `feat/ui-refactor` branch. Local lockfile edits and runtime
 files are outside this migration.
 
-| Item            | State                  | Parity and review evidence                                                                                                                                                 |
-| --------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview        | Complete (`31170cf2`)  | LLM Healthy/Offline, selected model/fallback, active user, singular/plural profile count, connected indicator, loading/error/retry, 15-second refresh; phone/desktop.      |
-| Profile         | Complete (`5e911783`)  | ID/name/PIN editing, reveal/validation/dirty state, interrupted-write retention, profile-safe saves, active-profile label and logout.                                      |
-| Playbooks       | Complete (`c69562f3`)  | Native editor, metadata/file CRUD and core fallback, validation, configured reasoning and live run/reconnect/stop; parity, recovery, profile and responsive checks passed. |
-| Runs            | Complete (`c88a93a7`)  | 80 recent runs, details/200 events, 5-second refresh, exact-run Stop, typed Retry, recovery/profile/layout checks.                                                         |
-| Desktop         | Complete (`dbad90aa`)  | Remote display/input, UTF-8 clipboard/drafts, fullscreen, access/connection recovery and cleanup; native and predecessor checks passed.                                    |
-| Files           | Complete (`19276fbd`)  | Workspace navigation/sorting, previews/protected editors, file actions, upload/draft recovery, profile and responsive checks.                                              |
-| Media library   | Complete (`e74b2527`)  | Library/filter/pagination, all asset actions/previews, schema-driven generation, references/identities/adapters and live creation jobs.                                    |
-| Memory          | Complete (`d157705f`)  | Include editor, recall tester and settings.                                                                                                                                |
-| Skills          | Complete (`ff1ece91`)  | Core/overlay/disabled groups, Markdown editor, all mutations, draft and interrupted-create recovery.                                                                       |
-| Settings        | Complete (`8ffd6f06`)  | Nine sections, all nested editors/actions, versioned identity, sound/model workflows, recovery and scoped saves.                                                           |
-| Connect         | Complete (`45b1ead1`)  | Notifications, real pairing QR/link, owned device list and revocation with account-safe recovery.                                                                          |
-| Diagnostics     | Complete (`96f5c88b`)  | Include every inspector and diagnostic action.                                                                                                                             |
-| More/navigation | Complete (this commit) | Vertical navigation and legacy redirects; global terminal with sessions, hide/reopen, keyboard tabs, resizing and live I/O.                                                |
+| Item            | State                        | Parity and review evidence                                                                                                                                                 |
+| --------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview        | Complete (`31170cf2`)        | LLM Healthy/Offline, selected model/fallback, active user, singular/plural profile count, connected indicator, loading/error/retry, 15-second refresh; phone/desktop.      |
+| Profile         | Complete (`5e911783`)        | ID/name/PIN editing, reveal/validation/dirty state, interrupted-write retention, profile-safe saves, active-profile label and logout.                                      |
+| Playbooks       | Complete (`c69562f3`)        | Native editor, metadata/file CRUD and core fallback, validation, configured reasoning and live run/reconnect/stop; parity, recovery, profile and responsive checks passed. |
+| Runs            | Complete (`c88a93a7`)        | 80 recent runs, details/200 events, 5-second refresh, exact-run Stop, typed Retry, recovery/profile/layout checks.                                                         |
+| Desktop         | Complete (`dbad90aa`)        | Remote display/input, UTF-8 clipboard/drafts, fullscreen, access/connection recovery and cleanup; native and predecessor checks passed.                                    |
+| Files           | Complete (`19276fbd`)        | Workspace navigation/sorting, previews/protected editors, file actions, upload/draft recovery, profile and responsive checks.                                              |
+| Media library   | Main parity update pending   | Library/filter/pagination, all asset actions/previews, schema-driven generation, references/identities/adapters and live creation jobs.                                    |
+| Memory          | Complete (current-main sync) | Include editor, recall tester and settings.                                                                                                                                |
+| Skills          | Complete (`ff1ece91`)        | Core/overlay/disabled groups, Markdown editor, all mutations, draft and interrupted-create recovery.                                                                       |
+| Settings        | Complete (`8ffd6f06`)        | Nine sections, all nested editors/actions, versioned identity, sound/model workflows, recovery and scoped saves.                                                           |
+| Connect         | Complete (`45b1ead1`)        | Notifications, real pairing QR/link, owned device list and revocation with account-safe recovery.                                                                          |
+| Diagnostics     | Complete (`96f5c88b`)        | Include every inspector and diagnostic action.                                                                                                                             |
+| More/navigation | Complete (`b8f4a649`)        | Vertical navigation and legacy redirects; global terminal with sessions, hide/reopen, keyboard tabs, resizing and live I/O.                                                |
 
 For each item: predecessor checklist → implementation → parity review/fixes until
 clean → implementation review/fixes until clean → browser verification → atomic
@@ -250,3 +250,9 @@ Reference: MoreScreen, NavDrawer/NavRow/nav-items, App/AppShell/TopBar, ProfileS
 - Root TypeScript, touched-file lint, 35 inline-script checks and Go UI route tests passed. All native feature checks passed, including Chat/Calendar/TODO regressions, account transitions, the terminal and global recovery. Earlier fixture assumptions were updated for hidden terminal markup and the mandatory document transition; all private-data/no-replay assertions remain. The normal atomic-commit gate follows. Final current-main integration must still reconcile Songya memories/settings, newer media actions and the composable Go Core host before push and the idle preview rebuild.
 
 - Final implementation pass also fixed terminal keyboard focus racing with active-pane focus, explicit drawer Tab wrapping, and mandatory account transitions being obstructed by dirty-editor unload guards. Teardown persists owned drafts, removes guards/listeners, closes sockets and clears private DOM before reloading; the fallback Reload control remains usable if navigation is interrupted. Fresh source parity and implementation passes found no remaining concrete gaps in the branch reference. Current-main contract deltas remain explicitly pending above.
+
+## Current-main integration at 61487539
+
+- The current-main Songya integration supersedes the earlier legacy-memory parity notes. Seven focused React/shared tests, the new memory fixture, complete native Settings regression, More/terminal regression, root/web types, native Go tests, assets and touched-file lint passed. Desktop recall layout was visually inspected. Required documentation inventories are regenerated from the merged source before the normal merge commit.
+
+- The shared terminal fits visible panes before announcing Connected. The real test establishes fitted geometry before its baseline and waits for rendered growth before querying the resized PTY.

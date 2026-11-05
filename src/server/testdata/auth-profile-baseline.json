@@ -1,0 +1,137 @@
+{
+	"sourceRevision": "467a7e28203200377cee11c2ef697d4f59fd0343",
+	"requests": [
+		{
+			"name": "anonymous history",
+			"path": "/api/sessions",
+			"expected": {
+				"status": 401,
+				"body": {
+					"message": "Login required"
+				}
+			}
+		},
+		{
+			"name": "unauthenticated profile header",
+			"path": "/api/sessions",
+			"headers": {
+				"x-clara-service-user": "user-2"
+			},
+			"expected": {
+				"status": 401,
+				"body": {
+					"message": "Login required"
+				}
+			}
+		},
+		{
+			"name": "invalid service credential",
+			"path": "/api/sessions",
+			"headers": {
+				"x-clara-service-token": "invalid",
+				"x-clara-service-user": "user-2"
+			},
+			"expected": {
+				"status": 401,
+				"body": {
+					"message": "Login required"
+				}
+			}
+		},
+		{
+			"name": "loopback does not authenticate ordinary routes",
+			"peer": "127.0.0.1",
+			"path": "/api/sessions",
+			"expected": {
+				"status": 401,
+				"body": {
+					"message": "Login required"
+				}
+			}
+		},
+		{
+			"name": "remote caller cannot forge local admission",
+			"path": "/api/playbook-queue",
+			"headers": {
+				"x-clara-local-service-request": "1"
+			},
+			"body": {},
+			"expected": {
+				"status": 401,
+				"body": {
+					"message": "Login required"
+				}
+			}
+		},
+		{
+			"name": "local internal request reaches its handler",
+			"peer": "::1",
+			"path": "/api/playbook-queue",
+			"body": {},
+			"expected": {
+				"status": 400,
+				"body": {
+					"message": "playbook is required"
+				}
+			}
+		},
+		{
+			"name": "local media admission retains owner validation",
+			"peer": "127.0.0.1",
+			"path": "/api/chat/media?user=INVALID",
+			"expected": {
+				"status": 400,
+				"body": {
+					"message": "Invalid media owner"
+				}
+			}
+		}
+	],
+	"login": {
+		"status": 200,
+		"body": {
+			"ok": true,
+			"userId": "user-1"
+		},
+		"cookies": [
+			{
+				"name": "clara_auth",
+				"attributes": ["HttpOnly", "Max-Age=31536000", "Path=/", "SameSite=Lax"],
+				"value": "<signed-session>"
+			},
+			{
+				"name": "clara_user",
+				"attributes": ["HttpOnly", "Max-Age=31536000", "Path=/", "SameSite=Lax"],
+				"value": "user-1"
+			}
+		]
+	},
+	"logout": {
+		"status": 200,
+		"body": {
+			"ok": true
+		},
+		"cookies": [
+			{
+				"name": "__Host-clara_device",
+				"attributes": ["Expires=Thu, 01 Jan 1970 00:00:00 GMT", "Max-Age=0", "Path=/"],
+				"value": ""
+			},
+			{
+				"name": "clara_auth",
+				"attributes": ["Expires=Thu, 01 Jan 1970 00:00:00 GMT", "Max-Age=0", "Path=/"],
+				"value": ""
+			},
+			{
+				"name": "clara_user",
+				"attributes": ["HttpOnly", "Max-Age=31536000", "Path=/", "SameSite=Lax"],
+				"value": "user-1"
+			},
+			{
+				"name": "clara_user",
+				"attributes": ["Expires=Thu, 01 Jan 1970 00:00:00 GMT", "Max-Age=0", "Path=/"],
+				"value": ""
+			}
+		]
+	}
+}

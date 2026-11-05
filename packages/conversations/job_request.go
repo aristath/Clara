@@ -3,6 +3,7 @@ package conversations
 import (
 	"errors"
 	"fmt"
+	"github.com/aristath/go-storage/jsonvalue"
 	"math"
 	"path/filepath"
 	"slices"
@@ -157,7 +158,39 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 	f := s.files
 	switch method {
 	case "schedule":
-		return s.schedule(obj(at(0)), obj(at(1)))
+		if at(3) == false && obj(at(0)).Get("status") == "queued" && len(arr(obj(at(0)).Get("resources"))) > 0 {
+			current, err := f.get(str(obj(at(0)).Get("id")))
+			if err != nil {
+				return nil, err
+			}
+			if obj(at(2)) != nil && jsonvalue.DeepEqual(current, obj(at(2)).Get("after")) {
+				return nil, jobStorage("Accepted admission is waiting for resource inventory recovery")
+			}
+			return false, nil
+		}
+		return s.schedule(obj(at(0)), obj(at(1)), obj(at(2)))
+	case "runtimePlan":
+		input := obj(at(0)).Copy()
+		jobs, err := s.listMetadata([]any{"queued", "pending"})
+		if err != nil {
+			return nil, err
+		}
+		input.Set("jobs", jobs)
+		plan := jobRuntimePlan(input, obj(at(1)))
+		for _, item := range arr(plan.Get("ready")) {
+			step := obj(item)
+			job := obj(jobs[int(num(step.Get("index")))])
+			step.Set("job", job)
+			if !truth(step.Get("cancel")) {
+				admission, err := s.prepareSchedule(str(job.Get("id")))
+				if err != nil {
+					step.Set("error", err.Error())
+				} else {
+					step.Set("admission", admission)
+				}
+			}
+		}
+		return plan, nil
 	case "recoverJob":
 		job, err := s.metadata(id)
 		if err != nil {
@@ -170,6 +203,13 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 			return s.run("requeue", []any{id})
 		}
 		return s.finish(id, "unknown", New("ok", false, "text", "Execution was interrupted; its external outcome is unknown. Inspect the target before repeating this action."))
+	case "release":
+		job, err := s.metadata(id)
+		if err != nil {
+			return nil, err
+		}
+		class := jobPolicyClass(job, obj(at(1)))
+		return New("clearPoll", job == nil || jobTerminal(job), "hold", job.Get("status") == "pending" && truth(class.Get("hold"))), nil
 	case "files.ensure":
 		return nil, f.load()
 	case "files.get":
@@ -335,6 +375,13 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 		})
 	case "finish":
 		return s.finish(id, str(at(1)), obj(at(2)))
+	case "complete":
+		current, err := s.metadata(id)
+		if err != nil {
+			return nil, err
+		}
+		result := obj(at(1))
+		return s.finish(id, jobResultStatus(result, truth(current.Get("cancelRequested"))), result)
 	case "undelivered":
 		rows, err := f.list(nil, "", true)
 		if err != nil {

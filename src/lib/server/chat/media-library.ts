@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { runWithUserContext } from "../core/users"
 import type { Asset, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
 import { mediaCatalog, visibleMediaRecord, mediaScope } from "./media-catalog"
-import { requestedMediaPrompt } from "./media-records"
+import { requestedMediaPrompt, recordedMediaAdapters } from "./media-records"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
 	breathingPresetDir,
@@ -104,16 +104,16 @@ export async function getMediaDetails(id: string) {
 	}
 }
 
-/** The modal exposes the expression's prompts, without private session or job metadata. */
+/** Public generation details, without private session or job metadata. */
 export async function getMediaLibraryDetails(id: string) {
 	const media = await getMedia(id)
 	if (!media) return null
 	const provenance = id.startsWith(PRESET_PREFIX)
 		? (await getBreathingMediaFile(id.slice(PRESET_PREFIX.length)))?.provenance
-		: getAssetProvenance(id)
+		: visibleMediaRecord(id)?.record.provenance
 	const generationPrompt = typeof provenance?.prompt === "string" ? provenance.prompt : null
 	const requestedPrompt = requestedMediaPrompt(provenance)
-	return { ...media.asset, requestedPrompt, generationPrompt }
+	return { ...media.asset, requestedPrompt, generationPrompt, adapters: recordedMediaAdapters(provenance) }
 }
 
 /** Shared label validation for metadata and exact-match filters. */

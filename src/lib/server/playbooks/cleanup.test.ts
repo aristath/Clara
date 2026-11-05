@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
-	users: [
-		{ name: "user-1", isDirectory: () => true },
-		{ name: "clara", isDirectory: () => true },
-	],
+	users: ["user-1", "clara"],
+	inventory: vi.fn(),
 	jobs: [
 		{
 			id: "job-run",
@@ -15,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 	check: vi.fn(),
 	prune: vi.fn(() => 2),
 }))
-vi.mock("node:fs", () => ({ existsSync: () => true, readdirSync: () => mocks.users }))
+vi.mock("./interpretation-engine", () => ({ interpretationCall: mocks.inventory }))
 vi.mock("../core/paths", () => ({ CLARA_DIR: "/runtime", USERS_DIR: "/runtime/users" }))
 vi.mock("../tools/jobs/runtime-store", () => ({
 	getToolJobStore: () => ({
@@ -33,6 +31,7 @@ beforeEach(() => {
 	vi.clearAllMocks()
 	vi.useFakeTimers()
 	mocks.check.mockReset()
+	mocks.inventory.mockReturnValue(mocks.users)
 })
 afterEach(() => {
 	vi.useRealTimers()
@@ -81,4 +80,17 @@ it("does not start if asynchronous startup recovery finishes after shutdown", as
 	startPlaybookCleanup()
 	vi.advanceTimersByTime(5 * 60 * 1000)
 	expect(mocks.prune).not.toHaveBeenCalled()
+})
+
+it("retains history when the user directory inventory is unavailable and retries later", async () => {
+	const { startPlaybookCleanup, stopPlaybookCleanup } = await import("./cleanup")
+	vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	mocks.inventory.mockImplementationOnce(() => {
+		throw new Error("User inventory unavailable")
+	})
+	startPlaybookCleanup()
+	expect(mocks.prune).not.toHaveBeenCalled()
+	vi.advanceTimersByTime(5 * 60 * 1000)
+	expect(mocks.prune).toHaveBeenCalledOnce()
+	stopPlaybookCleanup()
 })

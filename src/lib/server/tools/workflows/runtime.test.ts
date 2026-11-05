@@ -32,7 +32,14 @@ vi.mock("../../core/users", async (original) => ({
 	loadProfiles: () => Promise.resolve([]),
 }))
 vi.mock("../../core/settings", () => ({
-	loadDeviceSettings: () => ({ subconsciousEnabled: true }),
+	loadDeviceSettings: () => ({
+		subconsciousEnabled: true,
+		toolPermissions: {
+			profiles: {
+				chat: { default: "allow", tools: Object.fromEntries(mocks.denied.map((name) => [name, "deny"])) },
+			},
+		},
+	}),
 	loadSettings: () =>
 		Promise.resolve({
 			llmBaseUrl: "http://model.invalid/v1",
@@ -622,28 +629,31 @@ it("keeps repeat child results separate with waiting image generation", async ()
 }, 15000)
 it("keeps jobs from a failure follow-up in their originating repeat iteration", async () => {
 	let finish!: (value: unknown) => void
-	mocks.call.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = resolve
-			}),
-	)
-	const waiting = dispatch("repeat", { count: 2, body: { prompt: "repeat-followup {{index}}" } })
-	await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce())
-	expect(requests).toHaveLength(2)
-	finish({ isError: true, text: "test action failed", images: [] })
-	const store = service.getToolJobExecutor().store
-	const completed = await waiting
-	expect(completed.ok).toBe(true)
-	const rows = completed.data?.results as { result?: import("../types").ToolResult }[]
-	expect(rows[0].result).toMatchObject({
-		attachments: [{ assetId: "worker-image" }],
+	const response = new Promise((resolve) => {
+		finish = resolve
 	})
-	expect(rows[0].result?.data?.child_job_ids).toHaveLength(2)
-	await vi.waitFor(() => expect(store.files.get(String(completed.data?.job_id))?.archived).toBe(true))
-	expect(store.children(String(completed.data?.job_id))).toEqual([])
-	expect(rows[1].result?.attachments).toBeUndefined()
-	expect(rows[1].result?.data?.child_job_ids).toEqual([])
+	mocks.call.mockReturnValue(response)
+	const waiting = dispatch("repeat", { count: 2, body: { prompt: "repeat-followup {{index}}" } })
+	try {
+		await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce(), { timeout: 10_000 })
+		expect(requests).toHaveLength(2)
+		finish({ isError: true, text: "test action failed", images: [] })
+		const store = service.getToolJobExecutor().store
+		const completed = await waiting
+		expect(completed.ok).toBe(true)
+		const rows = completed.data?.results as { result?: import("../types").ToolResult }[]
+		expect(rows[0].result).toMatchObject({
+			attachments: [{ assetId: "worker-image" }],
+		})
+		expect(rows[0].result?.data?.child_job_ids).toHaveLength(2)
+		await vi.waitFor(() => expect(store.files.get(String(completed.data?.job_id))?.archived).toBe(true))
+		expect(store.children(String(completed.data?.job_id))).toEqual([])
+		expect(rows[1].result?.attachments).toBeUndefined()
+		expect(rows[1].result?.data?.child_job_ids).toEqual([])
+	} finally {
+		finish({ isError: true, text: "test action failed", images: [] })
+		await waiting.catch(() => undefined)
+	}
 }, 15000)
 it("carries direct loop outputs back to the caller without invoking a model", async () => {
 	const result = await dispatch("foreach", {
