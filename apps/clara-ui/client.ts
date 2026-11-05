@@ -166,3 +166,5 @@ export {
 } from "../../packages/clara-shared/src/index"
 
 export * from "../clara-web/src/features/settings/journals"
+
+export { pairingQrDataUrl, pendingRevocationIds, unrevokedDevices } from "../clara-web/src/features/connect/view"

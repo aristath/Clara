@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ExternalLink, QrCode, RefreshCw, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { formatDateTime } from "@clara/shared"
-import QRCode from "qrcode"
+import { pairingQrDataUrl } from "../features/connect/view"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
@@ -46,7 +46,7 @@ export function Connect() {
 		const payload = qrQuery.data?.payload
 		if (!payload) return
 		let cancelled = false
-		void QRCode.toDataURL(payload, { width: 280, margin: 2 }).then((url) => {
+		void pairingQrDataUrl(payload).then((url) => {
 			if (!cancelled) setQrDataUrl(url)
 		})
 		return () => {
