@@ -325,7 +325,8 @@ No auth fixture process survived the full suite.
 
 ## M2.2 domain owner qualification
 
-The behavioral predecessor is `47514cf9`.
+This handoff is complete in runtime release `27e39571ec2d7c8ce02cfa1e8cc45ab1d0853eae`.
+Its behavioral predecessor is `47514cf9`.
 
 Go Core composes the settings, identity, instructions and workspace owners. It
 owns their HTTP editors, scratchpad and presence tools, configuration/path policy
@@ -347,7 +348,8 @@ publication stages, including aliases. The auth owner confirmed these records
 are server-only. Filename ordering uses the host ICU 78 runtime to preserve
 deployed locale behavior.
 
-Qualification checks passed 3,995 unit tests and 263 browser tests, alongside
-native race/vet, types, owned-file lint, documentation and the production build.
-Later recovery changes passed renewed native race, focused consumers and browser
-checks. Final source review and the normal commit/release gate remain required.
+The final unchanged source passed predecessor, isolation, holistic and
+simplification reviews. Its Git tree is `668895ecbf98d2c11c2cfd0a714401eab23fedfe`.
+The normal commit hook passed 3,996 unit tests (3 existing skips), 263 browser
+tests (4 existing skips), all native race/vet checks, types, staged-file lint,
+documentation and the production build.
