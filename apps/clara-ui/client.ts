@@ -114,3 +114,11 @@ export { memorySettingsDraft, memoryStoreFromDraft } from "../clara-web/src/feat
 export { formatMemoryTime } from "../../packages/clara-shared/src/index"
 
 export { EXPECTED_MEMORY_COLLECTION_HEADER } from "../../packages/clara-shared/src/client"
+
+export {
+	groupSkills,
+	skillDraft,
+	skillInput,
+	skillMatchesInput,
+	newSkillInput,
+} from "../clara-web/src/features/skills/view"

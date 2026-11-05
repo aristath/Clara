@@ -1,3 +1,4 @@
+import { groupSkills, newSkillInput } from "../features/skills/view"
 import {
 	ActionIcon,
 	Badge,
@@ -65,12 +66,7 @@ export function Skills() {
 	)
 
 	const createMutation = useMutation({
-		mutationFn: () =>
-			clara.skills.create({
-				name: "new-skill",
-				description: "Describe when this skill should be used.",
-				content: "# New Skill\n\nDescribe the repeatable procedure this skill teaches.",
-			}),
+		mutationFn: () => clara.skills.create(newSkillInput),
 		onSuccess: async (skill) => {
 			setNotice("Created")
 			setSelectedId(skill.id)
@@ -393,17 +389,6 @@ export function Skills() {
 			</div>
 		</Stack>
 	)
-}
-
-function groupSkills(skills: SkillRecord[]): [string, SkillRecord[]][] {
-	const disabled = skills.filter((skill) => skill.disabled)
-	const overlays = skills.filter((skill) => !skill.disabled && skill.source === "overlay")
-	const core = skills.filter((skill) => !skill.disabled && skill.source === "core")
-	return [
-		["Overlay", overlays] as [string, SkillRecord[]],
-		["Core", core] as [string, SkillRecord[]],
-		["Disabled", disabled] as [string, SkillRecord[]],
-	].filter(([, items]) => items.length > 0)
 }
 
 function MetaRow({ label, value }: { label: string; value: string }) {
