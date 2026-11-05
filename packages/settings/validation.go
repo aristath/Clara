@@ -293,6 +293,14 @@ func validateDevice(v any, microphones int) *j.Object {
 	if s := object(r.Get("soulUpdate")); s != nil {
 		out.Set("soulUpdate", j.New("enabled", s.Get("enabled") != false))
 	}
+	if r.Has("memoryEngine") {
+		engine := j.Trim(text(r.Get("memoryEngine")))
+		if engine == "legacy" {
+			out.Set("memoryEngine", "legacy")
+		} else {
+			out.Set("memoryEngine", "songya")
+		}
+	}
 	if m := object(r.Get("memoryStore")); m != nil {
 		n := j.New()
 		for _, key := range []string{"userId", "collectionName", "embeddingModel", "embeddingBaseUrl", "embeddingApiKey"} {

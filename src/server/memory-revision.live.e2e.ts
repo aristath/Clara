@@ -26,6 +26,7 @@ it.skipIf(!testConfig.memoryRevisionLive)(
 		}
 		const settings: Settings = {
 			...raw,
+			memoryEngine: "legacy",
 			llmBaseUrl: remote(raw.llmBaseUrl),
 			memoryStore: {
 				embeddingModel: raw.memoryStore!.embeddingModel,
@@ -231,6 +232,7 @@ it.skipIf(!testConfig.memoryRevisionCase)(
 		const e = raw.memoryStore!,
 			settings: Settings = {
 				...raw,
+				memoryEngine: "legacy",
 				llmBaseUrl: remote(raw.llmBaseUrl),
 				memoryStore: {
 					...e,

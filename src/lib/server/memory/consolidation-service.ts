@@ -1,3 +1,4 @@
+import { isLegacyMemory } from "./active"
 import { loadProfiles, runWithUserContext, currentUserId } from "../core/users"
 import { loadSettings } from "../core/settings"
 import { listAgentWork, onAgentWorkChange } from "../core/agent-busy"
@@ -69,6 +70,7 @@ export class MemoryConsolidator {
 			if (!this.canStart()) return
 			const processed = await runWithUserContext(owner, async () => {
 				const settings = await loadSettings()
+				if (!isLegacyMemory(settings)) return false
 				const engine = markdownMemoryEngine(settings)
 				await memoryLock(engine.root, () => recoverConsolidation(engine))
 				if (!processingHours(this.clock())) return false
@@ -191,7 +193,7 @@ export class MemoryConsolidator {
 }
 let service: { worker: MemoryConsolidator; timer: ReturnType<typeof setInterval> } | undefined
 export function startMemoryConsolidation(): void {
-	if (service) return
+	if (service || !isLegacyMemory()) return
 	const worker = new MemoryConsolidator()
 	const timer = setInterval(() => {
 		void worker.tick().catch(() => console.warn("Memory processing deferred; captures remain stored"))

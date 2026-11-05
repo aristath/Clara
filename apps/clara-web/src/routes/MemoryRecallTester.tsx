@@ -76,6 +76,7 @@ export function MemoryRecallTester({
 			</form>
 			<div className="memory-recall-results" aria-busy={preview.isFetching}>
 				{preview.isError && <ErrorPane error={preview.error} onRetry={() => void preview.refetch()} />}
+				{result?.diagnostics?.length ? <Alert color="orange">{result.diagnostics.join("; ")}</Alert> : null}
 				{stale && (
 					<Alert color="orange" variant="light">
 						Message changed. Test again to update the matches.
@@ -95,16 +96,18 @@ export function MemoryRecallTester({
 					<Stack gap="sm">
 						<div role="status">
 							<Text fw={600}>
-								{result.status === "disabled"
-									? "Automatic recall is off for this message type"
-									: result.status === "continuation"
-										? "Continuation messages don’t trigger recall"
-										: result.status === "no_text"
-											? "No visible message text to test"
-											: `${included.length} ${included.length === 1 ? "memory" : "memories"} would be recalled`}
+								{result.status === "unavailable"
+									? "Memory recall is unavailable"
+									: result.status === "disabled"
+										? "Automatic recall is off for this message type"
+										: result.status === "continuation"
+											? "Continuation messages don’t trigger recall"
+											: result.status === "no_text"
+												? "No visible message text to test"
+												: `${included.length} ${included.length === 1 ? "memory" : "memories"} would be recalled`}
 							</Text>
 							<Text size="sm" c="dimmed">
-								Showing all {result.candidates.length} memories, highest score first.
+								Showing {result.candidates.length} retrieved candidates, highest score first.
 							</Text>
 							<Text size="sm" c="dimmed">
 								Automatic recall: top {result.limit} · minimum similarity {result.minScore.toFixed(3)} ·{" "}

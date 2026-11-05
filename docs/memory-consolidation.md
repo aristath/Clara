@@ -1,4 +1,8 @@
-# Background memory revisions
+# Legacy background memory revisions
+
+Disabled while Songya is selected (the default). Existing captures and publication
+plans remain stored. This reference applies only after explicitly selecting
+`memoryEngine: "legacy"` and restarting Core. Songya does not run these workflows.
 
 Clara saves memories with her native memory tools. Saving stores the
 incoming account immediately and returns a durable receipt. The harness organises

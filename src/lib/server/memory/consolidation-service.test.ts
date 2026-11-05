@@ -160,6 +160,7 @@ beforeEach(async () => {
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
 	const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`
 	settings = {
+		memoryEngine: "legacy",
 		llmBaseUrl: url,
 		llmApiKey: "local",
 		defaultModel: "main-model",

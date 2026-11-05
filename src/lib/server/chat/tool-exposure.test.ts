@@ -1,5 +1,6 @@
+import * as settingsModule from "../core/settings"
 import { toolResultToText, type ToolResult } from "../tools/types"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { MCPClientHandle } from "../integrations/mcp"
@@ -9,6 +10,11 @@ import * as mcp from "../integrations/mcp"
 import { createRunToolExposure as originalExposure } from "./tool-exposure"
 import { compareToolPolicyPredecessor } from "./tool-policy-predecessor-comparison"
 const createRunToolExposure = compareToolPolicyPredecessor(originalExposure)
+beforeEach(() => {
+	vi.spyOn(settingsModule, "loadDeviceSettings").mockReturnValue({ memoryEngine: "legacy" } as ReturnType<
+		typeof settingsModule.loadDeviceSettings
+	>)
+})
 afterEach(() => vi.restoreAllMocks())
 
 const initialTools = ["tools_list", "generate_image", "edit_image"]

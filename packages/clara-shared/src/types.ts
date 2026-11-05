@@ -525,6 +525,7 @@ export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
 export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 export const DEFAULT_PRESENCE_CONTEXT_MESSAGES = 5
 export interface DeviceSettings {
+	memoryEngine?: "songya" | "legacy"
 	/** Master switch for new private thought and autonomy runs. Absent = enabled. */
 	subconsciousEnabled?: boolean
 	/** Shared context ceiling; 0 uses the selected model's advertised capacity. */
@@ -1217,12 +1218,13 @@ export interface MemoryRecord {
 export interface MemoryRecallPreview {
 	text: string
 	role: "user" | "assistant"
-	status: "ready" | "disabled" | "no_text" | "continuation"
+	status: "ready" | "disabled" | "no_text" | "continuation" | "unavailable"
 	enabled: boolean
 	limit: number
 	minScore: number
 	timeoutMs: number
 	elapsedMs: number
+	diagnostics?: string[]
 	candidates: {
 		id: string
 		content: string
@@ -1239,7 +1241,36 @@ export interface MemoryRecallPreview {
 			| "continuation"
 	}[]
 }
-export interface MemoryConfiguration {
+export interface SongyaRecord {
+	id: string
+	source?: string
+	pending?: boolean
+	unconfirmed?: boolean
+	kind: "memories" | "stories" | "entities" | "topics"
+	user?: string
+	title: string
+	body: string
+	context?: string
+	time: { description?: string; earliest?: string; latest?: string }
+	relations?: { type: string; target: string }[]
+	redirects?: string[]
+}
+export type SongyaSummary = Pick<
+	SongyaRecord,
+	"id" | "source" | "kind" | "user" | "title" | "pending" | "unconfirmed"
+> & { preview: string }
+export interface SongyaMemoryConfiguration {
+	engine: "songya"
+	store: string
+	config: string
+	model: string
+	base_url: string
+	incomplete: boolean
+	owners: string[]
+}
+export type MemoryConfiguration = LegacyMemoryConfiguration | SongyaMemoryConfiguration
+export interface LegacyMemoryConfiguration {
+	engine?: "legacy"
 	organizationPrompt?: string
 	revisionPrompt?: string
 	reviewPrompt?: string
@@ -1256,6 +1287,14 @@ export interface MemoryConfiguration {
 			dimensions: number
 		}
 	}
+}
+export interface SongyaMemoryStats {
+	engine: "songya"
+	totalMemories: number
+	entities: number
+	topics: number
+	stories: number
+	diagnostics?: { path: string; message: string }[]
 }
 export interface MemoryStats {
 	totalMemories: number

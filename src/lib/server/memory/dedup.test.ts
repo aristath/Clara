@@ -290,6 +290,7 @@ describe("Memory deterministic dedup helpers", () => {
 
 it("stores Markdown captures before comparison instead of applying the old similarity threshold", async () => {
 	const store = new (await import("./markdown")).MarkdownMemoryStore({
+		memoryEngine: "legacy",
 		llmBaseUrl: "unused",
 		llmApiKey: "",
 		defaultModel: "",

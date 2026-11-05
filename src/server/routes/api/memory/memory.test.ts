@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const loadSettingsMock = vi.hoisted(() => vi.fn(() => Promise.resolve({ model: "test" })))
+const loadSettingsMock = vi.hoisted(() => vi.fn(() => Promise.resolve({ model: "test", memoryEngine: "legacy" })))
 const memoryStoreMock = vi.hoisted(() => ({
 	backend: "test-memory",
 	list: vi.fn(),
@@ -34,7 +34,7 @@ function postRequest(body: unknown) {
 describe("Memory API routes", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		loadSettingsMock.mockResolvedValue({ model: "test" })
+		loadSettingsMock.mockResolvedValue({ model: "test", memoryEngine: "legacy" })
 		createMemoryStoreMock.mockReturnValue(memoryStoreMock)
 		memoryStoreMock.list.mockResolvedValue({ items: [], total: 0, source: "test" })
 		memoryStoreMock.store.mockResolvedValue({ id: "stored-id" })
@@ -79,7 +79,7 @@ describe("Memory API routes", () => {
 
 		expect(response.status).toBe(200)
 		expect(await response.json()).toEqual({ items: [], total: 0, source: "test" })
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
+		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test", memoryEngine: "legacy" })
 		expect(memoryStoreMock.list).toHaveBeenCalledWith({
 			query: "example-company",
 			filters: {
@@ -105,7 +105,7 @@ describe("Memory API routes", () => {
 
 		expect(response.status).toBe(201)
 		expect(await response.json()).toEqual({ id: "stored-id" })
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
+		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test", memoryEngine: "legacy" })
 		expect(memoryStoreMock.store).toHaveBeenCalledWith({
 			content: "2026-05-01 | EXAMPLE.US | thesis | durable claim",
 			tags: undefined,
@@ -252,7 +252,7 @@ describe("Memory API routes", () => {
 
 		expect(response.status).toBe(200)
 		expect(await response.json()).toMatchObject({ action: "stored", status: "stored" })
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
+		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test", memoryEngine: "legacy" })
 		expect(dedupStoreMemoryRecordMock).toHaveBeenCalledWith(
 			memoryStoreMock,
 			"2026-05-01 | EXAMPLE.US | thesis | durable claim",
@@ -378,7 +378,7 @@ describe("Memory API routes", () => {
 
 		expect(response.status).toBe(200)
 		expect(await response.json()).toEqual({ id: "memory-id", content: "stored memory" })
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
+		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test", memoryEngine: "legacy" })
 		expect(memoryStoreMock.get).toHaveBeenCalledWith("memory-id")
 	})
 
@@ -401,7 +401,7 @@ describe("Memory API routes", () => {
 
 		expect(response.status).toBe(200)
 		expect(await response.json()).toEqual({ id: "memory-id", content: "updated memory" })
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
+		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test", memoryEngine: "legacy" })
 		expect(memoryStoreMock.update).toHaveBeenCalledWith("memory-id", {
 			expectedHash: "opened-version",
 			content: "Updated memory.",
@@ -437,7 +437,7 @@ describe("Memory API routes", () => {
 
 		expect(response.status).toBe(200)
 		expect(await response.json()).toEqual({ ok: true })
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
+		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test", memoryEngine: "legacy" })
 		expect(memoryStoreMock.delete).toHaveBeenCalledWith("memory-id")
 	})
 
@@ -451,7 +451,7 @@ describe("Memory API routes", () => {
 
 		expect(response.status).toBe(200)
 		expect(await response.json()).toEqual({ ok: true })
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
+		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test", memoryEngine: "legacy" })
 		expect(memoryStoreMock.reinforce).toHaveBeenCalledWith("memory-id", 0.2)
 	})
 
@@ -475,7 +475,7 @@ describe("Memory API routes", () => {
 			backend: "test-memory",
 			baseUrl: "memory://test",
 		})
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
+		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test", memoryEngine: "legacy" })
 		expect(memoryStoreMock.stats).toHaveBeenCalledTimes(1)
 		expect(memoryStoreMock.diagnostics).toHaveBeenCalledTimes(1)
 	})

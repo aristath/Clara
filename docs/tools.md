@@ -154,19 +154,16 @@ unknown enums, and unmet dependencies.
 
 ## Memory Tools
 
-The Memory group provides `memory_create`, `memory_search`, `memory_list`,
-`memory_read`, `memory_update`, and `memory_delete`. All content arguments use
-`content`; search uses `query`. Create/read/update return consistent complete records with ID, content, title and
-metadata. Metadata is replaced completely when supplied and preserved when omitted.
-No preceding read or model-managed hash is required. Real conflicts return the
-current record and attempted change for reconciliation.
+Songya’s `mcp:songya` group supplies long-term memory tools and compact usage
+guidance. Use `save_memory` for accounts, `id` plus `append` for enrichment,
+`recall_memory` for connected accounts, and `search_memory(mode:"semantic")` for
+meaning-based retrieval. Memories link to brief entities and shared topics.
+The current user is supplied automatically; Clara’s own accounts use `user:"clara"`.
+See [memory](memory.md).
 
-Search defaults to combined semantic/text retrieval, with explicit text mode and
-reported text fallback when embeddings fail. Use paginated listing for complete
-coverage. The Memory details group retains vocabulary and graph traversal.
-All memory arguments are literal data, never filesystem paths. Writes use the
-existing durable publication and retry mechanisms, without attaching chat evidence.
-See [memory](memory.md) for exact calls, filters, pagination and storage contracts.
+The retained native `memory_*` tools are available only when the legacy engine is
+explicitly selected. They cannot execute while Songya is active. See the
+[legacy reference](legacy-memory.md) for those contracts.
 
 ## URL reading and scratchpad
 

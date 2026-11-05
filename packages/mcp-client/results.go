@@ -17,11 +17,12 @@ import (
 )
 
 type Result struct {
-	Text      string   `json:"text"`
-	IsError   bool     `json:"isError"`
-	Images    []string `json:"images"`
-	TextParts []string `json:"textParts,omitempty"`
-	Fallback  *string  `json:"fallback,omitempty"`
+	StructuredContent any      `json:"structuredContent,omitempty"`
+	Text              string   `json:"text"`
+	IsError           bool     `json:"isError"`
+	Images            []string `json:"images"`
+	TextParts         []string `json:"textParts,omitempty"`
+	Fallback          *string  `json:"fallback,omitempty"`
 }
 
 func object(v any) *j.Object { o, _ := v.(*j.Object); return o }
@@ -55,7 +56,7 @@ func rawText(o *j.Object) string {
 func project(data json.RawMessage) Result {
 	value, _ := j.Decode(data)
 	o := object(value)
-	result := Result{Text: rawText(o), IsError: o.Get("isError") == true, Images: []string{}}
+	result := Result{StructuredContent: o.Get("structuredContent"), Text: rawText(o), IsError: o.Get("isError") == true, Images: []string{}}
 	for _, v := range array(o.Get("content")) {
 		part := object(v)
 		if text, ok := part.Get("text").(string); ok && part.Get("type") == "text" {

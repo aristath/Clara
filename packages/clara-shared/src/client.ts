@@ -27,12 +27,15 @@ import type {
 	IdentityTarget,
 	IdentityVersion,
 	LocalChatMessage,
+	SongyaRecord,
+	SongyaSummary,
 	MemoryInput,
 	MemoryListOptions,
 	MemoryListResult,
 	MemoryRecord,
 	MemoryRecallPreview,
 	MemoryStats,
+	SongyaMemoryStats,
 	MemoryConfiguration,
 	MemoryUpdateInput,
 	Message,
@@ -855,10 +858,27 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		memory: {
+			songyaList: (query = "", kind = "memories", offset = 0) =>
+				request<{ items: SongyaSummary[]; total: number; diagnostics?: { path: string; message: string }[] }>(
+					`/api/memory/memories?${new URLSearchParams({ q: query, kind, offset: String(offset) })}`,
+				),
+			songyaGet: (id: string, source?: string) =>
+				request<SongyaRecord>(
+					`/api/memory/memories/${encodeURIComponent(id || "_source_")}${source ? `?${new URLSearchParams({ source })}` : ""}`,
+				),
+			songyaSave: (input: Record<string, unknown>, key: string) =>
+				request<{ status: string; data: { status?: string; refs?: Record<string, string> } }>(
+					"/api/memory/memories",
+					{
+						...jsonInit("POST", input),
+						headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+					},
+				),
+
 			preview: (text: string, role: "user" | "assistant" = "user") =>
 				request<MemoryRecallPreview>("/api/memory/recall-preview", jsonInit("POST", { text, role })),
 			configuration: () => request<MemoryConfiguration>("/api/memory/configuration"),
-			stats: () => request<MemoryStats>("/api/memory/stats"),
+			stats: () => request<MemoryStats | SongyaMemoryStats>("/api/memory/stats"),
 			list: (options: MemoryListOptions = {}) => {
 				const params = new URLSearchParams()
 				params.set("limit", String(options.limit ?? 25))

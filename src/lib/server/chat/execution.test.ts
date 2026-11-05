@@ -565,6 +565,7 @@ describe("chat execution", () => {
 			const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
 			mocks.prepareChatExecutionContext.mockResolvedValueOnce({
 				...context,
+				settings: { ...context.settings, memoryEngine: "legacy" },
 				systemMessages: [{ role: "system", content: "Base context" }],
 			})
 			const requests: string[] = []

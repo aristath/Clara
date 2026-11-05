@@ -17,6 +17,7 @@ afterEach(() => {
 
 it("uses Markdown without a backend selector and preserves scope and embedding settings", async () => {
 	const settings: Settings = {
+		memoryEngine: "legacy",
 		llmBaseUrl: "http://localhost/v1",
 		llmApiKey: "local",
 		defaultModel: "model",

@@ -1,3 +1,4 @@
+import { songyaWriteToolNames } from "../../memory/active"
 import { jobResourceStateAvailable } from "./files"
 import { JobStorageError } from "./records"
 import { RuntimeShutdownError } from "../../core/shutdown"
@@ -14,6 +15,8 @@ import {
 import { resultJobStatus } from "./outcome"
 
 export interface JobBackend {
+	/** Retain dormant work without recovery or execution while its feature is disabled. */
+	isPaused?(job: ToolJobMetadata): boolean
 	canStart?(job: ToolJobMetadata): boolean
 	isCoordinator?(job: ToolJobMetadata): boolean
 	canResume?(job: ToolJobMetadata): boolean
@@ -53,12 +56,13 @@ export class ToolJobExecutor {
 			this.failuresRecovered = true
 		}
 		for (const job of this.store.listMetadata(["running"])) {
-			if (this.active.has(job.id)) continue
+			if (this.active.has(job.id) || this.backend.isPaused?.(job)) continue
 			this.interrupted.add(job.id)
 		}
 		for (const id of [...this.interrupted]) {
 			try {
 				const job = this.store.getMetadata(id)
+				if (job && this.backend.isPaused?.(job)) continue
 				if (job?.status === "running")
 					this.store.files.request("recoverJob", id, this.backend.canResume?.(job) ?? false)
 				this.interrupted.delete(id)
@@ -79,7 +83,7 @@ export class ToolJobExecutor {
 			// server recovery, until worker shutdown is confirmed by the backend.
 			this.restoreReservations()
 			for (const job of this.store.listMetadata(["queued", "pending"])) {
-				if (job.name === COMPLETION_NOTICE) continue
+				if (job.name === COMPLETION_NOTICE || this.backend.isPaused?.(job)) continue
 				try {
 					if (job.status === "queued" && job.cancelRequested) {
 						this.store.finish(job.id, "cancelled", {
@@ -208,14 +212,15 @@ export class ToolJobExecutor {
 				return
 			}
 			if (
-				[
+				([
 					"run_playbook",
 					"generate_image",
 					"edit_image",
 					"generate_video",
 					"image_render",
 					"video_render",
-				].includes(job.name) &&
+				].includes(job.name) ||
+					songyaWriteToolNames.has(job.name)) &&
 				signal.reason instanceof RuntimeShutdownError &&
 				!this.store.getMetadata(job.id)?.cancelRequested
 			)

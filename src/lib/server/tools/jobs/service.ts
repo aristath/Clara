@@ -1,3 +1,4 @@
+import { isLegacyMemory, legacyMemoryToolNames, songyaWriteToolNames } from "../../memory/active"
 import { RuntimeShutdownError } from "../../core/shutdown"
 import { readdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
@@ -26,6 +27,7 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	let executor = executors.get(userId)
 	if (!executor) {
 		executor = new ToolJobExecutor(getToolJobStore(), {
+			isPaused: (job) => legacyMemoryToolNames.has(job.name) && !isLegacyMemory(),
 			canStart: (job) => !initializing || !job.resources.length,
 			isCoordinator: (job) =>
 				isCoordinatorTool(job.name) ||
@@ -40,7 +42,8 @@ export function getToolJobExecutor(): ToolJobExecutor {
 					"video_render",
 				].includes(job.name) ||
 				workflowNames.has(job.name) ||
-				job.name === "spawn_agent",
+				job.name === "spawn_agent" ||
+				songyaWriteToolNames.has(job.name),
 			holdPendingResources: (job) =>
 				job.external.some((external) => external.kind === "video" && !external.metadata?.receipt),
 			execute: async (job, signal) =>

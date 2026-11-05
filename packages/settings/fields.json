@@ -1,4 +1,5 @@
 {
+	"memoryEngine": "string",
 	"subconsciousEnabled": "boolean",
 	"contextSize": "number",
 	"memoryContext": {

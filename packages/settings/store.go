@@ -227,7 +227,7 @@ func (s *store) saveDevice(value any, editor bool) any {
 		}
 		input.Set("wakeWord", wake)
 	}
-	for _, key := range []string{"subconsciousEnabled", "memoryStore", "reasoningLevels", "defaultReasoningEffort", "speechVolume", "breathingVolume", "innerVoiceModel", "contextSize", "memoryContext", "chatCompaction", "presenceContextMessages", "toolIntentGuard"} {
+	for _, key := range []string{"memoryEngine", "subconsciousEnabled", "memoryStore", "reasoningLevels", "defaultReasoningEffort", "speechVolume", "breathingVolume", "innerVoiceModel", "contextSize", "memoryContext", "chatCompaction", "presenceContextMessages", "toolIntentGuard"} {
 		if input.Get(key) == nil && previous.Has(key) {
 			input.Set(key, previous.Get(key))
 		}

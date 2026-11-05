@@ -1,3 +1,4 @@
+import { isLegacyMemory } from "../memory/active"
 import { memoryRevisions } from "../memory/observations"
 import { markdownMemoryEngine } from "../memory/markdown-config"
 import { recollectionReference } from "./related-memories"
@@ -373,7 +374,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				tools = refreshedTools
 				continue
 			}
-			if (run.sessionId && recollections) {
+			if (run.sessionId && recollections && isLegacyMemory(settings)) {
 				const supplied = new Set(
 					projected.messages.flatMap((message) => {
 						const ref = recollectionReference(message)

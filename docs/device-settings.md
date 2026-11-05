@@ -47,3 +47,11 @@ User-preference saves now use atomic publication too, retaining existing file
 permissions and authorized symlink targets. A publication whose final flush fails
 still triggers reconciliation of visible preferences before reporting the error.
 Durability confirmation retries without rewriting the applied configuration.
+
+## Active memory engine
+
+`memoryEngine` is a shared device setting. Absent or `"songya"` selects Songya;
+only `"legacy"` re-enables the retained engine. Restart Core after changing it.
+Unrelated settings saves preserve the selection. Songya uses the registered MCP
+store’s `config.json` for query and record embeddings; `memoryStore` retains the
+legacy configuration for rollback and shared embedding consumers. See [memory](memory.md).

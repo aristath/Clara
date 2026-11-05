@@ -1,3 +1,5 @@
+import { isLegacyMemory } from "./active"
+import { songyaQuery, songyaOwners, type SongyaRecall } from "./songya"
 import { memoryContextFromSettings, type Settings, type MemoryRecallPreview } from "@clara/shared"
 import { recallText } from "../chat/related-memories"
 import type { FileChatMessage } from "../chat/markdown"
@@ -23,6 +25,37 @@ export async function lookupMessageMemories(settings: Settings, message: Pick<Fi
 					? "continuation"
 					: "ready"
 	let matches: MemorySearchMatch[] = []
+	let diagnostics: string[] | undefined
+	if (!isLegacyMemory(settings)) {
+		try {
+			if (status === "ready") {
+				const [result] = await songyaQuery<SongyaRecall[]>(settings, "recall", {
+					owners: songyaOwners(),
+					queries: [{ text, limit: Number.MAX_SAFE_INTEGER }],
+				})
+				if (result.mode !== "semantic") throw new Error("Semantic recall unavailable")
+				diagnostics = result.diagnostics?.map((d) => `${d.path}: ${d.message}`)
+				matches = result.items.map((r) => ({
+					id: r.id,
+					content: r.content,
+					relevance: r.score,
+					similarity: r.score,
+				}))
+			}
+		} catch (error) {
+			diagnostics = [error instanceof Error ? error.message : String(error)]
+		}
+		return {
+			status: diagnostics?.length && !matches.length ? ("unavailable" as const) : status,
+			text,
+			role: message.role,
+			enabled: config.enabled,
+			...policy,
+			timeoutMs: config.timeoutMs,
+			matches,
+			diagnostics,
+		}
+	}
 	if (text) {
 		const configEmbedding = embeddingConfigFromSettings(settings)
 		const vectors = encodeMessageVectors(

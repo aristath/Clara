@@ -1,3 +1,4 @@
+import { isLegacyMemory } from "./active"
 import { memoryScopeConfig } from "./config"
 import { MarkdownMemoryStore } from "./markdown"
 import type { Settings } from "$lib/types/settings"
@@ -8,6 +9,7 @@ let cachedKey: string | undefined
 
 /** Cache the Markdown store; configuration changes replace the instance. */
 export function createMemoryStore(settings: Settings): MemoryStore {
+	if (!isLegacyMemory(settings)) throw new Error("The legacy memory engine is disabled")
 	const key = memoryStoreCacheKey(settings)
 	if (cachedStore && cachedKey === key) return cachedStore
 

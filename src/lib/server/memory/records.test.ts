@@ -6,6 +6,7 @@ import { createMemoryRecord, patchMemoryRecord, memoryText } from "./records"
 
 it("publishes concurrent retries once and rejects changed input for the same operation", async () => {
 	const engine = markdownMemoryEngine({
+		memoryEngine: "legacy",
 		memoryStore: { userId: "publication", collectionName: "retries" },
 	} as Settings)
 	const operation = { operation_id: randomUUID() }
@@ -24,6 +25,7 @@ it("publishes concurrent retries once and rejects changed input for the same ope
 
 it("edits literal memory text and rejects stale changes", async () => {
 	const engine = markdownMemoryEngine({
+		memoryEngine: "legacy",
 		memoryStore: { userId: "publication", collectionName: "existing" },
 	} as Settings)
 	const saved = await engine.run("create", {

@@ -1,3 +1,5 @@
+import { isLegacyMemory } from "$lib/server/memory/active"
+import { songyaQuery, songyaWrite, type SongyaRecord } from "$lib/server/memory/songya"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { loadSettings } from "$lib/server/core/settings"
 import { createMemoryStore } from "$lib/server/memory/factory"
@@ -7,8 +9,22 @@ import { memoryDetails } from "../../request"
 import type { MemoryStoreUpdateInput } from "$lib/server/memory/store"
 import { MemoryEngineError } from "$lib/server/memory/markdown-engine"
 
-export async function GET({ params }: RequestEvent) {
+export async function GET({ params, url }: RequestEvent) {
 	const settings = await loadSettings()
+	if (!isLegacyMemory(settings)) {
+		const reply = await songyaQuery<{
+			record: SongyaRecord | null
+			diagnostics?: { path: string; message: string }[]
+		}>(settings, "read", {
+			id: url?.searchParams.get("source") ? undefined : params.id,
+			source: url?.searchParams.get("source") ?? undefined,
+		})
+		if (!reply.record && reply.diagnostics?.length)
+			error(503, "Songya catalogue is incomplete; retry reading this record")
+		if (!reply.record) error(404, "Memory not found")
+		return json(reply.record)
+	}
+
 	const memory = await createMemoryStore(settings).get(params.id)
 	if (!memory) error(404, "Memory not found")
 	return json(memory)
@@ -16,12 +32,23 @@ export async function GET({ params }: RequestEvent) {
 
 export async function DELETE({ params }: RequestEvent) {
 	const settings = await loadSettings()
+	if (!isLegacyMemory(settings)) error(405, "Deletion is unavailable in the Songya editor")
 	await createMemoryStore(settings).delete(params.id)
 	return json({ ok: true })
 }
 
 export async function PATCH({ params, request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
+	const settings = await loadSettings()
+	if (!isLegacyMemory(settings))
+		return json(
+			await songyaWrite(
+				settings,
+				"save_memory",
+				{ ...body, id: params.id },
+				request.headers.get("Idempotency-Key") ?? undefined,
+			),
+		)
 	const input: MemoryStoreUpdateInput = memoryDetails(body)
 
 	if (has(body, "content") || has(body, "memory")) {
@@ -46,7 +73,6 @@ export async function PATCH({ params, request }: RequestEvent) {
 		error(400, "expectedHash from the memory you opened is required")
 	input.expectedHash = body.expectedHash
 
-	const settings = await loadSettings()
 	const memory = await createMemoryStore(settings)
 		.update(params.id, input)
 		.catch((failure: unknown) => {

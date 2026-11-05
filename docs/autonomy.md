@@ -270,10 +270,9 @@ conversation. The scheduler additionally emits `autonomy.started`,
 
 ## Tool
 
-The native `memory_create` tool saves complete standalone content and returns its
-confirmed record. Use `memory_search` for ranked recall, `memory_list` for paginated
-listings and `memory_read` for a selected record. Saves use existing durable retry
-identity and queue reviewed background organization.
+Autonomy uses the active Songya MCP tools for deliberate long-term memory writes
+and retrieval. Automatic recall uses the current profile’s and Clara’s memories.
+Writes do not enqueue legacy revision or organization work. See [memory](memory.md).
 
 For calendar entries and schedules, Clara should use the event tools:
 `event_item_add`, `event_item_change`, `event_item_remove`, `event_item_show`,
