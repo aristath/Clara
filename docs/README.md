@@ -36,6 +36,7 @@ current feature guide and inspect the actual operation's result.
 - [Go migration roadmap](go-migration-roadmap.md) — ordered TODOs, ownership handoffs, and release gates for the full application migration.
 - [First Go host handoff](go-host-handoff.md) — current owners, proxy trust, process lifetimes, and the M1 cutover.
 - [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
+- [Go migration behavior baseline](go-migration-fixtures.md) — reusable fixtures and recovery checks for the application rewrite.
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
 - [Device settings](device-settings.md) — file storage, recovery.
