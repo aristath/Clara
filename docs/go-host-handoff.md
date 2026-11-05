@@ -1,0 +1,269 @@
+# First Go host: ownership and cutover
+
+This is the M0.3 handoff for M1 in the [migration roadmap](go-migration-roadmap.md).
+It proposes the first host transition; it does not describe an already shipped Go
+Core or authorize migrating domain execution ahead of its roadmap milestone.
+
+Source baseline: `6c51c7c824b4e72d920668d438e5e0d297f114e1`, inspected on
+2026-11-05. The [M0.2 inventory](go-migration-inventory.md) supplies the complete file census and migration
+assignments. This map follows the process, trust and state boundaries affected by
+the first handoff instead of repeating that census or the [API inventory](api-routes.md).
+Refresh source and active release ownership before implementation.
+
+## Decision: move the front door, keep one execution Core
+
+M1 makes the Go application the public listener at the existing configured
+address/port. Node becomes a private loopback upstream. Keep Node in a temporary,
+separately supervised legacy unit rather than having the Go proxy spawn or adopt
+execution processes. A Go-host crash must not create or terminate another Core.
+This is one evolving Go application, not a permanent gateway product.
+
+| Responsibility                                                                                         | Current owner                                               | During coexistence and at M1 completion                                                        |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Public HTTP listener, connection forwarding, process readiness                                         | Node `clara.service`                                        | Go `clara.service`, same public address/port; explicit forwarding to private Node              |
+| HTTP route semantics, cookies, profile context, authorization, body limits, React/static responses     | Node Hono                                                   | Same Node owner behind Go; direct Go handlers arrive with later domain/UI handoffs             |
+| Live channel producer, subscriptions, replay/ack and cancellation semantics                            | Node, backed by existing native owners                      | Same Node owner; Go tunnels existing HTTP streams and three WebSockets                         |
+| Native storage/query workers and retained observations                                                 | Node supervisor plus existing Go domain processes           | Unchanged; Go front door opens no second store-backed owner                                    |
+| Chat/agents, tool callbacks, resource leases, playbooks, provider execution and background supervision | Node application host plus its existing native capabilities | Unchanged; no second scheduler, dispatcher, sender or hardware owner                           |
+| Legacy process lifetime and restart                                                                    | Existing user unit/Podman commands                          | Temporary `clara-legacy-core.service`; one Node Core, same home/cwd/state                      |
+| Future native UI templates/assets                                                                      | Separate UI branch/prototype                                | Reuse its Go handler structure when integrated; M1 preserves the shipped `/app/*` UI meanwhile |
+
+The temporary unit and proxy protocol disappear in M7, after their last real
+caller is removed. They do not become another domain service or durable registry.
+M2–M5 repeat the resource-specific handoff mapping before transferring writers or
+effects out of legacy Core.
+
+## Current processes and startup evidence
+
+The installed `clara.service` was read on 2026-11-05: it runs Node 24.22.2 in the
+`clara` toolbox at `/var/home/aristath/clara`, serving `0.0.0.0:3000`. Its actual
+Node process also owns the authenticated mobile proxy on `127.0.0.1:44444`.
+Systemd's main PID is the Podman wrapper, not the Node listener. The installed
+`single-gpu.conf` selects Node 24; the tracked drop-in still names `/usr/bin/node`.
+Inspect effective units, not just tracked templates.
+
+[index.ts](../src/server/index.ts) establishes telemetry and starts
+[runtime.ts](../src/server/runtime.ts), which attaches Hono, body handling and
+[WebSockets](../src/server/app-websockets.ts), then calls
+[startup.ts](../src/server/startup.ts). The startup list owns exactly one instance
+of push delivery, tool jobs, media cleanup, chat queue/compaction, memory recall/
+consolidation, voice/breathing, activity/MCP, autonomy, inner voice, follow-ups,
+automation/event delivery, calendar sync, SOUL, playbook queue/cleanup and mobile
+access. Every one stays there in M1.
+
+Shutdown stops admissions/supervisors before awaiting workers and integrations.
+[shutdown.ts](../src/server/shutdown.ts) gives Core 25 seconds within the unit's
+30-second stop timeout. Keep the established drain/recovery behavior; an operator
+release still waits for useful live work rather than relying on that deadline.
+
+Node's [Go bridge](../src/lib/server/core/go-engine.ts) owns the I/O workers,
+pending calls and reconnection; [FIFO](../scripts/go-engine-worker.mjs) and
+[ID-framed](../scripts/go-store-worker.mjs) scripts launch the native processes.
+Private LLM/media/process/audio pipes are additional entry points, not extra
+domain owners to start in Go. Native LLM HTTP/retry logic already exists; M1 does
+not reimplement it or move the TS chat/agent loops.
+
+## Callers that must still reach the same application
+
+| Caller / ingress                | Current path and evidence                                                                                                                                            | M1 requirement                                                                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser, current React UI       | [shared client](../packages/clara-shared/src/client.ts), [web client](../apps/clara-web/src/client.ts), [live client](../apps/clara-web/src/live-client.ts)          | Same-origin APIs and `/app/*`; preserve URLs, cookies, redirects and response shapes                                                                                |
+| Android wrapper and push links  | [MainActivity](../apps/clara-app/app/src/main/kotlin/clara/app/MainActivity.kt), [Authentication](../apps/clara-app/app/src/main/kotlin/clara/app/Authentication.kt) | Preserve paired origin, challenge/session/logout, uploads/downloads and `/app/chat?session=…`; no re-pairing                                                        |
+| Cloudflare/mobile ingress       | [mobile lifecycle](../src/lib/server/mobile/index.ts), [proxy](../src/lib/server/mobile/proxy.ts)                                                                    | Existing paired-device gate, origin/Host checks, revocation timer and port 44444 remain Node-owned; its upstream becomes the public Go port                         |
+| Model/provider media retrieval  | [messages.ts](../src/lib/server/chat/messages.ts), `/api/chat/media`                                                                                                 | Keep `internalMediaBaseUrl` pointing to the public Go address; preserve path/user query and genuine loopback trust                                                  |
+| Physical phone display          | [display client](../src/lib/server/display/client.ts)                                                                                                                | Existing loopback port-3000 chat links continue to work                                                                                                             |
+| Service/automation clients      | [service authentication](../src/lib/server/core/service-auth.ts), [eval-playbook](../scripts/eval-playbook.mjs), generated route/tool catalogs                       | Preserve authenticated service headers and selected profile; do not infer permission merely from arrival at the proxy                                               |
+| Operator CLI entries            | `configure-songya`, `configure-calendar-sync`, `chat-memory-review`, `configured-users`, `soul-reactions`, `run-soul-update` under `scripts/`                        | Existing explicit commands remain operator entries; never run them as a second Go-host bootstrap/scheduler. They can load TS/native owners outside the server graph |
+| Folder playbooks/custom recipes | [orchestrator runner](../src/lib/server/playbooks/orchestrator-runner.ts), bundled/copied JS helpers                                                                 | Node `vm`, `require`, globals and effect callbacks remain with Node; no script/helper rewrite or copied-recipe replacement in M1                                    |
+| Development and boot            | [dev watcher](../scripts/dev.mjs), [service](../systemd/clara.service), [updater](../scripts/clarabox-self-update.sh)                                                | Update both public/legacy launch and process matching deliberately; preserve independent backend services. Never run the hard-reset updater as an inspection tool   |
+
+The native UI branch was inspected at `d157705f` (Memory complete, Skills next),
+local/unpushed. Its Go host already uses `httputil.ReverseProxy`, original Host,
+immediate flushing and the existing `/api/` WebSockets. Reuse that structure;
+its preview on ports 3000/3001 is not a deployed Core replacement. Its
+`apps/clara-ui/core.ts` disables background services through an option absent from
+main's runtime: that preview mode must not be the production legacy entry point.
+Keep its previews running and use disposable ports/data for M1 checks.
+
+## Stores, effects and live resources: no M1 writer transfer
+
+“Go owner” below means the existing domain implementation and its current host
+invocation, not permission for the new front door to open another instance.
+Operator/admin entries and ordinary user edits remain explicit outside callers;
+they are not additional background daemons for the front door to start.
+
+| State / resource                                             | Actual owner and callers                                                                                                                                       | Canonical or live authority retained through M1                                                                                                                                                                       |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Credentials, profiles, pairing and settings                  | `packages/auth`, `packages/settings`; Core auth/users/settings adapters, HTTP/device APIs, operator config commands                                            | Existing `~/.clara/shared/{auth,users,paired-devices,settings}.json`, profile settings and native guards. Reads may initialize/recover; front door must not bootstrap or rotate them                                  |
+| Trusted service credential                                   | Core's `serviceAuthToken` and operator/service clients read the existing supplied file                                                                         | `shared/service-auth.json`; no application writer is added. Go may read the existing token through shared storage for the transport assertion below, never create/replace it                                          |
+| Conversations, queues, jobs, follow-ups and private thoughts | `packages/conversations`; chat/tool/session routes, agent/tools, queue/autonomy/inner-voice/notification callers                                               | Profile Markdown chats, archived/worker chats, `.message-sequence`, standalone action Markdown, accepted receipts/checkpoints. Core retains source/directory observations, mutation intentions and live caches        |
+| Actual chat/tool execution and leases                        | Core run registry, [job service](../src/lib/server/tools/jobs/service.ts), [executor](../src/lib/server/tools/jobs/executor.ts), native conversation decisions | Core callbacks, aborts, promises, per-profile executors and process-wide `resourceOwners`. A proxy/worker replacement must not free a live lease or resubmit accepted effects                                         |
+| Playbooks                                                    | `packages/playbook-runtime`, Core queue/runner, manual and nested callers                                                                                      | Bundled/user definition roots, existing checksummed `playbook-runtime/` queue/run/step/output/event records and JS `.work` checkpoints; Core still performs model/tool/shell/media callbacks                          |
+| Notification publication and delivery                        | Conversations/auth native owners; Core notification producers and retained-state supervisor                                                                    | Notifications chat, per-profile `push.json`, existing Firebase credential; native sender/outcomes stay single-owned, including delayed settlement and ambiguous-send retry identity                                   |
+| Identity, instructions, skills, files and scratchpad         | Existing identity/instructions/workspace-files owners and Core tools/editors                                                                                   | Versioned SOUL/USER Markdown, overlays, authorized workspace paths, scratchpad. Reuse current formats, permissions, symlink behavior and storage APIs                                                                 |
+| Events, todos, calendar, agenda, automations and cooking     | Existing Go domain owners; Core APIs/tools, sync, automation and delivery loops                                                                                | Existing shared per-record JSON/envelopes/allocation/recovery data, user automation records and delivery receipts; model/provider callbacks and timers remain in Core                                                 |
+| Media/assets and cleanup                                     | Existing native media owner, Core library/generation/publication and playbook callers                                                                          | Profile asset bytes/metadata sidecars, breathing metadata, source/reference inventories and accepted outputs. Unavailable inventories are not empty cleanup snapshots                                                 |
+| Memory and MCP                                               | Native MCP/process owners, configured Songya MCP and query child, Core client pool/recall, explicit operator CLIs                                              | Active Songya location comes from configured `--store`/`--config`; writes reuse its existing invocation receipts. Legacy collection paths apply only to explicit `memoryEngine:"legacy"`; do not select it on failure |
+| Audio, sounds, lighting, display and telemetry               | Existing audio/process/sounds/lighting/telemetry owners plus Core focus/listener/playback/device clients                                                       | Live capture/playback/animation/process ownership, existing settings/caches and external device services. No new front-door controller or hardware acquisition                                                        |
+| Inference/model/GPU admission and external services          | Independent router, model, image/video, embedding, ASR/TTS, display and RDP services; Core's existing clients                                                  | Installed backend configuration and live queues stay with those services. Keep one model instance and current context/parallel-slot settings; a Core host release does not restart or reconfigure these backends      |
+| Terminal/desktop connections                                 | [terminal adapter](../src/server/terminal.ts) with native Go PTY/process runtime; [desktop adapter](../src/server/desktop.ts) with Guacamole TCP               | Connection-scoped input/output, acknowledgement/backpressure and close handlers stay in Node. A disconnected PTY/RDP tunnel follows existing close behavior; it is not a durable chat job                             |
+| Live subscriptions/activity/meters                           | [live.ts](../src/server/live.ts), Core run/activity/playbook registries and audio meters                                                                       | Node owns replay positions, bounded windows, acknowledgements, visibility and heartbeat. Go owns only its forwarding connections; logical run cancellation remains an application operation                           |
+
+Detailed layouts remain in the existing storage/domain guides and native READMEs;
+the active memory configuration, rather than the legacy paths in older storage
+text, determines Songya's location. No data conversion, extra index, ledger or
+new public domain API is needed for this first handoff.
+
+## Trust and transport contract
+
+### Preserve provenance without granting service authority
+
+[Current HTTP middleware](../src/server/app.ts) resolves cookie identity first,
+then an authenticated service user, then the existing fallback profile. Only a
+real service token or the socket-derived marker for `/api/playbook-queue`,
+`/api/memory/*`, `/api/chat/media` permits service admission. A plain loopback
+reverse proxy would otherwise turn every remote caller into a local service.
+
+M1 adds a small **legacy proxy mode**, enabled only for the private Node listener:
+
+1. Go strips caller-supplied proxy/local-marker assertions and derives locality
+   from its actual peer, not `Host`, `Forwarded` or client `X-Forwarded-For`.
+2. Go sends a dedicated, authenticated transport assertion carrying that locality,
+   using the already supplied service credential: `X-Clara-Proxy-Token` and
+   `X-Clara-Proxy-Local: 0|1`. These are private transport fields; never inject the public service-token/user headers on behalf of a remote client.
+3. Node requires a loopback upstream peer and verifies the assertion independently
+   of application service authentication,
+   removes proxy-only headers before dispatch, and sets the existing local marker
+   only for an authenticated local assertion. In proxy mode, absent/invalid
+   assertions do not gain local privilege from the upstream socket's address.
+4. Cookie/service authentication and profile precedence remain the existing Node
+   code. Proxy credentials alone never set `serviceAuthenticated` or select a user.
+   Missing/unreadable credentials do not trigger bootstrap or fail-open behavior;
+   ordinary cookie-authenticated work can continue while privileged locality waits
+   for restoration. Do not log or return the transport secret.
+
+Use shared storage for Go configuration/credential reads, preserving the existing
+supported file/symlink semantics. This introduces no new credential file, identity
+database, RPC platform or token-rotation owner. The proxy mode/assertion disappears
+with Node; ordinary service authentication remains.
+
+### Forward the application contract
+
+- Declare the legacy `/api/` and `/app` families, current bootstrap/static paths
+  and legacy not-found handling in source; use the route inventory for coverage,
+  not a duplicate generated router. Preserve Hono method behavior (including HEAD
+  for GET), original Host, Origin, method, escaped
+  path/query, body bytes, cookies, multiple Set-Cookie values, redirects and status/
+  error shapes. Unknown APIs keep the existing 404 behavior.
+- Preserve client guards such as `X-Clara-Expected-User` and URI-encoded
+  `X-Clara-Memory-Collection` when their owning UI/backend changes are integrated.
+  They are not authority headers. The current mobile proxy strips all `x-clara-*`;
+  the UI/mobile owner must reconcile that filter before shipping these guards
+  remotely. Do not claim branch-only protections already exist on main.
+- Keep Node's 50 MiB ordinary body limit, 4 KiB mobile limit and streaming attachment
+  exception. Add no lower Go buffering/body or whole-response deadline that breaks
+  uploads, long generation, speech or streams.
+- Forward streaming HTTP incrementally and tunnel `/api/live/ws`, `/api/terminal/ws`
+  and `/api/desktop/ws`; Node retains cookie-only upgrade authentication, same-host
+  HTTP(S) Origin checks, 64 KiB inbound-message admission, replay and backpressure. A socket
+  service-token header alone does not authenticate a WebSocket.
+- Go must not convert a disconnect into an extra application cancel command.
+  Close its upstream connection and preserve the existing Node handler's behavior:
+  accepted chat/playbook work can continue; connection-scoped PTY/desktop resources
+  close as they do now. Reconnect reuses existing run/receipt identifiers.
+- Use the existing UI's `ReverseProxy.Rewrite` approach; deliberately preserve Host
+  and flush promptly. Standard forwarding-header helpers are not an authorization
+  mechanism. The [Go proxy contract](https://pkg.go.dev/net/http/httputil#ReverseProxy)
+  documents header rewriting and streaming; verify these against the pinned build.
+- Do not replay mutation requests or application commands after an ambiguous
+  upstream failure, including through HTTP transport retries. Return an upstream
+  error/close an already-started stream and let existing receipt-based recovery
+  reconcile. Test the actual transport with a write accepted before reply loss;
+  do not assume a reverse proxy automatically guarantees one attempt.
+
+## Binding, lifecycle and rollback
+
+Keep `runtime.server.hostname`/`port` as the public Go address (currently port 3000) and `internalMediaBaseUrl` on that public address. Add only a private legacy
+port to the existing runtime configuration, bind it to loopback and validate it
+does not collide. A `--legacy-core` entry option should select this mode and the
+new `legacyProxyMode`/`publicPort` runtime options; these are proposed M1 adapters,
+not APIs already present on main. Update process matching for the added argument.
+Node's bind override and the public port supplied to
+`startBackgroundServices` must be separate: otherwise `startMobileAccess(port)`
+continues to bypass Go or creates a forwarding loop. The mobile proxy stays
+Node-owned but forwards to the public Go port, whose private upstream is Node.
+
+Proposed temporary service arrangement:
+
+- `clara.service`: the final Go host entry, requesting/ordering the legacy unit
+  with `Wants=`/`After=`. It never spawns a second Node process or store worker.
+- `clara-legacy-core.service`: the existing Node entry and its full background
+  startup, private bind/proxy mode and existing drain/restart behavior. It remains
+  active when only the front door is replaced. Do not add restart/stop propagation
+  that defeats that boundary; verify it with a running controlled job.
+- Keep the necessary toolbox/boot/external-service dependencies. Update the
+  installed ExecStart override and Node-specific pre-start/stop/post-stop matching
+  in the right unit. A Go-host stop must not run the legacy Node kill command.
+  Preserve unrelated embeddings/inference drop-ins and settings.
+
+This uses ordinary [systemd dependency and ordering semantics](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html)
+instead of PID adoption, a new supervisor or an ownership database. Ordering is
+not application readiness. Node-upstream outages must leave Go able to recover
+and serve appropriate unavailable responses; do not substitute a fake healthy
+response for the authenticated `/api/health` contract.
+
+1. Build and qualify the combined Go/legacy candidate at isolated ports/data.
+   Confirm both hosts can read the existing transport credential before cutover;
+   if it is unavailable, keep the current owner running until repaired.
+   Keep the native UI preview and real execution owners untouched.
+2. Obtain the release slot, respect inference/media reservations and take the
+   authoritative full idle gate. Stop new public admissions and drain the current
+   Node Core using its existing shutdown; wait for the actual process to exit.
+3. Install/reload only the intended unit/config changes. Start the single legacy
+   owner on its private address, then the Go listener on the original public port.
+   Probe through Go, not an accidentally surviving old public Node listener.
+4. A Go-only failure/restart drops its connections but leaves legacy jobs, guards
+   and resource leases alive. The Go service manager restarts only Go; the existing
+   clients reconnect through the same public URLs. Explicitly close Go-owned
+   upgraded connections during shutdown; HTTP shutdown alone does not own their
+   application lifetime.
+5. A legacy failure uses its existing single-owner restart and canonical recovery.
+   Go neither launches a replacement itself nor retries accepted commands. Missing
+   records defer the affected work rather than becoming new/empty state.
+6. A full application release/stop explicitly coordinates **both** units: quiesce
+   the front door, drain/stop legacy, wait, then start legacy and Go in order. Update
+   operations/dev/self-update commands so a changed TS build cannot remain loaded
+   merely because someone restarted only Go.
+7. Rollback also drains/stops both owners first, disables the temporary legacy
+   activation, restores the intended prior Node unit/effective override and public
+   bind, then starts exactly one old Core. Restore versioned code/config using the
+   existing release mechanism, not user data or inference settings. Existing record
+   formats/receipts remain valid; no automatic per-request fallback or new backup
+   scheme is introduced.
+
+## Ordered M1 work and acceptance
+
+- [ ] Compose the Go application entry/build with the existing UI host structure;
+      preserve the shipped legacy pages until their native replacements are integrated.
+- [ ] Add the private Node bind/proxy mode and public-port separation, then explicit
+      HTTP/stream/upgrade forwarding and authenticated request provenance.
+- [ ] Wire the two temporary service lifetimes and complete full-release, Go-only
+      restart, legacy recovery and rollback operations; remove all duplicate launch paths.
+- [ ] Use M0.4's real predecessor captures with controlled providers. Compare direct
+      TS and Go-fronted responses, profile/auth/cookie behavior, encoded file paths,
+      uploads/body boundaries, long streams and every upgrade channel.
+- [ ] Prove an anonymous remote caller cannot forge local/service/profile authority;
+      genuine local/internal and authenticated service callers still work. Cover paired
+      mobile paths and branch guard headers when integrated.
+- [ ] Prove exactly one daemon Core, native writer set, scheduler, sender and resource
+      lease owner across Go/legacy faults. Drop a reply after an accepted write and kill
+      the front door during a controlled job: no replay or premature lease release.
+- [ ] Prove disconnect/reconnect semantics, including PTY/desktop cleanup, follow the
+      original handlers; store outage/recovery cannot authorize an empty reset or cleanup.
+- [ ] Release at a safe boundary and verify the actual Go and Node processes, loaded
+      revision/native bytes, authenticated health, one affected capability and served
+      assets through the public address. Preserve current model/context/GPU settings.
+
+M0.3 supplies this map; M0.4 still supplies fixtures and M1 implements the change.
+No domain writer, background timer, script engine or physical callback was migrated
+by producing this document.

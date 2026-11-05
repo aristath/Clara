@@ -177,10 +177,12 @@ worktrees unless the implementation task explicitly calls for one.
       Record deliberate browser/build-only exceptions with a reason.
       [Source inventory](go-migration-inventory.md): baseline `6c51c7c8`, 1292 paths,
       execution entries, native owners, exceptions and separately pinned UI/deployed scope.
-- [ ] **M0.3** For the first owner handoff, list every caller, writer, queue,
+- [x] **M0.3** For the first owner handoff, list every caller, writer, queue,
       supervisor, live resource and persisted format. Repeat this small mapping for
       each later handoff; keep it with the implementation rather than inventing a
       permanent migration registry.
+      [First Go host handoff](go-host-handoff.md): source baseline `6c51c7c8`,
+      reconciled with the integrated M0.2 inventory. No runtime ownership moved.
 - [ ] **M0.4** Capture baseline behavior and predecessor fixtures for auth/profile
       isolation, chat/tool continuation, privacy, queue recovery, deletion, playbooks,
       notifications and browser reconnect. Use controlled external capabilities.
@@ -479,7 +481,8 @@ release record; this document should remain a usable checklist.
 | -------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | M0.1                 | Complete: GO migrations - 1; verified baseline and coordinated handoffs    | This documentation commit; application baseline `8ae1ebbd` | Four clean source reviews; locked formatting/docs checks                                        | Dated process/native/health/asset snapshot above; deletion and FCM release proofs verified |
 | M0.2                 | Complete: GO migrations - 2; [source inventory](go-migration-inventory.md) | This documentation commit; source baseline `6c51c7c8`      | Clean source/isolation/holistic/simplification cycle; 1292 paths reconciled; docs/format checks | Documentation only; no application, configuration or canonical data changes                |
-| M0.3–M0.4            | Planned                                                                    | —                                                          | —                                                                                               | —                                                                                          |
+| M0.3                 | Complete: GO migrations - 1; [host handoff](go-host-handoff.md)            | This documentation commit; source baseline `6c51c7c8`      | Clean source/isolation/holistic/simplification cycle; locked docs/format checks                 | Documentation only; one legacy execution owner specified, no runtime/data/config changes   |
+| M0.4                 | Planned                                                                    | —                                                          | —                                                                                               | —                                                                                          |
 | M1                   | Planned                                                                    | —                                                          | —                                                                                               | —                                                                                          |
 | M2                   | Planned; reuse native domain owners                                        | —                                                          | —                                                                                               | —                                                                                          |
 | M3                   | Planned                                                                    | —                                                          | —                                                                                               | —                                                                                          |
