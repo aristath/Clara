@@ -13,6 +13,8 @@
 		generationStatuses,
 		live,
 		findUploadedMedia,
+		deleteMediaSelection,
+		mediaDeleteTargets,
 	} from "/generated/client.min.js"
 	Alpine.data("mediaLibrary", () => {
 		let scope = null
@@ -69,6 +71,245 @@
 			formatFileSize,
 			generationActive,
 			generationStatuses,
+			selection: {},
+			resultQuery: "",
+			searchPending: false,
+			searchTimer: null,
+			bulkBusy: false,
+			bulkRecovering: false,
+			bulkPending: [],
+			bulkTargets: [],
+			bulkProgress: 0,
+			bulkError: "",
+			bulkJournalError: "",
+			bulkJournalBlocked: false,
+			bulkJournalDamaged: false,
+			bulkController: null,
+			bulkReturnFocus: null,
+			get bulkKey() {
+				return "clara-ui-media-delete:" + this.profile
+			},
+			get querySignature() {
+				return JSON.stringify([this.search, this.kind, this.source, this.page])
+			},
+			get selectionBusy() {
+				return (
+					this.loading ||
+					this.searchPending ||
+					this.bulkBusy ||
+					this.bulkRecovering ||
+					this.resultQuery !== this.querySignature
+				)
+			},
+			get selectedCount() {
+				return Object.keys(this.selection).length
+			},
+			get pageSelected() {
+				return (
+					!!this.result?.items.length &&
+					this.result.items.every((asset) => Object.hasOwn(this.selection, asset.id))
+				)
+			},
+			get pagePartialSelected() {
+				return (
+					!this.pageSelected && !!this.result?.items.some((asset) => Object.hasOwn(this.selection, asset.id))
+				)
+			},
+			toggleSelection(asset) {
+				if (this.selectionBusy) return
+				const next = { ...this.selection }
+				if (Object.hasOwn(next, asset.id)) delete next[asset.id]
+				else
+					Object.defineProperty(next, asset.id, {
+						value: asset.filename,
+						enumerable: true,
+						configurable: true,
+						writable: true,
+					})
+				this.selection = next
+			},
+			togglePage() {
+				if (this.selectionBusy) return
+				const next = { ...this.selection },
+					remove = this.pageSelected
+				for (const asset of this.result?.items ?? []) {
+					if (remove) delete next[asset.id]
+					else
+						Object.defineProperty(next, asset.id, {
+							value: asset.filename,
+							enumerable: true,
+							configurable: true,
+							writable: true,
+						})
+				}
+				this.selection = next
+			},
+			clearSelection() {
+				this.selection = {}
+			},
+			searchChanged(value) {
+				clearTimeout(this.searchTimer)
+				this.search = value
+				this.page = 1
+				this.clearSelection()
+				this.searchPending = true
+				this.readVersion++
+				this.loading = false
+				this.searchTimer = setTimeout(() => {
+					this.searchPending = false
+					void this.load()
+				}, 200)
+			},
+			persistBulk() {
+				if (!this.profile || this.bulkJournalBlocked) return
+				try {
+					if (this.bulkPending.length) sessionStorage.setItem(this.bulkKey, JSON.stringify(this.bulkPending))
+					else if (!this.bulkJournalDamaged) sessionStorage.removeItem(this.bulkKey)
+				} catch {
+					this.bulkJournalError =
+						"Deletion progress could not be saved. Keep this tab open until it finishes."
+				}
+			},
+			restoreBulk() {
+				let raw
+				try {
+					raw = sessionStorage.getItem(this.bulkKey)
+					if (!raw) return
+					const parsed = mediaDeleteTargets(JSON.parse(raw))
+					this.bulkPending = parsed.targets
+					if (parsed.damaged) throw Error("Unreadable deletion entries")
+				} catch {
+					this.bulkJournalDamaged = true
+					try {
+						if (raw === undefined) this.bulkJournalBlocked = true
+						else if (raw) sessionStorage.setItem(this.bulkKey + ":recovery:" + Date.now(), raw)
+					} catch {
+						this.bulkJournalBlocked = true
+					}
+					this.bulkJournalError =
+						"Earlier deletion data could not be fully read. Its original is retained; other files remain available."
+				}
+				this.selection = Object.fromEntries(this.bulkPending)
+				if (this.bulkPending.length) void this.reconcileBulk()
+			},
+			confirmedRemoval(id) {
+				const before = this.bulkPending.length
+				const next = { ...this.selection }
+				delete next[id]
+				this.selection = next
+				this.bulkPending = this.bulkPending.filter((item) => item[0] !== id)
+				this.persistBulk()
+				if (before && !this.bulkPending.length && !this.bulkBusy) {
+					this.notice = "Earlier deleted files are confirmed unavailable."
+					this.noticeError = false
+				}
+			},
+			async reconcileBulk() {
+				if (this.bulkBusy || this.bulkRecovering || !this.profile || !this.bulkPending.length) return
+				const version = this.version
+				let changed = false
+				this.bulkRecovering = true
+				this.bulkError = ""
+				try {
+					for (const [id] of [...this.bulkPending]) {
+						if (version !== this.version) return
+						await this.authorized()
+						if (version !== this.version) return
+						try {
+							await clara.media.details(id)
+						} catch (error) {
+							if (version !== this.version) return
+							if (Number(error.status) === 404) {
+								this.confirmedRemoval(id)
+								changed = true
+							} else if (this.scopeError(error)) return
+							else
+								this.bulkError =
+									"Some earlier deletions could not be checked. Their original targets are retained."
+						}
+					}
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error)) this.bulkError = error.message
+				} finally {
+					if (version === this.version) {
+						this.bulkRecovering = false
+						if (changed) {
+							this.writeVersion++
+							this.refresh()
+						}
+					}
+				}
+			},
+			askBulkDelete(pending = false) {
+				if (this.bulkBusy || this.bulkRecovering || !this.profile) return
+				const targets = pending ? this.bulkPending : Object.entries(this.selection)
+				if (!targets.length) return
+				this.bulkTargets = targets.map(([id, name]) => [id, name])
+				this.bulkReturnFocus = document.activeElement
+				this.bulkError = ""
+				this.bulkProgress = 0
+				this.$refs.bulkDialog.showModal()
+			},
+			closeBulk() {
+				if (this.bulkBusy) return
+				this.$refs.bulkDialog.close()
+				this.bulkReturnFocus?.focus?.()
+			},
+			async deleteSelected() {
+				if (this.bulkBusy || !this.bulkTargets.length) return
+				const version = this.version,
+					controller = new AbortController(),
+					files = this.bulkTargets.map(([id, name]) => [id, name])
+				this.bulkController = controller
+				this.bulkBusy = true
+				this.writeVersion++
+				this.bulkPending = mediaDeleteTargets([...this.bulkPending, ...files]).targets
+				this.persistBulk()
+				try {
+					const result = await deleteMediaSelection(
+						files,
+						async (id) => {
+							try {
+								controller.signal.throwIfAborted()
+								await this.authorized()
+								controller.signal.throwIfAborted()
+								// Canonical absence prevents replay after an accepted delete lost its response.
+								await clara.media.details(id)
+								controller.signal.throwIfAborted()
+								return await clara.media.delete(id)
+							} catch (error) {
+								if (version === this.version && this.scopeError(error)) controller.abort()
+								throw error
+							}
+						},
+						(completed, id, removed) => {
+							if (version !== this.version) return
+							this.bulkProgress = completed
+							if (removed) this.confirmedRemoval(id)
+						},
+						controller.signal,
+					)
+					if (version !== this.version) return
+					this.notice = result.failures.length
+						? `Deleted ${result.deleted} of ${result.total} files. Failed: ${result.failures.map((file) => file.name + ": " + file.error).join("; ")}`
+						: `Deleted ${result.deleted} files.`
+					this.noticeError = !!result.failures.length
+					if (result.deleted) this.page = 1
+					this.bulkBusy = false
+					this.closeBulk()
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error)) this.bulkError = error.message
+				} finally {
+					if (version === this.version) {
+						this.bulkBusy = false
+						this.bulkController = null
+						this.writeVersion++
+						this.persistBulk()
+						this.refresh()
+						void this.reconcileBulk()
+					}
+				}
+			},
 			get pageCount() {
 				return Math.max(1, Math.ceil((this.result?.total ?? 0) / 48))
 			},
@@ -87,6 +328,7 @@
 					try {
 						if (this.profile) await this.authorized()
 						this.refresh()
+						void this.reconcileBulk()
 						this.refreshJobs()
 					} catch (error) {
 						if (!this.scopeError(error)) this.error = error.message
@@ -126,6 +368,8 @@
 				void this.load()
 			},
 			destroy() {
+				clearTimeout(this.searchTimer)
+				this.bulkController?.abort()
 				this.version++
 				for (const timer of [this.timer, this.jobsTimer, this.authTimer]) clearInterval(timer)
 				for (const off of this.unsub) off()
@@ -164,6 +408,10 @@
 				else void this.load()
 			},
 			filters() {
+				clearTimeout(this.searchTimer)
+				this.searchPending = false
+				this.clearSelection()
+				this.refreshPending = false
 				this.page = 1
 				this.readVersion++
 				this.loading = false
@@ -177,7 +425,12 @@
 				void this.load()
 			},
 			async load() {
+				if (this.bulkBusy || this.searchPending) {
+					this.refreshPending = true
+					return
+				}
 				if (this.loading || this.reloading) return
+				const signature = this.querySignature
 				const version = this.version,
 					request = ++this.readVersion,
 					epoch = this.writeVersion,
@@ -204,12 +457,14 @@
 					if (this.profile !== profile) {
 						this.profile = scope = profile
 						this.restoreUploads()
+						this.restoreBulk()
 						void this.loadJobs()
 					}
 					const result = await clara.media.list(options)
 					await this.authorized()
 					if (version !== this.version || request !== this.readVersion || epoch !== this.writeVersion) return
 					this.result = result
+					this.resultQuery = signature
 					this.error = ""
 					const maximum = Math.max(1, Math.ceil(result.total / 48))
 					if (this.page > maximum) {
@@ -263,7 +518,11 @@
 				this.refreshJobs()
 			},
 			updated(detail) {
+				this.writeVersion++
+				this.readVersion++
+				this.loading = false
 				if (detail.action === "deleted") {
+					this.confirmedRemoval(detail.id ?? detail.asset?.id)
 					if (this.result?.items.length === 1 && this.page > 1) this.page--
 					this.notice = detail.recovered
 						? "File no longer available."
@@ -478,6 +737,7 @@
 						this.journalUploads()
 						this.$refs.upload.value = ""
 						if (saved) {
+							this.clearSelection()
 							this.search = ""
 							this.kind = this.source = "all"
 							this.page = 1

@@ -1,5 +1,37 @@
 {{define "media-library"}} {{template "workbench-style" .}}
 <style>
+	.media-library .library-selection {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 1rem 0;
+	}
+	.media-library .library-selection label {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 44px;
+	}
+	.media-library input[type="checkbox"] {
+		width: 24px;
+		height: 24px;
+		margin: 0;
+		display: inline;
+		flex: none;
+	}
+	.media-library .asset-select {
+		display: grid;
+		place-items: center;
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.media-library .bulk-targets {
+		max-height: 30dvh;
+		overflow: auto;
+		overflow-wrap: anywhere;
+	}
+
 	.media-library .library-controls {
 		margin: 1rem 0;
 	}
@@ -147,7 +179,7 @@
 	x-data="mediaLibrary"
 	@native-media-created.window="created($event.detail)"
 	@chat-media-updated.window="updated($event.detail)"
-	@chat-access-revoked.window="reloadProfile()"
+	@chat-access-revoked.window="if (!$event.detail?.id) reloadProfile()"
 >
 	<h1>Media library</h1>
 	{{template "live-status" .}}
@@ -180,7 +212,7 @@
 				maxlength="255"
 				placeholder="Search names, descriptions, people, tags"
 				:value="search"
-				@input.debounce.200ms="search=$event.target.value;filters()"
+				@input="searchChanged($event.target.value)"
 		/></label>
 		<details>
 			<summary>Filters</summary>
@@ -210,6 +242,43 @@
 		<button type="button" :disabled="loading" @click="refresh()">Retry library</button>
 	</div>
 	<p :role="noticeError?'alert':'status'" x-show="notice" x-text="notice"></p>
+	<div class="library-selection" x-show="result?.items.length || selectedCount">
+		<label
+			><input
+				type="checkbox"
+				aria-label="Select this page"
+				:checked="pageSelected"
+				x-effect="$el.indeterminate=pagePartialSelected"
+				:disabled="selectionBusy"
+				@change="togglePage()"
+			/>Select this page</label
+		>
+		<span role="status" x-show="selectedCount" x-text="selectedCount+' selected'"></span>
+		<button type="button" x-show="selectedCount" :disabled="bulkBusy||bulkRecovering" @click="askBulkDelete()">
+			Delete selected
+		</button>
+		<button type="button" x-show="selectedCount" @click="clearSelection()">Clear selection</button>
+	</div>
+	<section x-show="bulkPending.length || bulkJournalError" aria-label="Deletion recovery">
+		<p role="status" x-show="bulkRecovering">Checking earlier deletions…</p>
+		<p role="alert" x-show="bulkError" x-text="bulkError"></p>
+		<p role="alert" x-show="bulkJournalError" x-text="bulkJournalError"></p>
+		<p
+			x-show="bulkPending.length"
+			x-text="bulkPending.length+' original deletion targets need confirmation or retry.'"
+		></p>
+		<button type="button" x-show="bulkPending.length" :disabled="bulkBusy||bulkRecovering" @click="reconcileBulk()">
+			Check earlier deletions
+		</button>
+		<button
+			type="button"
+			x-show="bulkPending.length"
+			:disabled="bulkBusy||bulkRecovering"
+			@click="askBulkDelete(true)"
+		>
+			Retry remaining deletions
+		</button>
+	</section>
 	<section class="upload-list" aria-label="Media uploads" x-show="uploads.length||uploadJournal.length">
 		<p x-show="!uploads.length">
 			Upload progress was retained. Reselect the original files to recover interrupted uploads, or choose an
@@ -314,6 +383,13 @@
 				></p>
 				<div class="asset-bottom">
 					<span class="asset-origin" x-text="mediaOriginLabel(asset)"></span
+					><label class="asset-select"
+						><input
+							type="checkbox"
+							:aria-label="'Select '+asset.filename"
+							:checked="Object.hasOwn(selection,asset.id)"
+							:disabled="selectionBusy"
+							@change="toggleSelection(asset)" /></label
 					><button
 						type="button"
 						class="asset-options"
@@ -333,6 +409,34 @@
 		><span x-text="'Page '+page+' of '+pageCount"></span
 		><button type="button" :disabled="page>=pageCount||loading" @click="changePage(page+1)">Next</button>
 	</nav>
+	<dialog
+		x-ref="bulkDialog"
+		class="workbench-dialog media-library-dialog"
+		aria-label="Delete selected files?"
+		@cancel.prevent="closeBulk()"
+	>
+		<header>
+			<h2>Delete selected files?</h2>
+			<button type="button" :disabled="bulkBusy" @click="closeBulk()">Close</button>
+		</header>
+		<p
+			x-text="'Delete '+bulkTargets.length+' selected files? This removes the saved files. Chat links to them will no longer work.'"
+		></p>
+		<ul class="bulk-targets">
+			<template x-for="[id,name] in bulkTargets" :key="id"><li x-text="name"></li></template>
+		</ul>
+		<p role="status" x-show="bulkBusy" x-text="'Deleting files: '+bulkProgress+' / '+bulkTargets.length"></p>
+		<p role="alert" x-show="bulkError" x-text="bulkError"></p>
+		<p role="alert" x-show="bulkJournalError" x-text="bulkJournalError"></p>
+		<button type="button" :disabled="bulkBusy" @click="closeBulk()">Cancel</button>
+		<button
+			type="button"
+			:disabled="bulkBusy||!bulkTargets.length"
+			@click="deleteSelected()"
+			x-text="bulkBusy?'Deleting…':'Delete '+bulkTargets.length+' files'"
+		></button>
+	</dialog>
+
 	<input
 		type="file"
 		multiple

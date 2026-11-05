@@ -166,7 +166,7 @@
 <main
 	class="workbench-page settings-page"
 	x-data="settingsPage"
-	@chat-access-revoked.window="revoke()"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
 	@memory-settings-saved.window="load()"
 	@sound-library-saved.window="if($event.detail?.profile===profile)soundCatalog=$event.detail.catalog"
 >

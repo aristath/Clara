@@ -183,7 +183,11 @@
 		}
 	}
 </style>
-<main class="workbench-page skills-page" x-data="skillsPage" @chat-access-revoked.window="revoke()">
+<main
+	class="workbench-page skills-page"
+	x-data="skillsPage"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+>
 	<h1>Skills</h1>
 	{{template "live-status" .}}
 	<button type="button" class="wb-options" aria-label="Skill options" aria-haspopup="dialog" @click="openOptions()">

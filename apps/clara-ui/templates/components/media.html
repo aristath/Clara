@@ -102,7 +102,7 @@
 <div
 	x-data="chatMediaViewer"
 	@preview-chat-media.window="open($event.detail)"
-	@chat-access-revoked.window="close(true)"
+	@chat-access-revoked.window="if (!$event.detail?.id) close(true)"
 >
 	<dialog
 		x-ref="dialog"
@@ -163,6 +163,20 @@
 						<strong>Tags</strong
 						><template x-for="tag in asset.tags || []" :key="tag"><span x-text="tag"></span></template>
 					</div>
+					<section x-show="kind==='image'||asset.adapters" aria-label="Image adapters">
+						<h3>Adapters</h3>
+						<template x-for="(adapter,index) in asset.adapters??[]" :key="index"
+							><div>
+								<p x-text="adapter.name"></p>
+								<p
+									x-text="[adapter.id??adapter.filename,adapter.strength===undefined?null:'Strength '+adapter.strength].filter(Boolean).join(' · ')"
+								></p></div
+						></template>
+						<p
+							x-show="!asset.adapters?.length"
+							x-text="asset.adapters?'No adapters were enabled.':'Adapter information was not saved for this image.'"
+						></p>
+					</section>
 					<section x-show="asset.requestedPrompt || asset.generationPrompt">
 						<h3>Clara’s prompt</h3>
 						<pre x-text="asset.requestedPrompt || asset.generationPrompt"></pre>
