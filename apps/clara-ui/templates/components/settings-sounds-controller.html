@@ -2,6 +2,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createSettingsAccess,
 		soundDraftFromJournal,
 		settingsEqual as equal,
@@ -209,6 +211,7 @@
 				}
 			},
 			persist() {
+				if (this.profile && this.blocked) this.blocked = !recoverBrowserRecord(this.key)
 				if (!this.profile || !this.draft || this.blocked) return
 				try {
 					if (this.dirty)
@@ -249,11 +252,7 @@
 						: 0
 					this.tab = value.tab === "presets" ? "presets" : "library"
 				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.key + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.blocked = true
-					}
+					this.blocked = !preserveBrowserRecord(this.key, raw)
 					this.journalError = "Saved sound library draft could not be read. Its original is retained."
 				}
 			},

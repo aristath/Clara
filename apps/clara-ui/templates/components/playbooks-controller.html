@@ -3,6 +3,8 @@
 	import Alpine from "/vendor/alpine.min.js"
 	import "/generated/editor.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createClaraClient,
 		EXPECTED_USER_HEADER,
 		setExpectedRequestUser,
@@ -153,6 +155,7 @@
 			document.removeEventListener("visibilitychange", this.wake)
 		},
 		persist() {
+			if (this.profile && this.draftBlocked) this.draftBlocked = !recoverBrowserRecord(this.draftKey)
 			if (!this.profile || !this.selectedId || this.draftBlocked) return
 			try {
 				if (this.dirty || this.inputs || this.pendingStart || this.newFilename)
@@ -207,11 +210,7 @@
 				}
 			} catch {
 				// Preserve the exact damaged record before allowing new drafts to replace it.
-				try {
-					if (raw) sessionStorage.setItem(this.draftKey + ":recovery:" + Date.now(), raw)
-				} catch {
-					this.draftBlocked = true
-				}
+				this.draftBlocked = !preserveBrowserRecord(this.draftKey, raw)
 				this.notice =
 					"Saved drafts could not be read. The original record is retained for recovery; other playbooks remain available."
 			}

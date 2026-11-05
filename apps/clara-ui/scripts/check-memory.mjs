@@ -189,6 +189,7 @@ try {
 	await page.evaluate(() => {
 		sessionStorage.setItem("clara-ui-memory-settings:user-1", "damaged saved recall draft")
 		const original = Storage.prototype.setItem
+		window.memoryStorageSetItem = original
 		Storage.prototype.setItem = function (key, value) {
 			if (key.startsWith("clara-ui-memory-settings:user-1:recovery:")) throw Error("Fixture quota")
 			return original.call(this, key, value)
@@ -213,6 +214,49 @@ try {
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 	}
 	await page.screenshot({ path: "/tmp/clara-native-songya-settings.png" })
+	await sheet.getByRole("button", { name: "Close memory settings", exact: true }).click()
+	await page.evaluate(() => sessionStorage.removeItem("clara-ui-memory-settings:user-1"))
+	// Storage can accept writes while an earlier draft is temporarily unreadable.
+	const unreadRecallDraft = JSON.stringify({
+		draft: { memoryContextUserLimit: 8 },
+		baseline: { memoryContextUserLimit: 3 },
+	})
+	await page.evaluate((raw) => {
+		Storage.prototype.setItem = window.memoryStorageSetItem
+		sessionStorage.setItem("clara-ui-memory-settings:user-1", raw)
+		window.memoryStorageGet = Storage.prototype.getItem
+		Storage.prototype.getItem = function (key) {
+			if (key === "clara-ui-memory-settings:user-1") throw Error("Read unavailable")
+			return window.memoryStorageGet.call(this, key)
+		}
+	}, unreadRecallDraft)
+	await open()
+	await sheet.getByRole("alert").filter({ hasText: "Saved settings draft could not be fully read" }).waitFor()
+	await limit.fill("6")
+	await page.evaluate(() => {
+		Storage.prototype.getItem = window.memoryStorageGet
+	})
+	assert.equal(await page.evaluate(() => sessionStorage.getItem("clara-ui-memory-settings:user-1")), unreadRecallDraft)
+	await limit.fill("7")
+	await page.waitForFunction(
+		() => JSON.parse(sessionStorage.getItem("clara-ui-memory-settings:user-1")).draft.memoryContextUserLimit === 7,
+	)
+	assert.equal(
+		await page.evaluate(
+			(raw) =>
+				Object.keys(sessionStorage).some(
+					(key) =>
+						key.startsWith("clara-ui-memory-settings:user-1:recovery:") && sessionStorage.getItem(key) === raw,
+				),
+			unreadRecallDraft,
+		),
+		true,
+	)
+	await sheet.getByRole("button", { name: "Close memory settings", exact: true }).click()
+	await open()
+	assert.equal(await limit.inputValue(), "7")
+	await save.click()
+	await sheet.getByText("Memory settings saved.", { exact: true }).waitFor()
 	await sheet.getByRole("button", { name: "Close memory settings", exact: true }).click()
 	await page.evaluate(() => sessionStorage.removeItem("clara-ui-memory-settings:user-1"))
 	// Equivalent journal scalars restore without discarding the pending recall edit.

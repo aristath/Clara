@@ -2,6 +2,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createClaraClient,
 		EXPECTED_USER_HEADER,
 		workbenchClient,
@@ -41,6 +43,8 @@
 		selectedId: null,
 		detail: null,
 		pending: null,
+		pendingBlocked: false,
+		journalError: "",
 		timer: null,
 		formatDateTime,
 		runEventText,
@@ -120,10 +124,15 @@
 					this.profile = profile
 					profileScope = profile
 					setExpectedRequestUser(profile)
+					let raw
 					try {
-						this.pending = JSON.parse(sessionStorage.getItem(this.pendingKey) || "null")
+						raw = sessionStorage.getItem(this.pendingKey)
+						this.pending = JSON.parse(raw || "null")
 					} catch {
 						this.pending = { unknown: true }
+						this.pendingBlocked = !preserveBrowserRecord(this.pendingKey, raw)
+						this.journalError =
+							"Earlier retry progress could not be read. Its original is retained; check recent runs before trying another."
 					}
 				}
 				const runs = await clara.runs.list(80),
@@ -191,6 +200,8 @@
 		},
 		notePending(value) {
 			this.pending = value
+			if (this.pendingBlocked) this.pendingBlocked = !recoverBrowserRecord(this.pendingKey)
+			if (this.pendingBlocked) return
 			try {
 				if (value) sessionStorage.setItem(this.pendingKey, JSON.stringify(value))
 				else sessionStorage.removeItem(this.pendingKey)

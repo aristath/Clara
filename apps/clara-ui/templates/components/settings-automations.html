@@ -307,6 +307,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createSettingsAccess,
 		automationJournal,
 		settingsEqual as equal,
@@ -477,6 +479,7 @@
 				else delete this.editor.trigger.minutesBefore
 			},
 			persist() {
+				if (this.profile && this.blocked) this.blocked = !recoverBrowserRecord(this.key)
 				if (!this.profile || this.blocked) return
 				try {
 					if (this.editor || this.pendingCreate || Object.keys(this.pendingDecisions).length)
@@ -509,11 +512,7 @@
 					this.pendingDecisions = restored.pendingDecisions
 					if (this.editor) this.$nextTick(() => this.$refs.editor.showModal())
 				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.key + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.blocked = true
-					}
+					this.blocked = !preserveBrowserRecord(this.key, raw)
 					this.journalError =
 						"Saved automation progress could not be read. Its original is retained; healthy rules remain available."
 				}

@@ -191,6 +191,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createClaraClient,
 		EXPECTED_USER_HEADER,
 		deviceSettingsFromSettings,
@@ -324,6 +326,7 @@
 				this.draft = this.source = this.baseline = this.configuration = null
 			},
 			persist() {
+				if (this.profile && this.blocked) this.blocked = !recoverBrowserRecord(this.key)
 				if (!this.opened || !this.profile || this.hydrating || !this.draft) return
 				if (this.blocked) return
 				try {
@@ -395,11 +398,7 @@
 							if (damaged) throw Error("Damaged settings field")
 						}
 					} catch {
-						try {
-							if (raw) sessionStorage.setItem(this.key + ":recovery:" + Date.now(), raw)
-						} catch {
-							this.blocked = true
-						}
+						this.blocked = !preserveBrowserRecord(this.key, raw)
 						this.error = "Saved settings draft could not be fully read. Its original record is retained."
 					}
 					void this.loadConfiguration()

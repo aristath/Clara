@@ -2,6 +2,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createClaraClient,
 		EXPECTED_USER_HEADER,
 		mediaKind,
@@ -161,6 +163,8 @@
 				}, 200)
 			},
 			persistBulk() {
+				if (this.profile && this.bulkJournalBlocked)
+					this.bulkJournalBlocked = !recoverBrowserRecord(this.bulkKey)
 				if (!this.profile || this.bulkJournalBlocked) return
 				try {
 					if (this.bulkPending.length) sessionStorage.setItem(this.bulkKey, JSON.stringify(this.bulkPending))
@@ -180,12 +184,7 @@
 					if (parsed.damaged) throw Error("Unreadable deletion entries")
 				} catch {
 					this.bulkJournalDamaged = true
-					try {
-						if (raw === undefined) this.bulkJournalBlocked = true
-						else if (raw) sessionStorage.setItem(this.bulkKey + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.bulkJournalBlocked = true
-					}
+					this.bulkJournalBlocked = !preserveBrowserRecord(this.bulkKey, raw)
 					this.bulkJournalError =
 						"Earlier deletion data could not be fully read. Its original is retained; other files remain available."
 				}
@@ -622,17 +621,15 @@
 						}))
 					if (this.uploadJournal.length !== saved.length) throw Error("Damaged upload record")
 				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.uploadKey + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.uploadJournalBlocked = true
-					}
+					this.uploadJournalBlocked = !preserveBrowserRecord(this.uploadKey, raw)
 					this.notice =
 						"Saved upload progress needs recovery. Its original record is retained; other media remains available."
 					this.noticeError = true
 				}
 			},
 			journalUploads() {
+				if (this.profile && this.uploadJournalBlocked)
+					this.uploadJournalBlocked = !recoverBrowserRecord(this.uploadKey)
 				this.uploadJournal = this.uploads
 					.filter((item) => item.status !== "saved")
 					.map((item) => ({

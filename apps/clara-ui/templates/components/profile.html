@@ -102,6 +102,7 @@
 		<p>Sign in to edit your profile.</p>
 		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
 	</div>
+	<p role="alert" x-show="journalError" x-text="journalError"></p>
 	<form x-show="record" @submit.prevent="save()">
 		<p class="profile-id" x-text="record?.id"></p>
 		<p x-text="record?.pinConfigured ? 'PIN set' : 'default PIN'"></p>
@@ -169,7 +170,7 @@
 </main>
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
-	import { createClaraClient } from "/generated/client.min.js"
+	import { createClaraClient, recoverBrowserRecord } from "/generated/client.min.js"
 	const clara = createClaraClient()
 	Alpine.data("profilePage", () => ({
 		profile: null,
@@ -184,6 +185,8 @@
 		error: "",
 		saveError: "",
 		notice: "",
+		journalError: "",
+		draftBlocked: false,
 		version: 0,
 		get pinValid() {
 			return (!this.pin && !this.confirm) || (/^\d{4}$/.test(this.pin) && this.pin === this.confirm)
@@ -211,12 +214,16 @@
 		},
 		persist() {
 			if (!this.profile) return
+			if (this.draftBlocked) this.draftBlocked = !recoverBrowserRecord(this.key)
+			if (this.draftBlocked) return
 			try {
 				if (this.label !== this.record?.label) sessionStorage.setItem(this.key, this.label)
 				else sessionStorage.removeItem(this.key)
 			} catch {}
 		},
 		clear() {
+			this.draftBlocked = false
+			this.journalError = ""
 			this.record = null
 			this.label = ""
 			this.pin = ""
@@ -258,7 +265,12 @@
 				if (!editing) {
 					try {
 						this.label = sessionStorage.getItem(this.key) ?? record.label
+						this.draftBlocked = false
+						this.journalError = ""
 					} catch {
+						this.draftBlocked = true
+						this.journalError =
+							"Saved name could not be read. Its original is retained; keep this tab open or save your current edits."
 						this.label = record.label
 					}
 				}

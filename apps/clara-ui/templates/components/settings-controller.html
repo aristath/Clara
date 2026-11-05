@@ -2,6 +2,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createSettingsAccess,
 		settingsDraftFromJournal,
 		identityVersionsFromJournal,
@@ -274,6 +276,7 @@
 				}
 			},
 			persist() {
+				if (this.profile && this.journalBlocked) this.journalBlocked = !recoverBrowserRecord(this.key)
 				if (!this.profile || !this.draft || this.journalBlocked) return
 				try {
 					if (this.dirty)
@@ -339,11 +342,7 @@
 					)
 						this.identityBaseline.versions = versions
 				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.key + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.journalBlocked = true
-					}
+					this.journalBlocked = !preserveBrowserRecord(this.key, raw)
 					this.journalError =
 						"Saved settings draft could not be read. Its original is retained; healthy settings are available."
 				}
