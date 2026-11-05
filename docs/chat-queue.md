@@ -41,10 +41,11 @@ Retry reuse an already persisted user message instead of appending it again. Sta
 recovers interrupted queue entries from files; completed runs are recognized without
 rerunning them. Failed entries remain available with **Retry** and hold later messages
 behind them. Stopping a current response cancels it and permits the next queued message.
-Clearing or deleting a conversation discards pending work while retaining compact
-send receipts. A retry of a discarded request cannot recreate its message or chat.
-Deleted chats use the existing hidden deleted-conversation representation; their
-message content and queue options are removed.
+Clearing a conversation discards pending input while retaining compact send
+receipts. Deleting a conversation cancels or settles its active tool work, then
+physically removes its Markdown file, including messages, actions and queue
+receipts. Core retains only in-memory removed identities and compact request receipts to
+reject late callbacks; it creates no deleted-chat file or persistent deletion ledger.
 
 `POST /api/chat/queue` accepts `requestId`, `content`, an optional `sessionId` (omitting
 it creates a conversation), and optional `temperature`, `agentId`, and `skillId`.

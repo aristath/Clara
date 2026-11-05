@@ -28,6 +28,9 @@ vi.mock("../tools/jobs/service", () => ({
 	getToolJobExecutor: () => ({
 		cancel: (id: string) => {
 			controlled.effects.push({ cancel: id })
+			if (currentUserId().startsWith("mutation-fixture-delete-")) {
+				return Promise.resolve(getToolJobStore().finish(id, "cancelled", { ok: false, text: "Cancelled" }))
+			}
 			return Promise.resolve()
 		},
 	}),
@@ -210,12 +213,12 @@ it("preserves decisions and publications captured from the actual TS conversatio
 			created_at: base,
 		})
 	}
-	async function client(text: string, before?: () => void) {
+	async function client(text: string, before?: () => void | Promise<void>) {
 		return modelTestClient((request) => {
 			controlled.effects.push({ modelRequest: request })
 			return {
 				async *[Symbol.asyncIterator]() {
-					before?.()
+					await before?.()
 					await Promise.resolve()
 					yield { choices: [{ index: 0, delta: { content: text } }] }
 				},
@@ -413,9 +416,9 @@ it("preserves decisions and publications captured from the actual TS conversatio
 						model: "fixture-model",
 						client: await client(
 							kind === "invalid" ? "New chat" : '### Chat title: "Naxos Holiday Planning"',
-							() => {
+							async () => {
 								if (kind === "manual") sessions.updateChatSession("chat", { name: "My manual title" })
-								if (kind === "deleted") sessions.deleteChatSession("chat")
+								if (kind === "deleted") await sessions.deleteChatSession("chat")
 							},
 						),
 					}),

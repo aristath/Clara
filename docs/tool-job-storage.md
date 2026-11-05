@@ -61,6 +61,7 @@ needed. Ownership checks continue to apply. Exact non-ledger overflow results
 live as result blocks in their owning chat rather than separate files.
 
 If a source message is reverted, its unfinished actions retain only cancellation
-state until they stop. A deleted conversation can temporarily retain a hidden
-minimal cancellation record; the file disappears when that work finishes. Its
-messages, note, queued input and follow-ups are no longer available.
+state until they stop. Deleting a conversation waits for active actions to cancel or settle before
+physically removing its file. Completed action payloads, messages, notes, queue
+receipts and follow-ups are removed with that file; no hidden deleted-chat record
+is retained. A failed cancellation leaves the original file available for retry.

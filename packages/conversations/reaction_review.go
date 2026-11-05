@@ -47,6 +47,9 @@ func (a *autonomyRequest) reviewChat(session string) (*Object, error) {
 		return nil, stateStorage(err)
 	}
 	if raw == nil {
+		if a.deletedConversation(directory, session) != "" {
+			return nil, nil
+		}
 		return nil, stateStorage(fmt.Errorf("Reviewed conversation %s is unavailable; restore it before retrying", session))
 	}
 	if truth(obj(obj(obj(raw.Get("chat")).Get("metadata")).Get("meta")).Get("deleted")) {

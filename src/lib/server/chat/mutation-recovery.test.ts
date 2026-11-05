@@ -94,7 +94,9 @@ it.each([
 			const listener = vi.fn()
 			subscribeChatRun(run, listener)
 			emitRunText(run, "Unpublished pending text")
-			expect(command === "clear" ? deleteChatMessages(session.id) : deleteChatSession(session.id)).toBe(true)
+			expect(command === "clear" ? deleteChatMessages(session.id) : await deleteChatSession(session.id)).toBe(
+				true,
+			)
 			expect(run.abort.signal.aborted).toBe(true)
 			await finishRun(run, "cancelled")
 			expect(run.status).toBe("cancelled")

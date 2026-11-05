@@ -100,9 +100,9 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 	}
 }
 
-export const DELETE: RequestHandler = ({ params }) => {
+export const DELETE: RequestHandler = async ({ params }) => {
 	try {
-		if (!deleteChatSession(params.id)) error(404, "Session not found")
+		if (!(await deleteChatSession(params.id))) error(404, "Session not found")
 		return json({ ok: true })
 	} catch (err: unknown) {
 		if (errorStatus(err)) throw err

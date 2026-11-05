@@ -85,33 +85,28 @@ it("retains unfinished canonical text and accepted actions on a cold restart", (
 	expect(jobs.getMetadata(job.id)?.owner.messageId).toBe(source.id)
 	expect(readFileSync(files.path("chat"), "utf8")).toContain("Uncommitted words")
 })
-it.each(["revert", "delete"])(
-	"cancels accepted work after %s without executing it or retaining removed context",
-	async (operation) => {
-		const { files, jobs } = setup()
-		const source = files.appendMessage("chat", "assistant", "Words being removed")!
-		const job = jobs.create({
-			name: "generate_image",
-			callId: "pending",
-			args: { prompt: "garden" },
-			owner: { userId: "user-1", sessionId: "chat", messageId: source.id, runId: "cancel", workspace: "/tmp" },
-			resources: [],
-			dependencies: [],
-		})
-		if (operation === "delete") files.delete("chat")
-		else files.deleteMessage("chat", source.id)
-		expect(jobs.getMetadata(job.id)?.cancelRequested).toBe(true)
-		expect(readFileSync(files.path("chat"), "utf8")).not.toContain("Words being removed")
-		const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Must not execute" }))
-		const executor = new ToolJobExecutor(jobs, { execute, deliver: () => Promise.resolve(true) })
-		await executor.tick()
-		expect(execute).not.toHaveBeenCalled()
-		expect(jobs.listMetadata()).toEqual([])
-		if (operation === "delete") expect(existsSync(files.path("chat"))).toBe(false)
-		else expect(files.read("chat")?.messages).toEqual([])
-		await executor.shutdown()
-	},
-)
+it("cancels accepted work after reverting its source without executing it or retaining removed context", async () => {
+	const { files, jobs } = setup()
+	const source = files.appendMessage("chat", "assistant", "Words being removed")!
+	const job = jobs.create({
+		name: "generate_image",
+		callId: "pending",
+		args: { prompt: "garden" },
+		owner: { userId: "user-1", sessionId: "chat", messageId: source.id, runId: "cancel", workspace: "/tmp" },
+		resources: [],
+		dependencies: [],
+	})
+	files.deleteMessage("chat", source.id)
+	expect(jobs.getMetadata(job.id)?.cancelRequested).toBe(true)
+	expect(readFileSync(files.path("chat"), "utf8")).not.toContain("Words being removed")
+	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Must not execute" }))
+	const executor = new ToolJobExecutor(jobs, { execute, deliver: () => Promise.resolve(true) })
+	await executor.tick()
+	expect(execute).not.toHaveBeenCalled()
+	expect(jobs.listMetadata()).toEqual([])
+	expect(files.read("chat")?.messages).toEqual([])
+	await executor.shutdown()
+})
 it("stores accepted actions atomically with their source message and keeps the outcome after retirement", () => {
 	const { files, jobs, root } = setup()
 	const source = files.appendMessage("chat", "assistant", "Making an image.")!

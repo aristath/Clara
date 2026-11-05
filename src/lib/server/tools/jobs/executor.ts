@@ -20,6 +20,7 @@ export interface JobBackend {
 const resourceOwners = new Map<string, { id: string; root: string }>()
 
 export class ToolJobExecutor {
+	private cancellations = new Map<string, Promise<ToolJob>>()
 	private active = new Map<
 		string,
 		{ abort: AbortController; promise: Promise<void>; coordinator: boolean; finished?: boolean }
@@ -355,7 +356,16 @@ export class ToolJobExecutor {
 			void poll()
 		})
 	}
-	async cancel(id: string): Promise<ToolJob> {
+	cancel(id: string): Promise<ToolJob> {
+		const pending = this.cancellations.get(id)
+		if (pending) return pending
+		const work = this.cancelJob(id)
+		this.cancellations.set(id, work)
+		const forget = () => this.cancellations.delete(id)
+		void work.then(forget, forget)
+		return work
+	}
+	private async cancelJob(id: string): Promise<ToolJob> {
 		const job = this.store.get(id)
 		const initial = jobPolicy<{ action: "done" | "notice" | "cancel"; result?: ToolJob }>("cancel", { job })
 		if (initial.action === "done") return job!

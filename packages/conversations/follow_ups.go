@@ -145,7 +145,7 @@ func (a *autonomyRequest) followUp() (any, error) {
 		return nil, err
 	}
 	chat := obj(document.Get("chat"))
-	if truth(obj(obj(chat.Get("metadata")).Get("meta")).Get("deleted")) && (command == "read" || command == "cancel") {
+	if (a.deletedConversation(root, id) != "" || truth(obj(obj(chat.Get("metadata")).Get("meta")).Get("deleted"))) && (command == "read" || command == "cancel") {
 		// A durable deletion is authoritative absence of a runnable choice.
 		// Retained observations must not revive its cancelled follow-up.
 		a.guard.Ensure("followUps").Del(root + "\x00" + id)

@@ -31,6 +31,19 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 			after = structuredClone(actual[index]) as Scenario
 		expect(after.name).toBe(before.name)
 		expect(after.steps.map(({ label }) => label)).toEqual(before.steps.map(({ label }) => label))
+		if (before.name.startsWith("delete-")) {
+			// Intentional change: cancellation settles before the complete document
+			// is removed. These cases no longer retain the predecessor's tombstone.
+			expect(after.steps[0].result).toBe(true)
+			expect(after.steps[1].result).toBe(false)
+			for (const step of after.steps) {
+				expect(step.error).toBeUndefined()
+				expect(step.files).not.toHaveProperty("chats/chat.md")
+			}
+			if (!before.name.endsWith("succeeded"))
+				expect(after.steps[0].effects).toContainEqual({ cancel: "11111111-1111-4111-8111-111111111111" })
+			continue
+		}
 		if (before.name === "privacy") {
 			const oracle = parseMarkdownChat(before.steps[0].files["chats/chat.md"].text!).metadata.meta.privacy as {
 				password: { salt: string; hash: string }
@@ -173,20 +186,6 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 				expect(chat.messages.at(-1)!.id).toBe(4)
 				chat.messages.at(-1)!.id = 3
 			})
-		}
-		if (before.name === "title-deleted" || before.name === "failure-delete") {
-			const previous = before.steps[0].files["chats/chat.md"]
-			const chat = parseMarkdownChat(previous.text!)
-			chat.metadata.name = ""
-			chat.metadata.meta = { deleted: true }
-			chat.metadata.revision!++
-			const text = serializeMarkdownChat({ metadata: chat.metadata, messages: [] })
-			for (const step of before.steps.slice(1)) {
-				expect(step.files).not.toHaveProperty("chats/chat.md")
-				// Keep the existing compact tombstone even without queued work, so a
-				// late callback or lost creation reply cannot recreate a deleted ID.
-				step.files["chats/chat.md"] = { mode: previous.mode, text }
-			}
 		}
 		if (before.name === "listening-failure") {
 			// This captured fixture fails the second bridge write. One native command

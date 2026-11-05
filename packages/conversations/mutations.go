@@ -47,6 +47,9 @@ func (a *autonomyRequest) mutation() (any, error) {
 		return nil, err
 	}
 	if command == "create" {
+		if a.deletedConversation(directory, id) != "" {
+			return nil, fmt.Errorf("Conversation was deleted")
+		}
 		name := j.Trim(str(q.Get("name")))
 		source := "manual"
 		if name == "" {
@@ -74,6 +77,9 @@ func (a *autonomyRequest) mutation() (any, error) {
 	}
 	if row == nil {
 		if command == "delete" && truth(q.Get("recovering")) {
+			if a.deletedConversation(directory, id) != "" || str(q.Get("observed")) != "" {
+				return a.deleteConversation(directory, id)
+			}
 			raw, err := Read(directory, id)
 			if err != nil {
 				return nil, stateStorage(err)
@@ -87,7 +93,7 @@ func (a *autonomyRequest) mutation() (any, error) {
 				return result, nil
 			}
 		}
-		if str(q.Get("observed")) != "" {
+		if str(q.Get("observed")) != "" && a.deletedConversation(directory, id) == "" {
 			raw, err := Read(directory, id)
 			if err != nil {
 				return nil, stateStorage(err)
@@ -116,7 +122,16 @@ func (a *autonomyRequest) mutation() (any, error) {
 		if err != nil {
 			return nil, stateStorage(err)
 		}
-		return mutationResult(New("observed", row.Get("fingerprint"), "cutoff", cutoff), []any{}), nil
+		target := New("observed", row.Get("fingerprint"), "cutoff", cutoff)
+		if truth(q.Get("deleting")) {
+			path, err := Path(directory, id)
+			if err != nil {
+				return nil, stateStorage(err)
+			}
+			target.Set("deletionPath", path)
+			a.rememberDeletedQueue(directory, obj(row.Get("chat")))
+		}
+		return mutationResult(target, []any{}), nil
 	}
 	chat := obj(row.Get("chat"))
 	if command != "title-input" {

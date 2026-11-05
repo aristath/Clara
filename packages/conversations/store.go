@@ -518,16 +518,7 @@ func runStore(r *Object) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		document, err := Read(directory, id)
-		if err != nil {
-			return nil, err
-		}
-		rows, err := queueRows(obj(document.Get("chat")))
-		if err != nil {
-			return nil, err
-		}
-		if len(rows) > 0 {
-			_, err = Write(directory, queueDeletedChat(obj(document.Get("chat"))), false, "", str(document.Get("fingerprint")))
+		if _, err := Read(directory, id); err != nil {
 			return nil, err
 		}
 		return nil, storage.RemoveRegular(path, storage.Remove, (*os.File).Sync)

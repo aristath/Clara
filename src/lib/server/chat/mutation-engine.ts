@@ -31,11 +31,12 @@ export function mutateConversation<T>(
 		if (!target) return false as T
 		fields = { ...fields, ...target }
 	}
-	if (command === "replace" || command === "clear") {
+	if (command === "replace" || command === "clear" || command === "delete") {
 		// Retain the native queue boundary along with the source fingerprint. A
 		// lost reply must not invalidate newer accepted input during reconciliation.
 		const target = mutateConversation<{ observed: string; cutoff: number } | null>(files, "history-target", {
 			sessionId: fields.sessionId,
+			deleting: command === "delete",
 		})
 		if (!target) return false as T
 		fields = { ...fields, ...target }

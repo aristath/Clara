@@ -38,16 +38,16 @@ completion/deadline decisions, claims and cancellation use this same worker.
 The durable chat queue uses this owner for receipt lookup/normalization, acceptance,
 FIFO admission, transcript linkage, claims, retries and guarded completion.
 Every canonical write applies history cutoffs and protects discarded/completed send
-receipts from stale restoration. Deleted chats with send receipts reuse the existing
-hidden tombstone representation, retaining hashes/identities without message content
-or queue options. No separate receipt ledger or persisted format is introduced.
+receipts from stale restoration. Deleting a chat removes its queue receipts with the Markdown file. No separate
+receipt ledger or persisted deletion format is introduced.
 
 Durable foreground conversation edits use this owner as well: session creation,
 metadata and listening focus, message append/replacement/clear, reactions, deletion,
 and automatic titles. Canonical cleanup removes obsolete derived context and keeps
 accepted action records and outcomes when their messages disappear. History edits
-invalidate queued input in the same publication. Deletion keeps the existing hidden
-tombstone even without queue receipts, preventing late callbacks from recreating an ID.
+invalidate queued input in the same publication. Deletion physically removes the Markdown file after Core settles active actions.
+The existing in-memory worker guard retains removed identities and compact send
+receipts, preventing late callbacks from recreating chats without persisting a tombstone.
 Core retains authenticated context, process-local unlock grants, live aborts and job cancellation, model
 requests, subscriptions, and in-memory caches. Those effects follow publication.
 Listening transfers disable other listeners before selecting the target and recover

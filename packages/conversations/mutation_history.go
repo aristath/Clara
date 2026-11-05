@@ -154,10 +154,8 @@ func (a *autonomyRequest) mutationHistory(directory string, row, chat *Object) (
 		return nil, fmt.Errorf("Invalid conversation time")
 	}
 	if command == "delete" {
-		chat = queueDeletedChat(chat)
-		if actions := obj(before.Get("actions")); actions != nil {
-			chat.Set("actions", clone(actions))
-		}
+		a.rememberDeletedQueue(directory, before)
+		return a.deleteConversation(directory, id)
 	} else if command == "clear" {
 		chat.Set("messages", []any{})
 		meta := obj(obj(chat.Get("metadata")).Get("meta"))

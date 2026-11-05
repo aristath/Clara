@@ -143,11 +143,22 @@ export function updateChatSession(
 
 	return getChatSession(id)
 }
-export function deleteChatSession(id: string): boolean {
+export async function deleteChatSession(id: string): Promise<boolean> {
 	if (!getChatSession(id)) return false
+	for (;;) {
+		const jobs = stopConversationRun(id, true)
+		if (!jobs.length) break
+		const { getToolJobExecutor } = await import("../tools/jobs/service")
+		const executor = getToolJobExecutor()
+		await Promise.all(
+			jobs.map(async (jobId) => {
+				const job = await executor.cancel(jobId)
+				if (["queued", "running", "pending"].includes(job.status)) await executor.wait(jobId)
+			}),
+		)
+	}
 	if (!chatStore().delete(id)) return false
 	lockSession(id, chatStore(), false)
-	cancelConversationJobs(stopConversationRun(id))
 	return true
 }
 export function loadChatMessages(sessionId: string): StoredChatMessage[] {
@@ -188,7 +199,7 @@ export function deleteChatMessages(sessionId: string): boolean {
 	return true
 }
 
-function stopConversationRun(sessionId: string): string[] {
+function stopConversationRun(sessionId: string, includeRunJobs = false): string[] {
 	const run = getActiveOrRecentChatRun(sessionId)
 	if (run?.status === "running") abortChatRun(run)
 	return getToolJobStore()
@@ -196,7 +207,7 @@ function stopConversationRun(sessionId: string): string[] {
 		.filter(
 			(job) =>
 				["queued", "running", "pending"].includes(job.status) &&
-				(run?.status !== "running" || job.owner.runId !== run.id),
+				(includeRunJobs || run?.status !== "running" || job.owner.runId !== run.id),
 		)
 		.map((job) => job.id)
 }
