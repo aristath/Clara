@@ -1,0 +1,189 @@
+{{define "connect"}} {{template "workbench-style" .}}
+<style>
+	.connect-page .connect-card {
+		border: 1px solid #333;
+		padding: 1rem;
+		margin: 1rem 0;
+		min-width: 0;
+	}
+	.connect-page .connect-qr {
+		display: flex;
+		align-items: center;
+		flex-direction: column;
+		gap: 1rem;
+		padding: 0.5rem 0;
+	}
+	.connect-page .connect-qr img {
+		display: block;
+		width: 280px;
+		max-width: 100%;
+		height: auto;
+		background: #fff;
+	}
+	.connect-page .connect-link {
+		display: block;
+		padding: 0.75rem;
+		border: 1px solid #444;
+		color: inherit;
+		text-align: center;
+		min-height: 44px;
+		overflow-wrap: anywhere;
+	}
+	.connect-page .connect-device {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 1rem;
+		border-top: 1px solid #333;
+		padding: 0.75rem 0;
+	}
+	.connect-page .connect-device > div {
+		min-width: 0;
+		flex: 1;
+	}
+	.connect-page .connect-device strong,
+	.connect-page .connect-device p {
+		display: block;
+		overflow-wrap: anywhere;
+		line-height: 1.6;
+		margin: 0.25rem 0;
+	}
+	.connect-page .connect-device [data-revoked="true"] {
+		text-decoration: line-through;
+	}
+	.connect-page .connect-pending {
+		border: 1px solid #555;
+		padding: 0.75rem;
+		margin: 1rem 0;
+	}
+	.connect-page .connect-pending button {
+		margin: 0.25rem;
+	}
+	.connect-page [role="alert"]:not([x-text]) {
+		white-space: normal;
+	}
+	.connect-page p {
+		overflow-wrap: anywhere;
+		line-height: 1.6;
+	}
+	.connect-page .connect-card > header {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	@media (max-width: 400px) {
+		.connect-page .connect-card {
+			padding: 0.75rem;
+		}
+		.connect-page .connect-device {
+			gap: 0.5rem;
+		}
+	}
+</style>
+<main class="workbench-page connect-page" x-data="connectPage" @chat-access-revoked.window="revoke()">
+	<h1>Connect</h1>
+	<button type="button" class="wb-options" aria-label="Connect options" aria-haspopup="dialog" @click="openOptions()">
+		⋮
+	</button>
+	<p role="status" x-show="checking">Checking authentication…</p>
+	<p x-show="!checking&&!profile&&!authError">Sign in to connect devices.</p>
+	<p role="alert" x-show="authError" x-text="authError"></p>
+	<button type="button" x-show="authError" :disabled="checking" @click="load()">Retry authentication</button>
+	<div x-show="!!profile">
+		<section class="connect-card" aria-label="Device notifications">
+			<h2>Notifications on this device</h2>
+			<p x-text="$store.deviceNotifications.label"></p>
+			<p role="alert" x-show="$store.deviceNotifications.error" x-text="$store.deviceNotifications.error"></p>
+			<button
+				type="button"
+				:disabled="$store.deviceNotifications.busy||$store.deviceNotifications.profile!==profile"
+				@click="$store.deviceNotifications.change()"
+				x-text="$store.deviceNotifications.busy?'Updating…':$store.deviceNotifications.state==='disabled'?'Enable notifications':'Disable notifications'"
+			></button>
+		</section>
+		<section class="connect-card" aria-label="Pair a device">
+			<h2>Pair a device</h2>
+			<p role="status" x-show="statusLoading">Checking remote web access…</p>
+			<p role="alert" x-show="statusError" x-text="statusError"></p>
+			<button type="button" x-show="statusError" :disabled="statusLoading" @click="loadStatus()">
+				Retry remote access
+			</button>
+			<div x-show="status&&!status.enabled">
+				<h3>Remote web access is not running</h3>
+				<p class="muted">Configure the existing Cloudflare origin proxy and restart Clara after activation.</p>
+			</div>
+			<div class="connect-qr" x-show="!!status?.enabled">
+				<p role="status" x-show="qrLoading">Generating QR…</p>
+				<template x-if="qr"><img :src="qr" alt="Pairing QR code" width="280" height="280" /></template>
+				<p role="alert" x-show="qrError" x-text="qrError"></p>
+				<button type="button" x-show="qrError" :disabled="qrLoading" @click="loadQr()">
+					Retry pairing code</button
+				><a class="connect-link" x-show="!!payload" :href="payload">Open Clara on this phone</a>
+				<p class="muted">
+					Scan the code from another screen, or open the link here. It’s single-use and valid for 5 minutes —
+					refresh for a new one.
+				</p>
+			</div>
+		</section>
+		<section class="connect-card" aria-label="Paired devices">
+			<header><h2 x-text="'Paired devices'+(devicesLoaded?' ('+devices.length+')':'')"></h2></header>
+			<p role="status" x-show="devicesLoading">Loading paired devices…</p>
+			<p role="alert" x-show="devicesError" x-text="devicesError"></p>
+			<button type="button" x-show="devicesError" :disabled="devicesLoading||busy" @click="loadDevices()">
+				Retry paired devices
+			</button>
+			<p class="muted" x-show="devicesError&&devicesLoaded">Showing the last loaded devices.</p>
+			<p :role="failed?'alert':'status'" x-show="notice" x-text="notice"></p>
+			<p role="alert" x-show="journalError" x-text="journalError"></p>
+			<div class="connect-pending" x-show="!!pending">
+				<p>Earlier revocation is not confirmed. Refresh the device list before retrying.</p>
+				<button type="button" :disabled="devicesLoading||busy" @click="loadDevices()">Check revocation</button
+				><button type="button" :disabled="devicesLoading||busy" @click="retryPending()">
+					Retry revocation
+				</button>
+			</div>
+			<p class="muted" x-show="devicesLoaded&&!devices.length">No devices paired yet.</p>
+			<template x-for="device in devices" :key="device.id"
+				><div class="connect-device">
+					<div>
+						<strong :data-revoked="device.revoked" x-text="device.label"></strong>
+						<p
+							class="muted"
+							x-text="device.user+(device.lastSeen?' · seen '+formatDateTime(device.lastSeen):' · never seen')+(device.revoked?' · revoked':'')"
+						></p>
+					</div>
+					<button
+						type="button"
+						:aria-label="'Revoke '+device.label"
+						:disabled="busy||device.revoked"
+						@click="revokeDevices(device)"
+					>
+						Revoke
+					</button>
+				</div></template
+			>
+		</section>
+	</div>
+	<dialog
+		class="workbench-dialog"
+		aria-label="Connect options"
+		x-ref="options"
+		@cancel.prevent="closeOptions()"
+		@click="backdrop($event)"
+	>
+		<header>
+			<h2>Connect options</h2>
+			<button type="button" aria-label="Close Connect options" @click="closeOptions()">Close</button>
+		</header>
+		<div class="wb-menu">
+			<button type="button" :disabled="!profile||busy" @click="closeOptions();load()">Refresh Connect</button
+			><button type="button" :disabled="!status?.enabled||qrLoading||busy" @click="closeOptions();loadQr()">
+				Refresh pairing code</button
+			><button type="button" :disabled="!devicesLoaded||!devices.length||busy" @click="revokeDevices()">
+				Revoke all paired devices
+			</button>
+		</div>
+	</dialog>
+</main>
+{{template "connect-controller" .}} {{end}}

@@ -1,0 +1,346 @@
+{{define "connect-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		createClaraClient,
+		EXPECTED_USER_HEADER,
+		pairingQrDataUrl,
+		pendingRevocationIds,
+		unrevokedDevices,
+		formatDateTime,
+	} from "/generated/client.min.js"
+	let scope = null
+	const clara = createClaraClient({
+		fetcher: (input, init = {}) => {
+			const headers = new Headers(init.headers)
+			if (scope) headers.set(EXPECTED_USER_HEADER, scope)
+			return fetch(input, {
+				...init,
+				headers,
+				signal: AbortSignal.any([AbortSignal.timeout(45000), ...(init.signal ? [init.signal] : [])]),
+			})
+		},
+	})
+	Alpine.data("connectPage", () => ({
+		profile: null,
+		version: 0,
+		reloading: false,
+		checking: true,
+		authError: "",
+		authRead: 0,
+		busy: false,
+		status: null,
+		statusRead: 0,
+		statusLoading: false,
+		statusError: "",
+		devices: [],
+		devicesRead: 0,
+		devicesLoaded: false,
+		devicesLoading: false,
+		devicesError: "",
+		qrRead: 0,
+		qrLoading: false,
+		qrError: "",
+		payload: "",
+		qr: "",
+		notice: "",
+		failed: false,
+		pending: null,
+		blocked: false,
+		journalError: "",
+		returnFocus: null,
+		formatDateTime,
+		get key() {
+			return "clara-ui-connect-revocation:" + this.profile
+		},
+		init() {
+			this.wake = () => {
+				if (document.visibilityState === "visible" && !this.reloading) void this.load()
+			}
+			for (const event of ["focus", "online", "clara-authenticated"]) window.addEventListener(event, this.wake)
+			this.timer = setInterval(() => {
+				if (this.profile && document.visibilityState === "visible")
+					void this.authorized().catch((error) => {
+						if (!this.scopeError(error)) this.statusError = error.message
+					})
+			}, 5000)
+			void this.load()
+		},
+		destroy() {
+			this.version++
+			this.qrRead++
+			clearInterval(this.timer)
+			for (const event of ["focus", "online", "clara-authenticated"]) window.removeEventListener(event, this.wake)
+		},
+		async authorized() {
+			const auth = await clara.auth.status()
+			if (!auth.authenticated || !auth.activeUserId || (this.profile && auth.activeUserId !== this.profile))
+				throw Object.assign(Error("Profile changed. Refresh Connect before continuing."), { status: 409 })
+			return auth.activeUserId
+		},
+		scopeError(error) {
+			if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+				this.revoke()
+				return true
+			}
+			return false
+		},
+		revoke() {
+			if (this.reloading) return
+			this.reloading = true
+			this.version++
+			this.qrRead++
+			this.profile = scope = null
+			this.payload = this.qr = ""
+			this.devices = []
+			this.status = null
+			this.pending = null
+			this.$refs.options.close()
+			this.$dispatch("chat-access-revoked")
+			location.reload()
+		},
+		async load() {
+			if (this.reloading) return
+			const version = this.version,
+				request = ++this.authRead
+			this.checking = !this.profile
+			try {
+				const auth = await clara.auth.status()
+				if (version !== this.version || request !== this.authRead) return
+				this.authError = ""
+				if (!auth.authenticated || !auth.activeUserId) {
+					if (this.profile) this.revoke()
+					return
+				}
+				if (this.profile && this.profile !== auth.activeUserId) {
+					this.revoke()
+					return
+				}
+				if (!this.profile) {
+					this.profile = scope = auth.activeUserId
+					this.restorePending()
+					void this.$store.deviceNotifications.authenticate()
+				}
+				await Promise.allSettled([this.loadStatus(), this.loadDevices()])
+			} catch (error) {
+				if (version === this.version && request === this.authRead && !this.scopeError(error))
+					this.authError = error.message
+			} finally {
+				if (version === this.version && request === this.authRead) this.checking = false
+			}
+		},
+		async loadStatus() {
+			if (!this.profile) return
+			const version = this.version,
+				request = ++this.statusRead
+			this.statusLoading = true
+			try {
+				const status = await clara.mobile.status()
+				await this.authorized()
+				if (version !== this.version || request !== this.statusRead) return
+				this.status = status
+				this.statusError = ""
+				if (status.enabled) void this.loadQr()
+				else {
+					this.qrRead++
+					this.payload = this.qr = ""
+					this.qrLoading = false
+					this.qrError = ""
+				}
+			} catch (error) {
+				if (version === this.version && request === this.statusRead && !this.scopeError(error))
+					this.statusError = error.message
+			} finally {
+				if (version === this.version && request === this.statusRead) this.statusLoading = false
+			}
+		},
+		async loadQr() {
+			if (!this.profile || !this.status?.enabled) return
+			const version = this.version,
+				request = ++this.qrRead
+			this.qrLoading = true
+			this.qrError = ""
+			this.payload = this.qr = ""
+			try {
+				const { payload } = await clara.mobile.qr()
+				await this.authorized()
+				if (version !== this.version || request !== this.qrRead) return
+				this.payload = payload
+				const qr = await pairingQrDataUrl(payload)
+				if (version !== this.version || request !== this.qrRead) return
+				this.qr = qr
+			} catch (error) {
+				if (version === this.version && request === this.qrRead && !this.scopeError(error))
+					this.qrError = error.message
+			} finally {
+				if (version === this.version && request === this.qrRead) this.qrLoading = false
+			}
+		},
+		async loadDevices() {
+			if (!this.profile) return null
+			const version = this.version,
+				request = ++this.devicesRead
+			this.devicesLoading = true
+			try {
+				const result = await clara.mobile.devices()
+				await this.authorized()
+				if (version !== this.version || request !== this.devicesRead) return null
+				this.devices = result.devices
+				this.devicesLoaded = true
+				this.devicesError = ""
+				this.reconcile()
+				return result.devices
+			} catch (error) {
+				if (version === this.version && request === this.devicesRead && !this.scopeError(error))
+					this.devicesError = error.message
+				return null
+			} finally {
+				if (version === this.version && request === this.devicesRead) this.devicesLoading = false
+			}
+		},
+		restorePending() {
+			let raw
+			try {
+				raw = sessionStorage.getItem(this.key)
+				if (!raw) return
+				const value = JSON.parse(raw)
+				const ids = pendingRevocationIds(value.ids)
+				this.pending = ids.length ? { ids } : null
+			} catch {
+				if (raw === undefined) this.blocked = true
+				try {
+					if (raw) sessionStorage.setItem(this.key + ":recovery:" + Date.now(), raw)
+				} catch {
+					this.blocked = true
+				}
+				this.journalError =
+					"Saved revocation progress could not be read. Its original is retained; check paired devices before trying another revocation."
+			}
+		},
+		retain(ids) {
+			this.pending = { ids: [...ids] }
+			if (this.blocked) {
+				this.journalError =
+					"Browser storage cannot retain this action. Keep this page open until its outcome is confirmed."
+				return
+			}
+			try {
+				sessionStorage.setItem(this.key, JSON.stringify(this.pending))
+				this.journalError = ""
+			} catch {
+				this.journalError =
+					"Browser storage cannot retain this action. Keep this page open until its outcome is confirmed."
+			}
+		},
+		reconcile() {
+			if (!this.pending) return
+			const remaining = unrevokedDevices(this.pending.ids, this.devices)
+			if (remaining.length) return
+			const count = this.pending.ids.length
+			this.pending = null
+			if (!this.blocked)
+				try {
+					sessionStorage.removeItem(this.key)
+				} catch {}
+			this.notice = count === 1 ? "Device revoked" : "Paired devices revoked"
+			this.failed = false
+		},
+		async revokeDevices(device = null) {
+			if (this.busy || !this.profile || !this.devicesLoaded) return
+			const ids = device ? [device.id] : this.devices.filter((item) => !item.revoked).map((item) => item.id)
+			if (
+				!confirm(
+					device
+						? 'Revoke "' + device.label + '"? It must pair again.'
+						: "Revoke ALL paired devices? They must pair again.",
+				)
+			)
+				return
+			this.closeOptions()
+			if (!ids.length) {
+				this.notice = "No active paired devices to revoke."
+				this.failed = false
+				return
+			}
+			await this.writeRevocation(ids, !device)
+		},
+		async retryPending() {
+			if (this.busy || !this.pending) return
+			const version = this.version,
+				pending = this.pending,
+				devices = await this.loadDevices()
+			if (version !== this.version || pending !== this.pending || !devices) return
+			const ids = unrevokedDevices(pending.ids, devices)
+			if (!ids.length) return
+			if (!confirm("Retry revocation for the original devices that are still active?")) return
+			await this.writeRevocation(ids, false)
+		},
+		async writeRevocation(ids, all) {
+			if (this.busy) return
+			const version = this.version
+			this.busy = true
+			this.devicesRead++
+			this.devicesLoading = false
+			this.notice = ""
+			this.failed = false
+			try {
+				await this.authorized()
+				if (version !== this.version) return
+				this.retain([...new Set([...(this.pending?.ids ?? []), ...ids])])
+				let failure
+				try {
+					if (all) await clara.mobile.revokeAllDevices()
+					else
+						for (const id of ids) {
+							await clara.mobile.revokeDevice(id)
+							await this.authorized()
+							if (version !== this.version) return
+						}
+				} catch (error) {
+					if (this.scopeError(error)) return
+					failure = error
+				}
+				await this.authorized()
+				if (version !== this.version) return
+				const devices = await this.loadDevices()
+				if (version !== this.version) return
+				if (!devices || this.pending) {
+					this.notice =
+						"Revocation was not confirmed. Refresh paired devices before retrying. " +
+						(failure?.message ?? this.devicesError)
+					this.failed = true
+				} else {
+					void this.loadStatus()
+				}
+			} catch (error) {
+				if (version === this.version && !this.scopeError(error)) {
+					this.notice = error.message
+					this.failed = true
+				}
+			} finally {
+				if (version === this.version) this.busy = false
+			}
+		},
+		openOptions() {
+			this.returnFocus = document.activeElement
+			this.$refs.options.showModal()
+		},
+		closeOptions() {
+			this.$refs.options.close()
+			this.returnFocus?.focus?.()
+		},
+		backdrop(event) {
+			const dialog = this.$refs.options,
+				rect = dialog.getBoundingClientRect()
+			if (
+				event.target === dialog &&
+				(event.clientX < rect.left ||
+					event.clientX > rect.right ||
+					event.clientY < rect.top ||
+					event.clientY > rect.bottom)
+			)
+				this.closeOptions()
+		},
+	}))
+</script>
+{{end}}
