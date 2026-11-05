@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { formatLoopSummary, normalizeJsonOutput, parseItems } from "./step-output"
+import { normalizeJsonOutput } from "./step-output"
+import { interpretationCall } from "./interpretation-engine"
+
+const parseItems = (raw: string, mode: string) => interpretationCall("items", [raw, mode])
+const formatLoopSummary = (count: number, outputs: string[] = []) =>
+	interpretationCall<string>("summary", [count, outputs])
 
 describe("normalizeJsonOutput", () => {
 	it("normalizes valid JSON", () => {

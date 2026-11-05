@@ -1,30 +1,31 @@
-# Playbook definitions, interpretation, and runtime storage
+# Playbook definitions and execution
 
-Go port of Clara's queue and execution-record storage. It preserves the existing
+Owns Clara's playbook definitions, execution coordination, queue and execution records. It preserves the existing
 `~/.clara/playbook-runtime/` layout, checksummed JSON envelopes, allocation state,
 queue ordering, deduplication, run/step/output/event interfaces, restart recovery,
-and linked one-day retention. It reads existing TypeScript-written records directly.
+and linked one-day retention.
 
 The package also owns folder definitions, metadata patches, file editing, complete
 copy-on-first-edit overrides, creation, and deletion. Markdown prompt files remain
 ordinary sibling files; standalone Markdown definitions are not supported.
 
-The package owns execution storage and its recovery timer. Effect execution,
-model/tool calls, live streams, run logs, orchestrator checkpoints, permissions,
-and tool-job protection remain with their existing owners. Device pairing remains
-independent of execution storage.
+The package owns execution storage, sequencing, branches, loops, checkpoints,
+run admission, queued-run preparation and recovery decisions. Core provides
+physical model/tool calls, live streams, AbortControllers, timers and the Node
+host for JavaScript playbooks. Permissions and tool-job protection use their
+existing owners. Device pairing remains independent of execution storage.
 
 Core uses the existing supervised pipe bridge and synchronous callback interface.
 The native writer stages callback changes, prepares one immutable redo operation,
 and commits it atomically. A failed publication or lost reply retries that same
 operation while preserving the callback result, without repeating an external
 action or allocating another event ID. Native replay and damaged-record isolation
-retain the predecessor's recovery behavior.
+keep accepted work recoverable.
 
 The adapter retains unpublished operations and deferred-recovery descriptions in
 memory. A replacement worker restores those guards before admitting or claiming
 work. Verified completion releases retained copies; repaired or already recovered
-records clear deferred guards. No additional persistent files are introduced.
+records clear deferred guards. Recovery uses the existing record and checkpoint formats.
 
 Core also retains the native directory identity and committed metadata inventory.
 A replacement worker restores this guard before executing a request, so missing
@@ -49,8 +50,8 @@ Build with `npm run playbooks:build`; check with `npm run playbooks:check`.
 `npm run go:check` runs race tests and vet across all local Go modules, including
 shared storage. Go source and module changes also trigger the pre-commit checks.
 `.bin/playbook-runtime` accepts newline-delimited requests through the existing
-store worker. There is no new service, configuration path, database, index file,
-model setting, or policy limit.
+store worker. The runtime uses the existing service, configuration, storage
+formats and model selection.
 
 `testdata/predecessor.json` captures 1,104 observable operations from the original
 TypeScript implementation, including exact final record checksums and allocation
@@ -62,11 +63,37 @@ recovery, and retention.
 
 `testdata/definitions-predecessor.json` captures 17 folder-file operations from
 TypeScript at `fb03fbb8`, including the exact final file contents. The adapter
-comparison keeps that behavior checked after removal of standalone Markdown.
+comparison checks the exact metadata and file contents.
 Numeric metadata accepts equivalent numeric strings and stores canonical numbers.
 
 Creation chooses an unused ID across files and folders in both definition roots.
 Unpublished creation and copy stages are hidden and excluded from discovery.
+
+## Execution
+
+The native execution cursor owns the next step, branch, loop iteration and output.
+Core retains its acknowledged continuation and completed capability replies across
+native worker replacement. Repeating a transition never reissues that capability.
+The bridge performs no blocking queue wait; Core applies the native lifecycle
+commands through its existing promises, timers and abort handles.
+
+Events retain the async-generator interface. Advancing past a yielded completion
+acknowledges its durable publication before the native owner removes checkpoints
+or advances durable markers. Cancellation drains accepted calls and saves returned
+results before closing. Physical aborts work while the native worker reconnects.
+
+Durable structured effects and script helpers share plain string-map checkpoints in
+`.work`. Confirmed outputs replay, undispatched work can continue, and uncertain
+calls retain their intents instead of blindly repeating effects. Durable jobs
+and nested runs continue through their existing stable ids and result receipts.
+All checkpoint reads, publication, directory creation and deletion use shared
+storage. Cleanup retains useful or damaged checkpoints regardless of age.
+
+Frozen execution fixtures from `e716e6c8` cover 23 complete execution traces,
+7 complete runner-record traces, 12 queued-run outcomes and 11 nested-run outcomes.
+The integration checks use actual native records and controlled host capabilities.
+Recovery checks cover failed publication, lost replies, actual worker replacement,
+output storage repair, cancellation and safe restart boundaries.
 
 ## Validation and interpretation
 
@@ -80,20 +107,19 @@ The existing inline and folder metadata contracts retain their own rules.
 These calculations are stateless. A lost worker or reply can repeat the calculation
 without replaying a model request, tool, shell command, event, or completed step.
 They run before write transactions where possible; normal record mutations validate
-inputs in their existing operation. No second worker, transport, or replay journal
-is needed. JavaScript retains effects, lifecycle, and pre-transport checks for values
-that JSON cannot represent, such as cyclic objects or functions. Browser input
-helpers and public server interfaces remain available.
+inputs in their existing operation. Core retains physical capability calls and
+pre-transport checks for values that JSON cannot represent, such as cyclic objects
+or functions. Browser input helpers and public server interfaces remain available.
 Orchestrator contexts retain their ordered literal replacements and JavaScript
 value serialization at the host boundary, including custom `toJSON` values.
 
 The boundary preserves absent values separately from null, special numbers,
 UTF-16 code units, and ordered JSON properties. Equivalent numeric strings at
 numeric definition fields and explicit boolean spellings are normalized rather
-than rejected. Existing limits and execution policy are unchanged.
+than rejected. Configured limits and supported step kinds are preserved.
 
 Malformed structured output uses the [Go jsonrepair port](https://github.com/kaptinlin/jsonrepair)
-of the previous JavaScript dependency. Fenced and embedded JSON retain their
+for structured model output. Fenced and embedded JSON retain their
 existing candidate selection; lone surrogates are escaped before UTF-8 repair.
 Unrepairable input keeps the host's original SyntaxError diagnostics.
 

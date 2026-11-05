@@ -155,9 +155,11 @@ are indexed separately as history, not current runtime specifications.
 
 ## Playbook pipelines
 
-`src/lib/server/playbooks/` contains the Markdown and folder orchestrator runtime,
-explicit queue worker, editing helpers, and checkpoints. Playbooks and their run
-history use server-owned `playbook-runtime/` files and the Playbooks permission profile. They are distinct
+`packages/playbook-runtime` owns definitions, execution coordination, queue state,
+checkpoints and run records. `src/lib/server/playbooks/` provides Core capability
+adapters, physical controls, live streams and the Node host for JavaScript playbooks.
+Playbooks and their run history use server-owned `playbook-runtime/` files and the
+Playbooks permission profile. They are distinct
 from user-owned automation rules and the tool-job/worker runtime; playbooks have
 no cron or freshness scheduler. See [playbooks](playbooks.md) and the
 [playbook queue](playbook-queue.md).

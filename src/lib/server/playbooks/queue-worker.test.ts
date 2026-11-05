@@ -1,24 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { PlaybookRunInput, PlaybookRunPatch, WorkItem } from "../core/app-store"
+import type { WorkItem } from "../core/app-store"
 import type { PlaybookDefinition } from "$lib/types/playbook"
-import { playbookContentHash } from "./hash"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import { tmpdir } from "node:os"
 
 const appHandle = vi.hoisted(() => ({
 	recoverInterruptedWorkItems: vi.fn(),
 	hasRunningWorkItems: vi.fn(() => false),
 	listRunningWorkItems: vi.fn(),
-	claimNextWorkItem: vi.fn(),
+	claimQueuedExecution: vi.fn(),
 	markWorkItemRunning: vi.fn(),
 	finishWorkItem: vi.fn(),
 	getActiveWorkItemForPlaybook: vi.fn(),
 	enqueueWorkItem: vi.fn(),
-	createPlaybookRun: vi.fn(),
-	updatePlaybookRun: vi.fn(),
-	getPlaybookRun: vi.fn(),
-	listPlaybookRunSteps: vi.fn(),
+	prepareQueuedExecution: vi.fn(),
+	finishQueuedExecution: vi.fn(),
 	recoverInterruptedPlaybookRuns: vi.fn(),
 }))
 const isAgentBusyMock = vi.hoisted(() => vi.fn())
@@ -84,30 +78,13 @@ function resetMocks() {
 	vi.clearAllMocks()
 	appHandle.recoverInterruptedWorkItems.mockReturnValue([])
 	appHandle.listRunningWorkItems.mockReturnValue([])
-	appHandle.claimNextWorkItem.mockReturnValue(null)
+	appHandle.claimQueuedExecution.mockReturnValue({ item: null })
 	appHandle.markWorkItemRunning.mockReturnValue(null)
 	appHandle.finishWorkItem.mockReturnValue(null)
 	appHandle.getActiveWorkItemForPlaybook.mockReturnValue(null)
 	appHandle.enqueueWorkItem.mockReturnValue(workItem())
-	appHandle.createPlaybookRun.mockImplementation((input: PlaybookRunInput) => ({
-		id: input.id,
-		playbookId: input.playbookId,
-		mode: input.mode,
-		reasoningEffort: input.reasoningEffort ?? null,
-		runAsUserId: input.runAsUserId,
-		error: null,
-	}))
-	appHandle.updatePlaybookRun.mockImplementation((id: string, patch: PlaybookRunPatch) => ({
-		id,
-		...patch,
-		error: patch.error ?? null,
-	}))
-	appHandle.getPlaybookRun.mockReturnValue(null)
-	appHandle.listPlaybookRunSteps.mockReturnValue([])
-	appHandle.recoverInterruptedPlaybookRuns.mockReturnValue([])
-	isAgentBusyMock.mockReturnValue(false)
-	getPlaybookMock.mockReturnValue(null)
-	listPlaybooksMock.mockReturnValue([])
+	appHandle.prepareQueuedExecution.mockImplementation((id: string) => ({ run: { id, reasoningEffort: "medium" } }))
+	appHandle.finishQueuedExecution.mockReturnValue(null)
 	loadSettingsMock.mockResolvedValue({ defaultModel: "test-model" })
 	pumpRunMock.mockResolvedValue("done")
 }
@@ -146,18 +123,18 @@ it("quiesces the restored playbook queue worker before Core shutdown drains work
 	await worker.ensurePlaybookQueueStarted()
 	await settleQueueWorker()
 	await worker.stopPlaybookQueue()
-	appHandle.claimNextWorkItem.mockClear()
+	appHandle.claimQueuedExecution.mockClear()
 	worker.wakePlaybookQueue()
 	await worker.ensurePlaybookQueueStarted()
 	await settleQueueWorker()
-	expect(appHandle.claimNextWorkItem).not.toHaveBeenCalled()
+	expect(appHandle.claimQueuedExecution).not.toHaveBeenCalled()
 	expect(worker.readPlaybookQueueRuntimeState()).toMatchObject({ started: false, pumping: false })
 })
 
 it("retains accepted running work for recovery when Core shuts down", async () => {
 	const item = workItem({ id: "shutdown-work" })
 	getPlaybookMock.mockReturnValue(playbook)
-	appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+	appHandle.claimQueuedExecution.mockReturnValueOnce({ item }).mockReturnValue({ item: null })
 	appHandle.markWorkItemRunning.mockReturnValue(item)
 	pumpRunMock.mockImplementation(
 		(_id: string, _playbook: unknown, _settings: unknown, entry: { abort: AbortController }) =>
@@ -180,7 +157,7 @@ describe("playbook queue worker", () => {
 		await ensurePlaybookQueueStarted()
 		await settleQueueWorker()
 
-		expect(appHandle.claimNextWorkItem).toHaveBeenCalled()
+		expect(appHandle.claimQueuedExecution).toHaveBeenCalled()
 		expect(readPlaybookQueueRuntimeState()).toMatchObject({
 			started: true,
 			pumping: false,
@@ -205,18 +182,18 @@ describe("playbook queue worker", () => {
 		await settleQueueWorker()
 		const timer = vi.spyOn(globalThis, "setTimeout")
 		vi.spyOn(console, "error").mockImplementation(() => undefined)
-		appHandle.claimNextWorkItem.mockClear()
-		appHandle.hasRunningWorkItems.mockImplementationOnce(() => {
+		appHandle.claimQueuedExecution.mockClear()
+		appHandle.claimQueuedExecution.mockImplementationOnce(() => {
 			throw new Error("native worker temporarily unavailable")
 		})
 		expect(() => worker.wakePlaybookQueue()).not.toThrow()
 		await settleQueueWorker()
-		expect(appHandle.claimNextWorkItem).not.toHaveBeenCalled()
+		expect(appHandle.claimQueuedExecution).toHaveBeenCalledOnce()
 		const retry = timer.mock.calls.find(([, delay]) => delay === 5000)?.[0]
 		expect(retry).toBeTypeOf("function")
 		;(retry as () => void)()
 		await settleQueueWorker()
-		expect(appHandle.claimNextWorkItem).toHaveBeenCalledOnce()
+		expect(appHandle.claimQueuedExecution).toHaveBeenCalledTimes(2)
 		await worker.stopPlaybookQueue()
 	})
 
@@ -253,234 +230,61 @@ describe("playbook queue worker", () => {
 		expect(appHandle.recoverInterruptedPlaybookRuns).toHaveBeenCalledTimes(1)
 	})
 
-	it("creates a durable queued playbook run for queued work items", async () => {
+	it("passes the native prepared run to the host and completes through its owner", async () => {
 		const item = workItem()
 		getPlaybookMock.mockReturnValue(playbook)
-		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+		appHandle.claimQueuedExecution.mockReturnValueOnce({ item }).mockReturnValue({ item: null })
 		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.getPlaybookRun.mockReturnValueOnce(null).mockReturnValue({ id: "work-1", error: null })
-		const { ensurePlaybookQueueStarted } = await loadQueueWorker()
-
-		await ensurePlaybookQueueStarted()
+		appHandle.prepareQueuedExecution.mockReturnValue({ run: { id: item.id, reasoningEffort: "high" } })
+		const worker = await loadQueueWorker()
+		await worker.ensurePlaybookQueueStarted()
 		await settleQueueWorker()
-		expect(appHandle.createPlaybookRun).toHaveBeenCalledWith(
+		expect(appHandle.prepareQueuedExecution).toHaveBeenCalledWith(
+			item.id,
 			expect.objectContaining({
-				id: "work-1",
-				playbookId: "daily-research",
-				playbookHash: expect.stringMatching(/^sha256:/) as unknown as string,
-				mode: "queued",
-				runAsUserId: "ari",
-				title: "Queued research",
-				inputs: { symbol: "AIR.EU" },
-				workItemId: "work-1",
+				id: playbook.id,
+				name: playbook.name,
+				hash: expect.stringMatching(/^sha256:/) as unknown,
 			}),
+			"test-model",
 		)
 		expect(pumpRunMock).toHaveBeenCalledWith(
-			"work-1",
+			item.id,
 			playbook,
-			expect.objectContaining({ defaultModel: "test-model" }),
-			expect.objectContaining({ abort: expect.any(AbortController) as unknown as AbortController }),
+			expect.anything(),
+			expect.anything(),
 			expect.any(Function),
 			expect.objectContaining({
-				reasoningEffort: "medium",
-				initialOutputs: { symbol: "AIR.EU" },
-				durablePlaybookRunId: "work-1",
+				reasoningEffort: "high",
+				initialOutputs: item.inputs,
+				durablePlaybookRunId: item.id,
 				ignoreAgentIdle: true,
 			}),
 		)
-		expect(appHandle.finishWorkItem).toHaveBeenCalledWith("work-1", "done", null)
+		expect(appHandle.finishQueuedExecution).toHaveBeenCalledWith(item.id, "done")
 	})
+})
 
-	it("marks queued work as failed when the durable run fails", async () => {
-		const item = workItem({ id: "work-2" })
-		getPlaybookMock.mockReturnValue(playbook)
-		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
-		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.createPlaybookRun.mockReturnValue({ id: "work-2" })
-		appHandle.getPlaybookRun.mockReturnValueOnce(null).mockReturnValue({ id: "work-2", error: "Step failed" })
-		pumpRunMock.mockResolvedValue("error")
-		const { ensurePlaybookQueueStarted } = await loadQueueWorker()
-
-		await ensurePlaybookQueueStarted()
-		await settleQueueWorker()
-
-		expect(appHandle.finishWorkItem).toHaveBeenCalledWith("work-2", "error", "Step failed")
+it("retains queue startup through a native disconnect before recovery begins", async () => {
+	const worker = await loadQueueWorker()
+	const interpreter = await import("./interpretation-engine")
+	const { GoTransportError } = await import("../core/go-engine")
+	const query = vi.spyOn(interpreter, "interpretationCall").mockImplementationOnce(() => {
+		throw new GoTransportError("native starting")
 	})
-
-	it("marks queued work as cancelled without failure backoff when the pump is aborted", async () => {
-		const item = workItem({ id: "work-cancelled", scheduleId: "playbook:daily-research:queue" })
-		getPlaybookMock.mockReturnValue({
-			...playbook,
-			schedulePolicy: { staleAfterSeconds: 3600, runWhen: "idle" },
-		})
-		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
-		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.createPlaybookRun.mockReturnValue({ id: "work-cancelled" })
-		appHandle.getPlaybookRun
-			.mockReturnValueOnce(null)
-			.mockReturnValue({ id: "work-cancelled", error: "Scheduled run cancelled" })
-		pumpRunMock.mockResolvedValue("cancelled")
-		const { ensurePlaybookQueueStarted } = await loadQueueWorker()
-
-		await ensurePlaybookQueueStarted()
-		await settleQueueWorker()
-
-		expect(appHandle.finishWorkItem).toHaveBeenCalledWith("work-cancelled", "cancelled", "Scheduled run cancelled")
-	})
-
-	it("runs manually queued work items as manual durable playbook runs", async () => {
-		const item = workItem({
-			id: "manual-run",
-			scheduleId: "playbook:daily-research:manual",
-			title: "Daily Research",
-			reasoningEffort: "xhigh",
-		})
-		getPlaybookMock.mockReturnValue(playbook)
-		loadSettingsMock.mockResolvedValue({ defaultModel: "test-model" })
-		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
-		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.getPlaybookRun.mockReturnValueOnce(null).mockReturnValue({ id: "manual-run", error: null })
-		const { ensurePlaybookQueueStarted } = await loadQueueWorker()
-
-		await ensurePlaybookQueueStarted()
-		await settleQueueWorker()
-
-		expect(appHandle.createPlaybookRun).toHaveBeenCalledWith(
-			expect.objectContaining({
-				id: "manual-run",
-				playbookId: "daily-research",
-				mode: "manual",
-				triggeringUserId: "ari",
-				runAsUserId: "ari",
-				title: "Daily Research",
-				workItemId: "manual-run",
-			}),
-		)
-		expect(pumpRunMock).toHaveBeenCalledWith(
-			"manual-run",
-			playbook,
-			expect.objectContaining({ defaultModel: "test-model" }),
-			expect.any(Object),
-			expect.any(Function),
-			expect.objectContaining({ reasoningEffort: "xhigh", ignoreAgentIdle: true }),
-		)
-	})
-
-	it("rejects an interrupted LLM-based capture before replaying it under deterministic capture", async () => {
-		const root = mkdtempSync(join(tmpdir(), "clara-memory-language-resume-"))
-		const dir = join(root, "contract-test")
-		try {
-			mkdirSync(dir)
-			writeFileSync(join(dir, "playbook.json"), JSON.stringify({ name: "Contract test", enabled: true }))
-			writeFileSync(join(dir, "playbook.js"), "await result({ saved: true })")
-			const scriptPath = join(dir, "playbook.js")
-			const current = readFileSync(scriptPath, "utf8")
-			// A run started with the retired generation step must not replay calls
-			// with incompatible metadata or reinterpret its saved retelling.
-			writeFileSync(scriptPath, '/* global prompt */\nawait prompt("prepare-memory.md", { useTools: false })\n')
-			writeFileSync(join(dir, "prepare-memory.md"), "Generate an optional organized retelling.")
-			const { getPlaybook } = await vi.importActual<typeof import("./definitions")>("./definitions")
-			const definition = getPlaybook("contract-test", {
-				corePlaybookDir: root,
-				userPlaybookDir: join(root, "user"),
-			})
-			if (!definition) throw new Error("Fixture playbook not found")
-			const oldHash = playbookContentHash(definition)
-			writeFileSync(scriptPath, current)
-			rmSync(join(dir, "prepare-memory.md"))
-			const item = workItem({ id: "old-language-capture", playbookId: definition.id })
-			getPlaybookMock.mockReturnValue(definition)
-			appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
-			appHandle.markWorkItemRunning.mockReturnValue(item)
-			appHandle.getPlaybookRun.mockReturnValue({ id: item.id, playbookHash: oldHash, startedAt: 1234 })
-			appHandle.listPlaybookRunSteps.mockReturnValue([{ stepId: "orchestrator", status: "interrupted" }])
-			const { ensurePlaybookQueueStarted } = await loadQueueWorker()
-			await ensurePlaybookQueueStarted()
-			await settleQueueWorker()
-			expect(pumpRunMock).not.toHaveBeenCalled()
-			expect(appHandle.finishWorkItem).toHaveBeenCalledWith(
-				item.id,
-				"error",
-				"Playbook definition changed since this run started; cannot resume automatically",
-			)
-		} finally {
-			rmSync(root, { recursive: true, force: true })
-		}
-	})
-	it("rejects a changed tool path before replaying completed work", async () => {
-		const item = workItem({ id: "resume-path-change" })
-		const original: PlaybookDefinition = {
-			...playbook,
-			steps: [
-				{ id: "read", type: "tool", config: { tool: "read_file", args: { path: "/srv/tasks/input.json" } } },
-			],
-		}
-		getPlaybookMock.mockReturnValue({
-			...original,
-			steps: [
-				{
-					id: "read",
-					type: "tool",
-					config: { tool: "read_file", args: { path: "/srv/playbooks/input.json" } },
-				},
-			],
-		})
-		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
-		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.getPlaybookRun.mockReturnValue({
-			id: item.id,
-			playbookHash: playbookContentHash(original),
-			startedAt: 1234,
-			error: null,
-		})
-		appHandle.listPlaybookRunSteps.mockReturnValue([{ stepId: "read", status: "succeeded" }])
-		const { ensurePlaybookQueueStarted } = await loadQueueWorker()
-
-		await ensurePlaybookQueueStarted()
-		await settleQueueWorker()
-
-		expect(pumpRunMock).not.toHaveBeenCalled()
-		expect(appHandle.updatePlaybookRun).toHaveBeenCalledWith(item.id, expect.objectContaining({ status: "failed" }))
-		expect(appHandle.finishWorkItem).toHaveBeenCalledWith(
-			item.id,
-			"error",
-			"Playbook definition changed since this run started; cannot resume automatically",
-		)
-	})
-
-	it("fails a resumed queued run when the playbook definition changed after it started", async () => {
-		const item = workItem({ id: "resume-work" })
-		getPlaybookMock.mockReturnValue({
-			...playbook,
-			steps: [{ id: "new-step", type: "shell", config: { command: "echo changed" } }],
-		})
-		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
-		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.getPlaybookRun.mockReturnValue({
-			id: "resume-work",
-			playbookHash: "sha256:previous",
-			startedAt: 1234,
-			error: null,
-		})
-		appHandle.listPlaybookRunSteps.mockReturnValue([{ stepId: "old-step", status: "succeeded" }])
-		const { ensurePlaybookQueueStarted } = await loadQueueWorker()
-
-		await ensurePlaybookQueueStarted()
-		await settleQueueWorker()
-
-		expect(pumpRunMock).not.toHaveBeenCalled()
-		expect(appHandle.updatePlaybookRun).toHaveBeenCalledWith(
-			"resume-work",
-			expect.objectContaining({
-				status: "failed",
-				currentStepId: null,
-				error: "Playbook definition changed since this run started; cannot resume automatically",
-			}),
-		)
-		expect(appHandle.finishWorkItem).toHaveBeenCalledWith(
-			"resume-work",
-			"error",
-			"Playbook definition changed since this run started; cannot resume automatically",
-		)
-	})
+	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	vi.useFakeTimers()
+	try {
+		const starting = worker.ensurePlaybookQueueStarted()
+		await vi.advanceTimersByTimeAsync(3500)
+		await starting
+		expect(appHandle.recoverInterruptedWorkItems).toHaveBeenCalledOnce()
+		expect(appHandle.recoverInterruptedPlaybookRuns).toHaveBeenCalledOnce()
+		expect(worker.readPlaybookQueueRuntimeState()).toMatchObject({ started: true, lastStartError: null })
+		await worker.stopPlaybookQueue()
+	} finally {
+		query.mockRestore()
+		warning.mockRestore()
+		vi.useRealTimers()
+	}
 })

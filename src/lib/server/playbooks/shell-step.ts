@@ -1,5 +1,6 @@
 import { currentUserId } from "../core/users"
-import { ensurePlaybookWorkspace, expandBasePath, expandPlaybookCwdPath } from "../core/workspace"
+import { expandBasePath, expandPlaybookCwdPath } from "../core/workspace"
+import { ensurePlaybookWorkspace } from "./durable-run-state"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
 import { formatExecResult } from "../tools/shell"
@@ -43,8 +44,13 @@ export function prepareShellStep(
 	}
 }
 
-export async function runPreparedShellStep(step: PreparedShellStep, signal?: AbortSignal): Promise<ShellStepResult> {
+export async function runPreparedShellStep(
+	step: PreparedShellStep,
+	signal?: AbortSignal,
+	authorize?: () => void,
+): Promise<ShellStepResult> {
 	await ensurePlaybookWorkspace(step.playbookCwd)
+	authorize?.()
 	const { stdout, stderr, exitCode } = await runShell(
 		step.command,
 		step.cwd,

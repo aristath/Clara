@@ -1,0 +1,1868 @@
+{
+	"baseline": "e716e6c816e2feff13ca5980d4fdbcc60e03b65b",
+	"cases": [
+		{
+			"scenario": {
+				"name": "unresolved template",
+				"steps": [
+					{
+						"type": "prompt",
+						"id": "missing",
+						"label": "missing",
+						"config": {
+							"prompt": "{{missing.output}}"
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "missing",
+					"label": "missing",
+					"summary": "{{missing.output}}"
+				},
+				{
+					"type": "node:error",
+					"id": "missing",
+					"label": "missing",
+					"error": "Template token {{missing.output}} did not resolve"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": []
+		},
+		{
+			"scenario": {
+				"name": "serial outputs",
+				"steps": [
+					{
+						"type": "shell",
+						"id": "one",
+						"label": "one",
+						"config": {
+							"command": "printf one"
+						}
+					},
+					{
+						"type": "shell",
+						"id": "two",
+						"label": "two",
+						"config": {
+							"command": "printf \"%s\" \"{{one.output}} two\""
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "one",
+					"label": "one",
+					"summary": "printf one"
+				},
+				{
+					"type": "node:token",
+					"id": "one",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf one\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "one",
+					"text": "one\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "one",
+					"label": "one",
+					"output": "one"
+				},
+				{
+					"type": "node:start",
+					"id": "two",
+					"label": "two",
+					"summary": "printf \"%s\" \"{{one.output}} two\""
+				},
+				{
+					"type": "node:token",
+					"id": "two",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf \"%s\" \"one two\"\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "two",
+					"text": "one two\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "two",
+					"label": "two",
+					"output": "one two"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf one",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "one",
+						"exitCode": 0
+					}
+				},
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf \"%s\" \"one two\"",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "one two",
+						"exitCode": 0
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "JSON normalization",
+				"steps": [
+					{
+						"type": "shell",
+						"id": "json",
+						"label": "json",
+						"config": {
+							"command": "printf '%s' '{ok:true,}'",
+							"outputType": "json"
+						}
+					},
+					{
+						"type": "shell",
+						"id": "field",
+						"label": "field",
+						"config": {
+							"command": "printf \"%s\" \"{{json.ok.json}}\""
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "json",
+					"label": "json",
+					"summary": "printf '%s' '{ok:true,}'"
+				},
+				{
+					"type": "node:token",
+					"id": "json",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf '%s' '{ok:true,}'\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "json",
+					"text": "{ok:true,}\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "json",
+					"label": "json",
+					"output": "{\"ok\":true}"
+				},
+				{
+					"type": "node:start",
+					"id": "field",
+					"label": "field",
+					"summary": "printf \"%s\" \"{{json.ok.json}}\""
+				},
+				{
+					"type": "node:token",
+					"id": "field",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf \"%s\" \"true\"\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "field",
+					"text": "true\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "field",
+					"label": "field",
+					"output": "true"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf '%s' '{ok:true,}'",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "{ok:true,}",
+						"exitCode": 0
+					}
+				},
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf \"%s\" \"true\"",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "true",
+						"exitCode": 0
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "shell failure",
+				"steps": [
+					{
+						"type": "shell",
+						"id": "bad",
+						"label": "bad",
+						"config": {
+							"command": "exit 7"
+						}
+					},
+					{
+						"type": "shell",
+						"id": "never",
+						"label": "never",
+						"config": {
+							"command": "printf never"
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "bad",
+					"label": "bad",
+					"summary": "exit 7"
+				},
+				{
+					"type": "node:token",
+					"id": "bad",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ exit 7\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "bad",
+					"text": "[exit 7]\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:error",
+					"id": "bad",
+					"label": "bad",
+					"error": "Shell command exited with code 7"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "exit 7",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "[exit 7]",
+						"exitCode": 7
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "completed output resume",
+				"steps": [
+					{
+						"type": "shell",
+						"id": "one",
+						"label": "one",
+						"config": {
+							"command": "exit 1"
+						}
+					},
+					{
+						"type": "shell",
+						"id": "two",
+						"label": "two",
+						"config": {
+							"command": "printf \"%s\" \"{{one.output}}\""
+						}
+					}
+				],
+				"resume": [["one", "saved result"]]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "two",
+					"label": "two",
+					"summary": "printf \"%s\" \"{{one.output}}\""
+				},
+				{
+					"type": "node:token",
+					"id": "two",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf \"%s\" \"saved result\"\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "two",
+					"text": "saved result\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "two",
+					"label": "two",
+					"output": "saved result"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf \"%s\" \"saved result\"",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "saved result",
+						"exitCode": 0
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "resumed yes branch",
+				"steps": [
+					{
+						"type": "condition",
+						"id": "choose",
+						"label": "Choose",
+						"config": {
+							"question": "unused"
+						},
+						"yes": [
+							{
+								"type": "shell",
+								"id": "yes",
+								"label": "yes",
+								"config": {
+									"command": "printf selected"
+								}
+							}
+						],
+						"no": [
+							{
+								"type": "shell",
+								"id": "no",
+								"label": "no",
+								"config": {
+									"command": "exit 1"
+								}
+							}
+						]
+					}
+				],
+				"resume": [["choose", "yes"]]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "yes",
+					"label": "yes",
+					"summary": "printf selected"
+				},
+				{
+					"type": "node:token",
+					"id": "yes",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf selected\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "yes",
+					"text": "selected\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "yes",
+					"label": "yes",
+					"output": "selected"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf selected",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "selected",
+						"exitCode": 0
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "resumed no branch",
+				"steps": [
+					{
+						"type": "condition",
+						"id": "choose",
+						"label": "Choose",
+						"config": {
+							"question": "unused"
+						},
+						"yes": [
+							{
+								"type": "shell",
+								"id": "yes",
+								"label": "yes",
+								"config": {
+									"command": "exit 1"
+								}
+							}
+						],
+						"no": [
+							{
+								"type": "shell",
+								"id": "no",
+								"label": "no",
+								"config": {
+									"command": "printf selected"
+								}
+							}
+						]
+					}
+				],
+				"resume": [["choose", "no"]]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "no",
+					"label": "no",
+					"summary": "printf selected"
+				},
+				{
+					"type": "node:token",
+					"id": "no",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf selected\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "no",
+					"text": "selected\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "no",
+					"label": "no",
+					"output": "selected"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf selected",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "selected",
+						"exitCode": 0
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "prompt and substitution",
+				"steps": [
+					{
+						"type": "prompt",
+						"id": "first",
+						"label": "first",
+						"config": {
+							"prompt": "hello"
+						}
+					},
+					{
+						"type": "prompt",
+						"id": "second",
+						"label": "second",
+						"config": {
+							"prompt": "{{first.output}} world"
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "first",
+					"label": "first",
+					"summary": "hello"
+				},
+				{
+					"type": "node:token",
+					"id": "first",
+					"text": "answer:hello"
+				},
+				{
+					"type": "node:complete",
+					"id": "first",
+					"label": "first",
+					"output": "answer:hello"
+				},
+				{
+					"type": "node:start",
+					"id": "second",
+					"label": "second",
+					"summary": "{{first.output}} world"
+				},
+				{
+					"type": "node:token",
+					"id": "second",
+					"text": "answer:answer:hello world"
+				},
+				{
+					"type": "node:complete",
+					"id": "second",
+					"label": "second",
+					"output": "answer:answer:hello world"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "first",
+					"content": "hello"
+				},
+				{
+					"kind": "prompt",
+					"id": "second",
+					"content": "answer:hello world"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "empty prompt failure",
+				"steps": [
+					{
+						"type": "prompt",
+						"id": "empty",
+						"label": "empty",
+						"config": {
+							"prompt": "EMPTY"
+						}
+					},
+					{
+						"type": "prompt",
+						"id": "never",
+						"label": "never",
+						"config": {
+							"prompt": "never"
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "empty",
+					"label": "empty",
+					"summary": "EMPTY"
+				},
+				{
+					"type": "node:token",
+					"id": "empty",
+					"text": " "
+				},
+				{
+					"type": "node:error",
+					"id": "empty",
+					"label": "empty",
+					"error": "Step produced no output"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "empty",
+					"content": "EMPTY"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "live condition",
+				"steps": [
+					{
+						"type": "condition",
+						"id": "choose",
+						"label": "Choose",
+						"config": {
+							"question": "APPROVE?"
+						},
+						"yes": [
+							{
+								"type": "prompt",
+								"id": "yes",
+								"label": "yes",
+								"config": {
+									"prompt": "selected"
+								}
+							}
+						],
+						"no": []
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "choose",
+					"label": "Choose",
+					"summary": "APPROVE?"
+				},
+				{
+					"type": "node:token",
+					"id": "choose",
+					"text": "yes"
+				},
+				{
+					"type": "node:complete",
+					"id": "choose",
+					"label": "Choose",
+					"output": "yes"
+				},
+				{
+					"type": "node:start",
+					"id": "yes",
+					"label": "yes",
+					"summary": "selected"
+				},
+				{
+					"type": "node:token",
+					"id": "yes",
+					"text": "answer:selected"
+				},
+				{
+					"type": "node:complete",
+					"id": "yes",
+					"label": "yes",
+					"output": "answer:selected"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "choose",
+					"content": "Answer with a single word, yes or no: APPROVE?"
+				},
+				{
+					"kind": "prompt",
+					"id": "yes",
+					"content": "selected"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "MAGI normalization",
+				"steps": [
+					{
+						"type": "magi",
+						"id": "magi",
+						"label": "Magi",
+						"config": {
+							"prompt": "review",
+							"outputType": "json"
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "magi",
+					"label": "Magi",
+					"summary": "review"
+				},
+				{
+					"type": "node:token",
+					"id": "magi",
+					"text": " {\"magi\":true} "
+				},
+				{
+					"type": "magi:output",
+					"id": "magi",
+					"label": "Magi",
+					"output": "{\"magi\":true}"
+				},
+				{
+					"type": "node:complete",
+					"id": "magi",
+					"label": "Magi",
+					"output": "{\"magi\":true}"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "magi",
+					"content": "review"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "serial loop",
+				"initial": {
+					"items": "[\"one\",\"two\"]"
+				},
+				"steps": [
+					{
+						"type": "loop",
+						"id": "each",
+						"label": "Each",
+						"config": {
+							"stepId": "items",
+							"parseAs": "json-array"
+						},
+						"body": [
+							{
+								"type": "prompt",
+								"id": "leaf",
+								"label": "leaf",
+								"config": {
+									"prompt": "{{item}}"
+								}
+							}
+						]
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "each",
+					"label": "Each",
+					"summary": "loop"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}}",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:one",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:one",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}}",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:two",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:two",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "each",
+					"label": "Each",
+					"output": "Completed 2 iterations:\n- 0: answer:one\n- 1: answer:two"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "one"
+				},
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "two"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "nested loop",
+				"initial": {
+					"items": "[\"outer\"]",
+					"inner": "[\"inside\"]"
+				},
+				"steps": [
+					{
+						"type": "loop",
+						"id": "outer",
+						"label": "Outer",
+						"config": {
+							"stepId": "items",
+							"parseAs": "json-array"
+						},
+						"body": [
+							{
+								"type": "loop",
+								"id": "inner",
+								"label": "Inner",
+								"config": {
+									"stepId": "inner",
+									"parseAs": "json-array"
+								},
+								"body": [
+									{
+										"type": "prompt",
+										"id": "leaf",
+										"label": "leaf",
+										"config": {
+											"prompt": "{{item}} {{outer.item}}"
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "outer",
+					"label": "Outer",
+					"summary": "loop"
+				},
+				{
+					"type": "node:start",
+					"id": "inner",
+					"label": "Inner",
+					"summary": "loop",
+					"loopPath": "outer[0]"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}} {{outer.item}}",
+					"loopPath": "outer[0]/inner[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:inside outer",
+					"loopPath": "outer[0]/inner[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:inside outer",
+					"loopPath": "outer[0]/inner[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "inner",
+					"label": "Inner",
+					"output": "Completed 1 iteration:\n- 0: answer:inside outer",
+					"loopPath": "outer[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "outer",
+					"label": "Outer",
+					"output": "Completed 1 iteration:\n- 0: Completed 1 iteration: - 0: answer:inside outer"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "inside outer"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "loop resume",
+				"initial": {
+					"items": "[\"one\",\"two\"]"
+				},
+				"resume": [["each[0]/leaf", "cached one"]],
+				"steps": [
+					{
+						"type": "loop",
+						"id": "each",
+						"label": "Each",
+						"config": {
+							"stepId": "items",
+							"parseAs": "json-array"
+						},
+						"body": [
+							{
+								"type": "prompt",
+								"id": "leaf",
+								"label": "leaf",
+								"config": {
+									"prompt": "{{item}}"
+								}
+							}
+						]
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "each",
+					"label": "Each",
+					"summary": "loop"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}}",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:two",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:two",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "each",
+					"label": "Each",
+					"output": "Completed 2 iterations:\n- 0: cached one\n- 1: answer:two"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "two"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "parallel loop",
+				"initial": {
+					"items": "[\"one\",\"two\",\"three\"]"
+				},
+				"parallel": true,
+				"steps": [
+					{
+						"type": "loop",
+						"id": "each",
+						"label": "Each",
+						"config": {
+							"stepId": "items",
+							"parseAs": "json-array",
+							"concurrency": 2
+						},
+						"body": [
+							{
+								"type": "prompt",
+								"id": "leaf",
+								"label": "leaf",
+								"config": {
+									"prompt": "{{item}}"
+								}
+							}
+						]
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "each",
+					"label": "Each",
+					"summary": "loop"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}}",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}}",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:one",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:two",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:one",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:two",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}}",
+					"loopPath": "each[2]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:three",
+					"loopPath": "each[2]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:three",
+					"loopPath": "each[2]"
+				},
+				{
+					"type": "node:complete",
+					"id": "each",
+					"label": "Each",
+					"output": "Completed 3 iterations:\n- 0: answer:one\n- 1: answer:two\n- 2: answer:three"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "one"
+				},
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "two"
+				},
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "three"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "empty loop",
+				"initial": {
+					"items": "[]"
+				},
+				"steps": [
+					{
+						"type": "loop",
+						"id": "each",
+						"label": "Each",
+						"config": {
+							"stepId": "items",
+							"parseAs": "json-array"
+						},
+						"body": [
+							{
+								"type": "prompt",
+								"id": "never",
+								"label": "never",
+								"config": {
+									"prompt": "never"
+								}
+							}
+						]
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "each",
+					"label": "Each",
+					"summary": "loop"
+				},
+				{
+					"type": "node:complete",
+					"id": "each",
+					"label": "Each",
+					"output": "Completed 0 iterations"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": []
+		},
+		{
+			"scenario": {
+				"name": "loop child failure",
+				"initial": {
+					"items": "[\"one\",\"two\"]"
+				},
+				"steps": [
+					{
+						"type": "loop",
+						"id": "each",
+						"label": "Each",
+						"config": {
+							"stepId": "items",
+							"parseAs": "json-array"
+						},
+						"body": [
+							{
+								"type": "shell",
+								"id": "bad",
+								"label": "bad",
+								"config": {
+									"command": "exit 3"
+								}
+							}
+						]
+					},
+					{
+						"type": "prompt",
+						"id": "never",
+						"label": "never",
+						"config": {
+							"prompt": "never"
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "each",
+					"label": "Each",
+					"summary": "loop"
+				},
+				{
+					"type": "node:start",
+					"id": "bad",
+					"label": "bad",
+					"summary": "exit 3",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "bad",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ exit 3\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "bad",
+					"text": "[exit 3]\n────────────────────────────────────────────────────────────\n",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:error",
+					"id": "bad",
+					"label": "bad",
+					"error": "Shell command exited with code 3",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:error",
+					"id": "each",
+					"label": "Each",
+					"error": "Child step failed"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "exit 3",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "[exit 3]",
+						"exitCode": 3
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "file loop",
+				"files": {
+					"items.txt": "a\nb\n"
+				},
+				"steps": [
+					{
+						"type": "loop",
+						"id": "each",
+						"label": "Each",
+						"config": {
+							"itemsFrom": "PLAYBOOK_CWD/items.txt",
+							"parseAs": "lines"
+						},
+						"body": [
+							{
+								"type": "prompt",
+								"id": "leaf",
+								"label": "leaf",
+								"config": {
+									"prompt": "{{item}}"
+								}
+							}
+						]
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "each",
+					"label": "Each",
+					"summary": "loop PLAYBOOK_CWD/items.txt"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}}",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:a",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:a",
+					"loopPath": "each[0]"
+				},
+				{
+					"type": "node:start",
+					"id": "leaf",
+					"label": "leaf",
+					"summary": "{{item}}",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:token",
+					"id": "leaf",
+					"text": "answer:b",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "leaf",
+					"label": "leaf",
+					"output": "answer:b",
+					"loopPath": "each[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "each",
+					"label": "Each",
+					"output": "Completed 2 iterations:\n- 0: answer:a\n- 1: answer:b"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "a"
+				},
+				{
+					"kind": "prompt",
+					"id": "leaf",
+					"content": "b"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "until structured stop",
+				"steps": [
+					{
+						"type": "until",
+						"id": "retry",
+						"label": "Retry",
+						"config": {
+							"maxIterations": 3,
+							"stopStepId": "check",
+							"stopPath": "ok",
+							"stopEquals": true
+						},
+						"body": [
+							{
+								"type": "shell",
+								"id": "check",
+								"label": "check",
+								"config": {
+									"command": "printf '%s' '{\"ok\":true}'",
+									"outputType": "json"
+								}
+							}
+						]
+					},
+					{
+						"type": "shell",
+						"id": "after",
+						"label": "after",
+						"config": {
+							"command": "printf \"%s\" \"{{check.ok.json}}\""
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "retry",
+					"label": "Retry",
+					"summary": "until"
+				},
+				{
+					"type": "node:start",
+					"id": "check",
+					"label": "check",
+					"summary": "printf '%s' '{\"ok\":true}'",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "check",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf '%s' '{\"ok\":true}'\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "check",
+					"text": "{\"ok\":true}\n────────────────────────────────────────────────────────────\n",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "check",
+					"label": "check",
+					"output": "{\"ok\":true}",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "retry",
+					"label": "Retry",
+					"output": "Approved"
+				},
+				{
+					"type": "node:start",
+					"id": "after",
+					"label": "after",
+					"summary": "printf \"%s\" \"{{check.ok.json}}\""
+				},
+				{
+					"type": "node:token",
+					"id": "after",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf \"%s\" \"true\"\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:token",
+					"id": "after",
+					"text": "true\n────────────────────────────────────────────────────────────\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "after",
+					"label": "after",
+					"output": "true"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf '%s' '{\"ok\":true}'",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "{\"ok\":true}",
+						"exitCode": 0
+					}
+				},
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf \"%s\" \"true\"",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "true",
+						"exitCode": 0
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "until exhausted",
+				"steps": [
+					{
+						"type": "until",
+						"id": "retry",
+						"label": "Retry",
+						"config": {
+							"maxIterations": 2,
+							"stopStepId": "check",
+							"stopPath": "ok",
+							"stopEquals": true
+						},
+						"body": [
+							{
+								"type": "shell",
+								"id": "check",
+								"label": "check",
+								"config": {
+									"command": "printf '%s' '{\"ok\":false}'",
+									"outputType": "json"
+								}
+							}
+						]
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "retry",
+					"label": "Retry",
+					"summary": "until"
+				},
+				{
+					"type": "node:start",
+					"id": "check",
+					"label": "check",
+					"summary": "printf '%s' '{\"ok\":false}'",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "check",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf '%s' '{\"ok\":false}'\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "check",
+					"text": "{\"ok\":false}\n────────────────────────────────────────────────────────────\n",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "check",
+					"label": "check",
+					"output": "{\"ok\":false}",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:start",
+					"id": "check",
+					"label": "check",
+					"summary": "printf '%s' '{\"ok\":false}'",
+					"loopPath": "retry[1]"
+				},
+				{
+					"type": "node:token",
+					"id": "check",
+					"text": "────────────────────────────────────────────────────────────\n[SHELL]\n$ printf '%s' '{\"ok\":false}'\n(cwd: WORK)\n────────────────────────────────────────────────────────────\n",
+					"loopPath": "retry[1]"
+				},
+				{
+					"type": "node:token",
+					"id": "check",
+					"text": "{\"ok\":false}\n────────────────────────────────────────────────────────────\n",
+					"loopPath": "retry[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "check",
+					"label": "check",
+					"output": "{\"ok\":false}",
+					"loopPath": "retry[1]"
+				},
+				{
+					"type": "node:complete",
+					"id": "retry",
+					"label": "Retry",
+					"output": "Not approved after 2 iterations — skipping"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf '%s' '{\"ok\":false}'",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "{\"ok\":false}",
+						"exitCode": 0
+					}
+				},
+				{
+					"kind": "shell",
+					"step": {
+						"command": "printf '%s' '{\"ok\":false}'",
+						"cwd": "WORK",
+						"timeout": 0,
+						"playbookCwd": "WORK"
+					},
+					"result": {
+						"output": "{\"ok\":false}",
+						"exitCode": 0
+					}
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "until model condition",
+				"steps": [
+					{
+						"type": "until",
+						"id": "retry",
+						"label": "Retry",
+						"config": {
+							"maxIterations": 3,
+							"condition": "APPROVE?"
+						},
+						"body": [
+							{
+								"type": "prompt",
+								"id": "body",
+								"label": "body",
+								"config": {
+									"prompt": "review"
+								}
+							}
+						]
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "retry",
+					"label": "Retry",
+					"summary": "until APPROVE?"
+				},
+				{
+					"type": "node:start",
+					"id": "body",
+					"label": "body",
+					"summary": "review",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "body",
+					"text": "answer:review",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:complete",
+					"id": "body",
+					"label": "body",
+					"output": "answer:review",
+					"loopPath": "retry[0]"
+				},
+				{
+					"type": "node:token",
+					"id": "retry",
+					"text": "yes"
+				},
+				{
+					"type": "node:complete",
+					"id": "retry",
+					"label": "Retry",
+					"output": "Approved"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "body",
+					"content": "review"
+				},
+				{
+					"kind": "prompt",
+					"id": "retry",
+					"content": "Context:\n---\nanswer:review\n---\n\nAnswer with a single word, yes or no: APPROVE?"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "durable completed step",
+				"durable": {
+					"first": "done"
+				},
+				"initial": {
+					"first": "saved"
+				},
+				"steps": [
+					{
+						"type": "shell",
+						"id": "first",
+						"label": "first",
+						"config": {
+							"command": "exit 1"
+						}
+					},
+					{
+						"type": "prompt",
+						"id": "second",
+						"label": "second",
+						"config": {
+							"prompt": "{{first.output}} after"
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "second",
+					"label": "second",
+					"summary": "{{first.output}} after"
+				},
+				{
+					"type": "node:token",
+					"id": "second",
+					"text": "answer:saved after"
+				},
+				{
+					"type": "node:complete",
+					"id": "second",
+					"label": "second",
+					"output": "answer:saved after"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "second",
+					"content": "saved after"
+				}
+			]
+		},
+		{
+			"scenario": {
+				"name": "JavaScript helpers",
+				"files": {
+					"playbook.js": "console.log(\"starting\"); const a=await prompt(\"PROMPT.md\", {context:{name:\"Clara\"},useTools:false}); const b=await run(\"probe.sh\"); console.log(a,b);",
+					"PROMPT.md": "Hello {{name}}",
+					"probe.sh": "printf script-result"
+				},
+				"steps": [
+					{
+						"type": "orchestrator",
+						"id": "script",
+						"label": "Script",
+						"config": {
+							"file": "playbook.js"
+						}
+					}
+				]
+			},
+			"events": [
+				{
+					"type": "node:start",
+					"id": "script",
+					"label": "Script",
+					"summary": "orchestrator"
+				},
+				{
+					"type": "node:token",
+					"id": "script",
+					"text": "starting\n"
+				},
+				{
+					"type": "node:token",
+					"id": "PROMPT",
+					"text": "answer:Hello Clara"
+				},
+				{
+					"type": "node:token",
+					"id": "script",
+					"text": "answer:Hello Clara script-result\n"
+				},
+				{
+					"type": "node:complete",
+					"id": "script",
+					"label": "Script",
+					"output": "script-result"
+				},
+				{
+					"type": "done"
+				}
+			],
+			"calls": [
+				{
+					"kind": "prompt",
+					"id": "PROMPT",
+					"content": "Hello Clara"
+				}
+			]
+		}
+	]
+}

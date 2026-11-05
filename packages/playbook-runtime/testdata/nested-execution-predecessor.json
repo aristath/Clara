@@ -1,0 +1,1093 @@
+{
+	"baseline": "e716e6c816e2feff13ca5980d4fdbcc60e03b65b",
+	"cases": [
+		{
+			"name": "fresh",
+			"result": {
+				"value": "nested output",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 2,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "completed replay",
+			"result": {
+				"value": "nested output",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 2,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "failed",
+			"result": {
+				"error": "previous failed",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "failed",
+						"currentStepId": null,
+						"error": "previous failed",
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 2,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "cancelled",
+			"result": {
+				"error": "previous cancelled",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "cancelled",
+						"currentStepId": null,
+						"error": "previous cancelled",
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 2,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "changed definition",
+			"result": {
+				"error": "Nested playbook definition, inputs, reasoning level, or execution user changed; cannot resume",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 2,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "changed inputs",
+			"result": {
+				"error": "Nested playbook definition, inputs, reasoning level, or execution user changed; cannot resume",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 2,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "changed reasoning",
+			"result": {
+				"error": "Nested playbook definition, inputs, reasoning level, or execution user changed; cannot resume",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 2,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "changed user",
+			"result": {
+				"error": "Nested playbook definition, inputs, reasoning level, or execution user changed; cannot resume",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 2,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "permission metadata",
+			"result": {
+				"value": "nested output",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 1,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": null,
+						"eventType": "permission_scope",
+						"payload": {
+							"profile": "playbooks",
+							"sessionId": "session"
+						},
+						"createdAt": 1000
+					},
+					{
+						"id": 3,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 2,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "tool origin",
+			"result": {
+				"value": "nested output",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [
+					{
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"stepType": "shell",
+						"status": "succeeded",
+						"timeoutSeconds": null,
+						"retryCount": 0,
+						"requiresLlm": false,
+						"waitedForIdle": false,
+						"resumePolicy": "auto",
+						"idempotencyKey": null,
+						"error": null,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputArtifacts": [],
+						"outputArtifacts": []
+					}
+				],
+				"childEvents": [
+					{
+						"id": 1,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": null,
+						"eventType": "tool_origin",
+						"payload": {
+							"jobId": "job-origin"
+						},
+						"createdAt": 1000
+					},
+					{
+						"id": 3,
+						"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"stepId": "work",
+						"eventType": "node:complete",
+						"payload": {
+							"type": "node:complete",
+							"id": "work",
+							"label": "Work",
+							"output": "nested output"
+						},
+						"createdAt": 1000
+					}
+				],
+				"parentEvents": [
+					{
+						"id": 2,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		},
+		{
+			"name": "missing output",
+			"result": {
+				"error": "Nested playbook \"child\" has no completed output",
+				"pumped": 1,
+				"runs": [
+					{
+						"id": "parent",
+						"playbookId": "parent",
+						"playbookHash": null,
+						"reasoningEffort": null,
+						"mode": "manual",
+						"triggeringUserId": null,
+						"runAsUserId": "ari",
+						"title": null,
+						"status": "queued",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {},
+						"outputArtifacts": []
+					},
+					{
+						"id": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+						"playbookId": "child",
+						"playbookHash": "sha256:4d57a3ec06950b461b1793b43671a37e3642973e1269d451a5f9f9cd1594db1d",
+						"reasoningEffort": "medium",
+						"mode": "manual",
+						"triggeringUserId": "ari",
+						"runAsUserId": "ari",
+						"title": "Child",
+						"status": "succeeded",
+						"currentStepId": null,
+						"error": null,
+						"workItemId": null,
+						"createdAt": 1000,
+						"startedAt": null,
+						"completedAt": null,
+						"updatedAt": 1000,
+						"inputs": {
+							"source": "original"
+						},
+						"outputArtifacts": []
+					}
+				],
+				"steps": [],
+				"childEvents": [],
+				"parentEvents": [
+					{
+						"id": 1,
+						"runId": "parent",
+						"stepId": null,
+						"eventType": "child_run",
+						"payload": {
+							"runId": "ca358f39-0389-5142-b41d-4fb8ab5e8bba",
+							"playbookId": "child",
+							"callId": "call:0"
+						},
+						"createdAt": 1000
+					}
+				]
+			}
+		}
+	]
+}
