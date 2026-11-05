@@ -243,24 +243,24 @@ response for the authenticated `/api/health` contract.
 
 ## Ordered M1 work and acceptance
 
-- [ ] Compose the Go application entry/build with the existing UI host structure;
+- [x] Compose the Go application entry/build with the existing UI host structure;
       preserve the shipped legacy pages until their native replacements are integrated.
-- [ ] Add the private Node bind/proxy mode and public-port separation, then explicit
+- [x] Add the private Node bind/proxy mode and public-port separation, then explicit
       HTTP/stream/upgrade forwarding and authenticated request provenance.
-- [ ] Wire the two temporary service lifetimes and complete full-release, Go-only
+- [x] Wire the two temporary service lifetimes and complete full-release, Go-only
       restart, legacy recovery and rollback operations; remove all duplicate launch paths.
-- [ ] Use M0.4's real predecessor captures with controlled providers. Compare direct
+- [x] Use M0.4's real predecessor captures with controlled providers. Compare direct
       TS and Go-fronted responses, profile/auth/cookie behavior, encoded file paths,
       uploads/body boundaries, long streams and every upgrade channel.
-- [ ] Prove an anonymous remote caller cannot forge local/service/profile authority;
+- [x] Prove an anonymous remote caller cannot forge local/service/profile authority;
       genuine local/internal and authenticated service callers still work. Cover paired
       mobile paths and branch guard headers when integrated.
-- [ ] Prove exactly one daemon Core, native writer set, scheduler, sender and resource
+- [x] Prove exactly one daemon Core, native writer set, scheduler, sender and resource
       lease owner across Go/legacy faults. Drop a reply after an accepted write and kill
       the front door during a controlled job: no replay or premature lease release.
-- [ ] Prove disconnect/reconnect semantics, including PTY/desktop cleanup, follow the
+- [x] Prove disconnect/reconnect semantics, including PTY/desktop cleanup, follow the
       original handlers; store outage/recovery cannot authorize an empty reset or cleanup.
-- [ ] Release at a safe boundary and verify the actual Go and Node processes, loaded
+- [x] Release at a safe boundary and verify the actual Go and Node processes, loaded
       revision/native bytes, authenticated health, one affected capability and served
       assets through the public address. Preserve current model/context/GPU settings.
 
@@ -292,3 +292,9 @@ launcher qualification covers independent crash recovery, rebuilds without dupli
 children and complete shutdown. These controlled process tests do not claim a
 production cutover; release verification must inspect the effective installed units,
 actual Go/Node processes and loaded artifacts as described above.
+
+Production acceptance completed for `905892a9745b645dc996e7b23b318bf9672820c2`.
+Go/public and one private Node24 process, loaded native artifacts, authenticated
+health/history, anonymous denial, unchanged context and served asset were verified
+after an authoritative idle-gated cutover. The roadmap records the release proof.
+This acceptance record follows deployment and introduces no runtime change.

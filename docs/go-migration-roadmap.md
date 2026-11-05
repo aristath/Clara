@@ -194,28 +194,51 @@ overlapping another session's work. The running release is still usable.
 
 ### M1 — Introduce the Go application host
 
-Claimed **M1.1–M1.5** by GO migrations - 1, session
-`01a19048-5074-7820-a5e8-70208859c4e9`, in `clara-go-core` /
-`feat/go-core-host`. M0.4 integration precedes runtime implementation.
+Completed **M1.1–M1.5** by GO migrations - 1, session
+`01a19048-5074-7820-a5e8-70208859c4e9`. Release
+`905892a9745b645dc996e7b23b318bf9672820c2` is merged, pushed, built and verified
+on production. Its worktree `clara-go-core` and branch `feat/go-core-host` are removed.
+M0.4 was integrated before runtime implementation.
 
-- [ ] **M1.1** Add the Go Core entry point, configuration, startup/shutdown,
+The final parity, isolation, holistic and simplification review round found no
+further issues on the unchanged candidate. The normal commit hook passed 4,045
+unit tests (3 existing skips), 261 browser tests (4 existing skips), all native
+race/vet checks, types, lint, documentation and production build checks.
+Controlled Go-fronted fixtures prove chat/tool completion, uploads, all three
+live transports, reconnect, accepted-write reply loss and job/lease survival
+across Go failure. Disposable service/launcher checks cover independent/full
+restart, shutdown and rollback; see [handoff evidence](go-host-handoff.md#m1-qualification-evidence).
+
+Production cutover followed a fresh full idle check. Go PID `1381048` owns the
+public listener and one Node24 PID `1381077` owns private `127.0.0.1:3002`.
+Loaded Go/native bytes match the exact build. Health, authenticated history,
+anonymous history rejection and `/app/overview` passed; served
+`app-Bb8rhcRM.js` matches the installed asset. Context remains 200,000. Existing
+embeddings/inference settings, user data and custom playbooks were preserved.
+Operator logs are in `/home/aristath/clara-go-core-review/`.
+
+The implementation release above remains the deployed runtime revision; this
+subsequent documentation record does not require another runtime restart.
+Next unclaimed item at completion is **M2.1**; reconfirm ownership before starting it.
+
+- [x] **M1.1** Add the Go Core entry point, configuration, startup/shutdown,
       readiness, service lifecycle and graceful admission/drain behavior. Reuse native
       configuration/auth owners. Compose the native UI server with this application
       direction instead of creating a permanent extra gateway product.
-- [ ] **M1.2** Serve the stable public interface from Go. Forward only explicitly
+- [x] **M1.2** Serve the stable public interface from Go. Forward only explicitly
       listed legacy HTTP paths to internal Node; preserve methods, status/errors,
       cookies, headers, upload limits, streaming and disconnect cancellation. Preserve
       service-token, origin and authenticated profile semantics. Prevent direct public
       access to the internal legacy listener.
-- [ ] **M1.3** Carry `/api/live/ws`, `/api/terminal/ws`, `/api/desktop/ws` and
+- [x] **M1.3** Carry `/api/live/ws`, `/api/terminal/ws`, `/api/desktop/ws` and
       streaming HTTP through the transition with upgrade/auth, replay, acknowledgements,
       heartbeat, backpressure and reconnect behavior intact. Initially forwarding a
       stream does not make its subscriptions or producer Go-owned.
-- [ ] **M1.4** Add development/build/service support for the mixed release. The Go
+- [x] **M1.4** Add development/build/service support for the mixed release. The Go
       host must supervise or connect to legacy Core without launching duplicate
       background work, native writers or execution hosts. Keep current Core as the
       execution owner until the appropriate later milestone.
-- [ ] **M1.5** Release the front door and verify authenticated browsing, a complete
+- [x] **M1.5** Release the front door and verify authenticated browsing, a complete
       chat/tool result, reconnect, uploads and the affected live transports. Prove a
       failed native request cannot dispatch a second legacy action.
 
