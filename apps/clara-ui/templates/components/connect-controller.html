@@ -2,6 +2,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createClaraClient,
 		EXPECTED_USER_HEADER,
 		pairingQrDataUrl,
@@ -210,17 +212,13 @@
 					const ids = pendingRevocationIds(value.ids)
 					this.pending = ids.length ? { ids } : null
 				} catch {
-					if (raw === undefined) this.blocked = true
-					try {
-						if (raw) sessionStorage.setItem(this.key + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.blocked = true
-					}
+					this.blocked = !preserveBrowserRecord(this.key, raw)
 					this.journalError =
 						"Saved revocation progress could not be read. Its original is retained; check paired devices before trying another revocation."
 				}
 			},
 			retain(ids) {
+				if (this.profile && this.blocked) this.blocked = !recoverBrowserRecord(this.key)
 				this.pending = { ids: [...ids] }
 				if (this.blocked) {
 					this.journalError =

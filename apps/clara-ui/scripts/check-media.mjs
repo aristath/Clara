@@ -430,7 +430,21 @@ try {
 	await closeViewer()
 	await page.reload()
 	loseRegeneration = false
+	const regenerationWrites = writes.filter((write) => write.path.endsWith("/regenerate")).length
+	await page.evaluate(() => {
+		window.mediaStorageGet = Storage.prototype.getItem
+		Storage.prototype.getItem = function (key) {
+			if (key === "clara-ui-media-regenerate:ari:image") throw Error("Read unavailable")
+			return window.mediaStorageGet.call(this, key)
+		}
+	})
 	await action("changed.png", "Regenerate with new seed")
+	await viewer.getByText(/Saved regeneration receipt could not be read/).waitFor()
+	assert.equal(writes.filter((write) => write.path.endsWith("/regenerate")).length, regenerationWrites)
+	await page.evaluate(() => {
+		Storage.prototype.getItem = window.mediaStorageGet
+	})
+	await viewer.getByRole("button", { name: "Regenerate with new seed", exact: true }).click()
 	await viewer.getByText("Regeneration queued. The original is unchanged.", { exact: true }).waitFor()
 	assert.equal(writes.at(-1).body.requestId, regenerationId)
 	assert.equal(jobs.length, 1)
@@ -863,6 +877,8 @@ try {
 	assert.equal(writes.length, beforeSwitch)
 	assert.equal(await root.locator(".asset-card").count(), 0)
 	assert.equal(assets.find((item) => item.id === "image").filename, "changed.png")
+	// The mandatory account reload must settle before the fixture changes accounts again.
+	await page.waitForLoadState("networkidle")
 	profile = "ari"
 	await page.reload()
 	await action("changed.png", "Edit details")

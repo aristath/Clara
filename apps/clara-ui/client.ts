@@ -166,3 +166,5 @@ export {
 export { formatElapsedDuration, formatTimeOfDay, firstNonEmpty } from "../../packages/clara-shared/src/index"
 
 export { deleteMediaSelection, mediaDeleteTargets } from "../clara-web/src/features/media/bulk-delete"
+
+export { preserveBrowserRecord, recoverBrowserRecord } from "../../packages/clara-shared/src/browser-records"

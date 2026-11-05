@@ -387,16 +387,17 @@ try {
 	const beforeSwitch = writes.length
 	switchOnWrite = true
 	await editor.getByRole("button", { name: "Save", exact: true }).click()
-	await page.waitForFunction(() => document.querySelector(".skills-page")._x_dataStack[0].profile === "bea")
+	await page.waitForFunction(() => document.querySelector(".skills-page")?._x_dataStack?.[0]?.profile === "bea")
 	assert.equal(writes.length, beforeSwitch)
 	assert.equal(query("skill-records").find((item) => item.id === "alpha").name, "Core alpha")
+	await page.waitForLoadState("networkidle")
 	profile = "ari"
 	await page.reload()
 	await name.waitFor()
 	await name.fill("Accepted before profile switch")
 	switchAfterWrite = true
 	await editor.getByRole("button", { name: "Save", exact: true }).click()
-	await page.waitForFunction(() => document.querySelector(".skills-page")._x_dataStack[0].profile === "bea")
+	await page.waitForFunction(() => document.querySelector(".skills-page")?._x_dataStack?.[0]?.profile === "bea")
 	assert.equal(query("skill-records").find((item) => item.id === "alpha").name, "Accepted before profile switch")
 	profile = null
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")))
@@ -404,7 +405,7 @@ try {
 	assert.equal(await main.getByRole("button", { name: /^Select / }).count(), 0)
 	profile = "ari"
 	await page.evaluate(() => window.dispatchEvent(new Event("clara-authenticated")))
-	await page.waitForFunction(() => document.querySelector(".skills-page")._x_dataStack[0].profile === "ari")
+	await page.waitForFunction(() => document.querySelector(".skills-page")?._x_dataStack?.[0]?.profile === "ari")
 	await name.waitFor()
 
 	await page.waitForFunction(() => !document.querySelector(".skills-page")._x_dataStack[0].loading)

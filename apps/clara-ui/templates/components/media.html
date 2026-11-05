@@ -288,6 +288,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createClaraClient,
 		SPEECH_RECIPE_MIME,
 		EXPECTED_USER_HEADER,
@@ -501,6 +503,7 @@
 			}
 		},
 		persist() {
+			if (this.profile && this.draftBlocked) this.draftBlocked = !recoverBrowserRecord(this.editKey)
 			if (!this.profile || !this.id || this.mode !== "edit" || this.draftBlocked) return
 			try {
 				if (JSON.stringify(this.editFields) !== this.editBaseline)
@@ -540,11 +543,7 @@
 					this.nsfw = !!draft.nsfw
 				}
 			} catch {
-				try {
-					if (raw) sessionStorage.setItem(this.editKey + ":recovery:" + Date.now(), raw)
-				} catch {
-					this.draftBlocked = true
-				}
+				this.draftBlocked = !preserveBrowserRecord(this.editKey, raw)
 				this.error =
 					"Saved details could not be read. The original record is retained; this file remains available."
 			}
@@ -650,7 +649,11 @@
 							}
 							requestId = null
 						}
-					} catch {}
+					} catch {
+						throw Error(
+							"Saved regeneration receipt could not be read. Retry when browser storage is available; the original request is retained.",
+						)
+					}
 					receipt = this.regenerationReceipts[key] = { requestId: requestId || clientUuid(), blocked }
 				}
 				if (!receipt.blocked)

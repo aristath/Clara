@@ -307,7 +307,18 @@ try {
 	await page.evaluate(() => sessionStorage.removeItem("bulk-block-read"))
 	await select("m11").check()
 	await confirm()
-	assert.equal(await page.evaluate(() => sessionStorage.getItem("clara-ui-media-delete:ari")), damaged)
+	assert.equal(
+		await page.evaluate(
+			(raw) =>
+				sessionStorage.getItem("clara-ui-media-delete:ari") === raw ||
+				Object.keys(sessionStorage).some(
+					(key) =>
+						key.startsWith("clara-ui-media-delete:ari:recovery:") && sessionStorage.getItem(key) === raw,
+				),
+			damaged,
+		),
+		true,
+	)
 	await page.evaluate(() => sessionStorage.removeItem("clara-ui-media-delete:ari"))
 	await page.reload()
 	await ready()

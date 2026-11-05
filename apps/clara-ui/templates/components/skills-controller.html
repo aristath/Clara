@@ -2,6 +2,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createClaraClient,
 		EXPECTED_USER_HEADER,
 		groupSkills,
@@ -206,6 +208,7 @@
 				if (!this.busy && event.id === this.selectedId) this.draft.content = event.value
 			},
 			persist() {
+				if (this.profile && this.draftBlocked) this.draftBlocked = !recoverBrowserRecord(this.draftKey)
 				if (!this.profile || !this.record || this.hydrating || this.draftBlocked) return
 				try {
 					if (this.dirty) sessionStorage.setItem(this.draftKey, JSON.stringify(this.draft))
@@ -230,11 +233,7 @@
 						throw Error("Unreadable skill draft")
 					this.draft = saved
 				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.draftKey + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.draftBlocked = true
-					}
+					this.draftBlocked = !preserveBrowserRecord(this.draftKey, raw)
 					this.notice =
 						"Saved skill draft could not be read. Its original record is retained; the skill remains available."
 					this.noticeError = true
@@ -410,11 +409,7 @@
 						throw Error("Unreadable create input")
 					this.pendingNew = saved
 				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.pendingKey + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.pendingBlocked = true
-					}
+					this.pendingBlocked = !preserveBrowserRecord(this.pendingKey, raw)
 					this.notice =
 						"Saved new-skill progress could not be read. Its original record is retained; check existing skills before creating another."
 					this.noticeError = true
@@ -438,6 +433,7 @@
 					if (version !== this.version) return
 					this.pendingNew = { before: items.map((item) => item.id), input: { ...newSkillInput } }
 					this.pendingStorageFailed = false
+					if (this.pendingBlocked) this.pendingBlocked = !recoverBrowserRecord(this.pendingKey)
 					try {
 						if (!this.pendingBlocked)
 							sessionStorage.setItem(this.pendingKey, JSON.stringify(this.pendingNew))

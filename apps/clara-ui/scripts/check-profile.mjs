@@ -62,6 +62,36 @@ try {
 	assert.equal(await label.inputValue(), "Ari")
 	assert.equal(await save.isDisabled(), true)
 	await page.getByText("default PIN", { exact: true }).waitFor()
+	// A transient read failure must not allow a later write to erase an unread name draft.
+	await page.evaluate(async () => {
+		sessionStorage.setItem("clara-ui-profile-label:ari", "Earlier unsent name")
+		window.profileStorageGet = Storage.prototype.getItem
+		Storage.prototype.getItem = function (key) {
+			if (key === "clara-ui-profile-label:ari") throw Error("Read unavailable")
+			return window.profileStorageGet.call(this, key)
+		}
+		await document.querySelector(".profile-page")._x_dataStack[0].load()
+	})
+	await page.getByText(/Saved name could not be read/).waitFor()
+	await label.fill("Draft while storage is unavailable")
+	await page.evaluate(() => {
+		Storage.prototype.getItem = window.profileStorageGet
+	})
+	assert.equal(await page.evaluate(() => sessionStorage.getItem("clara-ui-profile-label:ari")), "Earlier unsent name")
+	await label.fill("Recovered local name")
+	assert.equal(
+		await page.evaluate(() =>
+			Object.keys(sessionStorage).some(
+				(key) =>
+					key.startsWith("clara-ui-profile-label:ari:recovery:") &&
+					sessionStorage.getItem(key) === "Earlier unsent name",
+			),
+		),
+		true,
+	)
+	await page.reload()
+	await label.waitFor()
+	assert.equal(await label.inputValue(), "Recovered local name")
 	await label.fill("  New name  ")
 	await page.reload()
 	await label.waitFor()

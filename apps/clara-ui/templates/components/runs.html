@@ -82,6 +82,7 @@
 		<button type="button" :disabled="loading||busy" @click="load()">Retry runs</button>
 	</div>
 	<p role="status" x-show="notice" x-text="notice"></p>
+	<p role="alert" x-show="journalError" x-text="journalError"></p>
 	<p role="status" x-show="pending">An earlier retry was not confirmed. Check recent runs before starting another.</p>
 	<p class="muted" x-show="profile" x-text="runs.length+' recent runs'"></p>
 	<p x-show="profile&&!loading&&!error&&!runs.length">No runs recorded yet.</p>

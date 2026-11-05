@@ -3,6 +3,8 @@
 	import Alpine from "/vendor/alpine.min.js"
 	import "/generated/editor.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		live,
 		createClaraClient,
 		EXPECTED_USER_HEADER,
@@ -161,6 +163,7 @@
 				location.reload()
 			},
 			persist() {
+				if (this.profile && this.draftBlocked) this.draftBlocked = !recoverBrowserRecord(this.draftKey)
 				if (!this.profile || !this.selected || this.draftBlocked) return
 				try {
 					if (this.dirty)
@@ -183,11 +186,7 @@
 						this.baseline = saved.baseline
 					}
 				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.draftKey + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.draftBlocked = true
-					}
+					this.draftBlocked = !preserveBrowserRecord(this.draftKey, raw)
 					this.notice =
 						"Saved draft could not be read. Its original record is retained; other files remain available."
 				}
@@ -485,11 +484,7 @@
 				}
 			},
 			retainUploadJournal(raw) {
-				try {
-					if (raw) sessionStorage.setItem(this.uploadKey + ":recovery:" + Date.now(), raw)
-				} catch {
-					this.uploadJournalBlocked = true
-				}
+				this.uploadJournalBlocked = !preserveBrowserRecord(this.uploadKey, raw)
 				this.notice =
 					"Some saved upload progress could not be read. Its original record is retained; healthy files remain available."
 			},
@@ -513,6 +508,8 @@
 				}
 			},
 			journalUploads() {
+				if (this.profile && this.uploadJournalBlocked)
+					this.uploadJournalBlocked = !recoverBrowserRecord(this.uploadKey)
 				this.uploadJournal = this.uploads
 					.filter((item) => item.status !== "available")
 					.map((item) => ({ name: item.file?.name ?? item.name, path: item.path, status: item.status }))

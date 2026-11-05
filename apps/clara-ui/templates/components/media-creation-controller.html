@@ -2,6 +2,8 @@
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
 	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
 		createClaraClient,
 		EXPECTED_USER_HEADER,
 		clientUuid,
@@ -217,6 +219,7 @@
 					this.close()
 			},
 			persist() {
+				if (this.profile && this.draftBlocked) this.draftBlocked = !recoverBrowserRecord(this.draftKey)
 				if (!this.opened || this.hydrating || !this.profile || this.draftBlocked) return
 				try {
 					sessionStorage.setItem(
@@ -321,11 +324,7 @@
 					)
 						throw Error("Damaged saved request or upload record")
 				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.draftKey + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.draftBlocked = true
-					}
+					this.draftBlocked = !preserveBrowserRecord(this.draftKey, raw)
 					this.error =
 						"Saved creation data could not be fully read. Its original record is retained; valid fields remain available."
 				}
