@@ -14,6 +14,12 @@ format. Atomic publication uses temporary files that are removed after writing.
 The package owns the Markdown codec, action encoding, document access and
 publication, archive placement, revisions, message ID allocation and lexical search. It also owns the tool-job ledger, call deduplication, dependency admission,
 interrupted-job recovery decisions, workflow coordination and failure/resume acknowledgements.
+It also owns queue selection, ordinary-worker budgets and coordinator exemptions,
+pending polling deadlines, resource reservation decisions, cancellation/shutdown
+classification, result normalization and external-job handle extraction. Core
+retains callbacks, promises, timers, abort controllers, execution registrations
+and host-wide resource leases. A replacement calculation worker cannot forget a
+live action or release its resources.
 Workflow parsing, typed substitution, iteration admission/linkage, worker outcomes,
 stopping, cancellation, aggregation and MAGI decisions use the same job/queue
 owner and canonical conversation files. Core retains execution and live signals;
@@ -109,6 +115,36 @@ Inventory discovery completes before indexing. Storage identifies its own
 temporary publication artifacts; the action loader ignores those artifacts in
 favor of the canonical Markdown records. A worker interrupted before publication
 therefore leaves accepted actions recoverable and resource admission available.
+
+Runtime planning reads metadata and prepares admissions in one request. Core
+registers each claim before publication, then retains its exact queued-to-running
+transition until acknowledgement. The existing running row is its receipt;
+reconciliation preserves newer cancellations and concurrent edits. No claim file,
+reservation store or additional recovery journal is introduced. Returned outcomes
+and accepted deliveries stay in Core until their publication/acknowledgement is
+confirmed, including during shutdown. Pure outcome normalization and external
+tracking share one request, outside the executable callback.
+Completion reads cancellation state, classifies the result and publishes it in
+one ledger request, replacing the former three separate bridge calls.
+
+`testdata/job-policy-predecessor.json` captures 408 actual TypeScript policy
+observations, and `testdata/job-runtime-predecessor.json` captures six actual public
+runtime traces. Replay covers queue/concurrency/resource order, cross-profile
+leases, poll timing, recovery, cancellation and delivery. Runtime traces exercise
+the corresponding real native tool classifications instead of test-only policy
+callbacks. Integration faults kill the actual conversations worker around planning,
+admission, outcome classification, release and delivery acknowledgement.
+
+Explicit recovery corrections accompany this migration: a lost admission reply
+previously left an unexecuted action classified as an unknown interrupted effect;
+Core now retains the pre-effect registration and reconciles the existing row.
+`testdata/job-profile-predecessor.json` records the old selector missing current
+chat/action stores because it required a retired `tool-jobs` directory. Discovery
+now enumerates real profile directories through storage and keeps resource
+admission closed until their inventories recover; resource-free work continues.
+Completed outcomes survive transient publication/release failures during shutdown,
+accepted delivery callbacks are not repeated merely to repair local acknowledgement,
+and runtime shutdown does not set a user-cancellation flag on Songya writes.
 
 `testdata/predecessor.json` contains synthetic examples captured from the original
 TypeScript implementation before replacement. Tests compare serialized Markdown,

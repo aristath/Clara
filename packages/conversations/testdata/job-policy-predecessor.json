@@ -1,0 +1,9000 @@
+{
+	"facts": {
+		"legacyNames": [
+			"memory_create",
+			"memory_read",
+			"memory_update",
+			"memory_delete",
+			"memory_search",
+			"memory_list",
+			"memory_vocabulary",
+			"memory_graph"
+		],
+		"songyaWrites": [
+			"mcp__songya__save_memory",
+			"mcp__songya__save_entity",
+			"mcp__songya__save_topic",
+			"mcp__songya__save_story"
+		],
+		"workflows": ["spawn_clara_agent", "consult_magi", "foreach", "repeat"]
+	},
+	"cases": [
+		{
+			"command": "normalize",
+			"input": "",
+			"value": {
+				"ok": true,
+				"text": ""
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "plain",
+			"value": {
+				"ok": true,
+				"text": "plain"
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "Error: denied",
+			"value": {
+				"ok": false,
+				"text": "Error: denied"
+			}
+		},
+		{
+			"command": "normalize",
+			"input": " Error: literal",
+			"value": {
+				"ok": true,
+				"text": " Error: literal"
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "{broken",
+			"value": {
+				"ok": true,
+				"text": "{broken"
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "null",
+			"value": {
+				"ok": true,
+				"text": "null"
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "[]",
+			"value": {
+				"ok": true,
+				"text": "[]"
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "42",
+			"value": {
+				"ok": true,
+				"text": "42"
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "false",
+			"value": {
+				"ok": true,
+				"text": "false"
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "{\"ok\":false}",
+			"value": {
+				"ok": false,
+				"text": "{\"ok\":false}",
+				"data": {
+					"ok": false,
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "{\"success\":false}",
+			"value": {
+				"ok": false,
+				"text": "{\"success\":false}",
+				"data": {
+					"success": false,
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "{\"error\":\"unavailable\"}",
+			"value": {
+				"ok": false,
+				"text": "{\"error\":\"unavailable\"}",
+				"data": {
+					"error": "unavailable",
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "{\"error\":null}",
+			"value": {
+				"ok": true,
+				"text": "{\"error\":null}",
+				"data": {
+					"error": null
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "{\"results\":[{\"ok\":false},{\"success\":true}]}",
+			"value": {
+				"ok": false,
+				"text": "{\"results\":[{\"ok\":false},{\"success\":true}]}",
+				"data": {
+					"results": [
+						{
+							"ok": false
+						},
+						{
+							"success": true
+						}
+					],
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": "{\"results\":[null,{},42]}",
+			"value": {
+				"ok": true,
+				"text": "{\"results\":[null,{},42]}",
+				"data": {
+					"results": [null, {}, 42]
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "done",
+				"attachments": [
+					{
+						"assetId": "owned"
+					}
+				]
+			},
+			"value": {
+				"ok": true,
+				"text": "done",
+				"attachments": [
+					{
+						"assetId": "owned"
+					}
+				]
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "partial",
+				"data": {
+					"error": "keep",
+					"completed": true
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "partial",
+				"data": {
+					"error": "keep",
+					"completed": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": null
+			},
+			"value": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": null
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": null
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": null
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {}
+			},
+			"value": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"ok": false
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"ok": false,
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"ok": false
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"ok": false
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"success": false
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"success": false,
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"success": false
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"success": false
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"error": ""
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"error": "",
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"error": ""
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"error": ""
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"error": 4
+				}
+			},
+			"value": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"error": 4
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"error": 4
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"error": 4
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"success": false
+						}
+					]
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"success": false
+						}
+					],
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"success": false
+						}
+					]
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"success": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"ok": false
+						}
+					]
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"ok": false
+						}
+					],
+					"partialOutcome": true
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"ok": false
+						}
+					]
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"ok": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"ok": true
+						}
+					]
+				}
+			},
+			"value": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"ok": true
+						}
+					]
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"ok": true
+						}
+					]
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [
+						{
+							"ok": true
+						}
+					]
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"results": {
+						"ok": false
+					}
+				}
+			},
+			"value": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"results": {
+						"ok": false
+					}
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": {
+						"ok": false
+					}
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": {
+						"ok": false
+					}
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"results": [null, 2]
+				}
+			},
+			"value": {
+				"ok": true,
+				"text": "provider bytes",
+				"data": {
+					"results": [null, 2]
+				}
+			}
+		},
+		{
+			"command": "normalize",
+			"input": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [null, 2]
+				}
+			},
+			"value": {
+				"ok": false,
+				"text": "provider bytes",
+				"data": {
+					"results": [null, 2]
+				}
+			}
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "action",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": [
+				{
+					"kind": "video",
+					"id": "video"
+				}
+			]
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "video_render",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "generate_video",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": [
+				{
+					"kind": "workflow",
+					"id": "job"
+				}
+			]
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "spawn_clara_agent",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": [
+				{
+					"kind": "workflow",
+					"id": "job"
+				}
+			]
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "consult_magi",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": [
+				{
+					"kind": "workflow",
+					"id": "job"
+				}
+			]
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "foreach",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": [
+				{
+					"kind": "workflow",
+					"id": "job"
+				}
+			]
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "repeat",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": [
+				{
+					"kind": "sentinel_run",
+					"id": "request"
+				}
+			]
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__ai_research_run",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted"
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": "video"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"video_job_id": 3
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "job"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"workflow_id": "other"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": "request"
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"request_id": 4
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"item": {
+							"id": "single"
+						}
+					}
+				}
+			},
+			"value": [
+				{
+					"kind": "sentinel_run",
+					"id": "single"
+				}
+			]
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [
+							{
+								"id": "first"
+							},
+							null,
+							2,
+							{
+								"id": 3
+							},
+							{
+								"id": "last"
+							}
+						]
+					}
+				}
+			},
+			"value": [
+				{
+					"kind": "sentinel_run",
+					"id": "first"
+				},
+				{
+					"kind": "sentinel_run",
+					"id": "last"
+				}
+			]
+		},
+		{
+			"command": "external",
+			"input": {
+				"job": {
+					"name": "mcp__sentinel__task_runs_enqueue",
+					"id": "job"
+				},
+				"result": {
+					"ok": true,
+					"text": "accepted",
+					"data": {
+						"items": [],
+						"item": {
+							"id": "ignored"
+						}
+					}
+				}
+			},
+			"value": []
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": true,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": false
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "action",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "run_playbook",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "edit_image",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "generate_video",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "image_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "video_render",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "spawn_clara_agent",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "consult_magi",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "foreach",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "repeat",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "propose_identity_edit",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_wait",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "tool_job_cancel",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": true,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_create",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_read",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_update",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_delete",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_search",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_list",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_vocabulary",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "memory_graph",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": false,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_memory",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_entity",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_topic",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": []
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "workflow",
+							"id": "job"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote"
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": {}
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": false
+			}
+		},
+		{
+			"command": "classify",
+			"input": {
+				"job": {
+					"id": "job",
+					"name": "mcp__songya__save_story",
+					"status": "queued",
+					"resources": [],
+					"external": [
+						{
+							"kind": "video",
+							"id": "remote",
+							"metadata": {
+								"receipt": false
+							}
+						}
+					]
+				},
+				"legacy": true
+			},
+			"value": {
+				"paused": false,
+				"coordinator": false,
+				"resumable": true,
+				"hold": true
+			}
+		}
+	]
+}

@@ -1,10 +1,38 @@
 package conversations
 
-import "slices"
+import (
+	"fmt"
+	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
+	"slices"
+)
+
+// The host retains this exact pre-effect transition until its acknowledgement.
+// The running row is the receipt; no extra file or durable claim registry exists.
+func (s *jobStore) prepareSchedule(id string) (any, error) {
+	row, err := s.files.get(id)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	after := row.Copy()
+	if row.Get("status") == "queued" {
+		after.Set("status", "running")
+		after.Set("updatedAt", s.files.now)
+		after.Set("revision", num(row.Get("revision"))+1)
+	}
+	return New("before", row, "after", after), nil
+}
 
 // Running JS handlers retain their abort controllers and resource leases across
 // native worker restarts. Admission evaluates those leases against durable jobs.
-func (s *jobStore) schedule(job, resources *Object) (bool, error) {
+func (s *jobStore) schedule(job, resources, intent *Object) (bool, error) {
+	if intent != nil && job.Get("status") == "queued" {
+		before, after := obj(intent.Get("before")), obj(intent.Get("after"))
+		expected := before.Copy().Merge(New("status", "running", "revision", num(before.Get("revision"))+1, "updatedAt", after.Get("updatedAt")))
+		if before.Get("id") != job.Get("id") || before.Get("status") != "queued" || !j.DeepEqual(after, expected) || !jobInteger(after.Get("updatedAt")) {
+			return false, fmt.Errorf("Invalid prepared action admission")
+		}
+	}
 	dependencies := []*Object{}
 	for _, id := range arr(job.Get("dependencies")) {
 		dependency, err := s.metadata(str(id))
@@ -51,7 +79,39 @@ func (s *jobStore) schedule(job, resources *Object) (bool, error) {
 			_, err := s.finish(str(job.Get("id")), "failed", New("ok", false, "text", "An ancestor job holds a resource required by this tool; executing it here would deadlock."))
 			return false, err
 		}
+		if intent != nil {
+			current, err := s.files.get(str(job.Get("id")))
+			if err != nil {
+				return false, err
+			}
+			if j.DeepEqual(current, intent.Get("after")) {
+				return false, jobStorage("Accepted admission is waiting for its live resource lease")
+			}
+		}
 		return false, nil
+	}
+	if intent != nil {
+		current, err := s.files.get(str(job.Get("id")))
+		if err != nil {
+			return false, err
+		}
+		if current == nil {
+			return false, jobStorage("Accepted action is unavailable")
+		}
+		if j.DeepEqual(current, intent.Get("after")) {
+			path, err := s.files.standalone(str(job.Get("id")))
+			if owner := str(obj(current.Get("owner")).Get("sessionId")); owner != "" {
+				path, err = Path(s.files.chats, owner)
+			}
+			if err != nil {
+				return false, err
+			}
+			return true, storage.ConfirmFileWrite(path)
+		}
+		if !j.DeepEqual(current, intent.Get("before")) {
+			return false, nil
+		}
+		return true, s.files.commit(obj(intent.Get("after")), nil)
 	}
 	return s.change(str(job.Get("id")), func(row *Object) bool {
 		if row.Get("status") != "queued" {

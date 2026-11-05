@@ -3,6 +3,7 @@ import { getSystemErrorName } from "node:util"
 import { conversationGuardedQuery } from "../../chat/state-engine.ts"
 import { conversationQuery } from "../../chat/conversation-engine.ts"
 import { JobStorageError } from "./records.ts"
+import { GoTransportError } from "../../core/go-engine.ts"
 import type { Payload } from "./records.ts"
 import type { JobRecord, JobStatus, ToolJob, JobOwner } from "./model.ts"
 
@@ -70,13 +71,27 @@ export class JobFiles {
 			const request = { op: "job", root: this.root, method, args, now: Date.now() }
 			const query =
 				method === "workflowPlan" || method === "toolContext" ? conversationGuardedQuery : conversationQuery
-			reply = query<JobReply<T>>(request)
-			if (reply.restore)
-				reply = query<JobReply<T>>({
-					...request,
-					retained: [...this.retained.values()],
-					allocation: this.allocation,
-				})
+			const read = () => {
+				const response = query<JobReply<T>>(request)
+				return response.restore
+					? query<JobReply<T>>({
+							...request,
+							retained: [...this.retained.values()],
+							allocation: this.allocation,
+						})
+					: response
+			}
+			try {
+				reply = read()
+			} catch (error) {
+				if (!(
+					error instanceof GoTransportError &&
+					error.recoverable &&
+					((method === "schedule" && args[2]) || method === "runtimePlan" || method === "release")
+				))
+					throw error
+				reply = read()
+			}
 		} catch (error) {
 			throw new JobStorageError(error instanceof Error ? error.message : String(error))
 		}
