@@ -2,7 +2,7 @@ import * as fs from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { requestedMediaPrompt, type MediaRecord } from "./media-records"
+import { recordedMediaAdapters, requestedMediaPrompt, type MediaRecord } from "./media-records"
 import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
 import { writeAtomicFile } from "../files/atomic"
 const state = vi.hoisted(() => ({ root: "" }))
@@ -163,4 +163,32 @@ it("uses the original edit instruction instead of the expanded image prompt", ()
 			parameters: { instruction: "Make the sky blue" },
 		}),
 	).toBe("Make the sky blue")
+})
+
+it("exposes recorded adapter settings without leaking catalog sources or private fields", () => {
+	const style = {
+		id: "ink",
+		name: "Ink wash",
+		filename: "ink.safetensors",
+		strength: 0.8,
+		source: { secret: "PRIVATE" },
+	}
+	expect(
+		recordedMediaAdapters({
+			tool: "generate_image",
+			parameters: {
+				adapters: [style, { id: "disabled", strength: 0 }, null],
+				style,
+				reid: { filename: "identity.safetensors", strength: 0.7, private_context: "PRIVATE" },
+			},
+		}),
+	).toEqual([
+		{ id: "ink", name: "Ink wash", filename: "ink.safetensors", strength: 0.8 },
+		{ name: "identity.safetensors", filename: "identity.safetensors", strength: 0.7 },
+	])
+	expect(recordedMediaAdapters({ tool: "generate_image", parameters: { style } })).toEqual([
+		{ id: "ink", name: "Ink wash", filename: "ink.safetensors", strength: 0.8 },
+	])
+	expect(recordedMediaAdapters({ tool: "generate_image", parameters: { adapters: [] } })).toEqual([])
+	expect(recordedMediaAdapters({ tool: "generate_image" })).toBeNull()
 })

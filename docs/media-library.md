@@ -21,10 +21,19 @@ Existing generated assets with generator provenance appear automatically too.
 Open a file's preview to read **Clara's prompt**, when one was saved. This is the
 original creative prompt. When identity, style, or other generation processing
 expanded it, **Prompt sent to generator** reveals the submitted version separately.
+Image previews also show recorded adapter names, IDs and strengths. These come
+from the saved generation, so later catalog edits do not change them. Disabled
+adapters are omitted; images without saved adapter information say so.
 Legacy files without saved prompt metadata have no prompt section. The modal's
-`GET /api/media/:id?meta=1` response contains `requestedPrompt` and
-`generationPrompt`, each nullable. Shared media responses do not expose private
+`GET /api/media/:id?meta=1` response contains nullable `requestedPrompt`,
+`generationPrompt` and `adapters`. Shared media responses do not expose private
 session IDs, job IDs, or unrelated generation context.
+
+Select files with the checkboxes, or use **Select this page**, then **Delete selected**.
+Selections remain when changing pages and clear when changing filters. Confirm the
+selected filenames before deletion. Successful deletions remain applied if another
+file fails; failed items stay selected for retry. An already-removed file counts as
+complete. Existing per-file deletion and its cleanup rules apply to each selection.
 
 **Upload files** accepts multiple images, audio, videos, documents, and other files
 in one selection. The library shows progress, refreshes after the batch, and reports
