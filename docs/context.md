@@ -221,8 +221,8 @@ flags for the guidance, independent of whether the current data contains entries
 Empty, populated and temporarily unavailable data therefore keep the same header
 while permissions and mode remain unchanged. The runtime snapshot reports missing
 data without claiming it does not exist.
-The shipped templates use this for TODOs, events, presence/weather, taxonomy
-names and the conversation note. Listening preferences and omission notices
+The shipped templates use this for TODOs, events, presence/weather
+and the conversation note. Listening preferences and omission notices
 retain their existing placement. For example:
 
 ```markdown
@@ -346,11 +346,7 @@ JSON object with this chat's effective listening preferences, or empty without a
 
 ### `{{SONGYA_MEMORY}}`
 
-True when Songya is the active long-term memory engine (the default).
-
-### `{{LEGACY_MEMORY}}`
-
-True only when the retained legacy engine is explicitly selected with `memoryEngine: "legacy"`.
+True when tools are enabled, to include Songya’s memory guidance.
 
 ### `{{MEMORY_ENABLED}}`
 
@@ -367,10 +363,6 @@ Current profile's configured recent unique presence entries, newest first with s
 ### `{{DISCOVERY_TOOL_NAMES}}`
 
 JSON array of advertised discovery entry points, derived from the actual discovery definitions: currently `["tools_list"]`. Empty/disabled exposure gives `[]`. It never enumerates operational tools, inserts their schemas or grants permission. This replaces the removed full-inventory placeholder; update custom templates to this name.
-
-### `{{MEMORY_TAXONOMIES}}`
-
-JSON object with taxonomy `names` for Clara’s built-in `memory_*` tools only, never vocabulary entries or memory bodies. May include `incomplete:true` diagnostics. Failed discovery gives `{"unavailable":true,"incomplete":true}`. Empty when tools are disabled or Songya is selected.
 
 ### `{{OMITTED_MESSAGES}}`
 

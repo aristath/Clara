@@ -87,9 +87,7 @@ current feature guide and inspect the actual operation's result.
 - [Automation storage](automation-storage.md) — per-user records, recovery.
 - [Automations](automations.md) — rules, revisions, triggers, and runs.
 - [Memory](memory.md) — Songya tools, ownership, automatic recall and durable writes.
-- [Legacy memory](legacy-memory.md) — retained engine reference, enabled only by explicit configuration.
-- [Memory consolidation](memory-consolidation.md) — retained legacy background processing, disabled by default.
-- [Markdown memory engine](markdown-memory-engine.md) — Songya MCP, batched recall, configuration and reversible cutover.
+- [Markdown memory engine](markdown-memory-engine.md) — Songya MCP, batched recall, configuration and automatic recall.
 - [Notifications](notifications.md) — messages in the web UI.
 - [Autonomy](autonomy.md) — durable self-directed and user-reminder conversations.
 - [Inner voice](inner-voice.md) — private thought sessions, source-bound contributions and separate permissions.

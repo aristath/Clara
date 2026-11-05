@@ -32,7 +32,6 @@ func mutationHistoryResult(before, proposed, after *Object) *Object {
 		result.Set("readUpdated", []any{id})
 	}
 	oldFinal := map[string]bool{}
-	pruned := []any{}
 	for _, value := range arr(before.Get("messages")) {
 		message := obj(value)
 		if message.Get("state") != "final" {
@@ -44,11 +43,7 @@ func mutationHistoryResult(before, proposed, after *Object) *Object {
 		if changed {
 			result.Set("invalidateContext", true)
 		}
-		if changed || next.Get("state") != "final" {
-			pruned = append(pruned, message.Get("id"))
-		}
 	}
-	result.Set("pruned", pruned)
 	for _, value := range arr(after.Get("messages")) {
 		message := obj(value)
 		if message.Get("state") == "final" && !oldFinal[string(Encode(message.Get("id")))] {

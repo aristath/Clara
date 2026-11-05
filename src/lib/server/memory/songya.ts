@@ -92,3 +92,11 @@ export async function songyaWrite(
 		await lease.release()
 	}
 }
+
+/** Direct MCP writes have durable receipts keyed by the original invocation. */
+export const songyaWriteToolNames = new Set([
+	"mcp__songya__save_memory",
+	"mcp__songya__save_entity",
+	"mcp__songya__save_topic",
+	"mcp__songya__save_story",
+])

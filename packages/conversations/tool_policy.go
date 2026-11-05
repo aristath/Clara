@@ -405,7 +405,7 @@ func (a *autonomyRequest) toolPolicy() (any, error) {
 			for _, v := range bindings {
 				b := obj(v)
 				c := obj(b.Get("catalog"))
-				if slices.Contains(called, b.Get("name")) && (c.Get("source") == "mcp" || c.Get("category") == "Memory" || c.Get("category") == "Conversation memory") {
+				if slices.Contains(called, b.Get("name")) && (c.Get("source") == "mcp" || c.Get("category") == "Conversation memory") {
 					families = append(families, b.Get("parentId"))
 				}
 			}

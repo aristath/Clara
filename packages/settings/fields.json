@@ -1,5 +1,4 @@
 {
-	"memoryEngine": "string",
 	"subconsciousEnabled": "boolean",
 	"contextSize": "number",
 	"memoryContext": {
@@ -83,16 +82,5 @@
 	},
 	"soulUpdate": {
 		"enabled": "boolean"
-	},
-	"memoryStore": {
-		"revisionPrompt": "string",
-		"reviewPrompt": "string",
-		"userId": "string",
-		"collectionName": "string",
-		"embeddingModel": "string",
-		"embeddingBaseUrl": "string",
-		"embeddingApiKey": "string",
-		"embeddingDims": "number",
-		"duplicateThreshold": "number"
 	}
 }

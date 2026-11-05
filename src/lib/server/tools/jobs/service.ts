@@ -1,4 +1,3 @@
-import { isLegacyMemory } from "../../memory/active"
 import { RuntimeShutdownError } from "../../core/shutdown"
 import { USERS_DIR } from "../../core/paths"
 import { randomUUID } from "node:crypto"
@@ -24,7 +23,7 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	if (!executor) {
 		if (stopping) throw new RuntimeShutdownError()
 		executor = new ToolJobExecutor(getToolJobStore(), {
-			runtimeFacts: () => ({ legacy: isLegacyMemory(), initializing }),
+			runtimeFacts: () => ({ initializing }),
 			execute: async (job, signal) =>
 				runWithUserContext(userId, async () => {
 					const override = overrides.get(job.id)

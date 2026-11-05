@@ -36,7 +36,7 @@ func jobRuntimeRecovery(input, facts *Object) *Object {
 				reservations.Set(str(resource), job.Get("id"))
 			}
 		}
-		if job.Get("status") == "running" && !truth(class.Get("paused")) && !obj(input.Get("active")).Has(str(job.Get("id"))) {
+		if job.Get("status") == "running" && !obj(input.Get("active")).Has(str(job.Get("id"))) {
 			interrupted = append(interrupted, New("index", index, "resume", class.Get("resumable")))
 		}
 	}
@@ -128,7 +128,7 @@ func jobRuntimePlan(input, facts *Object) *Object {
 				reservations.Set(str(resource), job.Get("id"))
 			}
 		}
-		if job.Get("name") == completionNotice || truth(class.Get("paused")) {
+		if job.Get("name") == completionNotice {
 			continue
 		}
 		queued := job.Get("status") == "queued"
@@ -165,7 +165,6 @@ func jobPolicyClass(job, facts *Object) *Object {
 		hold = hold || external.Get("kind") == "video" && !truth(obj(external.Get("metadata")).Get("receipt"))
 	}
 	return New(
-		"paused", !truth(facts.Get("legacy")) && slices.Contains(arr(facts.Get("legacyNames")), name),
 		"coordinator", media && !renderer || workflow || slices.Contains([]any{"propose_identity_edit", "tool_job_wait", "tool_job_cancel"}, name),
 		"resumable", media || workflow || name == "spawn_agent" || songya,
 		"hold", hold,
@@ -236,7 +235,7 @@ func jobPolicy(q *Object) (any, error) {
 		}
 		return New("result", result, "external", external), nil
 	case "classify":
-		return jobPolicyClass(obj(input.Get("job")), facts.Copy().Merge(New("legacy", input.Get("legacy")))), nil
+		return jobPolicyClass(obj(input.Get("job")), facts), nil
 	case "recover":
 		return jobRuntimeRecovery(input, facts), nil
 	case "error":

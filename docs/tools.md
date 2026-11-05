@@ -26,7 +26,7 @@ listing groups. Calling `tools_list({})` returns that guide without connecting
 sources, loading schemas, or changing existing candidates. Unknown groups return
 `unknown_group` and the valid guide; malformed arguments are rejected.
 
-Built-in categories supply logical groups such as `memory`, `images`,
+Built-in categories supply logical groups such as `conversation-memory`, `images`,
 `documentation`, and `events`. SearXNG and Firefox share `web` with Core URL
 reading. Other configured MCP sources default to `mcp:<server-name>`; optional
 MCP configuration `group` assigns a lowercase capability identifier such as
@@ -160,10 +160,6 @@ guidance. Use `save_memory` for accounts, `id` plus `append` for enrichment,
 meaning-based retrieval. Memories link to brief entities and shared topics.
 The current user is supplied automatically; Clara’s own accounts use `user:"clara"`.
 See [memory](memory.md).
-
-The retained native `memory_*` tools are available only when the legacy engine is
-explicitly selected. They cannot execute while Songya is active. See the
-[legacy reference](legacy-memory.md) for those contracts.
 
 ## URL reading and scratchpad
 

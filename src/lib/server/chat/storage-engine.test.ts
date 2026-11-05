@@ -11,8 +11,6 @@ import { ToolJobExecutor } from "../tools/jobs/executor"
 import { recoverFileChats } from "./recovery"
 import { closeJobFiles } from "../tools/jobs/files"
 import { readCompactRecord, writeCompactRecord, compactSource } from "./compact-view"
-import { cachedMessageEmbeddings, clearMessageEmbeddings } from "./message-embeddings"
-import type { Settings } from "@clara/shared"
 const roots: string[] = []
 function setup() {
 	const root = mkdtempSync(join(tmpdir(), "clara-document-engine-"))
@@ -206,37 +204,4 @@ it("keeps compaction with the original and refuses a result computed for edited 
 	writeCompactRecord(files.directory, "chat", record)
 	expect(files.read("chat")?.messages[0].compact).toBeUndefined()
 	expect(existsSync(join(files.directory, ".compact"))).toBe(false)
-})
-it("reuses message vectors in memory, invalidates changed text/config and creates no embedding files", async () => {
-	const { files } = setup()
-	const message = files.appendMessage("chat", "user", "A garden.")!
-	const settings = {
-		memoryStore: { embeddingModel: "test", embeddingDims: 2, embeddingBaseUrl: "http://unused/v1" },
-	} as Settings
-	const embed = vi.fn((texts: string[]) => Promise.resolve(texts.map(() => [1, 0])))
-	const run = () =>
-		cachedMessageEmbeddings(
-			files.directory,
-			"chat",
-			files.messages("chat"),
-			settings,
-			() => files.read("chat"),
-			undefined,
-			embed,
-		)
-	await run()
-	await run()
-	expect(embed).toHaveBeenCalledTimes(1)
-	files.updateMessage("chat", message.id, (message) => {
-		message.content = textContent("A forest.")
-	})
-	await run()
-	expect(embed).toHaveBeenCalledTimes(2)
-	settings.memoryStore!.embeddingModel = "new-model"
-	await run()
-	expect(embed).toHaveBeenCalledTimes(3)
-	clearMessageEmbeddings(files.directory, "chat")
-	await run()
-	expect(embed).toHaveBeenCalledTimes(4)
-	expect(readdirSync(files.directory).some((name) => name.endsWith(".json"))).toBe(false)
 })

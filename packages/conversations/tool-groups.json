@@ -16,8 +16,6 @@
 	"Lighting": "Control LEDs, colors and lighting animations",
 	"Loops": "Run repeated operations and retrieve their results",
 	"Media": "Browse and manage stored media and identity references",
-	"Memory": "Create, find, list, read, update and delete memories",
-	"Memory details": "Memory labels and relationships",
 	"Models": "Delegate a private thought to another model",
 	"Notifications": "Post messages in the web Notifications conversation",
 	"Playbooks": "List and run reusable playbooks and inspect their runs",

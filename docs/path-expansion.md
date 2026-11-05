@@ -24,9 +24,7 @@ Shell commands also receive `CLARA_USER_ID`, `CLARA_DATA_DIR`, and
 `CLARA_APP_ROOT` in their environment. Use `CLARA_APP_ROOT` for app-owned
 scripts such as files under `scripts/`.
 
-Songya MCP arguments and retained legacy memory tool arguments (`memory_create`, `memory_read`, `memory_update`, `memory_delete`,
-`memory_search`, `memory_list`, `memory_vocabulary`,
-`memory_graph`) remain literal data. For `run_playbook`, inputs named in the
+Songya MCP arguments remain literal data. For `run_playbook`, inputs named in the
 folder's `verbatimInputs` array are also preserved; other inputs expand normally.
 Raw `write_file` content is otherwise subject to the same expansion as other
 chat tool arguments, so inspect literal shorthand examples when authoring files
@@ -36,11 +34,8 @@ literal input names explicitly.
 ## Files browser access
 
 Files keeps the shared `@/` root. Under `@/users/`, a signed-in user sees only
-and can access only their own profile directory. For example, Ari can browse
-`@/users/ari/memories/clara_memories/records/` and edit those Markdown files in the existing
-editor when that collection exists in Ari's profile. The active memory collection
-may instead use the shared `clara` scope; the [memory tools](memory.md) handle
-that configured location without requiring a Files path. Other profiles are excluded from directory listings and rejected by
+and can access only their own profile directory. Songya’s configured store is reported in **Settings > Memory** and normally lives
+at `@/memory`, outside user-profile folders. Other profiles are excluded from directory listings and rejected by
 reads, downloads, writes, uploads, renames and deletes, including symlink aliases.
 
 Identity revision files are readable by their owner but remain immutable in

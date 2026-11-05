@@ -104,9 +104,9 @@ func TestJobRuntimePlanPreservesBudgetOrderingAndHolds(t *testing.T) {
 	queued, cancelled := job("ordinary", "write_file", "queued"), job("cancel", "write_file", "queued")
 	cancelled.Set("cancelRequested", true)
 	video := job("video", "video_render", "pending").Merge(New("resources", []any{"gpu"}, "external", []any{New("kind", "video", "id", "accepted")}))
-	jobs := []any{queued, job("paused", "memory_create", "queued"), cancelled, video, job("coordinator", "run_playbook", "queued")}
+	jobs := []any{queued, cancelled, video, job("coordinator", "run_playbook", "queued")}
 	input := New("jobs", jobs, "active", New("running", false, "parent", true), "concurrency", 2, "polls", New("video", 2000, "expired", 1000), "now", 1000)
-	facts := New("legacyNames", []any{"memory_create"})
+	facts := New()
 	plan := jobRuntimePlan(input, facts)
 	ready := arr(plan.Get("ready"))
 	if num(plan.Get("slots")) != 1 || len(ready) != 3 || num(obj(ready[0]).Get("index")) != 0 || !truth(obj(ready[1]).Get("cancel")) || !truth(obj(ready[2]).Get("coordinator")) {

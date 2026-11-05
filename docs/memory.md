@@ -41,25 +41,16 @@ messages provide context for follow-up references without constructing a combine
 A batch scans the store and loads record vectors once. Content/model/endpoint
 cache keys reuse unchanged queries and records; edits become visible on subsequent
 retrieval. Automatic recall accepts semantic scores only. Failures report diagnostics
-and retain usable previous context for unchanged selected messages. They never
-activate the legacy engine. Turning recall off does not disable deliberate MCP use.
+and retain usable previous context for unchanged selected messages. Turning recall off does not disable deliberate MCP use.
 
-The memory browser and recall tester use Songya. The browser supports reading,
-creating and appending to memories; it does not expose legacy revisions, salience,
-deduplication or deletion controls.
+The **Memories** navigation link opens Songya’s standalone admin UI in a new tab,
+using HTTP on the current hostname at port 8664. Record browsing, editing and
+relationship management live there. Clara keeps automatic recall settings and the
+Songya API and MCP integration.
 
 ## Configuration and retained work
-
-`memoryEngine` is a shared device setting: absent or `"songya"` selects Songya;
-only `"legacy"` explicitly re-enables the retained engine. Restart Core after changing
-it. Unrelated settings saves preserve the choice.
 
 Songya uses the registered MCP store, normally `~/.clara/memory`. Its `config.json`
 selects the embedding model and endpoint for both query and record vectors. Default:
 `BAAI/bge-m3` at `http://127.0.0.1:18200/v1`; dimensions are learned. Restart the MCP
 connection after changing its configuration. See [integration](markdown-memory-engine.md).
-
-Legacy tools, capture processing, consolidation, revision and organization remain
-in the codebase but inactive by default. Existing records, queues and interrupted
-legacy actions remain stored for explicit follow-up. Nothing imports, replays or
-remigrates them. See [legacy memory](legacy-memory.md) only when that engine is selected.

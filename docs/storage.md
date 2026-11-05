@@ -45,7 +45,7 @@ of archive status. Archive/restore moves ordinary chats while keeping IDs and re
 Each file owns the complete conversation and
 its necessary state: metadata, original messages/reasoning, attachment references,
 compaction, actions, accepted input, follow-ups, note, bookmark and read state.
-Streaming text, model-request inspection and message vectors are held in memory.
+Streaming text and model-request inspection are held in memory.
 The profile-level `.message-sequence` preserves numeric ID allocation.
 See [Markdown chats](markdown-chats.md).
 
@@ -71,12 +71,10 @@ with `save_media`. See [media metadata](media-metadata.md).
 
 ## Memory and external owners
 
-Unified memories live in `users/<configured-scope>/memories/<collection>/` as
-SHA-256-named Markdown files, with the engine's local indexes and optional
-embedding cache beside them. The default scope and collection are `clara` and
-`clara_memories`. These settings need not match the signed-in profile; local
-profiles do not imply per-profile memory isolation. Markdown is authoritative,
-indexes are derived.
+Songya stores memories, entities, topics and stories as Markdown under the registered
+MCP store, normally `~/.clara/memory`. Memories and stories carry a user; entities
+and topics are shared. Markdown is authoritative; search indexes and embedding
+caches are derived. Retained files from the retired engine are not read or deleted.
 See [memory](memory.md) and [engine maintenance](markdown-memory-engine.md).
 
 The Rust URL summarizer owns `~/.clara-url-summarizer/content.sqlite` and its
@@ -86,7 +84,7 @@ config/binaries. ASR/TTS/image/breathing environments and models live outside
 ## Backup and recovery
 
 Back up device databases, every user database/assets, profile/service/edge
-credentials, instruction overlays, workspace files, and the complete active Markdown memory collection.
+credentials, instruction overlays, workspace files, and the complete Songya store.
 Retain historical database backups if still needed; they are not current memory
 authority.
 Include the summarizer's independent config/cache when it must be retained.

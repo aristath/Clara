@@ -1,16 +1,12 @@
 import type { MarkdownChat } from "../chat/markdown"
-import { isLegacyMemory } from "./active"
 import { songyaQuery, songyaOwners, type SongyaRecall } from "./songya"
 import { memoryContextFromSettings } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
 import { chatStore, onChatMessageFinalized, type FileChatStore } from "../chat/file-store"
 import { recallSource, recallText, type Recollection } from "../chat/related-memories"
-import { cachedMessageEmbeddings, type MessageEmbedder } from "../chat/message-embeddings"
 import { isInternalSessionMetadata, isInnerThoughtMetadata } from "../chat/internal-sessions"
 import { loadSettings } from "../core/settings"
 import { runWithUserContext } from "../core/users"
-import { markdownMemoryEngine } from "./markdown-config"
-import { memoryText } from "./records"
 import { isContinuation } from "../chat/continuation"
 import { recallDecisions } from "./recall"
 
@@ -48,7 +44,7 @@ async function retrieveRecollections(
 	settings: Settings,
 	files = chatStore(),
 	messageIds?: ReadonlySet<number>,
-	options: { signal?: AbortSignal; embedder?: MessageEmbedder } = {},
+	options: { signal?: AbortSignal } = {},
 	previous = new Map<number, Recollection[]>(),
 ): Promise<Map<number, Recollection[]>> {
 	const result = new Map<number, Recollection[]>(),
@@ -58,71 +54,29 @@ async function retrieveRecollections(
 	if (!chat) return result
 	const messages = messagesForRecall(chat, config, messageIds).reverse()
 	if (!messages.length) return result
-	const signal = AbortSignal.any([
-		AbortSignal.timeout(isLegacyMemory(settings) ? Math.max(60000, config.timeoutMs) : config.timeoutMs),
-		...(options.signal ? [options.signal] : []),
-	])
-	let batches: Recollection[][]
-	if (!isLegacyMemory(settings)) {
-		const found = await songyaQuery<SongyaRecall[]>(
-			settings,
-			"recall",
-			{
-				owners: songyaOwners(),
-				queries: messages.map((m) => ({ text: recallText(m), limit: config[m.role].limit })),
-			},
-			signal,
-		)
-		if (found.length !== messages.length || found.some((r) => r.mode !== "semantic"))
-			throw new Error("Songya semantic recall unavailable")
-		batches = found.map((r, i) => {
-			if (r.incomplete) {
-				console.warn("Songya recall is partial", r.diagnostics)
-				const current = new Set(r.items.map((item) => item.id))
-				return [
-					...r.items,
-					...(previous.get(messages[i].id) ?? [])
-						.filter((item) => !current.has(item.id))
-						.map(cachedRecollection),
-				]
-			}
-			return r.items
-		})
-	} else {
-		const vectors = await cachedMessageEmbeddings(
-			files.directory,
-			sessionId,
-			messages,
-			settings,
-			() => files.read(sessionId),
-			signal,
-			options.embedder,
-		)
-		const engine = markdownMemoryEngine(settings)
-		const found = await engine.run(
-			"search-many",
-			{
-				queries: messages.map((m) => ({
-					text: recallText(m),
-					vectors: vectors.get(m.id),
-					mode: "semantic",
-					limit: config[m.role].limit,
-				})),
-			},
-			{ signal, timeoutMs: Math.max(60000, config.timeoutMs) },
-		)
-		if (found.results.some((r) => r.mode !== "semantic" || r.degraded?.length))
-			throw new Error("Semantic memory recall unavailable")
-		const docs = new Map(found.documents.map((d) => [d.record.id, d]))
-		batches = found.results.map((r) =>
-			r.items.flatMap((hit) => {
-				const doc = docs.get(hit.id)
-				return doc
-					? [{ id: doc.record.id, hash: doc.hash, score: hit.score ?? 0, content: memoryText(doc.record) }]
-					: []
-			}),
-		)
-	}
+	const signal = AbortSignal.any([AbortSignal.timeout(config.timeoutMs), ...(options.signal ? [options.signal] : [])])
+	const found = await songyaQuery<SongyaRecall[]>(
+		settings,
+		"recall",
+		{
+			owners: songyaOwners(),
+			queries: messages.map((m) => ({ text: recallText(m), limit: config[m.role].limit })),
+		},
+		signal,
+	)
+	if (found.length !== messages.length || found.some((r) => r.mode !== "semantic"))
+		throw new Error("Songya semantic recall unavailable")
+	const batches = found.map((r, i) => {
+		if (r.incomplete) {
+			console.warn("Songya recall is partial", r.diagnostics)
+			const current = new Set(r.items.map((item) => item.id))
+			return [
+				...r.items,
+				...(previous.get(messages[i].id) ?? []).filter((item) => !current.has(item.id)).map(cachedRecollection),
+			]
+		}
+		return r.items
+	})
 	const queried = new Set(messages.map((m) => m.id))
 	const latest = new Map(
 		files
@@ -154,9 +108,8 @@ export async function loadRecollections(
 	settings: Settings,
 	files = chatStore(),
 	messageIds?: ReadonlySet<number>,
-	options: { signal?: AbortSignal; embedder?: MessageEmbedder } = {},
+	options: { signal?: AbortSignal } = {},
 ): Promise<Map<number, Recollection[]>> {
-	if (isLegacyMemory(settings)) return retrieveRecollections(sessionId, settings, files, messageIds, options)
 	const key = `${files.directory}/${sessionId}/${JSON.stringify([songyaOwners(), settings.mcpServers?.find((s) => s.name === "songya")])}`
 	const old = recentRecall.get(key)
 	const config = memoryContextFromSettings(settings)

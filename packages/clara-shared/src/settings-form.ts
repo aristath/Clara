@@ -70,9 +70,6 @@ export function deviceSettingsFromSettings(
 	if (settings.autonomy !== undefined) {
 		deviceSettings.autonomy = settings.autonomy
 	}
-	if (settings.memoryStore !== undefined) {
-		deviceSettings.memoryStore = settings.memoryStore
-	}
 	if (settings.chatCompaction !== undefined) deviceSettings.chatCompaction = settings.chatCompaction
 	if (settings.presenceContextMessages !== undefined)
 		deviceSettings.presenceContextMessages = settings.presenceContextMessages

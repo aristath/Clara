@@ -7141,16 +7141,6 @@
 	{
 		"q": {
 			"command": "builtin-group",
-			"category": "Memory details"
-		},
-		"value": {
-			"id": "memory-details",
-			"description": "Memory labels and relationships"
-		}
-	},
-	{
-		"q": {
-			"command": "builtin-group",
 			"category": "???"
 		},
 		"value": {

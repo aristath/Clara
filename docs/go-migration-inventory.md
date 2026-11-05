@@ -7,7 +7,7 @@ or complete the later ownership/fixture/implementation milestones.
 ## Baseline and coverage
 
 Baseline: `6c51c7c824b4e72d920668d438e5e0d297f114e1` (merged image adapter details,
-bulk deletion and selection-race fix). All paths below are tracked at that revision. Unmerged UI work and
+bulk deletion and selection-race fix). The counts describe that revision. The responsibility lists below also record the subsequent user-approved legacy-memory retirement. Unmerged UI work and
 observed deployed customization are recorded separately, not counted as shipped main.
 Generated output, node_modules, external source trees and native Go implementation
 files are outside this TS/JS-family count. Their actual clients and launch commands
@@ -49,15 +49,15 @@ the groups below. A child already running Go does not make its Node caller nativ
 
 | Entry / source evidence                                                                                                                        | Remaining responsibility and target                                                                                                                                                                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/server/index.ts` → `runtime.ts`, `app.ts`, `startup.ts`, `app-websockets.ts`                                                              | HTTP, profile/auth context, readiness, upgrades and drain: **M1.1–M1.4**. `app.ts` eagerly imports **119** API route modules, including `activity/test/route.ts`. Route groups G49–G60 map the later handler handoffs.                                                                                                                                                                   |
-| `src/server/startup.ts` start/stop lists                                                                                                       | Push, tool jobs, media cleanup, chat queue/compaction, recall/consolidation, voice/breathing, activity/MCP, autonomy, inner voice, follow-ups, automations, calendar sync, SOUL, playbook queue/cleanup and mobile access. Transfer each with its domain (**M2.6, M3.4–M3.7, M4.5, M5.1–M5.7**); **M1.4** must not start them twice.                                                     |
+| `src/server/index.ts` → `runtime.ts`, `app.ts`, `startup.ts`, `app-websockets.ts`                                                              | HTTP, profile/auth context, readiness, upgrades and drain: **M1.1–M1.4**. `app.ts` eagerly imports **117** API route modules, including `activity/test/route.ts`. Route groups G49–G60 map the later handler handoffs.                                                                                                                                                                   |
+| `src/server/startup.ts` start/stop lists                                                                                                       | Push, tool jobs, media cleanup, chat queue/compaction, recall, voice/breathing, activity/MCP, autonomy, inner voice, follow-ups, automations, calendar sync, SOUL, playbook queue/cleanup and mobile access. Transfer each with its domain (**M2.6, M3.4–M3.7, M4.5, M5.1–M5.7**); **M1.4** must not start them twice.                                                                   |
 | `src/lib/server/core/go-engine.ts`; `scripts/go-{engine,store}-worker.mjs`                                                                     | Inline Node supervisor source creates a worker; Node `worker_threads`/Atomics and FIFO or ID-framed pipes bridge native owners (**M5.10/M7.3**). There are **16** `createGoQuery` call sites: audio; chat context/conversation/media; core agenda/auth/identity/settings; workspace files; instructions; MCP/sounds; lighting; LLM response; telemetry; playbook runtime files.          |
-| `events/engine.ts`, `cooking/epicure.ts`, `memory/{markdown-engine,songya}.ts` under `src/lib/server/`                                         | Separate `.bin/calendar`, `.bin/epicure`, `.bin/memory` and `.bin/songya-query` child lifetimes/protocols (**M2.3, M5.4**). Cooking reads `data/cooking.json`; it is not another model implementation task.                                                                                                                                                                              |
+| `events/engine.ts`, `cooking/epicure.ts`, `memory/songya.ts` under `src/lib/server/`                                                           | Separate `.bin/calendar`, `.bin/epicure` and `.bin/songya-query` child lifetimes/protocols (**M2.3, M5.4**). Cooking reads `data/cooking.json`; it is not another model implementation task.                                                                                                                                                                                             |
 | `src/lib/server/llm/native-request.ts`, `integrations/process-runtime.ts`, `chat/{media-engine,media-processing}.ts`, `audio/speech-stream.ts` | Additional private model request, media stream/processing/cleanup, process invoke/cleanup and audio speech/media pipes are **not** covered merely by counting worker bridges (**M3.1, M4.4, M5.5, M5.8**).                                                                                                                                                                               |
 | `src/lib/server/playbooks/orchestrator-runner.ts`; bundled G25 scripts                                                                         | Reads the selected `playbook.js`, creates file-relative `require`, and runs an async wrapper with Node `vm`. Injected helpers include `prompt`, `run`, `tool`, `magi`, `playbook`/`runPlaybook`, `toolResult`, `finish`, `imageSource`/`renderImage` and `videoSource`/`renderVideo`; Node globals/module/filesystem behavior and cancellation remain real dependencies (**M4.2–M4.3**). |
 | `src/lib/server/integrations/{imagegen,image-recipes}.ts`, `src/lib/server/tools/images.ts`, G25 helpers                                       | Configured helper paths select Python, shell or `process.execPath`; saved recipe pipelines can execute copied `.mjs` files. Replace Node helper dependencies and orchestration, preserve accepted provider outputs (**M4.3–M4.4**). Python image workers are external.                                                                                                                   |
-| `scripts/{configure-songya,configure-calendar-sync,chat-memory-review,configured-users,soul-reactions,run-soul-update}.mjs`                    | Operational entries outside the server graph: config edits, user discovery, chat-memory review, reaction count/list/mark and SOUL execution. Some import TS directly; `run-soul-update` bundles TS with Vite then dynamically imports the temporary bundle (**M7.2, M5.1, M5.3–M5.4**).                                                                                                  |
-| `scripts/{eval-cooking,try-memory-organization,eval-playbook}.mjs`                                                                             | Optional QA clients. The first two load real application TS through Vite `ssrLoadModule`; the third uses the validation HTTP API and TS runtime config. Rewire needed harnesses to native owners/APIs; retaining optional Node QA must not retain obsolete application TS (**M7.5**).                                                                                                    |
+| `scripts/{configure-songya,configure-calendar-sync,configured-users,soul-reactions,run-soul-update}.mjs`                                       | Operational entries outside the server graph: config edits, user discovery, reaction count/list/mark and SOUL execution. Some import TS directly; `run-soul-update` bundles TS with Vite then dynamically imports the temporary bundle (**M7.2, M5.1, M5.3–M5.4**).                                                                                                                      |
+| `scripts/{eval-cooking,eval-playbook}.mjs`                                                                                                     | Optional QA clients. The first loads real application TS through Vite `ssrLoadModule`; the second uses the validation HTTP API and TS runtime config. Rewire needed harnesses to native owners/APIs; retaining optional Node QA must not retain obsolete application TS (**M7.5**).                                                                                                      |
 | `apps/clara-web/src/main.tsx`, `App.tsx`, `notifications/{browser,worker}.ts`; `apps/clara-web/vite.config.ts`                                 | React/browser entry, lazy routes and panels, lazy notification client and separate fixed-name `firebase-messaging-sw.js` build entry (**M6.1–M6.6**). Editor lazy imports and Guacamole `?url`/script loading are browser dependencies, not server entries.                                                                                                                              |
 | `package.json`, `scripts/dev.mjs`, root/web `vite.config.ts`, `scripts/copy-react-dist.mjs`                                                    | `dev`: native builds → Node watcher → Node Core + browser dev server. `build`: native builds → web build → backend SSR bundle → copy assets. `start`/`server:start`: `node build/index.js`. Rework application launch/build in **M1.4/M7.4**; retire old browser/backend bundles in **M6.6**, retaining useful build/test tooling only.                                                  |
 | `systemd/clara.service`, `systemd/clara.service.d/single-gpu.conf`, `systemd/self-update.service`, `scripts/clarabox-self-update.sh`           | Service start **and** pre-start/stop/post-stop process matching name the Node entry. The installed updater runs npm install/build alongside separate-service builds. Update all launch/cleanup assumptions in **M1.4/M7.4**; do not run its hard-reset updater as an inspection tool.                                                                                                    |
@@ -88,10 +88,9 @@ anchors, not an assertion that every possible configured command has been invoke
 
 Read-only production observations on **2026-11-05**, while the checkout was
 `0b7b05a676fde179043b8585db091bc94331a96f`, found Songya selected and memory context
-enabled. The retained legacy memory selector still has source callers; its product
-decision belongs to **M5.4**, not this inventory. Historical chat embedding indexing
+enabled. The legacy memory engine is retired by explicit user decision; its removal is recorded under **M5.4**. Historical chat embedding indexing
 is **not** a capability to rebuild: `chat-embeddings/index/route.ts` returns 410;
-active-chat embeddings and explicit memory recall remain separate responsibilities.
+Songya owns embeddings for automatic and explicit memory recall.
 
 The same configuration exposed eight MCP providers: searxng (external `npx`),
 Firefox HTTP adapter, Python weather/EMY, HTTP wallet/Sentinel, Evolution via the
@@ -156,8 +155,7 @@ M1.4, rather than assuming repository templates describe the running service.
    delete old-tree helpers still imported by the unmerged UI. Android's existing
    HTTP/auth/media/reconnect consumers also constrain M1/M2/M6 contracts.
 5. **Later choices are bounded.** M4.2 selects the smallest Go-hosted JavaScript
-   approach from actual bundled/custom behavior; M5.4 explicitly decides retained
-   legacy-memory support. M0.3 supplies the first host's detailed ownership/cutover
+   approach from actual bundled/custom behavior; M5.4 carries the user-approved legacy-memory retirement. M0.3 supplies the first host's detailed ownership/cutover
    map; M0.4 supplies fixtures. None is completed by this file census. No inventoried
    file is left in an unowned miscellaneous bucket.
 
@@ -188,7 +186,7 @@ Imported by test suites, not normal startup; includes disposable-data stores, mo
 `src/lib/server/core/settings-query.test-support.ts`, `src/lib/server/lighting/test-sdk.ts`,
 `src/lib/server/llm/http-test-support.ts`, `src/lib/server/presence/test-fixtures.ts`,
 `src/lib/server/todos/test-support.ts`, `src/lib/server/tools/jobs/test-support.ts`,
-`src/lib/server/tools/workflows/test-support.ts`, `src/server/test-embeddings.ts`,
+`src/lib/server/tools/workflows/test-support.ts`, `src/server/test-model-server.ts`,
 `src/server/test-server.ts`, `tests/config.ts`, `vitest.setup.ts`
 
 ### G02 — Residual and test-only facades
@@ -354,10 +352,10 @@ runner/execution/assistant-turn coordinate foreground/private turns, context, st
 
 context/system-context build prompts and resolve authorized media; native calculation already owns budgets, selection, projection and compaction decisions. Keep Intl.Segmenter word boundaries, templates, settings/metadata and actual image/video/embedding I/O while rehosting.
 
-**Directory:** `src/lib/server/chat/`. **Files (12):**
+**Directory:** `src/lib/server/chat/`. **Files (11):**
 
 `context-budget.ts`, `context-engine.ts`, `context-preview.ts`, `context-snapshot.ts`,
-`context-template.ts`, `context.ts`, `message-embeddings.ts`, `related-memories.ts`,
+`context-template.ts`, `context.ts`, `related-memories.ts`,
 `rolling-context.ts`, `system-context.ts`, `video-frames.ts`, `working-memory.ts`
 
 ### G16 — Queue dispatch, compaction and titles
@@ -398,15 +396,15 @@ Retain result ownership, archived attachments, result retrieval and accepted act
 
 **Target:** M3.3; M4.1; M5.5–M5.9. **Existing owner/boundary:** Native domains; conversations for permissions/normalization.
 
-registry/contextual expose builtin and contextual tools, apply schemas/permissions/argument paths and invoke domain integrations. images/videos/playbooks enter M4, speech/display/devices M5; those effects are dependencies, not duplicated Go algorithms. memory/markdown-memory tools are gated by the explicit legacy selector.
+registry/contextual expose builtin and contextual tools, apply schemas/permissions/argument paths and invoke domain integrations. images/videos/playbooks enter M4, speech/display/devices M5; those effects are dependencies, not duplicated Go algorithms. Long-term memory tools are supplied by Songya MCP.
 
-**Directory:** `src/lib/server/tools/`. **Files (43):**
+**Directory:** `src/lib/server/tools/`. **Files (41):**
 
 `argument-normalization.ts`, `argument-paths.ts`, `automations.ts`, `autonomy.ts`, `chat-files.ts`,
 `chat.ts`, `content.ts`, `contextual.ts`, `cooking.ts`, `display.ts`, `docs.ts`, `events.ts`,
 `execution-policy.ts`, `filesystem.ts`, `follow-up.ts`, `images.ts`, `inner-voice.ts`,
-`isolated-agent.ts`, `jobs.ts`, `lighting.ts`, `loops.ts`, `markdown-memory.ts`, `media.ts`,
-`memory.ts`, `notifications.ts`, `output-limit.ts`, `permissions.ts`, `playbooks.ts`, `presence.ts`,
+`isolated-agent.ts`, `jobs.ts`, `lighting.ts`, `loops.ts`, `media.ts`,
+`notifications.ts`, `output-limit.ts`, `permissions.ts`, `playbooks.ts`, `presence.ts`,
 `recognition.ts`, `registry.ts`, `schedule-schema.ts`, `scratchpad.ts`, `shell.ts`, `sounds.ts`,
 `speech-parameters.ts`, `speech.ts`, `subconcious.ts`, `subconscious-topics.ts`, `todos.ts`,
 `types.ts`, `videos.ts`, `working-memory.ts`
@@ -513,23 +511,18 @@ update/proposal/reactions retain daily timers, permitted maintenance windows, MA
 
 `proposal.ts`, `reactions.ts`, `update.ts`
 
-### G28 — Active Songya and configurable legacy memory
+### G28 — Songya memory
 
-**Target:** M5.4; M3.2. **Existing owner/boundary:** Songya Go binaries, native Markdown memory, chat-context.
+**Target:** M5.4; M3.2. **Existing owner/boundary:** Songya Go binaries and chat-context.
 
-Recall/context/embeddings and maintenance remain application-hosted. songya invokes .bin/songya-query; active.ts and factory guard the retained legacy engine. Legacy modules still have callers behind explicit configuration: do not infer retirement from the deployed Songya selection or recreate their native algorithms.
+Songya is the only long-term memory engine. Core invokes `.bin/songya-query` for
+browsing and recall, and the MCP for writes. Query/record embeddings belong to
+Songya. The user explicitly retired the legacy engine; its code, selector, workers
+and build dependency are removed. Existing data is not migrated or deleted.
 
-**Directory:** `src/lib/server/`. **Files (30):**
+**Directory:** `src/lib/server/`. **Files (3):**
 
-`embeddings.ts`, `memory/active.ts`, `memory/agent.ts`, `memory/config.ts`,
-`memory/consolidation-ledger.ts`, `memory/consolidation-service.ts`, `memory/consolidation.ts`,
-`memory/context.ts`, `memory/dedup.ts`, `memory/factory.ts`, `memory/identity.ts`,
-`memory/markdown-config.ts`, `memory/markdown-engine.ts`, `memory/markdown.ts`, `memory/model.ts`,
-`memory/observations.ts`, `memory/organization.ts`, `memory/provenance.ts`, `memory/recall.ts`,
-`memory/record-digest.ts`, `memory/records.ts`, `memory/revision-candidates.ts`,
-`memory/revision-model.ts`, `memory/revision-publication.ts`, `memory/revision-schema.ts`,
-`memory/songya.ts`, `memory/store.ts`, `memory/utils.ts`, `memory/values.ts`,
-`memory/vocabulary-context.ts`
+`memory/context.ts`, `memory/recall.ts`, `memory/songya.ts`
 
 ### G29 — Audio, voice focus and speech application wiring
 
@@ -691,7 +684,7 @@ Chat/composer/message/session components own rendering, drafts, attachments, voi
 
 Calendar/TODO/automation, files, playbooks, runs, profile, media, memory, settings, diagnostics, connect, desktop and subconscious screens call existing APIs. Main still ships React; branch-complete native pages require parity/integration, including newer media actions.
 
-**Directory:** `apps/clara-web/src/`. **Files (35):**
+**Directory:** `apps/clara-web/src/`. **Files (30):**
 
 `features/automations/AutomationRulesPanel.tsx`, `features/media/GenerationReferences.tsx`,
 `features/media/GenerationSelection.tsx`, `features/media/MediaAssetDialogs.tsx`,
@@ -699,12 +692,12 @@ Calendar/TODO/automation, files, playbooks, runs, profile, media, memory, settin
 `features/media/RegenerateMediaButton.tsx`, `features/subconscious/SubconsciousInspector.tsx`,
 `routes/CalendarView.tsx`, `routes/Chat.tsx`, `routes/CompactionSettings.tsx`, `routes/Connect.tsx`,
 `routes/Desktop.tsx`, `routes/Diagnostics.tsx`, `routes/FilesView.tsx`, `routes/MediaLibrary.tsx`,
-`routes/MemoryEditor.tsx`, `routes/MemoryRecallTester.tsx`, `routes/MemorySettings.tsx`,
-`routes/MemoryView.tsx`, `routes/ModelTemplateSettings.tsx`, `routes/Overview.tsx`,
+`routes/MemorySettings.tsx`,
+`routes/ModelTemplateSettings.tsx`, `routes/Overview.tsx`,
 `routes/Playbooks.tsx`, `routes/Profile.tsx`, `routes/Runs.tsx`, `routes/SettingsView.tsx`,
-`routes/Skills.tsx`, `routes/SongyaMemoryView.tsx`, `routes/SoulModulesEditor.tsx`,
+`routes/Skills.tsx`, `routes/SoulModulesEditor.tsx`,
 `routes/SoundLibrarySettings.tsx`, `routes/SoundSequenceInput.tsx`, `routes/TodosView.tsx`,
-`routes/memory-utils.ts`, `routes/schedule.ts`, `routes/todo-tag-colors.ts`
+`routes/schedule.ts`, `routes/todo-tag-colors.ts`
 
 ### G41 — Browser desktop client wrapper
 
@@ -738,25 +731,25 @@ Pinned guacamole-1.6.0.min.js implements browser RDP interaction; retaining brow
 
 ### G44 — Operational Node commands and their TS-only callers
 
-**Target:** M7.2; M5.1; M5.3–M5.4. **Existing owner/boundary:** settings, conversations, identity, Songya/legacy memory.
+**Target:** M7.2; M5.1; M5.3–M5.4. **Existing owner/boundary:** settings, conversations, identity, Songya memory.
 
-These are operator/maintenance entries beyond index.ts: configure calendar/Songya settings, discover configured users, list/mark chat memory review, and trigger/read SOUL review. Replace needed commands with Go-owner/API entrypoints before Node retirement; do not remove their capabilities merely because startup does not import them.
+These are operator/maintenance entries beyond index.ts: configure calendar/Songya settings, discover configured users and trigger/read SOUL review. Replace needed commands with Go-owner/API entrypoints before Node retirement; do not remove their capabilities merely because startup does not import them.
 
-**Directory:** `./`. **Files (7):**
+**Directory:** `./`. **Files (5):**
 
-`scripts/chat-memory-review.mjs`, `scripts/configure-calendar-sync.mjs`,
+`scripts/configure-calendar-sync.mjs`,
 `scripts/configure-songya.mjs`, `scripts/configured-users.mjs`, `scripts/run-soul-update.mjs`,
-`scripts/soul-reactions.mjs`, `src/lib/server/chat/memory-review.ts`
+`scripts/soul-reactions.mjs`
 
 ### G45 — Optional evaluation/trial launchers
 
 **Target:** M7.5; M5.4. **Existing owner/boundary:** Go APIs/execution owners after rehosting.
 
-eval-playbook is an authenticated validation client; eval-cooking and try-memory-organization use Vite ssrLoadModule to exercise real TS agent/memory paths on supplied settings/disposable data. Optional QA Node use can remain outside production, but these TS dependencies must be redirected or retired with their target; trials are not production workers.
+eval-playbook is an authenticated validation client; eval-cooking uses Vite ssrLoadModule to exercise real TS agent paths on supplied settings/disposable data. Optional QA Node use can remain outside production, but these TS dependencies must be redirected or retired with their target; trials are not production workers.
 
-**Directory:** `scripts/`. **Files (3):**
+**Directory:** `scripts/`. **Files (2):**
 
-`eval-cooking.mjs`, `eval-playbook.mjs`, `try-memory-organization.mjs`
+`eval-cooking.mjs`, `eval-playbook.mjs`
 
 ### G46 — Build, development and verification configuration
 
@@ -917,17 +910,17 @@ Display status/config/gallery/open and desktop configuration complement WebSocke
 
 `desktop/route.ts`, `display/gallery/route.ts`, `display/open/route.ts`, `display/route.ts`
 
-### G59 — Memory API modules and request helper
+### G59 — Songya memory API modules
 
-**Target:** M5.4. **Existing owner/boundary:** Songya / explicit legacy native memory.
+**Target:** M5.4. **Existing owner/boundary:** Songya.
 
-Memory routes select Songya or explicitly configured legacy behavior; request.ts bridges store/settings context. Preserve editing, recall preview, reinforcement and configuration while honoring the later legacy product decision.
+Memory routes use Songya for browsing, enrichment, recall preview, stats and
+configuration. The retired deduplication and reinforcement routes are removed.
 
-**Directory:** `src/server/routes/api/memory/`. **Files (8):**
+**Directory:** `src/server/routes/api/memory/`. **Files (5):**
 
-`configuration/route.ts`, `dedup-store/route.ts`, `memories/[id]/reinforce/route.ts`,
-`memories/[id]/route.ts`, `memories/route.ts`, `recall-preview/route.ts`, `request.ts`,
-`stats/route.ts`
+`configuration/route.ts`, `memories/[id]/route.ts`, `memories/route.ts`,
+`recall-preview/route.ts`, `stats/route.ts`
 
 ### G60 — Activity/run/tool/health/diagnostic API modules
 

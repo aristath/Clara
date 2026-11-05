@@ -1,5 +1,4 @@
-import * as settingsModule from "../core/settings"
-import { expect, it, vi } from "vitest"
+import { expect, it } from "vitest"
 import { getBuiltinToolDefinitions } from "./registry"
 import {
 	executionResources,
@@ -31,19 +30,6 @@ it("coerces documented representations without any argument-sensitive execution 
 	expect(args.append).toBe(true)
 })
 
-it.each(["memory_create", "memory_list", "memory_vocabulary", "memory_graph"])(
-	"exposes %s without execution-mode controls",
-	(name) => {
-		const selected = vi
-			.spyOn(settingsModule, "loadDeviceSettings")
-			.mockReturnValue({ memoryEngine: "legacy" } as import("@clara/shared").DeviceSettings)
-		const definition = getBuiltinToolDefinitions().find((d) => d.type === "function" && d.function.name === name)!
-		selected.mockRestore()
-		if (definition.type !== "function") throw new Error("Expected a function tool")
-		expect(definition.function.parameters?.properties).not.toHaveProperty("_execution")
-	},
-)
-
 it.each([
 	[
 		"foreach",
@@ -61,11 +47,7 @@ it.each([
 		{ body: { prompt: "step" }, until: { path: "data.done", equals: true }, max_iterations: 3 },
 	],
 ])("normalizes %s loop containers and controls without changing item JSON types", (name, args, expected) => {
-	const selected = vi
-		.spyOn(settingsModule, "loadDeviceSettings")
-		.mockReturnValue({ memoryEngine: "legacy" } as import("@clara/shared").DeviceSettings)
 	const definition = getBuiltinToolDefinitions().find((d) => d.type === "function" && d.function.name === name)!
-	selected.mockRestore()
 	expect(normalizedExecutionArguments(definition, args)).toEqual(expected)
 })
 

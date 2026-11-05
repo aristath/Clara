@@ -10,12 +10,11 @@ Use Node.js 24 LTS with npm. Install locked dependencies with `npm ci`.
 
 No Node engine pin is currently declared in `package.json`.
 
-Go 1.27+ builds the independently versioned Markdown memory engine pinned in
-[tools/go.mod](../tools/go.mod). `npm run memory:build` produces `.bin/memory`
-with CGO disabled. Development, production builds, and npm unit/coverage test
-commands build this tool first. The deployed runtime needs the binary alongside
-the Clara checkout, not a Go installation. This build step does not activate the
-new backend or migrate records; see [memory engine integration](markdown-memory-engine.md).
+Go 1.27+ builds Songya from the revision pinned in [tools/go.mod](../tools/go.mod).
+`npm run songya:build` produces `.bin/songya-mcp` and `.bin/songya-query` with CGO
+disabled. Development, production builds and npm unit/coverage tests build these
+tools first. The deployed runtime needs the binaries alongside the Clara checkout,
+not a Go installation. See [memory integration](markdown-memory-engine.md).
 
 The TypeScript build does not install inference models or provision services.
 Host audio additionally needs PulseAudio-compatible `pactl`/`parec`/`paplay`;
@@ -78,7 +77,7 @@ Pairing and tunnel forwarding are owned by [mobile access](../src/lib/server/mob
 ## Maintenance helpers
 
 Chat recall searches Markdown directly; there is no chat embedding indexer.
-Soul/reaction and memory-review scripts operate on real stored user data. Their existence is not a reason to run
+Soul/reaction scripts operate on real stored user data. Their existence is not a reason to run
 them during an ordinary code check.
 
 `npm run eval:playbook -- <id>` calls the authenticated playbook validation route.

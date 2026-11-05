@@ -71,7 +71,6 @@ vi.mock("./context", () => ({
 						llmApiKey: "",
 						workspace: "/tmp",
 						mcpServers: [],
-						memoryStore: {},
 					},
 					context.settings,
 				),
@@ -554,57 +553,6 @@ describe("chat execution", () => {
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledWith(
 			expect.objectContaining({ reasoningEffort: "medium", subconsciousModel: true, innerVoice: false }),
 		)
-	})
-	it("refreshes memory taxonomy context on each assistant request without accumulating old copies", async () => {
-		const vocabulary = await import("../memory/vocabulary-context")
-		const lookup = vi
-			.spyOn(vocabulary, "memoryVocabularyContext")
-			.mockResolvedValueOnce('{"names":[]}')
-			.mockResolvedValueOnce('{"names":["people"]}')
-		try {
-			const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
-			mocks.prepareChatExecutionContext.mockResolvedValueOnce({
-				...context,
-				settings: { ...context.settings, memoryEngine: "legacy" },
-				systemMessages: [{ role: "system", content: "Base context" }],
-			})
-			const requests: string[] = []
-			const headers: unknown[] = []
-			mocks.streamAssistantTurn.mockImplementation((input: AssistantTurnInput) => {
-				headers.push(input.messages[0].content)
-				const states = input.messages.filter(
-					(message) =>
-						"name" in message &&
-						message.name === "clara_runtime" &&
-						typeof message.content === "string" &&
-						message.content.includes('"kind":"context_state"'),
-				)
-				expect(states).toHaveLength(1)
-				requests.push((JSON.parse((states[0].content as string).split("\n")[1]) as { content: string }).content)
-				return Promise.resolve({
-					emittedContent: requests.length === 1 ? "" : "Done",
-					assistantContent: requests.length === 1 ? "" : "Done",
-					lastUsageTokens: 0,
-					tokenSeq: 0,
-					toolCalls:
-						requests.length === 1
-							? [{ id: "memory-vocab", function: { name: "memory_create", arguments: "{}" } }]
-							: [],
-				})
-			})
-			mocks.executeToolCalls.mockResolvedValueOnce([
-				{ role: "tool", tool_call_id: "memory-vocab", content: "Saved" },
-			])
-			const { executeChatRun } = await import("./execution")
-			await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Store a memory" }] })
-			expect(requests).toHaveLength(2)
-			expect(headers[1]).toEqual(headers[0])
-			expect(requests[0]).toContain('"names":[]')
-			expect(requests[1]).toContain("people")
-			expect(requests[1]).not.toContain('"names":[]')
-		} finally {
-			lookup.mockRestore()
-		}
 	})
 	it(" visible progress plus async ack stops the actual chat loop before follow-on work", async () => {
 		const { executeChatRun } = await import("./execution")

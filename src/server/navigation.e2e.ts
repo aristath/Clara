@@ -129,3 +129,34 @@ it("keeps navigation usable instead of going blank or repeatedly reloading when 
 		await context.close()
 	}
 })
+
+it("opens Memories in the standalone Songya admin without leaving Clara", async () => {
+	const { context, page } = await openChat()
+	try {
+		await context.route("http://127.0.0.1:8664/", (route) =>
+			route.fulfill({
+				contentType: "text/html",
+				body: "<h1>Songya admin</h1>",
+			}),
+		)
+		await page.getByRole("button", { name: "Open navigation", exact: true }).click()
+		await page.getByRole("button", { name: "More", exact: true }).click()
+		for (const viewport of [
+			{ width: 1280, height: 900 },
+			{ width: 390, height: 844 },
+		]) {
+			await page.setViewportSize(viewport)
+			const link = page.getByRole("link", { name: "Memories", exact: true })
+			expect(await link.getAttribute("href")).toBe("http://127.0.0.1:8664/")
+			const opened = page.waitForEvent("popup")
+			await link.click()
+			const admin = await opened
+			await admin.getByRole("heading", { name: "Songya admin" }).waitFor()
+			expect(admin.url()).toBe("http://127.0.0.1:8664/")
+			expect(page.url()).toBe(`${baseURL}/app/more`)
+			await admin.close()
+		}
+	} finally {
+		await context.close()
+	}
+})

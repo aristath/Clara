@@ -68,7 +68,6 @@ beforeAll(async () => {
 		llmBaseUrl: "http://127.0.0.1:1/v1",
 		llmApiKey: "local",
 		mcpServers: [],
-		memoryStore: {},
 	})
 	const inner = new FileChatStore(join(root, "users/clara/chats"), "clara")
 	const outer = new FileChatStore(join(root, `users/${primaryId}/chats`), primaryId)

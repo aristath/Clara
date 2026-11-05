@@ -8,7 +8,6 @@ import { createRunToolExposure } from "./tool-exposure"
 import { prepareSystemContext } from "./system-context"
 
 vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("") }))
-vi.mock("../memory/vocabulary-context", () => ({ memoryVocabularyContext: () => Promise.resolve("") }))
 const settings: Settings = {
 	llmBaseUrl: "http://unused.invalid",
 	llmApiKey: "test",

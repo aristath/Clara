@@ -29,15 +29,9 @@ import type {
 	LocalChatMessage,
 	SongyaRecord,
 	SongyaSummary,
-	MemoryInput,
-	MemoryListOptions,
-	MemoryListResult,
-	MemoryRecord,
 	MemoryRecallPreview,
-	MemoryStats,
 	SongyaMemoryStats,
 	MemoryConfiguration,
-	MemoryUpdateInput,
 	Message,
 	MessageContent,
 	MobileDevice,
@@ -878,33 +872,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			preview: (text: string, role: "user" | "assistant" = "user") =>
 				request<MemoryRecallPreview>("/api/memory/recall-preview", jsonInit("POST", { text, role })),
 			configuration: () => request<MemoryConfiguration>("/api/memory/configuration"),
-			stats: () => request<MemoryStats | SongyaMemoryStats>("/api/memory/stats"),
-			list: (options: MemoryListOptions = {}) => {
-				const params = new URLSearchParams()
-				params.set("limit", String(options.limit ?? 25))
-				params.set("offset", String(options.offset ?? 0))
-				if (options.query?.trim()) params.set("q", options.query.trim())
-				for (const [key, value] of Object.entries(options.filters ?? {})) {
-					if (Array.isArray(value)) {
-						for (const item of value) if (item.trim()) params.append(key, item.trim())
-					} else if (value?.trim()) {
-						params.set(key, value.trim())
-					}
-				}
-				return request<MemoryListResult>(`/api/memory/memories?${params}`)
-			},
-			create: (input: MemoryInput) =>
-				request<{ id: string; content?: string }>("/api/memory/memories", jsonInit("POST", input)),
-			get: (id: string) => request<MemoryRecord>(`/api/memory/memories/${encodeURIComponent(id)}`),
-			update: (id: string, input: MemoryUpdateInput) =>
-				request<MemoryRecord>(`/api/memory/memories/${encodeURIComponent(id)}`, jsonInit("PATCH", input)),
-			reinforce: (id: string, boost = 0.05) =>
-				request<{ ok: true }>(
-					`/api/memory/memories/${encodeURIComponent(id)}/reinforce`,
-					jsonInit("POST", { boost }),
-				),
-			delete: (id: string) =>
-				request<{ ok: true }>(`/api/memory/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
+			stats: () => request<SongyaMemoryStats>("/api/memory/stats"),
 		},
 
 		health: {

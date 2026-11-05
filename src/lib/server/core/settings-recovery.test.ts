@@ -86,23 +86,20 @@ it("roundtrips signed zero and non-finite validation results through the native 
 	})
 	expect(Object.is(value.contextSize, -0)).toBe(true)
 	expect(value.memoryContext.timeoutMs).toBeNaN()
-	expect(() =>
-		settingsCall("validate-device", { value: { ...base, memoryStore: { organizationNeighbors: "1_000" } } }),
-	).toThrow("must be positive")
 })
 it("preserves unknown settings without leaking them into the public view", () => {
 	mkdirSync(join(context.root, "shared"))
 	writeFileSync(
 		join(context.root, "shared/settings.json"),
-		JSON.stringify({ future: { active: false }, memoryStore: { future: "keep" } }),
+		JSON.stringify({ future: { active: false }, futureOptions: { future: "keep" } }),
 	)
 	saveDeviceSettings(loadDeviceSettings())
 	const raw = JSON.parse(readFileSync(join(context.root, "shared/settings.json"), "utf8")) as {
 		future: unknown
-		memoryStore: { future: string }
+		futureOptions: { future: string }
 	}
 	expect(raw.future).toEqual({ active: false })
-	expect(raw.memoryStore.future).toBe("keep")
+	expect(raw.futureOptions.future).toBe("keep")
 	expect(loadDeviceSettings()).not.toHaveProperty("future")
 })
 

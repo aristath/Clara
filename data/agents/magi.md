@@ -20,5 +20,3 @@ CASPAR: approve|reject|error — <reviewer's reasoning>
 DISSENT: <dissenting reasoning, or "none">
 === END VERDICT ===
 ```
-
-When memory_publish is available, the independent review has approved the supplied proposal. Use that tool to publish the exact proposal and return its confirmed receipt. If the consensus is rejection or a vote is missing, do not publish; return their feedback. The tool is supplied only for memory-worker submissions.
