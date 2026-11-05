@@ -48,8 +48,11 @@ export interface GuacamoleLibrary {
 	Client: new (tunnel: object) => Client
 	Mouse: (new (element: HTMLElement) => Mouse) & { Touchscreen: new (element: HTMLElement) => Mouse }
 	Keyboard: new (element: HTMLElement) => Keyboard
-	StringWriter: new (stream: Stream) => { sendText(text: string): void; sendEnd(): void }
-	StringReader: new (stream: Stream) => { ontext: ((text: string) => void) | null; onend: (() => void) | null }
+	ArrayBufferWriter: new (stream: Stream) => { sendData(data: ArrayBuffer | Uint8Array): void; sendEnd(): void }
+	ArrayBufferReader: new (stream: Stream) => {
+		ondata: ((data: ArrayBuffer) => void) | null
+		onend: (() => void) | null
+	}
 }
 declare global {
 	interface Window {
@@ -64,8 +67,14 @@ export function loadGuacamole(): Promise<GuacamoleLibrary> {
 	return (loading ??= new Promise<GuacamoleLibrary>((resolve, reject) => {
 		const script = document.createElement("script")
 		script.src = libraryUrl
-		script.onload = () =>
-			window.Guacamole ? resolve(window.Guacamole) : reject(new Error("Desktop viewer did not load."))
+		script.onload = () => {
+			if (window.Guacamole) resolve(window.Guacamole)
+			else {
+				loading = undefined
+				script.remove()
+				reject(new Error("Desktop viewer did not load. Try again."))
+			}
+		}
 		script.onerror = () => {
 			loading = undefined
 			script.remove()
