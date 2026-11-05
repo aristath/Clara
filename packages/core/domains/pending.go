@@ -1,0 +1,171 @@
+package domains
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
+)
+
+type consumerKey struct{}
+
+// WithConsumer receives the process identity established by the Unix transport,
+// never a PID supplied in request JSON (which may use another PID namespace).
+func WithConsumer(ctx context.Context, process string) context.Context {
+	return context.WithValue(ctx, consumerKey{}, process)
+}
+
+type pendingWrite struct {
+	sync.Mutex
+	consumer string
+	public   bool
+	user     string
+	release  func()
+	input    *j.Object
+	reply    *j.Object
+	finished bool
+	orphan   bool // guarded by Handler.pendingMu
+}
+
+func retainedWrite(input *j.Object) bool {
+	switch input.Get("domain") {
+	case "identity":
+		return input.Get("op") == "mutate" || input.Get("op") == "publish"
+	case "scratchpad":
+		return input.Get("op") == "write" || input.Get("op") == "write-json"
+	case "tool":
+		return input.Get("op") == "scratchpad_write" || input.Get("op") == "scratchpad_json_write"
+	case "settings":
+		switch input.Get("op") {
+		case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish":
+			return true
+		}
+	}
+	return false
+}
+
+// privateRequest retains only actual local write continuations. A live caller
+// advances its own plan; if it exits, the surviving owner completes that plan so
+// the native per-file/profile queue cannot remain reserved forever.
+func (h *Handler) privateRequest(ctx context.Context, input *j.Object) *j.Object {
+	if err := ctx.Err(); err != nil {
+		return j.New("error", err.Error())
+	}
+	consumer, transport := ctx.Value(consumerKey{}).(string)
+	id := stringValue(input.Get("callId"))
+	if transport && consumer == "" && retainedWrite(input) {
+		return j.New("error", "Write retained while its caller process identity is unavailable", "retryable", true, "next", input.Copy(), "delay", 250)
+	}
+	if consumer == "" || id == "" || !retainedWrite(input) {
+		return h.privateCall(input)
+	}
+	h.pendingMu.Lock()
+	if err := ctx.Err(); err != nil {
+		h.pendingMu.Unlock()
+		return j.New("error", err.Error())
+	}
+	call := h.retainWriteLocked(id, consumer, input)
+	h.pendingMu.Unlock()
+	return h.advanceWrite(id, call, input)
+}
+
+func (h *Handler) retainWriteLocked(id, consumer string, input *j.Object) *pendingWrite {
+	call := h.pending[id]
+	if call == nil {
+		call = &pendingWrite{consumer: consumer, input: j.Clone(input).(*j.Object), public: input.Get("public") == true, user: stringValue(input.Get("user"))}
+		if h.pending == nil {
+			h.pending = map[string]*pendingWrite{}
+		}
+		h.pending[id] = call
+	}
+	if !h.watching {
+		h.watching = true
+		go h.watchCallers()
+	}
+	return call
+}
+
+func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *j.Object {
+	call.Lock()
+	defer call.Unlock()
+	if call.finished {
+		return j.Clone(call.reply).(*j.Object)
+	}
+	// Orphan recovery uses the latest Go-authored continuation. A live caller
+	// may still be obtaining a lost preparation reply before it can retain it.
+	if input == nil {
+		input = call.input
+	}
+	reply := h.privateCall(input)
+	call.reply = reply
+	call.input, _ = reply.Get("next").(*j.Object)
+	if call.input != nil {
+		call.input.Set("consumer", call.consumer)
+	}
+	if call.input == nil {
+		call.finished = true
+		h.pendingMu.Lock()
+		if h.pending[id] == call {
+			delete(h.pending, id)
+		}
+		h.pendingMu.Unlock()
+	}
+	return j.Clone(reply).(*j.Object)
+}
+
+func (h *Handler) watchCallers() {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-h.done.Done():
+			return
+		case <-ticker.C:
+			h.pendingMu.Lock()
+			if len(h.pending) == 0 {
+				h.watching = false
+				h.pendingMu.Unlock()
+				return
+			}
+			for id, call := range h.pending {
+				if !call.orphan && storage.WriterExited(call.consumer) {
+					call.orphan = true
+					go h.finishOrphan(id, call)
+				}
+			}
+			h.pendingMu.Unlock()
+		}
+	}
+}
+
+func (h *Handler) finishOrphan(id string, call *pendingWrite) {
+	if call.release != nil {
+		defer call.release()
+	}
+	for {
+		if h.done.Err() != nil {
+			return
+		}
+		reply := h.advanceWrite(id, call, nil)
+		if reply.Get("next") == nil {
+			if !call.public || h.rememberObservations(h.done) == nil && h.forgetPublicWrite(h.done, call.user, id) == nil {
+				return
+			}
+		}
+		delay := time.NewTimer(250 * time.Millisecond)
+		select {
+		case <-h.done.Done():
+			delay.Stop()
+			return
+		case <-delay.C:
+		}
+	}
+}
+
+// Close stops background recovery when the application owner shuts down.
+func (h *Handler) Close() {
+	h.cancel()
+	h.settings.Close()
+}

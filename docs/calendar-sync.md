@@ -42,7 +42,7 @@ On the Clara host, configure its existing Evolution MCP entry once, using the
 Python interpreter from the installed EDS integration:
 
 ```sh
-node scripts/configure-calendar-sync.mjs /var/home/aristath/.local/share/clara/integrations/eds-mcp/.venv/bin/python
+.bin/clara-configure calendar-sync /var/home/aristath/.local/share/clara/integrations/eds-mcp/.venv/bin/python
 ```
 
 This edits `~/.clara/shared/settings.json` atomically. It preserves the existing

@@ -1,7 +1,6 @@
 package instructions
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -151,23 +150,4 @@ func (s *Store) writeStorage() ([]storageRoot, error) {
 		}
 	}
 	return identities, nil
-}
-func Handle(input []byte) (output []byte) {
-	var envelope struct {
-		ID      json.RawMessage `json:"id"`
-		Request Request         `json:"request"`
-	}
-	encode := func(reply Reply) []byte {
-		data, _ := json.Marshal(map[string]any{"id": envelope.ID, "reply": map[string]any{"value": reply}})
-		return data
-	}
-	defer func() {
-		if panicValue := recover(); panicValue != nil {
-			output = encode(Reply{Error: fmt.Sprint(panicValue)})
-		}
-	}()
-	if err := json.Unmarshal(input, &envelope); err != nil {
-		return encode(Reply{Error: err.Error()})
-	}
-	return encode(Run(envelope.Request))
 }

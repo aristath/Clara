@@ -1,0 +1,500 @@
+// Package domains hosts the existing native-backed application APIs.
+package domains
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	identity "github.com/aristath/go-identity"
+	instructions "github.com/aristath/go-instructions"
+	settings "github.com/aristath/go-settings"
+	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
+	workspace "github.com/aristath/go-workspace-files"
+	"golang.org/x/text/encoding/unicode"
+)
+
+type Handler struct {
+	pendingMu                  sync.Mutex
+	pending                    map[string]*pendingWrite
+	watching                   bool
+	done                       context.Context
+	cancel                     context.CancelFunc
+	restoreMu                  sync.Mutex
+	restored                   bool
+	mirrorMu                   sync.Mutex
+	mirrored                   string
+	sourceMu                   sync.Mutex
+	source                     *storage.DirectoryIdentity
+	templateMu                 sync.Mutex
+	deviceEdits                sync.Mutex
+	root, appRoot, defaultUser string
+	effect                     func(context.Context, string, string, any) (any, error)
+	settings                   settings.Owner
+	identity                   identity.Owner
+	instructions               instructions.Owner
+	workspace                  workspace.Owner
+	strings                    llmStrings
+}
+
+func New(root, appRoot, defaultUser string, effect func(context.Context, string, string, any) (any, error)) *Handler {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Handler{root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
+}
+
+type failure struct {
+	status  int
+	message string
+}
+
+func (e failure) Error() string { return e.message }
+
+func jsonResponse(w http.ResponseWriter, status int, value any) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		status, data = 500, []byte(`{"message":"Internal Server Error"}`)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(data)
+}
+
+func body(r *http.Request) (*j.Object, error) {
+	value, err := readBody(r)
+	if err != nil {
+		return nil, err
+	}
+	object, ok := value.(*j.Object)
+	if !ok {
+		return nil, failure{400, "JSON body must be an object"}
+	}
+	return object, nil
+}
+
+func readBody(r *http.Request) (any, error) {
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) {
+			return nil, failure{413, "Payload Too Large"}
+		}
+		return nil, err
+	}
+	data, _ = unicode.UTF8BOM.NewDecoder().Bytes(data)
+	value, err := j.Decode(data)
+	if err != nil {
+		return nil, failure{400, "Invalid JSON"}
+	}
+	return value, nil
+}
+
+func decode(value any, target any) error { return json.Unmarshal(j.Encode(value), target) }
+
+func stringValue(value any) string {
+	text, _ := value.(string)
+	return text
+}
+
+func requireText(value any, name string) (string, error) {
+	text, ok := value.(string)
+	if !ok {
+		return "", failure{400, name + " must be a string"}
+	}
+	return text, nil
+}
+
+func nativeError(replyError string, status int) error {
+	if replyError == "" {
+		return nil
+	}
+	return failure{status, replyError}
+}
+
+// Serve returns false only for routes owned elsewhere. An attempted operation
+// always finishes here, including errors; it can never fall through to Node.
+// The application auth middleware supplies user and owner-request provenance.
+// It also supplies the application-normalized URI path, preserving escaped
+// separators until a dynamic segment is decoded below.
+func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, ownerRequest bool) bool {
+	path := r.URL.Path
+	owned := path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	if !owned {
+		return false
+	}
+	if path == "/_clara/domains" || path == "/_clara/domains/file" {
+		if !ownerRequest {
+			jsonResponse(w, 401, j.New("message", "Login required"))
+			return true
+		}
+		if path == "/_clara/domains/file" {
+			h.privateFile(w, r)
+			return true
+		}
+		if r.Method != "POST" {
+			jsonResponse(w, 405, j.New("error", "Method not allowed"))
+			return true
+		}
+		input, err := body(r)
+		if err != nil {
+			jsonResponse(w, 400, j.New("error", err.Error()))
+			return true
+		}
+		if input.Get("domain") == "tool" || retainedWrite(input) {
+			if err := h.restoreObservations(r.Context()); err != nil {
+				jsonResponse(w, 503, j.New("error", err.Error()))
+				return true
+			}
+		}
+		var reply *j.Object
+		if input.Get("domain") == "configure" {
+			reply = h.Configure(context.WithoutCancel(r.Context()), input)
+		} else {
+			reply = h.privateRequest(r.Context(), input)
+		}
+		safe, numbers := j.EncodeSpecialNumbers(reply)
+		safe.(*j.Object).Set("numbers", numbers)
+		jsonResponse(w, 200, j.New("value", safe))
+		return true
+	}
+	if user == "" {
+		jsonResponse(w, 401, j.New("message", "Login required"))
+		return true
+	}
+	if r.Method == "HEAD" {
+		r = r.Clone(r.Context())
+		r.Method = "GET"
+	}
+	if err := h.restoreObservations(r.Context()); err != nil {
+		jsonResponse(w, 503, j.New("message", err.Error()))
+		return true
+	}
+	if _, err := h.sourceRoot(nil); err != nil {
+		jsonResponse(w, 503, j.New("message", err.Error()))
+		return true
+	}
+	if r.Method == "POST" || r.Method == "PUT" || r.Method == "PATCH" || r.Method == "DELETE" {
+		const limit = 50 * 1024 * 1024
+		if r.ContentLength > limit {
+			jsonResponse(w, 413, j.New("message", "Payload Too Large"))
+			return true
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
+	}
+	if r.Method+" "+path == "GET /api/files/raw" {
+		if err := h.rememberObservations(context.WithoutCancel(r.Context())); err != nil {
+			jsonResponse(w, 503, j.New("message", err.Error()))
+			return true
+		}
+		h.rawFile(w, r, user)
+		return true
+	}
+	status, value, err := h.route(r, user)
+	if mirrorError := h.rememberObservations(context.WithoutCancel(r.Context())); mirrorError != nil {
+		status, value, err = 503, nil, failure{503, mirrorError.Error()}
+	}
+	if err != nil {
+		var problem failure
+		if errors.As(err, &problem) {
+			status = problem.status
+		} else {
+			status = 500
+			err = errors.New("Internal Server Error")
+		}
+		value = j.New("message", err.Error())
+	}
+	jsonResponse(w, status, value)
+	return true
+}
+
+func (h *Handler) route(r *http.Request, user string) (int, any, error) {
+	path := r.URL.Path
+	if segment, found := strings.CutPrefix(path, "/api/skills/"); found && segment != "" && !strings.Contains(segment, "/") {
+		path = "/api/skills/[id]"
+	}
+	switch r.Method + " " + path {
+	case "GET /api/agents", "GET /api/skills", "POST /api/skills", "GET /api/skills/[id]", "PUT /api/skills/[id]", "DELETE /api/skills/[id]":
+		return h.instructionRoute(r)
+	case "GET /api/identity", "PUT /api/identity", "GET /api/identity/versions", "POST /api/identity/restore":
+		return h.identityRoute(r, user)
+	case "GET /api/settings", "POST /api/settings/device", "POST /api/settings/user-preferences", "GET /api/settings/model-templates", "POST /api/settings/model-templates", "GET /api/settings/compaction/models":
+		return h.settingsRoute(r, user)
+	case "GET /api/files", "POST /api/files", "GET /api/files/content", "PUT /api/files/content", "POST /api/files/upload":
+		return h.fileRoute(r, user)
+	default:
+		return notFound()
+	}
+}
+
+func (h *Handler) instruction(q instructions.Request) (any, error) {
+	q.CoreRoot, q.OverlayRoot = filepath.Join(h.appRoot, "data"), h.root
+	if q.Op == "list-agents" || q.Op == "resolve-agent" {
+		reply := h.agentApplication(q)
+		return reply.Get("result"), nativeError(stringValue(reply.Get("error")), 500)
+	}
+	reply := h.instructions.Call(q)
+	status := 500
+	if reply.InputError {
+		status = 400
+	}
+	return reply.Result, nativeError(reply.Error, status)
+}
+
+func (h *Handler) identityRequest(user string) identity.Request {
+	return identity.Request{UsersRoot: filepath.Join(h.root, "users"), User: user, DefaultUser: h.defaultUser}
+}
+
+func identityResult(reply identity.Reply) (any, error) {
+	status := 500
+	switch reply.Code {
+	case "IDENTITY_CONFLICT":
+		status = 409
+	case "IDENTITY_INPUT", "SOUL_VALIDATION":
+		status = 400
+	}
+	return reply.Result, nativeError(reply.Error, status)
+}
+
+func notFound() (int, any, error) { return 404, nil, failure{404, "Not found"} }
+
+func skillInput(value *j.Object, id, fallback string) (map[string]any, error) {
+	input := map[string]any{}
+	for _, field := range []string{"name", "description", "content"} {
+		text := ""
+		if value.Get(field) != nil {
+			var err error
+			text, err = requireText(value.Get(field), field)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if strings.TrimSpace(text) == "" {
+			if field == "name" {
+				text = id
+			} else if field == "content" {
+				text = fallback
+			}
+		}
+		input[field] = strings.TrimSpace(text)
+	}
+	disabled := value.Get("disabled")
+	if disabled != nil {
+		if _, ok := disabled.(bool); !ok {
+			return nil, failure{400, "disabled must be a boolean"}
+		}
+	}
+	input["disabled"] = disabled == true
+	return input, nil
+}
+
+func (h *Handler) instructionRoute(r *http.Request) (int, any, error) {
+	path := r.URL.Path
+	if path == "/api/agents" {
+		if r.Method != "GET" {
+			return notFound()
+		}
+		value, err := h.instruction(instructions.Request{Op: "list-agents"})
+		return 200, value, err
+	}
+	if path == "/api/skills" {
+		switch r.Method {
+		case "GET":
+			value, err := h.instruction(instructions.Request{Op: "skill-records"})
+			return 200, value, err
+		case "POST":
+			value, err := body(r)
+			if err != nil {
+				return 0, nil, err
+			}
+			name := "skill"
+			for _, key := range []string{"name", "id"} {
+				if value.Get(key) != nil {
+					text, err := requireText(value.Get(key), key)
+					if err != nil {
+						return 0, nil, err
+					}
+					if strings.TrimSpace(text) != "" {
+						name = strings.TrimSpace(text)
+					}
+				}
+			}
+			records, err := h.instruction(instructions.Request{Op: "skill-records"})
+			if err != nil {
+				return 0, nil, err
+			}
+			ids := []string{}
+			for _, skill := range records.([]map[string]any) {
+				id, ok := skill["id"].(string)
+				if !ok {
+					id, _ = skill["name"].(string)
+				}
+				ids = append(ids, id)
+			}
+			id, err := instructions.UniqueID(name, ids)
+			if err != nil {
+				return 0, nil, err
+			}
+			input, err := skillInput(value, id, "# New Skill\n\nDescribe when and how to use this skill.")
+			if err != nil {
+				return 0, nil, err
+			}
+			saved, err := h.instruction(instructions.Request{Op: "save-skill", ID: id, Input: input})
+			return 201, saved, err
+		default:
+			return notFound()
+		}
+	}
+	segment := strings.TrimPrefix(path, "/api/skills/")
+	if segment == "" || strings.Contains(segment, "/") {
+		return notFound()
+	}
+	if decoded, err := url.PathUnescape(segment); err == nil && utf8.ValidString(decoded) {
+		segment = decoded
+	}
+	id, err := instructions.SanitizeID(segment)
+	if err != nil {
+		return 0, nil, err
+	}
+	switch r.Method {
+	case "GET":
+		records, err := h.instruction(instructions.Request{Op: "skill-records"})
+		if err != nil {
+			return 0, nil, err
+		}
+		for _, skill := range records.([]map[string]any) {
+			if skill["id"] == id {
+				return 200, skill, nil
+			}
+		}
+		return 0, nil, failure{404, "Skill not found"}
+	case "PUT":
+		value, err := body(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		input, err := skillInput(value, id, "")
+		if err != nil {
+			return 0, nil, err
+		}
+		saved, err := h.instruction(instructions.Request{Op: "save-skill", ID: id, Input: input})
+		return 200, saved, err
+	case "DELETE":
+		op := "delete-skill"
+		if r.URL.Query().Get("reset") == "1" {
+			op = "reset-skill"
+		}
+		value, err := h.instruction(instructions.Request{Op: op, ID: id})
+		return 200, value, err
+	default:
+		return notFound()
+	}
+}
+
+func (h *Handler) identityRoute(r *http.Request, user string) (int, any, error) {
+	q := h.identityRequest(user)
+	path := r.URL.Path
+	if r.Method == "GET" && path == "/api/identity" {
+		q.Op = "snapshot"
+		value, err := identityRead(q)
+		return 200, value, err
+	}
+	if r.Method == "GET" && path == "/api/identity/versions" {
+		q.Target = r.URL.Query().Get("target")
+		if q.Target != "soul" && q.Target != "user" {
+			return 0, nil, failure{400, "target must be 'soul' or 'user'"}
+		}
+		q.Op = "list"
+		versions, err := identityRead(q)
+		if err != nil {
+			return 0, nil, err
+		}
+		q.Op = "next"
+		next, err := identityResult(identity.Run(q))
+		return 200, map[string]any{"versions": versions, "nextVersion": next}, err
+	}
+	if path == "/api/identity" && r.Method == "PUT" {
+		value, err := body(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		mutations := []identity.Request{}
+		expected, _ := value.Get("expectedVersions").(*j.Object)
+		for _, target := range []string{"soul", "user"} {
+			if !value.Has(target) {
+				continue
+			}
+			starting := expected.Get(target)
+			if !nonnegativeInteger(starting) {
+				return 0, nil, failure{409, "Reload identity before saving; a starting version is required"}
+			}
+			mutation := identity.Request{Action: "save", Target: target, Content: value.Get(target), Expected: starting}
+			if target == "soul" {
+				if _, text := mutation.Content.(string); !text {
+					mutation.Action = "save-definition"
+					if err := decode(mutation.Content, &mutation.Definition); err != nil {
+						return 0, nil, err
+					}
+				}
+			} else if _, text := mutation.Content.(string); !text {
+				return 0, nil, failure{400, "Provide a SOUL definition and/or USER text"}
+			}
+			mutations = append(mutations, mutation)
+		}
+		if len(mutations) == 0 {
+			return 0, nil, failure{400, "Provide a SOUL definition and/or USER text"}
+		}
+		result, err := identityResult(h.mutateIdentity(r.Context(), q, mutations))
+		if err != nil {
+			return 0, nil, err
+		}
+		versions := j.New()
+		for i, revision := range result.([]any) {
+			versions.Set(mutations[i].Target, revision.(*identity.Revision).Version)
+		}
+		return 200, j.New("ok", true, "versions", versions), nil
+	}
+	if path == "/api/identity/restore" && r.Method == "POST" {
+		value, err := body(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		target := stringValue(value.Get("target"))
+		if target != "soul" && target != "user" {
+			return 0, nil, failure{400, "target must be 'soul' or 'user'"}
+		}
+		if !nonnegativeInteger(value.Get("version")) || j.Number(value.Get("version")) == float64(0) {
+			return 0, nil, failure{400, "version must be a positive integer"}
+		}
+		if !nonnegativeInteger(value.Get("expectedVersion")) {
+			return 0, nil, failure{409, "Reload identity before restoring; a starting version is required"}
+		}
+		_, err = identityResult(h.mutateIdentity(r.Context(), q, []identity.Request{{Action: "restore", Target: target, Version: value.Get("version"), Expected: value.Get("expectedVersion")}}))
+		return 200, j.New("ok", true), err
+	}
+	return notFound()
+}
+
+func nonnegativeInteger(value any) bool {
+	if value == nil {
+		return false
+	}
+	switch value.(type) {
+	case string:
+		if strings.TrimSpace(value.(string)) == "" {
+			return false
+		}
+	case float64:
+	default:
+		return false
+	}
+	value = j.Number(value)
+	n, ok := value.(float64)
+	return ok && n >= 0 && n <= 9007199254740991 && n == float64(int64(n))
+}

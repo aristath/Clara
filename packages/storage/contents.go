@@ -49,9 +49,21 @@ func AppendContents(path string, data []byte, mode fs.FileMode) (bool, error) {
 // target, as an ordinary write does. Owners retain complete intended bytes for
 // recovery if a write is interrupted; acknowledged contents are fully flushed.
 func WriteContents(path string, data []byte, mode fs.FileMode) (bool, error) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|syscall.O_NONBLOCK, mode)
 	if err != nil {
 		return false, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = ErrNotRegular
+	}
+	if err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if err := f.Truncate(0); err != nil {
+		_ = f.Close()
+		return true, err
 	}
 	_, err = f.Write(data)
 	if err == nil {
@@ -70,7 +82,7 @@ func WriteContents(path string, data []byte, mode fs.FileMode) (bool, error) {
 // ConfirmFileWrite acknowledges complete bytes observed after an interrupted
 // in-place write, including interruption before the file flush or lost replies.
 func ConfirmFileWrite(path string) error {
-	f, err := os.Open(path)
+	f, _, err := OpenReadFile(path)
 	if err != nil {
 		return err
 	}

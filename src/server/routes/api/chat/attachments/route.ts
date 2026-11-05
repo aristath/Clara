@@ -18,7 +18,7 @@ export async function POST({ request }: RequestEvent) {
 	const body = request.body
 	if (!body) error(400, "file body is required")
 	const filename = safeFilename(decodeFilename(request.headers.get("x-clara-filename")))
-	const inferredMimeType = mimeTypeFor(filename)
+	const inferredMimeType = await mimeTypeFor(filename)
 	const declaredMimeType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? ""
 	const mimeType =
 		inferredMimeType !== "application/octet-stream"

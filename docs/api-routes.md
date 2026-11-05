@@ -15,7 +15,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## agents
 
-- **GET** `/api/agents` — [handler](../src/server/routes/api/agents/route.ts)
+- **GET** `/api/agents` — [handler](../packages/core/domains/handler.go)
 
 ## assets
 
@@ -96,10 +96,10 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## files
 
-- **GET, POST** `/api/files` — [handler](../src/server/routes/api/files/route.ts)
-- **GET, PUT** `/api/files/content` — [handler](../src/server/routes/api/files/content/route.ts)
-- **GET** `/api/files/raw` — [handler](../src/server/routes/api/files/raw/route.ts)
-- **POST** `/api/files/upload` — [handler](../src/server/routes/api/files/upload/route.ts)
+- **GET, POST** `/api/files` — [handler](../packages/core/domains/handler.go)
+- **GET, PUT** `/api/files/content` — [handler](../packages/core/domains/handler.go)
+- **GET** `/api/files/raw` — [handler](../packages/core/domains/handler.go)
+- **POST** `/api/files/upload` — [handler](../packages/core/domains/handler.go)
 
 ## health
 
@@ -107,9 +107,9 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## identity
 
-- **GET, PUT** `/api/identity` — [handler](../src/server/routes/api/identity/route.ts)
-- **POST** `/api/identity/restore` — [handler](../src/server/routes/api/identity/restore/route.ts)
-- **GET** `/api/identity/versions` — [handler](../src/server/routes/api/identity/versions/route.ts)
+- **GET, PUT** `/api/identity` — [handler](../packages/core/domains/handler.go)
+- **POST** `/api/identity/restore` — [handler](../packages/core/domains/handler.go)
+- **GET** `/api/identity/versions` — [handler](../packages/core/domains/handler.go)
 
 ## media
 
@@ -184,16 +184,16 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## settings
 
-- **GET** `/api/settings` — [handler](../src/server/routes/api/settings/route.ts)
-- **GET** `/api/settings/compaction/models` — [handler](../src/server/routes/api/settings/compaction/models/route.ts)
-- **POST** `/api/settings/device` — [handler](../src/server/routes/api/settings/device/route.ts)
-- **GET, POST** `/api/settings/model-templates` — [handler](../src/server/routes/api/settings/model-templates/route.ts)
-- **POST** `/api/settings/user-preferences` — [handler](../src/server/routes/api/settings/user-preferences/route.ts)
+- **GET** `/api/settings` — [handler](../packages/core/domains/handler.go)
+- **GET** `/api/settings/compaction/models` — [handler](../packages/core/domains/handler.go)
+- **POST** `/api/settings/device` — [handler](../packages/core/domains/handler.go)
+- **GET, POST** `/api/settings/model-templates` — [handler](../packages/core/domains/handler.go)
+- **POST** `/api/settings/user-preferences` — [handler](../packages/core/domains/handler.go)
 
 ## skills
 
-- **GET, POST** `/api/skills` — [handler](../src/server/routes/api/skills/route.ts)
-- **GET, PUT, DELETE** `/api/skills/[id]` — [handler](../src/server/routes/api/skills/[id]/route.ts)
+- **GET, POST** `/api/skills` — [handler](../packages/core/domains/handler.go)
+- **GET, PUT, DELETE** `/api/skills/[id]` — [handler](../packages/core/domains/handler.go)
 
 ## subconscious
 

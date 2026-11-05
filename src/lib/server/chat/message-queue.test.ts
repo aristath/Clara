@@ -1,4 +1,4 @@
-import { loadDeviceSettings, saveDeviceSettings } from "../core/settings"
+import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { resetTestChatFiles } from "./file-test-support"
 import { fixtureRunRecord } from ".//file-test-support"

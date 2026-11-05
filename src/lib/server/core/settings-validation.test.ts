@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { validateDeviceSettings, validateUserPreferences } from "./settings-validation"
+import { validateDeviceSettings, validateUserPreferences } from "./settings-unit.test-support"
 import { defaultWorkspace } from "./workspace"
 
 it("validates guard settings including editable notices", () => {

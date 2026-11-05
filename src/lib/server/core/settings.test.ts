@@ -48,7 +48,7 @@ vi.mock("./users.ts", () => ({
 
 describe("settings ownership", () => {
 	it("persists the subconscious master switch and retains it for older settings clients", async () => {
-		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
+		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings-unit.test-support")
 		expect(loadDeviceSettings().subconsciousEnabled).toBe(true)
 		saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: false })
 		expect(persistedDeviceSettings().subconsciousEnabled).toBe(false)
@@ -58,7 +58,7 @@ describe("settings ownership", () => {
 	})
 
 	it("persists custom guard wording and retains it when older clients omit the guard", async () => {
-		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
+		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings-unit.test-support")
 		const current = loadDeviceSettings()
 		const guard = {
 			...current.toolIntentGuard!,
@@ -73,7 +73,7 @@ describe("settings ownership", () => {
 		expect(persistedDeviceSettings().toolIntentGuard).toEqual(guard)
 	})
 	it("persists the presence context count and preserves it when an older client omits the field", async () => {
-		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
+		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings-unit.test-support")
 		const current = loadDeviceSettings()
 		expect(current.presenceContextMessages).toBe(5)
 		saveDeviceSettings({ ...current, presenceContextMessages: 0 })
@@ -84,7 +84,7 @@ describe("settings ownership", () => {
 		expect(loadDeviceSettings().presenceContextMessages).toBe(0)
 	})
 	it("persists compaction settings across reloads and preserves them when an older client omits them", async () => {
-		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
+		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings-unit.test-support")
 		const current = loadDeviceSettings()
 		expect(current.chatCompaction).toMatchObject({ recentMessages: 10, model: "subconcious" })
 		const chatCompaction = {
@@ -116,7 +116,7 @@ describe("settings ownership", () => {
 	})
 
 	it("uses defaults only for absent values and retains explicit empty credentials and zero/false settings", async () => {
-		const { loadDeviceSettings } = await import("./settings")
+		const { loadDeviceSettings } = await import("./settings-unit.test-support")
 		expect(loadDeviceSettings()).toMatchObject({
 			llmBaseUrl: "http://localhost:8080/v1",
 			llmApiKey: "local",
@@ -142,7 +142,7 @@ describe("settings ownership", () => {
 	})
 
 	it("defaults to Qwen efforts and preserves configured efforts across older client saves", async () => {
-		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
+		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings-unit.test-support")
 		expect(loadDeviceSettings()).toMatchObject({
 			reasoningLevels: ["low", "medium", "xhigh"],
 			defaultReasoningEffort: "xhigh",
@@ -191,7 +191,7 @@ describe("settings ownership", () => {
 			"utf8",
 		)
 
-		const { loadSettings } = await import("./settings")
+		const { loadSettings } = await import("./settings-unit.test-support")
 		const settings = await loadSettings()
 
 		expect(settings).toMatchObject({
@@ -226,7 +226,7 @@ describe("settings ownership", () => {
 			"utf8",
 		)
 
-		const { loadSettings } = await import("./settings")
+		const { loadSettings } = await import("./settings-unit.test-support")
 		const settings = await loadSettings()
 
 		expect(settings).toMatchObject({
@@ -243,7 +243,7 @@ describe("settings ownership", () => {
 	})
 
 	it("saves device settings and user preferences to their separate sources of truth", async () => {
-		const { saveDeviceSettings, saveUserPreferences } = await import("./settings")
+		const { saveDeviceSettings, saveUserPreferences } = await import("./settings-unit.test-support")
 		const deviceSettings: DeviceSettings = {
 			contextSize: 4096,
 			memoryContext: { enabled: false, user: { limit: 3 } },
@@ -288,7 +288,7 @@ describe("settings ownership", () => {
 	})
 
 	it("persists soulUpdate device setting through save and load", async () => {
-		const { saveDeviceSettings, loadDeviceSettings } = await import("./settings")
+		const { saveDeviceSettings, loadDeviceSettings } = await import("./settings-unit.test-support")
 		saveDeviceSettings({
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
@@ -308,7 +308,7 @@ describe("settings ownership", () => {
 		expect(loadDeviceSettings().soulUpdate).toEqual({ enabled: true })
 	})
 	it("persists the audio mix and owned default, preserving them when another client omits the new fields", async () => {
-		const { saveDeviceSettings, saveUserPreferences, loadSettings } = await import("./settings")
+		const { saveDeviceSettings, saveUserPreferences, loadSettings } = await import("./settings-unit.test-support")
 		const device = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
 		saveDeviceSettings({ ...device, speechVolume: 0, breathingVolume: 0.4 })
 		await saveUserPreferences({ workspace: "~/workspace", defaultBreathingPreset: "slow.wav" })
@@ -337,7 +337,7 @@ describe("settings ownership", () => {
 			activityHeartbeatMs: "not-a-number",
 		})
 
-		const { loadDeviceSettings } = await import("./settings")
+		const { loadDeviceSettings } = await import("./settings-unit.test-support")
 		const settings = loadDeviceSettings()
 
 		expect(settings.activityHeartbeatMs).toBe(1500)
@@ -353,7 +353,7 @@ describe("settings ownership", () => {
 			"utf8",
 		)
 
-		const { loadSettings } = await import("./settings")
+		const { loadSettings } = await import("./settings-unit.test-support")
 		const settings = await loadSettings()
 
 		expect(settings.workspace).toBe("~/.clara")
@@ -362,7 +362,7 @@ describe("settings ownership", () => {
 	it("does not silently discard malformed user preferences", async () => {
 		await writeFile(mockState.userSettingsPath, "{not json", "utf8")
 
-		const { loadSettings } = await import("./settings")
+		const { loadSettings } = await import("./settings-unit.test-support")
 
 		await expect(loadSettings()).rejects.toThrow()
 	})

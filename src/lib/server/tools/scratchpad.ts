@@ -1,20 +1,5 @@
-import {
-	listScratchpad,
-	readScratchpadFile,
-	readScratchpadJson,
-	scratchpadRoot,
-	writeScratchpadFile,
-	writeScratchpadJson,
-} from "../scratchpad"
-import { llmString } from "../llm/strings"
-import {
-	optionalBooleanArg,
-	optionalFiniteNumberArg,
-	optionalStringArg,
-	requiredStringArg,
-	stringArg,
-	type BuiltinTool,
-} from "./types"
+import { executeDomainTool } from "../core/domain-tools.ts"
+import type { BuiltinTool } from "./types"
 
 export const scratchpadTools: BuiltinTool[] = [
 	{
@@ -34,21 +19,7 @@ export const scratchpadTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path, max_bytes }) => {
-			const result = await readScratchpadFile(requiredStringArg(path, "path"), {
-				maxBytes: optionalFiniteNumberArg(max_bytes, "max_bytes"),
-			})
-			const suffix = result.truncated
-				? llmString("tool_results.scratchpad.truncated_suffix", {
-						bytes: result.bytes - Buffer.byteLength(result.content),
-					})
-				: ""
-			return {
-				ok: true,
-				text: `${result.content}${suffix}`,
-				data: { path: result.path, bytes: result.bytes, truncated: result.truncated },
-			}
-		},
+		execute: (args, ctx) => executeDomainTool("scratchpad_read", args, ctx),
 	},
 
 	{
@@ -69,20 +40,7 @@ export const scratchpadTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path, content, mode }) => {
-			const targetPath = requiredStringArg(path, "path")
-			const writeMode = optionalStringArg(mode, "mode") ?? "overwrite"
-			if (writeMode !== "overwrite" && writeMode !== "append")
-				throw new Error(llmString("tool_errors.scratchpad.mode"))
-			const result = await writeScratchpadFile(targetPath, stringArg(content, "content"), {
-				mode: writeMode,
-			})
-			return {
-				ok: true,
-				text: llmString("tool_results.scratchpad.wrote_file", { bytes: result.bytes, path: targetPath }),
-				data: result,
-			}
-		},
+		execute: (args, ctx) => executeDomainTool("scratchpad_write", args, ctx),
 	},
 
 	{
@@ -102,24 +60,7 @@ export const scratchpadTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path, recursive, limit }) => {
-			const entries = await listScratchpad(optionalStringArg(path, "path") ?? "", {
-				recursive: optionalBooleanArg(recursive, "recursive") === true,
-				limit: optionalFiniteNumberArg(limit, "limit"),
-			})
-			return {
-				ok: true,
-				text: entries.length
-					? entries
-							.map(
-								(entry) =>
-									`${entry.type} ${entry.path}${entry.bytes !== undefined ? ` ${entry.bytes} bytes` : ""}`,
-							)
-							.join("\n")
-					: llmString("tool_results.scratchpad.empty"),
-				data: { root: scratchpadRoot(), entries },
-			}
-		},
+		execute: (args, ctx) => executeDomainTool("scratchpad_list", args, ctx),
 	},
 
 	{
@@ -138,15 +79,7 @@ export const scratchpadTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path }) => {
-			const targetPath = requiredStringArg(path, "path")
-			const value: unknown = await readScratchpadJson(targetPath)
-			return {
-				ok: true,
-				text: value === null ? llmString("tool_results.scratchpad.null") : JSON.stringify(value, null, 2),
-				data: { path: targetPath, value },
-			}
-		},
+		execute: (args, ctx) => executeDomainTool("scratchpad_json_read", args, ctx),
 	},
 
 	{
@@ -166,14 +99,6 @@ export const scratchpadTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path, value }) => {
-			const targetPath = requiredStringArg(path, "path")
-			const result = await writeScratchpadJson(targetPath, value)
-			return {
-				ok: true,
-				text: llmString("tool_results.scratchpad.wrote_json", { path: targetPath }),
-				data: result,
-			}
-		},
+		execute: (args, ctx) => executeDomainTool("scratchpad_json_write", args, ctx),
 	},
 ]

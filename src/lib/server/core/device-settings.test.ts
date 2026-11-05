@@ -1,17 +1,18 @@
-import { settingsFault } from "./settings-query.test-support.ts"
+import { settingsFault, installSettingsFault } from "./settings-query.test-support.ts"
 import * as fs from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 let root: string, path: string
-beforeEach(() => {
+beforeEach(async () => {
 	vi.resetModules()
 	settingsFault.mode = ""
 	settingsFault.publishAttempts = 0
 	root = fs.mkdtempSync(join(tmpdir(), "device-settings-"))
 	path = join(root, "shared/settings.json")
 	vi.doMock("./paths.ts", () => ({ CLARA_DIR: root }))
+	await installSettingsFault()
 })
 afterEach(() => {
 	vi.restoreAllMocks()
@@ -21,7 +22,7 @@ afterEach(() => {
 
 describe("file device settings", () => {
 	it("starts empty and stores exact private settings in one file", async () => {
-		const store = await import("./device-settings")
+		const store = await import("./settings-unit.test-support")
 		expect(store.readDeviceSettingsRecord()).toEqual({})
 		const config = {
 			llmApiKey: " key\n",
@@ -39,10 +40,10 @@ describe("file device settings", () => {
 		;(read.nested as { value: boolean }).value = true
 		expect(store.readDeviceSettingsRecord()).toEqual(config)
 		vi.resetModules()
-		expect((await import("./device-settings")).readDeviceSettingsRecord()).toEqual(config)
+		expect((await import("./settings-unit.test-support")).readDeviceSettingsRecord()).toEqual(config)
 	})
 	it("reports damaged settings and reads the primary again after an explicit repair", async () => {
-		const store = await import("./device-settings")
+		const store = await import("./settings-unit.test-support")
 		store.writeDeviceSettingsRecord({ defaultModel: "previous" })
 		fs.writeFileSync(path, "damaged configuration")
 		expect(() => store.readDeviceSettingsRecord()).toThrow()
@@ -67,7 +68,7 @@ describe("file device settings", () => {
 		{},
 		{ soulUpdate: { enabled: null } },
 	])("rejects malformed persisted fields without changing their bytes: %j", async (invalid) => {
-		const store = await import("./device-settings")
+		const store = await import("./settings-unit.test-support")
 		const config = {
 			llmApiKey: "retained-key",
 			mcpServers: [{ name: "retained", command: "unused" }],
@@ -80,17 +81,18 @@ describe("file device settings", () => {
 		expect(fs.readFileSync(path, "utf8")).toBe(text)
 	})
 	it("rejects malformed new settings before replacing the primary", async () => {
-		const store = await import("./device-settings")
+		const store = await import("./settings-unit.test-support")
 		store.writeDeviceSettingsRecord({ llmApiKey: "retained-key" })
 		const previous = fs.readFileSync(path)
 		expect(() => store.writeDeviceSettingsRecord({ llmApiKey: null })).toThrow("Invalid device settings field")
 		expect(fs.readFileSync(path)).toEqual(previous)
 	})
 	it("leaves the previous settings intact when replacement fails, then permits retry", async () => {
-		const store = await import("./device-settings")
+		const store = await import("./settings-unit.test-support")
+		const { settingsMutation } = await import("./settings-engine")
 		store.writeDeviceSettingsRecord({ defaultModel: "working" })
 		settingsFault.mode = "before"
-		expect(() => store.writeDeviceSettingsRecord({ defaultModel: "failed" })).toThrow(
+		await expect(settingsMutation("write-device", { value: { defaultModel: "failed" } })).rejects.toThrow(
 			"Simulated primary publication failure",
 		)
 		expect(store.readDeviceSettingsRecord()).toEqual({ defaultModel: "working" })
@@ -102,10 +104,11 @@ describe("file device settings", () => {
 		[1, false],
 		[2, true],
 	] as const)("reports publication correctly when flush %i fails", async (failedFlush, published) => {
-		const store = await import("./device-settings")
+		const store = await import("./settings-unit.test-support")
+		const { settingsMutation } = await import("./settings-engine")
 		settingsFault.mode = published ? "directory-flush" : "file-flush"
 		const config = { defaultModel: "initial" }
-		expect(() => store.writeDeviceSettingsRecord(config)).toThrow(
+		await expect(settingsMutation("write-device", { value: config })).rejects.toThrow(
 			published ? store.SettingsPublishedError : "Simulated flush failure",
 		)
 		expect(fs.existsSync(path)).toBe(published)
@@ -117,7 +120,7 @@ describe("file device settings", () => {
 	it("rejects a symlinked settings file", async () => {
 		fs.mkdirSync(join(root, "shared"))
 		fs.symlinkSync(join(root, "missing-secret"), path)
-		const store = await import("./device-settings")
+		const store = await import("./settings-unit.test-support")
 		expect(() => store.readDeviceSettingsRecord()).toThrow()
 		expect(() => store.writeDeviceSettingsRecord({})).toThrow()
 		expect(fs.lstatSync(path).isSymbolicLink()).toBe(true)

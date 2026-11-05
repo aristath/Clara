@@ -56,11 +56,15 @@ func TestCoreClockHost(t *testing.T) {
 	}
 	defer private.Close()
 	legacy := &url.URL{Scheme: "unix", Path: filepath.Join(root, LegacySocketName)}
-	app := NewAuthApplication(root, config.DefaultUser, filepath.Join(root, "shared/service-auth.json"), legacy)
-	defer app.Close()
+	appRoot, err := filepath.Abs(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := NewApplication(root, appRoot, config.DefaultUser, filepath.Join(root, "shared/service-auth.json"), legacy)
+	defer application.Close()
+	app := application.authentication
 	var offset atomic.Int64
 	app.clock = func() time.Time { return time.Now().Add(time.Duration(offset.Load()) * time.Millisecond) }
-	application := app.Handler(NewLegacyHandler(legacy, app.credentialPath))
 	server := NewServer(config.Address, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" && r.URL.Path == "/_test/clock/advance" {
 			var input struct {

@@ -16,6 +16,11 @@ disabled. Development, production builds and npm unit/coverage tests build these
 tools first. The deployed runtime needs the binaries alongside the Clara checkout,
 not a Go installation. See [memory integration](markdown-memory-engine.md).
 
+The host running Go Core and native file-listing fixtures needs the ICU 78 runtime
+library (`libicui18n.so.78`; Fedora's `libicu`). Filename ordering uses the same
+ICU/en-US behavior as the deployed Node 24 runtime. The build does not require
+ICU headers or CGO; the host and toolbox may have different ICU versions.
+
 The TypeScript build does not install inference models or provision services.
 Host audio additionally needs PulseAudio-compatible `pactl`/`parec`/`paplay`;
 recorded-media conversion needs `ffmpeg`/`ffprobe`. Read the relevant feature guide
@@ -43,6 +48,10 @@ Background work remains in Node, so use disposable home/config/model services
 when development should not use installed state. The `backgroundServices: false`
 runtime option is for controlled fixtures and the native UI preview. The production private
 entry keeps background services enabled after its owner handshake.
+
+`npm run core:build` builds the Go application and `.bin/clara-configure` operator
+command. Settings, identity, instructions and workspace files are linked into
+Core; their package check commands run native race tests and vet.
 
 `npm run build` builds the native packages and Go host, type-checks/builds React,
 bundles the legacy Node entry and copies its assets. `npm start` and

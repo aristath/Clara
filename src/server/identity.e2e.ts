@@ -43,25 +43,25 @@ beforeAll(async () => {
 		...(await importOriginal<typeof import("$lib/server/integrations/mcp-pool")>()),
 		reconcileMcpPool: vi.fn(),
 	}))
-	const { saveIdentity } = await import("$lib/server/core/identity")
-	await saveIdentity("soul", "John original soul", 0, "user-1")
-	await saveIdentity("soul", "John current soul", 1, "user-1")
-	await saveIdentity("user", "John user", 0, "user-1")
-	await saveIdentity("soul", "Mary private soul", 0, "user-2")
-	await saveIdentity("user", "Mary private user", 0, "user-2")
-	const { saveDeviceSettings } = await import("$lib/server/core/settings")
-	saveDeviceSettings({
-		defaultModel: "test",
-		llmBaseUrl: "http://127.0.0.1:1/v1",
-		llmApiKey: "local",
-		mcpServers: [],
-	})
 	const { createApp } = await import("./app"),
 		{ serve } = await import("./test-server")
 	const port = await new Promise<number>((resolve) => {
 		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
+	const { saveIdentity } = await import("$lib/server/core/identity")
+	await saveIdentity("soul", "John original soul", 0, "user-1")
+	await saveIdentity("soul", "John current soul", 1, "user-1")
+	await saveIdentity("user", "John user", 0, "user-1")
+	await saveIdentity("soul", "Mary private soul", 0, "user-2")
+	await saveIdentity("user", "Mary private user", 0, "user-2")
+	const { saveDeviceSettings } = await import("$lib/server/core/settings-test-support")
+	await saveDeviceSettings({
+		defaultModel: "test",
+		llmBaseUrl: "http://127.0.0.1:1/v1",
+		llmApiKey: "local",
+		mcpServers: [],
+	})
 	browser = await chromium.launch({ headless: true })
 	user1 = await browser.newContext({ baseURL })
 	user2 = await browser.newContext({ baseURL })
@@ -176,7 +176,7 @@ describe("profile identity workflow", () => {
 		})
 	})
 	it("advertises the real next revision and accepts consecutive edits after falling back from damaged history", async () => {
-		const { identityDirectory } = await import("$lib/server/core/identity")
+		const { identityDirectory } = await import("$lib/server/core/identity-test-support")
 		const path = join(identityDirectory("user", "user-1"), "000002.md")
 		const bytes = readFileSync(path)
 		try {
@@ -279,7 +279,7 @@ describe("profile identity workflow", () => {
 		expect(
 			(await user1.request.post("/api/users", { data: { id: "seeded-person", label: "Seeded Person" } })).status(),
 		).toBe(201)
-		const { getIdentity, identitySnapshot } = await import("$lib/server/core/identity")
+		const { getIdentity, identitySnapshot } = await import("$lib/server/core/identity-test-support")
 		expect(getIdentity("soul", "seeded-person")).toBe(seed)
 		expect(getIdentity("user", "seeded-person")).toBe("")
 		const before = identitySnapshot("user-1")

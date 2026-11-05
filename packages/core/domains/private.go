@@ -1,0 +1,283 @@
+package domains
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+
+	auth "github.com/aristath/go-auth"
+	identity "github.com/aristath/go-identity"
+	instructions "github.com/aristath/go-instructions"
+	j "github.com/aristath/go-storage/jsonvalue"
+	workspace "github.com/aristath/go-workspace-files"
+)
+
+func wireObject(value any) *j.Object {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return j.New("error", err.Error())
+	}
+	decoded, err := j.Decode(data)
+	if err != nil {
+		return j.New("error", err.Error())
+	}
+	object, ok := decoded.(*j.Object)
+	if !ok {
+		return j.New("error", "Invalid domain result")
+	}
+	return object
+}
+
+func (h *Handler) userID(raw string) (string, error) {
+	if raw == "" {
+		raw = h.defaultUser
+	}
+	return auth.RequireUserID(raw, "user id")
+}
+
+func (h *Handler) privateCall(input *j.Object) (reply *j.Object) {
+	if numbers, ok := input.Get("numbers").([]any); ok {
+		if _, err := j.DecodeSpecialNumbers(input, numbers); err != nil {
+			return j.New("error", err.Error())
+		}
+	}
+	if input.Get("domain") == "instructions" && input.Get("op") == "sanitize-id" {
+		return wireObject(h.instructions.Call(instructions.Request{Op: "sanitize-id", ID: stringValue(input.Get("id"))}))
+	}
+	if input.Get("domain") == "paths" {
+		user, err := h.userID(stringValue(input.Get("user")))
+		if err != nil {
+			return j.New("error", err.Error())
+		}
+		q := input.Copy()
+		q.Set("root", h.root)
+		q.Set("workspace", filepath.Join(h.root, "users", user))
+		q.Set("playbooks", filepath.Join(h.root, "playbooks"))
+		if q.Get("home") == nil {
+			q.Set("home", filepath.Dir(h.root))
+		}
+		return workspace.Expand(q)
+	}
+	if input.Get("domain") == "workspace" && (input.Get("op") == "mime-type" || input.Get("op") == "clean-path") {
+		q := workspace.Request{}
+		if err := decode(input, &q); err != nil {
+			return j.New("error", err.Error())
+		}
+		value, err := workspace.Run(q)
+		return fileReply(value, err)
+	}
+	observed, _ := input.Get("source").(*j.Object)
+	source, err := h.sourceRoot(observed)
+	if err != nil {
+		reply := j.New("error", err.Error(), "retryable", true)
+		switch stringValue(input.Get("op")) {
+		case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish", "mutate", "confirm", "write", "write-json", "prepare-write", "prepare", "scratchpad_write", "scratchpad_json_write", "presence_write":
+			reply.Set("next", input.Copy())
+			reply.Set("delay", 250)
+		}
+		return reply
+	}
+	defer func() {
+		identity := wireObject(source)
+		reply.Set("source", identity)
+		if next, ok := reply.Get("next").(*j.Object); ok {
+			next.Set("source", identity)
+		}
+	}()
+	user, err := h.userID(stringValue(input.Get("user")))
+	if err != nil {
+		return j.New("error", err.Error())
+	}
+	switch stringValue(input.Get("domain")) {
+	case "tool":
+		return h.tool(user, input)
+	case "settings":
+		return h.privateSettings(user, input)
+	case "scratchpad":
+		q, err := h.scratchpadRequest(user, input)
+		if err != nil {
+			return j.New("error", err.Error())
+		}
+		if q.Op == "write" {
+			if _, ok := input.Get("content").(string); !ok {
+				return j.New("error", "Scratchpad content must be a string")
+			}
+		}
+		reply := h.workspace.ScratchpadStep(q, input.Get("recursive") == true)
+		if plan := reply.Get("plan"); plan != nil {
+			next := input.Copy()
+			next.Set("before", plan)
+			next.Del("recovering")
+			reply.Del("plan")
+			reply.Set("next", next)
+		} else if reply.Get("retryable") == true {
+			next := input.Copy()
+			next.Set("recovering", true)
+			reply.Set("next", next)
+			reply.Set("delay", 250)
+		}
+		return reply
+	case "presence":
+		q := input.Copy()
+		q.Set("usersRoot", filepath.Join(h.root, "users"))
+		q.Set("user", user)
+		q.Set("defaultUser", h.defaultUser)
+		if q.Get("op") == "write" && q.Get("guard") == nil {
+			if text, ok := q.Get("text").(string); !ok || j.Trim(text) == "" {
+				return j.New("error", "Presence text must not be empty.")
+			}
+			preparation := q.Copy()
+			preparation.Set("op", "prepare-write")
+			reply := identity.RunPresence(preparation)
+			if reply.Get("error") == nil {
+				next := input.Copy()
+				next.Set("guard", reply.Get("result"))
+				next.Del("recovering")
+				reply.Set("result", nil)
+				reply.Set("next", next)
+			} else if reply.Get("retryable") == true {
+				reply.Set("next", input.Copy())
+				reply.Set("delay", 250)
+			}
+			return reply
+		}
+		reply := identity.RunPresence(q)
+		if reply.Get("retryable") == true {
+			next := input.Copy()
+			next.Set("recovering", true)
+			reply.Set("next", next)
+			reply.Set("delay", 250)
+		}
+		return reply
+	case "workspace":
+		q := workspace.Request{}
+		if err := decode(input, &q); err != nil {
+			return j.New("error", err.Error())
+		}
+		q.Root, q.UserID = h.root, user
+		switch q.Op {
+		case "inspect":
+			value, err := workspace.Run(q)
+			return fileReply(value, err)
+		}
+	case "instructions":
+		q := instructions.Request{CoreRoot: filepath.Join(h.appRoot, "data"), OverlayRoot: h.root}
+		if err := decode(input, &q); err != nil {
+			return j.New("error", err.Error())
+		}
+		q.CoreRoot, q.OverlayRoot = filepath.Join(h.appRoot, "data"), h.root
+		switch q.Op {
+		case "list-agents", "resolve-agent":
+			return h.agentApplication(q)
+		case "load-skill", "list-skills":
+			return wireObject(h.instructions.Call(q))
+		}
+	case "identity":
+		q, err := h.identityInput(user, input)
+		if err != nil {
+			return j.New("error", err.Error())
+		}
+		switch q.Op {
+		case "owner", "directory", "next", "read", "list", "get", "load", "snapshot", "access":
+			return identityWire(identity.Run(q))
+		case "mutate", "publish":
+			if len(q.Plans) == 0 && q.Action != "seed" && q.Action != "save" && q.Action != "save-definition" {
+				return j.New("error", "Unknown identity mutation")
+			}
+			reply := identityWire(h.identity.Step(q))
+			if plan := reply.Get("plan"); plan != nil {
+				next := input.Copy()
+				next.Set("op", "publish")
+				next.Set("plan", plan)
+				next.Del("recovering")
+				reply.Del("plan")
+				reply.Set("next", next)
+			} else if reply.Get("retryable") == true {
+				next := input.Copy()
+				next.Set("recovering", true)
+				reply.Set("next", next)
+				reply.Set("delay", 250)
+			}
+			return reply
+		}
+	case "soul-proposal":
+		if input.Get("op") == "prepare-proposal" {
+			return identity.RunSoulProposal(input)
+		}
+	}
+	return j.New("error", "Unknown domain operation")
+}
+
+func (h *Handler) identityInput(user string, input *j.Object) (identity.Request, error) {
+	q := h.identityRequest(user)
+	err := decode(input, &q)
+	q.UsersRoot, q.User, q.DefaultUser = filepath.Join(h.root, "users"), user, h.defaultUser
+	q.SeedPath = filepath.Join(h.appRoot, "data/soul-seed.md")
+	return q, err
+}
+
+func (h *Handler) scratchpadRequest(user string, input *j.Object) (workspace.Request, error) {
+	q := workspace.Request{}
+	if err := decode(input, &q); err != nil {
+		return q, err
+	}
+	for key, field := range map[string]*string{"path": &q.Path, "content": &q.Content} {
+		if value, ok := input.Get(key).(string); ok {
+			*field = value
+		}
+	}
+	q.Root = filepath.Join(h.root, "scratchpad", user)
+	if root, ok := input.Get("root").(string); ok && root != "" {
+		// Explicit roots are used by existing operator/test callers; this
+		// endpoint is available only on the authenticated owner transport.
+		q.Root = root
+	}
+	if call := stringValue(input.Get("callId")); call != "" {
+		q.Invocation = call
+	}
+	return q, nil
+}
+
+func (h *Handler) privateSettings(user string, input *j.Object) *j.Object {
+	q, err := h.settingInput(user, input)
+	if err != nil {
+		return j.New("error", err.Error())
+	}
+	if observation, ok := input.Get("observation").(*j.Object); ok {
+		h.settings.Observe(observation)
+	}
+	mutating := false
+	switch stringValue(q.Get("op")) {
+	case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish", "confirm":
+		mutating = true
+	case "validate-device", "validate-user", "load-device", "load-user", "load", "read-device":
+	default:
+		return j.New("error", "Unknown settings operation")
+	}
+	var reply *j.Object
+	if mutating {
+		reply = h.settings.Step(q)
+	} else {
+		reply = h.settings.Call(q)
+	}
+	if plan := reply.Get("plan"); plan != nil && reply.Get("error") == nil {
+		reply.Del("plan")
+		reply.Set("next", j.New("domain", "settings", "user", user, "callId", input.Get("callId"), "op", "publish", "plan", plan))
+	} else if q.Get("op") == "publish" && reply.Get("error") != nil && reply.Get("retryable") == true && reply.Get("published") != true {
+		reply.Set("next", input.Copy())
+		reply.Set("delay", 250)
+	}
+	if input.Get("public") == true && q.Get("op") == "publish" && (reply.Get("error") == nil || reply.Get("published") == true) {
+		action, args := "settingsDeviceApplied", reply.Get("result")
+		if input.Get("apply") == "user" {
+			action, args = "settingsUserApplied", j.New("force", input.Get("force"))
+		}
+		if _, err := h.callback(context.Background(), action, user, args); err != nil {
+			reply.Set("error", err.Error())
+			reply.Set("next", input.Copy())
+			reply.Set("delay", 250)
+		}
+	}
+	reply.Set("observation", h.settings.Checkpoint())
+	return reply
+}

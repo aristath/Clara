@@ -1,4 +1,4 @@
-import { loadDeviceSettings, saveDeviceSettings } from "../core/settings"
+import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
 import { beforeEach, expect, it, vi } from "vitest"
 import { chmodSync, renameSync } from "node:fs"
 const mocks = vi.hoisted(() => ({

@@ -31,10 +31,14 @@ func LockFile(ctx context.Context, path string) (*os.File, error) {
 		f.Close()
 		return nil, err
 	}
+	return waitForLock(ctx, f)
+}
+
+func waitForLock(ctx context.Context, f *os.File) (*os.File, error) {
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
 			return f, nil
 		}

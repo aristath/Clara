@@ -37,34 +37,46 @@ vi.mock("node:os", async () => {
 	return { ...actual, homedir: () => directory }
 })
 
-// Auth callers use a disposable independent Go owner. Transport replacement must
+// Native callers share one disposable Go owner for each application root. Transport replacement must
 // not replace that owner or reopen developer data. Production has no test fallback.
-const authFixture = vi.hoisted(() => ({
+const coreFixture = vi.hoisted(() => ({
 	socketPath: "",
 	owner: undefined as undefined | Promise<{ socketPath: string; close: () => Promise<void> }>,
 }))
 vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./src/lib/server/core/go-engine")>()
-	const { startAuthTestOwner } = await import("./src/server/test-auth-owner")
+	const { startCoreTestOwner } = await import("./src/server/test-core-owner")
 	const processes = await vi.importActual<typeof import("node:child_process")>("node:child_process")
-	authFixture.owner ??= startAuthTestOwner(processes.spawn.bind(processes))
-	const owner = await authFixture.owner
-	authFixture.socketPath = owner.socketPath
+	const { dirname, resolve } = await import("node:path")
+	coreFixture.owner ??= startCoreTestOwner(processes.spawn.bind(processes))
+	const owner = await coreFixture.owner
+	coreFixture.socketPath = owner.socketPath
 	return {
 		...actual,
 		createGoQuery: (executable: () => string, script: () => string) => {
+			const address = script().endsWith("/core-owner-client.mjs")
+				? (JSON.parse(executable()) as { socketPath: string; path: string })
+				: undefined
+			const coreRequest = address?.path === "/_clara/auth" || address?.path === "/_clara/domains"
 			const query = actual.createGoQuery(
 				() =>
-					script().endsWith("/core-owner-client.mjs") &&
-					(JSON.parse(executable()) as { path?: unknown }).path === "/_clara/auth"
-						? JSON.stringify({ socketPath: authFixture.socketPath, path: "/_clara/auth" })
+					coreRequest
+						? JSON.stringify({ socketPath: coreFixture.socketPath, path: address.path })
 						: executable(),
-				script,
+				() => (coreRequest ? resolve("scripts/core-owner-client.mjs") : script()),
 			)
+			if (address?.path === "/_clara/domains") {
+				query({
+					op: "_test_open_root",
+					_testRoot: dirname(address.socketPath),
+					appRoot: dirname(dirname(script())),
+				})
+			}
 			const prepare = (request: Record<string, unknown>) => {
+				if (address?.path === "/_clara/domains") return { ...request, _testRoot: dirname(address.socketPath) }
 				if (request.action === "push-runtime") {
 					const config = request.config && typeof request.config === "object" ? request.config : {}
-					return { ...request, config: { ...config, authSocketPath: authFixture.socketPath } }
+					return { ...request, config: { ...config, authSocketPath: coreFixture.socketPath } }
 				}
 				return request
 			}
@@ -91,7 +103,7 @@ vi.mock("$lib/server/core/agenda-engine", async (importOriginal) => {
 })
 
 afterAll(async () => {
-	await (await authFixture.owner)?.close()
+	await (await coreFixture.owner)?.close()
 	if (testData.directory) {
 		const { rmSync } = await import("node:fs")
 		rmSync(testData.directory, { recursive: true, force: true })

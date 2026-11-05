@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aristath/Clara/packages/core"
+	storage "github.com/aristath/go-storage"
 )
 
 func main() {
@@ -26,6 +27,10 @@ func main() {
 		log.Fatal(err)
 	}
 	root := filepath.Join(home, ".clara")
+	appRoot, err := filepath.Abs(".")
+	if err != nil {
+		log.Fatal(err)
+	}
 	credential := filepath.Join(root, "shared", "service-auth.json")
 	// Reserve the public listener first; another Core must not disturb either
 	// private owner endpoint before discovering the existing application.
@@ -33,6 +38,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := storage.MkdirAll(root, 0700); err != nil {
+		listener.Close()
+		log.Fatal(err)
+	}
+	claim, err := storage.TryLockDirectory(root)
+	if err != nil {
+		listener.Close()
+		log.Fatalf("Application storage is already owned or unavailable: %v", err)
+	}
+	defer claim.Close()
 	private, err := core.ListenOwnerSocket(filepath.Join(root, core.OwnerSocketName))
 	if err != nil {
 		listener.Close()
@@ -40,9 +55,9 @@ func main() {
 	}
 	defer private.Close()
 	legacy := &url.URL{Scheme: "unix", Path: filepath.Join(root, core.LegacySocketName)}
-	authentication := core.NewAuthApplication(root, config.DefaultUser, credential, legacy)
-	defer authentication.Close()
-	server := core.NewServer(config.Address, authentication.Handler(core.NewLegacyHandler(legacy, credential)))
+	application := core.NewApplication(root, appRoot, config.DefaultUser, credential, legacy)
+	defer application.Close()
+	server := core.NewServer(config.Address, application)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	results := make(chan error, 2)

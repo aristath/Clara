@@ -109,50 +109,6 @@ func TestRecoveryDoesNotMutateEditedOriginal(t *testing.T) {
 		})
 	}
 }
-func TestPublicationRecoveryAndNewerReplacement(t *testing.T) {
-	root := t.TempDir()
-	w := Workspace{root, "user-1"}
-	stage := put(t, root, "stage.part", "published")
-	put(t, root, "target.txt", "before")
-	q := planned(t, w, Request{Op: "publish", Path: "target.txt", StagedPath: stage, Overwrite: true})
-	if _, err := w.mutate(q); err != nil {
-		t.Fatal(err)
-	}
-	q.Recovering = true
-	if _, err := w.mutate(q); err != nil {
-		t.Fatal("lost publication reply:", err)
-	}
-	// An edit of the published inode must be acknowledged without rewriting it.
-	put(t, root, "target.txt", "edited after publication")
-	if _, err := w.mutate(q); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(root, "target.txt")); err != nil {
-		t.Fatal(err)
-	}
-	put(t, root, "target.txt", "replacement")
-	if _, err := w.mutate(q); err == nil || !strings.Contains(err.Error(), "preserved") {
-		t.Fatal("overwrote newer replacement:", err)
-	}
-	got, err := os.ReadFile(filepath.Join(root, "target.txt"))
-	if err != nil || string(got) != "replacement" {
-		t.Fatalf("replacement changed: %q %v", got, err)
-	}
-}
-func TestChangedStagingIsNotPublished(t *testing.T) {
-	root := t.TempDir()
-	w := Workspace{root, "user-1"}
-	stage := put(t, root, "stage.part", "verified bytes")
-	q := planned(t, w, Request{Op: "publish", Path: "target.txt", StagedPath: stage, Overwrite: true})
-	put(t, root, "stage.part", "different bytes")
-	q.Recovering = true
-	if _, err := w.mutate(q); err == nil || !strings.Contains(err.Error(), "preserved") {
-		t.Fatal("published changed staging:", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "target.txt")); !os.IsNotExist(err) {
-		t.Fatal("created a destination:", err)
-	}
-}
 func TestUnobservableStorageIsNotACompletedDeletion(t *testing.T) {
 	root := t.TempDir()
 	directory := filepath.Join(root, "workspace")

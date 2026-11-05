@@ -1,0 +1,157 @@
+package domains
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+
+	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
+)
+
+// Private calls remain available during this read-only handoff: a cold legacy
+// host may need settings before it can answer the callback. Public requests retry
+// admission after a failed handoff instead of seeing fresh defaults.
+func (h *Handler) restoreObservations(ctx context.Context) error {
+	h.restoreMu.Lock()
+	defer h.restoreMu.Unlock()
+	if h.restored {
+		return nil
+	}
+	if h.effect != nil {
+		var editors sync.WaitGroup
+		hasEditor := false
+		value, err := h.callback(ctx, "domainObservations", h.defaultUser, nil)
+		if err != nil {
+			return err
+		}
+		if observed, ok := value.(*j.Object); ok {
+			if source, ok := observed.Get("source").(*j.Object); ok {
+				if _, err := h.sourceRoot(source); err != nil {
+					return err
+				}
+			}
+			if settings, ok := observed.Get("observation").(*j.Object); ok {
+				h.settings.Observe(settings)
+			}
+			if calls, ok := observed.Get("active").([]any); ok {
+				for _, value := range calls {
+					call, ok := value.(*j.Object)
+					if !ok {
+						continue
+					}
+					retained := call
+					if call.Get("domain") == "tool" {
+						call, _ = call.Get("pending").(*j.Object)
+					}
+					if call == nil {
+						continue
+					}
+					user, err := h.userID(stringValue(call.Get("user")))
+					if err != nil {
+						return err
+					}
+					switch call.Get("domain") {
+					case "settings":
+						q, err := h.settingInput(user, call)
+						if err != nil {
+							return err
+						}
+						if problem := h.settings.Retain(q); problem != nil {
+							return errors.New(stringValue(problem.Get("error")))
+						}
+					case "scratchpad":
+						q, err := h.scratchpadRequest(user, call)
+						if err != nil {
+							return err
+						}
+						h.workspace.RetainScratchpad(q)
+					case "identity":
+						q, err := h.identityInput(user, call)
+						if err != nil {
+							return err
+						}
+						if reply := h.identity.Retain(q); reply.Error != "" {
+							return errors.New(reply.Error)
+						}
+					}
+					// The trusted surviving host retained this Go-authored Unix
+					// consumer identity together with the prepared continuation.
+					id, consumer := stringValue(retained.Get("callId")), stringValue(retained.Get("consumer"))
+					if id != "" && consumer != "" && retainedWrite(retained) {
+						h.pendingMu.Lock()
+						pending := h.retainWriteLocked(id, consumer, retained)
+						if retained.Get("public") == true && retained.Get("domain") == "settings" && retained.Get("apply") == "device" && pending.release == nil {
+							hasEditor = true
+							editors.Add(1)
+							pending.release = editors.Done
+						}
+						h.pendingMu.Unlock()
+					}
+				}
+			}
+		}
+		if hasEditor {
+			h.deviceEdits.Lock()
+			go func() {
+				editors.Wait()
+				h.deviceEdits.Unlock()
+			}()
+		}
+	}
+	h.restored = true
+	return nil
+}
+
+// Public-only reads also establish known storage. Hand those opaque observations
+// to the surviving execution host before acknowledging a request, so replacing
+// the Go owner cannot turn a previously observed missing record into defaults.
+func (h *Handler) rememberObservations(ctx context.Context) error {
+	if h.effect == nil {
+		return nil
+	}
+	h.mirrorMu.Lock()
+	defer h.mirrorMu.Unlock()
+	source, err := h.sourceRoot(nil)
+	if err != nil {
+		return err
+	}
+	state := j.New("source", wireObject(source), "observation", h.settings.Checkpoint())
+	encoded := string(j.Encode(state))
+	if encoded == h.mirrored {
+		return nil
+	}
+	if _, err := h.callback(ctx, "domainObservations", h.defaultUser, state); err != nil {
+		return err
+	}
+	h.mirrored = encoded
+	return nil
+}
+
+func (h *Handler) sourceRoot(observed *j.Object) (*storage.DirectoryIdentity, error) {
+	h.sourceMu.Lock()
+	defer h.sourceMu.Unlock()
+	if observed != nil {
+		var original storage.DirectoryIdentity
+		if err := decode(observed, &original); err != nil {
+			return nil, err
+		}
+		path, err := filepath.Abs(h.root)
+		if err != nil {
+			return nil, err
+		}
+		if original.Path != path || original.ID == "" {
+			return nil, errors.New("Original application storage identity is required")
+		}
+		h.source = &original
+	}
+	if h.source == nil {
+		identity, err := storage.SnapshotDirectory(h.root)
+		if err != nil {
+			return nil, err
+		}
+		h.source = identity
+	}
+	return h.source, h.source.Check()
+}

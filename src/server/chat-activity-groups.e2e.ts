@@ -24,8 +24,14 @@ beforeAll(async () => {
 	}))
 	const { seedProfiles } = await import("./test-profiles")
 	await seedProfiles([{ id: "user-1", label: "John" }])
-	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings")
-	saveDeviceSettings({ ...loadDeviceSettings(), llmBaseUrl: "http://127.0.0.1:1/v1", mcpServers: [] })
+	const { createApp } = await import("./app")
+	const { serve } = await import("./test-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings-test-support")
+	await saveDeviceSettings({ ...loadDeviceSettings(), llmBaseUrl: "http://127.0.0.1:1/v1", mcpServers: [] })
 	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
 	sessionId = createChatSession("Grouped activity example").id
 	appendChatMessage(sessionId, "user", "Correct the example record.")
@@ -58,12 +64,6 @@ beforeAll(async () => {
 		],
 	})
 	appendChatMessage(sessionId, "assistant", "The example is corrected.")
-	const { createApp } = await import("./app")
-	const { serve } = await import("./test-server")
-	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
-	})
-	baseURL = `http://127.0.0.1:${port}`
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)

@@ -15,9 +15,12 @@ export async function GET({ url, request }: RequestEvent) {
 			error(403, "Media belongs to another profile")
 	}
 	const file = await runWithUserContext(owner ?? currentUserId(), () =>
-		openWorkspaceReadStream(url.searchParams.get("path") ?? ""),
+		openWorkspaceReadStream(url.searchParams.get("path") ?? "", request.signal),
 	).catch((err: unknown) => error(400, err instanceof Error ? err.message : String(err)))
-	if (!isTemporalVisualMimeType(file.mimeType)) error(415, "Only video and GIF attachments are available here")
+	if (!isTemporalVisualMimeType(file.mimeType)) {
+		file.stream.destroy()
+		error(415, "Only video and GIF attachments are available here")
+	}
 	return new Response(Readable.toWeb(file.stream) as BodyInit, {
 		headers: {
 			"Content-Type": file.mimeType,

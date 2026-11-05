@@ -1,7 +1,9 @@
 # Core host
 
 The Go application owns public HTTP/WebSocket admission and the authentication
-and profile lifecycle. It composes `packages/auth`, reuses shared storage, and
+and profile lifecycle, settings, identity, instructions, workspace files,
+scratchpad and presence application APIs. It composes the existing native domain
+owners, reuses shared storage, and
 reads the existing `data/runtime.json`. `server.hostname` and `server.port` remain
 the public address.
 
@@ -26,8 +28,15 @@ Before public admission after a Go restart, Core restores the surviving Node
 host's opaque auth observations. Changed guards are mirrored before public
 acknowledgement. Private queries remain available during restoration to avoid a
 startup dependency cycle. Node keeps chat/tool execution, resource leases and
-unmigrated domain owners; identity initialization and push cleanup remain with
-their current owners.
+unmigrated domain owners. Identity initialization uses the same Go identity owner
+as editors and tools; push cleanup remains with its current owner. Settings
+reconciliation callbacks remain with the Node resource executor.
+
+Public identity and settings editors hand their prepared write to that same
+opaque checkpoint before publication. A replacement Go owner restores the native
+queue, confirms existing revision/record receipts, and completes pending live
+settings reconciliation before admitting another device editor. The checkpoint
+adds no files and gives Node no publication or recovery policy.
 
 `Server` drains ordinary HTTP and cancels active upgraded tunnels on shutdown.
 That closes transport connections, not the legacy process or its accepted jobs.
@@ -36,3 +45,8 @@ keeps the legacy execution owner alive. Remove the temporary proxy and legacy
 unit with their last real caller in M7.
 
 Build with `npm run core:build`; check with `npm run core:check`.
+
+The production entry holds an exclusive claim on the existing Clara directory.
+The native `.bin/clara-configure` operator command shares the running settings
+owner, or takes the same claim for an offline edit. It never falls back after an
+uncertain request. `npm run core:build` builds both executables.

@@ -30,7 +30,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	}
 
 	try {
-		const inferred = mimeTypeFor(filename)
+		const inferred = await mimeTypeFor(filename)
 		const origin = source === "camera" ? "camera" : "upload"
 		const asset =
 			file.type.startsWith("image/") || inferred.startsWith("image/")

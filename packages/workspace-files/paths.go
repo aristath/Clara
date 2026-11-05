@@ -36,17 +36,33 @@ func (w Workspace) otherUser(path string) bool {
 	return len(parts) > 1 && parts[0] == "users" && parts[1] != w.UserID
 }
 func (w Workspace) protected(path string, write bool) bool {
-	if w.otherUser(path) {
+	if w.otherUser(path) || privatePath(path) {
 		return true
 	}
 	parts := strings.Split(path, "/")
 	if write && (path == "users" || path == "shared" || parts[0] == "users" && (len(parts) == 2 || len(parts) > 2 && parts[2] == "identity")) {
 		return true
 	}
-	if path == "edge" || strings.HasPrefix(path, "edge/") {
+	return path == "edge" || strings.HasPrefix(path, "edge/")
+}
+
+func privatePath(path string) bool {
+	parts := strings.Split(path, "/")
+	for _, part := range parts {
+		if storage.IsTemporaryName(part) {
+			return true
+		}
+	}
+	if len(parts) < 2 {
+		return false
+	}
+	switch strings.Join(parts[:2], "/") {
+	case "shared/auth.json", "shared/paired-devices.json", "shared/users.json",
+		"shared/users.initialized", "shared/security.initialized", "shared/service-auth.json",
+		"shared/telegram.json", "shared/telegram-state.json":
 		return true
 	}
-	return path == "shared/service-auth.json" || path == "shared/telegram.json" || path == "shared/telegram-state.json" || path == "shared/users.json"
+	return false
 }
 func (w Workspace) authorize(path string, write bool) error {
 	// Canonical filesystem names can themselves contain backslashes or @ prefixes.

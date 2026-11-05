@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process"
 import { once } from "node:events"
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { networkInterfaces, tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
+import { appRoot } from "$lib/server/core/app-root"
 
 /** Real Go process and disposable configuration, sharing only fixture data. */
 export async function startTestGoHost(
@@ -13,6 +14,10 @@ export async function startTestGoHost(
 	if (basename(claraDirectory) !== ".clara") throw new Error("Go fixture needs a real HOME/.clara directory")
 	const home = dirname(claraDirectory)
 	mkdirSync(join(directory, "data"))
+	for (const name of ["agents", "skills", "audio.json", "llm-strings.json", "soul-seed.md"]) {
+		const source = join(appRoot(), "data", name)
+		if (existsSync(source)) cpSync(source, join(directory, "data", name), { recursive: true })
+	}
 	const controlledClock = options.controlledClock === true
 	let port = options.port ?? 0
 	let child: ChildProcess

@@ -4,9 +4,28 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 )
+
+func TestConcurrentGeneralDirectoryCreationDoesNotMistakeNewParentsForDanglingLinks(t *testing.T) {
+	for range 25 {
+		path := filepath.Join(t.TempDir(), "shared", "profile", "nested")
+		var workers sync.WaitGroup
+		start := make(chan struct{})
+		for range 32 {
+			workers.Go(func() {
+				<-start
+				if err := MkdirAll(path, 0700); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		close(start)
+		workers.Wait()
+	}
+}
 
 func TestRegularReadsKeepUnavailableDistinctFromMissing(t *testing.T) {
 	root := t.TempDir()

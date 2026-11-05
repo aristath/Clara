@@ -322,3 +322,32 @@ build. The four source reviews found no further issues on the unchanged candidat
 Fixture lifecycle follow-up `527607ab` passed the same gate; module resets retain
 one disposable owner, and parent pipe EOF stops it after an interrupted test.
 No auth fixture process survived the full suite.
+
+## M2.2 domain owner qualification
+
+The behavioral predecessor is `47514cf9`.
+
+Go Core composes the settings, identity, instructions and workspace owners. It
+owns their HTTP editors, scratchpad and presence tools, configuration/path policy
+and instruction rendering. Remaining Node callers use its private socket; Node
+retains physical settings callbacks, weather enrichment and JavaScript value/date
+representation. The four independent domain workers and replaced TS handlers,
+writers and operator scripts are removed. The native configure command shares
+the running settings owner or takes the same application-directory claim offline.
+
+Public and private prepared writes use the existing opaque execution-host
+checkpoint and canonical receipts. A real assembled-host test kills Go after a
+combined SOUL/USER plan is retained and before publication, then verifies both
+documents appear exactly once after replacement. Native checks also cover partial
+publication, newer edits, multiple pending device editors, live reconciliation,
+lost replies, original directory identities and interrupted transfers.
+
+Files now excludes authentication credentials, initialization guards and storage
+publication stages, including aliases. The auth owner confirmed these records
+are server-only. Filename ordering uses the host ICU 78 runtime to preserve
+deployed locale behavior.
+
+Qualification checks passed 3,995 unit tests and 263 browser tests, alongside
+native race/vet, types, owned-file lint, documentation and the production build.
+Later recovery changes passed renewed native race, focused consumers and browser
+checks. Final source review and the normal commit/release gate remain required.

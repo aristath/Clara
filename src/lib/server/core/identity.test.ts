@@ -17,7 +17,7 @@ afterEach(() => {
 })
 async function fresh() {
 	vi.resetModules()
-	return import("./identity")
+	return import("./identity-test-support")
 }
 
 describe("file identities", () => {

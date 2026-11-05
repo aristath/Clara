@@ -11,8 +11,9 @@ one-command installer. The production host is `clara.local`, checkout
 owner. Its main PID is the public Go listener. It wants/orders the temporary
 [clara-legacy-core.service](../systemd/clara-legacy-core.service), which runs one
 Node Core inside the toolbox on private `~/.clara/legacy-core.sock`. Go owner
-queries use `~/.clara/core.sock`; both sockets have mode 0600. Node retains all
-background execution, native workers, subscriptions and host-wide resource leases.
+queries use `~/.clara/core.sock`; both sockets have mode 0600. Go composes the
+auth/profile, settings, identity, instructions and workspace owners. Node retains
+background execution, other native workers, subscriptions and host-wide resource leases.
 A Go-only restart never runs Node's explicit pre-start/stop/post-stop commands.
 The legacy unit is static and is pulled in by Go, rather than independently enabled.
 

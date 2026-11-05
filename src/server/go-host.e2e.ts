@@ -72,9 +72,12 @@ beforeAll(async () => {
 		...(await vi.importActual<typeof import("$lib/server/integrations/llm")>("$lib/server/integrations/llm")),
 		createLLMClient: () => nativeFixture,
 	}))
+	const { startClaraServer } = await import("./runtime")
+	core = await startClaraServer({ backgroundServices: false, log: false })
+	front = await startTestGoHost(directory)
 	const { saveDeviceSettings, loadDeviceSettings, saveUserPreferences, loadUserPreferences } =
-		await import("$lib/server/core/settings")
-	saveDeviceSettings({
+		await import("$lib/server/core/settings-test-support")
+	await saveDeviceSettings({
 		...loadDeviceSettings(),
 		llmBaseUrl: metadata.baseUrl,
 		llmApiKey: "fixture",
@@ -84,9 +87,6 @@ beforeAll(async () => {
 		mcpServers: [],
 	})
 	await saveUserPreferences({ ...(await loadUserPreferences()), workspace: directory })
-	const { startClaraServer } = await import("./runtime")
-	core = await startClaraServer({ backgroundServices: false, log: false })
-	front = await startTestGoHost(directory)
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL: front.url, viewport: { width: 390, height: 844 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
@@ -145,4 +145,49 @@ it("preserves multipart workspace upload bytes through the public listener", asy
 	const read = await context.request.get("/api/files/content?path=go-upload.txt")
 	expect(read.status()).toBe(200)
 	expect(JSON.stringify(await read.json())).toContain("exact uploaded bytes")
+})
+
+it("recovers a public combined identity save after killing Go before publication", async () => {
+	const initial = (await (await context.request.get("/api/identity")).json()) as {
+		soul: string
+		user: string
+		versions: { soul: number; user: number }
+	}
+	const { domainEffects } = await import("./domain-effects")
+	const { domainObservations } = await import("$lib/server/core/domain-client")
+	const original = domainEffects.domainObservations.bind(domainEffects)
+	let restarting: Promise<void> | undefined
+	const checkpoint = vi.spyOn(domainEffects, "domainObservations").mockImplementation((args) => {
+		const state = original(args)
+		const pending = (args as { pending?: { domain?: string } } | undefined)?.pending
+		if (pending?.domain === "identity" && !restarting) restarting = front.restart("SIGKILL")
+		return state
+	})
+	try {
+		const save = context.request
+			.put("/api/identity", {
+				data: {
+					soul: initial.soul + "\nRecovered editor SOUL.",
+					user: "Recovered editor USER.",
+					expectedVersions: initial.versions,
+				},
+			})
+			.catch(() => null)
+		await vi.waitFor(() => expect(restarting).toBeDefined())
+		await restarting
+		await save
+		await expect
+			.poll(async () => {
+				const response = await context.request.get("/api/identity")
+				return (await response.json()) as unknown
+			})
+			.toMatchObject({
+				soul: initial.soul + "\nRecovered editor SOUL.",
+				user: "Recovered editor USER.",
+				versions: { soul: initial.versions.soul + 1, user: initial.versions.user + 1 },
+			})
+		await vi.waitFor(() => expect(domainObservations().active).toEqual([]))
+	} finally {
+		checkpoint.mockRestore()
+	}
 })

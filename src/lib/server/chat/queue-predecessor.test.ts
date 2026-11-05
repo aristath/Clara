@@ -27,7 +27,7 @@ vi.mock("./sessions", async (original) => ({
 	chatSessionIsLocked: (id: string) => harness.locked.has(id),
 }))
 import { currentUserId, runWithUserContext } from "../core/users"
-import { loadDeviceSettings, saveDeviceSettings } from "../core/settings"
+import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureRunRecord } from "./file-test-support"
 import { emitRunParts, finishRun } from "./run-state"

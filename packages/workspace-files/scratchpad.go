@@ -1,7 +1,6 @@
 package workspacefiles
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	storage "github.com/aristath/go-storage"
@@ -140,49 +139,4 @@ func runScratchpad(q Request) (any, error) {
 		return writeScratchpad(q, path)
 	}
 	return nil, fmt.Errorf("Unknown scratchpad operation %s", q.Op)
-}
-
-// Reuse the workspace worker while retaining ordered JSON, lone UTF-16 units,
-// and special numbers outside the user's data. JavaScript projects SyntaxError.
-func handleScratchpad(input []byte, id json.RawMessage, q Request) []byte {
-	frame, err := j.Decode(input)
-	if err != nil {
-		data, _ := json.Marshal(map[string]any{"id": id, "reply": reply(nil, err)})
-		return data
-	}
-	f := frame.(*j.Object)
-	r := f.Get("request").(*j.Object)
-	for key, field := range map[string]*string{"path": &q.Path, "root": &q.Root, "content": &q.Content} {
-		if value, ok := r.Get(key).(string); ok {
-			*field = value
-		}
-	}
-	if _, ok := r.Get("root").(string); !ok {
-		err = errors.New("Scratchpad root must be supplied by the caller")
-	}
-	if q.Op == "write" {
-		if _, ok := r.Get("content").(string); !ok {
-			err = errors.New("Scratchpad content must be a string")
-		}
-	}
-	var value any
-	if err == nil {
-		value, err = runScratchpad(q)
-	}
-	result := j.New("result", value)
-	var syntax scratchpadSyntax
-	if errors.As(err, &syntax) {
-		result.Set("syntax", syntax.raw)
-	} else if err != nil {
-		failure := reply(nil, err)
-		var published scratchpadPublished
-		if errors.As(err, &published) {
-			failure["published"] = true
-		}
-		data, _ := json.Marshal(map[string]any{"id": json.RawMessage(j.Encode(f.Get("id"))), "reply": failure})
-		return data
-	}
-	safe, numbers := j.EncodeSpecialNumbers(result)
-	safe.(*j.Object).Set("numbers", numbers)
-	return j.Encode(j.New("id", f.Get("id"), "reply", j.New("value", safe)))
 }

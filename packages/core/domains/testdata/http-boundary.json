@@ -1,0 +1,102 @@
+{
+	"source": "Node24 Fetch and locked Hono primitives used by Clara at predecessor47514cf9",
+	"routes": [
+		{
+			"method": "GET",
+			"path": "/api/skills/a%2Fb",
+			"status": 200,
+			"id": "a/b"
+		},
+		{
+			"method": "GET",
+			"path": "/api/skills/a/b",
+			"status": 404,
+			"message": "Not found"
+		},
+		{
+			"method": "GET",
+			"path": "/api%2Fskills%2Fa",
+			"status": 404,
+			"message": "Not found"
+		},
+		{
+			"method": "GET",
+			"path": "/api/skills/a%252Fb",
+			"status": 200,
+			"id": "a%2Fb"
+		},
+		{
+			"method": "GET",
+			"path": "/api/skills/a b",
+			"status": 200,
+			"id": "a b"
+		},
+		{
+			"method": "GET",
+			"path": "/api/skills/%FF",
+			"status": 200,
+			"id": "%FF"
+		},
+		{
+			"method": "GET",
+			"path": "/api%2Fsettings",
+			"status": 404,
+			"message": "Not found"
+		},
+		{
+			"method": "GET",
+			"path": "/api/settings",
+			"status": 200
+		},
+		{
+			"method": "PUT",
+			"path": "/api/settings",
+			"status": 404,
+			"message": "Not found"
+		},
+		{
+			"method": "OPTIONS",
+			"path": "/api/settings",
+			"status": 404,
+			"message": "Not found"
+		}
+	],
+	"bodies": [
+		{
+			"hex": "7b2274657874223a2268656c6c6f227d",
+			"value": {
+				"text": "hello"
+			}
+		},
+		{
+			"hex": "efbbbf7b2274657874223a22424f4d227d",
+			"value": {
+				"text": "BOM"
+			}
+		},
+		{
+			"hex": "7b2274657874223a22ff227d",
+			"value": {
+				"text": "�"
+			}
+		},
+		{
+			"hex": "7b2274657874223a225c7564383030227d",
+			"value": {
+				"text": "\ud800"
+			}
+		},
+		{
+			"hex": "6e756c6c",
+			"value": null
+		},
+		{
+			"hex": "5b2276616c7565225d",
+			"value": ["value"]
+		},
+		{
+			"hex": "7b2274657874223a",
+			"error": "Invalid JSON"
+		}
+	]
+}

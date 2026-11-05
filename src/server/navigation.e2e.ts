@@ -25,8 +25,15 @@ beforeAll(async () => {
 		configureVoiceListener: () => Promise.resolve(),
 		voiceListenerStatus: () => ({ phase: "idle", mode: "disabled", owned: false }),
 	}))
-	const { saveDeviceSettings } = await import("$lib/server/core/settings")
-	saveDeviceSettings({
+	const { createApp } = await import("./app")
+	const { serve } = await import("./test-server")
+	const app = createApp()
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+	const { saveDeviceSettings } = await import("$lib/server/core/settings-test-support")
+	await saveDeviceSettings({
 		defaultModel: "fixture-only",
 		llmBaseUrl: "http://127.0.0.1:1/v1",
 		llmApiKey: "fixture-only",
@@ -39,13 +46,6 @@ beforeAll(async () => {
 		const chat = createChatSession("Navigation fixture")
 		appendChatMessage(chat.id, "assistant", "Navigation test reply.")
 	})
-	const { createApp } = await import("./app")
-	const { serve } = await import("./test-server")
-	const app = createApp()
-	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port))
-	})
-	baseURL = `http://127.0.0.1:${port}`
 	browser = await chromium.launch({ headless: true })
 	authenticated = await browser.newContext({ baseURL })
 	const login = await authenticated.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })

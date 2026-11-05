@@ -1,7 +1,6 @@
 package workspacefiles
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"syscall"
@@ -15,12 +14,10 @@ type Request struct {
 	Path       string         `json:"path"`
 	NextPath   string         `json:"nextPath"`
 	MaxBytes   any            `json:"maxBytes"`
-	StagedPath string         `json:"stagedPath"`
-	Overwrite  bool           `json:"overwrite"`
-	SHA256     string         `json:"sha256"`
 	Action     string         `json:"action"`
 	Before     *mutationState `json:"before"`
 	Recovering bool           `json:"recovering"`
+	Invocation string         `json:"invocationId"`
 	Content    string         `json:"content"`
 	Mode       any            `json:"mode"`
 	Limit      any            `json:"limit"`
@@ -52,14 +49,12 @@ func Run(q Request) (any, error) {
 		return w.Directory(q.Path)
 	case "prepare-mutation":
 		return w.prepareMutation(q)
-	case "rename", "delete", "publish":
+	case "rename", "delete":
 		return w.mutate(q)
 	case "inspect":
 		return w.Inspect(q.Path)
 	case "prepare-write":
 		return w.PrepareWrite(q.Path)
-	case "publish-stream":
-		return w.PublishStream(q.Path, q.StagedPath)
 	default:
 		return nil, fmt.Errorf("Unknown workspace operation %s", q.Op)
 	}
@@ -74,28 +69,4 @@ func reply(value any, err error) map[string]any {
 		}
 	}
 	return result
-}
-
-// Handle accepts the shared supervised bridge's request envelope. Each call is
-// stateless, so a replacement native worker needs no inventory or recovery files.
-func Handle(input []byte) (output []byte) {
-	var envelope struct {
-		ID      json.RawMessage `json:"id"`
-		Request Request         `json:"request"`
-	}
-	defer func() {
-		if p := recover(); p != nil {
-			output, _ = json.Marshal(map[string]any{"id": envelope.ID, "reply": reply(nil, fmt.Errorf("%v", p))})
-		}
-	}()
-	err := json.Unmarshal(input, &envelope)
-	if err == nil && envelope.Request.Domain == "scratchpad" {
-		return handleScratchpad(input, envelope.ID, envelope.Request)
-	}
-	var value any
-	if err == nil {
-		value, err = Run(envelope.Request)
-	}
-	output, _ = json.Marshal(map[string]any{"id": envelope.ID, "reply": reply(value, err)})
-	return output
 }

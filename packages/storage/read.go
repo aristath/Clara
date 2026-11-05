@@ -16,21 +16,11 @@ func ReadRange(path string, offset, length int64) ([]byte, error) {
 	if offset < 0 || length < 0 {
 		return nil, &os.PathError{Op: "read", Path: path, Err: syscall.EINVAL}
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, info, err := OpenReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if info.IsDir() {
-		return nil, &os.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
-	}
-	if !info.Mode().IsRegular() {
-		return nil, ErrNotRegular
-	}
 	length = min(length, max(0, info.Size()-offset))
 	data := make([]byte, length)
 	n, err := f.ReadAt(data, offset)
@@ -38,6 +28,28 @@ func ReadRange(path string, offset, length int64) ([]byte, error) {
 		return nil, err
 	}
 	return data[:n], nil
+}
+
+// OpenReadFile follows caller-authorized links to regular files without blocking
+// on special files. Metadata describes the opened descriptor, not a prior stat.
+// Private stores that forbid links use OpenRegularFile instead.
+func OpenReadFile(path string) (*os.File, os.FileInfo, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && info.IsDir() {
+		err = &os.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
+	}
+	if err == nil && !info.Mode().IsRegular() {
+		err = ErrNotRegular
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
 }
 
 // ReadRegularFile never follows a file or parent-directory symlink, or blocks
@@ -116,7 +128,9 @@ func CanonicalWritePath(path string) (string, error) {
 		return "", err
 	}
 	if _, statErr := os.Lstat(path); statErr == nil {
-		return "", err
+		// Another writer may have created the missing ancestor after the first
+		// lookup. Resolve it again; an actually dangling link still fails here.
+		return filepath.EvalSymlinks(path)
 	} else if !os.IsNotExist(statErr) {
 		return "", statErr
 	}

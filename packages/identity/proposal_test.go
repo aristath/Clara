@@ -28,13 +28,8 @@ func replaySoulProposals(t *testing.T, file string, count int) {
 		row := proposalObject(value)
 		t.Run(row.Get("name").(string), func(t *testing.T) {
 			q := j.New("domain", "soul-proposal", "op", "prepare-proposal", "original", row.Get("original"), "args", row.Get("args"), "voice", row.Get("voice"), "kind", row.Get("kind"))
-			request := j.New("id", 1, "request", q)
-			input := string(j.Encode(request))
-			decoded, err := j.Decode(Handle([]byte(input)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			reply := proposalObject(proposalObject(proposalObject(decoded).Get("reply")).Get("value"))
+			input := string(j.Encode(q))
+			reply := RunSoulProposal(q)
 			if failure := proposalObject(row.Get("error")); failure != nil {
 				if reply.Get("error") != failure.Get("message") {
 					t.Fatalf("got %s; want %s", j.Encode(reply), j.Encode(failure))
@@ -52,7 +47,7 @@ func replaySoulProposals(t *testing.T, file string, count int) {
 					t.Fatalf("got %s; want %s", j.Encode(actual), j.Encode(row.Get("value")))
 				}
 			}
-			if string(j.Encode(request)) != input {
+			if string(j.Encode(q)) != input {
 				t.Fatal("Proposal mutated its input")
 			}
 		})

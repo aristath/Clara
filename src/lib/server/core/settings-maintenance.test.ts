@@ -32,7 +32,7 @@ it.each([false, true])("configures calendar MCP through native settings (host br
 			path,
 			JSON.stringify({ mcpServers: [server], future: { keep: false }, llmApiKey: "synthetic-key" }),
 		)
-		const child = spawnSync(process.execPath, [join(root, "scripts/configure-calendar-sync.mjs"), "/new/python"], {
+		const child = spawnSync(join(root, ".bin/clara-configure"), ["calendar-sync", "/new/python"], {
 			cwd: root,
 			env: { ...process.env, HOME: home },
 			encoding: "utf8",

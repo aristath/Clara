@@ -425,7 +425,7 @@ export const mediaTools: BuiltinTool[] = [
 		execute: async ({ path, filename }, ctx) => {
 			const source = requiredStringArg(path, "path")
 			const name = validAssetFilename(filename === undefined ? basename(source) : filename)
-			const asset = await saveAssetFile(source, name, mimeTypeFor(source), {
+			const asset = await saveAssetFile(source, name, await mimeTypeFor(source), {
 				tool: "save_media",
 				job_id: ctx?.parentJobId ?? null,
 				session_id: ctx?.sessionId ?? null,

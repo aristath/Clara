@@ -4,6 +4,16 @@ import { join, resolve } from "node:path"
 import { expect, it } from "vitest"
 import { createGoQuery, GoTransportError } from "./go-engine"
 
+function workingWorker(root: string) {
+	const path = join(root, "working")
+	writeFileSync(
+		path,
+		`#!${process.execPath}\nrequire('node:readline').createInterface({input:process.stdin}).on('line',line=>{const {id,request}=JSON.parse(line);process.stdout.write(JSON.stringify({id,reply:{value:request}})+'\\n')})\n`,
+	)
+	chmodSync(path, 0o755)
+	return path
+}
+
 for (const asynchronous of [false, true]) {
 	it(`classifies a missing executable and recovers after repair (${asynchronous ? "async" : "sync"})`, async () => {
 		const root = mkdtempSync(join(tmpdir(), "clara-go-transport-"))
@@ -23,8 +33,8 @@ for (const asynchronous of [false, true]) {
 			}
 			expect(failure).toBeInstanceOf(GoTransportError)
 			expect((failure as GoTransportError).recoverable).toBe(false)
-			executable = resolve(".bin/workspace-files")
-			expect(asynchronous ? await query.async(request) : query(request)).toBe("image/png")
+			executable = workingWorker(root)
+			expect(asynchronous ? await query.async(request) : query(request)).toEqual(request)
 		} finally {
 			rmSync(root, { recursive: true, force: true })
 		}
@@ -53,8 +63,8 @@ it.each([
 		}
 		expect(failure).toBeInstanceOf(GoTransportError)
 		expect((failure as GoTransportError).recoverable).toBe(recoverable)
-		executable = resolve(".bin/workspace-files")
-		expect(query({ op: "mime-type", path: "image.jpg" })).toBe("image/jpeg")
+		executable = workingWorker(root)
+		expect(query({ op: "mime-type", path: "image.jpg" })).toEqual({ op: "mime-type", path: "image.jpg" })
 	} finally {
 		rmSync(root, { recursive: true, force: true })
 	}

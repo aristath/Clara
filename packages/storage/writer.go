@@ -20,6 +20,24 @@ func WriterIdentity(pid int) string {
 	return identity
 }
 
+// WriterExited confirms that a particular process has exited, including an
+// unreaped zombie or a reused PID. An unavailable observation is inconclusive.
+func WriterExited(identity string) bool {
+	parts := strings.SplitN(identity, ":", 2)
+	if len(parts) != 2 || parts[1] == "" {
+		return false
+	}
+	pid, err := strconv.Atoi(parts[0])
+	if err != nil || pid < 1 {
+		return false
+	}
+	if err := syscall.Kill(pid, 0); err != nil {
+		return errors.Is(err, syscall.ESRCH)
+	}
+	current, exited := writerProcess(pid)
+	return exited || strings.Contains(current, ":") && current != identity
+}
+
 // A zombie retains its PID/start time until its parent reaps it, but it can no
 // longer write. kill(pid, 0) alone cannot distinguish it from a live owner.
 func writerProcess(pid int) (identity string, exited bool) {

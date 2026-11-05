@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -36,6 +37,9 @@ func TestWriterClaimRecoversExitedUnreapedProcess(t *testing.T) {
 	if err := syscall.Kill(child.Process.Pid, 0); err != nil {
 		t.Fatal("expected an exited process that has not been reaped", err)
 	}
+	if !WriterExited(WriterIdentity(child.Process.Pid)) {
+		t.Fatal("unreaped zombie still appears live")
+	}
 	path := filepath.Join(t.TempDir(), "writer.json")
 	data, err := json.Marshal(map[string]any{"pid": child.Process.Pid, "identity": WriterIdentity(child.Process.Pid)})
 	if err != nil {
@@ -49,5 +53,20 @@ func TestWriterClaimRecoversExitedUnreapedProcess(t *testing.T) {
 	}
 	if owned, err := ClaimWriter(path, (*os.File).Sync); owned || err != ErrWriterLive {
 		t.Fatal("recovery released the replacement's live claim", owned, err)
+	}
+}
+
+func TestWriterExitedDistinguishesLiveReusedAndUnknownProcesses(t *testing.T) {
+	identity := WriterIdentity(os.Getpid())
+	if WriterExited(identity) {
+		t.Fatal("current process appears dead")
+	}
+	if !WriterExited(strconv.Itoa(os.Getpid()) + ":0") {
+		t.Fatal("reused PID was treated as the original caller")
+	}
+	for _, unknown := range []string{"", "not-a-pid:12", "0:12", "-1:12", strconv.Itoa(os.Getpid())} {
+		if WriterExited(unknown) {
+			t.Fatalf("ambiguous identity %q was considered dead", unknown)
+		}
 	}
 }

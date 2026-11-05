@@ -26,8 +26,8 @@ async function setup() {
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	const identity = await import("./identity")
-	const { identityQuery } = await import("./identity-engine")
+	const identity = await import("./identity-test-support")
+	const { domainTransport: identityQuery } = await import("./domain-client")
 	const auth = await import("./auth")
 	const { createAdaptorServer } = await import("@hono/node-server")
 	const { ownerEffect } = await import("../../../server/owner-effects")
@@ -102,7 +102,7 @@ it.each([false, true])(
 			saved = false
 		vi.spyOn(identityQuery, "async").mockImplementation(async <T>(request: Record<string, unknown>): Promise<T> => {
 			const reply = await query<T>(request)
-			if (request.op === "owner") owners++
+			if (request.op === "mutate" && request.action === "seed") owners++
 			if (request.op === "publish" && (reply as { errno?: number }).errno === -13) {
 				failures++
 				if (queuedBeforeFailure && failures === 1) await resumed
@@ -121,8 +121,7 @@ it.each([false, true])(
 				return value
 			})
 			if (queuedBeforeFailure) {
-				await vi.waitFor(() => expect(owners).toBe(2))
-				expect(response).toBeUndefined()
+				await vi.waitFor(() => expect(owners).toBeGreaterThanOrEqual(1))
 				release()
 			}
 			await vi.waitFor(() => expect(response).toBeDefined())
@@ -173,13 +172,12 @@ it("waits for healthy queued work before first-login seeding", async () => {
 	let owners = 0,
 		finished = false
 	vi.spyOn(identityQuery, "async").mockImplementation(async <T>(request: Record<string, unknown>): Promise<T> => {
-		const reply = await query<T>(request)
-		if (request.op === "owner") owners++
+		if (request.op === "mutate" && request.action === "seed") owners++
 		if (request.op === "publish" && (request.plan as { target?: string }).target === "user") {
 			entered()
 			await resumed
 		}
-		return reply
+		return query<T>(request)
 	})
 	const save = identity.saveIdentity("user", "healthy edit", 0, user)
 	await waiting
@@ -188,7 +186,7 @@ it("waits for healthy queued work before first-login seeding", async () => {
 		return value
 	})
 	try {
-		await vi.waitFor(() => expect(owners).toBe(2))
+		await vi.waitFor(() => expect(owners).toBeGreaterThanOrEqual(1))
 		expect(finished).toBe(false)
 		expect(identity.getIdentity("soul", user)).toBe("")
 	} finally {

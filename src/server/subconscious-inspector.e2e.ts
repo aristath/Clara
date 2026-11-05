@@ -63,8 +63,14 @@ beforeAll(async () => {
 	const { emitActivity } = await import("$lib/server/observability/activity")
 	const { saveContextSnapshot } = await import("$lib/server/chat/context-snapshot")
 	const { ToolJobStore } = await import("$lib/server/tools/jobs/store")
-	const { saveDeviceSettings } = await import("$lib/server/core/settings")
-	saveDeviceSettings({
+	const { createApp } = await import("./app"),
+		{ serve } = await import("./test-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+	const { saveDeviceSettings } = await import("$lib/server/core/settings-test-support")
+	await saveDeviceSettings({
 		defaultModel: "test",
 		llmBaseUrl: "http://127.0.0.1:1/v1",
 		llmApiKey: "local",
@@ -196,12 +202,6 @@ beforeAll(async () => {
 			content: "Not this session's result.",
 		}
 	})
-	const { createApp } = await import("./app"),
-		{ serve } = await import("./test-server")
-	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
-	})
-	baseURL = `http://127.0.0.1:${port}`
 	browser = await chromium.launch({ headless: true })
 	primary = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 } })
 	other = await browser.newContext({ baseURL })
@@ -359,7 +359,7 @@ it("keeps private sessions absent from ordinary listings, search, sync, context 
 	}
 	const { searchPreviousChats } = await import("$lib/server/chat/search")
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { loadSettings } = await import("$lib/server/core/settings")
+	const { loadSettings } = await import("$lib/server/core/settings-test-support")
 	const matches = await runWithUserContext(primaryId, async () =>
 		searchPreviousChats(await loadSettings(), "different approach"),
 	)

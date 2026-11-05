@@ -23,7 +23,7 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		}
 		writeFileSync(settingsPath, JSON.stringify(original))
 		const configure = (...args: string[]) => {
-			const child = spawnSync(process.execPath, [join(root, "scripts/configure-songya.mjs"), ...args], {
+			const child = spawnSync(join(root, ".bin/clara-configure"), ["songya", ...args], {
 				cwd: root,
 				env: { ...process.env, HOME: home },
 				encoding: "utf8",

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process"
 import {
 	appendFileSync,
 	linkSync,
@@ -15,7 +14,8 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
-import { workspaceQuery } from "./files/workspace-engine.ts"
+import { domainTransport as workspaceQuery } from "./core/domain-client.ts"
+import { GoTransportError } from "./core/go-engine.ts"
 import { readScratchpadFile, readScratchpadJson, writeScratchpadFile, writeScratchpadJson } from "./scratchpad.ts"
 
 const roots: string[] = []
@@ -23,22 +23,6 @@ function root() {
 	const path = mkdtempSync(join(tmpdir(), "clara-scratchpad-recovery-"))
 	roots.push(path)
 	return path
-}
-function nativePids(): number[] {
-	try {
-		return execFileSync("pgrep", ["-P", String(process.pid), "-x", "workspace-files"], { encoding: "utf8" })
-			.trim()
-			.split(/\s+/)
-			.map(Number)
-	} catch {
-		return []
-	}
-}
-async function kill(signal: NodeJS.Signals = "SIGKILL") {
-	const [pid] = nativePids()
-	expect(pid).toBeGreaterThan(0)
-	process.kill(pid, signal)
-	await vi.waitFor(() => expect(nativePids()).not.toContain(pid))
 }
 afterEach(() => {
 	vi.restoreAllMocks()
@@ -56,9 +40,13 @@ it.each(["overwrite", "append", "json"] as const)(
 		let interruptions = 2
 		vi.spyOn(workspaceQuery, "async").mockImplementation(async (request) => {
 			const value = await original(request)
-			if (request.domain === "scratchpad" && String(request.op).startsWith("write") && interruptions-- > 0) {
-				await kill(interruptions ? "SIGKILL" : "SIGTERM")
-				throw new Error("Completed write reply lost")
+			if (
+				request.domain === "scratchpad" &&
+				String(request.op).startsWith("write") &&
+				request.before &&
+				interruptions-- > 0
+			) {
+				throw new GoTransportError("Completed write reply lost")
 			}
 			return value
 		})
@@ -82,25 +70,24 @@ it.each(["overwrite", "append", "json"] as const)(
 		expect(readdirSync(directory)).toEqual(["file"])
 	},
 )
-it("completes a partial UTF8 append after worker death without repeating its prefix", async () => {
+it("completes a partial UTF8 append after connection loss without repeating its prefix", async () => {
 	const directory = root(),
 		path = join(directory, "file")
 	writeFileSync(path, "base")
 	const original = workspaceQuery.async
 	let injected = false
 	vi.spyOn(workspaceQuery, "async").mockImplementation(async (request) => {
-		if (request.domain === "scratchpad" && request.op === "write" && !injected) {
+		if (request.domain === "scratchpad" && request.op === "write" && request.before && !injected) {
 			injected = true
 			appendFileSync(path, Buffer.from("α🐶tail").subarray(0, 4))
-			await kill()
-			throw new Error("Writer died after partial append")
+			throw new GoTransportError("Writer connection lost after partial append")
 		}
 		return original(request)
 	})
 	await writeScratchpadFile("file", "α🐶tail", { root: directory, mode: "append" })
 	expect(readFileSync(path, "utf8")).toBe("baseα🐶tail")
 })
-it("orders concurrent appends through hard links while an earlier worker request is lost", async () => {
+it("orders concurrent appends through hard links while an earlier owner request is lost", async () => {
 	const directory = root(),
 		path = join(directory, "file")
 	writeFileSync(path, "")
@@ -109,11 +96,10 @@ it("orders concurrent appends through hard links while an earlier worker request
 	let injected = false,
 		other: Promise<unknown> | undefined
 	vi.spyOn(workspaceQuery, "async").mockImplementation(async (request) => {
-		if (request.domain === "scratchpad" && request.op === "write" && !injected) {
+		if (request.domain === "scratchpad" && request.op === "write" && request.before && !injected) {
 			injected = true
 			other = writeScratchpadFile("alias", "same", { root: directory, mode: "append" })
-			await kill()
-			throw new Error("Worker died before append")
+			throw new GoTransportError("Connection lost before append")
 		}
 		return original(request)
 	})
@@ -146,12 +132,11 @@ it("preserves a foreign replacement instead of replaying an interrupted append o
 	let injected = false
 	vi.spyOn(workspaceQuery, "async").mockImplementation(async (request) => {
 		const value = await original(request)
-		if (request.domain === "scratchpad" && request.op === "write" && !injected) {
+		if (request.domain === "scratchpad" && request.op === "write" && request.before && !injected) {
 			injected = true
 			writeFileSync(join(directory, "foreign"), "keep")
 			renameSync(join(directory, "foreign"), path)
-			await kill()
-			throw new Error("Reply lost after foreign replacement")
+			throw new GoTransportError("Reply lost after foreign replacement")
 		}
 		return value
 	})
@@ -220,23 +205,18 @@ it("retains an uncertain append while its original directory is temporarily unav
 	let injected = false,
 		repaired = false
 	vi.spyOn(workspaceQuery, "async").mockImplementation(async (request) => {
-		let value: unknown
-		try {
-			value = await original(request)
-		} catch (error) {
-			if (injected && !repaired && request.recovering) {
-				expect((error as Error & { published?: boolean }).published).toBe(true)
-				expect(readdirSync(outer)).toEqual(["held"])
-				renameSync(held, directory)
-				repaired = true
-			}
-			throw error
+		const value = await original(request)
+		const reply = value as { retryable?: boolean; published?: boolean }
+		if (injected && !repaired && request.recovering && reply.retryable) {
+			expect(reply.published).toBe(true)
+			expect(readdirSync(outer)).toEqual(["held"])
+			renameSync(held, directory)
+			repaired = true
 		}
-		if (request.domain === "scratchpad" && request.op === "write" && !injected) {
+		if (request.domain === "scratchpad" && request.op === "write" && request.before && !injected) {
 			injected = true
 			renameSync(directory, held)
-			await kill()
-			throw new Error("Append reply lost while storage was moved")
+			throw new GoTransportError("Append reply lost while storage was moved")
 		}
 		return value
 	})
@@ -251,7 +231,7 @@ it("preserves a replacement parent directory before a pending overwrite", async 
 	const original = workspaceQuery.async
 	let changed = false
 	vi.spyOn(workspaceQuery, "async").mockImplementation((request) => {
-		if (request.domain === "scratchpad" && request.op === "write" && !changed) {
+		if (request.domain === "scratchpad" && request.op === "write" && request.before && !changed) {
 			changed = true
 			renameSync(parent, join(directory, "old"))
 			mkdirSync(parent)
@@ -266,7 +246,7 @@ it("preserves a replacement parent directory before a pending overwrite", async 
 	expect(readFileSync(join(parent, "foreign"), "utf8")).toBe("keep")
 })
 
-it("requeues the current inode after a queued overwrite before recovering a symlink append", async () => {
+it("orders a lost symlink append after a queued overwrite without racing its alias", async () => {
 	const directory = root(),
 		path = join(directory, "file")
 	writeFileSync(path, "old")
@@ -280,62 +260,48 @@ it("requeues the current inode after a queued overwrite before recovering a syml
 	}
 	const overwriteReady = barrier(),
 		releaseOverwrite = barrier(),
-		appendPrepared = barrier(),
-		aliasPrepared = barrier(),
-		aliasWritten = barrier()
+		appendStarted = barrier(),
+		aliasStarted = barrier()
 	const original = workspaceQuery.async
-	let overwritten = false,
-		bPrepared = false,
+	let held = false,
 		injected = false,
-		aliasStarted = false,
-		aliasRaced = false,
+		aliasCompleted = false,
 		other: Promise<unknown> | undefined
 	vi.spyOn(workspaceQuery, "async").mockImplementation(async (request) => {
 		if (request.domain !== "scratchpad") return original(request)
-		if (request.op === "write" && request.mode === "overwrite" && !overwritten) {
+		if (request.op === "write" && request.mode === "overwrite" && request.before && !held) {
+			held = true
 			overwriteReady.resolve()
 			await releaseOverwrite.promise
-			const value = await original(request)
-			overwritten = true
-			return value
 		}
-		if (request.op === "prepare" && request.mode === "append" && request.path === "file" && !bPrepared) {
-			const value = await original(request)
-			bPrepared = true
-			appendPrepared.resolve()
-			return value
-		}
-		if (request.op === "prepare" && request.path === "alias") {
-			const value = await original(request)
-			aliasPrepared.resolve()
-			return value
-		}
-		if (request.op === "write" && request.path === "alias") {
-			aliasStarted = true
-			const value = await original(request)
-			aliasWritten.resolve()
-			return value
-		}
-		if (request.op === "write" && request.mode === "append" && request.path === "file" && !injected) {
+		if (request.op === "write" && request.mode === "append" && request.path === "file" && !request.before)
+			appendStarted.resolve()
+		if (request.op === "write" && request.path === "alias") aliasStarted.resolve()
+		if (
+			request.op === "write" &&
+			request.mode === "append" &&
+			request.path === "file" &&
+			request.before &&
+			!injected
+		) {
 			injected = true
-			other = writeScratchpadFile("alias", "same", { root: directory, mode: "append" })
-			await aliasPrepared.promise
+			other = writeScratchpadFile("alias", "same", { root: directory, mode: "append" }).then(() => {
+				aliasCompleted = true
+			})
+			await aliasStarted.promise
 			await new Promise<void>((resolve) => setImmediate(resolve))
-			aliasRaced = aliasStarted
-			if (aliasStarted) await aliasWritten.promise
-			await kill()
-			throw new Error("Append worker died after a queued overwrite")
+			expect(aliasCompleted).toBe(false)
+			throw new GoTransportError("Connection lost after a queued overwrite")
 		}
 		return original(request)
 	})
 	const overwrite = writeScratchpadFile("file", "base", { root: directory, mode: "overwrite" })
 	await overwriteReady.promise
 	const append = writeScratchpadFile("file", "same", { root: directory, mode: "append" })
-	await appendPrepared.promise
+	await appendStarted.promise
 	releaseOverwrite.resolve()
 	await overwrite
 	await append
 	await other
-	expect(aliasRaced).toBe(false)
 	expect(readFileSync(path, "utf8")).toBe("basesamesame")
 })

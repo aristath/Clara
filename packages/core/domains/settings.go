@@ -1,0 +1,147 @@
+package domains
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"path/filepath"
+
+	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
+)
+
+func (h *Handler) setting(user, op string, value any) *j.Object {
+	q, err := h.settingInput(user, j.New("op", op, "value", value))
+	if err != nil {
+		return j.New("error", err.Error())
+	}
+	return h.settings.Call(q)
+}
+
+func (h *Handler) settingInput(user string, input *j.Object) (*j.Object, error) {
+	q := input.Copy()
+	q.Set("devicePath", filepath.Join(h.root, "shared/settings.json"))
+	q.Set("userPath", filepath.Join(h.root, "users", user, "settings.json"))
+	q.Set("workspace", filepath.Join(h.root, "users", user))
+	op := stringValue(q.Get("op"))
+	if op == "save-editor" || op == "validate-device" {
+		data, err := storage.ReadFile(filepath.Join(h.appRoot, "data/audio.json"))
+		if err != nil {
+			return nil, err
+		}
+		value, err := j.Decode(data)
+		if err != nil {
+			return nil, err
+		}
+		config, _ := value.(*j.Object)
+		urls, _ := config.Get("streamingBaseURLs").([]any)
+		if config.Get("baseURL") == nil || config.Get("model") == nil || len(urls) == 0 {
+			return nil, errors.New("Audio config requires baseURL, model and streamingBaseURLs")
+		}
+		q.Set("microphones", len(urls))
+	}
+	return q, nil
+}
+
+func (h *Handler) callback(ctx context.Context, action, user string, args any) (any, error) {
+	if h.effect == nil {
+		return nil, failure{503, "Execution Core is temporarily unavailable"}
+	}
+	return h.effect(ctx, action, user, args)
+}
+
+func (h *Handler) settingsRoute(r *http.Request, user string) (int, any, error) {
+	path := r.URL.Path
+	if path == "/api/settings/model-templates" {
+		return h.modelTemplates(r, user)
+	}
+	if path == "/api/settings/compaction/models" {
+		if r.Method != "GET" {
+			return notFound()
+		}
+		return h.compactionModels(r, user)
+	}
+	if path == "/api/settings" && r.Method == "GET" {
+		reply := h.setting(user, "load", nil)
+		if reply.Get("error") != nil {
+			return 0, nil, failure{500, "Internal Server Error"}
+		}
+		return 200, reply.Get("result"), nil
+	}
+	if path != "/api/settings/device" && path != "/api/settings/user-preferences" {
+		return 404, nil, failure{404, "Not found"}
+	}
+	if r.Method != "POST" {
+		return notFound()
+	}
+	if path == "/api/settings/device" {
+		// Preserve editor ordering through live reconciliation, while reads and
+		// unrelated profile writes remain available to those callbacks.
+		h.deviceEdits.Lock()
+		defer h.deviceEdits.Unlock()
+	}
+	value, err := readBody(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	device := path == "/api/settings/device"
+	op, force := "save-editor", false
+	if !device {
+		validated := h.setting(user, "validate-user", value)
+		if validated.Get("error") != nil {
+			return 0, nil, failure{500, "Internal Server Error"}
+		}
+		value = validated.Get("result")
+		preferences := value.(*j.Object)
+		if preset := stringValue(preferences.Get("defaultBreathingPreset")); preset != "" {
+			if _, err := h.callback(r.Context(), "validateBreathingPreset", user, j.New("id", preset)); err != nil {
+				return 0, nil, failure{400, err.Error()}
+			}
+		}
+		previous := h.setting(user, "load-user", nil)
+		if previous.Get("error") != nil {
+			return 0, nil, failure{500, "Internal Server Error"}
+		}
+		force = preferences.Has("defaultBreathingPreset") && preferences.Get("defaultBreathingPreset") != previous.Get("result").(*j.Object).Get("defaultBreathingPreset")
+		op = "save-user"
+	}
+	q, err := h.settingInput(user, j.New("op", op, "value", value))
+	if err != nil {
+		return 0, nil, err
+	}
+	id := rand.Text()
+	retained := false
+	reply := h.settings.Save(q, func(plan *j.Object) error {
+		pending := j.New("domain", "settings", "op", "publish", "user", user, "callId", id, "plan", plan, "apply", "user", "force", force)
+		if device {
+			pending.Set("apply", "device")
+		}
+		err := h.rememberPublicWrite(r.Context(), user, pending)
+		retained = retained || err == nil
+		return err
+	})
+	if reply.Get("error") != nil && reply.Get("published") != true {
+		if retained {
+			_ = h.forgetPublicWrite(r.Context(), user, id)
+		}
+		return 0, nil, failure{500, "Internal Server Error"}
+	}
+	// Record ownership is released before callbacks read the published settings.
+	action, args := "settingsDeviceApplied", reply.Get("result")
+	if !device {
+		action, args = "settingsUserApplied", j.New("force", force)
+	}
+	if _, err := h.callback(context.WithoutCancel(r.Context()), action, user, args); err != nil {
+		return 0, nil, err
+	}
+	if retained {
+		if err := h.forgetPublicWrite(r.Context(), user, id); err != nil {
+			return 0, nil, err
+		}
+	}
+	if reply.Get("error") != nil {
+		return 0, nil, failure{500, "Settings were applied, but saving did not finish. Please retry saving."}
+	}
+	return 200, j.New("ok", true), nil
+}

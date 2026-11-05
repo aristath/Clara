@@ -5,6 +5,7 @@ import { removeBrowserPushOnLogout } from "$lib/server/notifications/push"
 import { createRequestCookies } from "./cookies"
 import { isRecord } from "$lib/server/records"
 import { authenticationObservation, retainAuthenticationObservation } from "$lib/server/core/auth-engine"
+import { domainEffects } from "./domain-effects"
 
 /** Only the authenticated private runtime entry can dispatch these existing effects. */
 export async function ownerEffect(request: Request): Promise<Response> {
@@ -17,6 +18,14 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
+				case "domainObservations":
+					return Response.json({ value: domainEffects.domainObservations(body.args) })
+				case "settingsDeviceApplied":
+					return Response.json({ value: await domainEffects.settingsDeviceApplied(args) })
+				case "validateBreathingPreset":
+					return Response.json({ value: await domainEffects.validateBreathingPreset(args) })
+				case "settingsUserApplied":
+					return Response.json({ value: await domainEffects.settingsUserApplied(args) })
 				case "authObservations":
 					if (isRecord(args.state)) retainAuthenticationObservation(args.state)
 					return Response.json({ value: authenticationObservation() ?? null })

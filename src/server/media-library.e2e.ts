@@ -43,6 +43,13 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 		PLAYBOOKS_DIR: root + "/playbooks",
 	}))
+	const { createApp } = await import("./app")
+	const { serve } = await import("./test-server")
+	const app = createApp()
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
 	const clip = join(root, "clip.mp4")
@@ -116,13 +123,6 @@ beforeAll(async () => {
 	await runWithUserContext("other", () =>
 		saveAssetBuffer(Buffer.from("private"), { filename: "private.txt", mimeType: "text/plain", source: "tool" }),
 	)
-	const { createApp } = await import("./app")
-	const { serve } = await import("./test-server")
-	const app = createApp()
-	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
-	})
-	baseURL = `http://127.0.0.1:${port}`
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)

@@ -5,10 +5,10 @@ import { once } from "node:events"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import type { Worker } from "node:worker_threads"
-import type { startAuthTestOwner } from "../../../server/test-auth-owner"
+import type { startCoreTestOwner } from "../../../server/test-core-owner"
 
 const fixture = vi.hoisted(() => ({
-	owner: undefined as Awaited<ReturnType<typeof startAuthTestOwner>> | undefined,
+	owner: undefined as Awaited<ReturnType<typeof startCoreTestOwner>> | undefined,
 	worker: undefined as Worker | undefined,
 	loseReply: false,
 }))
@@ -28,8 +28,8 @@ vi.mock("node:worker_threads", async (original) => {
 })
 vi.mock("./go-engine.ts", async (original) => {
 	const actual = await original<typeof import("./go-engine.ts")>()
-	const { startAuthTestOwner } = await import("../../../server/test-auth-owner")
-	fixture.owner = await startAuthTestOwner()
+	const { startCoreTestOwner } = await import("../../../server/test-core-owner")
+	fixture.owner = await startCoreTestOwner()
 	return {
 		...actual,
 		createGoQuery: (_executable: () => string, script: () => string) => {

@@ -31,8 +31,8 @@ not repeat login accounting, ID allocation or credential rotation.
 Remaining Node and native notification consumers consult that same owner over
 `~/.clara/core.sock`. The private API exposes their required reads and opaque
 observations; it never exports signing secrets or prepared write plans. No
-consumer initializes another authentication store. `cmd/auth` and the disposable
-`cmd/auth-test-owner` are built only for predecessor and recovery fixtures.
+consumer initializes another authentication store. `cmd/auth` is built only for predecessor/recovery fixtures. Application fixtures
+use the disposable [Core test owner](../core/cmd/test-owner).
 
 A lost configured profile file must not enable the default PIN. On the first
 successful read of an existing `users.json`, or before its first publication,

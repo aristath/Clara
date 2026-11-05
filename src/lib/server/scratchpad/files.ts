@@ -1,4 +1,3 @@
-import { decodeGoReply } from "../core/go-engine.ts"
 import { scratchpadRoot } from "./paths"
 import type { ScratchpadWriteMode } from "./types"
 import { scratchpadQuery, scratchpadWrite } from "./engine.ts"
@@ -30,38 +29,11 @@ interface ScratchpadEntry {
 	bytes?: number
 	updated_at?: string
 }
-interface ScratchpadListing {
-	base: string
-	limit: number
-	entries: (ScratchpadEntry & { name: string; error?: string; errno?: number })[]
-}
-export async function listScratchpad(path = "", opts: { root?: string; recursive?: boolean; limit?: number } = {}) {
-	const listing = await scratchpadQuery<ScratchpadListing>("list", path, opts.root ?? scratchpadRoot(), {
+export function listScratchpad(path = "", opts: { root?: string; recursive?: boolean; limit?: number } = {}) {
+	return scratchpadQuery<ScratchpadEntry[]>("list", path, opts.root ?? scratchpadRoot(), {
+		recursive: opts.recursive,
 		limit: opts.limit,
 	})
-	const rows: ScratchpadEntry[] = []
-	async function visit(directory: ScratchpadListing) {
-		for (const entry of directory.entries.sort((a, b) => a.name.localeCompare(b.name))) {
-			if (rows.length >= listing.limit) return
-			if (entry.error !== undefined) decodeGoReply(JSON.stringify(entry))
-			const relative = entry.path.slice(listing.base.length + 1).replace(/\\/g, "/")
-			rows.push(
-				entry.type === "dir"
-					? { type: "dir", path: relative }
-					: {
-							type: "file",
-							path: relative,
-							bytes: entry.bytes,
-							updated_at: entry.updated_at,
-						},
-			)
-			if (entry.type === "dir" && opts.recursive) {
-				await visit(await scratchpadQuery<ScratchpadListing>("list", "", entry.path))
-			}
-		}
-	}
-	await visit(listing)
-	return rows
 }
 
 export async function readScratchpadJson(path: string, opts: { root?: string } = {}): Promise<unknown> {

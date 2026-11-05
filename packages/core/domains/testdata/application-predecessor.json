@@ -1,0 +1,742 @@
+{
+	"sourceRevision": "47514cf97b22a6a3891a79b6ad71f65a46fa0dd2",
+	"requests": [
+		{
+			"method": "POST",
+			"path": "/api/skills",
+			"body": {
+				"id": "capture-skill",
+				"name": "  Example  ",
+				"description": "  useful  ",
+				"content": "  example body  "
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"content": "\nexample body\n",
+					"description": "useful",
+					"disabled": false,
+					"hasCore": false,
+					"hasOverlay": true,
+					"id": "capture-skill",
+					"name": "Example",
+					"source": "overlay"
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/skills/capture-skill",
+			"expected": {
+				"status": 200,
+				"body": {
+					"content": "\nexample body\n",
+					"description": "useful",
+					"disabled": false,
+					"hasCore": false,
+					"hasOverlay": true,
+					"id": "capture-skill",
+					"name": "Example",
+					"source": "overlay"
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "PUT",
+			"path": "/api/skills/capture-skill",
+			"body": {
+				"description": "",
+				"content": "",
+				"disabled": true
+			},
+			"expected": {
+				"status": 200,
+				"body": {
+					"content": "\n\n",
+					"description": "",
+					"disabled": true,
+					"hasCore": false,
+					"hasOverlay": true,
+					"id": "capture-skill",
+					"name": "capture-skill",
+					"source": "overlay"
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/skills",
+			"body": {
+				"id": "capture-skill"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"content": "\n# New Skill\n\nDescribe when and how to use this skill.\n",
+					"description": "",
+					"disabled": false,
+					"hasCore": false,
+					"hasOverlay": true,
+					"id": "capture-skill-2",
+					"name": "capture-skill-2",
+					"source": "overlay"
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "DELETE",
+			"path": "/api/skills/capture-skill?reset=1",
+			"expected": {
+				"status": 200,
+				"body": {
+					"ok": true
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/skills/capture-skill",
+			"expected": {
+				"status": 404,
+				"body": {
+					"message": "Skill not found"
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/identity",
+			"expected": {
+				"status": 200,
+				"body": {
+					"nextVersions": {
+						"soul": 1,
+						"user": 1
+					},
+					"soul": "",
+					"soulDefinition": {
+						"modules": {
+							"SOUL-CORE-SUBCONSCIOUS.md": "",
+							"SOUL-CORE.md": ""
+						},
+						"compositions": {
+							"chat": ["SOUL-CORE.md"],
+							"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+							"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+						}
+					},
+					"user": "",
+					"versions": {
+						"soul": 0,
+						"user": 0
+					}
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "PUT",
+			"path": "/api/identity",
+			"body": {
+				"soul": "soul text",
+				"user": "user text",
+				"expectedVersions": {
+					"soul": 0,
+					"user": 0
+				}
+			},
+			"expected": {
+				"status": 200,
+				"body": {
+					"ok": true,
+					"versions": {
+						"soul": 1,
+						"user": 1
+					}
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/identity",
+			"expected": {
+				"status": 200,
+				"body": {
+					"nextVersions": {
+						"soul": 2,
+						"user": 2
+					},
+					"soul": "soul text",
+					"soulDefinition": {
+						"modules": {
+							"SOUL-CORE-SUBCONSCIOUS.md": "soul text",
+							"SOUL-CORE.md": "soul text"
+						},
+						"compositions": {
+							"chat": ["SOUL-CORE.md"],
+							"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+							"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+						}
+					},
+					"user": "user text",
+					"versions": {
+						"soul": 1,
+						"user": 1
+					}
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "PUT",
+			"path": "/api/identity",
+			"body": {
+				"soul": "unpublished",
+				"user": "conflict",
+				"expectedVersions": {
+					"soul": 1,
+					"user": 0
+				}
+			},
+			"expected": {
+				"status": 409,
+				"body": {
+					"message": "Identity changed since this edit started. Your draft is retained; reload the current identity before saving again."
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/identity/versions?target=soul",
+			"expected": {
+				"status": 200,
+				"body": {
+					"versions": [
+						{
+							"version": 1,
+							"updatedAt": 1700000000000,
+							"content": "soul text",
+							"soulDefinition": {
+								"modules": {
+									"SOUL-CORE-SUBCONSCIOUS.md": "soul text",
+									"SOUL-CORE.md": "soul text"
+								},
+								"compositions": {
+									"chat": ["SOUL-CORE.md"],
+									"subconscious": ["SOUL-CORE-SUBCONSCIOUS.md"],
+									"autonomy": ["SOUL-CORE-SUBCONSCIOUS.md"]
+								}
+							}
+						}
+					],
+					"nextVersion": 2
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/identity/restore",
+			"body": {
+				"target": "user",
+				"version": 1,
+				"expectedVersion": 1
+			},
+			"expected": {
+				"status": 200,
+				"body": {
+					"ok": true
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/identity/versions?target=user",
+			"expected": {
+				"status": 200,
+				"body": {
+					"versions": [
+						{
+							"version": 2,
+							"updatedAt": 1700000000000,
+							"content": "user text"
+						},
+						{
+							"version": 1,
+							"updatedAt": 1700000000000,
+							"content": "user text"
+						}
+					],
+					"nextVersion": 3
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "mkdir",
+				"path": "capture-dir"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"name": "capture-dir",
+					"path": "capture-dir",
+					"type": "dir",
+					"sizeBytes": null,
+					"updatedAt": "@FILE_TIME@",
+					"extension": "",
+					"textLike": false,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "file",
+				"path": "capture-dir/a.txt",
+				"content": "αβ first"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"name": "a.txt",
+					"path": "capture-dir/a.txt",
+					"type": "file",
+					"sizeBytes": 10,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "file",
+				"path": "capture-dir/a.txt",
+				"content": "collision"
+			},
+			"expected": {
+				"status": 400,
+				"body": {
+					"message": "EEXIST: file already exists, open '@ROOT@/capture-dir/a.txt'"
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/files/content?path=capture-dir/a.txt",
+			"expected": {
+				"status": 200,
+				"body": {
+					"path": "capture-dir/a.txt",
+					"name": "a.txt",
+					"sizeBytes": 10,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"mimeType": "text/plain; charset=utf-8",
+					"textLike": true,
+					"image": false,
+					"content": "αβ first",
+					"truncated": false,
+					"readOnly": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "PUT",
+			"path": "/api/files/content",
+			"body": {
+				"path": "capture-dir/a.txt",
+				"content": "second"
+			},
+			"expected": {
+				"status": 200,
+				"body": {
+					"name": "a.txt",
+					"path": "capture-dir/a.txt",
+					"type": "file",
+					"sizeBytes": 6,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "rename",
+				"path": "capture-dir/a.txt",
+				"nextPath": "capture-dir/b.txt"
+			},
+			"expected": {
+				"status": 200,
+				"body": {
+					"name": "b.txt",
+					"path": "capture-dir/b.txt",
+					"type": "file",
+					"sizeBytes": 6,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/files?path=capture-dir",
+			"expected": {
+				"status": 200,
+				"body": {
+					"path": "capture-dir",
+					"parentPath": "",
+					"entries": [
+						{
+							"name": "b.txt",
+							"path": "capture-dir/b.txt",
+							"type": "file",
+							"sizeBytes": 6,
+							"updatedAt": "@FILE_TIME@",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						}
+					]
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "file",
+				"path": "users/user-2/forbidden.txt",
+				"content": "forbidden"
+			},
+			"expected": {
+				"status": 400,
+				"body": {
+					"message": "Path is managed by Clara and is not available in Files"
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "delete",
+				"path": "capture-dir/b.txt"
+			},
+			"expected": {
+				"status": 200,
+				"body": {
+					"path": "capture-dir/b.txt"
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "mkdir",
+				"path": "ordering"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"name": "ordering",
+					"path": "ordering",
+					"type": "dir",
+					"sizeBytes": null,
+					"updatedAt": "@FILE_TIME@",
+					"extension": "",
+					"textLike": false,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "file",
+				"path": "ordering/Z.txt",
+				"content": "Z.txt"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"name": "Z.txt",
+					"path": "ordering/Z.txt",
+					"type": "file",
+					"sizeBytes": 5,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "file",
+				"path": "ordering/a.txt",
+				"content": "a.txt"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"name": "a.txt",
+					"path": "ordering/a.txt",
+					"type": "file",
+					"sizeBytes": 5,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "file",
+				"path": "ordering/Á.txt",
+				"content": "Á.txt"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"name": "Á.txt",
+					"path": "ordering/Á.txt",
+					"type": "file",
+					"sizeBytes": 6,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "file",
+				"path": "ordering/_x.txt",
+				"content": "_x.txt"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"name": "_x.txt",
+					"path": "ordering/_x.txt",
+					"type": "file",
+					"sizeBytes": 6,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/files",
+			"body": {
+				"action": "file",
+				"path": "ordering/β.txt",
+				"content": "β.txt"
+			},
+			"expected": {
+				"status": 201,
+				"body": {
+					"name": "β.txt",
+					"path": "ordering/β.txt",
+					"type": "file",
+					"sizeBytes": 6,
+					"updatedAt": "@FILE_TIME@",
+					"extension": ".txt",
+					"textLike": true,
+					"image": false
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/api/files?path=ordering",
+			"expected": {
+				"status": 200,
+				"body": {
+					"path": "ordering",
+					"parentPath": "",
+					"entries": [
+						{
+							"name": "_x.txt",
+							"path": "ordering/_x.txt",
+							"type": "file",
+							"sizeBytes": 6,
+							"updatedAt": "@FILE_TIME@",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						},
+						{
+							"name": "a.txt",
+							"path": "ordering/a.txt",
+							"type": "file",
+							"sizeBytes": 5,
+							"updatedAt": "@FILE_TIME@",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						},
+						{
+							"name": "Á.txt",
+							"path": "ordering/Á.txt",
+							"type": "file",
+							"sizeBytes": 6,
+							"updatedAt": "@FILE_TIME@",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						},
+						{
+							"name": "Z.txt",
+							"path": "ordering/Z.txt",
+							"type": "file",
+							"sizeBytes": 5,
+							"updatedAt": "@FILE_TIME@",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						},
+						{
+							"name": "β.txt",
+							"path": "ordering/β.txt",
+							"type": "file",
+							"sizeBytes": 6,
+							"updatedAt": "@FILE_TIME@",
+							"extension": ".txt",
+							"textLike": true,
+							"image": false
+						}
+					]
+				},
+				"effects": []
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/settings/user-preferences",
+			"body": {
+				"workspace": "@/custom",
+				"defaultBreathingPreset": "missing.wav"
+			},
+			"expected": {
+				"status": 400,
+				"body": {
+					"message": "Preset not found"
+				},
+				"effects": [["validate-preset", "missing.wav"]]
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/settings/user-preferences",
+			"body": {
+				"workspace": "@/custom",
+				"defaultBreathingPreset": "preset.wav"
+			},
+			"expected": {
+				"status": 200,
+				"body": {
+					"ok": true
+				},
+				"effects": [
+					["validate-preset", "preset.wav"],
+					["breathing-default", true]
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/settings/device",
+			"body": {
+				"llmBaseUrl": "http://controlled",
+				"llmApiKey": "synthetic",
+				"defaultModel": "selected-in-config",
+				"breathingVolume": 0.5,
+				"mcpServers": []
+			},
+			"expected": {
+				"status": 200,
+				"body": {
+					"ok": true
+				},
+				"effects": [
+					["breathing-volume", 0.5],
+					["speech-volume"],
+					["breathing-default", null],
+					["voice"],
+					["mcp", 0],
+					["heartbeat", 1500],
+					["autonomy"]
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/settings/device",
+			"body": {
+				"breathingVolume": 0.5,
+				"mcpServers": []
+			},
+			"expected": {
+				"status": 500,
+				"body": {
+					"message": "Internal Server Error"
+				},
+				"effects": []
+			}
+		}
+	]
+}

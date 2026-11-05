@@ -6,7 +6,7 @@ import { filesystemTools, readFileChunk } from "./filesystem"
 
 describe("read_file", () => {
 	it("protects saved identity revisions from unreviewed file writes", async () => {
-		const { identityDirectory, saveIdentity, getIdentity } = await import("../core/identity")
+		const { identityDirectory, saveIdentity, getIdentity } = await import("../core/identity-test-support")
 		await saveIdentity("soul", "approved identity", 0)
 		const write = filesystemTools.find((entry) => entry.name === "write_file")!
 		await expect(
@@ -15,7 +15,7 @@ describe("read_file", () => {
 		expect(getIdentity("soul")).toBe("approved identity")
 	})
 	it("protects identity revisions and profile reads through directory and file symlink aliases", async () => {
-		const { identityDirectory, saveIdentity, getIdentity } = await import("../core/identity")
+		const { identityDirectory, saveIdentity, getIdentity } = await import("../core/identity-test-support")
 		await saveIdentity("soul", "approved identity", 0)
 		await saveIdentity("soul", "private identity", 0, "other-profile")
 		const directory = mkdtempSync(join(tmpdir(), "clara-identity-alias-"))

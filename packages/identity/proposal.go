@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -28,7 +27,9 @@ func proposalMap(value any) map[string]any {
 
 // Keep the established definition validator and browser module ordering. Ordered
 // JSON also retains UTF-16 text when a proposal has not yet been published.
-func proposalDefinition(value any) (*j.Object, error) {
+// CanonicalDefinition validates an owned definition and retains the established
+// module and composition ordering for application and proposal callers.
+func CanonicalDefinition(value any) (*j.Object, error) {
 	object := proposalObject(value)
 	if object == nil {
 		return nil, invalid("Provide modules and compositions")
@@ -124,7 +125,7 @@ func prepareSoulProposal(q *j.Object) (any, error) {
 	if value == nil {
 		value = proposalCore("")
 	}
-	current, err := proposalDefinition(value)
+	current, err := CanonicalDefinition(value)
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +252,7 @@ func prepareSoulProposal(q *j.Object) (any, error) {
 			}
 		}
 	}
-	definition, err := proposalDefinition(j.New("modules", modules, "compositions", compositions))
+	definition, err := CanonicalDefinition(j.New("modules", modules, "compositions", compositions))
 	if err != nil {
 		return nil, err
 	}
@@ -259,12 +260,9 @@ func prepareSoulProposal(q *j.Object) (any, error) {
 	return j.New("soulDefinition", definition, "currentView", display, "proposedView", proposed, "changes", proposalChanges(display, proposed)), nil
 }
 
-func handleSoulProposal(input []byte, id json.RawMessage) []byte {
-	frame, err := j.Decode(input)
-	var value any
-	if err == nil {
-		value, err = prepareSoulProposal(proposalObject(proposalObject(frame).Get("request")))
-	}
+// RunSoulProposal shares the native proposal implementation with Core.
+func RunSoulProposal(q *j.Object) *j.Object {
+	value, err := prepareSoulProposal(q)
 	reply := j.New("result", value)
 	if err != nil {
 		reply.Set("error", err.Error())
@@ -273,6 +271,5 @@ func handleSoulProposal(input []byte, id json.RawMessage) []byte {
 			reply.Set("code", domain.Code)
 		}
 	}
-	output, _ := json.Marshal(map[string]any{"id": id, "reply": map[string]any{"value": json.RawMessage(j.Encode(reply))}})
-	return output
+	return reply
 }

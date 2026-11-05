@@ -1,10 +1,55 @@
 package storage
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 )
+
+func TestContentsSpecialFilesCannotBlockWriterOrConfirmation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pipe")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []string{"write", "confirm"} {
+		t.Run(operation, func(t *testing.T) {
+			done := make(chan error, 1)
+			go func() {
+				if operation == "write" {
+					_, err := WriteContents(path, []byte("bytes"), 0600)
+					done <- err
+				} else {
+					done <- ConfirmFileWrite(path)
+				}
+			}()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Fatal("accepted a FIFO as a regular file")
+				}
+			case <-time.After(time.Second):
+				// Release a regressed blocking open before failing the test.
+				f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK, 0)
+				if err == nil {
+					defer f.Close()
+				}
+				<-done
+				t.Fatal("special file blocked the application")
+			}
+		})
+	}
+	reader, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if published, err := WriteContents(path, []byte("bytes"), 0600); published || !errors.Is(err, ErrNotRegular) {
+		t.Fatalf("connected FIFO was accepted: published=%v, error=%v", published, err)
+	}
+}
 
 func TestContentsRetainIdentityPermissionsAndLinks(t *testing.T) {
 	root := t.TempDir()

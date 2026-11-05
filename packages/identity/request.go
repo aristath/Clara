@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -11,26 +10,28 @@ import (
 )
 
 type Request struct {
-	Domain      string `json:"domain"`
-	Op          string `json:"op"`
-	UsersRoot   string `json:"usersRoot"`
-	DefaultUser string `json:"defaultUser"`
-	User        string `json:"user"`
-	Now         *int64 `json:"now"`
-	Target      string `json:"target"`
-	Mode        string `json:"mode"`
-	Content     any    `json:"content"`
-	Expected    any    `json:"expected"`
-	Version     any    `json:"version"`
-	Force       bool   `json:"force"`
-	Definition  any    `json:"definition"`
-	SeedPath    string `json:"seedPath"`
-	Path        string `json:"path"`
-	Write       bool   `json:"write"`
-	Profile     string `json:"profile"`
-	Action      string `json:"action"`
-	Plan        *Plan  `json:"plan"`
-	Recovering  bool   `json:"recovering"`
+	Domain      string  `json:"domain"`
+	Op          string  `json:"op"`
+	UsersRoot   string  `json:"usersRoot"`
+	DefaultUser string  `json:"defaultUser"`
+	User        string  `json:"user"`
+	Now         *int64  `json:"now"`
+	Target      string  `json:"target"`
+	Mode        string  `json:"mode"`
+	Content     any     `json:"content"`
+	Expected    any     `json:"expected"`
+	Version     any     `json:"version"`
+	Force       bool    `json:"force"`
+	Definition  any     `json:"definition"`
+	SeedPath    string  `json:"seedPath"`
+	Path        string  `json:"path"`
+	Write       bool    `json:"write"`
+	Profile     string  `json:"profile"`
+	Action      string  `json:"action"`
+	Plan        *Plan   `json:"plan"`
+	Plans       []*Plan `json:"plans,omitempty"`
+	Recovering  bool    `json:"recovering"`
+	CallID      string  `json:"callId"`
 }
 type Reply struct {
 	Result    any      `json:"result"`
@@ -40,6 +41,7 @@ type Reply struct {
 	Errno     *int     `json:"errno,omitempty"`
 	Published bool     `json:"published,omitempty"`
 	Retryable bool     `json:"retryable,omitempty"`
+	Plan      *Plan    `json:"plan,omitempty"`
 }
 
 func integer(value any, name string) (int64, error) {
@@ -131,29 +133,4 @@ func Run(q Request) Reply {
 		}
 	}
 	return r
-}
-func Handle(input []byte) (output []byte) {
-	var e struct {
-		ID      json.RawMessage `json:"id"`
-		Request Request         `json:"request"`
-	}
-	encode := func(r Reply) []byte {
-		b, _ := json.Marshal(map[string]any{"id": e.ID, "reply": map[string]any{"value": r}})
-		return b
-	}
-	defer func() {
-		if p := recover(); p != nil {
-			output = encode(Reply{Error: fmt.Sprint(p)})
-		}
-	}()
-	if err := json.Unmarshal(input, &e); err != nil {
-		return encode(Reply{Error: err.Error()})
-	}
-	if e.Request.Domain == "presence" {
-		return handlePresence(input, e.ID)
-	}
-	if e.Request.Domain == "soul-proposal" {
-		return handleSoulProposal(input, e.ID)
-	}
-	return encode(Run(e.Request))
 }

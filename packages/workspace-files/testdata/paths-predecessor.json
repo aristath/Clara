@@ -1,0 +1,1690 @@
+{
+	"source": "47514cf97b22a6a3891a79b6ad71f65a46fa0dd2",
+	"root": "/clara",
+	"home": "/home/user",
+	"workspace": "/clara/users/user-1",
+	"playbooks": "/clara/playbooks",
+	"cases": [
+		{
+			"op": "expandPath",
+			"value": "",
+			"resolver": false,
+			"result": "",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "",
+			"resolver": false,
+			"result": false,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "",
+			"resolver": false,
+			"result": "",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "plain",
+			"resolver": false,
+			"result": "plain",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "plain",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "plain",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "plain",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "plain",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "plain",
+			"resolver": false,
+			"result": false,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "plain",
+			"resolver": false,
+			"result": "plain",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "plain",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "plain",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "cp @/a ~/b",
+			"resolver": false,
+			"result": "cp /clara/a /home/user/b",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "cp @/a ~/b",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "cp /clara/a /home/user/b",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "cp @/a ~/b",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "cp /clara/a /home/user/b",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "cp @/a ~/b",
+			"resolver": false,
+			"result": false,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "cp @/a ~/b",
+			"resolver": false,
+			"result": "cp /clara/a /home/user/b",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "cp @/a ~/b",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "cp @/a ~/b",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "@@/x @/a ~/b ~/c",
+			"resolver": false,
+			"result": "@/clara/x /clara/a /home/user/b /home/user/c",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "@@/x @/a ~/b ~/c",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "@/clara/x /clara/a /home/user/b /home/user/c",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "@@/x @/a ~/b ~/c",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "@/clara/x /clara/a /home/user/b /home/user/c",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "@@/x @/a ~/b ~/c",
+			"resolver": false,
+			"result": false,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "@@/x @/a ~/b ~/c",
+			"resolver": false,
+			"result": "@/clara/x /clara/a /home/user/b /home/user/c",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "@@/x @/a ~/b ~/c",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "@@/x @/a ~/b ~/c",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD()/x",
+			"resolver": false,
+			"error": "PLAYBOOK_CWD and Playbook_CWD() require a playbook execution context; use Playbook_CWD(\"playbook-id\") for a named playbook cwd",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD()/x",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/current/x",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD()/x",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "/custom//clara/cwd/x",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD()/x",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD()/x",
+			"resolver": false,
+			"result": "Playbook_CWD()/x",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD()/x",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/current/x",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD('named')/x",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD('named')/x",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD('named')/x",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD('named')/x",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD('named')/x",
+			"resolver": false,
+			"result": "Playbook_CWD('named')/x",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD('named')/x",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"named\")/x",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"named\")/x",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"named\")/x",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD(\"named\")/x",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD(\"named\")/x",
+			"resolver": false,
+			"result": "Playbook_CWD(\"named\")/x",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD(\"named\")/x",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD/a PLAYBOOK_CWD/b",
+			"resolver": false,
+			"error": "PLAYBOOK_CWD and Playbook_CWD() require a playbook execution context; use Playbook_CWD(\"playbook-id\") for a named playbook cwd",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD/a PLAYBOOK_CWD/b",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/current/a /clara/playbooks/artifacts/current/b",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD/a PLAYBOOK_CWD/b",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "/custom//clara/cwd/a /custom//clara/cwd/b",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "PLAYBOOK_CWD/a PLAYBOOK_CWD/b",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "PLAYBOOK_CWD/a PLAYBOOK_CWD/b",
+			"resolver": false,
+			"result": "PLAYBOOK_CWD/a PLAYBOOK_CWD/b",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "PLAYBOOK_CWD/a PLAYBOOK_CWD/b",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/current/a /clara/playbooks/artifacts/current/b",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} PLAYBOOK_CWD/a",
+			"resolver": false,
+			"error": "PLAYBOOK_CWD and Playbook_CWD() require a playbook execution context; use Playbook_CWD(\"playbook-id\") for a named playbook cwd",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} PLAYBOOK_CWD/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} /clara/playbooks/artifacts/current/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} PLAYBOOK_CWD/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} /custom//clara/cwd/a",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} PLAYBOOK_CWD/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} PLAYBOOK_CWD/a",
+			"resolver": false,
+			"result": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} PLAYBOOK_CWD/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} PLAYBOOK_CWD/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "$PLAYBOOK_CWD ${PLAYBOOK_CWD} /clara/playbooks/artifacts/current/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD()/a",
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD()/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD()/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "PLAYBOOK_CWD()/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "PLAYBOOK_CWD()/a",
+			"resolver": false,
+			"result": "PLAYBOOK_CWD()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "PLAYBOOK_CWD()/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD ()/a",
+			"resolver": false,
+			"error": "PLAYBOOK_CWD and Playbook_CWD() require a playbook execution context; use Playbook_CWD(\"playbook-id\") for a named playbook cwd",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD ()/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/current ()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "PLAYBOOK_CWD ()/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "/custom//clara/cwd ()/a",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "PLAYBOOK_CWD ()/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "PLAYBOOK_CWD ()/a",
+			"resolver": false,
+			"result": "PLAYBOOK_CWD ()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "PLAYBOOK_CWD ()/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/current ()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD ( )/a",
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD ( )/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD ( )/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD ( )/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD ( )/a",
+			"resolver": false,
+			"result": "Playbook_CWD ( )/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD ( )/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(named)/a",
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(named)/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(named)/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD(named)/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD(named)/a",
+			"resolver": false,
+			"result": "Playbook_CWD(named)/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD(named)/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"one\", \"two\")/a",
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"one\", \"two\")/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"one\", \"two\")/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD(\"one\", \"two\")/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD(\"one\", \"two\")/a",
+			"resolver": false,
+			"result": "Playbook_CWD(\"one\", \"two\")/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD(\"one\", \"two\")/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"mismatch')/a",
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"mismatch')/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"mismatch')/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD(\"mismatch')/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD(\"mismatch')/a",
+			"resolver": false,
+			"result": "Playbook_CWD(\"mismatch')/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD(\"mismatch')/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD(\"playbook-id\").",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "xPlaybook_CWD()/a",
+			"resolver": false,
+			"result": "xPlaybook_CWD()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "xPlaybook_CWD()/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "xPlaybook_CWD()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "xPlaybook_CWD()/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "xPlaybook_CWD()/a",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "xPlaybook_CWD()/a",
+			"resolver": false,
+			"result": false,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "xPlaybook_CWD()/a",
+			"resolver": false,
+			"result": "xPlaybook_CWD()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "xPlaybook_CWD()/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "xPlaybook_CWD()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "αPlaybook_CWD()/a",
+			"resolver": false,
+			"error": "PLAYBOOK_CWD and Playbook_CWD() require a playbook execution context; use Playbook_CWD(\"playbook-id\") for a named playbook cwd",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "αPlaybook_CWD()/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "α/clara/playbooks/artifacts/current/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "αPlaybook_CWD()/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "α/custom//clara/cwd/a",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "αPlaybook_CWD()/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "αPlaybook_CWD()/a",
+			"resolver": false,
+			"result": "αPlaybook_CWD()/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "αPlaybook_CWD()/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "α/clara/playbooks/artifacts/current/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"../escape\")/a",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"../escape\")/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"../escape\")/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD(\"../escape\")/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD(\"../escape\")/a",
+			"resolver": false,
+			"result": "Playbook_CWD(\"../escape\")/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD(\"../escape\")/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(﻿'other'﻿)/a",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/other/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(﻿'other'﻿)/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/other/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(﻿'other'﻿)/a",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/other/a",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD(﻿'other'﻿)/a",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD(﻿'other'﻿)/a",
+			"resolver": false,
+			"result": "Playbook_CWD(﻿'other'﻿)/a",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD(﻿'other'﻿)/a",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/other/a",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"named\")/x Playbook_CWD(\"named\")/y",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x /clara/playbooks/artifacts/named/y",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"named\")/x Playbook_CWD(\"named\")/y",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x /clara/playbooks/artifacts/named/y",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"named\")/x Playbook_CWD(\"named\")/y",
+			"context": {
+				"playbookId": "current",
+				"playbookCwd": "/custom/@/cwd"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x /clara/playbooks/artifacts/named/y",
+			"calls": []
+		},
+		{
+			"op": "valueUsesPlaybookCwd",
+			"value": "Playbook_CWD(\"named\")/x Playbook_CWD(\"named\")/y",
+			"resolver": false,
+			"result": true,
+			"calls": []
+		},
+		{
+			"op": "expandBasePath",
+			"value": "Playbook_CWD(\"named\")/x Playbook_CWD(\"named\")/y",
+			"resolver": false,
+			"result": "Playbook_CWD(\"named\")/x Playbook_CWD(\"named\")/y",
+			"calls": []
+		},
+		{
+			"op": "expandPlaybookCwdPath",
+			"value": "Playbook_CWD(\"named\")/x Playbook_CWD(\"named\")/y",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/named/x /clara/playbooks/artifacts/named/y",
+			"calls": []
+		},
+		{
+			"op": "expandPath",
+			"value": "Playbook_CWD(\"named\")/a Playbook_CWD(\"named\")/b PLAYBOOK_CWD/x",
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": true,
+			"result": "/resolved/named/a /resolved/named/b /resolved/current/x",
+			"calls": ["named", "named", "current"]
+		},
+		{
+			"op": "expandPaths",
+			"value": {
+				"a": ["@/a", 0, false, null],
+				"nested": {
+					"cwd": "~/c",
+					"name": "Playbook_CWD('named')/x"
+				}
+			},
+			"context": {
+				"playbookId": "current"
+			},
+			"resolver": true,
+			"result": {
+				"a": ["/clara/a", 0, false, null],
+				"nested": {
+					"cwd": "/home/user/c",
+					"name": "/resolved/named/x"
+				}
+			},
+			"calls": ["named"]
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": "valid",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "valid",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "valid",
+			"cwd": "",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "valid",
+			"cwd": "  ",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "valid",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "valid",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"result": "/home/user/work/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "valid",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid/run",
+			"calls": []
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": " valid ",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": " valid ",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": " valid ",
+			"cwd": "",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": " valid ",
+			"cwd": "  ",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": " valid ",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": " valid ",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"result": "/home/user/work/valid",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": " valid ",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/valid/run",
+			"calls": []
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": "a-b",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a-b",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a-b",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a-b",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a-b",
+			"cwd": "",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a-b",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a-b",
+			"cwd": "  ",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a-b",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a-b",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a-b",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a-b",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"result": "/home/user/work/a-b",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a-b",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a-b/run",
+			"calls": []
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": "a.b_c",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a.b_c",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a.b_c",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a.b_c",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a.b_c",
+			"cwd": "",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a.b_c",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a.b_c",
+			"cwd": "  ",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a.b_c",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a.b_c",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a.b_c",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a.b_c",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"result": "/home/user/work/a.b_c",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "a.b_c",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"result": "/clara/playbooks/artifacts/a.b_c/run",
+			"calls": []
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": "-bad",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "-bad",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "-bad",
+			"cwd": "",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "-bad",
+			"cwd": "  ",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "-bad",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "-bad",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "-bad",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": "bad-",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "bad-",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "bad-",
+			"cwd": "",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "bad-",
+			"cwd": "  ",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "bad-",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "bad-",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "bad-",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": "../bad",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "../bad",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "../bad",
+			"cwd": "",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "../bad",
+			"cwd": "  ",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "../bad",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "../bad",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "../bad",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": "",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "",
+			"cwd": "",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "",
+			"cwd": "  ",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "defaultPlaybookCwd",
+			"value": "α",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "α",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "α",
+			"cwd": "",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "α",
+			"cwd": "  ",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "α",
+			"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "α",
+			"cwd": "~/work/{{ playbook-id }}",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "resolvePlaybookCwd",
+			"value": "α",
+			"cwd": "PLAYBOOK_CWD/run",
+			"resolver": false,
+			"error": "Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes",
+			"calls": []
+		},
+		{
+			"op": "expandSettings",
+			"value": {
+				"mcpServers": [
+					{
+						"command": "@/bin/helper",
+						"args": ["~/file"]
+					}
+				],
+				"custom": {
+					"enabled": false,
+					"bytes": 3
+				}
+			},
+			"resolver": false,
+			"result": {
+				"workspace": "/clara/users/user-1",
+				"mcpServers": [
+					{
+						"command": "/clara/bin/helper",
+						"args": ["/home/user/file"]
+					}
+				],
+				"custom": {
+					"enabled": false,
+					"bytes": 3
+				}
+			},
+			"calls": []
+		},
+		{
+			"op": "expandSettings",
+			"value": {
+				"workspace": "",
+				"mcpServers": [
+					{
+						"command": "@/bin/helper",
+						"args": ["~/file"]
+					}
+				],
+				"custom": {
+					"enabled": false,
+					"bytes": 3
+				}
+			},
+			"resolver": false,
+			"result": {
+				"workspace": "/clara/users/user-1",
+				"mcpServers": [
+					{
+						"command": "/clara/bin/helper",
+						"args": ["/home/user/file"]
+					}
+				],
+				"custom": {
+					"enabled": false,
+					"bytes": 3
+				}
+			},
+			"calls": []
+		},
+		{
+			"op": "expandSettings",
+			"value": {
+				"workspace": "~/work",
+				"mcpServers": [
+					{
+						"command": "@/bin/helper",
+						"args": ["~/file"]
+					}
+				],
+				"custom": {
+					"enabled": false,
+					"bytes": 3
+				}
+			},
+			"resolver": false,
+			"result": {
+				"workspace": "/home/user/work",
+				"mcpServers": [
+					{
+						"command": "/clara/bin/helper",
+						"args": ["/home/user/file"]
+					}
+				],
+				"custom": {
+					"enabled": false,
+					"bytes": 3
+				}
+			},
+			"calls": []
+		},
+		{
+			"op": "expandSettings",
+			"value": {
+				"workspace": "@/work",
+				"mcpServers": [
+					{
+						"command": "@/bin/helper",
+						"args": ["~/file"]
+					}
+				],
+				"custom": {
+					"enabled": false,
+					"bytes": 3
+				}
+			},
+			"resolver": false,
+			"result": {
+				"workspace": "/clara/work",
+				"mcpServers": [
+					{
+						"command": "/clara/bin/helper",
+						"args": ["/home/user/file"]
+					}
+				],
+				"custom": {
+					"enabled": false,
+					"bytes": 3
+				}
+			},
+			"calls": []
+		}
+	]
+}

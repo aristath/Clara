@@ -31,7 +31,7 @@ const definition = (): SoulDefinition => ({
 
 describe("modular SOUL", () => {
 	it("saves coordinated module changes, composes each mode in order and restores the whole definition", async () => {
-		const id = await import("./identity")
+		const id = await import("./identity-test-support")
 		const first = await id.saveSoulDefinition(definition(), 0)
 		expect(id.loadIdentity(undefined, "chat").soul).toBe("Shared core\r\n  \n\nOuter")
 		expect(id.loadIdentity("clara", "subconscious").soul).toBe("Inner\n\nShared core\r\n  ")
@@ -46,7 +46,7 @@ describe("modular SOUL", () => {
 		expect(id.identitySnapshot().soulDefinition).toEqual(restored.soulDefinition)
 	})
 	it("rejects stale saves and monolithic overwrites without flattening modules, but supports a CORE-only edit", async () => {
-		const id = await import("./identity")
+		const id = await import("./identity-test-support")
 		await id.saveSoulDefinition(coreSoul("Original"), 0)
 		await id.saveIdentity("soul", "New CORE", 1)
 		expect(id.readIdentity("soul")?.soulDefinition).toEqual(
@@ -67,7 +67,7 @@ describe("modular SOUL", () => {
 		expect(id.nextIdentityVersion("soul")).toBe(4)
 	})
 	it("recovers a complete predecessor if a module is damaged without mixing revisions or reusing its number", async () => {
-		const id = await import("./identity")
+		const id = await import("./identity-test-support")
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		await id.saveSoulDefinition(coreSoul("First"), 0)
 		await id.saveSoulDefinition(definition(), 1)
@@ -85,7 +85,7 @@ describe("modular SOUL", () => {
 		{ ...definition(), compositions: { ...definition().compositions, subconscious: [] } },
 		{ ...definition(), compositions: { ...definition().compositions, other: [SOUL_CORE] } },
 	])("rejects an invalid definition before publishing", async (value) => {
-		const id = await import("./identity")
+		const id = await import("./identity-test-support")
 		await id.saveSoulDefinition(coreSoul("Original"), 0)
 		await expect(id.saveSoulDefinition(value, 1)).rejects.toThrow()
 		expect(id.nextIdentityVersion("soul")).toBe(2)

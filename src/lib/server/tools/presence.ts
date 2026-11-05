@@ -1,5 +1,5 @@
-import { presenceStore } from "../presence/store"
-import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import { executeDomainTool } from "../core/domain-tools.ts"
+import type { BuiltinTool } from "./types"
 
 export const presenceTools: BuiltinTool[] = [
 	{
@@ -17,14 +17,7 @@ export const presenceTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => {
-			const entry = await presenceStore().writeAsync(requiredStringArg(args.text, "text"), ctx?.invocationId)
-			return {
-				ok: true,
-				text: "Presence saved. Identical text reuses its existing entry and timestamp. The room shows the latest distinct states on the next model generation.",
-				data: { entry },
-			}
-		},
+		execute: (args, ctx) => executeDomainTool("presence_write", args, ctx),
 	},
 	{
 		name: "presence_read",
@@ -44,18 +37,6 @@ export const presenceTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const store = presenceStore()
-			const id = optionalStringArg(args.id, "id")
-			if (id) return { ok: true, text: "Saved presence entry.", data: { entry: store.read(id) } }
-			const limit = optionalFiniteNumberArg(args.limit, "limit") ?? 10
-			if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("limit must be a positive integer")
-			const page = store.list(limit, optionalStringArg(args.before, "before"))
-			return {
-				ok: true,
-				text: "Your saved presence, newest first. Use next_before as before for the next page; null means the end.",
-				data: { ...page },
-			}
-		},
+		execute: (args, ctx) => executeDomainTool("presence_read", args, ctx),
 	},
 ]

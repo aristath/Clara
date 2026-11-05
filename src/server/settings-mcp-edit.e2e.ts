@@ -37,8 +37,16 @@ beforeAll(async () => {
 		startBreathing: breathingStart,
 	}))
 
-	const { saveDeviceSettings } = await import("$lib/server/core/settings")
-	saveDeviceSettings({
+	const { createApp } = await import("./app")
+	const app = createApp()
+	const { serve } = await import("./test-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+
+	const { saveDeviceSettings } = await import("$lib/server/core/settings-test-support")
+	await saveDeviceSettings({
 		llmBaseUrl: "http://127.0.0.1:8080/v1",
 		llmApiKey: "local",
 		defaultModel: "default",
@@ -62,14 +70,6 @@ beforeAll(async () => {
 			},
 		],
 	})
-
-	const { createApp } = await import("./app")
-	const app = createApp()
-	const { serve } = await import("./test-server")
-	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
-	})
-	baseURL = `http://127.0.0.1:${port}`
 
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL })

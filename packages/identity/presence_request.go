@@ -1,42 +1,37 @@
 package identity
 
 import (
-	"encoding/json"
 	"errors"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"os"
 	"syscall"
 )
 
-// Presence shares identity's process and SOUL owner, not its revision format.
-func handlePresence(input []byte, id json.RawMessage) []byte {
+// RunPresence is shared by the application owner and the existing wire entry.
+func RunPresence(q *j.Object) *j.Object {
 	reply := j.New()
-	mutation := false
-	frame, err := j.Decode(input)
+	mutation := q.Get("op") == "write" || q.Get("op") == "prepare-write"
+	var err error
+	if numbers, ok := q.Get("numbers").([]any); ok {
+		_, err = j.DecodeSpecialNumbers(q, numbers)
+	}
 	if err == nil {
-		q := frame.(*j.Object).Get("request").(*j.Object)
-		mutation = q.Get("op") == "write" || q.Get("op") == "prepare-write"
-		if numbers, ok := q.Get("numbers").([]any); ok {
-			_, err = j.DecodeSpecialNumbers(q, numbers)
+		known, _ := q.Get("dates").(*j.Object)
+		if known == nil {
+			known = j.New()
 		}
-		if err == nil {
-			known, _ := q.Get("dates").(*j.Object)
-			if known == nil {
-				known = j.New()
+		dates := &presenceDates{known: known, missing: map[string]bool{}}
+		value, pending, e := runPresence(q, dates)
+		if len(dates.missing) > 0 {
+			missing := []any{}
+			for value := range dates.missing {
+				missing = append(missing, value)
 			}
-			dates := &presenceDates{known: known, missing: map[string]bool{}}
-			value, pending, e := runPresence(q, dates)
-			if len(dates.missing) > 0 {
-				missing := []any{}
-				for value := range dates.missing {
-					missing = append(missing, value)
-				}
-				reply.Set("dates", missing)
-			} else if err = e; err == nil {
-				reply.Set("result", value)
-			} else if pending {
-				reply.Set("retryable", true)
-			}
+			reply.Set("dates", missing)
+		} else if err = e; err == nil {
+			reply.Set("result", value)
+		} else if pending {
+			reply.Set("retryable", true)
 		}
 	}
 	if err != nil {
@@ -61,6 +56,5 @@ func handlePresence(input []byte, id json.RawMessage) []byte {
 			}
 		}
 	}
-	output, _ := json.Marshal(map[string]any{"id": id, "reply": map[string]any{"value": json.RawMessage(j.Encode(reply))}})
-	return output
+	return reply
 }

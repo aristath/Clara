@@ -22,10 +22,6 @@ func RunContext(ctx context.Context, q *Object) (any, error) {
 		return Metadata(ctx, text(q.Get("op")), obj(arg(0)))
 	case "normalize-request":
 		return NormalizeRequest(obj(arg(0))), nil
-	case "template-read":
-		return ReadTemplate(text(arg(0)), text(arg(1)))
-	case "template-save":
-		return SaveTemplate(text(arg(0)), text(arg(1)), truth(arg(2)), text(arg(3)), text(arg(4)))
 	case "templates":
 		return ActiveTemplates(text(arg(0)))
 	case "reasoning-push":

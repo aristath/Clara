@@ -5,8 +5,8 @@ import { tmpdir } from "node:os"
 const fault = vi.hoisted(() => ({ op: "", close: undefined as undefined | (() => Promise<void>) }))
 vi.mock("./go-engine.ts", async (original) => {
 	const actual = await original<typeof import("./go-engine.ts")>()
-	const { startAuthTestOwner } = await import("../../../server/test-auth-owner")
-	const owner = await startAuthTestOwner()
+	const { startCoreTestOwner } = await import("../../../server/test-core-owner")
+	const owner = await startCoreTestOwner()
 	fault.close = owner.close
 	return {
 		...actual,

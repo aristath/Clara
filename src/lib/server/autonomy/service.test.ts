@@ -1,4 +1,4 @@
-import { loadDeviceSettings, saveDeviceSettings } from "../core/settings"
+import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
 import { testChatFiles } from "../chat/file-test-support"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { runAutonomyTick, type AutonomyTurnInput } from "./service"

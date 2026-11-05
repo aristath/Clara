@@ -113,22 +113,3 @@ func Run(q *j.Object) *j.Object {
 	}
 	return reply
 }
-func Handle(input []byte) []byte {
-	value, err := j.Decode(input)
-	if err != nil {
-		return j.Encode(j.New("id", nil, "reply", j.New("value", j.New("error", "Invalid settings request"))))
-	}
-	e := object(value)
-	q := object(e.Get("request"))
-	if q == nil {
-		return j.Encode(j.New("id", e.Get("id"), "reply", j.New("value", j.New("error", "Invalid settings request"))))
-	}
-	restored, err := j.DecodeSpecialNumbers(q, array(q.Get("numbers")))
-	if err != nil {
-		return j.Encode(j.New("id", e.Get("id"), "reply", j.New("value", j.New("error", err.Error()))))
-	}
-	reply := Run(object(restored))
-	safe, numbers := j.EncodeSpecialNumbers(reply)
-	object(safe).Set("numbers", numbers)
-	return j.Encode(j.New("id", e.Get("id"), "reply", j.New("value", safe)))
-}

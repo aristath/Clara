@@ -1,22 +1,10 @@
 import { homedir } from "node:os"
-import { join } from "node:path"
 import type { Settings } from "$lib/types/settings"
-import { firstNonEmpty } from "@clara/shared"
-import { CLARA_DIR, PLAYBOOKS_DIR } from "./paths.ts"
-import { currentUserId, userDataDir } from "./users.ts"
+import { CLARA_DIR } from "./paths.ts"
+import { domainQuery } from "./domain-client.ts"
 
-/**
- * Shared device data root. This is where device state such as the playbook runtime,
- * shared integrations, user playbook definitions, and overlays live.
- */
 export const CLARA_DATA_DIR = CLARA_DIR
-
 const HOME_DIR = homedir()
-const PLAYBOOK_ID_RE = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/
-const PLAYBOOK_CWD_RE = /\bPlaybook_CWD\(\s*(?:(['"])([^'"]+)\1)?\s*\)/g
-const PLAYBOOK_CWD_CALL_RE = /\bPlaybook_CWD\s*\(/
-const PLAYBOOK_CWD_PLACEHOLDER_RE = /\bPLAYBOOK_CWD\b/g
-const PLAYBOOK_CWD_PLACEHOLDER_CALL_RE = /\bPLAYBOOK_CWD\s*\(/
 
 export interface PathExpansionContext {
 	workspace?: string
@@ -25,148 +13,69 @@ export interface PathExpansionContext {
 	playbookCwdResolver?: (playbookId: string) => string
 }
 
-function defaultWorkspaceForUser(userId: string = currentUserId()): string {
-	return userDataDir(userId)
+function query<T>(op: string, value?: unknown, context?: string | PathExpansionContext, cwd?: string): T {
+	const ctx = typeof context === "string" ? { workspace: context } : context
+	const resolver = ctx?.playbookCwdResolver
+	const resolved: string[] = []
+	for (;;) {
+		const reply = domainQuery<T>({
+			domain: "paths",
+			op,
+			value,
+			cwd,
+			home: HOME_DIR,
+			context: ctx && { workspace: ctx.workspace, playbookId: ctx.playbookId, playbookCwd: ctx.playbookCwd },
+			resolver: !!resolver,
+			resolved,
+		})
+		if (reply.error !== undefined) throw new Error(reply.error)
+		if (reply.cwd !== undefined && resolver) {
+			resolved.push(resolver(reply.cwd))
+			continue
+		}
+		return reply.result
+	}
+}
+
+// JSON omits undefined fields. Reattach those unchanged values after the native
+// string transformation; the execution host never evaluates the path policy.
+function restoreUndefined(before: unknown, after: unknown): unknown {
+	if (typeof before === "function" || typeof before === "symbol") return before
+	if (before === undefined && after == null) return undefined
+	if (Array.isArray(before) && Array.isArray(after))
+		return before.map((entry, index) => restoreUndefined(entry, after[index]))
+	if (before && after && typeof before === "object" && typeof after === "object") {
+		const output = { ...after } as Record<string, unknown>
+		for (const [key, value] of Object.entries(before)) output[key] = restoreUndefined(value, output[key])
+		return output
+	}
+	return after
 }
 
 export function defaultWorkspace(): string {
-	return defaultWorkspaceForUser()
+	return query("defaultWorkspace")
 }
-
-/**
- * Expand path shorthands inside a string:
- * - `@/foo` to Clara's shared data root (`~/.clara/foo`)
- * - `~/foo` to the OS home directory
- * - `PLAYBOOK_CWD` to the current playbook working directory when a playbook id is set
- * - `Playbook_CWD()` to the current playbook working directory when a playbook id is set
- * - `Playbook_CWD("playbook-id")` to another playbook's default working directory
- */
-export function expandPath(s: string, context: string | PathExpansionContext = defaultWorkspace()): string {
-	const resolved = normalizePathContext(context)
-	return expandBasePath(expandPlaybookCwdPath(s, resolved))
+export function expandPath(value: string, context?: string | PathExpansionContext): string {
+	return query("expandPath", value, context)
 }
-
-export function expandBasePath(s: string): string {
-	return s.replace(/@\//g, `${CLARA_DIR}/`).replace(/~\//g, `${HOME_DIR}/`)
+export function expandBasePath(value: string): string {
+	return query("expandBasePath", value)
 }
-
-export function expandPlaybookCwdPath(s: string, context: string | PathExpansionContext): string {
-	const resolved = normalizePathContext(context)
-	let expanded = s.replace(
-		PLAYBOOK_CWD_RE,
-		(_match, _quote: string | undefined, explicitPlaybookId: string | undefined) =>
-			playbookCwdDir(explicitPlaybookId ?? requirePlaybookContext(resolved.playbookId), resolved),
-	)
-	expanded = expanded.replace(PLAYBOOK_CWD_PLACEHOLDER_RE, (match: string, offset: number, input: string) => {
-		if (isShellEnvPlaybookCwd(input, offset)) return match
-		if (input[offset + match.length] === "(") return match
-		return playbookCwdDir(requirePlaybookContext(resolved.playbookId), resolved)
-	})
-	if (PLAYBOOK_CWD_CALL_RE.test(expanded) || PLAYBOOK_CWD_PLACEHOLDER_CALL_RE.test(expanded)) {
-		throw new Error(
-			'Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD("playbook-id").',
-		)
-	}
-	return expanded
+export function expandPlaybookCwdPath(value: string, context: string | PathExpansionContext): string {
+	return query("expandPlaybookCwdPath", value, context)
 }
-
-/**
- * Recursively apply `expandPath` to every string inside a value. Walks
- * arrays and plain objects; leaves other types untouched. Used to pre-
- * process tool-call arguments so any string field — `path`, `cwd`,
- * `command`, MCP-server-specific params — picks up the substitution
- * without per-tool schema knowledge.
- */
-export function expandPaths<T>(value: T, context: string | PathExpansionContext = defaultWorkspace()): T {
-	if (typeof value === "string") {
-		return expandPath(value, context) as T
-	}
-	if (Array.isArray(value)) {
-		return (value as unknown[]).map((v) => expandPaths(v, context)) as T
-	}
-	if (value !== null && typeof value === "object") {
-		const out: Record<string, unknown> = {}
-		for (const [k, v] of Object.entries(value)) {
-			out[k] = expandPaths(v, context)
-		}
-		return out as T
-	}
-	return value
+export function expandPaths<T>(value: T, context?: string | PathExpansionContext): T {
+	return restoreUndefined(value, query("expandPaths", value, context)) as T
 }
-
-/**
- * Expand `@/` and `~/` in a Settings object so the runtime sees absolute
- * paths even when saved preferences contain shorthand. Use-time only — the
- * persisted user preference keeps the user's literal `@/foo` so re-saving
- * through the UI doesn't bake in machine-specific absolute paths.
- *
- * The `workspace` field itself expands `@/` and `~/`. Every other string field
- * uses the same global shorthand rules.
- */
 export function expandSettings(settings: Settings): Settings {
-	const rawWorkspace = settings.workspace || defaultWorkspace()
-	const workspace = expandPath(rawWorkspace, { workspace: defaultWorkspace() })
-	const rest = expandPaths(settings, { workspace })
-	return { ...rest, workspace }
+	return restoreUndefined(settings, query("expandSettings", settings)) as Settings
 }
-
-export function defaultPlaybookCwd(playbookId: string): string {
-	return join(PLAYBOOKS_DIR, "artifacts", validatePlaybookId(playbookId))
+export function defaultPlaybookCwd(id: string): string {
+	return query("defaultPlaybookCwd", id)
 }
-
-export function resolvePlaybookCwd(playbookId: string, cwd?: string): string {
-	const id = validatePlaybookId(playbookId)
-	const raw = (firstNonEmpty(cwd) ?? "@/playbooks/artifacts/{{playbook-id}}").replace(
-		/\{\{\s*playbook-id\s*\}\}/g,
-		id,
-	)
-	return expandPath(raw, { playbookId: id, playbookCwd: defaultPlaybookCwd(id) })
+export function resolvePlaybookCwd(id: string, cwd?: string): string {
+	return query("resolvePlaybookCwd", id, undefined, cwd)
 }
-
 export function valueUsesPlaybookCwd(value: unknown): boolean {
-	if (typeof value === "string") return PLAYBOOK_CWD_CALL_RE.test(value) || stringUsesPlaybookCwdPlaceholder(value)
-	if (Array.isArray(value)) return value.some((item) => valueUsesPlaybookCwd(item))
-	if (value !== null && typeof value === "object") {
-		return Object.values(value).some((item) => valueUsesPlaybookCwd(item))
-	}
-	return false
-}
-
-function stringUsesPlaybookCwdPlaceholder(value: string): boolean {
-	for (const match of value.matchAll(PLAYBOOK_CWD_PLACEHOLDER_RE)) {
-		if (match.index === undefined) continue
-		if (!isShellEnvPlaybookCwd(value, match.index)) return true
-	}
-	return false
-}
-
-function isShellEnvPlaybookCwd(value: string, offset: number): boolean {
-	return value[offset - 1] === "$" || (value[offset - 1] === "{" && value[offset - 2] === "$")
-}
-
-function normalizePathContext(context: string | PathExpansionContext): PathExpansionContext {
-	return typeof context === "string" ? { workspace: context } : context
-}
-
-function requirePlaybookContext(playbookId: string | undefined): string {
-	if (!playbookId)
-		throw new Error(
-			'PLAYBOOK_CWD and Playbook_CWD() require a playbook execution context; use Playbook_CWD("playbook-id") for a named playbook cwd',
-		)
-	return playbookId
-}
-
-function playbookCwdDir(playbookId: string, context: PathExpansionContext): string {
-	const id = validatePlaybookId(playbookId)
-	if (id === context.playbookId && context.playbookCwd) return context.playbookCwd
-	if (context.playbookCwdResolver) return context.playbookCwdResolver(id)
-	return defaultPlaybookCwd(id)
-}
-
-function validatePlaybookId(playbookId: string): string {
-	const id = playbookId.trim()
-	if (!PLAYBOOK_ID_RE.test(id)) {
-		throw new Error("Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes")
-	}
-	return id
+	return query("valueUsesPlaybookCwd", value)
 }

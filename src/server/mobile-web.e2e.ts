@@ -83,13 +83,6 @@ beforeAll(async () => {
 			const chat = createChatSession(`Fixture ${user} chat`)
 			appendChatMessage(chat.id, "assistant", `Private fixture message for ${user}`)
 		})
-	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings")
-	saveDeviceSettings({
-		...loadDeviceSettings(),
-		llmBaseUrl: "http://127.0.0.1:1/v1",
-		defaultModel: "fixture-only",
-		mcpServers: [],
-	})
 	const { createApp } = await import("./app")
 
 	const { serve, advanceTestClock } = await import("./test-server")
@@ -280,6 +273,13 @@ beforeAll(async () => {
 		upstream.on("error", () => socket.destroy())
 		socket.on("error", () => upstream.destroy())
 		socket.on("close", () => upstream.destroy())
+	})
+	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings-test-support")
+	await saveDeviceSettings({
+		...loadDeviceSettings(),
+		llmBaseUrl: "http://127.0.0.1:1/v1",
+		defaultModel: "fixture-only",
+		mcpServers: [],
 	})
 	browser = await chromium.launch({ headless: true })
 	if (fixtureDirectory) {

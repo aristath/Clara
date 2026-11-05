@@ -1,0 +1,125 @@
+import { beforeEach, expect, it, vi } from "vitest"
+
+const transport = vi.hoisted(() =>
+	Object.assign(vi.fn<(input: Record<string, unknown>) => unknown>(), {
+		async: vi.fn<(input: Record<string, unknown>) => Promise<unknown>>(),
+	}),
+)
+vi.mock("./go-engine.ts", async (actual) => ({
+	...(await actual<typeof import("./go-engine.ts")>()),
+	createGoQuery: () => transport,
+}))
+vi.mock("./paths.ts", () => ({ CLARA_DIR: "/test/clara" }))
+vi.mock("./app-root.ts", () => ({ appRoot: () => "/test/app" }))
+vi.mock("./users.ts", () => ({ currentUserId: () => "user-1" }))
+
+beforeEach(() => {
+	vi.resetModules()
+	transport.mockReset()
+	transport.async.mockReset()
+})
+
+const request = { domain: "scratchpad", op: "write", path: "notes", content: "same\n", mode: "append" }
+const before = { key: "/test/clara/scratchpad/user-1/notes", root: "parent", offset: 12, source: { id: "inode" } }
+
+it("retains the exact Go continuation while publication is in flight", async () => {
+	let finish!: (reply: unknown) => void
+	transport.async
+		.mockImplementationOnce((input: Record<string, unknown>) =>
+			Promise.resolve({ next: { ...input, before }, source: { path: "/test/clara", id: "root" } }),
+		)
+		.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+	const client = await import("./domain-client.ts")
+	const pending = client.domainQueryAsync(request)
+	await vi.waitFor(() => expect(transport.async).toHaveBeenCalledTimes(2))
+	const [active] = client.domainObservations().active
+	expect(active).toMatchObject({ ...request, before, user: "user-1" })
+	expect(typeof active.callId).toBe("string")
+	expect(transport.async.mock.calls[1][0].callId).toBe(transport.async.mock.calls[0][0].callId)
+	finish({ result: { bytes: 5 } })
+	expect(await pending).toMatchObject({ result: { bytes: 5 } })
+	expect(client.domainObservations().active).toEqual([])
+})
+
+it("recovers a lost publication reply using its retained offset rather than preparing again", async () => {
+	const { GoTransportError } = await import("./go-engine.ts")
+	transport.async
+		.mockImplementationOnce((input: Record<string, unknown>) => Promise.resolve({ next: { ...input, before } }))
+		.mockRejectedValueOnce(new GoTransportError("worker replaced"))
+		.mockResolvedValueOnce({ result: { bytes: 5 } })
+	const client = await import("./domain-client.ts")
+	const deferred = vi.fn()
+	const pending = client.domainQueryAsync(request, deferred)
+	await vi.waitFor(() => expect(deferred).toHaveBeenCalledTimes(1))
+	expect(client.domainObservations().active).toEqual([expect.objectContaining({ before, recovering: true })])
+	await pending
+	expect(transport.async.mock.calls[2][0]).toMatchObject({ before, recovering: true })
+	expect(transport.async.mock.calls[2][0].callId).toBe(transport.async.mock.calls[0][0].callId)
+	expect(client.domainObservations().active).toEqual([])
+})
+
+it("keeps a synchronous lost publication recoverable after returning the interruption", async () => {
+	const { GoTransportError } = await import("./go-engine.ts")
+	let finish!: (reply: unknown) => void
+	transport
+		.mockImplementationOnce((input: Record<string, unknown>) => ({ next: { ...input, before } }))
+		.mockImplementationOnce(() => {
+			throw new GoTransportError("worker replaced")
+		})
+	transport.async.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+	const client = await import("./domain-client.ts")
+	expect(() => client.domainQuery(request)).toThrow("worker replaced")
+	expect(client.domainObservations().active).toEqual([expect.objectContaining({ before, recovering: true })])
+	expect(transport.async.mock.calls[0][0]).toMatchObject({ before, recovering: true })
+	finish({ result: { bytes: 5 } })
+	await vi.waitFor(() => expect(client.domainObservations().active).toEqual([]))
+})
+
+it("retains public Go observations without issuing another domain request", async () => {
+	const client = await import("./domain-client.ts")
+	const source = { path: "/test/clara", id: "original" }
+	const latest = { owner: "1:100", version: 3, states: [{ path: "known", known: true }] }
+	expect(client.domainObservations({ source, observation: latest })).toMatchObject({ source, observation: latest })
+	expect(client.domainObservations({ observation: { ...latest, version: 2, states: [] } }).observation).toEqual(
+		latest,
+	)
+	expect(transport).not.toHaveBeenCalled()
+	expect(transport.async).not.toHaveBeenCalled()
+})
+
+it("holds public prepared writes alongside live private calls without dispatching either twice", async () => {
+	const client = await import("./domain-client.ts")
+	let finish!: (value: unknown) => void
+	transport.async.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+	const privateCall = client.domainQueryAsync({ ...request, callId: "private" })
+	const pending = { domain: "identity", op: "publish", callId: "public", plans: [{ revision: 1 }], public: true }
+	expect(client.domainObservations({ pending }).active).toEqual([
+		expect.objectContaining({ callId: "private" }),
+		pending,
+	])
+	expect(client.domainObservations({ settled: "public" }).active).toEqual([
+		expect.objectContaining({ callId: "private" }),
+	])
+	expect(transport.async).toHaveBeenCalledTimes(1)
+	finish({ result: true })
+	await privateCall
+	expect(client.domainObservations().active).toEqual([])
+})
+
+it("retains the called settings value when the caller edits its draft during a lost preparation reply", async () => {
+	const { GoTransportError } = await import("./go-engine.ts")
+	transport.async
+		.mockRejectedValueOnce(new GoTransportError("preparation reply lost"))
+		.mockResolvedValueOnce({ result: { saved: true } })
+	const client = await import("./domain-client.ts")
+	const value = { defaultModel: "selected", nested: { keep: "original" } }
+	const pending = client.domainQueryAsync({ domain: "settings", op: "save-device", value })
+	value.defaultModel = "later draft"
+	value.nested.keep = "changed"
+	await pending
+	expect(transport.async.mock.calls[1][0].value).toEqual({
+		defaultModel: "selected",
+		nested: { keep: "original" },
+	})
+	expect(client.domainObservations().active).toEqual([])
+})

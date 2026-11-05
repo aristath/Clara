@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process"
 import {
 	chmodSync,
 	mkdtempSync,
@@ -12,7 +11,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
-import { identityQuery } from "../core/identity-engine.ts"
+import { domainTransport as identityQuery } from "../core/domain-client.ts"
 import { GoTransportError } from "../core/go-engine.ts"
 import { PresenceStore } from "./store.ts"
 const roots: string[] = []
@@ -20,22 +19,6 @@ function root() {
 	const path = mkdtempSync(join(tmpdir(), "clara-presence-recovery-"))
 	roots.push(path)
 	return path
-}
-function nativePids(): number[] {
-	try {
-		return execFileSync("pgrep", ["-P", String(process.pid), "-x", "identity"], { encoding: "utf8" })
-			.trim()
-			.split(/\s+/)
-			.map(Number)
-	} catch {
-		return []
-	}
-}
-async function kill() {
-	const [pid] = nativePids()
-	expect(pid).toBeGreaterThan(0)
-	process.kill(pid, "SIGKILL")
-	await vi.waitFor(() => expect(nativePids()).not.toContain(pid))
 }
 afterEach(() => {
 	vi.restoreAllMocks()
@@ -49,8 +32,7 @@ it.each(["  Café\nready α🐶  ", "Lone UTF16 unit \ud800"])(
 		let losses = 2
 		vi.spyOn(identityQuery, "async").mockImplementation(async (request) => {
 			const reply = await original(request)
-			if (request.domain === "presence" && request.op === "write" && losses-- > 0) {
-				await kill()
+			if (request.domain === "presence" && request.op === "write" && request.guard && losses-- > 0) {
 				throw new GoTransportError("Completed presence reply lost")
 			}
 			return reply
@@ -78,7 +60,7 @@ it.skipIf(process.getuid?.() === 0)(
 		vi.spyOn(identityQuery, "async").mockImplementation(async (request) => {
 			const reply = await original(request)
 			const value = reply as { error?: string; retryable?: boolean }
-			if (request.domain === "presence" && request.op === "prepare-write" && value.error && !repaired) {
+			if (request.domain === "presence" && request.op === "write" && !request.guard && value.error && !repaired) {
 				expect(value.retryable).toBe(true)
 				chmodSync(parent, 0o700)
 				repaired = true
@@ -115,7 +97,7 @@ it("orders concurrent same-text writes and retains all distinct states", async (
 	)
 	expect(store.list(100).entries).toHaveLength(21)
 })
-it("retains the original directory through worker loss and a foreign replacement", async () => {
+it("retains the original directory through reply loss and a foreign replacement", async () => {
 	const outer = root(),
 		directory = join(outer, "presence"),
 		held = join(outer, "held"),
@@ -126,12 +108,11 @@ it("retains the original directory through worker loss and a foreign replacement
 		repaired = false
 	vi.spyOn(identityQuery, "async").mockImplementation(async (request) => {
 		const reply = await original(request)
-		if (request.domain === "presence" && request.op === "write" && !lost) {
+		if (request.domain === "presence" && request.op === "write" && request.guard && !lost) {
 			lost = true
 			renameSync(directory, held)
 			mkdirSync(directory)
 			writeFileSync(join(directory, "keep"), "foreign")
-			await kill()
 			throw new GoTransportError("Directory moved after completed presence write")
 		}
 		const value = reply as { retryable?: boolean; error?: string }
@@ -167,12 +148,12 @@ it("resolves relative directories at the caller and retains an awaited write's o
 		first = root(),
 		second = root()
 	const original = identityQuery.async
-	new PresenceStore(first).list() // Start the shared worker before changing caller cwd.
+	new PresenceStore(first).list() // Start the shared owner before changing caller cwd.
 	const store = new PresenceStore("notes")
 	let changed = false
 	vi.spyOn(identityQuery, "async").mockImplementation(async (request) => {
 		const reply = await original(request)
-		if (request.domain === "presence" && request.op === "prepare-write" && !changed) {
+		if (request.domain === "presence" && request.op === "write" && !request.guard && !changed) {
 			changed = true
 			process.chdir(second)
 		}

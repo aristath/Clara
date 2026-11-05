@@ -20,7 +20,7 @@ afterEach(() => rmSync(TMP_HOME, { recursive: true, force: true }))
 async function fresh() {
 	vi.resetModules()
 	const contextual = await import("./contextual")
-	const identity = await import("../core/identity")
+	const identity = await import("../core/identity-test-support")
 	return { ...contextual, ...identity }
 }
 

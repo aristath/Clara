@@ -1,6 +1,25 @@
 import { afterEach, expect, it, vi } from "vitest"
 import type { Cookies } from "$lib/server/http-kit"
-const effects = vi.hoisted(() => ({ seed: vi.fn(), logout: vi.fn<(user: string, cookies: Cookies) => void>() }))
+const effects = vi.hoisted(() => ({
+	seed: vi.fn(),
+	logout: vi.fn<(user: string, cookies: Cookies) => void>(),
+	volume: vi.fn(),
+	speech: vi.fn().mockResolvedValue(undefined),
+	breathing: vi.fn().mockResolvedValue(undefined),
+	voice: vi.fn().mockResolvedValue(undefined),
+	mcp: vi.fn(),
+	heartbeat: vi.fn(),
+	autonomy: vi.fn().mockResolvedValue(undefined),
+	preset: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock("$lib/server/integrations/breathing-output", () => ({ applyBreathingVolume: effects.volume }))
+vi.mock("$lib/server/integrations/audio-output", () => ({ applySpeechVolume: effects.speech }))
+vi.mock("$lib/server/integrations/breathing", () => ({ configureDefaultBreathing: effects.breathing }))
+vi.mock("$lib/server/audio/voice-listener", () => ({ configureVoiceListener: effects.voice }))
+vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: effects.mcp }))
+vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbeat: effects.heartbeat }))
+vi.mock("$lib/server/autonomy/service", () => ({ reloadAutonomyTimers: effects.autonomy }))
+vi.mock("$lib/server/integrations/sound-breathing", () => ({ getDefaultBreathingPreset: effects.preset }))
 vi.mock("$lib/server/core/identity", () => ({ seedSoul: effects.seed }))
 vi.mock("$lib/server/notifications/push", () => ({ removeBrowserPushOnLogout: effects.logout }))
 vi.mock("$lib/server/mobile", () => ({
@@ -77,4 +96,51 @@ it("does not dispatch arbitrary actions", async () => {
 		}),
 	)
 	expect(response.status).toBe(404)
+})
+
+it("applies Go-published device settings to all live consumers despite a failed speech update", async () => {
+	vi.clearAllMocks()
+	effects.speech.mockRejectedValueOnce(new Error("audio temporarily unavailable"))
+	const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+	const servers = [{ name: "selected", command: "fixture" }]
+	const response = await ownerEffect(
+		new Request("http://private/_clara/effects", {
+			method: "POST",
+			body: JSON.stringify({
+				action: "settingsDeviceApplied",
+				userId: "user-1",
+				args: {
+					previous: { breathingVolume: 0.5 },
+					saved: { breathingVolume: 0.8, mcpServers: servers, activityHeartbeatMs: 45000 },
+				},
+			}),
+		}),
+	)
+	expect(response.status).toBe(200)
+	expect(effects.volume).toHaveBeenCalledWith(0.8)
+	expect(effects.speech).toHaveBeenCalledOnce()
+	expect(effects.breathing).toHaveBeenCalledOnce()
+	expect(effects.voice).toHaveBeenCalledOnce()
+	expect(effects.mcp).toHaveBeenCalledWith(servers)
+	expect(effects.heartbeat).toHaveBeenCalledWith(45000)
+	expect(effects.autonomy).toHaveBeenCalledOnce()
+	expect(error).toHaveBeenCalledWith("Failed to update active speech volume:", expect.any(Error))
+})
+
+it("validates selected breathing presets and forwards the user reconciliation flag", async () => {
+	vi.clearAllMocks()
+	for (const [action, args] of [
+		["validateBreathingPreset", { id: "selected.wav" }],
+		["settingsUserApplied", { force: true }],
+	] as const) {
+		const response = await ownerEffect(
+			new Request("http://private/_clara/effects", {
+				method: "POST",
+				body: JSON.stringify({ action, userId: "user-2", args }),
+			}),
+		)
+		expect(response.status).toBe(200)
+	}
+	expect(effects.preset).toHaveBeenCalledWith("selected.wav")
+	expect(effects.breathing).toHaveBeenCalledWith(true)
 })

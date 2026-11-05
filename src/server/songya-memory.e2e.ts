@@ -58,9 +58,15 @@ beforeAll(async () => {
 		...(await original<typeof import("$lib/server/integrations/llm")>()),
 		fetchModelContextWindow: () => Promise.resolve(262144),
 	}))
-	const { saveDeviceSettings } = await import("$lib/server/core/settings")
+	const { createApp } = await import("./app"),
+		{ serve } = await import("./test-server")
+	const app = createApp()
+	const port = await new Promise<number>((r) => {
+		server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => r(info.port))
+	})
+	const { saveDeviceSettings } = await import("$lib/server/core/settings-test-support")
 	// No engine selector: fresh startup defaults to Songya despite retained legacy settings.
-	saveDeviceSettings({
+	await saveDeviceSettings({
 		llmBaseUrl: base,
 		llmApiKey: "fixture",
 		defaultModel: "fixture",
@@ -72,12 +78,6 @@ beforeAll(async () => {
 	mkdirSync(old, { recursive: true })
 	writeFileSync(join(old, ".consolidation.json"), '{"version":2,"pending":{"accepted":{"owner":"user-1","retryAt":0}}}')
 	legacy = readFileSync(join(old, ".consolidation.json"))
-	const { createApp } = await import("./app"),
-		{ serve } = await import("./test-server")
-	const app = createApp()
-	const port = await new Promise<number>((r) => {
-		server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => r(info.port))
-	})
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({
 		baseURL: `http://127.0.0.1:${port}`,

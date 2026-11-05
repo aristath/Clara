@@ -4,7 +4,7 @@ import { chdir, cwd } from "node:process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { listSkillRecords, listSkills, loadSkill } from "./skills"
+import { listSkillRecords, listSkills, loadSkill } from "./test-support"
 import { resolveAgent } from "./agents"
 
 describe("skills", () => {

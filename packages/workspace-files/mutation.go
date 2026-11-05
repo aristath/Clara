@@ -16,11 +16,11 @@ type fileState struct {
 	Payload string `json:"payload"`
 }
 type mutationState struct {
+	Key         string     `json:"key,omitempty"`
 	Root        string     `json:"root"`
 	Offset      int64      `json:"offset,omitempty"`
 	Source      *fileState `json:"source,omitempty"`
 	Destination *fileState `json:"destination,omitempty"`
-	Staged      *fileState `json:"staged,omitempty"`
 }
 
 func fileID(info os.FileInfo) string {
@@ -70,8 +70,6 @@ func (w Workspace) prepareMutation(q Request) (*mutationState, error) {
 			return nil, errors.New("Cannot rename the workspace root")
 		case "delete":
 			return nil, errors.New("Cannot delete the workspace root")
-		case "publish":
-			return nil, errors.New("A file path is required")
 		}
 	}
 	switch q.Action {
@@ -99,14 +97,6 @@ func (w Workspace) prepareMutation(q Request) (*mutationState, error) {
 				return nil, errors.New("Destination already exists")
 			}
 		}
-	case "publish":
-		before.Destination, err = observe(t.absolute)
-		if err != nil {
-			return nil, err
-		}
-		// A previously published, hash-matching destination needs no staging file.
-		// Failure to observe staging never authorizes a destructive recovery retry.
-		before.Staged, _ = observe(q.StagedPath)
 	default:
 		return nil, fmt.Errorf("Unknown workspace mutation %s", q.Action)
 	}
@@ -123,8 +113,6 @@ func (w Workspace) mutate(q Request) (any, error) {
 			return nil, errors.New("Cannot rename the workspace root")
 		case "delete":
 			return nil, errors.New("Cannot delete the workspace root")
-		case "publish":
-			return nil, errors.New("A file path is required")
 		}
 	}
 	if q.Before == nil {
@@ -172,33 +160,6 @@ func (w Workspace) mutate(q Request) (any, error) {
 			return nil, mutationChanged()
 		}
 		return w.Delete(q.Path)
-	case "publish":
-		if q.Recovering && sameFile(current, q.Before.Staged) {
-			return entry(t.relative, t.absolute)
-		}
-		if current != nil && !q.Overwrite {
-			info, err := storage.Stat(t.absolute)
-			if err != nil {
-				return nil, err
-			}
-			return existingPublication(t, info, q.SHA256)
-		}
-		if !sameState(current, q.Before.Destination) {
-			return nil, mutationChanged()
-		}
-		if q.Before.Staged != nil {
-			stage, err := observe(q.StagedPath)
-			if err != nil {
-				return nil, err
-			}
-			// Creating/removing hard links changes ctime, not the staged payload.
-			if !sameFile(stage, q.Before.Staged) || stage.Payload != q.Before.Staged.Payload {
-				return nil, mutationChanged()
-			}
-		} else if q.Recovering {
-			return nil, mutationChanged()
-		}
-		return w.Publish(q.Path, q.StagedPath, q.Overwrite, q.SHA256)
 	default:
 		return nil, fmt.Errorf("Unknown workspace mutation %s", q.Op)
 	}

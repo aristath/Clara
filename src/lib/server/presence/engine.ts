@@ -1,11 +1,7 @@
 import { resolve } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
 import { getSystemErrorName } from "node:util"
-import { identityQuery } from "../core/identity-engine.ts"
+import { domainQuery, domainQueryAsync } from "../core/domain-client.ts"
 import { GoTransportError } from "../core/go-engine.ts"
-import { encodeGoValues } from "../core/go-values.ts"
-import { USERS_DIR } from "../core/paths.ts"
-import { currentUserId, DEFAULT_USER_ID } from "../core/users.ts"
 
 interface Reply<T> {
 	result: T
@@ -34,9 +30,6 @@ function request(op: string, args: Record<string, unknown>) {
 		...args,
 		domain: "presence",
 		op,
-		usersRoot: USERS_DIR,
-		user: currentUserId(),
-		defaultUser: DEFAULT_USER_ID,
 	}
 }
 function recoverable(error: unknown): boolean {
@@ -45,7 +38,7 @@ function recoverable(error: unknown): boolean {
 		(error instanceof Error && !!(error as { retryable?: boolean }).retryable)
 	)
 }
-function resolveDates(reply: Reply<unknown>, input: Record<string, unknown>): boolean {
+export function resolvePresenceDates(reply: Reply<unknown>, input: Record<string, unknown>): boolean {
 	if (!reply.dates) return false
 	const previous = input.dates as Record<string, { at: number; order: number }> | undefined
 	const values = [...new Set([...Object.keys(previous ?? {}), ...reply.dates])].sort((a, b) => a.localeCompare(b))
@@ -64,8 +57,8 @@ export function presenceQuery<T>(op: string, args: Record<string, unknown> = {})
 	let retried = false
 	for (;;) {
 		try {
-			const reply = identityQuery<Reply<T>>(encodeGoValues(input))
-			if (resolveDates(reply, input)) continue
+			const reply = domainQuery<T>(input)
+			if (resolvePresenceDates(reply, input)) continue
 			return result(reply)
 		} catch (error) {
 			if (retried || !recoverable(error)) throw error
@@ -76,18 +69,9 @@ export function presenceQuery<T>(op: string, args: Record<string, unknown> = {})
 }
 export async function presenceQueryAsync<T>(op: string, args: Record<string, unknown> = {}): Promise<T> {
 	const input: Record<string, unknown> = request(op, args)
-	let reported = false
 	for (;;) {
-		try {
-			const reply = await identityQuery.async<Reply<T>>(encodeGoValues(input))
-			if (resolveDates(reply, input)) continue
-			return result(reply)
-		} catch (error) {
-			if (!recoverable(error)) throw error
-			if (!reported) console.warn(`Presence ${op} pending; retrying.`, error)
-			reported = true
-			input.recovering = true
-			await sleep(250)
-		}
+		const reply = await domainQueryAsync<T>(input)
+		if (resolvePresenceDates(reply, input)) continue
+		return result(reply)
 	}
 }

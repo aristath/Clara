@@ -125,6 +125,11 @@ beforeAll(async () => {
 		fetchModelContextWindow: () => Promise.resolve(262144),
 		createLLMClient: () => nativeFixture,
 	}))
+	const { createApp } = await import("./app"),
+		{ serve } = await import("./test-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
 	const { saveIdentity } = await import("$lib/server/core/identity")
 	await saveIdentity("soul", "Inspector SOUL", 0, "user-1")
 	await saveIdentity("user", "Inspector USER", 0, "user-1")
@@ -138,8 +143,8 @@ beforeAll(async () => {
 			legacyPresence(presenceStore(), `Latest inspector presence ${i}`, `legacy-duplicate-${i}`, 4000 + i)
 		}
 	})
-	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings")
-	saveDeviceSettings({
+	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings-test-support")
+	await saveDeviceSettings({
 		contextSize: 262144,
 		defaultModel: "inspector",
 		llmBaseUrl: "http://127.0.0.1:1/v1",
@@ -148,11 +153,6 @@ beforeAll(async () => {
 		presenceContextMessages: 1,
 	})
 	await runWithUserContext("user-1", () => saveUserPreferences({ workspace: root }))
-	const { createApp } = await import("./app"),
-		{ serve } = await import("./test-server")
-	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
-	})
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1360, height: 900 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
@@ -303,9 +303,9 @@ it("previews recent results and older retrieval instructions while opening a cha
 	const { chatStore } = await import("$lib/server/chat/file-store")
 	const { readCompactRecord } = await import("$lib/server/chat/compact-view")
 	const { chatToolResultId } = await import("$lib/server/chat/tool-result-reference")
-	const { loadDeviceSettings, saveDeviceSettings } = await import("$lib/server/core/settings")
+	const { loadDeviceSettings, saveDeviceSettings } = await import("$lib/server/core/settings-test-support")
 	const originalCompaction = resolveChatCompaction(loadDeviceSettings().chatCompaction)
-	saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: { ...originalCompaction, recentMessages: 10 } })
+	await saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: { ...originalCompaction, recentMessages: 10 } })
 	const subconcious = vi
 		.spyOn(compaction, "compactionSubconcious")
 		.mockResolvedValue({ output: "Short summary.", finish_reason: "stop" })
@@ -371,7 +371,7 @@ it("previews recent results and older retrieval instructions while opening a cha
 			(m) => (m as { role: string }).role === "tool" || "tool_calls" in (m as object),
 		),
 	).toBe(false)
-	saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: { ...originalCompaction, recentMessages: 0 } })
+	await saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: { ...originalCompaction, recentMessages: 0 } })
 	const compactPreview = (await (
 		await context.request.get(`/api/sessions/${old.id}/context?source=preview`)
 	).json()) as { snapshot: ChatContextSnapshot }
@@ -406,7 +406,7 @@ it("previews recent results and older retrieval instructions while opening a cha
 		expect(await page.locator(".chat-message.assistant").textContent()).not.toContain("[COMPACTED]")
 		expect(requests).toHaveLength(before)
 	} finally {
-		saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: originalCompaction })
+		await saveDeviceSettings({ ...loadDeviceSettings(), chatCompaction: originalCompaction })
 		await stopChatCompaction()
 		subconcious.mockRestore()
 		await context.request.delete(`/api/sessions/${old.id}`)

@@ -23,6 +23,7 @@ describe("internal chat media API", () => {
 		const response = await route.GET({
 			locals: { userId: "user-1" },
 			url: new URL("http://test/api/chat/media?path=Incoming/Web/id/clip.mp4"),
+			request: new Request("http://test/api/chat/media?path=Incoming/Web/id/clip.mp4"),
 		} as unknown as Parameters<typeof route.GET>[0])
 
 		expect(response.headers.get("content-type")).toBe("video/mp4")
@@ -39,6 +40,7 @@ describe("internal chat media API", () => {
 		const response = await route.GET({
 			locals: { userId: "user-1" },
 			url: new URL("http://test/api/chat/media?path=Incoming/Web/id/animation.gif"),
+			request: new Request("http://test/api/chat/media?path=Incoming/Web/id/animation.gif"),
 		} as unknown as Parameters<typeof route.GET>[0])
 
 		expect(response.headers.get("content-type")).toBe("image/gif")
@@ -56,6 +58,7 @@ describe("internal chat media API", () => {
 			route.GET({
 				locals: { userId: "user-1" },
 				url: new URL("http://test/api/chat/media?path=secret.txt"),
+				request: new Request("http://test/api/chat/media?path=secret.txt"),
 			} as unknown as Parameters<typeof route.GET>[0]),
 		).rejects.toMatchObject({ status: 415 })
 	})

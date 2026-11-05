@@ -2,12 +2,9 @@ package workspacefiles
 
 import (
 	"bytes"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"errors"
 	storage "github.com/aristath/go-storage"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -71,7 +68,8 @@ func (w Workspace) List(path string) (Listing, error) {
 		if child.Type()&os.ModeSymlink != 0 || !child.IsDir() && !child.Type().IsRegular() {
 			continue
 		}
-		if w.otherUser(filepath.Join(t.canonical, child.Name())) {
+		canonical := filepath.Join(t.canonical, child.Name())
+		if w.otherUser(canonical) || privatePath(canonical) || privatePath(filepath.Join(t.relative, child.Name())) {
 			continue
 		}
 		row, err := entry(filepath.Join(t.relative, child.Name()), filepath.Join(t.absolute, child.Name()))
@@ -80,7 +78,7 @@ func (w Workspace) List(path string) (Listing, error) {
 		}
 		listing.Entries = append(listing.Entries, row)
 	}
-	// Locale-sensitive display ordering remains in the JS caller, as before.
+	// The application owner applies locale-sensitive display ordering.
 	return listing, nil
 }
 func (w Workspace) regularFile(path string) (target, os.FileInfo, error) {
@@ -203,11 +201,40 @@ func (w Workspace) Inspect(path string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	return File{Path: t.relative, AbsolutePath: t.absolute, Filename: filepath.Base(t.absolute), SizeBytes: info.Size(), MimeType: MimeType(t.absolute)}, nil
+	return describeFile(t, info), nil
 }
 
-// PrepareWrite authorizes before the caller consumes or writes any upload bytes.
-// Node retains byte transport; the Go owner validates and inspects destinations.
+func describeFile(t target, info os.FileInfo) File {
+	return File{Path: t.relative, AbsolutePath: t.absolute, Filename: filepath.Base(t.absolute), SizeBytes: info.Size(), MimeType: MimeType(t.absolute)}
+}
+
+// Open retains requested/canonical authorization through descriptor acquisition.
+// An ordinary atomic replacement is re-read before any response bytes are sent.
+func (w Workspace) Open(ctx context.Context, path string) (*os.File, File, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, File{}, err
+		}
+		t, _, err := w.regularFile(path)
+		if err != nil {
+			return nil, File{}, err
+		}
+		stream, info, err := storage.OpenReadFile(t.absolute)
+		if err != nil {
+			return nil, File{}, err
+		}
+		current, currentInfo, err := w.regularFile(path)
+		if err == nil && t.canonical == current.canonical && os.SameFile(info, currentInfo) {
+			return stream, describeFile(t, info), nil
+		}
+		_ = stream.Close()
+		if err != nil {
+			return nil, File{}, err
+		}
+	}
+}
+
+// PrepareWrite authorizes both requested and canonical paths before creating parents.
 func (w Workspace) PrepareWrite(path string) (map[string]string, error) {
 	t, err := w.resolve(path, false, true)
 	if err != nil {
@@ -217,84 +244,4 @@ func (w Workspace) PrepareWrite(path string) (map[string]string, error) {
 		return nil, err
 	}
 	return map[string]string{"absolutePath": t.absolute}, nil
-}
-func (w Workspace) PublishStream(path, staged string) (Entry, error) {
-	t, err := w.resolve(path, false, true)
-	if err != nil {
-		return Entry{}, err
-	}
-	if err = storage.Link(staged, t.absolute); err != nil {
-		if !os.IsExist(err) {
-			return Entry{}, err
-		}
-		// A lost reply may follow successful publication. Only this staging
-		// file's hard link is ours; an unrelated destination remains a collision.
-		source, sourceErr := storage.Lstat(staged)
-		dest, destErr := storage.Lstat(t.absolute)
-		if sourceErr != nil || destErr != nil || !os.SameFile(source, dest) {
-			return Entry{}, err
-		}
-	}
-	return entry(t.relative, t.absolute)
-}
-func existingPublication(t target, info os.FileInfo, sha string) (Entry, error) {
-	if !info.Mode().IsRegular() {
-		return Entry{}, errors.New("Destination is not a file")
-	}
-	file, err := storage.Open(t.absolute)
-	if err != nil {
-		return Entry{}, err
-	}
-	hash := sha256.New()
-	_, err = io.Copy(hash, file)
-	closeErr := file.Close()
-	if err != nil {
-		return Entry{}, err
-	}
-	if closeErr != nil {
-		return Entry{}, closeErr
-	}
-	if hex.EncodeToString(hash.Sum(nil)) != sha {
-		return Entry{}, errors.New("Destination already exists")
-	}
-	return entry(t.relative, t.absolute)
-}
-func (w Workspace) Publish(path, staged string, overwrite bool, sha string) (Entry, error) {
-	t, err := w.resolve(path, false, true)
-	if err != nil {
-		return Entry{}, err
-	}
-	if t.relative == "" {
-		return Entry{}, errors.New("A file path is required")
-	}
-	if err = storage.MkdirAll(filepath.Dir(t.absolute), 0777); err != nil {
-		return Entry{}, err
-	}
-	info, err := storage.Stat(t.absolute)
-	if err != nil && !os.IsNotExist(err) {
-		return Entry{}, err
-	}
-	if err == nil {
-		if !info.Mode().IsRegular() {
-			return Entry{}, errors.New("Destination is not a file")
-		}
-		if !overwrite {
-			return existingPublication(t, info, sha)
-		}
-		random := make([]byte, 16)
-		if _, err = rand.Read(random); err != nil {
-			return Entry{}, err
-		}
-		temporary := filepath.Join(filepath.Dir(t.absolute), "."+filepath.Base(t.absolute)+".upload-"+hex.EncodeToString(random))
-		defer storage.Remove(temporary)
-		if err = storage.Link(staged, temporary); err != nil {
-			return Entry{}, err
-		}
-		if err = storage.Rename(temporary, t.absolute); err != nil {
-			return Entry{}, err
-		}
-	} else if err = storage.Link(staged, t.absolute); err != nil {
-		return Entry{}, err
-	}
-	return entry(t.relative, t.absolute)
 }

@@ -8,8 +8,9 @@ autonomy, automatic recall policy, and SOUL-update preferences. The root is
 derived from Core's home, not its workspace. The existing settings editor, tools,
 background services, manual SOUL-update script, and phone bridge all use the same
 settings loader. Device settings use the shared JSON record, owned by the
-[Go settings package](../packages/settings/README.md). TypeScript retains HTTP
-handling, request context and live-service reconciliation.
+[Go settings package](../packages/settings/README.md). Go Core owns HTTP and
+request context; the existing Node resource executor applies published settings
+to live services.
 
 User preferences remain in `users/<user-id>/settings.json`. Authentication and pairing use their [security files](authentication-storage.md);
 No source database record or table is removed or updated.
@@ -24,7 +25,7 @@ with a private, flushed file using mode `0600`.
 Each read validates the canonical file, including known nested field types. MCP
 entries require a string name; partial settings and unknown fields are preserved, including across edits.
 Unknown fields remain outside the normalized public settings projection.
-A missing file means a new configuration. Malformed or unreadable files report an
+A previously unobserved missing file means a new configuration. Malformed or unreadable files report an
 error, remain untouched by reads, and require explicit repair or a valid save.
 
 A failure before publication preserves the previous configuration. A failure in
@@ -36,13 +37,13 @@ reconciliation follows the visible settings, and saving may be retried.
 `contextSize` and `memoryContext` belong to `shared/settings.json` and apply to all profiles.
 Profile preferences do not override them. The settings API atomically replaces the canonical file.
 
-Core carries observed record and directory identity across native worker restarts.
+Core carries observed record and directory identity across owner reconnections.
 A previously observed configuration that disappears is unavailable, not a fresh
 configuration. Restore its original record/directory to resume pending work.
 Conflicting external edits are preserved and reported for review. A valid explicit
 canonical replacement can repair malformed records.
 
-User-preference saves now use atomic publication too, retaining existing file
+User-preference saves use atomic publication, retaining existing file
 permissions and authorized symlink targets. A publication whose final flush fails
 still triggers reconciliation of visible preferences before reporting the error.
 Durability confirmation retries without rewriting the applied configuration.
@@ -52,3 +53,13 @@ Durability confirmation retries without rewriting the applied configuration.
 Songya is the long-term memory engine. Its MCP registration selects the store and
 its `config.json` configures embeddings. Shared `memoryContext` controls automatic
 recall. See [memory](memory.md).
+
+## Operator integration configuration
+
+After building at its installed path, use `.bin/clara-configure songya [store]`
+or `.bin/clara-configure calendar-sync /absolute/path/to/python`. The commands
+edit the latest raw settings through the running Go owner, or claim Clara's data
+directory for an offline edit. Other fields and server options are preserved.
+An uncertain online response is reported without a fallback writer. If the Node
+execution host is still alive while Go recovers, wait for its owner connection.
+Restart Clara after changing integration configuration.

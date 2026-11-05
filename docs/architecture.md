@@ -3,8 +3,9 @@
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 Clara Core has a [Go application host](../packages/core) and one temporary private
 Node execution Core. Go owns the public listener, connection lifecycle and authentication/profile
-application boundary. Node retains application execution and the native store
-owners scheduled for later handoffs. Clients share the same contracts. Inference and auxiliary
+application boundary. Go also owns settings, identity, instructions, workspace files, scratchpad and
+presence application APIs. Node retains execution and domain owners scheduled for
+later handoffs. Clients share the same contracts. Inference and auxiliary
 services keep their separate process lifecycles.
 
 ## Runtime entry points
@@ -53,9 +54,9 @@ releases coordinate both units. See [operations](operations.md) and the
   of private sessions. Go conversations selects stored data; Core retains unlock grants,
   live activity and transient request snapshots.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
-- [instructions](../src/lib/server/instructions): Core adapters and prompt rendering for
-  [Go instructions](../packages/instructions), which owns agents, skills, frontmatter,
-  shared file overlays and discovery caching through the shared storage package.
+- [instructions](../src/lib/server/instructions): Node callers of the Go application.
+  [Go instructions](../packages/instructions) owns agents, skills, frontmatter,
+  editing, overlays and discovery caching; Go Core renders application prompts.
 - [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
 - [integrations](../src/lib/server/integrations): LLM/MCP, shell, image, speech,
   recognition, host audio, and breathing adapters.
@@ -77,8 +78,9 @@ releases coordinate both units. See [operations](operations.md) and the
   proposals for both the daily pipeline and interactive tools. Core retains the
   03:00 local timer, authentication, model/MAGI execution, cancellation and activity.
 - [mobile](../src/lib/server/mobile): QR pairing, P-256 device proof, short-lived browser handoffs, device cookies, revocation, and HTTP/WebSocket forwarding through the existing tunnel.
-- [files](../src/lib/server/files): the shared Clara Files workspace, backed by
-  [Go workspace files](../packages/workspace-files) through the supervised pipe bridge.
+- [Go workspace files](../packages/workspace-files): the shared Files workspace and
+  scratchpad owner, linked directly into Go Core. Remaining [Node file consumers](../src/lib/server/files)
+  request authorized inspection and byte streams through the private owner socket.
 - [observability](../src/lib/server/observability): activity, run records, detailed logs, diagnostics.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion

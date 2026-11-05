@@ -1,4 +1,3 @@
-import { resolve } from "node:path"
 import { randomUUID } from "node:crypto"
 import { presenceQuery, presenceQueryAsync } from "./engine.ts"
 
@@ -12,11 +11,7 @@ interface PresencePage {
 	next_before: string | null
 	warnings: string[]
 }
-function writeArgs(directory: string, text: string, invocationId: string, at: number) {
-	if (typeof text !== "string" || !text.trim()) throw new Error("Presence text must not be empty.")
-	return { directory: resolve(directory), text, invocationId, at }
-}
-/** Presence follows the identity worker's existing SOUL ownership. */
+/** Presence follows the shared SOUL owner. */
 export function presenceStore(): PresenceStore {
 	return new PresenceStore(presenceQuery<string>("directory"))
 }
@@ -26,14 +21,10 @@ export class PresenceStore {
 		return presenceQuery("read", { directory: this.directory, id })
 	}
 	write(text: string, invocationId: string = randomUUID(), now = Date.now()): PresenceEntry {
-		const args = writeArgs(this.directory, text, invocationId, now)
-		const guard = presenceQuery("prepare-write", { directory: args.directory })
-		return presenceQuery("write", { ...args, guard })
+		return presenceQuery("write", { directory: this.directory, text, invocationId, at: now })
 	}
-	async writeAsync(text: string, invocationId: string = randomUUID(), now = Date.now()): Promise<PresenceEntry> {
-		const args = writeArgs(this.directory, text, invocationId, now)
-		const guard = await presenceQueryAsync("prepare-write", { directory: args.directory })
-		return presenceQueryAsync("write", { ...args, guard })
+	writeAsync(text: string, invocationId: string = randomUUID(), now = Date.now()): Promise<PresenceEntry> {
+		return presenceQueryAsync("write", { directory: this.directory, text, invocationId, at: now })
 	}
 	recentUnique(limit: number): { entries: PresenceEntry[]; warnings: string[] } {
 		return presenceQuery("unique", { directory: this.directory, limit })

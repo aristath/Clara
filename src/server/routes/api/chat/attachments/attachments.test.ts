@@ -93,7 +93,10 @@ describe("chat attachment upload API", () => {
 		const upload = await asUser(() => POST({ request: request(filename, mimeType, [bytes]) } as never))
 		const part = (await upload.json()) as ExternalContextPart & { uri: string }
 		const response = await asUser(() =>
-			readMedia({ url: new URL(`http://test/api/chat/media?path=${encodeURIComponent(part.uri)}`) } as never),
+			readMedia({
+				url: new URL(`http://test/api/chat/media?path=${encodeURIComponent(part.uri)}`),
+				request: new Request(`http://test/api/chat/media?path=${encodeURIComponent(part.uri)}`),
+			} as never),
 		)
 		expect(response.headers.get("content-type")).toBe(mimeType)
 		expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes)

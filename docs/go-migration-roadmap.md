@@ -203,6 +203,11 @@ Fixture lifetime follow-up `527607ab` passed the same full gate and left no
 auth fixture process running. Predecessor HTTP/body/path/Origin captures,
 mobile recovery/expiry, identity repair and job/lease survival are covered.
 
+See the
+[domain handoff](go-host-handoff.md#m22-domain-owner-qualification) for its actual
+ownership, recovery checks and deliberate Files security correction. Integration
+and production release remain pending; the checkbox below is intentionally open.
+
 - [x] **M2.1** Move authentication and profile lifecycle: users, pairing, service
       auth, sessions/cookies, logout/revocation, selected-profile guards and trusted
       request context. Preserve opaque security/profile observations after reconnect.

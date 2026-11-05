@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { validateDeviceSettings } from "./settings-validation"
+import { validateDeviceSettings } from "./settings-unit.test-support"
 const base = { llmBaseUrl: "http://localhost", llmApiKey: "local", defaultModel: "model", mcpServers: [] }
 const wake = { enabled: true, phrase: "Clara", sessionId: "11111111-2222-3333-4444-555555555555", threshold: 0.1 }
 it("validates a selected chat and strips a client-supplied listener owner", () => {
