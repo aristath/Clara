@@ -3,19 +3,21 @@ import { loadSettings } from "$lib/server/core/settings"
 import { createMemoryStore } from "$lib/server/memory/factory"
 import { readJsonObjectBody } from "$lib/server/http"
 import { isRecord } from "$lib/server/records"
-import { memoryDetails } from "../../request"
+import { memoryDetails, assertMemoryCollection } from "../../request"
 import type { MemoryStoreUpdateInput } from "$lib/server/memory/store"
 import { MemoryEngineError } from "$lib/server/memory/markdown-engine"
 
-export async function GET({ params }: RequestEvent) {
+export async function GET({ params, request }: RequestEvent) {
 	const settings = await loadSettings()
+	assertMemoryCollection(settings, request)
 	const memory = await createMemoryStore(settings).get(params.id)
 	if (!memory) error(404, "Memory not found")
 	return json(memory)
 }
 
-export async function DELETE({ params }: RequestEvent) {
+export async function DELETE({ params, request }: RequestEvent) {
 	const settings = await loadSettings()
+	assertMemoryCollection(settings, request)
 	await createMemoryStore(settings).delete(params.id)
 	return json({ ok: true })
 }
@@ -47,6 +49,7 @@ export async function PATCH({ params, request }: RequestEvent) {
 	input.expectedHash = body.expectedHash
 
 	const settings = await loadSettings()
+	assertMemoryCollection(settings, request)
 	const memory = await createMemoryStore(settings)
 		.update(params.id, input)
 		.catch((failure: unknown) => {

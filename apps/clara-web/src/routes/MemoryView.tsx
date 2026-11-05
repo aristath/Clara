@@ -1,3 +1,4 @@
+import { memoryFilters as buildFilters, memoryLabels } from "../features/memory/view"
 import "./memory.css"
 import { ActionIcon, Badge, Button, Group, Modal, Stack, Tabs, Text, TextInput, Title } from "@mantine/core"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -330,13 +331,7 @@ export function MemoryView() {
 	)
 }
 function MemoryRow({ memory, onOpen }: { memory: MemoryRecord; onOpen: () => void }) {
-	const labels = [
-		...new Set(
-			Object.entries(memory.taxonomies ?? {})
-				.filter(([key]) => ["people", "topics", "memory_type"].includes(key))
-				.flatMap(([, values]) => values.flatMap((value) => (value.type === "text" ? [value.text] : []))),
-		),
-	]
+	const labels = memoryLabels(memory)
 	return (
 		<button type="button" className="memory-row-button" onClick={onOpen}>
 			{memory.title && (
@@ -363,18 +358,4 @@ function MemoryRow({ memory, onOpen }: { memory: MemoryRecord; onOpen: () => voi
 			)}
 		</button>
 	)
-}
-function buildFilters(input: typeof emptySearch) {
-	const filters: Record<string, string | string[]> = {}
-	if (input.category.trim()) filters.memory_type = input.category.trim()
-	if (input.domain.trim()) filters.domain = input.domain.trim()
-	if (input.kind.trim()) filters.kind = input.kind.trim()
-	const tags = input.tag
-		.split(",")
-		.map((tag) => tag.trim())
-		.filter(Boolean)
-	if (tags.length) filters.tag = tags
-	if (input.metadataField.trim() && input.metadataValue.trim())
-		filters[input.metadataField.trim()] = input.metadataValue.trim()
-	return filters
 }

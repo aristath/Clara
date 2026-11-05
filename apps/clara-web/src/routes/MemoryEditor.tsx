@@ -20,24 +20,12 @@ import { clara } from "../client"
 import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
-import {
-	categorizedMetadata,
-	editableMetadata,
-	errorMessage,
-	memoryCategories,
-	requiredContent,
-	normalizeTags,
-} from "./memory-utils"
+import { errorMessage } from "./memory-utils"
 
 type EditorAction = { kind: "close" | "delete" } | { kind: "navigate"; id: string }
 
-const draftFor = (memory: MemoryRecord | null) => ({
-	content: memory?.content ?? "",
-	title: memory?.title ?? "",
-	categories: memory ? memoryCategories(memory) : [],
-	tags: Array.isArray(memory?.tags) ? memory.tags.filter((tag): tag is string => typeof tag === "string") : [],
-	metadata: memory ? editableMetadata(memory) : "{}",
-})
+import { memoryDraft as draftFor, memoryInput } from "../features/memory/view"
+
 export function MemoryEditor({
 	id,
 	position,
@@ -100,12 +88,7 @@ export function MemoryEditor({
 	}
 	const save = useMutation({
 		mutationFn: async (_advance: boolean) => {
-			const input = {
-				content: requiredContent(draft.content),
-				tags: normalizeTags(draft.tags),
-				metadata: categorizedMetadata(draft.metadata, draft.categories),
-				...(id || draft.title.trim() ? { title: draft.title.trim() } : {}),
-			}
+			const input = memoryInput(draft, !!id)
 			if (!id)
 				return {
 					id: (

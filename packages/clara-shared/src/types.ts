@@ -1298,6 +1298,8 @@ export interface MemoryListOptions {
 	offset?: number
 }
 export interface MemoryInput {
+	/** Stable identity for an explicit browser create retry. */
+	requestId?: string
 	title?: string
 	kind?: string
 	taxonomies?: MemoryTaxonomies

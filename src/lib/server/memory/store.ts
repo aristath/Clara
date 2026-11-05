@@ -69,6 +69,7 @@ export type MemoryMetadata = Record<string, unknown>
 export type MemoryMetadataFilters = Record<string, string | string[] | undefined>
 
 export interface MemoryStoreInput {
+	operationId?: string
 	title?: string
 	kind?: string
 	taxonomies?: MemoryTaxonomies

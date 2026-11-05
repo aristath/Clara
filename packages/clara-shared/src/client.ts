@@ -119,6 +119,8 @@ export interface BootstrapState {
 }
 
 export const EXPECTED_USER_HEADER = "X-Clara-Expected-User"
+/** Optional URI-encoded collection selector for pending native memory edits. */
+export const EXPECTED_MEMORY_COLLECTION_HEADER = "X-Clara-Memory-Collection"
 
 export class ClaraApiError extends Error {
 	readonly status: number
