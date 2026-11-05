@@ -31,6 +31,7 @@ import { formatFileSize, type Asset, type MediaKind, type MediaLibraryOptions } 
 import { clara } from "../client"
 import { ErrorPane, LoadingPane, errorMessage } from "../components/DataState"
 import { queryKeys } from "../query-keys"
+import { mediaMarkdown } from "../features/media/view"
 import { MediaCreateDialog, mediaGenerationsKey } from "../features/media/MediaCreateDialog"
 import { RegenerateMediaButton } from "../features/media/RegenerateMediaButton"
 import { MediaGenerations } from "../features/media/MediaGenerations"
@@ -117,9 +118,7 @@ export function MediaLibrary() {
 	})
 	async function copyMarkdown(asset: Asset) {
 		try {
-			await navigator.clipboard.writeText(
-				`${mediaKind(asset) === "image" ? "!" : ""}[${asset.filename.replaceAll("[", "_").replaceAll("]", "_")}](${asset.url})`,
-			)
+			await navigator.clipboard.writeText(mediaMarkdown(asset))
 			setCopiedId(asset.id)
 			window.setTimeout(() => setCopiedId((current) => (current === asset.id ? null : current)), 1500)
 		} catch (error) {

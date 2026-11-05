@@ -2,21 +2,11 @@ import { Accordion, ActionIcon, Badge, Button, Group, Stack, Text } from "@manti
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ImagePlus, Film, LoaderCircle, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { MediaGenerationJob } from "@clara/shared"
 import { clara } from "@/client"
 import { errorMessage } from "@/components/DataState"
 import { live } from "@/live-client"
 import { mediaGenerationsKey } from "./MediaCreateDialog"
-const active = (job: MediaGenerationJob) => ["queued", "running", "pending"].includes(job.status)
-const statuses: Record<MediaGenerationJob["status"], string> = {
-	queued: "Queued",
-	running: "Creating",
-	pending: "Creating",
-	succeeded: "Ready",
-	failed: "Failed",
-	cancelled: "Cancelled",
-	unknown: "Outcome unknown",
-}
+import { generationActive as active, generationStatuses as statuses } from "./view"
 export function MediaGenerations({ onOpen, onComplete }: { onOpen: (id: string) => void; onComplete: () => void }) {
 	const client = useQueryClient(),
 		previous = useRef(new Set<string>()),
