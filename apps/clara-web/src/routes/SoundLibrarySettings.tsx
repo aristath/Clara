@@ -1,3 +1,4 @@
+import { filterSoundRecordings, soundPreviewInput, newSoundPreset } from "../features/settings/sounds"
 import {
 	Badge,
 	Button,
@@ -85,35 +86,9 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 			renderRequest.current?.abort()
 		}
 	}, [active])
-	const usedSoundNames = useMemo(() => {
-		const names = new Set<string>()
-		for (const preset of draft?.presets ?? []) {
-			// Scan every preset, including private/nested ones, and every random alternative.
-			// Parse one token at a time so an unfinished draft cannot hide its other references.
-			for (const token of preset.sequence.trim().split(/\s+/)) {
-				try {
-					for (const step of parseSoundSequence(token)) {
-						if (step.type === "sound") names.add(step.name)
-						else if (step.type === "oneOf") for (const name of step.names) names.add(name)
-					}
-				} catch {
-					// Pauses and incomplete tokens do not reference recordings.
-				}
-			}
-		}
-		return names
-	}, [draft?.presets])
 	const visible = useMemo(
-		() =>
-			(draft?.recordings ?? []).filter(
-				(item) =>
-					(!folder || item.folder === folder) &&
-					(!performer || item.performer === performer) &&
-					(!onlyUnavailable || !item.enabled) &&
-					(!onlyUnused || !usedSoundNames.has(item.name)) &&
-					`${item.file} ${item.name} ${item.description}`.toLowerCase().includes(search.toLowerCase()),
-			),
-		[draft, folder, performer, onlyUnavailable, onlyUnused, usedSoundNames, search],
+		() => (draft ? filterSoundRecordings(draft, { folder, performer, onlyUnavailable, onlyUnused, search }) : []),
+		[draft, folder, performer, onlyUnavailable, onlyUnused, search],
 	)
 	const selected = draft?.recordings.find((item) => item.id === selection) ?? null
 	const preset = draft?.presets[presetIndex] ?? null
@@ -187,18 +162,7 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 	}
 	function previewInput() {
 		if (!draft) throw new Error("The sound library is still loading.")
-		if (tab !== "library" || !selected) return { sequence, catalog: draft }
-		// An individual recording preview always selects that exact take.
-		let name = "preview-recording"
-		while (draft.recordings.some((item) => item.name === name)) name += "-take"
-		return {
-			sequence: name,
-			catalog: {
-				...draft,
-				recordings: draft.recordings.map((item) => (item.id === selected.id ? { ...item, name } : item)),
-				presets: [],
-			},
-		}
+		return soundPreviewInput(draft, tab === "library" ? (selected?.id ?? null) : null, sequence)
 	}
 	async function playPreview(input?: { sequence: string; catalog: SoundCatalog }) {
 		if (!draft) return
@@ -260,16 +224,13 @@ export function SoundLibrarySettings({ onDirty, active }: { onDirty: (dirty: boo
 	}
 	function newPreset() {
 		if (!draft) return
-		const names = new Set([...draft.presets, ...draft.recordings].map((item) => item.name))
-		let name = "new-preset",
-			suffix = 1
-		while (names.has(name)) name = `new-preset-${suffix++}`
+		const next = newSoundPreset(draft)
 		stopPreview()
 		setPreview(null)
 		setPresetIndex(draft.presets.length)
 		setDraft({
 			...draft,
-			presets: [...draft.presets, { name, description: "", sequence: "", enabled: false, loop: false }],
+			presets: [...draft.presets, next],
 		})
 	}
 	if (inventory.isError) return <ErrorPane error={inventory.error} />

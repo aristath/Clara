@@ -81,6 +81,8 @@ func newHandler(core *url.URL, assets, views fs.FS) http.Handler {
 			page = "memory"
 		} else if r.URL.Path == "/skills" {
 			page = "skills"
+		} else if r.URL.Path == "/settings" {
+			page = "settings"
 		} else if r.URL.Path != "/chat" {
 			http.NotFound(w, r)
 			return
