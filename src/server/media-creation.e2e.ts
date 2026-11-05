@@ -224,9 +224,12 @@ it("creates on a phone, survives closing and reload, shows the result and suppor
 	await dialog.getByRole("textbox", { name: /Prompt/ }).fill("Misty forest from the library")
 	await dialog.getByRole("button", { name: "Generation options", exact: true }).click()
 	await dialog.getByLabel("Steps", { exact: true }).fill("8")
-	await dialog.getByRole("button", { name: "Remove Realism Engine Krea2 v3.1", exact: true }).click()
-	await dialog.getByRole("button", { name: "Remove Penetration Control Krea2 v4", exact: true }).click()
+	expect(await dialog.getByRole("button", { name: "Remove Realism Engine Krea2 v3.1", exact: true }).count()).toBe(0)
+	expect(await dialog.getByRole("button", { name: "Remove Penetration Control Krea2 v4", exact: true }).count()).toBe(
+		0,
+	)
 	await dialog.getByRole("button", { name: "Remove Soft Watercolor · Art Deco", exact: true }).click()
+	await dialog.getByRole("combobox", { name: "Add adapters and styles", exact: true }).click()
 	await dialog.getByRole("combobox", { name: "Add adapters and styles", exact: true }).fill("rear-view")
 	await page.getByRole("option", { name: "Backshots / Doggystyle Krea2 v1", exact: true }).click()
 	await dialog.getByRole("combobox", { name: "Add adapters and styles", exact: true }).fill("retro")
