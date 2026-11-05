@@ -167,6 +167,7 @@
 				<a href="/chat" :aria-current="isChatPage ? 'page' : null">Chat</a>
 				<a href="/calendar" :aria-current="location.pathname === '/calendar' ? 'page' : null">Calendar</a>
 				<a href="/todos" :aria-current="location.pathname === '/todos' ? 'page' : null">TODOs</a>
+				<a href="/overview" :aria-current="location.pathname === '/overview' ? 'page' : null">Overview</a>
 			</div>
 			<p x-show="loading" role="status">Loading chats…</p>
 			<p x-show="error" x-text="error" role="alert"></p>
