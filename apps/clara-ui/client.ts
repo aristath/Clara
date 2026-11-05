@@ -70,3 +70,11 @@ export { EXPECTED_USER_HEADER } from "../../packages/clara-shared/src/client"
 
 export { formatDateTime } from "../../packages/clara-shared/src/index"
 export { runStatusColor, runEventText } from "../clara-web/src/features/runs/view"
+
+export { sortFileEntries, pathCrumbs, joinPath, parentPath } from "../clara-web/src/features/files/view"
+export {
+	formatFileDate,
+	formatFileSize,
+	editorLanguageForPath,
+	editorLanguageLabel,
+} from "../../packages/clara-shared/src/index"
