@@ -14,6 +14,7 @@ import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { MetricCard } from "../components/MetricCard"
 import { queryKeys } from "../query-keys"
+import { diagnosticMetrics, activityDetail, stringField, mergeActivityEvents } from "../features/diagnostics/view"
 
 export function Diagnostics() {
 	const [notificationPermission, setNotificationPermission] = useState(
@@ -38,7 +39,7 @@ export function Diagnostics() {
 				setLastHeartbeat(event)
 				return
 			}
-			setActivityEvents((current) => [event, ...current.filter((item) => item.seq !== event.seq)].slice(0, 30))
+			setActivityEvents((current) => mergeActivityEvents(current, [event]))
 		})
 		const statusUnsubscribe = live.subscribeStatus(status)
 		const reset = live.subscribeReset((reason) => {
@@ -70,12 +71,7 @@ export function Diagnostics() {
 		setNotificationPermission(await Notification.requestPermission())
 	}
 
-	const diskPercent = capacityPercent(diagnostics.disk?.capacity)
-	const mcpDetail =
-		firstNonEmpty(
-			diagnostics.mcp?.connected?.map((server) => `${server.name}:${server.tools}`).join(" · "),
-			diagnostics.mcp?.error,
-		) ?? "none"
+	const metrics = diagnosticMetrics(diagnostics)
 
 	return (
 		<Stack gap="md" className="diagnostics-workbench">
@@ -102,33 +98,25 @@ export function Diagnostics() {
 			) : null}
 
 			<SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
-				<MetricCard
-					label="LLM"
-					value={diagnostics.llm?.ok ? "healthy" : "offline"}
-					detail={
-						firstNonEmpty(diagnostics.settings.defaultModel, diagnostics.llm?.error) ?? "no default model"
-					}
-					color={diagnostics.llm?.ok ? "teal" : "red"}
-					icon={diagnostics.llm?.ok ? <CheckCircle2 size={18} /> : <TriangleAlert size={18} />}
-				/>
-				<MetricCard
-					label="MCP"
-					value={
-						diagnostics.mcp?.ok
-							? `${diagnostics.mcp.connected?.length ?? 0}/${diagnostics.mcp.configured ?? 0}`
-							: "error"
-					}
-					detail={mcpDetail}
-					color={diagnostics.mcp?.ok ? "teal" : "red"}
-					icon={<Server size={18} />}
-				/>
-				<MetricCard
-					label="Disk"
-					value={diagnostics.disk?.capacity ?? "?"}
-					detail={`${diagnostics.disk?.available ?? "?"} free on ${diagnostics.disk?.mount ?? "?"}`}
-					color={diskPercent > 90 ? "red" : diskPercent > 75 ? "orange" : "teal"}
-					icon={<HardDrive size={18} />}
-				/>
+				{metrics.map((metric) => (
+					<MetricCard
+						key={metric.label}
+						{...metric}
+						icon={
+							metric.label === "LLM" ? (
+								diagnostics.llm?.ok ? (
+									<CheckCircle2 size={18} />
+								) : (
+									<TriangleAlert size={18} />
+								)
+							) : metric.label === "MCP" ? (
+								<Server size={18} />
+							) : (
+								<HardDrive size={18} />
+							)
+						}
+					/>
+				))}
 			</SimpleGrid>
 
 			<div className="diagnostics-grid">
@@ -309,30 +297,4 @@ function Fact({ label, value, tone = "normal" }: { label: string; value: string;
 			</Text>
 		</div>
 	)
-}
-
-function capacityPercent(value: string | undefined): number {
-	if (!value) return 0
-	const match = /(\d+(?:\.\d+)?)\s*%/.exec(value)
-	return match ? Math.min(100, Number(match[1])) : 0
-}
-
-function activityDetail(event: ActivityEnvelope): string {
-	const payload = event.event
-	if (event.type.startsWith("capability.discovery.")) {
-		const target = stringField(payload.group) || stringField(payload.query)
-		return target ? `${stringField(payload.name) || "Capability discovery"}: ${target}` : event.type
-	}
-	return (
-		stringField(payload.text) ||
-		stringField(payload.error) ||
-		stringField(payload.name) ||
-		stringField(payload.status) ||
-		stringField(payload.channel) ||
-		event.type
-	)
-}
-
-function stringField(value: unknown): string {
-	return typeof value === "string" ? value : ""
 }

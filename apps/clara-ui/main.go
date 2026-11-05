@@ -83,6 +83,8 @@ func newHandler(core *url.URL, assets, views fs.FS) http.Handler {
 			page = "skills"
 		} else if r.URL.Path == "/settings" {
 			page = "settings"
+		} else if r.URL.Path == "/diagnostics" {
+			page = "diagnostics"
 		} else if r.URL.Path == "/connect" {
 			page = "connect"
 		} else if r.URL.Path != "/chat" {

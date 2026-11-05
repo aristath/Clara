@@ -168,3 +168,11 @@ export {
 export * from "../clara-web/src/features/settings/journals"
 
 export { pairingQrDataUrl, pendingRevocationIds, unrevokedDevices } from "../clara-web/src/features/connect/view"
+
+export {
+	diagnosticMetrics,
+	activityDetail,
+	stringField,
+	mergeActivityEvents,
+} from "../clara-web/src/features/diagnostics/view"
+export { formatElapsedDuration, formatTimeOfDay, firstNonEmpty } from "../../packages/clara-shared/src/index"
