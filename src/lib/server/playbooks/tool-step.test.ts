@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { prepareToolStep, runPreparedToolStep } from "./tool-step"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ExecutionStep } from "./execution-types"
-import * as workspace from "../core/workspace"
+import * as workspace from "./durable-run-state"
 import * as registry from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
 const callTool = vi.hoisted(() => vi.fn(() => Promise.resolve({ text: "found", isError: false, images: [] })))

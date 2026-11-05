@@ -33,6 +33,42 @@ export function buildPlaybookFileStore(files: PlaybookFiles) {
 		inputs: normalizePlaybookInputs(input.inputs),
 	})
 	return {
+		prepareNestedExecution: (
+			input: PlaybookRunInput & {
+				parentRunId: string
+				callId: string
+				permissionScope?: { profile: string; sessionId?: string }
+				toolJobId?: string
+			},
+			now = Date.now(),
+		): { output?: string } => change("prepareNestedExecution", [normalize(input), now]),
+		claimQueuedExecution: (now = Date.now()): { item?: WorkItem | null; busy?: boolean } =>
+			change("claimQueuedExecution", [now]),
+		prepareQueuedExecution: (
+			id: string,
+			definition: { id: string; name: string; hash?: string } | null,
+			model: string,
+			now = Date.now(),
+		): { run?: PlaybookRun; error?: string } => change("prepareQueuedExecution", [id, definition, model, now]),
+		finishQueuedExecution: (
+			id: string,
+			status: "done" | "error" | "cancelled",
+			now = Date.now(),
+		): WorkItem | null => change("finishQueuedExecution", [id, status, now]),
+		prepareExecutionResume: (
+			runId: string,
+			metadata: Record<string, unknown>,
+			checkpointDirectory?: string,
+		): { outputs: Record<string, string>; interrupted: string[] } | null =>
+			call("prepareExecutionResume", [runId, metadata, checkpointDirectory]),
+		recordExecutionEvent: (
+			runId: string,
+			event: unknown,
+			metadata: Record<string, unknown>,
+			reasoningEffort: string | null,
+			interrupted: boolean,
+			now = Date.now(),
+		): string | null => change("recordExecutionEvent", [runId, event, metadata, reasoningEffort, interrupted, now]),
 		withPlaybookTransaction: <T>(fn: () => T): T => files.atomic(fn),
 		hasRunningWorkItems: (): boolean => call("hasRunningWorkItems"),
 		enqueueWorkItem: (input: WorkItemInput, now = Date.now()): WorkItem =>

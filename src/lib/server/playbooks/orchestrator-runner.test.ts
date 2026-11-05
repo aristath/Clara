@@ -1,5 +1,5 @@
 import { modelTestClient } from "../llm/http-test-support"
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from "node:fs"
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -247,7 +247,14 @@ describe("pruneOrchestratorCheckpoints", () => {
 		const current = join(workDir, "orchestrator.current-run.json")
 		const recent = join(workDir, "orchestrator.fresh-run.json")
 		const unrelated = join(workDir, "state.json")
+		const uncertain = join(workDir, "orchestrator.uncertain.json")
+		const completed = join(workDir, "orchestrator.completed.json")
+		const damaged = join(workDir, "orchestrator.damaged.json")
 		for (const f of [stale, current, recent, unrelated]) writeFileSync(f, "{}")
+		writeFileSync(uncertain, JSON.stringify({ "call:0:run": "started" }))
+		writeFileSync(completed, JSON.stringify({ "call:0": "retained output" }))
+		writeFileSync(damaged, "unreadable checkpoint")
+		for (const f of [uncertain, completed, damaged]) utimesSync(f, tenDaysAgo, tenDaysAgo)
 		// Age the stale file AND the current-run file beyond the TTL — current must survive anyway.
 		utimesSync(stale, tenDaysAgo, tenDaysAgo)
 		utimesSync(current, tenDaysAgo, tenDaysAgo)
@@ -258,6 +265,9 @@ describe("pruneOrchestratorCheckpoints", () => {
 		expect(existsSync(current)).toBe(true) // current run → always kept, even if old
 		expect(existsSync(recent)).toBe(true) // younger than TTL → kept
 		expect(existsSync(unrelated)).toBe(true) // not an orchestrator checkpoint → untouched
+		expect(existsSync(uncertain)).toBe(true)
+		expect(existsSync(completed)).toBe(true)
+		expect(existsSync(damaged)).toBe(true)
 	})
 
 	it("is a no-op when the work dir does not exist", () => {
@@ -332,4 +342,152 @@ it("retains completed shell output when removing its start marker needs repair",
 	} finally {
 		warning.mockRestore()
 	}
+})
+
+it("does not repeat a model request whose result was lost before checkpointing", async () => {
+	const { DurableRunState } = await import("./durable-run-state")
+	const { playbookDir, workDir } = setup('await prompt("PROMPT.md", {useTools:false})', { "PROMPT.md": "do work" })
+	const file = join(workDir, "checkpoint.json")
+	const checkpoint = await DurableRunState.open(file)
+	await checkpoint.set("call:0:run", "started")
+	const runtime = makeRuntime(playbookDir, workDir, await DurableRunState.open(file))
+	let requests = 0
+	runtime.client = await modelTestClient(() => {
+		requests++
+		return {
+			async *[Symbol.asyncIterator]() {
+				await Promise.resolve()
+				yield { choices: [{ delta: { content: "duplicate" } }] }
+			},
+		}
+	})
+	const execute = async () => {
+		for await (const event of runOrchestrator(join(playbookDir, "playbook.js"), runtime)) void event
+	}
+	await expect(execute()).rejects.toMatchObject({
+		outcomeUnknown: true,
+		message: expect.stringContaining("not repeated") as unknown,
+	})
+	expect(requests).toBe(0)
+	expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ "call:0:run": "started" })
+})
+
+it("retains a returned model output through unavailable checkpoint storage without issuing it again", async () => {
+	const { DurableRunState } = await import("./durable-run-state")
+	const { playbookDir, workDir } = setup('await prompt("PROMPT.md", {useTools:false})', { "PROMPT.md": "do work" })
+	const checkpoint = await DurableRunState.open(join(workDir, "checkpoint.json"))
+	const runtime = makeRuntime(playbookDir, workDir, checkpoint)
+	let requests = 0,
+		blocked = false
+	const restore = () => {
+		if (!blocked) return
+		rmSync(workDir)
+		renameSync(`${workDir}.held`, workDir)
+		blocked = false
+	}
+	const warning = vi.spyOn(console, "warn").mockImplementation(restore)
+	runtime.client = await modelTestClient(() => {
+		requests++
+		return {
+			async *[Symbol.asyncIterator]() {
+				await Promise.resolve()
+				yield { choices: [{ delta: { content: "retained output" } }] }
+				renameSync(workDir, `${workDir}.held`)
+				writeFileSync(workDir, "temporarily unavailable")
+				blocked = true
+			},
+		}
+	})
+	try {
+		const run = runOrchestrator(join(playbookDir, "playbook.js"), runtime)
+		let result = await run.next()
+		while (!result.done) result = await run.next()
+		expect(result.value).toBe("retained output")
+		expect(requests).toBe(1)
+		expect(warning).toHaveBeenCalled()
+		expect((await DurableRunState.open(join(workDir, "checkpoint.json"))).get("call:0")).toBe("retained output")
+	} finally {
+		restore()
+		warning.mockRestore()
+	}
+}, 10000)
+
+it("retains a script failure while its event consumer is paused, then reports it on advance", async () => {
+	const { playbookDir, workDir } = setup(
+		'console.log("before"); await Promise.resolve(); throw new Error("script failed")',
+	)
+	const run = runOrchestrator(join(playbookDir, "playbook.js"), makeRuntime(playbookDir, workDir))
+	expect((await run.next()).value).toMatchObject({
+		type: "node:token",
+		text: expect.stringContaining("before") as unknown,
+	})
+	await new Promise((resolve) => setImmediate(resolve))
+	await expect(run.next()).rejects.toThrow("script failed")
+})
+
+it("settles an accepted script helper and checkpoints its result before closing the host", async () => {
+	const { playbookDir, workDir } = setup('console.log("before"); await prompt("PROMPT.md",{useTools:false})', {
+		"PROMPT.md": "do work",
+	})
+	const checkpoint = memCheckpoint()
+	const runtime = makeRuntime(playbookDir, workDir, checkpoint)
+	let finish!: () => void
+	const accepted = new Promise<void>((resolve) => {
+		finish = resolve
+	})
+	let requests = 0,
+		closed = false
+	runtime.client = await modelTestClient(() => {
+		requests++
+		return {
+			async *[Symbol.asyncIterator]() {
+				await accepted
+				yield { choices: [{ delta: { content: "saved output" } }] }
+			},
+		}
+	})
+	const run = runOrchestrator(join(playbookDir, "playbook.js"), runtime)
+	try {
+		expect((await run.next()).value).toMatchObject({ type: "node:token" })
+		const closing = run.return("").then(() => {
+			closed = true
+		})
+		await vi.waitFor(() => expect(requests).toBe(1))
+		expect(closed).toBe(false)
+		finish()
+		await closing
+		expect(checkpoint.get("call:0")).toBe("saved output")
+		expect(requests).toBe(1)
+	} finally {
+		finish()
+		await run.return("")
+	}
+})
+
+it("can retry a prompt after repairing a template that failed before model dispatch", async () => {
+	const { playbookDir, workDir } = setup('await prompt("PROMPT.md",{useTools:false})')
+	const checkpoint = memCheckpoint()
+	const runtime = makeRuntime(playbookDir, workDir, checkpoint)
+	let requests = 0
+	runtime.client = await modelTestClient(() => {
+		requests++
+		return {
+			async *[Symbol.asyncIterator]() {
+				await Promise.resolve()
+				yield { choices: [{ delta: { content: "repaired" } }] }
+			},
+		}
+	})
+	const driveRuntime = async () => {
+		const run = runOrchestrator(join(playbookDir, "playbook.js"), runtime)
+		let result = await run.next()
+		while (!result.done) result = await run.next()
+		return result.value
+	}
+	await expect(driveRuntime()).rejects.toMatchObject({ code: "ENOENT" })
+	expect(requests).toBe(0)
+	expect(checkpoint.get("call:0:run")).toBeUndefined()
+	writeFileSync(join(playbookDir, "PROMPT.md"), "repaired template")
+	expect(await driveRuntime()).toBe("repaired")
+	expect(requests).toBe(1)
 })

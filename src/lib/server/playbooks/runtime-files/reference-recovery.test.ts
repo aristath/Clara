@@ -103,11 +103,12 @@ it("blocks duplicate admission after worker death until a missing known queue it
 		renameSync(parked, source)
 	}
 	await vi.waitFor(() => expect(store.enqueueWorkItem({ ...input, id: "duplicate" }, 5).id).toBe("original"), {
-		timeout: 5000,
+		// Recovery retries every three seconds and defers while a transaction is open.
+		timeout: 30000,
 		interval: 50,
 	})
 	expect(store.listWorkItems().map((item) => item.id)).toEqual(["original", "healthy"])
-}, 10000)
+}, 45000)
 
 it.skipIf(process.getuid?.() === 0)(
 	"isolates unreadable retention from healthy work and reports retention errors as retryable storage",

@@ -1,618 +1,23 @@
-import type { ModelClient } from "../llm/native-request"
-import { interpretationCall } from "./interpretation-engine.ts"
-import { assertToolAllowed } from "../tools/permissions"
-import { isInnerProfile } from "@clara/shared"
-import { subconciousConnection } from "../integrations/subconcious"
+import { isInnerProfile, resolveReasoningEffort } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
+import { subconciousConnection } from "../integrations/subconcious"
 import { createLLMClient } from "../integrations/llm"
-import type { MCPClientHandle } from "../integrations/mcp"
 import { acquireMcpPool } from "../integrations/mcp-pool"
-import {
-	defaultWorkspace,
-	ensurePlaybookWorkspace,
-	expandPath,
-	expandSettings,
-	resolvePlaybookCwd,
-} from "../core/workspace"
-import { listSkills, type Skill } from "../instructions/skills"
-import { substitute } from "./substitute"
-import { beginAgentWork, beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
-import { errorMessage, resolveReasoningEffort } from "@clara/shared"
+import { defaultWorkspace, expandPath, expandSettings, resolvePlaybookCwd } from "../core/workspace"
+import { listSkills } from "../instructions/skills"
 import type { ToolPermissionScope } from "../tools/permissions"
-import { createStepControl } from "./step-control"
-import { normalizeJsonOutput, parseYesNoAnswer } from "./step-output"
-import { yieldTokens } from "./llm-tokens"
-import { runLoopStep } from "./loop-step"
-import { llmString } from "../llm/strings"
-import {
-	assertShellStepSucceeded,
-	prepareShellStep,
-	runPreparedShellStep,
-	shellResultText,
-	shellStartText,
-} from "./shell-step"
-import { prepareToolStep, runPreparedToolStep, toolResultText, toolStartText } from "./tool-step"
-import { createAgentToolContext } from "./agent-tool-context"
-import { durableStateKey, DurableRunState } from "./durable-run-state"
 import { getPlaybook } from "./definitions"
-import { join } from "node:path"
-import type { ExecutionEvent, ExecutionStep, ExecutionTarget, PlaybookExecutionResumeState } from "./execution-types"
-
+import { executeHostCall } from "./execution-actions"
+import { driveExecution } from "./execution-driver"
+import type { ExecutionEvent, ExecutionTarget, PlaybookExecutionResumeState } from "./execution-types"
 export type { ExecutionEvent, ExecutionStep, ExecutionTarget, PlaybookExecutionResumeState } from "./execution-types"
-
-function agentWorkId(step: ExecutionStep, loopPath: string): string {
-	return loopPath ? `${loopPath}/${step.id}` : step.id
-}
-
-function summarizeStep(step: ExecutionStep): string | undefined {
-	return interpretationCall<string | null>("step-summary", [step]) ?? undefined
-}
-
-function scopeEvent<T extends ExecutionEvent>(event: T, loopPath: string): T {
-	if (event.type === "done") return event
-	return loopPath ? { ...event, loopPath } : event
-}
-
-function stepInstanceKey(stepId: string, loopPath: string): string {
-	return loopPath ? `${loopPath}/${stepId}` : stepId
-}
-
-function isStepError(event: ExecutionEvent): boolean {
-	return event.type === "node:error"
-}
-
-function normalizeOutputForStep(step: ExecutionStep, output: string): string {
-	return "outputType" in step.config && step.config.outputType === "json" ? normalizeJsonOutput(output) : output
-}
-
-function untilStopConditionMet(step: Extract<ExecutionStep, { type: "until" }>, outputs: Map<string, string>): boolean {
-	return interpretationCall("until", [step, [...outputs]])
-}
-
-interface StepExecutionState {
-	outputs: Map<string, string>
-	itemStack: string[]
-}
-
-interface ExecutionRuntime {
-	settings: Settings
-	playbookStack: string[]
-	client: ModelClient
-	model: string
-	mcpHandles: MCPClientHandle[]
-	signal?: AbortSignal
-	workspace: string
-	playbookId: string
-	playbookCwd: string
-	playbookCwdResolver: (playbookId: string) => string
-	playbookDir?: string
-	runId?: string
-	reasoningEffort?: string | null
-	toolPermissionScope: ToolPermissionScope
-	resume?: PlaybookExecutionResumeState
-	agentWorkOwned: boolean
-	ignoreAgentIdle: boolean
-	skills: Skill[]
-	durableState?: DurableRunState
-}
-
 export interface ExecutionOptions {
 	toolPermissionScope?: ToolPermissionScope
 	playbookStack?: string[]
 	agentWorkOwned?: boolean
 	ignoreAgentIdle?: boolean
-	/** Durable run id — enables per-run orchestrator checkpointing/resume when set. */
 	runId?: string
 }
-
-function activeLoopItem(itemStack: string[]): string | undefined {
-	return itemStack[0]
-}
-
-async function* executeSteps(
-	steps: ExecutionStep[],
-	state: StepExecutionState,
-	runtime: ExecutionRuntime,
-	loopPath = "",
-): AsyncGenerator<ExecutionEvent, string> {
-	const { outputs, itemStack } = state
-	const {
-		client,
-		model,
-		mcpHandles,
-		signal,
-		workspace,
-		playbookId,
-		playbookCwd,
-		playbookCwdResolver,
-		playbookDir,
-		runId,
-		reasoningEffort,
-		toolPermissionScope,
-		resume,
-		agentWorkOwned,
-		ignoreAgentIdle,
-		skills,
-		durableState,
-	} = runtime
-	let lastOutput = ""
-	let activeSignal = signal
-	let agentWorkDepth = 0
-	const toolContext = createAgentToolContext({
-		reasoningSettings: runtime.settings,
-		client,
-		model,
-		mcpHandles,
-		workspace,
-		playbookId,
-		playbookRunId: runId,
-		playbookCwd,
-		playbookCwdResolver,
-		reasoningEffort,
-		toolPermissionScope,
-		skills,
-		signal: () => activeSignal ?? signal,
-	})
-
-	for (const step of steps) {
-		if (signal?.aborted) return lastOutput
-		const resumeKey = stepInstanceKey(step.id, loopPath)
-		const resumedOutput = resume?.completedOutputs.get(resumeKey)
-		if (resumedOutput !== undefined && step.type !== "condition") {
-			outputs.set(step.id, resumedOutput)
-			lastOutput = resumedOutput
-			continue
-		}
-		const stateKey = durableStateKey(step.id, loopPath)
-		if (durableState?.get(stateKey) === "done" && step.type !== "condition") {
-			continue
-		}
-
-		if (resumedOutput === undefined) {
-			const loopItem = activeLoopItem(itemStack)
-			if (durableState) {
-				const existing = durableState.get(stateKey)
-				if (loopItem && step.type !== "loop") {
-					await durableState.set(stateKey, loopItem)
-				} else if (step.type !== "loop" || !existing || existing === "done") {
-					await durableState.set(stateKey, "running")
-				}
-			}
-			yield scopeEvent(
-				{ type: "node:start", id: step.id, label: step.label, summary: summarizeStep(step) },
-				loopPath,
-			)
-		}
-
-		let stepErrored = false
-		const stepControl = createStepControl(step, signal)
-		const stepSignal = stepControl.signal
-		const childRuntime: ExecutionRuntime = { ...runtime, signal: stepSignal }
-		activeSignal = stepSignal
-
-		const acquireAgentWork = async () => {
-			if (agentWorkOwned || agentWorkDepth > 0)
-				return () => {
-					/* no-op release: agent work already owned by an outer scope */
-				}
-			const id = agentWorkId(step, loopPath)
-			const release = await stepControl.suspend(
-				ignoreAgentIdle
-					? Promise.resolve(
-							beginAgentWork(isInnerProfile(toolPermissionScope.profile) ? "inner" : "playbook", id),
-						)
-					: beginAgentWorkWhenIdle("playbook", id, { signal: stepSignal }),
-			)
-			agentWorkDepth++
-			let released = false
-			return () => {
-				if (released) return
-				released = true
-				agentWorkDepth--
-				release()
-			}
-		}
-
-		const consumeAgentTokens = async function* (
-			create: () => AsyncGenerator<ExecutionEvent, string>,
-		): AsyncGenerator<ExecutionEvent, string> {
-			if (!agentWorkOwned && !ignoreAgentIdle && agentWorkDepth <= 0 && isAgentBusy()) {
-				yield scopeEvent(
-					{ type: "node:waiting", id: step.id, label: step.label, reason: "agent_idle" },
-					loopPath,
-				)
-			}
-			const releaseAgentWork = await acquireAgentWork()
-			try {
-				const gen = create()
-				let r = await stepControl.wait(gen.next())
-				while (!r.done) {
-					yield scopeEvent(r.value, loopPath)
-					r = await stepControl.wait(gen.next())
-				}
-				return r.value
-			} finally {
-				releaseAgentWork()
-			}
-		}
-
-		try {
-			if (step.type === "prompt") {
-				const content = substitute(step.config.prompt, outputs, itemStack)
-				const gen = consumeAgentTokens(() =>
-					yieldTokens(step.id, client, model, content, mcpHandles, {
-						signal: stepSignal,
-						toolCtx: toolContext,
-						toolPermissionScope,
-						workspace,
-						playbookId,
-						playbookCwd,
-						playbookCwdResolver,
-						reasoningEffort,
-					}),
-				)
-				let r = await stepControl.wait(gen.next())
-				while (!r.done) {
-					yield r.value
-					r = await stepControl.wait(gen.next())
-				}
-				let output = r.value
-				if (!output.trim()) throw new Error("Step produced no output")
-				output = normalizeOutputForStep(step, output)
-				outputs.set(step.id, output)
-				lastOutput = output
-				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
-			} else if (step.type === "condition") {
-				let answer = resumedOutput
-				if (answer === undefined) {
-					const q = substitute(step.config.question, outputs, itemStack)
-					const prompt = lastOutput
-						? llmString("playbooks.condition_prompt_with_context", { context: lastOutput, question: q })
-						: llmString("playbooks.condition_prompt", { question: q })
-					const gen = consumeAgentTokens(() =>
-						yieldTokens(step.id, client, model, prompt, mcpHandles, {
-							signal: stepSignal,
-							toolCtx: toolContext,
-							toolPermissionScope,
-							workspace,
-							playbookId,
-							playbookCwd,
-							playbookCwdResolver,
-							reasoningEffort,
-						}),
-					)
-					let r = await stepControl.wait(gen.next())
-					while (!r.done) {
-						yield r.value
-						r = await stepControl.wait(gen.next())
-					}
-					const branch = parseYesNoAnswer(r.value)
-					answer = branch === "true" ? "yes" : "no"
-					outputs.set(step.id, answer)
-					lastOutput = answer
-					yield scopeEvent(
-						{ type: "node:complete", id: step.id, label: step.label, output: answer },
-						loopPath,
-					)
-				} else {
-					outputs.set(step.id, answer)
-					lastOutput = answer
-				}
-				const branch = parseYesNoAnswer(answer)
-
-				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, { outputs, itemStack }, childRuntime, loopPath)
-				let br = await stepControl.wait(branchGen.next())
-				let branchErrored = false
-				while (!br.done) {
-					if (isStepError(br.value)) branchErrored = true
-					yield br.value
-					br = await stepControl.wait(branchGen.next())
-				}
-				if (br.value) lastOutput = br.value
-				if (branchErrored) stepErrored = true
-			} else if (step.type === "shell") {
-				assertToolAllowed(toolPermissionScope, "run_shell")
-				const shellStep = prepareShellStep(
-					step,
-					outputs,
-					itemStack,
-					workspace,
-					playbookId,
-					playbookCwd,
-					playbookCwdResolver,
-				)
-				yield scopeEvent({ type: "node:token", id: step.id, text: shellStartText(shellStep) }, loopPath)
-				const running = runPreparedShellStep(shellStep, stepSignal)
-				const result = await stepControl.wait(running).catch(async (error) => {
-					await running.catch(() => undefined)
-					throw error
-				})
-				let output = result.output
-				yield scopeEvent({ type: "node:token", id: step.id, text: shellResultText(output) }, loopPath)
-				assertShellStepSucceeded(result)
-				output = normalizeOutputForStep(step, output)
-				outputs.set(step.id, output)
-				lastOutput = output
-				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
-			} else if (step.type === "orchestrator") {
-				const { assertInnerPlaybookAllowed } = await import("../inner-voice/playbook-policy")
-				const definition = getPlaybook(playbookId)
-				if (isInnerProfile(toolPermissionScope.profile)) {
-					if (!definition) throw new Error("Inner playbook definition is missing")
-					assertInnerPlaybookAllowed(definition, toolPermissionScope)
-				}
-				const { runOrchestrator, pruneOrchestratorCheckpoints, orchestratorCheckpointName } =
-					await import("./orchestrator-runner")
-				const orchestratorConfig = step.config
-				// Orchestrator scripts and their step files live in the playbook definition
-				// directory (playbookDir), while playbookCwd is the runtime working/artifacts dir.
-				const definitionDir = playbookDir ?? playbookCwd
-				const orchestratorPath = orchestratorConfig.file.startsWith("/")
-					? orchestratorConfig.file
-					: join(definitionDir, orchestratorConfig.file)
-				// Scope cached outputs to this run and step instance. Clear after success;
-				// retain failed/interrupted calls so resuming cannot repeat uncertain effects.
-				let checkpointStore: DurableRunState | undefined
-				let checkpoint:
-					| {
-							get: (k: string) => string | undefined
-							set: (k: string, v: string) => Promise<void>
-							delete: (k: string) => Promise<void>
-					  }
-					| undefined
-				if (runId) {
-					const workDir = join(playbookCwd, ".work")
-					pruneOrchestratorCheckpoints(workDir, runId) // sweep checkpoints from crashed, never-resumed runs
-					const store = await DurableRunState.open(
-						join(workDir, orchestratorCheckpointName(runId, step.id, loopPath)),
-						resume?.interruptedSteps?.has(stepInstanceKey(step.id, loopPath)),
-					)
-					await store.flush()
-					checkpointStore = store
-					checkpoint = {
-						get: (k) => store.get(k),
-						set: (k, v) => store.set(k, v),
-						delete: (k) => store.delete(k),
-					}
-				}
-				// Run through consumeAgentTokens so the orchestrator waits for the agent to
-				// be idle before doing LLM work, like every other LLM-bearing step type.
-				const gen = consumeAgentTokens(() =>
-					runOrchestrator(orchestratorPath, {
-						playbookDir: definitionDir,
-						workDir: playbookCwd,
-						workspace,
-						playbookId,
-						runId,
-						settings: runtime.settings,
-						playbookStack: runtime.playbookStack,
-						reasoningEffort,
-						toolPermissionScope,
-						toolContext,
-						mcpHandles,
-						client,
-						model,
-						signal: stepSignal,
-						stepControl,
-						stepId: step.id,
-						stepLabel: step.label,
-						loopPath,
-						initialOutputs: Object.fromEntries(outputs),
-						checkpoint,
-					}),
-				)
-				let or = await stepControl.wait(gen.next())
-				let orchestratorOutput = ""
-				while (!or.done) {
-					yield or.value
-					or = await stepControl.wait(gen.next())
-				}
-				orchestratorOutput = or.value
-				outputs.set(step.id, orchestratorOutput)
-				lastOutput = orchestratorOutput
-				yield scopeEvent(
-					{ type: "node:complete", id: step.id, label: step.label, output: orchestratorOutput },
-					loopPath,
-				)
-				// The durable runner records the completed output before asking for the
-				// next event. Keep helper results replayable until that acknowledgement.
-				await checkpointStore?.removeFile()
-			} else if (step.type === "tool") {
-				const toolStep = prepareToolStep(
-					step,
-					outputs,
-					itemStack,
-					workspace,
-					playbookId,
-					playbookCwd,
-					playbookCwdResolver,
-				)
-				yield scopeEvent({ type: "node:token", id: step.id, text: toolStartText(toolStep) }, loopPath)
-				let output = await stepControl.wait(
-					runPreparedToolStep(
-						toolStep,
-						mcpHandles,
-						{ ...toolContext, invocationId: `${runId}:${loopPath}:${step.id}` },
-						toolPermissionScope,
-					),
-				)
-				yield scopeEvent({ type: "node:token", id: step.id, text: toolResultText(toolStep, output) }, loopPath)
-				output = normalizeOutputForStep(step, output)
-				outputs.set(step.id, output)
-				lastOutput = output
-				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
-			} else if (step.type === "magi") {
-				const content = substitute(step.config.prompt, outputs, itemStack)
-				let output = await stepControl.wait(
-					toolContext.agentRunner!(content, {
-						agent: "magi",
-						signal: stepSignal,
-						reasoningEffort: reasoningEffort ?? undefined,
-					}),
-				)
-				yield scopeEvent({ type: "node:token", id: step.id, text: output }, loopPath)
-				output = normalizeOutputForStep(step, output)
-				outputs.set(step.id, output)
-				lastOutput = output
-				yield scopeEvent({ type: "magi:output", id: step.id, label: step.label, output }, loopPath)
-				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
-			} else if (step.type === "until") {
-				const untilStep = step
-				const maxIter = untilStep.config.maxIterations
-				let approved = false
-				const iterOutputs = new Map(outputs)
-
-				for (let iter = 0; iter < maxIter; iter++) {
-					if (stepSignal?.aborted) break
-					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
-					const bodyOutputs = new Map(iterOutputs)
-					const gen = executeSteps(
-						untilStep.body,
-						{ outputs: bodyOutputs, itemStack },
-						childRuntime,
-						iterPath,
-					)
-					let r = await stepControl.wait(gen.next())
-					let bodyErrored = false
-					while (!r.done) {
-						if (isStepError(r.value)) bodyErrored = true
-						yield r.value
-						r = await stepControl.wait(gen.next())
-					}
-					const lastBodyOutput = r.value
-
-					// Carry body outputs forward so next iteration can see them
-					for (const [k, v] of bodyOutputs) iterOutputs.set(k, v)
-					if (bodyErrored) {
-						stepErrored = true
-						lastOutput = lastBodyOutput
-						const error = `Child step failed in iteration ${iter + 1}`
-						yield scopeEvent({ type: "node:error", id: step.id, label: step.label, error }, loopPath)
-						break
-					}
-
-					if (untilStep.config.stopStepId) {
-						if (untilStopConditionMet(untilStep, iterOutputs)) {
-							approved = true
-							break
-						}
-					} else {
-						const condition = untilStep.config.condition ?? ""
-						const condPrompt = lastBodyOutput
-							? llmString("playbooks.condition_prompt_with_context", {
-									context: lastBodyOutput,
-									question: condition,
-								})
-							: llmString("playbooks.condition_prompt", { question: condition })
-						const condGen = consumeAgentTokens(() =>
-							yieldTokens(step.id, client, model, condPrompt, mcpHandles, {
-								signal: stepSignal,
-								toolCtx: toolContext,
-								toolPermissionScope,
-								workspace,
-								playbookId,
-								playbookCwd,
-								playbookCwdResolver,
-								reasoningEffort,
-							}),
-						)
-						let cr = await stepControl.wait(condGen.next())
-						while (!cr.done) {
-							yield cr.value
-							cr = await stepControl.wait(condGen.next())
-						}
-						if (parseYesNoAnswer(cr.value) === "true") {
-							approved = true
-							break
-						}
-					}
-				}
-
-				// Merge final iteration outputs into parent so subsequent steps can reference them
-				for (const [k, v] of iterOutputs) outputs.set(k, v)
-				if (!stepErrored) {
-					const result = approved ? "approved" : `not approved after ${maxIter} iterations`
-					outputs.set(step.id, result)
-					lastOutput = result
-					yield scopeEvent(
-						{
-							type: "node:complete",
-							id: step.id,
-							label: step.label,
-							output: approved ? "Approved" : `Not approved after ${maxIter} iterations — skipping`,
-						},
-						loopPath,
-					)
-				}
-			} else {
-				// loop
-				const loopStep = step
-				const gen = runLoopStep(
-					loopStep,
-					outputs,
-					itemStack,
-					loopPath,
-					workspace,
-					playbookId,
-					playbookCwd,
-					playbookCwdResolver,
-					durableState,
-					stepSignal,
-					stepControl,
-					(body, iterOutputs, innerStack, iterPath) =>
-						executeSteps(body, { outputs: iterOutputs, itemStack: innerStack }, childRuntime, iterPath),
-				)
-				let r = await stepControl.wait(gen.next())
-				while (!r.done) {
-					yield r.value
-					r = await stepControl.wait(gen.next())
-				}
-				const { summary, childErrored } = r.value
-
-				// Keep a bounded fan-in summary so downstream steps can reason about
-				// loop results without inheriting the full per-iteration context.
-				outputs.set(loopStep.id, summary)
-				lastOutput = summary
-				if (childErrored) {
-					stepErrored = true
-					const error = "Child step failed"
-					yield scopeEvent({ type: "node:error", id: loopStep.id, label: loopStep.label, error }, loopPath)
-				} else {
-					yield scopeEvent(
-						{
-							type: "node:complete",
-							id: loopStep.id,
-							label: loopStep.label,
-							output: summary,
-						},
-						loopPath,
-					)
-				}
-			}
-		} catch (err: unknown) {
-			if (signal?.aborted) return lastOutput
-			const message = errorMessage(err)
-			yield scopeEvent({ type: "node:error", id: step.id, label: step.label, error: message }, loopPath)
-			stepErrored = true
-		} finally {
-			stepControl.clear()
-			activeSignal = signal
-		}
-
-		if (stepErrored) return lastOutput
-		if (durableState) {
-			if (activeLoopItem(itemStack)) {
-				await durableState.delete(stateKey)
-			} else {
-				await durableState.set(stateKey, "done")
-			}
-		}
-	}
-
-	return lastOutput
-}
-
 // ── Public entry point ────────────────────────────────────────────────────
 
 export async function* executeExecutionTarget(
@@ -652,49 +57,47 @@ export async function* executeExecutionTarget(
 		const playbookCwdResolver = (id: string) =>
 			resolvePlaybookCwd(id, id === playbookId ? target.cwd : getPlaybook(id)?.cwd)
 		const playbookCwd = playbookCwdResolver(playbookId)
-		await ensurePlaybookWorkspace(playbookCwd)
 		const skills = await listSkills()
-		const durableState = target.statePath
-			? await DurableRunState.open(
-					expandPath(target.statePath, { workspace, playbookId, playbookCwd, playbookCwdResolver }),
-				)
-			: undefined
-
-		const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
-		const gen = executeSteps(
-			target.steps,
-			{ outputs, itemStack: [] },
+		yield* driveExecution(
 			{
-				settings: resolved,
-				playbookStack: options.playbookStack ?? [target.id],
-				client,
-				model,
-				mcpHandles,
-				signal,
-				workspace,
-				playbookId,
-				playbookCwd,
-				playbookCwdResolver,
-				playbookDir: target.playbookDir,
+				steps: target.steps,
+				outputs: initialOutputs ?? {},
+				resume: Object.fromEntries(resume?.completedOutputs ?? []),
+				interrupted: [...(resume?.interruptedSteps ?? [])],
+				statePath: target.statePath
+					? expandPath(target.statePath, { workspace, playbookId, playbookCwd, playbookCwdResolver })
+					: undefined,
 				runId: options.runId,
-				reasoningEffort: effectiveReasoningEffort,
-				toolPermissionScope,
-				resume,
-				agentWorkOwned: options.agentWorkOwned === true,
-				ignoreAgentIdle: options.ignoreAgentIdle === true || isInnerProfile(toolPermissionScope.profile),
-				skills,
-				durableState,
+				cwd: playbookCwd,
 			},
+			signal,
+			(call, step, control) =>
+				executeHostCall(
+					{
+						settings: resolved,
+						playbookStack: options.playbookStack ?? [target.id],
+						client,
+						model,
+						mcpHandles,
+						workspace,
+						playbookId,
+						playbookCwd,
+						playbookCwdResolver,
+						playbookDir: target.playbookDir,
+						runId: options.runId,
+						reasoningEffort: effectiveReasoningEffort,
+						toolPermissionScope,
+						resume,
+						agentWorkOwned: options.agentWorkOwned === true,
+						ignoreAgentIdle:
+							options.ignoreAgentIdle === true || isInnerProfile(toolPermissionScope.profile),
+						skills,
+					},
+					call,
+					step,
+					control,
+				),
 		)
-		let r = await gen.next()
-		let hadError = false
-		while (!r.done) {
-			if (r.value.type === "node:error") hadError = true
-			yield r.value
-			r = await gen.next()
-		}
-		if (!signal?.aborted && !hadError) await durableState?.removeFile()
-		yield signal?.aborted ? { type: "cancelled" } : { type: "done" }
 	} finally {
 		await mcpLease.release()
 	}

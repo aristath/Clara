@@ -9,10 +9,13 @@ const playbookToExecutionTargetMock = vi.hoisted(() => vi.fn())
 const appMock = vi.hoisted(() => ({
 	getPlaybookRun: vi.fn(),
 	withPlaybookTransaction: <T>(fn: () => T): T => fn(),
-	getPlaybookStepOutput: vi.fn(),
+	prepareExecutionResume: vi.fn(),
 	updatePlaybookRun: vi.fn(),
 	appendPlaybookRunEvent: vi.fn(),
-	upsertPlaybookRunStep: vi.fn(),
+	recordExecutionEvent: vi.fn(
+		(_runId: string, _event: unknown, _metadata: unknown, _effort: unknown, _interrupted: boolean): string | null =>
+			null,
+	),
 	listPlaybookRunSteps: vi.fn(),
 	listPlaybookRunEvents: vi.fn(),
 }))
@@ -55,16 +58,16 @@ beforeEach(() => {
 	appMock.getPlaybookRun.mockReset()
 	appMock.updatePlaybookRun.mockReset()
 	appMock.appendPlaybookRunEvent.mockReset()
-	appMock.upsertPlaybookRunStep.mockReset()
+	appMock.recordExecutionEvent.mockReset()
+	appMock.recordExecutionEvent.mockImplementation((_run, event) =>
+		(event as { type: string }).type === "node:error" ? "native step failure" : null,
+	)
 	appMock.listPlaybookRunSteps.mockReset()
 	appMock.listPlaybookRunSteps.mockReturnValue([])
 	appMock.listPlaybookRunEvents.mockReset()
 	appMock.listPlaybookRunEvents.mockReturnValue([])
-	appMock.getPlaybookStepOutput.mockImplementation((_runId: string, stepId: string) => {
-		const events = appMock.listPlaybookRunEvents() as { stepId: string; payload: { output?: unknown } }[]
-		const output = events.filter((event) => event.stepId === stepId).at(-1)?.payload.output
-		return typeof output === "string" ? output : null
-	})
+	appMock.prepareExecutionResume.mockReset()
+	appMock.prepareExecutionResume.mockReturnValue(null)
 })
 
 describe("pumpRun durable playbook run persistence", () => {
@@ -85,7 +88,13 @@ describe("pumpRun durable playbook run persistence", () => {
 				["failed", "cancelled", "succeeded"].includes((patch as { status?: string }).status ?? ""),
 			),
 		).toBe(false)
-		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(expect.objectContaining({ status: "interrupted" }))
+		expect(appMock.recordExecutionEvent).toHaveBeenCalledWith(
+			"shutdown-run",
+			expect.objectContaining({ type: "node:error" }),
+			expect.anything(),
+			expect.anything(),
+			true,
+		)
 		expect(executePlaybookMock.mock.calls[0][3]).toEqual({ sources: '[{"session_id":"chat","message_id":7}]' })
 	})
 
@@ -134,20 +143,19 @@ describe("pumpRun durable playbook run persistence", () => {
 			}),
 			null,
 		)
-		expect(appMock.appendPlaybookRunEvent).toHaveBeenCalledWith(
+
+		expect(appMock.recordExecutionEvent).toHaveBeenCalledWith(
 			"history-1",
-			"node:start",
-			expect.objectContaining({
-				id: "fetch",
-			}),
-			"fetch",
-		)
-		expect(appMock.appendPlaybookRunEvent).not.toHaveBeenCalledWith(
-			"history-1",
-			"node:token",
+			expect.objectContaining({ type: "node:start", id: "fetch" }),
 			expect.anything(),
-			"fetch",
+			"medium",
+			false,
 		)
+		expect(
+			appMock.recordExecutionEvent.mock.calls.some(
+				([, event]) => (event as { type: string }).type === "node:token",
+			),
+		).toBe(false)
 		expect(appMock.appendPlaybookRunEvent).toHaveBeenCalledWith(
 			"history-1",
 			"run_end",
@@ -158,162 +166,12 @@ describe("pumpRun durable playbook run persistence", () => {
 		)
 	})
 
-	it("persists durable step lifecycle state from execution events", async () => {
-		const playbookWithStep: PlaybookDefinition = {
-			...playbook,
-			steps: [
-				{
-					id: "fetch",
-					type: "shell",
-					label: "Fetch",
-					config: { command: "echo ok" },
-					timeout: 60,
-					resumePolicy: "idempotent",
-					idempotencyKey: "fetch:daily",
-				},
-			],
-		}
-		appMock.getPlaybookRun.mockReturnValue({ id: "run-1" })
-		playbookToExecutionTargetMock.mockReturnValue({
-			id: "daily-research",
-			name: "Daily Research",
-			steps: [
-				{
-					id: "fetch",
-					type: "shell",
-					label: "Fetch",
-					timeout: 60,
-					resumePolicy: "idempotent",
-					idempotencyKey: "fetch:daily",
-					config: { command: "echo ok" },
-				},
-			],
-		})
-		executePlaybookMock.mockImplementation(function* () {
-			yield { type: "node:start", id: "fetch", label: "Fetch" }
-			yield { type: "node:complete", id: "fetch", label: "Fetch", output: "ok" }
-		})
-
-		await pumpRun(
-			"playbook:daily-research",
-			playbookWithStep,
-			settings,
-			{ abort: new AbortController() },
-			vi.fn(),
-			{ durablePlaybookRunId: "run-1" },
-		)
-
-		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(
-			expect.objectContaining({
-				runId: "run-1",
-				stepId: "fetch",
-				stepType: "shell",
-				status: "running",
-				timeoutSeconds: 60,
-				requiresLlm: false,
-				resumePolicy: "idempotent",
-				idempotencyKey: "fetch:daily",
-				startedAt: expect.any(Number) as unknown as number,
-				completedAt: null,
-				error: null,
-			}),
-		)
-		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(
-			expect.objectContaining({
-				runId: "run-1",
-				stepId: "fetch",
-				stepType: "shell",
-				status: "succeeded",
-				timeoutSeconds: 60,
-				requiresLlm: false,
-				resumePolicy: "idempotent",
-				idempotencyKey: "fetch:daily",
-				completedAt: expect.any(Number) as unknown as number,
-				error: null,
-			}),
-		)
-	})
-
-	it("persists loop iterations as separate durable step instances", async () => {
-		const playbookWithLoop: PlaybookDefinition = {
-			...playbook,
-			steps: [
-				{
-					id: "articles",
-					type: "loop",
-					stepId: "select",
-					parseAs: "json-array",
-					body: [{ id: "read", type: "shell", label: "Read", config: { command: "echo ok" }, timeout: 45 }],
-				},
-			],
-		}
-		appMock.getPlaybookRun.mockReturnValue({ id: "run-loop" })
-		playbookToExecutionTargetMock.mockReturnValue({
-			id: "daily-research",
-			name: "Daily Research",
-			steps: [
-				{
-					id: "articles",
-					type: "loop",
-					label: "Articles",
-					config: { stepId: "select", parseAs: "json-array" },
-					body: [{ id: "read", type: "shell", label: "Read", timeout: 45, config: { command: "echo ok" } }],
-				},
-			],
-		})
-		executePlaybookMock.mockImplementation(function* () {
-			yield { type: "node:start", id: "read", label: "Read", loopPath: "articles[0]" }
-			yield { type: "node:complete", id: "read", label: "Read", output: "first", loopPath: "articles[0]" }
-			yield { type: "node:start", id: "read", label: "Read", loopPath: "articles[1]" }
-			yield { type: "node:complete", id: "read", label: "Read", output: "second", loopPath: "articles[1]" }
-		})
-
-		await pumpRun(
-			"playbook:daily-research",
-			playbookWithLoop,
-			settings,
-			{ abort: new AbortController() },
-			vi.fn(),
-			{ durablePlaybookRunId: "run-loop" },
-		)
-
-		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(
-			expect.objectContaining({
-				runId: "run-loop",
-				stepId: "articles[0]/read",
-				stepType: "shell",
-				timeoutSeconds: 45,
-			}),
-		)
-		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(
-			expect.objectContaining({
-				runId: "run-loop",
-				stepId: "articles[1]/read",
-				stepType: "shell",
-				timeoutSeconds: 45,
-			}),
-		)
-		expect(appMock.appendPlaybookRunEvent).toHaveBeenCalledWith(
-			"run-loop",
-			"node:start",
-			expect.objectContaining({
-				id: "read",
-				loopPath: "articles[0]",
-			}),
-			"articles[0]/read",
-		)
-	})
-
 	it("passes completed durable step outputs back into resumed execution", async () => {
 		appMock.getPlaybookRun.mockReturnValue({ id: "run-resume", startedAt: 1000 })
-		appMock.listPlaybookRunSteps.mockReturnValue([
-			{ stepId: "fetch", status: "succeeded" },
-			{ stepId: "read", status: "interrupted" },
-		])
-		appMock.listPlaybookRunEvents.mockReturnValue([
-			{ eventType: "node:complete", stepId: "fetch", payload: { output: "cached article list" } },
-			{ eventType: "node:complete", stepId: "read", payload: { output: "unfinished read" } },
-		])
+		appMock.prepareExecutionResume.mockReturnValue({
+			outputs: { fetch: "cached article list" },
+			interrupted: ["read"],
+		})
 		executePlaybookMock.mockImplementation(function* () {
 			yield { type: "node:start", id: "read", label: "Read" }
 			yield { type: "node:complete", id: "read", label: "Read", output: "new read" }
@@ -353,8 +211,9 @@ describe("pumpRun durable playbook run persistence", () => {
 
 	it("fails safely instead of rerunning a completed step when its durable output is missing", async () => {
 		appMock.getPlaybookRun.mockReturnValue({ id: "run-resume", startedAt: 1000 })
-		appMock.listPlaybookRunSteps.mockReturnValue([{ stepId: "fetch", status: "succeeded" }])
-		appMock.listPlaybookRunEvents.mockReturnValue([])
+		appMock.prepareExecutionResume.mockImplementation(() => {
+			throw new Error('Cannot resume playbook run run-resume: completed step "fetch" has no durable output event')
+		})
 
 		const write = vi.fn()
 		const status = await pumpRun(
@@ -375,59 +234,6 @@ describe("pumpRun durable playbook run persistence", () => {
 			expect.objectContaining({
 				status: "failed",
 				error: 'Cannot resume playbook run run-resume: completed step "fetch" has no durable output event',
-			}),
-		)
-	})
-
-	it("fails safely instead of rerunning interrupted non-resumable steps", async () => {
-		const playbookWithStep: PlaybookDefinition = {
-			...playbook,
-			steps: [
-				{
-					id: "store",
-					type: "shell",
-					label: "Store",
-					config: { command: "echo store" },
-					resumePolicy: "non_resumable",
-				},
-			],
-		}
-		appMock.getPlaybookRun.mockReturnValue({ id: "run-resume", startedAt: 1000 })
-		appMock.listPlaybookRunSteps.mockReturnValue([
-			{ stepId: "store", status: "interrupted", resumePolicy: "non_resumable" },
-		])
-		playbookToExecutionTargetMock.mockReturnValue({
-			id: "daily-research",
-			name: "Daily Research",
-			steps: [
-				{
-					id: "store",
-					type: "shell",
-					label: "Store",
-					resumePolicy: "non_resumable",
-					config: { command: "echo store" },
-				},
-			],
-		})
-
-		const write = vi.fn()
-		const status = await pumpRun(
-			"playbook:daily-research",
-			playbookWithStep,
-			settings,
-			{ abort: new AbortController() },
-			write,
-			{ durablePlaybookRunId: "run-resume" },
-		)
-
-		expect(status).toBe("error")
-		expect(executePlaybookMock).not.toHaveBeenCalled()
-		expect(write.mock.calls[0]?.[0]).toContain("non_resumable")
-		expect(appMock.updatePlaybookRun).toHaveBeenCalledWith(
-			"run-resume",
-			expect.objectContaining({
-				status: "failed",
-				error: 'Cannot resume playbook run run-resume: interrupted step "store" is marked non_resumable',
 			}),
 		)
 	})
@@ -455,32 +261,28 @@ describe("pumpRun durable playbook run persistence", () => {
 		)
 
 		expect(status).toBe("error")
-		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(
+
+		expect(appMock.recordExecutionEvent).toHaveBeenCalledWith(
+			"run-1",
+			expect.objectContaining({ type: "node:waiting", id: "read" }),
 			expect.objectContaining({
-				runId: "run-1",
-				stepId: "read",
-				stepType: "prompt",
-				status: "waiting",
-				requiresLlm: true,
-				waitedForIdle: true,
+				read: expect.objectContaining({ stepType: "prompt", requiresLlm: true }) as unknown,
 			}),
+			expect.anything(),
+			false,
 		)
-		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(
-			expect.objectContaining({
-				runId: "run-1",
-				stepId: "read",
-				stepType: "prompt",
-				status: "failed",
-				requiresLlm: true,
-				error: "timed out",
-				completedAt: expect.any(Number) as unknown as number,
-			}),
+		expect(appMock.recordExecutionEvent).toHaveBeenCalledWith(
+			"run-1",
+			expect.objectContaining({ type: "node:error", error: "timed out" }),
+			expect.anything(),
+			expect.anything(),
+			false,
 		)
 		expect(appMock.updatePlaybookRun).toHaveBeenCalledWith(
 			"run-1",
 			expect.objectContaining({
 				status: "failed",
-				error: 'Step "Read" failed: timed out',
+				error: "native step failure",
 			}),
 		)
 	})
@@ -558,36 +360,3 @@ it("recovers a nested inner permission scope from durable run metadata instead o
 		toolPermissionScope: { profile: "inner_thought", sessionId: "inner_private" },
 	})
 })
-
-it.each(["auto", "idempotent"] as const)(
-	"handles interrupted shell policy %s without guessing about its effects",
-	async (policy) => {
-		const target = {
-			id: playbook.id,
-			name: playbook.name,
-			steps: [
-				{ id: "work", type: "shell", label: "Work", resumePolicy: policy, config: { command: "echo effect" } },
-			],
-		}
-		playbookToExecutionTargetMock.mockReturnValue(target)
-		appMock.getPlaybookRun.mockReturnValue({ id: "shell-resume", startedAt: 1000 })
-		appMock.listPlaybookRunSteps.mockReturnValue([
-			{ stepId: "work", stepType: "shell", status: "interrupted", resumePolicy: policy },
-		])
-		executePlaybookMock.mockImplementation(function* () {
-			yield { type: "node:complete", id: "work", label: "Work", output: "effect" }
-		})
-		const write = vi.fn()
-		const status = await pumpRun("shell-resume", playbook, settings, { abort: new AbortController() }, write, {
-			durablePlaybookRunId: "shell-resume",
-		})
-		if (policy === "auto") {
-			expect(status).toBe("error")
-			expect(executePlaybookMock).not.toHaveBeenCalled()
-			expect(write.mock.calls[0]?.[0]).toContain("inspect its outcome")
-		} else {
-			expect(status).toBe("done")
-			expect(executePlaybookMock).toHaveBeenCalledTimes(1)
-		}
-	},
-)
