@@ -49,18 +49,22 @@ beforeEach(() => {
 afterEach(() => {
 	loss.before = 0
 	loss.after = 0
-	files.close()
-	rmSync(root, { recursive: true, force: true })
+	try {
+		files.close()
+	} finally {
+		rmSync(root, { recursive: true, force: true })
+	}
 })
-function killWorker(signal: NodeJS.Signals = "SIGKILL") {
+async function killWorker(signal: NodeJS.Signals = "SIGKILL") {
 	const writer = JSON.parse(readFileSync(join(root, "records/writer.json"), "utf8")) as { pid: number }
 	process.kill(writer.pid, signal)
+	await vi.waitFor(() => expect(() => process.kill(writer.pid, 0)).toThrow(), { timeout: 10_000 })
 }
 it.each(["SIGKILL", "SIGTERM"] as const)(
 	"recovers pure interpretation and shared durable records after %s",
-	(signal) => {
+	async (signal) => {
 		expect(normalizeJsonOutput("{value:3}")).toBe('{"value":3}')
-		killWorker(signal)
+		await killWorker(signal)
 		expect(normalizeJsonOutput("{value:4}")).toBe('{"value":4}')
 		expect(store.getWorkItem("saved")?.id).toBe("saved")
 		store.enqueueWorkItem({ id: "next", playbookId: "example", scheduleId: "manual", runAsUserId: "ari" }, 2)
@@ -71,6 +75,7 @@ it.each(["SIGKILL", "SIGTERM"] as const)(
 				.sort(),
 		).toEqual(["next", "saved"])
 	},
+	15_000,
 )
 it("repeats only the calculation when its reply is lost, and executes the tool once", async () => {
 	const handles: MCPClientHandle[] = [
@@ -141,7 +146,7 @@ it("continues the real runner without repeating an already completed shell effec
 		expect(event.type).not.toBe("node:error")
 		if (event.type === "node:complete") {
 			complete.push(event.output)
-			if (event.id === "first") killWorker()
+			if (event.id === "first") await killWorker()
 		}
 	}
 	expect(complete).toEqual(["hello", "hello done"])

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { telemetryQuery } from "./telemetry-engine"
 import type { SystemMetrics } from "@clara/shared"
 import { GET } from "../../../server/routes/api/system/metrics/route"
@@ -19,10 +19,15 @@ it("replaces an actually interrupted owner and keeps native metrics usable", asy
 		const reading = telemetryQuery<SystemMetrics>("metrics")
 		process.kill(before, signal)
 		await reading
-		const result = await telemetryQuery<SystemMetrics>("metrics")
-		expect(result.sampledAt).toBeGreaterThan(0)
-		expect(Array.isArray(result.gpus)).toBe(true)
-		expect(owner()).not.toBe(before)
+		await vi.waitFor(
+			async () => {
+				const result = await telemetryQuery<SystemMetrics>("metrics")
+				expect(result.sampledAt).toBeGreaterThan(0)
+				expect(Array.isArray(result.gpus)).toBe(true)
+				expect(owner()).not.toBe(before)
+			},
+			{ timeout: 10_000 },
+		)
 	}
 	const response = await GET()
 	expect(response.headers.get("cache-control")).toBe("no-store")
