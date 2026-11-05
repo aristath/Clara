@@ -80,6 +80,9 @@ export class ToolJobStore {
 	): ToolJob {
 		return this.files.request("finish", id, status, result)
 	}
+	complete(id: string, result: ToolResult): ToolJob {
+		return this.files.request("complete", id, result)
+	}
 	undelivered(): ToolJobMetadata[] {
 		return this.files.request("undelivered")
 	}

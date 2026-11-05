@@ -244,7 +244,7 @@ it("rejects traversal paths and stores no duplicate payload directories", () => 
 })
 it("retains an uncertain interrupted outcome instead of repeating an external action", async () => {
 	const store = testJobStore(),
-		job = store.create(input())
+		job = store.create({ ...input(), name: "write_file" })
 	store.claim(job.id)
 	closeJobFiles(store.root)
 	const reopened = new ToolJobStore(store.root),
@@ -496,7 +496,7 @@ it.each(
 			}
 			return Promise.resolve({ ok: true, text: "Completed existing work" })
 		})
-		const executor = new ToolJobExecutor(store, { execute, poll, canResume: () => true })
+		const executor = new ToolJobExecutor(store, { execute, poll })
 		try {
 			await executor.tick()
 			await vi.advanceTimersByTimeAsync(1)
@@ -527,7 +527,7 @@ it("preserves a genuine tool failure even when it uses a filesystem error code",
 	const execute = vi.fn(() =>
 		Promise.reject(Object.assign(new Error("The tool target denied access"), { code: "EACCES" })),
 	)
-	const executor = new ToolJobExecutor(store, { execute, canResume: () => true })
+	const executor = new ToolJobExecutor(store, { execute })
 	try {
 		const result = await executor.wait(job.id)
 		expect(result).toMatchObject({ status: "failed", result: { ok: false, text: "The tool target denied access" } })

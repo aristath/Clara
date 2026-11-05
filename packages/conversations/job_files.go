@@ -298,6 +298,15 @@ func (f *jobFiles) get(id string) (row *Object, err error) {
 	if action == nil && f.known[id] != nil && jobPending(f.known[id]) {
 		return nil, jobStorage("Unfinished action record is missing")
 	}
+	if action == nil && f.known[id] != nil && f.known[id].Get("deliveredAt") == nil && !truth(f.known[id].Get("archived")) {
+		directory := f.root
+		if f.owners[id] != "" {
+			directory = f.chats
+		}
+		if _, err := storage.ReadDirectory(directory); err != nil {
+			return nil, &jobStorageError{err}
+		}
+	}
 	if action != nil {
 		row, err = parseJob(action.Get("meta"))
 		if err != nil {
