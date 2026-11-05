@@ -41,15 +41,15 @@ vi.mock("node:os", async () => {
 // not replace that owner or reopen developer data. Production has no test fallback.
 const authFixture = vi.hoisted(() => ({
 	socketPath: "",
-	close: undefined as undefined | (() => Promise<void>),
+	owner: undefined as undefined | Promise<{ socketPath: string; close: () => Promise<void> }>,
 }))
 vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./src/lib/server/core/go-engine")>()
 	const { startAuthTestOwner } = await import("./src/server/test-auth-owner")
 	const processes = await vi.importActual<typeof import("node:child_process")>("node:child_process")
-	const owner = await startAuthTestOwner(processes.spawn.bind(processes))
+	authFixture.owner ??= startAuthTestOwner(processes.spawn.bind(processes))
+	const owner = await authFixture.owner
 	authFixture.socketPath = owner.socketPath
-	authFixture.close = owner.close
 	return {
 		...actual,
 		createGoQuery: (executable: () => string, script: () => string) => {
@@ -91,7 +91,7 @@ vi.mock("$lib/server/core/agenda-engine", async (importOriginal) => {
 })
 
 afterAll(async () => {
-	await authFixture.close?.()
+	await (await authFixture.owner)?.close()
 	if (testData.directory) {
 		const { rmSync } = await import("node:fs")
 		rmSync(testData.directory, { recursive: true, force: true })

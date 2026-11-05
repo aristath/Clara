@@ -8,7 +8,7 @@ export async function startAuthTestOwner(createProcess: typeof spawn = spawn) {
 	const directory = mkdtempSync(join(tmpdir(), "clara-auth-owner-fixture-"))
 	const socketPath = join(directory, "owner.sock")
 	const create = () =>
-		createProcess(resolve(".bin/auth-test-owner"), ["--socket", socketPath], { stdio: ["ignore", "pipe", "pipe"] })
+		createProcess(resolve(".bin/auth-test-owner"), ["--socket", socketPath], { stdio: ["pipe", "pipe", "pipe"] })
 	let child: ReturnType<typeof create>
 	async function launch() {
 		child = create()

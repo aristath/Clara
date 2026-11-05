@@ -106,6 +106,12 @@ func main() {
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: time.Minute}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	// The fixture belongs to its Node parent even when that test worker exits
+	// before afterAll can run. EOF closes only this disposable owner.
+	go func() {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		stop()
+	}()
 	go func() {
 		<-ctx.Done()
 		deadline, cancel := context.WithTimeout(context.Background(), 3*time.Second)
