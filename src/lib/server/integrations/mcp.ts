@@ -13,6 +13,7 @@ import type { ToolResult } from "../tools/types"
 import { isRecord } from "../records.ts"
 
 interface NativeMcpResult {
+	structuredContent?: unknown
 	text: string
 	isError: boolean
 	images: string[]

@@ -37,7 +37,7 @@
 		"format:check": "prettier --check .",
 		"prepare": "lefthook install",
 		"memory:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -o ../.bin/memory ./memory",
-		"songya:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.bin/songya-mcp github.com/aristath/songya/cmd/songya-mcp",
+		"songya:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.bin/songya-mcp github.com/aristath/songya/cmd/songya-mcp && CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.bin/songya-query github.com/aristath/songya/cmd/songya-query",
 		"songya:configure": "node scripts/configure-songya.mjs",
 		"pretest": "npm run tools:build",
 		"pretest:coverage": "npm run tools:build",

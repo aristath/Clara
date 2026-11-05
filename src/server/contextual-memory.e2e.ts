@@ -116,6 +116,7 @@ beforeAll(async () => {
 	const { saveDeviceSettings, saveUserPreferences } = await import("$lib/server/core/settings")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	saveDeviceSettings({
+		memoryEngine: "legacy",
 		contextSize: 262144,
 		defaultModel: "recall-test",
 		llmBaseUrl: "http://127.0.0.1:1/v1",

@@ -145,3 +145,11 @@ shared `.clara` root, independently of `workspace`.
 These are external runtime dependencies; enabling a setting is not evidence that
 an adapter, model, microphone, or paired phone is ready. Inspect health/diagnostics
 and the dependency's own status when investigating availability.
+
+## Active memory engine
+
+`memoryEngine` is a shared device setting. Absent or `"songya"` selects Songya;
+only `"legacy"` re-enables the retained engine. Restart Core after changing it.
+Unrelated settings saves preserve the selection. Songya uses the registered MCP
+store’s `config.json` for query and record embeddings; `memoryStore` retains the
+legacy configuration for rollback and shared embedding consumers. See [memory](memory.md).

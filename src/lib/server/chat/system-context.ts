@@ -1,4 +1,5 @@
 import { permittedTools } from "../tools/permissions"
+import { isLegacyMemory } from "../memory/active"
 import { readTopic } from "../autonomy/topics"
 import { llmString } from "../llm/strings"
 import { resolveChatCompaction } from "@clara/shared"
@@ -78,6 +79,8 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		permitted.has("conversation_memory_read")
 	const values: ContextValues = {
 		IS_CHAT: chat,
+		LEGACY_MEMORY: tools && isLegacyMemory(input.settings),
+		SONGYA_MEMORY: tools && !isLegacyMemory(input.settings),
 		PRIVATE_WORKER: !!worker && mode !== "chat",
 		NEW_THOUGHT: chat && input.newThought === true,
 		FOLLOW_UP: chat && input.newThought === true && input.followUp === true,

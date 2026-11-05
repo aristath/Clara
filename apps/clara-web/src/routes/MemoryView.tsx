@@ -1,3 +1,4 @@
+import { SongyaMemoryView } from "./SongyaMemoryView"
 import "./memory.css"
 import { ActionIcon, Badge, Button, Group, Modal, Stack, Tabs, Text, TextInput, Title } from "@mantine/core"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -23,6 +24,20 @@ import { MemoryRecallTester, recallPreviewKey } from "./MemoryRecallTester"
 const pageSize = 25
 const emptySearch = { query: "", category: "", domain: "", kind: "", tag: "", metadataField: "", metadataValue: "" }
 export function MemoryView() {
+	const configuration = useQuery({
+		queryKey: [...queryKeys.settings, "memory"],
+		queryFn: () => clara.memory.configuration(),
+	})
+	if (configuration.isError)
+		return <ErrorPane error={configuration.error} onRetry={() => void configuration.refetch()} />
+	if (!configuration.data) return <LoadingPane />
+	return configuration.data.engine === "songya" ? (
+		<SongyaMemoryView owners={configuration.data.owners} />
+	) : (
+		<LegacyMemoryView />
+	)
+}
+function LegacyMemoryView() {
 	const queryClient = useQueryClient()
 	const [tab, setTab] = useState<string | null>("browse")
 	const [search, setSearch] = useState(emptySearch)

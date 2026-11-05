@@ -115,7 +115,7 @@ describe("image tools", () => {
 			"memory_vocabulary",
 			"memory_graph",
 		])
-			expect(names).toContain(name)
+			expect(names).not.toContain(name)
 		expect(names).not.toContain("remember_memory")
 		expect(names).not.toContain("search_memories")
 		expect(names).not.toContain("list_memories")
@@ -213,7 +213,7 @@ it("isolates a damaged editable image schema from other tools", () => {
 		const names = getBuiltinToolDefinitions().map((t) => (t.type === "function" ? t.function.name : ""))
 		expect(names).not.toContain("generate_image")
 		expect(names).toContain("edit_image")
-		expect(names).toContain("memory_search")
+		expect(names).toContain("read_doc")
 	} finally {
 		getter.mockRestore()
 		warn.mockRestore()

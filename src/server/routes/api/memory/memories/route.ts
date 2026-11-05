@@ -1,3 +1,5 @@
+import { isLegacyMemory } from "$lib/server/memory/active"
+import { songyaQuery, songyaOwners, songyaWrite } from "$lib/server/memory/songya"
 import { json, type RequestEvent } from "$lib/server/http-kit"
 import { loadSettings } from "$lib/server/core/settings"
 import { createMemoryStore } from "$lib/server/memory/factory"
@@ -17,6 +19,19 @@ export async function GET({ url }: RequestEvent) {
 	const query = url.searchParams.get("q") ?? undefined
 	const filters = memoryMetadataFilters(url.searchParams)
 	const settings = await loadSettings()
+	if (!isLegacyMemory(settings)) {
+		const user = url.searchParams.get("user")
+		return json(
+			await songyaQuery(settings, "list", {
+				text: query,
+				kind: url.searchParams.get("kind") ?? "memories",
+				owners: user ? [user] : songyaOwners(),
+				limit,
+				offset,
+			}),
+		)
+	}
+
 	const memoryStore = createMemoryStore(settings)
 	const result = await memoryStore.list({ query, filters, limit, offset })
 	return json(result)
@@ -24,10 +39,15 @@ export async function GET({ url }: RequestEvent) {
 
 export async function POST({ request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
+	const settings = await loadSettings()
+	if (!isLegacyMemory(settings))
+		return json(
+			await songyaWrite(settings, "save_memory", body, request.headers.get("Idempotency-Key") ?? undefined),
+			{ status: 201 },
+		)
 	const content = memoryContent(body)
 	const tags = optionalMemoryTags(body.tags)
 	const metadata = optionalMemoryMetadata(body.metadata)
-	const settings = await loadSettings()
 	const memoryStore = createMemoryStore(settings)
 	const stored = await memoryStore.store({ content, tags, metadata, ...memoryDetails(body) })
 	return json(stored, { status: 201 })

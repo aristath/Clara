@@ -36,6 +36,7 @@ describe("streamWithTools", () => {
 	it("refreshes taxonomy names after a real memory write without injecting vocabulary entries", async () => {
 		const settingsModule = await import("../core/settings")
 		const settings = {
+			memoryEngine: "legacy" as const,
 			llmBaseUrl: "http://unused.invalid/v1",
 			llmApiKey: "test",
 			defaultModel: "test",
@@ -45,6 +46,7 @@ describe("streamWithTools", () => {
 			memoryStore: { userId: "loop-vocabulary", collectionName: "test" },
 		}
 		const configured = vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)
+		const device = vi.spyOn(settingsModule, "loadDeviceSettings").mockReturnValue(settings)
 		try {
 			const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 			const calls = [
@@ -99,6 +101,7 @@ describe("streamWithTools", () => {
 			expect(taxonomy(requests[2])).not.toContain("Private activity entry")
 		} finally {
 			configured.mockRestore()
+			device.mockRestore()
 		}
 	})
 	it("data-only prompts advertise no tools and reject unsolicited tool execution", async () => {

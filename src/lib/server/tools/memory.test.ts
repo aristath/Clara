@@ -13,6 +13,7 @@ import { chatStore } from "../chat/file-store"
 import type { Settings } from "@clara/shared"
 
 const settings: Settings = {
+	memoryEngine: "legacy",
 	defaultModel: "test",
 	llmBaseUrl: "http://unused.invalid",
 	llmApiKey: "test",
@@ -28,6 +29,7 @@ const call = async (name: string, args: Record<string, unknown>, invocationId = 
 const memory = (result: ToolResult) =>
 	result.data as { id: string; content: string; title: string; metadata: Record<string, unknown> }
 beforeEach(() => {
+	vi.spyOn(settingsModule, "loadDeviceSettings").mockReturnValue(settings)
 	settings.memoryStore!.collectionName = randomUUID()
 })
 afterEach(() => vi.restoreAllMocks())

@@ -38,6 +38,7 @@ beforeAll(async () => {
 
 	const { saveDeviceSettings } = await import("$lib/server/core/settings")
 	saveDeviceSettings({
+		memoryEngine: "legacy",
 		llmBaseUrl: "http://127.0.0.1:8080/v1",
 		llmApiKey: "local",
 		defaultModel: "default",

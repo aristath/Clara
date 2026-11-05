@@ -1,3 +1,4 @@
+import { isLegacyMemory } from "./active"
 import type { Settings } from "$lib/types/settings"
 import { loadSettings } from "../core/settings"
 import { markdownMemoryEngine } from "./markdown-config"
@@ -6,6 +7,7 @@ import { markdownMemoryEngine } from "./markdown-config"
 export async function memoryVocabularyContext(settings?: Settings, signal?: AbortSignal): Promise<string | null> {
 	try {
 		const effective = settings ?? (await loadSettings())
+		if (!isLegacyMemory(effective)) return null
 		const result = await markdownMemoryEngine(effective).run("taxonomies", undefined, { signal })
 		return JSON.stringify({
 			names: result.names,

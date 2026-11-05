@@ -50,6 +50,7 @@ beforeAll(async () => {
 	}))
 	const { saveDeviceSettings } = await import("$lib/server/core/settings")
 	saveDeviceSettings({
+		memoryEngine: "legacy",
 		llmBaseUrl: "http://unused/v1",
 		llmApiKey: "local",
 		defaultModel: "unused",
@@ -184,7 +185,7 @@ it("tests actual embedding recall, edits from a match, and refreshes results wit
 		result.candidates.map((c) => c.score).sort((a, b) => (b ?? -Infinity) - (a ?? -Infinity)),
 	)
 	await expect.poll(() => page.locator(".memory-recall-result").count()).toBe(30)
-	await page.getByText("Showing all 30 memories, highest score first.", { exact: true }).waitFor()
+	await page.getByText("Showing 30 retrieved candidates, highest score first.", { exact: true }).waitFor()
 	await page.getByText("1 memory would be recalled", { exact: true }).waitFor()
 	await page.screenshot({ path: "/tmp/clara-memories-phone-recall.png", fullPage: true })
 	await page.locator(".memory-recall-result").filter({ hasText: "BLUE CUPBOARD" }).click()

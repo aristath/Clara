@@ -1,3 +1,5 @@
+import { isLegacyMemory } from "$lib/server/memory/active"
+import { error } from "$lib/server/http-kit"
 import { json, type RequestEvent } from "$lib/server/http-kit"
 import { dedupStoreMemoryRecord } from "$lib/server/memory/dedup"
 import { createMemoryStore } from "$lib/server/memory/factory"
@@ -20,6 +22,7 @@ export async function POST({ request }: RequestEvent) {
 	const limit = optionalBodyNumber(body.limit, "limit")
 	const boost = optionalBodyNumber(body.boost, "boost")
 	const settings = await loadSettings()
+	if (!isLegacyMemory(settings)) error(410, "This legacy-only memory operation is disabled")
 	const result = await dedupStoreMemoryRecord(createMemoryStore(settings), content, {
 		tags,
 		metadata,

@@ -301,6 +301,9 @@ func compaction(v any) any {
 func deviceFrom(raw *j.Object) *j.Object {
 	in := merge(defaults, raw)
 	out := j.New()
+	if engine := j.Trim(text(in.Get("memoryEngine"))); engine == "legacy" || engine == "songya" {
+		out.Set("memoryEngine", engine)
+	}
 	for _, key := range []string{"contextSize", "presenceContextMessages"} {
 		if integer(in.Get(key)) && number(in.Get(key)) >= 0 {
 			out.Set(key, in.Get(key))

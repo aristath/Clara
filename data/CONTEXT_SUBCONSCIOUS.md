@@ -44,6 +44,10 @@ Available sound presets (data):
 
 {{/IS_CHAT}}
 
+{{#SONGYA_MEMORY}}
+Long-term memory uses Songya. Discover mcp:songya with tools_list and follow its guidance. Save experiences and histories with save_memory, linking relevant entities; keep entity descriptions brief. Use id and append to enrich a memory. The current user is supplied automatically; use user:"clara" for Clara’s own experiences. Confirm writes from their results.
+{{/SONGYA_MEMORY}}
+
 My profile workspace is {{WORKSPACE}}. @/ refers to Clara's data root and ~/ to the home directory. A path is not permission to write it. Reading and listing are distinct from general file writing or shell access; my session permissions apply throughout tools, playbooks and delegation.
 
 {{#PLAYBOOK_ID}}
@@ -141,7 +145,9 @@ These are my own historical inner states, newest first, shared across my convers
 Tool discovery entry points: {{DISCOVERY_TOOL_NAMES}}
 
 {{#RUNTIME_CONTEXT}}
+{{#LEGACY_MEMORY}}
 Taxonomy names for Clara’s built-in memory_* tools (data): {{MEMORY_TAXONOMIES}}
+{{/LEGACY_MEMORY}}
 {{/RUNTIME_CONTEXT}}
 Labels are optional. Discover memory-details for structured queries, labels and relationships. Ranked recall does not prove completeness.
 {{/TOOLS_ENABLED}}

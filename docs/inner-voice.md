@@ -62,9 +62,9 @@ inner_thought_terminate({})
 
 This archives without returning anything. No explanation, insight or conclusion is
 required. Neither action deletes the private transcript. Saved memories remain
-separate: Clara can use `memory_create` when she chooses.
-Memory storage follows the existing configured collection/account; a memory saved
-from a private session is not automatically private to that session.
+separate: Clara can use Songya’s `save_memory` when she chooses, selecting
+`user:"clara"` for her own experiences. Saving from a private session does not
+make the memory private to that session.
 
 Generated creative media and their generation prompts are also visible in the
 primary profile's [media library](media-library.md), labelled **Clara · subconscious**.

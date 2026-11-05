@@ -3,6 +3,7 @@ import { __resetMemoryStoreCacheForTests, createMemoryStore } from "./factory"
 import type { Settings } from "$lib/types/settings"
 
 const baseSettings: Settings = {
+	memoryEngine: "legacy",
 	llmBaseUrl: "http://localhost:8080/v1",
 	llmApiKey: "local",
 	defaultModel: "local-model",

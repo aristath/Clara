@@ -99,7 +99,7 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 		const names = tools.availableDefinitions!().flatMap((d) => (d.type === "function" ? [d.function.name] : []))
 		expect(names).toContain("read_file")
 		expect(names).toContain("list_directory")
-		expect(names).toContain("memory_create")
+		expect(names).not.toContain("memory_create")
 		for (const name of ["run_shell", "write_file", "generate_speech"]) {
 			expect(names).not.toContain(name)
 			const search = await tools.execute("tools_list", {

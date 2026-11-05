@@ -44,6 +44,17 @@ func saveDevice(t *testing.T, s *store, value any) {
 	t.Helper()
 	publishOK(t, s, prepare(t, s, "save-device", value))
 }
+func TestMemoryEngineSelectionSurvivesUnrelatedSaveAndReopen(t *testing.T) {
+	for _, engine := range []string{"songya", "legacy"} {
+		s := testStore(t)
+		publishOK(t, s, prepare(t, s, "write-device", j.New("memoryEngine", engine, "mcpServers", []any{})))
+		saveDevice(t, s, j.New("contextSize", 12345))
+		fresh := &store{DevicePath: s.DevicePath, UserPath: s.UserPath, Workspace: s.Workspace, Microphones: 2, states: map[string]*recordState{}, before: map[string]any{}, write: storage.WriteFile}
+		if got := deviceFrom(object(fresh.load("device"))).Get("memoryEngine"); got != engine {
+			t.Fatalf("%s changed after save/reopen: %v", engine, got)
+		}
+	}
+}
 func TestUnknownFieldsAndExplicitRetirement(t *testing.T) {
 	s := testStore(t)
 	raw := j.New("llmApiKey", "synthetic", "future", j.New("enabled", false, "count", 0), "memoryStore", j.New("futureMemory", 7, "revisionPrompt", "retained", "splittingPrompt", "retired"), "mcpServers", []any{j.New("name", "server", "command", "old", "futureMetadata", "keep")})

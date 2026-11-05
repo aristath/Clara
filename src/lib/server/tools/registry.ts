@@ -1,3 +1,4 @@
+import { isLegacyMemory, legacyMemoryToolNames } from "../memory/active"
 import { isInnerProfile } from "@clara/shared"
 import { assertToolAllowed } from "./permissions"
 import { loadSettings } from "../core/settings"
@@ -205,6 +206,7 @@ const toolCategories: Record<string, string> = {
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
+	const legacyMemory = isLegacyMemory()
 	const vars = {
 		local_datetime_format: LOCAL_DATETIME_FORMAT,
 		available_reasoning_levels: JSON.stringify(ctx?.reasoningLevels ?? DEFAULT_REASONING_LEVELS),
@@ -212,6 +214,7 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 	}
 	return [
 		...tools.flatMap((tool) => {
+			if (legacyMemoryToolNames.has(tool.name) && !legacyMemory) return []
 			let definition: OpenAI.Chat.ChatCompletionTool
 			try {
 				definition = ["generate_image", "edit_image", "generate_video"].includes(tool.name)
@@ -258,6 +261,8 @@ export async function callBuiltinTool(
 		assertToolAllowed({ profile: ctx.profile, sessionId: ctx.sessionId, settings: await loadSettings() }, name)
 	const tool = toolByName.get(name)
 	if (tool) {
+		if (legacyMemoryToolNames.has(name) && !isLegacyMemory())
+			throw new Error("Legacy memory tools are disabled. Use Songya.")
 		if (toolExecutionPolicy(name).resource === "gpu") await releaseGpuForMedia(ctx?.signal)
 		const schema = tool.definition.type === "function" ? tool.definition.function.parameters : undefined
 		return await tool.execute(normalizeToolArguments(args, schema), ctx)

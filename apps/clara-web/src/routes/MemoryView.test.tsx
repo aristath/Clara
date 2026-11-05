@@ -37,6 +37,15 @@ const memory: MemoryRecord = {
 	},
 }
 async function setup(record: MemoryRecord = memory, openEditor = true) {
+	vi.spyOn(clara.memory, "configuration").mockResolvedValue({
+		engine: "legacy",
+		collections: { normal: "/tmp/memories" },
+		defaults: {
+			scope: "test",
+			collection: "memories",
+			embedding: { model: "test", baseUrl: "http://unused", dimensions: 2 },
+		},
+	})
 	vi.spyOn(clara.memory, "stats").mockResolvedValue({ totalMemories: 1, recentMemories: 0, source: "markdown" })
 	vi.spyOn(clara.memory, "list").mockResolvedValue({ items: [record], total: 1, source: "markdown" })
 	vi.spyOn(clara.memory, "get").mockResolvedValue(record)
@@ -46,7 +55,7 @@ async function setup(record: MemoryRecord = memory, openEditor = true) {
 			<MemoryView />
 		</QueryClientProvider>,
 	)
-	await settle()
+	await vi.waitFor(() => expect(view!.container.querySelector(".memory-row-button")).not.toBeNull())
 	if (openEditor) {
 		act(() => view!.container.querySelector<HTMLButtonElement>(".memory-row-button")!.click())
 		await settle()

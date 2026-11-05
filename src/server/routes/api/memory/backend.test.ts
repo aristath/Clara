@@ -11,7 +11,7 @@ import { patchMemoryRecord } from "$lib/server/memory/records"
 // Exercise real store selection and HTTP error serialization, without a database mock.
 afterEach(() => vi.restoreAllMocks())
 it("serves Markdown memory over HTTP without selecting a backend", async () => {
-	vi.spyOn(settings, "loadSettings").mockResolvedValue({} as Settings)
+	vi.spyOn(settings, "loadSettings").mockResolvedValue({ memoryEngine: "legacy" } as Settings)
 	expect((await stats()).status).toBe(200)
 	const created = await create({
 		request: new Request("http://test/api/memory/memories", {
@@ -29,6 +29,7 @@ it("serves Markdown memory over HTTP without selecting a backend", async () => {
 
 it("requires the version the browser read and reports a stale write as HTTP 409 without losing newer content", async () => {
 	const config = {
+		memoryEngine: "legacy",
 		memoryStore: { userId: "http-version-test", collectionName: "memories" },
 	} as Settings
 	vi.spyOn(settings, "loadSettings").mockResolvedValue(config)

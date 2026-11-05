@@ -227,6 +227,7 @@ it.each(["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY
 			ROOM: "Previous presence",
 			WORKING_MEMORY: "Previous note",
 			MEMORY_TAXONOMIES: "Previous taxonomies",
+			LEGACY_MEMORY: true,
 			VOICE_PREFERENCES: "LISTENING_VALUE",
 			OMITTED_MESSAGES: 12,
 		}

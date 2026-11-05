@@ -1,3 +1,4 @@
+import { isLegacyMemory } from "./active"
 import { memoryContextFromSettings } from "@clara/shared"
 import { join } from "node:path"
 import { error } from "../http-kit"
@@ -9,6 +10,7 @@ import { DEFAULT_EMBEDDING_BASE_URL } from "../embeddings"
 
 /** Open the configured Markdown collection. */
 export function markdownMemoryEngine(settings: Settings): MarkdownMemoryEngine {
+	if (!isLegacyMemory(settings)) throw new Error("The legacy memory engine is disabled")
 	const config = memoryScopeConfig(settings)
 	const root = markdownMemoryRoot(config)
 	return new MarkdownMemoryEngine(

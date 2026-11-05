@@ -76,10 +76,85 @@ beforeEach(async () => {
 })
 afterEach(async () => {
 	await service.stopToolJobs()
+	vi.restoreAllMocks()
 })
 async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }
+it("retains queued and interrupted legacy memory actions while Songya is selected", async () => {
+	const executor = service.getToolJobExecutor()
+	const queued = executor.store.create({
+		name: "memory_create",
+		args: { content: "Precious accepted words" },
+		callId: "old-capture",
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+	const interrupted = executor.store.create({
+		name: "memory_update",
+		args: { id: "existing", content: "Accepted correction" },
+		callId: "old-edit",
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+	executor.store.claim(interrupted.id)
+	const before = [executor.store.get(queued.id), executor.store.get(interrupted.id)]
+	await executor.recover()
+	await executor.tick()
+	expect(mocks.execute).not.toHaveBeenCalled()
+	expect([executor.store.get(queued.id), executor.store.get(interrupted.id)]).toEqual(before)
+	const completed = executor.store.create({
+		name: "memory_create",
+		args: { content: "Previously saved" },
+		callId: "completed-old-capture",
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+	executor.store.finish(completed.id, "succeeded", { ok: true, text: "Previously saved", data: { id: "old-record" } })
+	await executor.recover()
+	expect(executor.store.getResult(completed.id)).toEqual({
+		ok: true,
+		text: "Previously saved",
+		data: { id: "old-record" },
+	})
+	expect(mocks.execute).not.toHaveBeenCalled()
+})
+it.each(["save_memory", "save_entity", "save_topic", "save_story"])(
+	"retains interrupted Songya %s for recovery with its original invocation",
+	async (tool) => {
+		mocks.execute
+			.mockImplementationOnce(
+				(_job, signal: AbortSignal) =>
+					new Promise((_done, reject) => {
+						signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true })
+					}),
+			)
+			.mockResolvedValue({ ok: true, text: "Original receipt recovered" })
+		const executor = service.getToolJobExecutor()
+		const input = {
+			name: `mcp__songya__${tool}`,
+			args: { append: "Precious words" },
+			callId: "songya-original",
+			owner,
+			resources: [],
+			dependencies: [],
+		}
+		const job = executor.store.create(input)
+		await executor.tick()
+		await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce())
+		await service.stopToolJobs()
+		expect(executor.store.get(job.id)?.status).toBe("running")
+		const recovered = service.getToolJobExecutor()
+		await recovered.recover()
+		await vi.waitFor(() => expect(recovered.store.get(job.id)?.status).toBe("succeeded"))
+		expect(mocks.execute).toHaveBeenCalledTimes(2)
+		const replay = mocks.execute.mock.calls[1][0] as import("./store").ToolJob
+		expect(replay).toMatchObject({ id: job.id, callId: input.callId, args: input.args, owner })
+	},
+)
 it("continues healthy failure delivery when damaged checkpoints defer cleanup", async () => {
 	service.getToolJobExecutor()
 	const id = `checkpoint:${"0".repeat(64)}`
@@ -112,6 +187,9 @@ it.each([
 	"generate_speech",
 	"mcp__example__write",
 ])("waits for %s and returns its actual result", async (name) => {
+	vi.spyOn(await import("../../core/settings"), "loadDeviceSettings").mockReturnValue({
+		memoryEngine: "legacy",
+	} as import("@clara/shared").DeviceSettings)
 	let completed = false
 	const waiting = service
 		.dispatchToolJob({

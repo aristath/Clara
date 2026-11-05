@@ -10,6 +10,7 @@ import { userDataDir } from "../core/users"
 import { memoryVocabularyContext } from "./vocabulary-context"
 
 export const markdownSettings: Settings = {
+	memoryEngine: "legacy",
 	llmBaseUrl: "http://unused.invalid/v1",
 	llmApiKey: "test",
 	defaultModel: "unused",
