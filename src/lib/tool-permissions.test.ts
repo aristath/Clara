@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { defaultToolPermissions, isToolAllowed, normalizeToolPermissions } from "@clara/shared"
+import { defaultToolPermissions, toolPermissionFor, normalizeToolPermissions } from "@clara/shared"
 
 describe("tool permissions", () => {
 	it("allows tools by default and treats denies as explicit exceptions", () => {
 		const permissions = defaultToolPermissions()
 
-		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
+		expect(toolPermissionFor({ toolPermissions: permissions }, "chat", "run_shell")).toBe("allow")
 	})
 
 	it("preserves explicit tool overrides", () => {
@@ -18,8 +18,8 @@ describe("tool permissions", () => {
 			},
 		})
 
-		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(false)
-		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "read_file")).toBe(true)
+		expect(toolPermissionFor({ toolPermissions: permissions }, "chat", "run_shell")).toBe("deny")
+		expect(toolPermissionFor({ toolPermissions: permissions }, "chat", "read_file")).toBe("allow")
 	})
 
 	it("ignores malformed tool overrides instead of disabling tools", () => {
@@ -32,8 +32,8 @@ describe("tool permissions", () => {
 			},
 		})
 
-		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "playbooks", "run_shell")).toBe(true)
+		expect(toolPermissionFor({ toolPermissions: permissions }, "chat", "run_shell")).toBe("allow")
+		expect(toolPermissionFor({ toolPermissions: permissions }, "playbooks", "run_shell")).toBe("allow")
 	})
 
 	it("drops the obsolete autonomy profile because scheduled turns use chat permissions", () => {

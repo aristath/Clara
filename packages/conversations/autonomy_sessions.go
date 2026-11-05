@@ -261,8 +261,7 @@ func (s *jobStore) autonomyCompleted(q *Object) (any, error) {
 
 func (a *autonomyRequest) restTool() (any, error) {
 	if a.q.Get("command") == "available" {
-		system := obj(parseAutonomyMetadata(a.q.Get("metadata")).Get("system"))
-		return system != nil && system.Get("ownerUserId") == a.q.Get("userId") && a.q.Get("archivedAt") == nil, nil
+		return restToolAvailable(a.q.Get("metadata"), a.q.Get("archivedAt"), a.q.Get("userId")), nil
 	}
 	denied := errors.New("Rest changes only the current autonomous session. Foreground chats and worker sessions cannot change its cadence.")
 	if str(a.q.Get("sessionId")) == "" {
@@ -323,4 +322,9 @@ func autonomyBusy(kind string, state *Object) bool {
 		}
 	}
 	return false
+}
+
+func restToolAvailable(metadata, archivedAt, user any) bool {
+	system := obj(parseAutonomyMetadata(metadata).Get("system"))
+	return system != nil && system.Get("ownerUserId") == user && archivedAt == nil
 }

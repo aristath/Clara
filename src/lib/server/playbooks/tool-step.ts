@@ -50,7 +50,10 @@ export async function runPreparedToolStep(
 	toolPermissionScope?: ToolPermissionScope,
 ): Promise<string> {
 	assertToolAllowed(toolPermissionScope, step.toolName)
-	if (step.usesPlaybookCwd) await ensurePlaybookWorkspace(step.playbookCwd)
+	if (step.usesPlaybookCwd) {
+		await ensurePlaybookWorkspace(step.playbookCwd)
+		assertToolAllowed(toolPermissionScope, step.toolName)
+	}
 	const builtinResult = await callBuiltinTool(step.toolName, step.args, toolContext)
 	if (builtinResult !== null) return toolResultToText(builtinResult)
 

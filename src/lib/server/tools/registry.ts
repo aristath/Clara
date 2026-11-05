@@ -234,8 +234,11 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 	]
 }
 
-export function getBuiltinToolCatalog(ctx?: ToolContext): ToolCatalogItem[] {
-	return getBuiltinToolDefinitions(ctx)
+export function getBuiltinToolCatalog(
+	ctx?: ToolContext,
+	definitions = getBuiltinToolDefinitions(ctx),
+): ToolCatalogItem[] {
+	return definitions
 		.filter((tool) => tool.type === "function")
 		.map((tool) => ({
 			name: tool.function.name,

@@ -90,6 +90,8 @@ func (a *autonomyRequest) directory(path string) error {
 
 func (a *autonomyRequest) run() (any, error) {
 	switch a.q.Get("action") {
+	case "tool-policy":
+		return a.toolPolicy()
 	case "privacy":
 		return a.privacy()
 	case "inspect":

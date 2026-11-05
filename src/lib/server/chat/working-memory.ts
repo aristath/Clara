@@ -1,6 +1,6 @@
 import { documentSnapshot, updateDocument } from "./document.ts"
 import { chatStore } from "./file-store.ts"
-import { isToolAllowed } from "@clara/shared"
+import { permittedTools } from "../tools/permissions"
 import { previewText, MODEL_RESULT_BYTES } from "../tools/result-context"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { readerContext } from "./message-reader"
@@ -25,8 +25,7 @@ export async function writeWorkingMemory(sessionId: string, content: string): Pr
 export function createWorkingMemoryLoader(sessionId?: string, scope?: ToolPermissionScope) {
 	let lastContent = ""
 	return async (maxBytes = MODEL_RESULT_BYTES): Promise<string> => {
-		if (!sessionId || (scope && !isToolAllowed(scope.settings, scope.profile, "conversation_memory_read")))
-			return ""
+		if (!sessionId || (scope && !permittedTools(scope, ["conversation_memory_read"]).length)) return ""
 		try {
 			lastContent = await readWorkingMemory(sessionId)
 		} catch (error) {

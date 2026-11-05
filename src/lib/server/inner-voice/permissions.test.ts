@@ -2,12 +2,12 @@ import { afterEach, expect, it } from "vitest"
 import { cpSync, mkdtempSync, rmSync, appendFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { defaultToolPermissions, isToolAllowed } from "@clara/shared"
+import { defaultToolPermissions } from "@clara/shared"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { assertInnerPlaybookAllowed } from "./playbook-policy"
 import { getPlaybook } from "../playbooks/definitions"
 import { appRoot } from "../core/app-root"
-import type { ToolPermissionScope } from "../tools/permissions"
+import { permittedTools, type ToolPermissionScope } from "../tools/permissions"
 import { callBuiltinTool } from "../tools/registry"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
@@ -121,8 +121,9 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 	"allows reviewed identity proposals in %s without granting filesystem writes, and honors an explicit blacklist",
 	async (profile) => {
 		const s = scope(profile)
-		expect(isToolAllowed(s.settings, profile, "propose_identity_edit")).toBe(true)
-		expect(isToolAllowed(s.settings, profile, "write_file")).toBe(false)
+		const permitted = permittedTools(s, ["propose_identity_edit", "write_file"])
+		expect(permitted).toContain("propose_identity_edit")
+		expect(permitted).not.toContain("write_file")
 		const found = await exposure(s).execute("tools_list", { group: "identity" })
 		for (const name of ["read_identity", "propose_identity_edit"]) expect(JSON.stringify(found)).toContain(name)
 		s.settings.toolPermissions!.profiles[profile]!.tools.propose_identity_edit = "deny"
