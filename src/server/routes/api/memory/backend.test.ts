@@ -70,3 +70,65 @@ it("requires the version the browser read and reports a stale write as HTTP 409 
 	await expect(request({ content: "No version supplied." })).rejects.toMatchObject({ status: 400 })
 	expect((await request({ expectedHash: latest.hash, content: "A reviewed correction." })).status).toBe(200)
 })
+
+it("reuses the existing durable publication receipt when a browser retries a lost create response", async () => {
+	const config = { memoryStore: { userId: "http-create-retry", collectionName: "memories" } } as Settings
+	vi.spyOn(settings, "loadSettings").mockResolvedValue(config)
+	const body = {
+		requestId: "browser-create-1",
+		content: "A retained create intent.",
+		title: "",
+		tags: ["personal"],
+		metadata: { event_time: { date: "2008" } },
+	}
+	const request = (input: object) =>
+		create({
+			request: new Request("http://test/api/memory/memories", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(input),
+			}),
+		} as Parameters<typeof create>[0])
+	const first = (await (await request(body)).json()) as { id: string }
+	const retry = (await (await request(body)).json()) as { id: string; replayed: boolean }
+	expect(retry).toMatchObject({ id: first.id, replayed: true })
+	const memories = (await (
+		await list({ url: new URL("http://test/api/memory/memories") } as Parameters<typeof list>[0])
+	).json()) as { total: number }
+	expect(memories.total).toBe(1)
+	await expect(request({ ...body, content: "Different content under the old request" })).rejects.toThrow(
+		"different or edited content",
+	)
+	const saved = (await (await get({ params: { id: first.id } } as unknown as Parameters<typeof get>[0])).json()) as {
+		content: string
+	}
+	expect(saved.content).toBe(body.content)
+	await expect(request({ ...body, requestId: 12 })).rejects.toMatchObject({ status: 400 })
+})
+
+it("rejects a browser draft's old collection before reads or mutations while older unscoped clients remain supported", async () => {
+	const config = { memoryStore: { userId: "http-collection-guard", collectionName: "current" } } as Settings
+	vi.spyOn(settings, "loadSettings").mockResolvedValue(config)
+	const request = new Request("http://test/api/memory/memories", {
+		method: "POST",
+		headers: { "content-type": "application/json", "x-clara-memory-collection": "/an/older/collection" },
+		body: JSON.stringify({ requestId: "old-draft", content: "Must stay in the original collection." }),
+	})
+	await expect(create({ request } as Parameters<typeof create>[0])).rejects.toMatchObject({ status: 409 })
+	const guarded = new Request("http://test/api/memory/memories", {
+		headers: { "x-clara-memory-collection": "/an/older/collection" },
+	})
+	await expect(
+		list({ request: guarded, url: new URL(guarded.url) } as Parameters<typeof list>[0]),
+	).rejects.toMatchObject({ status: 409 })
+	const valid = new Request(guarded.url, {
+		headers: { "x-clara-memory-collection": encodeURIComponent(markdownMemoryEngine(config).root) },
+	})
+	const validList = await list({ request: valid, url: new URL(valid.url) } as Parameters<typeof list>[0])
+	expect(validList.status).toBe(200)
+
+	expect(
+		((await (await list({ url: new URL(guarded.url) } as Parameters<typeof list>[0])).json()) as { total: number })
+			.total,
+	).toBe(0)
+})

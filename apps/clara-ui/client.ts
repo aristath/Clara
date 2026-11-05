@@ -100,3 +100,17 @@ export {
 export { sameBytes } from "../clara-web/src/features/files/stream-compare"
 
 export { findUploadedMedia } from "../clara-web/src/features/media/upload-recovery"
+
+export {
+	memoryFilters,
+	memoryDraft,
+	memoryInput,
+	memoryLabels,
+	memoryRecallReason,
+	memoryMatchesInput,
+	memoryInputsEqual,
+} from "../clara-web/src/features/memory/view"
+export { memorySettingsDraft, memoryStoreFromDraft } from "../clara-web/src/features/memory/settings"
+export { formatMemoryTime } from "../../packages/clara-shared/src/index"
+
+export { EXPECTED_MEMORY_COLLECTION_HEADER } from "../../packages/clara-shared/src/client"

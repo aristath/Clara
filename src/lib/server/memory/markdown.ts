@@ -109,7 +109,7 @@ export class MarkdownMemoryStore implements MemoryStore {
 	async store(input: MemoryStoreInput) {
 		if (!input.content.trim()) throw new Error("Memory content is required")
 		const record = recordFields(input)
-		const receipt = await createMemoryRecord(this.engine, record)
+		const receipt = await createMemoryRecord(this.engine, record, { operation_id: input.operationId })
 		return { ...receipt, content: input.content, user_id: this.config.userId }
 	}
 

@@ -1,3 +1,6 @@
+import { EXPECTED_MEMORY_COLLECTION_HEADER, type Settings } from "@clara/shared"
+import { memoryScopeConfig } from "$lib/server/memory/config"
+import { markdownMemoryRoot } from "$lib/server/memory/markdown-config"
 import { error } from "$lib/server/http-kit"
 import { isRecord } from "$lib/server/records"
 import type { MemoryMetadataFilters, MemoryStoreUpdateInput } from "$lib/server/memory/store"
@@ -72,3 +75,10 @@ export function optionalMemoryDedupFilters(value: unknown): MemoryMetadataFilter
 }
 
 export { boundedQueryInteger, optionalBodyNumber } from "$lib/server/http"
+
+/** Optional native-editor guard: never apply a pending draft to a different collection. */
+export function assertMemoryCollection(settings: Settings, request?: Request) {
+	const expected = request?.headers.get(EXPECTED_MEMORY_COLLECTION_HEADER)
+	if (expected && expected !== encodeURIComponent(markdownMemoryRoot(memoryScopeConfig(settings))))
+		error(409, "Memory collection changed. Reload memories before continuing.")
+}

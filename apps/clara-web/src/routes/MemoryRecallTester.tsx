@@ -1,3 +1,4 @@
+import { memoryRecallReason } from "../features/memory/view"
 import { Alert, Badge, Button, Group, SegmentedControl, Stack, Text, Textarea } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
 import { FlaskConical, Pencil } from "lucide-react"
@@ -141,21 +142,7 @@ export function MemoryRecallTester({
 							>
 								<Group justify="space-between" gap="xs">
 									<Badge variant="light" color={candidate.reason === "included" ? "teal" : "gray"}>
-										{candidate.reason === "included"
-											? "Would be recalled"
-											: candidate.reason === "below_threshold"
-												? "Below threshold"
-												: candidate.reason === "outside_limit"
-													? `Outside top ${result.limit}`
-													: candidate.reason === "disabled"
-														? "Automatic recall off"
-														: candidate.reason === "continuation"
-															? "Continuation message"
-															: candidate.reason === "duplicate"
-																? "Duplicate"
-																: candidate.reason === "empty"
-																	? "Empty memory"
-																	: "No similarity score"}
+										{memoryRecallReason(candidate.reason, result.limit)}
 									</Badge>
 									{candidate.reason === "outside_limit" &&
 										candidate.score !== null &&

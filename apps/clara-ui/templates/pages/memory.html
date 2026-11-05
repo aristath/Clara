@@ -1,0 +1,7 @@
+{{define "content"}} {{template "menu" .}} {{template "memory" .}} {{template "memory-settings" .}} {{template
+"system-bar" .}} {{template "subconscious" .}} {{template "notifications" .}} {{template "voice" .}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	Alpine.start()
+</script>
+{{end}}
