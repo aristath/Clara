@@ -37,6 +37,8 @@ describe("deviceSettingsFromSettings", () => {
 				user: { enabled: true, intervalMs: 3000, minIdleMs: 4000 },
 			},
 			memoryStore: { userId: "user-1" },
+			soulUpdate: { enabled: false },
+			subconsciousEnabled: false,
 			contextSize: 8192,
 			workspace: "/tmp/clara-workspace",
 			memoryContext: { enabled: false },
@@ -55,6 +57,8 @@ describe("deviceSettingsFromSettings", () => {
 			toolIntentGuard: settings.toolIntentGuard,
 			autonomy: settings.autonomy,
 			memoryStore: settings.memoryStore,
+			soulUpdate: { enabled: false },
+			subconsciousEnabled: false,
 		})
 	})
 })

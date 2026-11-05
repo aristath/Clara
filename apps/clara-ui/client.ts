@@ -122,3 +122,47 @@ export {
 	skillMatchesInput,
 	newSkillInput,
 } from "../clara-web/src/features/skills/view"
+
+export * from "../clara-web/src/features/settings/view"
+export * from "../clara-web/src/features/settings/sounds"
+export {
+	AUTHORITIES,
+	TRIGGERS,
+	newEditor,
+	editorFromRule,
+	editorStateToInput,
+	automationSummary,
+	authorityLabel,
+	authorityExplanation,
+	actionOptionsForAuthority,
+	newAction,
+	newTrigger,
+	runPreview,
+	dateValue,
+	timeValue,
+	parseDate,
+	parseTime,
+	join,
+	split,
+	optionalSplit,
+} from "../clara-web/src/features/automations/view"
+export { createSettingsAccess } from "./settings-access"
+export {
+	TOOL_PERMISSION_PROFILES,
+	normalizeToolPermissions,
+	defaultToolPermissionProfile,
+	toolPermissionFor,
+	SOUL_CORE,
+	SOUL_SUBCONSCIOUS_CORE,
+	SOUL_MODULE_NAME,
+	SOUL_MODES,
+	isSubconsciousModule,
+	composeSoul,
+	parseReasoningLevels,
+	MCP_SERVER_TITLE_MAX_LENGTH,
+	MCP_SERVER_DESCRIPTION_MAX_LENGTH,
+	parseSoundSequence,
+	validateSoundSequence,
+} from "../../packages/clara-shared/src/index"
+
+export * from "../clara-web/src/features/settings/journals"

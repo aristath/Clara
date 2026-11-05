@@ -1,3 +1,4 @@
+import { soundSequenceOptions } from "../features/settings/sounds"
 import {
 	Button,
 	Combobox,
@@ -33,17 +34,7 @@ export function SoundSequenceInput({
 	const field = useRef<HTMLInputElement>(null)
 	const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption() })
 	const tokens = value.trim().split(/\s+/).filter(Boolean)
-	const options = useMemo(() => {
-		const names = new Map<string, { name: string; description: string; search: string }>()
-		for (const item of [...catalog.recordings, ...catalog.presets.filter((_, index) => index !== presetIndex)]) {
-			const details = "file" in item ? `${item.folder}/${item.file}` : "Preset"
-			const searchable = `${item.name} ${item.description} ${details}`
-			const existing = names.get(item.name)
-			if (existing) existing.search += ` ${searchable}`
-			else names.set(item.name, { name: item.name, description: item.description || details, search: searchable })
-		}
-		return [...names.values()].sort((a, b) => a.name.localeCompare(b.name))
-	}, [catalog, presetIndex])
+	const options = useMemo(() => soundSequenceOptions(catalog, presetIndex), [catalog, presetIndex])
 	const optionsByName = useMemo(() => new Map(options.map((option) => [option.name, option])), [options])
 	const query = search.trim().toLowerCase()
 	const matches = options.filter((option) => option.search.toLowerCase().includes(query))

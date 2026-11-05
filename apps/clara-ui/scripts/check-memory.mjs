@@ -700,7 +700,7 @@ try {
 	assert.equal(await browse.locator(".memory-row").count(), 0)
 	profile = "user-1"
 	await page.evaluate(() => window.dispatchEvent(new Event("clara-authenticated")))
-	await page.waitForFunction(() => document.querySelector(".memory-page")._x_dataStack[0].profile === "user-1")
+	await page.waitForFunction(() => document.querySelector(".memory-page")?._x_dataStack?.[0]?.profile === "user-1")
 	await main.getByText("Sign in to view memories.", { exact: true }).waitFor({ state: "hidden" })
 	assert.deepEqual(errors, [])
 	assert.ok(opened)

@@ -1,22 +1,10 @@
+import { initialTemplateRequest as initialRequest } from "../features/settings/view"
 import { Button, Card, Checkbox, Group, Select, Stack, Text, Textarea, Title } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import type { ModelTemplateDocument } from "@clara/shared"
 import { clara } from "../client"
 import { CodeEditor } from "../components/CodeEditor"
-
-const initialRequest = JSON.stringify(
-	{
-		messages: [
-			{ role: "system", content: "You are a helpful assistant." },
-			{ role: "user", content: "Hello" },
-		],
-		add_generation_prompt: true,
-		chat_template_kwargs: { enable_thinking: true, preserve_thinking: true },
-	},
-	null,
-	2,
-)
 
 export function ModelTemplateSettings({ onDirty }: { onDirty: (dirty: boolean) => void }) {
 	const [model, setModel] = useState<string | null>(null)
