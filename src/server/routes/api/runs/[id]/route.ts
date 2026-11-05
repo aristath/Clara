@@ -1,3 +1,5 @@
+import { playbookRunVisibleToUser } from "$lib/server/playbooks/access"
+import { currentUserId } from "$lib/server/core/users"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { getChatRunRecord, listChatRunEvents } from "$lib/server/observability/chat-run-history"
 import { getAppHandle } from "$lib/server/core/app-store"
@@ -11,6 +13,7 @@ export function GET({ params, url }: RequestEvent) {
 	const app = getAppHandle()
 	const playbookRun = app.getPlaybookRun(id)
 	if (playbookRun) {
+		if (!playbookRunVisibleToUser(playbookRun, currentUserId())) error(404, "Run not found")
 		return json({
 			run: playbookRunToRunRecord(playbookRun),
 			inputs: playbookRun.inputs,

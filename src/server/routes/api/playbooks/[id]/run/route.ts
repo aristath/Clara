@@ -40,8 +40,18 @@ export async function POST(event: RequestEvent) {
 	}
 }
 
-export function DELETE({ params }: RequestEvent) {
-	return new Response(null, { status: cancelManualPlaybookRun(params.id) ? 204 : 404 })
+export function DELETE(event: RequestEvent) {
+	const { params, url } = event
+	const requestedRunId = (url.searchParams.get("runId") ?? "").trim()
+	const expectedRunId = requestedRunId.length ? requestedRunId : undefined
+	const activeId = expectedRunId ?? activeStreamIdForPlaybook(params.id)
+	const record = activeId ? getAppHandle().getPlaybookRun(activeId) : null
+	if (
+		(expectedRunId && record?.playbookId !== params.id) ||
+		(record && !playbookRunVisibleToUser(record, requestUserId(event)))
+	)
+		return new Response(null, { status: 404 })
+	return new Response(null, { status: cancelManualPlaybookRun(params.id, expectedRunId) ? 204 : 404 })
 }
 
 export function GET(event: RequestEvent) {

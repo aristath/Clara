@@ -20,6 +20,7 @@ import { clara } from "../client"
 import { ErrorPane, LoadingPane, errorMessage } from "../components/DataState"
 import { formatDateTime, type RunDetail, type RunListItem, type RunViewEvent } from "@clara/shared"
 import { queryKeys } from "../query-keys"
+import { runStatusColor as statusColor, runEventText as eventText, isErrorNotice } from "../features/runs/view"
 
 export function Runs() {
 	const queryClient = useQueryClient()
@@ -43,7 +44,7 @@ export function Runs() {
 			if (run.kind === "chat") {
 				await clara.chat.stopRun(run.id)
 			} else if (run.refId) {
-				await clara.playbooks.stopRun(run.refId)
+				await clara.playbooks.stopRun(run.refId, run.id)
 			}
 		},
 		onSuccess: async () => {
@@ -178,7 +179,7 @@ export function Runs() {
 									{(detail?.events ?? []).map((event) => (
 										<RunEventRow key={event.id} event={event} />
 									))}
-									{detail && detail.events.length === 0 ? (
+									{detail?.events.length === 0 ? (
 										<Text c="dimmed" size="sm">
 											No events recorded.
 										</Text>
@@ -241,26 +242,6 @@ function RunEventRow({ event }: { event: RunViewEvent }) {
 	)
 }
 
-function statusColor(status: string): string {
-	if (status === "done") return "teal"
-	if (status === "error") return "red"
-	if (status === "running") return "yellow"
-	if (status === "cancelled") return "gray"
-	if (status === "interrupted") return "orange"
-	return "gray"
-}
-
-function eventText(event: RunViewEvent): string {
-	if (typeof event.payload === "string") return event.payload
-	if (event.payload && typeof event.payload === "object") {
-		const payload = event.payload as Record<string, unknown>
-		for (const key of ["text", "error", "output", "warning", "summary"]) {
-			if (typeof payload[key] === "string") return payload[key]
-		}
-	}
-	return JSON.stringify(event.payload, null, 2)
-}
-
 async function drainStream(body: ReadableStream<Uint8Array>) {
 	const reader = body.getReader()
 	while (!(await reader.read()).done) {
@@ -273,8 +254,4 @@ async function refreshRuns(queryClient: ReturnType<typeof useQueryClient>) {
 		queryClient.invalidateQueries({ queryKey: queryKeys.runs.all }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.runs.detailAll }),
 	])
-}
-
-function isErrorNotice(value: string): boolean {
-	return /\b(error|failed|invalid|not found|only)\b/i.test(value)
 }

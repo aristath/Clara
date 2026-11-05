@@ -1,0 +1,290 @@
+{{define "runs-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		createClaraClient,
+		EXPECTED_USER_HEADER,
+		workbenchClient,
+		setExpectedRequestUser,
+		formatDateTime,
+		runEventText,
+		runStatusColor,
+	} from "/generated/client.min.js"
+	let profileScope = null
+	const clara = createClaraClient({
+		fetcher: (input, init = {}) => {
+			const headers = new Headers(init.headers)
+			if (profileScope) headers.set(EXPECTED_USER_HEADER, profileScope)
+			return fetch(input, {
+				...init,
+				headers,
+				signal: init.signal
+					? AbortSignal.any([init.signal, AbortSignal.timeout(45000)])
+					: AbortSignal.timeout(45000),
+			})
+		},
+	})
+	Alpine.data("runsPage", () => ({
+		profile: null,
+		version: 0,
+		selectionVersion: 0,
+		detailVersion: 0,
+		writeVersion: 0,
+		reloading: false,
+		loading: false,
+		detailLoading: false,
+		busy: false,
+		error: "",
+		detailError: "",
+		notice: "",
+		runs: [],
+		selectedId: null,
+		detail: null,
+		pending: null,
+		timer: null,
+		formatDateTime,
+		runEventText,
+		runStatusColor,
+		get selected() {
+			return this.runs.find((run) => run.id === this.selectedId) ?? this.detail?.run ?? null
+		},
+		get pendingKey() {
+			return "clara-ui-runs-retry:" + this.profile
+		},
+		init() {
+			this.wake = async () => {
+				if (document.visibilityState !== "visible" || this.reloading) return
+				try {
+					if (this.profile) await this.authorized()
+					void this.load()
+				} catch (error) {
+					if (!this.scopeError(error)) this.error = error.message
+				}
+			}
+			for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
+			document.addEventListener("visibilitychange", this.wake)
+			this.timer = setInterval(this.wake, 5000)
+			void this.load()
+		},
+		destroy() {
+			this.version++
+			this.selectionVersion++
+			clearInterval(this.timer)
+			for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
+			document.removeEventListener("visibilitychange", this.wake)
+		},
+		reloadProfile() {
+			if (this.reloading) return
+			this.version++
+			this.selectionVersion++
+			this.profile = null
+			this.runs = []
+			this.detail = null
+			this.selectedId = null
+			this.pending = null
+			profileScope = null
+			setExpectedRequestUser(null)
+			this.reloading = true
+			location.reload()
+		},
+		scopeError(error) {
+			if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+				this.reloadProfile()
+				return true
+			}
+			return false
+		},
+		async authorized() {
+			const auth = await clara.auth.status()
+			if (!auth.authenticated || auth.activeUserId !== this.profile)
+				throw Object.assign(Error("Profile changed. Refresh runs before continuing."), { status: 409 })
+		},
+		async load() {
+			if (this.loading || this.busy || this.reloading) return
+			const version = this.version,
+				epoch = this.writeVersion
+			this.loading = true
+			try {
+				const auth = await clara.auth.status()
+				if (version !== this.version || epoch !== this.writeVersion) return
+				const profile = auth.authenticated ? auth.activeUserId : null
+				if (this.profile && profile !== this.profile) {
+					this.reloadProfile()
+					return
+				}
+				if (!profile) {
+					this.error = ""
+					return
+				}
+				if (profile !== this.profile) {
+					this.profile = profile
+					profileScope = profile
+					setExpectedRequestUser(profile)
+					try {
+						this.pending = JSON.parse(sessionStorage.getItem(this.pendingKey) || "null")
+					} catch {
+						this.pending = { unknown: true }
+					}
+				}
+				const runs = await clara.runs.list(80),
+					current = await clara.auth.status()
+				if (version !== this.version || epoch !== this.writeVersion) return
+				if (!current.authenticated || current.activeUserId !== profile) {
+					this.reloadProfile()
+					return
+				}
+				this.runs = runs
+				this.error = ""
+				const id = runs.some((run) => run.id === this.selectedId) ? this.selectedId : (runs[0]?.id ?? null)
+				if (id !== this.selectedId) {
+					this.selectedId = id
+					this.selectionVersion++
+					this.detail = null
+					this.detailError = ""
+				}
+				if (id) await this.loadDetail()
+			} catch (error) {
+				if (this.scopeError(error)) return
+				if (version === this.version) this.error = error.message
+			} finally {
+				if (version === this.version) this.loading = false
+			}
+		},
+		async select(id) {
+			if (id === this.selectedId || this.busy) return
+			this.selectedId = id
+			this.selectionVersion++
+			this.detail = null
+			this.detailError = ""
+			await this.loadDetail()
+		},
+		async loadDetail() {
+			if (!this.selectedId || !this.profile) return
+			const id = this.selectedId,
+				selection = this.selectionVersion,
+				version = this.version,
+				epoch = this.writeVersion,
+				request = ++this.detailVersion
+			const current = () =>
+				selection === this.selectionVersion &&
+				version === this.version &&
+				epoch === this.writeVersion &&
+				request === this.detailVersion
+			this.detailLoading = true
+			try {
+				const detail = await clara.runs.get(id, 200),
+					auth = await clara.auth.status()
+				if (!current()) return
+				if (!auth.authenticated || auth.activeUserId !== this.profile) {
+					this.reloadProfile()
+					return
+				}
+				this.detail = detail
+				this.detailError = ""
+				this.runs = this.runs.map((run) => (run.id === id ? detail.run : run))
+			} catch (error) {
+				if (this.scopeError(error)) return
+				if (current()) this.detailError = error.message
+			} finally {
+				if (current()) this.detailLoading = false
+			}
+		},
+		notePending(value) {
+			this.pending = value
+			try {
+				if (value) sessionStorage.setItem(this.pendingKey, JSON.stringify(value))
+				else sessionStorage.removeItem(this.pendingKey)
+			} catch {}
+		},
+		async stop() {
+			if (this.busy || this.selected?.status !== "running") return
+			const run = { ...this.selected },
+				version = this.version
+			this.busy = true
+			this.writeVersion++
+			this.notice = ""
+			try {
+				await this.authorized()
+				if (run.kind === "chat") await clara.chat.stopRun(run.id)
+				else if (run.refId) await clara.playbooks.stopRun(run.refId, run.id)
+				else throw Error("This run has no playbook reference.")
+				if (version === this.version) {
+					this.notice = "Stopped"
+					this.closeOptions()
+				}
+			} catch (error) {
+				if (this.scopeError(error)) return
+				if (version === this.version) this.notice = error.message
+			} finally {
+				if (version === this.version) {
+					this.busy = false
+					await this.load()
+				}
+			}
+		},
+		async retry() {
+			if (
+				this.busy ||
+				!this.detail ||
+				this.selected?.status === "running" ||
+				this.detail.run.kind !== "playbook" ||
+				!this.detail.run.refId
+			)
+				return
+			if (
+				this.pending &&
+				!confirm("An earlier retry was not confirmed. Check recent runs before starting another. Retry again?")
+			)
+				return
+			const id = this.selectedId,
+				version = this.version
+			let posted = false
+			this.busy = true
+			this.writeVersion++
+			this.notice = ""
+			try {
+				await this.authorized()
+				const detail = await clara.runs.get(id, 200)
+				if (version !== this.version) return
+				if (detail.run.status === "running") throw Error("This run is still running.")
+				if (detail.run.kind !== "playbook" || !detail.run.refId)
+					throw Error("Only playbook runs can be retried.")
+				this.notePending({ runId: id, playbookId: detail.run.refId })
+				posted = true
+				const body = await workbenchClient.playbooks.startRun(detail.run.refId, {
+					inputs: detail.inputs ?? {},
+					reasoning_effort: detail.reasoningEffort,
+				})
+				// Closing this read-only subscription leaves the accepted backend run working.
+				await body.cancel()
+				if (version === this.version) {
+					this.notePending(null)
+					this.notice = "Retry started"
+					this.closeOptions()
+				}
+			} catch (error) {
+				if (this.scopeError(error)) return
+				if (version === this.version) {
+					if (posted && error.status >= 400 && error.status < 500 && !error.acceptedRunId)
+						this.notePending(null)
+					this.notice = this.pending
+						? "Retry not confirmed. Check recent runs before retrying again. " + error.message
+						: error.message
+				}
+			} finally {
+				if (version === this.version) {
+					this.busy = false
+					await this.load()
+				}
+			}
+		},
+		openOptions() {
+			this.$refs.options.showModal()
+		},
+		closeOptions() {
+			this.$refs.options.close()
+			this.$refs.optionsButton.focus()
+		},
+	}))
+</script>
+{{end}}

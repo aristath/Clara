@@ -1,0 +1,145 @@
+{{define "workbench-style"}}
+<style>
+	.workbench-page {
+		box-sizing: border-box;
+		color: #eee;
+		max-width: 76rem;
+		margin: auto;
+		padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom));
+		font-size: 14px;
+		line-height: 1.5;
+	}
+	.workbench-page *,
+	.workbench-dialog * {
+		box-sizing: border-box;
+	}
+	.workbench-page h1 {
+		min-height: 44px;
+		padding-inline: 3.75rem;
+		margin: 0 0 2rem;
+		display: flex;
+		align-items: center;
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	.workbench-page h2,
+	.workbench-dialog h2 {
+		font-size: 1rem;
+		font-weight: 500;
+		overflow-wrap: anywhere;
+	}
+	.workbench-page button,
+	.workbench-dialog button,
+	.workbench-page input,
+	.workbench-page textarea,
+	.workbench-page select {
+		font: inherit;
+		color: inherit;
+		background: #161616;
+		border: 1px solid #444;
+		padding: 0.6rem;
+		min-height: 44px;
+	}
+	.workbench-page button,
+	.workbench-dialog button {
+		cursor: pointer;
+	}
+	.workbench-page button:disabled,
+	.workbench-dialog button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.workbench-page :focus-visible,
+	.workbench-dialog :focus-visible {
+		outline: 1px solid #eee;
+		outline-offset: 2px;
+	}
+	.workbench-page .wb-options {
+		position: fixed;
+		top: 1rem;
+		right: 1rem;
+		z-index: 2;
+		width: 44px;
+		height: 44px;
+		border: 0;
+		background: #000;
+		color: #eee;
+		font-size: 24px;
+	}
+	.workbench-page .muted {
+		color: #999;
+		overflow-wrap: anywhere;
+	}
+	.workbench-page [role="alert"],
+	.workbench-dialog [role="alert"] {
+		color: #f38ba8;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.workbench-page pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		font: inherit;
+		background: #161616;
+		padding: 0.75rem;
+		border: 1px solid #333;
+	}
+	.workbench-page .wb-status {
+		border: 1px solid #555;
+		padding: 0.15rem 0.4rem;
+		font-size: 12px;
+	}
+	.workbench-page [data-color="teal"] {
+		color: #a6e3a1;
+	}
+	.workbench-page [data-color="red"] {
+		color: #f38ba8;
+	}
+	.workbench-page [data-color="yellow"],
+	.workbench-page [data-color="orange"] {
+		color: #f9e2af;
+	}
+	.workbench-dialog {
+		background: #080808;
+		color: #eee;
+		border: 1px solid #444;
+		padding: 1rem;
+		width: min(26rem, calc(100% - 2rem));
+		max-height: calc(100dvh - 2rem);
+		overflow: auto;
+	}
+	.workbench-dialog::backdrop {
+		background: #000a;
+	}
+	.workbench-dialog header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.workbench-dialog .wb-menu {
+		display: grid;
+		gap: 0.5rem;
+		margin-top: 1rem;
+	}
+	.workbench-dialog button {
+		min-height: 48px;
+		text-align: left;
+	}
+	@media (min-width: 900px) {
+		.workbench-page {
+			padding-inline: 2rem;
+		}
+	}
+	@media (max-width: 639px) {
+		.workbench-dialog {
+			margin: auto 0 0;
+			width: 100%;
+			max-width: none;
+			max-height: 85dvh;
+			border-bottom: 0;
+			padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+		}
+	}
+</style>
+{{end}}
