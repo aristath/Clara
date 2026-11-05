@@ -32,6 +32,7 @@ export async function nativeFixture() {
 	return {
 		browser,
 		port,
+		directory: dir,
 		async close() {
 			await browser.close()
 			if (server.exitCode === null && server.signalCode === null) {

@@ -118,6 +118,8 @@ export interface BootstrapState {
 	sessions: SessionRow[]
 }
 
+export const EXPECTED_USER_HEADER = "X-Clara-Expected-User"
+
 export class ClaraApiError extends Error {
 	readonly status: number
 	readonly body: string

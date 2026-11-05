@@ -1,3 +1,4 @@
+import { EXPECTED_USER_HEADER } from "@clara/shared"
 import { Hono } from "hono"
 import { authenticatedUserIdFromCookies, USER_COOKIE_NAME } from "$lib/server/core/auth"
 import { currentUserId, runWithUserContext } from "$lib/server/core/users"
@@ -42,6 +43,12 @@ export function createApp(): Hono<AppBindings> {
 			request: c.req.raw,
 			serviceAuthenticated,
 		})
+		const expectedUserId = c.req.header(EXPECTED_USER_HEADER)
+		if (needsApiAuth && expectedUserId && expectedUserId !== userId)
+			return responseFromThrown(
+				{ status: 409, body: "Profile changed. Refresh this page before continuing." },
+				true,
+			)
 		c.set("userId", userId)
 
 		return runWithUserContext(userId, async () => {

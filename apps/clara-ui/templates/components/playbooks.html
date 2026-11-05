@@ -1,0 +1,416 @@
+{{define "playbooks"}}
+<style>
+	.playbooks-page {
+		color: #eee;
+		box-sizing: border-box;
+		max-width: 76rem;
+		margin: auto;
+		padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom));
+		font-size: 14px;
+		line-height: 1.5;
+	}
+	.playbooks-page *,
+	.playbooks-dialog * {
+		box-sizing: border-box;
+	}
+	.playbooks-page h1 {
+		min-height: 44px;
+		padding-inline: 3.75rem;
+		margin: 0 0 2rem;
+		display: flex;
+		align-items: center;
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	.playbooks-page h2 {
+		font-size: 1rem;
+		font-weight: 500;
+		overflow-wrap: anywhere;
+	}
+	.playbooks-page .pb-options {
+		position: fixed;
+		top: 1rem;
+		right: 1rem;
+		z-index: 2;
+		width: 44px;
+		height: 44px;
+		border: 0;
+		background: #000;
+		color: #eee;
+		font-size: 24px;
+	}
+	.playbooks-page label {
+		display: block;
+		margin: 1rem 0;
+	}
+	.playbooks-page input,
+	.playbooks-page select,
+	.playbooks-page textarea,
+	.playbooks-page button,
+	.playbooks-dialog input,
+	.playbooks-dialog button {
+		font: inherit;
+		color: inherit;
+		background: #161616;
+		border: 1px solid #444;
+		padding: 0.6rem;
+		min-height: 44px;
+	}
+	.playbooks-page input,
+	.playbooks-page select,
+	.playbooks-page textarea,
+	.playbooks-dialog input {
+		width: 100%;
+		margin-top: 0.4rem;
+		min-width: 0;
+	}
+	.playbooks-page button,
+	.playbooks-dialog button {
+		cursor: pointer;
+	}
+	.playbooks-page button:disabled,
+	.playbooks-dialog button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.playbooks-page :focus-visible,
+	.playbooks-dialog :focus-visible {
+		outline: 1px solid #eee;
+		outline-offset: 2px;
+	}
+	.playbooks-page [role="alert"],
+	.playbooks-dialog [role="alert"] {
+		color: #f38ba8;
+		white-space: pre-wrap;
+	}
+	.playbooks-page .pb-muted {
+		color: #999;
+		overflow-wrap: anywhere;
+	}
+	.playbooks-page .pb-tabs {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin: 1rem 0;
+	}
+	.playbooks-page [aria-selected="true"] {
+		border-color: #ddd;
+	}
+	.playbooks-page .pb-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin: 1rem 0;
+	}
+	.playbooks-page .pb-actions label {
+		flex: 1;
+		margin: 0;
+		min-width: 12rem;
+	}
+	.playbooks-page .playbook-output {
+		max-height: 20rem;
+		overflow: auto;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		font: inherit;
+		padding: 1rem;
+		background: #0c0c0c;
+		border: 1px solid #333;
+	}
+	.playbooks-page clara-code-editor {
+		display: block;
+		max-width: 100%;
+		overflow: hidden;
+		border: 1px solid #333;
+		min-height: 360px;
+	}
+	.playbooks-page fieldset {
+		border: 0;
+		padding: 0;
+		min-width: 0;
+	}
+	.playbooks-dialog {
+		width: min(32rem, 100vw);
+		max-height: 85dvh;
+		overflow: auto;
+		border: 1px solid #444;
+		color: #eee;
+		background: #0c0c0c;
+		padding: 1rem;
+		font: inherit;
+	}
+	.playbooks-dialog::backdrop {
+		background: #0009;
+	}
+	.playbooks-dialog .pb-menu {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.playbooks-dialog header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 1rem;
+	}
+	.playbooks-dialog h2 {
+		font-size: 1rem;
+		margin: 0;
+	}
+	@media (max-width: 639px) {
+		.playbooks-dialog {
+			position: fixed;
+			inset: auto 0 0;
+			margin: 0;
+			width: 100%;
+			max-width: 100%;
+			border-radius: 12px 12px 0 0;
+			padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+		}
+	}
+</style>
+<main class="playbooks-page" x-data="playbooksPage">
+	<header>
+		<h1>Playbooks</h1>
+		<button
+			x-ref="optionsButton"
+			class="pb-options"
+			type="button"
+			aria-label="Playbook options"
+			aria-haspopup="dialog"
+			:aria-expanded="!!panel"
+			@click="openPanel()"
+		>
+			⋮
+		</button>
+	</header>
+	<p role="status" x-show="loading && !list.length">Loading playbooks…</p>
+	<div x-show="!loading && !profile && !error">
+		<p>Sign in to manage playbooks.</p>
+		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
+	</div>
+	<div x-show="error">
+		<p role="alert" x-text="error"></p>
+		<button type="button" :disabled="loading" @click="load()">Retry playbooks</button>
+	</div>
+	<div x-show="fileError && !selected">
+		<p role="alert" x-text="fileError"></p>
+		<button type="button" :disabled="fileLoading" @click="select(selectedId,true,true)">Retry definition</button>
+	</div>
+	<p role="status" x-show="notice" x-text="notice"></p>
+	<p role="status" x-show="pendingCreate">
+		A previous creation was not confirmed. Refresh the list and select the created playbook before creating another.
+	</p>
+	<p class="pb-muted" x-show="profile" x-text="list.length+' playbook definitions'"></p>
+	<p x-show="profile && !loading && !error && !list.length">No playbooks yet.</p>
+	<label x-show="list.length"
+		>Playbook<select
+			aria-label="Playbook"
+			:value="selectedId"
+			:disabled="running||busy"
+			@change="select($event.target.value); $nextTick(()=>$event.target.value=selectedId)"
+		>
+			<template x-for="group in groups" :key="group.name"
+				><optgroup :label="group.name+' ('+group.items.length+')'">
+					<template x-for="item in group.items" :key="item.id"
+						><option
+							:value="item.id"
+							x-text="item.name+' · '+item.id+(item.tags?.length?' · '+item.tags.join(', '):'')"
+						></option
+					></template></optgroup
+			></template></select
+	></label>
+	<section x-show="selected" aria-label="Selected playbook">
+		<h2 x-text="selected?.name"></h2>
+		<p class="pb-muted" x-text="selectedId"></p>
+		<p role="alert" x-show="selected?.invalid" x-text="selected?.error"></p>
+		<p role="status" x-show="dirty">Unsaved changes</p>
+		<div role="tablist" aria-label="Playbook sections" class="pb-tabs">
+			<template x-for="name in ['files','metadata','run']" :key="name"
+				><button
+					type="button"
+					role="tab"
+					:aria-selected="tab===name"
+					:tabindex="tab===name?0:-1"
+					@click="tab=name"
+					@keydown.arrow-right.prevent="tab=['files','metadata','run'][(['files','metadata','run'].indexOf(tab)+1)%3];$nextTick(()=>$el.parentElement.querySelector('[aria-selected=true]').focus())"
+					@keydown.arrow-left.prevent="tab=['files','metadata','run'][(['files','metadata','run'].indexOf(tab)+2)%3];$nextTick(()=>$el.parentElement.querySelector('[aria-selected=true]').focus())"
+					x-text="name[0].toUpperCase()+name.slice(1)"
+				></button
+			></template>
+		</div>
+		<div x-show="lint" role="status">
+			<strong x-text="lint?.ok?'Validation passed':'Validation failed'"></strong>
+			<pre
+				class="playbook-output"
+				x-text="lint ? (lint.ok ? (lint.warnings.length?lint.warnings:['ok']) : lint.errors).join('\n') : ''"
+			></pre>
+		</div>
+		<section x-show="tab==='files'" aria-label="Playbook files">
+			<p role="status" x-show="fileLoading">Loading file…</p>
+			<p role="alert" x-show="fileError" x-text="fileError"></p>
+			<button type="button" x-show="fileError" :disabled="fileLoading||busy" @click="loadFiles()">
+				Retry files
+			</button>
+			<div class="pb-actions">
+				<label
+					>File<select
+						aria-label="Playbook file selection"
+						:value="activeFile"
+						:disabled="running||busy"
+						@change="selectFile($event.target.value)"
+					>
+						<template x-for="file in files" :key="file.name"
+							><option
+								:value="file.name"
+								x-text="file.name+(file.protected?' · protected':'')+(typeof baselines[file.name]==='string'&&drafts[file.name]!==baselines[file.name]?' · unsaved':'')"
+							></option
+						></template></select></label
+				><button type="button" :disabled="running||busy" @click="openPanel('new-file')">New file</button>
+			</div>
+			<p x-show="!files.length && !fileLoading && !fileError">No files.</p>
+			<div x-show="activeFile && !fileLoading">
+				<p class="pb-muted" x-text="activeFile+(activeInfo?.protected?' · protected':'')"></p>
+				<clara-code-editor
+					x-effect="$el.setDocument({id:selectedId+'/'+activeFile,value:drafts[activeFile]??'',filename:activeFile||'',language:activeInfo?.language||'plaintext',disabled:running||busy||fileLoading||typeof baselines[activeFile]!=='string',label:'Playbook file'})"
+					@document-change="editFile($event.detail)"
+				></clara-code-editor>
+				<div class="pb-actions">
+					<button type="button" :disabled="busy||running||!fileDirty" @click="saveFile()">Save file</button
+					><button
+						type="button"
+						x-show="!activeInfo?.protected"
+						:disabled="busy||running"
+						@click="deleteFile()"
+					>
+						Delete file</button
+					><button type="button" x-show="fileError" :disabled="fileLoading" @click="selectFile(activeFile)">
+						Retry file
+					</button>
+				</div>
+			</div>
+		</section>
+		<section x-show="tab==='metadata'" aria-label="Playbook metadata">
+			<p role="alert" x-show="metaError" x-text="metaError"></p>
+			<button type="button" x-show="metaError" @click="loadMeta()">Retry metadata</button>
+			<form x-show="meta" @submit.prevent="saveMeta()">
+				<fieldset :disabled="running||busy">
+					<label
+						>Name<input
+							aria-label="Name"
+							:value="meta?.name||''"
+							@input="meta.name=$event.target.value;persist()" /></label
+					><label
+						>Description<textarea
+							aria-label="Description"
+							rows="3"
+							:value="meta?.description||''"
+							@input="meta.description=$event.target.value;persist()"
+						></textarea></label
+					><label
+						>Tags (one per line)<textarea
+							aria-label="Tags"
+							rows="2"
+							:value="meta?.tags.join('\n')||''"
+							@input="meta.tags=$event.target.value.split('\n').map(tag=>tag.trim()).filter(Boolean);persist()"
+						></textarea></label
+					><label
+						>Timeout (seconds)<input
+							aria-label="Timeout (seconds)"
+							type="number"
+							min="0"
+							step="any"
+							:value="meta?.timeout??''"
+							@input="meta.timeout=$event.target.value===''?'':Number($event.target.value);persist()" /></label
+					><label
+						>Working directory (cwd)<input
+							aria-label="Working directory (cwd)"
+							:value="meta?.cwd||''"
+							@input="meta.cwd=$event.target.value;persist()" /></label
+					><button type="submit" :disabled="!metaDirty">Save metadata</button>
+				</fieldset>
+			</form>
+		</section>
+		<section x-show="tab==='run'" aria-label="Playbook run">
+			<div x-show="settingsError">
+				<p role="alert" x-text="settingsError"></p>
+				<button type="button" :disabled="settingsLoading" @click="loadSettings()">Retry run settings</button>
+			</div>
+			<p role="status" x-show="pendingStart">
+				An earlier run start was not confirmed. Reconnect or check saved Runs before starting another run.
+			</p>
+			<label x-show="reasoningChoices.length"
+				>Reasoning level<select
+					aria-label="Reasoning level"
+					:value="effort"
+					:disabled="running"
+					@change="rememberReasoning($event.target.value)"
+				>
+					<template x-for="level in reasoningChoices" :key="level"
+						><option :value="level" x-text="level"></option
+					></template></select
+			></label>
+			<label
+				>Run inputs<textarea
+					aria-label="Run inputs"
+					rows="3"
+					:disabled="running"
+					:value="inputs"
+					@input="inputs=$event.target.value;persist()"
+					placeholder="Optional JSON object"
+				></textarea>
+			</label>
+			<p class="pb-muted">Optional JSON object with strings, numbers, booleans or arrays of strings.</p>
+			<div class="pb-actions">
+				<button
+					type="button"
+					x-show="!running"
+					:disabled="busy||dirty||!selected||!!selected.invalid||(settingsLoading&&!settingsLoaded)"
+					@click="followRun(true)"
+				>
+					Run</button
+				><button type="button" x-show="running" :disabled="busy" @click="stopRun()">Stop</button
+				><button type="button" :disabled="busy||running" @click="followRun(false)">Reconnect run</button
+				><span role="status" x-text="run.status"></span>
+			</div>
+			<p role="alert" x-show="run.error" x-text="run.error"></p>
+			<pre class="playbook-output" aria-label="Run log" x-text="run.log.join('\n')||'No run output.'"></pre>
+			<pre class="playbook-output" aria-label="Live output" x-text="run.liveOutput||' '"></pre>
+		</section>
+	</section>
+	<dialog
+		x-ref="options"
+		class="playbooks-dialog"
+		:aria-label="panel==='new-file'?'New file':'Playbook options'"
+		@cancel.prevent="closePanel()"
+	>
+		<header>
+			<h2 x-text="panel==='new-file'?'New file':'Playbook options'"></h2>
+			<button type="button" aria-label="Close playbook options" @click="closePanel()">Close</button>
+		</header>
+		<p role="status" x-show="notice" x-text="notice"></p>
+		<div x-show="panel==='options'" class="pb-menu">
+			<button type="button" :disabled="busy||running||!profile" @click="createPlaybook()">New playbook</button
+			><button type="button" :disabled="loading||busy||running" @click="closePanel();load()">
+				Refresh playbooks</button
+			><button type="button" :disabled="!selected||dirty||busy" @click="validate()">Check references</button
+			><button type="button" :disabled="!selected||busy||running" @click="deletePlaybook()">
+				Delete playbook
+			</button>
+		</div>
+		<form x-show="panel==='new-file'" @submit.prevent="createFile()">
+			<label
+				>New file name<input
+					aria-label="New file name"
+					x-model="newFilename"
+					@input="$nextTick(()=>persist())"
+					:disabled="busy"
+					required
+					placeholder="step.sh or prompt.md" /></label
+			><button type="submit" :disabled="busy||!newFilename.trim()">Create file</button>
+		</form>
+	</dialog>
+</main>
+{{template "playbooks-controller" .}} {{end}}

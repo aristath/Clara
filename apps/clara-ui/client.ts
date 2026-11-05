@@ -54,3 +54,16 @@ export { REMINDER_OPTIONS } from "../clara-web/src/routes/schedule"
 export * from "../clara-web/src/features/todos/todo-utils"
 export { todoTagColors } from "../clara-web/src/routes/todo-tag-colors"
 export { clientUuid } from "../../packages/clara-shared/src/client-id"
+
+export { clara as workbenchClient, setExpectedRequestUser } from "../clara-web/src/client"
+export { parsePlaybookMetadata, playbookMetadataPatch } from "../clara-web/src/features/playbooks/metadata"
+export {
+	initialPlaybookRunViewState,
+	applyPlaybookRunEvent,
+	readPlaybookRunStream,
+	reasoningOptions,
+	resolveReasoningEffort,
+	parsePlaybookInputs,
+} from "../../packages/clara-shared/src/index"
+
+export { EXPECTED_USER_HEADER } from "../../packages/clara-shared/src/client"

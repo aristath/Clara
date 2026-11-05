@@ -1,4 +1,9 @@
 import {
+	parsePlaybookMetadata as parseMeta,
+	playbookMetadataPatch,
+	type PlaybookMetadataDraft as MetaDraft,
+} from "../features/playbooks/metadata"
+import {
 	ActionIcon,
 	Badge,
 	Button,
@@ -256,31 +261,6 @@ export function FolderFilesPane({ playbookId, disabled, onDirtyChange, onNotice 
 
 // ----- Metadata form (playbook.json) ----------------------------------------------
 
-interface MetaDraft {
-	name: string
-	description: string
-	tags: string[]
-	cwd: string
-	timeout: number | ""
-}
-
-function parseMeta(content: string): MetaDraft {
-	let raw: Record<string, unknown> = {}
-	try {
-		const parsed: unknown = JSON.parse(content)
-		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>
-	} catch {
-		// Leave defaults; the raw playbook.json file can be fixed in the Files tab.
-	}
-	return {
-		name: typeof raw.name === "string" ? raw.name : "",
-		description: typeof raw.description === "string" ? raw.description : "",
-		tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === "string") : [],
-		cwd: typeof raw.cwd === "string" ? raw.cwd : "",
-		timeout: typeof raw.timeout === "number" ? raw.timeout : "",
-	}
-}
-
 export function FolderMetaForm({ playbookId, disabled, onDirtyChange, onNotice }: FolderEditorProps) {
 	const queryClient = useQueryClient()
 	const metaQuery = useQuery({
@@ -329,13 +309,7 @@ export function FolderMetaForm({ playbookId, disabled, onDirtyChange, onNotice }
 	const saveMutation = useMutation({
 		mutationFn: async () => {
 			if (!draft) throw new Error("Nothing to save")
-			return await clara.playbooks.saveMeta(playbookId, {
-				name: draft.name.trim() || "Untitled playbook",
-				description: draft.description.trim() || null,
-				tags: draft.tags.length > 0 ? draft.tags : null,
-				cwd: draft.cwd.trim() || null,
-				timeout: typeof draft.timeout === "number" && draft.timeout > 0 ? draft.timeout : null,
-			})
+			return await clara.playbooks.saveMeta(playbookId, playbookMetadataPatch(draft))
 		},
 		onSuccess: (playbook) => {
 			// Mark clean immediately; the refetch reconciles to normalized values.
