@@ -1,5 +1,9 @@
 {{define "settings-automations"}}
-<article x-data="settingsAutomations" aria-label="Automation rules" @chat-access-revoked.window="revoke()">
+<article
+	x-data="settingsAutomations"
+	aria-label="Automation rules"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+>
 	<h2>Rules</h2>
 	<p class="muted">Every rule states when it applies, what it may do, and how much authority it has.</p>
 	<div class="settings-line">

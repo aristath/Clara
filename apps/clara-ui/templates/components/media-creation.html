@@ -208,7 +208,11 @@
 		}
 	}
 </style>
-<div x-data="mediaCreation" @create-media.window="open($event.detail)" @chat-access-revoked.window="revoke()">
+<div
+	x-data="mediaCreation"
+	@create-media.window="open($event.detail)"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+>
 	<dialog
 		x-ref="dialog"
 		class="media-create-dialog"

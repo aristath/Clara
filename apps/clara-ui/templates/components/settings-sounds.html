@@ -2,7 +2,7 @@
 <article
 	x-data="settingsSounds"
 	aria-label="Sound library"
-	@chat-access-revoked.window="revoke()"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
 	@settings-section-changed.window="if($event.detail.section!=='sounds')stopPreview()"
 >
 	<h2>Sound library</h2>

@@ -164,3 +164,5 @@ export {
 	mergeActivityEvents,
 } from "../clara-web/src/features/diagnostics/view"
 export { formatElapsedDuration, formatTimeOfDay, firstNonEmpty } from "../../packages/clara-shared/src/index"
+
+export { deleteMediaSelection, mediaDeleteTargets } from "../clara-web/src/features/media/bulk-delete"

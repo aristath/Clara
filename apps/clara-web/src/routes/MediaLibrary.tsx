@@ -29,10 +29,11 @@ import {
 	WandSparkles,
 } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
-import { ClaraApiError, formatFileSize, type Asset, type MediaKind, type MediaLibraryOptions } from "@clara/shared"
+import { formatFileSize, type Asset, type MediaKind, type MediaLibraryOptions } from "@clara/shared"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane, errorMessage } from "../components/DataState"
 import { queryKeys } from "../query-keys"
+import { deleteMediaSelection } from "../features/media/bulk-delete"
 import { mediaMarkdown } from "../features/media/view"
 import { MediaCreateDialog, mediaGenerationsKey } from "../features/media/MediaCreateDialog"
 import { RegenerateMediaButton } from "../features/media/RegenerateMediaButton"
@@ -97,21 +98,8 @@ export function MediaLibrary() {
 		setNotice(null)
 	}, [refresh])
 	const bulkDelete = useMutation({
-		mutationFn: async (files: [string, string][]) => {
-			const failures: { id: string; name: string; error: string }[] = []
-			setDeleteProgress(0)
-			for (const [index, [id, name]] of files.entries()) {
-				try {
-					await clara.media.delete(id)
-				} catch (error) {
-					// A lost acknowledgement may leave a successfully removed file selected.
-					if (!(error instanceof ClaraApiError && error.status === 404))
-						failures.push({ id, name, error: errorMessage(error) })
-				}
-				setDeleteProgress(index + 1)
-			}
-			return { failures, deleted: files.length - failures.length, total: files.length }
-		},
+		mutationFn: (files: [string, string][]) =>
+			deleteMediaSelection(files, (id) => clara.media.delete(id), setDeleteProgress),
 		onSuccess: async ({ failures, deleted, total }) => {
 			setSelected(Object.fromEntries(failures.map(({ id, name }) => [id, name])))
 			setConfirmDelete(false)

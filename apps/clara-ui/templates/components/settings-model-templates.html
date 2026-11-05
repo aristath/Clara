@@ -1,5 +1,9 @@
 {{define "settings-model-templates"}}
-<article x-data="settingsTemplates" aria-label="Model templates" @chat-access-revoked.window="revoke()">
+<article
+	x-data="settingsTemplates"
+	aria-label="Model templates"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+>
 	<h2>Model chat templates</h2>
 	<p class="muted">
 		Edit how each model receives messages, reasoning and tools. Copies live in Clara’s model-templates folder; model

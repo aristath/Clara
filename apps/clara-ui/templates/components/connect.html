@@ -81,7 +81,11 @@
 		}
 	}
 </style>
-<main class="workbench-page connect-page" x-data="connectPage" @chat-access-revoked.window="revoke()">
+<main
+	class="workbench-page connect-page"
+	x-data="connectPage"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+>
 	<h1>Connect</h1>
 	{{template "live-status" .}}
 	<button type="button" class="wb-options" aria-label="Connect options" aria-haspopup="dialog" @click="openOptions()">

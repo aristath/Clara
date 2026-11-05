@@ -56,7 +56,11 @@
 		}
 	}
 </style>
-<div x-data="memorySettings" @open-memory-settings.window="open($event.detail)" @chat-access-revoked.window="revoke()">
+<div
+	x-data="memorySettings"
+	@open-memory-settings.window="open($event.detail)"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+>
 	<dialog
 		class="workbench-dialog memory-editor-dialog memory-settings-dialog"
 		aria-label="Memory settings"

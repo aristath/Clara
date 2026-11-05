@@ -98,7 +98,11 @@
 		}
 	}
 </style>
-<main class="workbench-page diagnostics-page" x-data="diagnosticsPage" @chat-access-revoked.window="revoke()">
+<main
+	class="workbench-page diagnostics-page"
+	x-data="diagnosticsPage"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+>
 	<h1>Diagnostics</h1>
 	{{template "live-status" .}}
 	<button
