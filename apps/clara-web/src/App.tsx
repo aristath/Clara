@@ -28,7 +28,6 @@ const Runs = lazy(() => import("./routes/Runs").then((module) => ({ default: mod
 const SettingsView = lazy(() => import("./routes/SettingsView").then((module) => ({ default: module.SettingsView })))
 const Profile = lazy(() => import("./routes/Profile").then((module) => ({ default: module.Profile })))
 const FilesView = lazy(() => import("./routes/FilesView").then((module) => ({ default: module.FilesView })))
-const MemoryView = lazy(() => import("./routes/MemoryView").then((module) => ({ default: module.MemoryView })))
 const CalendarView = lazy(() => import("./routes/CalendarView").then((module) => ({ default: module.CalendarView })))
 const TodosView = lazy(() => import("./routes/TodosView").then((module) => ({ default: module.TodosView })))
 const Skills = lazy(() => import("./routes/Skills").then((module) => ({ default: module.Skills })))
@@ -74,7 +73,6 @@ export function App() {
 							<Route path="/artifacts" element={<Navigate to="/media" replace />} />
 							<Route path="/profile" element={<Profile />} />
 							<Route path="/settings" element={<SettingsView />} />
-							<Route path="/memory" element={<MemoryView />} />
 							<Route path="/calendar" element={<CalendarView />} />
 							<Route path="/todos" element={<TodosView />} />
 							<Route path="/skills" element={<Skills />} />

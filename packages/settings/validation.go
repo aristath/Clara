@@ -293,35 +293,6 @@ func validateDevice(v any, microphones int) *j.Object {
 	if s := object(r.Get("soulUpdate")); s != nil {
 		out.Set("soulUpdate", j.New("enabled", s.Get("enabled") != false))
 	}
-	if m := object(r.Get("memoryStore")); m != nil {
-		n := j.New()
-		for _, key := range []string{"userId", "collectionName", "embeddingModel", "embeddingBaseUrl", "embeddingApiKey"} {
-			if s, ok := m.Get(key).(string); ok {
-				n.Set(key, j.Trim(s))
-			}
-		}
-		for _, key := range []string{"revisionPrompt", "reviewPrompt", "organizationPrompt"} {
-			if m.Has(key) {
-				n.Set(key, stringValue(m.Get(key), "memoryStore."+key))
-			}
-		}
-		if _, ok := m.Get("embeddingDims").(float64); ok {
-			n.Set("embeddingDims", math.Max(1, math.Floor(number(m.Get("embeddingDims")))))
-		}
-		if _, ok := m.Get("duplicateThreshold").(float64); ok {
-			n.Set("duplicateThreshold", math.Max(0, math.Min(1, number(m.Get("duplicateThreshold")))))
-		}
-		for _, key := range []string{"organizationNeighbors"} {
-			if m.Has(key) {
-				value := jsNumber(m.Get(key))
-				if math.IsNaN(value) || math.IsInf(value, 0) || value < 1 {
-					fail("memoryStore.%s must be positive", key)
-				}
-				n.Set(key, math.Round(value))
-			}
-		}
-		out.Set("memoryStore", n)
-	}
 	return out
 }
 func validateUser(v any, workspace string) *j.Object {

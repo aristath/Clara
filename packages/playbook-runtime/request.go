@@ -2,8 +2,10 @@ package playbooks
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -87,6 +89,19 @@ func reply(value any, err error) *Object {
 }
 func errorDetail(err error) *Object {
 	detail := j.New("message", err.Error())
+	var uncertain *uncertainHelper
+	if errors.As(err, &uncertain) {
+		detail.Set("outcomeUnknown", true)
+	}
+	var path *os.PathError
+	if errors.As(err, &path) {
+		detail.Set("path", path.Path)
+		detail.Set("syscall", path.Op)
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		detail.Set("errno", -int(errno))
+	}
 	if cause := errors.Unwrap(err); cause != nil {
 		detail.Set("cause", errorDetail(cause))
 	}

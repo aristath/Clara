@@ -2,8 +2,21 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { rmSync } from "node:fs"
 import { SUBCONSCIOUS_TOPICS_DIR } from "../autonomy/topics"
 import { subconsciousTopicTools } from "./subconscious-topics"
-import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
-import { filterToolsForProfile } from "./permissions"
+import { getBuiltinToolCatalog } from "./registry"
+import { createRunToolExposure } from "../chat/tool-exposure"
+import type { ToolPermissionScope } from "./permissions"
+function exposedTools(permissionScope: ToolPermissionScope) {
+	return createRunToolExposure({
+		permissionScope,
+		mcpServers: [],
+		mcpLease: {
+			handles: () => [],
+			states: () => [],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		},
+	}).availableDefinitions!()
+}
 import { reloadAutonomyTimers } from "../autonomy/service"
 vi.mock("../autonomy/service", () => ({ reloadAutonomyTimers: vi.fn(() => Promise.resolve()) }))
 beforeEach(() => {
@@ -29,7 +42,7 @@ it("lets Clara manage exact topic files and reloads scheduling after changes", a
 })
 it("is discoverable in foreground and private autonomy with normal permissions", () => {
 	for (const profile of ["chat", "inner_autonomy"] as const) {
-		const tools = filterToolsForProfile(getBuiltinToolDefinitions(), { profile, settings: {} })
+		const tools = exposedTools({ profile, settings: {} })
 		expect(tools.some((t) => t.type === "function" && t.function.name === "subconscious_topics")).toBe(true)
 	}
 	expect(getBuiltinToolCatalog().find((t) => t.name === "subconscious_topics")?.category).toBe("Subconscious topics")

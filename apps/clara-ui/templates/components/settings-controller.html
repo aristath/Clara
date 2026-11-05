@@ -384,8 +384,8 @@
 					const source = await clara.settings.get()
 					await access.authorize()
 					if (version !== this.version) return
-					const current = payloadFromDraft(input, source),
-						before = payloadFromDraft(baseline, source)
+					const current = payloadFromDraft(input),
+						before = payloadFromDraft(baseline)
 					const changed = (value, base) =>
 						Object.fromEntries(Object.entries(value).filter(([key, item]) => !equal(item, base[key])))
 					const device = changed(current.device, before.device),
@@ -397,7 +397,7 @@
 					const results = await Promise.allSettled([
 						Object.keys(device).length
 							? clara.settings.saveDevice({
-									...payloadFromDraft(draftFromSettings(source, clone(this.identity)), source).device,
+									...payloadFromDraft(draftFromSettings(source, clone(this.identity))).device,
 									...device,
 								})
 							: Promise.resolve(),
@@ -419,7 +419,7 @@
 					await access.authorize()
 					if (version !== this.version) return
 					const canonical = draftFromSettings(saved, savedIdentity),
-						actual = payloadFromDraft(canonical, saved),
+						actual = payloadFromDraft(canonical),
 						failures = []
 					for (const [index, [target, expected]] of [
 						[actual.device, device],

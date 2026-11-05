@@ -27,9 +27,6 @@ beforeAll(async () => {
 		prepareChatRecall: () => Promise.resolve(),
 		loadRecollections: () => Promise.resolve(new Map()),
 	}))
-	vi.doMock("$lib/server/memory/vocabulary-context", () => ({
-		memoryVocabularyContext: () => Promise.resolve("Inspector vocabulary"),
-	}))
 	const nativeFixture = await modelTestClient((params: OpenAI.Chat.ChatCompletionCreateParams) => {
 		requests.push(JSON.parse(JSON.stringify(params)))
 		return Promise.resolve(
@@ -148,7 +145,6 @@ beforeAll(async () => {
 		llmApiKey: "local",
 		mcpServers: [],
 		presenceContextMessages: 1,
-		memoryStore: {},
 	})
 	await runWithUserContext("ari", () => saveUserPreferences({ workspace: root }))
 	const { createApp } = await import("./app"),
@@ -168,12 +164,7 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	if (root) rmSync(root, { recursive: true, force: true })
-	for (const name of [
-		"$lib/server/core/paths",
-		"$lib/server/memory/context",
-		"$lib/server/memory/vocabulary-context",
-		"$lib/server/integrations/llm",
-	])
+	for (const name of ["$lib/server/core/paths", "$lib/server/memory/context", "$lib/server/integrations/llm"])
 		vi.doUnmock(name)
 })
 it("shows clean automatic loop recovery in the browser and persists only the successful reply", async () => {
@@ -238,7 +229,7 @@ it("inspects the actual sent request and a fresh preview, persists the presence 
 	expect(state).toMatchObject({ role: "system", name: "clara_runtime" })
 	const stateContent = JSON.parse(state.content.split("\n")[1]) as { kind: string; content: string }
 	expect(stateContent.kind).toBe("context_state")
-	expect(stateContent.content).toContain("Inspector vocabulary")
+	expect(stateContent.content).not.toContain("Inspector vocabulary")
 	expect(stateContent.content).toContain("Latest inspector presence")
 	expect(stateContent.content).not.toContain("Older inspector presence")
 	expect(system).not.toContain("Older inspector presence")

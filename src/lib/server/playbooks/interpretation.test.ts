@@ -9,7 +9,7 @@ import {
 	lintPlaybookDefinition,
 } from "./validation.ts"
 import { substitute } from "./substitute.ts"
-import { normalizeJsonOutput, parseItems, parseYesNoAnswer, formatLoopSummary } from "./step-output.ts"
+import { normalizeJsonOutput } from "./step-output.ts"
 import { normalizePlaybookInputs, serializePlaybookInputs } from "./input-values.ts"
 import { playbookContentHash } from "./hash.ts"
 import { playbookToExecutionTarget } from "./executor.ts"
@@ -55,12 +55,6 @@ it("preserves the frozen TypeScript interpreter through the production bridge an
 					return substitute(value as string, new Map(args[1] as [string, string][]), args[2] as string[])
 				case "output":
 					return normalizeJsonOutput(value as string)
-				case "items":
-					return parseItems(value as string, args[1] as "lines" | "json-array")
-				case "yes-no":
-					return parseYesNoAnswer(value as string)
-				case "summary":
-					return formatLoopSummary(value as number, args[1] as string[])
 				case "inputs":
 					return normalizePlaybookInputs(value, args[1] as string)
 				case "serialize-inputs":

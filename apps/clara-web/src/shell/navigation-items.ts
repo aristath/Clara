@@ -12,9 +12,18 @@ export const moreDestinations = [
 	{ to: "/desktop", label: "Desktop" },
 	{ to: "/files", label: "Files" },
 	{ to: "/media", label: "Media library" },
-	{ to: "/memory", label: "Memory" },
+	{ to: "/memory", label: "Memories" },
 	{ to: "/skills", label: "Skills" },
 	{ to: "/settings", label: "Settings" },
 	{ to: "/connect", label: "Connect" },
 	{ to: "/diagnostics", label: "Diagnostics" },
 ]
+
+/** Administration belongs to Songya; keep the current browser hostname on phones and desktop. */
+export function destinationHref(path: string, base: string): string {
+	if (path !== "/memory") return path
+	const url = new URL("/", base)
+	url.protocol = "http:"
+	url.port = "8664"
+	return url.href
+}

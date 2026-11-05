@@ -154,6 +154,122 @@ async function search(name: string) {
 }
 
 describe("media library", () => {
+	it("waits for the current search before selecting a page", async () => {
+		let release!: () => void
+		const ready = new Promise<void>((resolve) => {
+			release = resolve
+		})
+		await page.route("**/api/media?**", async (route) => {
+			if (new URL(route.request().url()).searchParams.get("search") === photo.filename) await ready
+			await route.continue()
+		})
+		const requested = page.waitForRequest(
+			(request) =>
+				new URL(request.url()).pathname === "/api/media" &&
+				new URL(request.url()).searchParams.get("search") === photo.filename,
+		)
+		await page.getByLabel("Search media").fill(photo.filename)
+		const selecting = page.getByLabel("Select this page", { exact: true }).check()
+		try {
+			await requested
+			expect(
+				await page
+					.getByRole("status")
+					.filter({ hasText: /\d+ selected/ })
+					.count(),
+			).toBe(0)
+			release()
+			await selecting
+			await page.getByRole("status").filter({ hasText: "1 selected" }).waitFor()
+		} finally {
+			release()
+			await selecting.catch(() => undefined)
+			await page.unroute("**/api/media?**")
+		}
+	})
+	it("keeps selected files across pages and clears them when changing filters", async () => {
+		const firstPage = (await (
+			await context.request.get("/api/media?search=archive-&limit=48")
+		).json()) as MediaLibraryPage
+		const secondPage = (await (
+			await context.request.get("/api/media?search=archive-&limit=48&offset=48")
+		).json()) as MediaLibraryPage
+		await search(firstPage.items[0].filename)
+		await page.getByLabel("Search media").fill("archive-")
+		await page.getByLabel(`Select ${firstPage.items[0].filename}`, { exact: true }).check()
+		await page.getByRole("button", { name: "2", exact: true }).click()
+		await page.getByLabel(`Select ${secondPage.items[0].filename}`, { exact: true }).check()
+		await page.getByRole("status").filter({ hasText: "2 selected" }).waitFor()
+		await page.getByRole("button", { name: "Delete selected", exact: true }).click()
+		const dialog = page.getByRole("dialog")
+		expect(await dialog.textContent()).toContain(firstPage.items[0].filename)
+		expect(await dialog.textContent()).toContain(secondPage.items[0].filename)
+		await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+		await page.getByLabel("Search media").fill("garden")
+		await page.getByLabel(`Preview ${photo.filename}`, { exact: true }).waitFor()
+		expect(await page.getByRole("button", { name: "Delete selected", exact: true }).count()).toBe(0)
+	})
+	it("bulk deletes selected images, keeps failures selected, and reconciles a lost deletion reply on retry", async () => {
+		const files: Asset[] = []
+		for (const name of ["first", "blocked", "uncertain"]) {
+			const response = await context.request.post("/api/assets", {
+				multipart: {
+					file: {
+						name: `bulk-${name}.png`,
+						mimeType: "image/png",
+						buffer: Buffer.from(
+							"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+							"base64",
+						),
+					},
+				},
+			})
+			expect(response.ok()).toBe(true)
+			files.push((await response.json()) as Asset)
+		}
+		await page.setViewportSize({ width: 390, height: 900 })
+		await search(files[0].filename)
+		await page.getByLabel(`Select ${files[0].filename}`, { exact: true }).check()
+		await page.getByLabel("Search media").fill("bulk-")
+		await page.getByLabel(`Preview ${files[2].filename}`, { exact: true }).waitFor()
+		expect(await page.getByRole("button", { name: "Delete selected", exact: true }).count()).toBe(0)
+		await page.getByLabel("Select this page", { exact: true }).check()
+		await page.getByRole("status").filter({ hasText: "3 selected" }).waitFor()
+		await page.getByRole("button", { name: "Delete selected", exact: true }).click()
+		await page.getByRole("dialog").waitFor({ state: "visible" })
+		await page.screenshot({ path: "/tmp/clara-media-bulk-delete-mobile.png" })
+		await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click()
+		for (const file of files) expect((await context.request.get(file.url)).status()).toBe(200)
+		let retry = false
+		await page.route("**/api/media/*", async (route) => {
+			if (route.request().method() !== "DELETE" || retry) return route.continue()
+			if (route.request().url().endsWith(files[1].id))
+				return route.fulfill({ status: 409, json: { error: "Image is in use" } })
+			if (route.request().url().endsWith(files[2].id)) {
+				const response = await route.fetch()
+				expect(response.ok()).toBe(true)
+				return route.fulfill({ status: 503, json: { error: "Deletion reply was lost" } })
+			}
+			return route.continue()
+		})
+		try {
+			await page.getByRole("button", { name: "Delete selected", exact: true }).click()
+			await page.getByRole("dialog").getByRole("button", { name: "Delete 3 files", exact: true }).click()
+			await page.getByRole("alert").filter({ hasText: "Deleted 1 of 3 files." }).waitFor()
+			await page.getByRole("status").filter({ hasText: "2 selected" }).waitFor()
+			for (const [index, file] of files.entries())
+				expect((await context.request.get(file.url)).status()).toBe(index === 1 ? 200 : 404)
+			retry = true
+			await page.getByRole("button", { name: "Delete selected", exact: true }).click()
+			await page.getByRole("dialog").getByRole("button", { name: "Delete 2 files", exact: true }).click()
+			await page.getByRole("status").filter({ hasText: "Deleted 2 files." }).waitFor()
+			for (const file of files) expect((await context.request.get(file.url)).status()).toBe(404)
+			expect((await context.request.get(photo.url)).status()).toBe(200)
+		} finally {
+			await page.unroute("**/api/media/*")
+			await page.setViewportSize({ width: 1280, height: 900 })
+		}
+	})
 	it("sends images and videos to the display once and reports completion after the transfer", async () => {
 		for (const asset of [photo, video]) {
 			let complete!: () => void
@@ -636,7 +752,19 @@ describe("media library", () => {
 					prompt: "Clara's identity. A quiet garden. Watercolour.",
 					session_id: "PRIVATE_REFLECTION",
 					job_id: "PRIVATE_JOB",
-					parameters: { prompt: "A quiet garden.", private_thought: "PRIVATE_THOUGHT" },
+					parameters: {
+						prompt: "A quiet garden.",
+						private_thought: "PRIVATE_THOUGHT",
+						adapters: [
+							{
+								id: "ink",
+								name: "Recorded ink wash",
+								filename: "ink.safetensors",
+								strength: 0.8,
+								private_thought: "PRIVATE_THOUGHT",
+							},
+						],
+					},
 				},
 			}),
 		)
@@ -659,6 +787,7 @@ describe("media library", () => {
 			expect(meta).toMatchObject({
 				requestedPrompt: "A quiet garden.",
 				generationPrompt: "Clara's identity. A quiet garden. Watercolour.",
+				adapters: [{ id: "ink", name: "Recorded ink wash", filename: "ink.safetensors", strength: 0.8 }],
 			})
 			expect(JSON.stringify(meta)).not.toMatch(/PRIVATE_|session_id|job_id|private_thought/)
 			expect((await context.request.get(shared.url)).status()).toBe(200)
@@ -704,6 +833,9 @@ describe("media library", () => {
 			expect((await other.request.patch(`/api/media/${shared.id}`, { data: { nsfw: false } })).status()).toBe(404)
 			await dialog.getByText("Clara’s prompt", { exact: true }).waitFor()
 			await dialog.getByText("A quiet garden.", { exact: true }).waitFor()
+			await dialog.getByText("Recorded ink wash", { exact: true }).waitFor()
+			await dialog.getByText("ink · Strength 0.8", { exact: true }).waitFor()
+			await dialog.screenshot({ path: "/tmp/clara-media-adapter-details.png" })
 			expect(await dialog.getByRole("button", { name: "Edit details", exact: true }).count()).toBe(1)
 			expect(await dialog.getByRole("button", { name: "Delete", exact: true }).count()).toBe(1)
 			await dialog.getByRole("button", { name: "Prompt sent to generator" }).click()

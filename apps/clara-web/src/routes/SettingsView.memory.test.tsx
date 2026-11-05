@@ -6,16 +6,14 @@ import type { Identity, Settings } from "@clara/shared"
 import { renderUi, type RenderResult } from "@/test/render"
 import { clara } from "../client"
 import { SettingsView } from "./SettingsView"
-import { memorySettingsDraft, memoryStoreFromDraft } from "./MemorySettings"
 
 let view: RenderResult | undefined
-
 afterEach(() => {
 	view?.unmount()
 	vi.restoreAllMocks()
 })
 
-it("uses Markdown without a backend selector and preserves scope and embedding settings", async () => {
+it("shows Songya configuration and saves automatic recall without legacy controls", async () => {
 	const settings: Settings = {
 		llmBaseUrl: "http://localhost/v1",
 		llmApiKey: "local",
@@ -23,27 +21,23 @@ it("uses Markdown without a backend selector and preserves scope and embedding s
 		mcpServers: [],
 		contextSize: 0,
 		workspace: "/tmp",
-		memoryStore: {
-			userId: "test-scope",
-			collectionName: "test-collection",
-			embeddingModel: "test-embedding",
-		},
+		memoryContext: { user: { limit: 2 }, assistant: { limit: 1 }, timeoutMs: 1800 },
 	}
 	vi.spyOn(clara.settings, "get").mockResolvedValue(settings)
 	vi.spyOn(clara.memory, "configuration").mockResolvedValue({
-		collections: { normal: "/data/ordinary/records" },
-		reviewPrompt: "Default comparison instruction.",
-		defaults: {
-			scope: "inherited-user",
-			collection: "inherited-collection",
-			embedding: { model: "inherited-model", baseUrl: "http://embed/v1", dimensions: 768 },
-		},
+		engine: "songya",
+		store: "/data/memory",
+		config: "/data/memory/config.json",
+		model: "test-embedding",
+		base_url: "http://embed/v1",
+		incomplete: false,
+		owners: ["ari", "clara"],
 	})
 	vi.spyOn(clara.identity, "get").mockResolvedValue({ soul: "", user: "", versions: {} } as Identity)
 	vi.spyOn(clara.health, "get").mockResolvedValue({ llm: { models: ["model"] } })
 	vi.spyOn(clara.tools, "catalog").mockResolvedValue({ profiles: [], tools: [] })
 	const save = vi.spyOn(clara.settings, "saveDevice").mockResolvedValue({ ok: true })
-	const savePreferences = vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
+	vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
 	vi.spyOn(clara.identity, "save").mockResolvedValue({ ok: true, versions: {} })
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	view = await renderUi(
@@ -52,89 +46,44 @@ it("uses Markdown without a backend selector and preserves scope and embedding s
 		</QueryClientProvider>,
 	)
 	await settle()
-	const memoryTab = [...view.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+	const tab = [...view.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
 		(tab) => tab.textContent === "Memory",
 	)!
-	act(() => memoryTab.click())
+	act(() => tab.click())
 	await settle()
 	const content = view.container.textContent ?? ""
-	for (const title of ["Markdown storage", "Automatic recall", "Semantic search", "/data/ordinary/records"])
-		expect(content).toContain(title)
-	for (const retired of [
-		"Duplicate threshold",
-		"PGVector",
-		"Advanced vector config JSON",
-		"Context Injection",
-		"separate collections",
-		"Legacy memories",
+	for (const text of ["Songya memory", "Automatic recall", "/data/memory", "test-embedding"])
+		expect(content).toContain(text)
+	for (const text of [
+		"Markdown storage",
+		"Memory processing",
+		"Revision prompt",
+		"Review prompt",
+		"Semantic search",
+		"Memory scope",
+		"Memory collection",
 	])
-		expect(content).not.toContain(retired)
-	expect(view.container.querySelector("select")).toBeNull()
-	expect(content).not.toContain("Memory backend")
-	expect(content).not.toContain("Memory storage is unavailable")
-	const promptLabel = [...view.container.querySelectorAll("label")].find((l) => l.textContent === "Review prompt")!
-	const prompt = document.getElementById(promptLabel.htmlFor) as HTMLTextAreaElement
-	expect(prompt.value).toBe("Default comparison instruction.")
-	const saveButton = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save")!
-	editWorkspace(view.container, "/tmp/first-edit")
-	act(() => saveButton.click())
-	await settle()
-	expect(save.mock.calls[0][0].memoryStore).toEqual(settings.memoryStore)
-	expect(save.mock.calls[0][0]).toMatchObject({
-		contextSize: 0,
-		memoryContext: { user: { limit: 3 }, assistant: { limit: 1 }, timeoutMs: 1800 },
-	})
-	expect(savePreferences.mock.calls[0][0]).not.toHaveProperty("memoryContext")
-	expect(savePreferences.mock.calls[0][0]).not.toHaveProperty("contextSize")
-
-	// eslint-disable-next-line @typescript-eslint/unbound-method -- native setter drives React input events
-	const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!
-	act(() => {
-		setter.call(prompt, "Preserve every feeling and uncertainty.")
-		prompt.dispatchEvent(new Event("input", { bubbles: true }))
-	})
-	editWorkspace(view.container, "/tmp/prompt-edit")
-	act(() => saveButton.click())
-	await settle()
-	expect(save.mock.calls.at(-1)?.[0].memoryStore?.reviewPrompt).toBe("Preserve every feeling and uncertainty.")
-	const reset = [...view.container.querySelectorAll("button")].find(
-		(b) => b.textContent === "Use default review prompt",
+		expect(content).not.toContain(text)
+	const label = [...view.container.querySelectorAll("label")].find(
+		(label) => label.textContent === "Recall relevant memories automatically",
 	)!
-	act(() => reset.click())
-	editWorkspace(view.container, "/tmp/prompt-reset")
-	act(() => saveButton.click())
+	const toggle = view.container.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!
+	act(() => toggle.click())
 	await settle()
-	expect(save.mock.calls.at(-1)?.[0].memoryStore).not.toHaveProperty("reviewPrompt")
+	const button = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find(
+		(button) => button.textContent === "Save",
+	)!
+	act(() => button.click())
+	await settle()
+	expect(save.mock.calls.at(-1)?.[0]).toMatchObject({
+		contextSize: 0,
+		memoryContext: { enabled: false, user: { limit: 2 }, assistant: { limit: 1 }, timeoutMs: 1800 },
+	})
+	expect(save.mock.calls.at(-1)?.[0]).not.toHaveProperty("memoryStore")
+	expect(save.mock.calls.at(-1)?.[0]).not.toHaveProperty("memoryEngine")
 })
-
 async function settle() {
 	await act(async () => {
 		await new Promise((resolve) => setTimeout(resolve, 10))
 	})
 }
-
-function editWorkspace(container: HTMLElement, value: string) {
-	const label = [...container.querySelectorAll("label")].find((entry) => entry.textContent === "Workspace")!
-	const input = document.getElementById(label.htmlFor) as HTMLInputElement
-	// eslint-disable-next-line @typescript-eslint/unbound-method -- native setter drives React input events
-	const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!
-	act(() => {
-		setter.call(input, value)
-		input.dispatchEvent(new Event("input", { bubbles: true }))
-	})
-}
-
-it("saves organization prompts and candidate counts without losing other memory settings", () => {
-	const settings = { memoryStore: { embeddingModel: "BGE", organizationPrompt: "Old organizer" } } as Settings
-	const draft = memorySettingsDraft(settings)
-	expect(memoryStoreFromDraft(draft, settings)).toEqual(settings.memoryStore)
-	draft.memoryOrganizationPrompt = "Reorganize meaningful groups"
-	draft.memoryOrganizationNeighbors = 10
-	expect(memoryStoreFromDraft(draft, settings)).toEqual({
-		embeddingModel: "BGE",
-		organizationPrompt: "Reorganize meaningful groups",
-		organizationNeighbors: 10,
-	})
-	draft.memoryOrganizationPrompt = undefined
-	expect(memoryStoreFromDraft(draft, settings)).not.toHaveProperty("organizationPrompt")
-})

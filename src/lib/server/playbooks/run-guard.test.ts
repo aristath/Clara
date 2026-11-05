@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import * as interpretation from "./interpretation-engine"
 import {
 	abortActivePlaybookRun,
 	acquirePlaybookRun,
@@ -63,5 +64,27 @@ describe("playbook-run-guard", () => {
 
 		releaseA()
 		releaseB()
+	})
+
+	it("can abort active work and retain a completed release while the native worker is unavailable", () => {
+		const controller = new AbortController()
+		const release = acquirePlaybookRun("offline", { source: "manual", runId: "first", abort: controller })
+		const query = vi.spyOn(interpretation, "interpretationCall").mockImplementation(() => {
+			throw new Error("native worker unavailable")
+		})
+		const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		try {
+			expect(abortActivePlaybookRun("offline")).toBe(true)
+			expect(controller.signal.aborted).toBe(true)
+			expect(() => release()).not.toThrow()
+			expect(warning).toHaveBeenCalledOnce()
+		} finally {
+			query.mockRestore()
+			warning.mockRestore()
+		}
+		const next = acquirePlaybookRun("offline", { source: "queued", runId: "second" })
+		release()
+		expect(getActivePlaybookRun("offline")?.runId).toBe("second")
+		next()
 	})
 })

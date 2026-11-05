@@ -26,9 +26,11 @@ Android registration uses the existing signed pairing flow and durable WorkManag
 
 The existing Go conversations owner publishes notifications and their deduplication
 keys together, and owns subscription registration, authorization decisions,
-delivery selection, acknowledgements, and retry bookkeeping. It uses shared
-storage for `push.json`. Core supplies authenticated profile/device facts and
-retains HTTP/cookie integration, the Firebase SDK, and delivery timers.
+delivery selection, acknowledgements, retry bookkeeping, and the delivery worker.
+It reads current profiles and device bindings through the Go authentication owner,
+uses shared storage for `push.json`, and sends through the FCM HTTP v1 API with
+Google’s OAuth library. Core retains HTTP/cookie integration, activity updates,
+and supervision of the existing native owner.
 
 An accepted provider result waits for local cursor publication to recover without
 repeating the send. Profiles deliver independently, so one profile waiting for
@@ -38,4 +40,4 @@ requires restoration; it is never treated as an empty registry.
 
 Public Firebase app configuration and the web push public key live in `data/firebase.json`; Android uses `apps/clara-app/app/google-services.json`. The FCM sending credential lives outside Git at `~/.config/clara/firebase-service-account.json`, on each Core host, with private file permissions. Its project must match the public configuration. No Analytics SDK or database is required.
 
-Source: [notification channel](../src/lib/server/notifications/system-channel.ts), [push delivery](../src/lib/server/notifications/push.ts), [tool](../src/lib/server/tools/notifications.ts), and [conversation creation](../src/lib/server/chat/start-conversation.ts). Firebase setup follows the official [Android](https://firebase.google.com/docs/cloud-messaging/android/get-started) and [web](https://firebase.google.com/docs/cloud-messaging/web/get-started) guides.
+Source: [native delivery worker](../packages/conversations/notification_runtime.go), [FCM transport](../packages/conversations/notification_firebase.go), [notification channel](../src/lib/server/notifications/system-channel.ts), [push delivery](../src/lib/server/notifications/push.ts), [tool](../src/lib/server/tools/notifications.ts), and [conversation creation](../src/lib/server/chat/start-conversation.ts). Firebase setup follows the official [Android](https://firebase.google.com/docs/cloud-messaging/android/get-started) and [web](https://firebase.google.com/docs/cloud-messaging/web/get-started) guides.

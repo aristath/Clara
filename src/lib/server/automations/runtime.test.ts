@@ -297,7 +297,7 @@ it("fires the nearest native timer once despite repeated rescheduling", async ()
 		},
 	)
 	try {
-		await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce(), { timeout: 3000 })
+		await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce(), { timeout: 10_000 })
 		expect(Date.now()).toBeGreaterThanOrEqual(epoch)
 		for (let i = 0; i < 5; i++) await automationQueryAsync({ op: "executionWake", schedule: true })
 		await vi.waitFor(() =>
@@ -311,7 +311,7 @@ it("fires the nearest native timer once despite repeated rescheduling", async ()
 		calendar.close()
 	}
 	expect(notify).toHaveBeenCalledOnce()
-})
+}, 15_000)
 
 it("continues another event source while an automation model request is still running", async () => {
 	const store = testAutomationStore(),

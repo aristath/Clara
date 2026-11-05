@@ -1,4 +1,4 @@
-import { startTestEmbeddings } from "../../../test-embeddings"
+import { startTestModelServer } from "../../../test-model-server"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -13,7 +13,7 @@ import type { ServerType } from "@hono/node-server"
  * when a steer loses to a finishing run.
  */
 
-let embeddings: Awaited<ReturnType<typeof startTestEmbeddings>>
+let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let claraDir: string
 let server: ServerType
 let baseURL = ""
@@ -52,7 +52,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<vo
 }
 
 beforeAll(async () => {
-	embeddings = await startTestEmbeddings()
+	modelServer = await startTestModelServer()
 	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-steer-"))
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 
@@ -125,8 +125,8 @@ beforeAll(async () => {
 		body: JSON.stringify({
 			contextSize: 262144,
 			defaultModel: "e2e-model",
-			llmBaseUrl: embeddings.baseUrl,
-			memoryStore: embeddings.memoryStore,
+			llmBaseUrl: modelServer.baseUrl,
+			memoryContext: { enabled: false },
 			llmApiKey: "e2e-key",
 			mcpServers: [],
 		}),
@@ -141,7 +141,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	await embeddings?.close()
+	await modelServer?.close()
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/playbooks/queue-worker")

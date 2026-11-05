@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest"
 import { prepareToolStep, runPreparedToolStep } from "./tool-step"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ExecutionStep } from "./execution-types"
+import * as workspace from "./durable-run-state"
+import * as registry from "../tools/registry"
+import type { ToolPermissionScope } from "../tools/permissions"
 const callTool = vi.hoisted(() => vi.fn(() => Promise.resolve({ text: "found", isError: false, images: [] })))
 vi.mock("../integrations/mcp-engine", async (original) => ({
 	...(await original<typeof import("../integrations/mcp-engine")>()),
@@ -9,6 +12,32 @@ vi.mock("../integrations/mcp-engine", async (original) => ({
 }))
 
 describe("prepareToolStep", () => {
+	it("honors permission revocation while the playbook workspace is being prepared", async () => {
+		const tools: Record<string, "allow" | "deny"> = {}
+		const scope: ToolPermissionScope = {
+			profile: "playbooks",
+			settings: { toolPermissions: { profiles: { playbooks: { default: "allow", tools } } } },
+		}
+		const prepare = vi.spyOn(workspace, "ensurePlaybookWorkspace").mockImplementation(() => {
+			tools.read_doc = "deny"
+			return Promise.resolve()
+		})
+		const invoke = vi.spyOn(registry, "callBuiltinTool").mockResolvedValue("controlled")
+		try {
+			await expect(
+				runPreparedToolStep(
+					{ toolName: "read_doc", args: {}, playbookCwd: "/unused", usesPlaybookCwd: true },
+					[],
+					{},
+					scope,
+				),
+			).rejects.toThrow("denied")
+			expect(invoke).not.toHaveBeenCalled()
+		} finally {
+			prepare.mockRestore()
+			invoke.mockRestore()
+		}
+	})
 	it("keeps historical MCP child names compatible with canonical tools and checks canonical permissions", async () => {
 		const handles: MCPClientHandle[] = [
 			{

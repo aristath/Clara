@@ -1,23 +1,19 @@
 import { RuntimeShutdownError } from "../../core/shutdown"
-import { readdir } from "node:fs/promises"
-import { existsSync } from "node:fs"
-import { join } from "node:path"
 import { USERS_DIR } from "../../core/paths"
 import { randomUUID } from "node:crypto"
 import { currentUserId, runWithUserContext, loadProfiles } from "../../core/users"
 import { getToolJobStore } from "./runtime-store"
 import { ToolJobExecutor } from "./executor"
 import { type ToolJob, type JobOwner } from "./store"
-import { normalizeOutcome, externalJobs } from "./outcome"
+import { jobPolicy } from "./runtime-policy"
 import type { ToolResult } from "../types"
 import { errorMessage } from "@clara/shared"
-import { isCoordinatorTool, workflowNames } from "../workflows/spec"
 
 const executors = new Map<string, ToolJobExecutor>()
 const overrides = new Map<string, (signal: AbortSignal) => Promise<string | ToolResult>>()
 let timer: ReturnType<typeof setInterval> | null = null
 let stopping = false
-let initializing = false
+let initializing = true
 const checkpointCleanedAt = new Map<string, number>()
 let profileRetry: ReturnType<typeof setTimeout> | undefined
 
@@ -25,37 +21,20 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	const userId = currentUserId()
 	let executor = executors.get(userId)
 	if (!executor) {
+		if (stopping) throw new RuntimeShutdownError()
 		executor = new ToolJobExecutor(getToolJobStore(), {
-			canStart: (job) => !initializing || !job.resources.length,
-			isCoordinator: (job) =>
-				isCoordinatorTool(job.name) ||
-				["run_playbook", "generate_image", "edit_image", "generate_video"].includes(job.name),
-			canResume: (job) =>
-				[
-					"run_playbook",
-					"generate_image",
-					"edit_image",
-					"generate_video",
-					"image_render",
-					"video_render",
-				].includes(job.name) ||
-				workflowNames.has(job.name) ||
-				job.name === "spawn_agent",
-			holdPendingResources: (job) =>
-				job.external.some((external) => external.kind === "video" && !external.metadata?.receipt),
+			runtimeFacts: () => ({ initializing }),
 			execute: async (job, signal) =>
 				runWithUserContext(userId, async () => {
 					const override = overrides.get(job.id)
 					try {
-						const raw = override
+						return override
 							? await override(signal)
 							: await (await import("./backend")).executeDetachedTool(job, signal)
-						return normalizeOutcome(raw)
 					} finally {
 						overrides.delete(job.id)
 					}
 				}),
-			track: externalJobs,
 			poll: (job, signal) =>
 				runWithUserContext(userId, async () => (await import("./backend")).pollExternalJobs(job, signal)),
 			cancelExternal: (job) =>
@@ -86,6 +65,7 @@ interface ToolJobRequest {
 
 /** Admission for the media-library HTTP workflow; model tool calls use dispatchToolJob and wait. */
 export function enqueueToolJob(input: ToolJobRequest): ToolJob {
+	if (stopping) throw new RuntimeShutdownError()
 	input.signal?.throwIfAborted()
 	if (input.owner.userId !== currentUserId()) throw new Error("Tool job owner does not match the execution context")
 	const executor = getToolJobExecutor()
@@ -100,13 +80,8 @@ export async function dispatchToolJob(input: ToolJobRequest): Promise<ToolResult
 	const job = enqueueToolJob(input)
 	const executor = getToolJobExecutor()
 	const abort = () => {
-		if (
-			["run_playbook", "generate_image", "edit_image", "generate_video", "image_render", "video_render"].includes(
-				input.name,
-			) &&
-			input.signal?.reason instanceof RuntimeShutdownError
-		)
-			return
+		// Executor shutdown applies native recovery policy. It is not a user cancellation.
+		if (input.signal?.reason instanceof RuntimeShutdownError) return
 		void executor
 			.cancel(job.id)
 			.catch((error: unknown) => console.error("Tool cancellation failed:", errorMessage(error)))
@@ -161,13 +136,14 @@ export async function cancelRunToolJobs(runId: string): Promise<void> {
 
 export function startToolJobs(): void {
 	if (timer || stopping) return
+	const timing = jobPolicy<{ poll: number; storage: number; cleanup: number }>("delays", null)
 	const tick = () => {
 		for (const userId of executors.keys())
 			void runWithUserContext(userId, async () => {
 				const executor = getToolJobExecutor()
 				await executor.recover(false)
 				await executor.tick()
-				if (Date.now() - (checkpointCleanedAt.get(userId) ?? 0) > 30_000) {
+				if (Date.now() - (checkpointCleanedAt.get(userId) ?? 0) > timing.cleanup) {
 					try {
 						;(await import("../../chat/tool-checkpoints")).pruneToolCheckpoints(executor.store)
 					} catch (error) {
@@ -179,44 +155,40 @@ export function startToolJobs(): void {
 				events.dispatchToolFailures()
 			}).catch((error: unknown) => console.error("Tool job supervision failed:", errorMessage(error)))
 	}
-	timer = setInterval(tick, 1000)
+	timer = setInterval(tick, timing.poll)
 	timer.unref()
 	const discover = () => {
 		if (stopping || !timer) return
 		initializing = true
-		void Promise.all([
-			loadProfiles(),
-			readdir(USERS_DIR, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-				if (error.code === "ENOENT") return []
-				throw error
-			}),
-		])
-			.then(([profiles, directories]) => {
-				if (stopping || !timer) return
-				const users = new Set(profiles.map((profile) => profile.id))
-				for (const directory of directories)
-					if (directory.isDirectory() && existsSync(join(USERS_DIR, directory.name, "tool-jobs")))
-						users.add(directory.name)
-				// Restore every user's reservations before allowing queued resource-consuming jobs.
+		const owner = timer
+		void loadProfiles()
+			.then((profiles) => {
+				if (stopping || timer !== owner) return
+				const users = jobPolicy<string[]>("profiles", {
+					directory: USERS_DIR,
+					configured: profiles.map((profile) => profile.id),
+				})
+				const failures: unknown[] = []
 				for (const userId of users)
 					runWithUserContext(userId, () => {
 						try {
 							getToolJobExecutor().restoreReservations()
 						} catch (error) {
-							console.error("Tool job inventory recovery will retry:", errorMessage(error))
+							failures.push(error)
 						}
 					})
+				if (failures.length) throw new AggregateError(failures, "Tool job inventories remain unavailable")
+				initializing = false
 			})
 			.catch((error: unknown) => {
 				console.error("Tool job profile recovery will retry:", errorMessage(error))
-				if (!stopping && timer) {
-					profileRetry = setTimeout(discover, 3000)
+				if (!stopping && timer === owner) {
+					profileRetry = setTimeout(discover, timing.storage)
 					profileRetry.unref()
 				}
 			})
 			.finally(() => {
-				initializing = false
-				tick()
+				if (timer === owner) tick()
 			})
 	}
 	discover()
@@ -227,6 +199,7 @@ export async function stopToolJobs(): Promise<void> {
 	profileRetry = undefined
 	if (timer) clearInterval(timer)
 	timer = null
+	initializing = true
 	await Promise.allSettled([...executors.values()].map((e) => e.shutdown()))
 	overrides.clear()
 	executors.clear()

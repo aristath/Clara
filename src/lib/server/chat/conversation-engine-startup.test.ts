@@ -144,7 +144,7 @@ const fault = existsSync(${JSON.stringify(control)}) ? JSON.parse(readFileSync($
 if (request.action === "mutation" && request.command === fault?.command && !existsSync(${JSON.stringify(marker)})) {
  const path = ${JSON.stringify(join(directory, "chat.md"))}
  const archived = ${JSON.stringify(join(directory, "archived", "chat.md"))}
- writeFileSync(${JSON.stringify(marker)}, JSON.stringify({output, text: readFileSync(existsSync(path) ? path : archived, "utf8")}))
+ writeFileSync(${JSON.stringify(marker)}, JSON.stringify({output, text: existsSync(path) ? readFileSync(path, "utf8") : existsSync(archived) ? readFileSync(archived,"utf8") : null}))
  child.kill("SIGKILL")
 } else finish({output})`,
 		)
@@ -155,7 +155,7 @@ if (request.action === "mutation" && request.command === fault?.command && !exis
 		const moduleURL = pathToFileURL(resolve("src/lib/server/chat/conversation-engine.ts")).href
 		const source = `
 import {registerHooks} from "node:module"
-import {readFileSync,writeFileSync,rmSync} from "node:fs"
+import {existsSync,readFileSync,writeFileSync,rmSync} from "node:fs"
 registerHooks({resolve(specifier,context,next){
  if(context.parentURL===${JSON.stringify(moduleURL)}&&specifier.endsWith("core/app-root.ts"))return {url:"data:text/javascript,"+encodeURIComponent(${JSON.stringify(`export const appRoot=()=>${JSON.stringify(root)}`)}),shortCircuit:true}
  return next(specifier,context)
@@ -181,7 +181,7 @@ for(const [command,fields] of commands){
  const value=mutateConversation(files,command,{sessionId:"chat",now:12000,...fields,...(targets?{targets}:{})})
  const saved=JSON.parse(readFileSync(${JSON.stringify(marker)},"utf8"))
  if(JSON.parse(saved.output).error)throw new Error(saved.output)
- if(readFileSync(files.path("chat"),"utf8")!==saved.text)throw new Error(command+" replay repeated or changed its publication")
+ if((existsSync(files.path("chat"))?readFileSync(files.path("chat"),"utf8"):null)!==saved.text)throw new Error(command+" replay repeated or changed its publication")
  if(command==="append"&&(value.id!==1||files.messages("chat").length!==1))throw new Error("Append identity was duplicated")
  if(command==="title-generated"&&value!=="A specific title")throw new Error("Generated title result was lost")
  if(command==="delete"&&files.read("chat")!==null)throw new Error("Deleted conversation was restored")
@@ -216,7 +216,7 @@ it.each(["clear", "delete"])(
 		const root = mkdtempSync(join(tmpdir(), "clara-mutation-core-loss-"))
 		try {
 			const imports = `
-import {readFileSync,writeFileSync} from "node:fs"
+import {existsSync,readFileSync,writeFileSync} from "node:fs"
 const {FileChatStore}=await import(${JSON.stringify(pathToFileURL(resolve("src/lib/server/chat/file-store.ts")).href)})
 const {ToolJobStore}=await import(${JSON.stringify(pathToFileURL(resolve("src/lib/server/tools/jobs/store.ts")).href)})
 const {conversationStateQuery}=await import(${JSON.stringify(pathToFileURL(resolve("src/lib/server/chat/state-engine.ts")).href)})
@@ -241,7 +241,7 @@ input.owner.messageId=run.messageId
 const job=jobs.create(input)
 jobs.finish(job.id,"succeeded",{ok:true,text:"Accepted exactly once",data:{retained:true}})
 mutateConversation(files,${JSON.stringify(command)},{sessionId:"chat",now:12000})
-writeFileSync(${JSON.stringify(join(root, "receipt.json"))},JSON.stringify({input,id:job.id,run,frame,text:readFileSync(files.path("chat"),"utf8")}))
+writeFileSync(${JSON.stringify(join(root, "receipt.json"))},JSON.stringify({input,id:job.id,run,frame,text:existsSync(files.path("chat"))?readFileSync(files.path("chat"),"utf8"):null}))
 process.kill(process.pid,"SIGKILL")
 `,
 				],
@@ -258,13 +258,18 @@ process.kill(process.pid,"SIGKILL")
 						`
 const receipt=JSON.parse(readFileSync(${JSON.stringify(join(root, "receipt.json"))},"utf8"))
 recoverFileChats(files,20000)
-if(jobs.getResult(receipt.id)?.text!=="Accepted exactly once")throw new Error("Accepted outcome was lost")
-if(jobs.create(receipt.input).id!==receipt.id)throw new Error("Accepted work was admitted twice")
+if(${JSON.stringify(command)}==="delete") {
+ if(jobs.getResult(receipt.id)!==null)throw new Error("Deleted action outcome survived")
+ try {jobs.create(receipt.input);throw new Error("Deleted work admitted")}catch(error){if(!error.message.includes("unavailable"))throw error}
+} else {
+ if(jobs.getResult(receipt.id)?.text!=="Accepted exactly once")throw new Error("Accepted outcome was lost")
+ if(jobs.create(receipt.input).id!==receipt.id)throw new Error("Accepted work was admitted twice")
+}
 const finish=conversationStateQuery("chatRun",{...receipt.frame,command:"finish",status:"cancelled",messageId:receipt.run.messageId,rootMessageId:receipt.run.messageId,messageCreatedAt:receipt.run.createdAt,events:[{type:"text",text:"Late discarded reply"}],now:21000})
 if(finish.status!=="cancelled"||finish.published!==false)throw new Error("Removed run could not finish without restoring history")
 if(${JSON.stringify(command)}==="delete"?files.read("chat")!==null:files.messages("chat").length!==0)throw new Error("Discarded history was restored")
-const saved=readFileSync(files.path("chat"),"utf8")
-if(saved!==receipt.text||saved.includes("Late discarded reply")||saved.includes("Discarded source"))throw new Error("Cold recovery changed or restored removed history")
+const saved=existsSync(files.path("chat"))?readFileSync(files.path("chat"),"utf8"):null
+if(saved!==receipt.text||saved?.includes("Late discarded reply")||saved?.includes("Discarded source"))throw new Error("Cold recovery changed or restored removed history")
 console.log("accepted-once;history-absent;cancellation-finished")
 `,
 				],

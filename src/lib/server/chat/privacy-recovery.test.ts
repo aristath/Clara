@@ -12,8 +12,8 @@ vi.mock("./conversation-engine.ts", async (original) => {
 				fault.remaining--
 				if (fault.mode === "pre") return { error: "fixture storage unavailable", storage: true } as T
 				if (fault.mode === "delete") {
-					actual.conversationQuery({ ...input, command: "delete" })
-					return actual.conversationQuery<T>(input)
+					const deleted = actual.conversationQuery<{ guard: unknown }>({ ...input, command: "delete" })
+					return actual.conversationQuery<T>({ ...input, guard: deleted.guard })
 				}
 				if (fault.mode === "missing") {
 					renameSync(files.path("chat"), files.path("chat") + ".held")

@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { startTestGoHost } from "./test-go-host"
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -11,8 +12,12 @@ let root: string, server: ServerType, baseURL: string, browser: Browser, context
 let closeTerminals: () => void
 let nativeUI: NativeFixture, nativeContext: BrowserContext, nativePage: Page
 
+let front: Awaited<ReturnType<typeof startTestGoHost>>
+
 beforeAll(async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-terminal-"))
+	mkdirSync(join(root, "shared"))
+	writeFileSync(join(root, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: root,
@@ -24,14 +29,23 @@ beforeAll(async () => {
 		PLAYBOOKS_DIR: root + "/playbooks",
 	}))
 	const { createApp } = await import("./app")
+	const { withLocalServiceRequestMarker } = await import("./local-service-request")
 	const { serve } = await import("@hono/node-server")
 	const { attachAppWebSockets: attachTerminalServer } = await import("./app-websockets")
 	const app = createApp()
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve(
+			{
+				fetch: (request, env) => app.fetch(withLocalServiceRequestMarker(request, env, true)),
+				port: 0,
+				hostname: "127.0.0.1",
+			},
+			(info) => resolve(info.port),
+		)
 		closeTerminals = attachTerminalServer(server)
 	})
-	baseURL = `http://127.0.0.1:${port}`
+	front = await startTestGoHost(port, root)
+	baseURL = front.url
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "ari", pin: "0000" } })).ok()).toBe(true)
@@ -58,6 +72,7 @@ afterAll(async () => {
 	await nativeUI?.close()
 	await context?.close()
 	await browser?.close()
+	await front?.close()
 	closeTerminals?.()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
@@ -269,6 +284,24 @@ it("keeps a real native PTY through page navigation, theme, hide, resize and ind
 		.getByRole("status")
 		.filter({ hasText: /^Connected$/ })
 		.waitFor()
+	// Socket admission may precede the pane's first browser layout. Establish a fitted
+	// viewport before asking the PTY for the baseline; input then follows its resize frame.
+	const screen = panel().locator(".xterm-screen"),
+		host = panel().locator("clara-terminal")
+	await expect
+		.poll(async () => {
+			const rendered = await screen.boundingBox(),
+				bounds = await host.boundingBox()
+			return (
+				!!rendered &&
+				!!bounds &&
+				rendered.height > 0 &&
+				rendered.width > 0 &&
+				rendered.height <= bounds.height + 1 &&
+				rendered.width <= bounds.width + 1
+			)
+		})
+		.toBe(true)
 	await command(
 		"export NATIVE_SESSION=kept; cd /tmp; test -t 0 && printf '\\nNATIVE_TTY_OK\\n'; tty; printf '\\nNATIVE_PID=%s\\n' \"$$\"; printf 'NATIVE_SIZE='; stty size",
 	)
@@ -283,9 +316,11 @@ it("keeps a real native PTY through page navigation, theme, hide, resize and ind
 	const main = nativePage.locator("#clara-page"),
 		height = (await main.boundingBox())!.height,
 		divider = nativePage.getByRole("separator", { name: "Resize terminal", exact: true })
+	const screenHeight = (await screen.boundingBox())!.height
 	await divider.focus()
 	await nativePage.keyboard.press("ArrowUp")
 	expect((await main.boundingBox())!.height).toBeLessThan(height)
+	await expect.poll(async () => (await screen.boundingBox())!.height).toBeGreaterThan(screenHeight)
 	await command("printf '\\nNATIVE_RESIZED='; stty size")
 	await expect.poll(async () => Number(/NATIVE_RESIZED=(\d+) \d+/.exec((await text())!)?.[1])).toBeGreaterThan(rows)
 	await nativePage

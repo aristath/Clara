@@ -208,15 +208,13 @@ try {
 		}
 		if (path === "/api/memory/configuration")
 			return json({
-				defaults: {
-					scope: "clara",
-					collection: "normal",
-					embedding: { model: "fixture", dimensions: 384, baseUrl: "http://unused.invalid" },
-				},
-				collections: { normal: "/fixture/memories" },
-				revisionPrompt: "Fixture revision",
-				reviewPrompt: "Fixture review",
-				organizationPrompt: "Fixture organization",
+				engine: "songya",
+				store: "/fixture/memory",
+				model: "fixture-embedding",
+				base_url: "http://unused.invalid",
+				config: "/fixture/memory/songya.json",
+				incomplete: false,
+				owners: [profile, "clara"],
 			})
 		if (path === "/api/health") return json({ llm: { healthy: true, models: ["fixture", "other"] } })
 		if (path === "/api/tools")
@@ -760,13 +758,14 @@ try {
 	await section.selectOption("memory")
 	await page.getByRole("button", { name: "Edit memory settings", exact: true }).click()
 	const memory = page.getByRole("dialog", { name: "Memory settings", exact: true })
-	await memory.getByRole("textbox", { name: "Memory scope", exact: true }).fill("fixture-scope")
+	await memory.getByRole("spinbutton", { name: "Memories per user message", exact: true }).fill("0")
 	await memory.getByRole("button", { name: "Save memory settings", exact: true }).click()
 	await memory
 		.getByRole("status")
 		.filter({ hasText: /Memory settings saved/ })
 		.waitFor()
-	assert.equal(settings.memoryStore.userId, "fixture-scope")
+	assert.equal(settings.memoryContext.user.limit, 0)
+	assert.equal(Object.hasOwn(writes.at(-1).body, "memoryStore"), false)
 	assert.equal(settings.soulUpdate.enabled, false)
 	await memory.screenshot({ path: "/tmp/clara-native-settings-memory-phone.png" })
 	await memory.getByRole("button", { name: "Close memory settings", exact: true }).click()

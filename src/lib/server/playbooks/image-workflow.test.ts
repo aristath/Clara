@@ -106,8 +106,6 @@ it("derives edit sizing and classification while keeping styles independent of R
 })
 it("uses configured defaults and respects explicit empty or zero-strength selections", () => {
 	expect((compose({ prompt: "Scene" }).result.adapters as { id: string }[]).map((item) => item.id)).toEqual([
-		"realism-engine",
-		"penetration-control",
 		"softwatercolor",
 	])
 	expect(compose({ prompt: "Scene", adapters: [] }).result).toMatchObject({ prompt: "Scene", adapters: [] })
@@ -263,8 +261,8 @@ it("freezes only selected definitions and weights from a large editable catalog"
 	writeFileSync(join(folder, "krea2.json"), JSON.stringify(config))
 	const prepared = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
 	const pipeline = prepared.pipeline as { sources: Record<string, string> }
-	expect(JSON.parse(pipeline.sources["adapters.json"])).toHaveLength(3)
-	expect(Object.keys((JSON.parse(pipeline.sources["krea2.json"]) as typeof config).weights)).toHaveLength(6)
+	expect(JSON.parse(pipeline.sources["adapters.json"])).toHaveLength(1)
+	expect(Object.keys((JSON.parse(pipeline.sources["krea2.json"]) as typeof config).weights)).toHaveLength(4)
 	expect(JSON.stringify(prepared).length).toBeLessThan(100000)
 	// A selected entry cannot change after preparation, even when its catalog is edited.
 	writeFileSync(join(folder, "adapters.json"), "[]")

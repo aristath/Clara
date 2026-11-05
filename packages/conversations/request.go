@@ -20,8 +20,8 @@ func Run(request *Object) (any, error) {
 		return values, nil
 	case "job-parse":
 		return parseJob(request.Get("value"))
-	case "job-status":
-		return jobResultStatus(obj(request.Get("result")), truth(request.Get("cancelRequested"))), nil
+	case "job-policy":
+		return jobPolicy(request)
 	case "parse":
 		return Parse(str(request.Get("text")))
 	case "serialize":

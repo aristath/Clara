@@ -6,6 +6,13 @@ state requires separate verification. [execution-policy.ts](../src/lib/server/to
 [policy data](../data/tools/execution.json), and [job service](../src/lib/server/tools/jobs/service.ts)
 own the contract.
 
+The [Go conversations package](../packages/conversations/README.md) owns durable
+admission and lifecycle policy: queue selection, concurrency, coordinator exemptions,
+dependencies, resource decisions, polling deadlines, interruption/recovery,
+cancellation and outcome classification. Core retains execution, live registrations,
+host-wide resource leases, abort controllers, timers and delivery callbacks.
+Replacing the calculation worker preserves those live registrations and leases.
+
 ## Completion and prerequisites
 
 Every native tool call waits for its actual result before the
@@ -34,12 +41,13 @@ of submitting it again. Cancellation cannot undo completed external actions.
 
 The originating chat Markdown file owns each action and its durable
 failure/resume delivery state. Standalone generations own a small Markdown action record. See [storage](tool-job-storage.md).
-Only unfinished work is retained. A job holds owner/session/run, call identity,
+Only unfinished work remains in the active ledger. A job holds owner/session/run, call identity,
 arguments, resource/dependency keys, external references and delivery state while
 queued, running or pending. On completion its result is handed to the caller,
-conversation or media library, then the entire job directory and indexes are
-removed. Failed, cancelled and unknown outcomes follow the same rule. There is
-no completed-job archive or receipt store. Generated assets retain their own
+conversation or media library. A completed chat action retires into its originating
+transcript; a standalone action's file and active indexes are removed. Failed,
+cancelled and unknown outcomes follow the same rule. There is no separate
+completed-job archive or receipt store. Generated assets retain their own
 prompt, settings and provenance.
 
 If a finished child is needed by an unfinished workflow, its outcome becomes
@@ -52,6 +60,14 @@ only routing and a bounded outcome hint, and is removed after acknowledgement.
 from external phone/email/research acceptance. Startup recovery reconciles
 persisted state; uncertain actions are not treated as completed success.
 The one-second supervisor polls and delivers terminal results.
+Startup inventories include profiles absent from configured settings. An unavailable
+inventory defers resource admission while unrelated resource-free work can proceed.
+Core registers a claim before publication and reconciles lost acknowledgements
+against the existing running row before invoking its callback. Once an action
+returns, retries retain that exact outcome and repair publication without executing
+again. Accepted delivery acknowledgements and resource release also recover without
+repeating the callback. Shutdown waits for retained publication work and applies
+native recovery policy without turning shutdown into an explicit user cancellation.
 [Chat delivery](../src/lib/server/chat/tool-job-delivery.ts) attaches owned
 assets/results to the originating conversation; the
 [failure outbox](../src/lib/server/chat/tool-job-failures.ts) supports later failure handling.

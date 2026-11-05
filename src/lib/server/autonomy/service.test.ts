@@ -5,9 +5,6 @@ import { runAutonomyTick, type AutonomyTurnInput } from "./service"
 import type { Settings } from "$lib/types/settings"
 import { createEventStore } from "../events/store"
 import { postUserNotification } from "../notifications/system-channel"
-import { createMemoryStore } from "../memory/factory"
-
-vi.mock("../memory/factory", () => ({ createMemoryStore: vi.fn() }))
 
 function fakeSettings(overrides: Partial<Settings> = {}): Settings {
 	return {
@@ -76,7 +73,6 @@ describe("autonomy scheduler", () => {
 		expect(prompt).not.toContain("From your memory:")
 		expect(prompt).not.toContain("Recently sent notifications")
 		expect(prompt).not.toContain("An old notification")
-		expect(createMemoryStore).not.toHaveBeenCalled()
 	})
 
 	it("skips user autonomy when no user-relevant event needs attention", async () => {

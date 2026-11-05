@@ -1,7 +1,20 @@
 import { imageTools } from "./images"
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
-import { filterToolsForProfile } from "./permissions"
+import { createRunToolExposure } from "../chat/tool-exposure"
+import type { ToolPermissionScope } from "./permissions"
+function exposedTools(permissionScope: ToolPermissionScope) {
+	return createRunToolExposure({
+		permissionScope,
+		mcpServers: [],
+		mcpLease: {
+			handles: () => [],
+			states: () => [],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		},
+	}).availableDefinitions!()
+}
 
 afterEach(() => {
 	vi.unstubAllGlobals()
@@ -9,7 +22,7 @@ afterEach(() => {
 })
 
 it("discovers native LED controls without Advanced Tools or a loaded skill", () => {
-	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(), { profile: "chat", settings: {} })
+	const definitions = exposedTools({ profile: "chat", settings: {} })
 	for (const name of [
 		"control_lighting",
 		"led_status",
@@ -25,7 +38,7 @@ it("discovers native LED controls without Advanced Tools or a loaded skill", () 
 })
 
 it("exposes documentation tools with descriptions even when Advanced Tools is off", () => {
-	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(), { profile: "chat", settings: {} })
+	const definitions = exposedTools({ profile: "chat", settings: {} })
 	const names = definitions.map((tool) => (tool.type === "function" ? tool.function.name : ""))
 	for (const name of ["read_file", "list_directory"]) expect(names).toContain(name)
 	for (const name of ["write_file", "run_shell"]) expect(names).not.toContain(name)
@@ -102,7 +115,7 @@ describe("image tools", () => {
 			"memory_vocabulary",
 			"memory_graph",
 		])
-			expect(names).toContain(name)
+			expect(names).not.toContain(name)
 		expect(names).not.toContain("remember_memory")
 		expect(names).not.toContain("search_memories")
 		expect(names).not.toContain("list_memories")
@@ -200,7 +213,7 @@ it("isolates a damaged editable image schema from other tools", () => {
 		const names = getBuiltinToolDefinitions().map((t) => (t.type === "function" ? t.function.name : ""))
 		expect(names).not.toContain("generate_image")
 		expect(names).toContain("edit_image")
-		expect(names).toContain("memory_search")
+		expect(names).toContain("read_doc")
 	} finally {
 		getter.mockRestore()
 		warn.mockRestore()

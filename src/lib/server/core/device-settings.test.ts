@@ -62,9 +62,6 @@ describe("file device settings", () => {
 		{ reasoningLevels: [123] },
 		{ wakeWord: [] },
 		{ wakeWord: { enabled: "false" } },
-		{ memoryStore: null },
-		{ memoryStore: { embeddingApiKey: null } },
-		{ memoryStore: { embeddingModel: { invalid: "secret" } } },
 		{ toolPermissions: { profiles: { chat: { tools: { generate_image: null } } } } },
 		{ autonomy: { generic: { enabled: "false" } } },
 		{},
@@ -74,7 +71,6 @@ describe("file device settings", () => {
 		const config = {
 			llmApiKey: "retained-key",
 			mcpServers: [{ name: "retained", command: "unused" }],
-			memoryStore: { embeddingApiKey: "retained-memory-key" },
 		}
 		store.writeDeviceSettingsRecord(config)
 		const text = JSON.stringify({ ...config, ...invalid })

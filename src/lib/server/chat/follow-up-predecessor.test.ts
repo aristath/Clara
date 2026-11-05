@@ -1,3 +1,4 @@
+import { conversationStateQuery } from "./state-engine"
 import { expect, it, vi } from "vitest"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
@@ -22,7 +23,7 @@ import { runWithUserContext, userDataDir } from "../core/users"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureFollowUp, fixtureMessage } from "./file-test-support"
 import { createPersistentChatRun, emitRunParts, finishRun } from "./run-state"
-import { followUpSeconds, requestFollowUp, runFollowUpTick, followUpAvailable } from "./follow-ups"
+import { followUpSeconds, requestFollowUp, runFollowUpTick } from "./follow-ups"
 import { readFollowUp, followUpSourceHash } from "./follow-up-store"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { queueChatMessage } from "./message-queue"
@@ -225,7 +226,14 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 		scenario("provenance", (record) => {
 			vi.setSystemTime(10000)
 			const run = source()
-			record(() => followUpAvailable("chat"))
+			record(() =>
+				conversationStateQuery("follow-up", {
+					command: "available",
+					directory: chatStore().directory,
+					id: "chat",
+					locked: false,
+				}),
+			)
 			record(() => requestFollowUp("chat", run.assistantMessageId + 1, "bad", 0))
 			void finishRun(run, "done")
 			record(() => requestFollowUp("chat", run.assistantMessageId, "bad", 0))

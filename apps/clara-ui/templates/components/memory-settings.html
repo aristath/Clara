@@ -74,95 +74,53 @@
 				<p role="status" x-show="loading">Loading memory settings…</p>
 				<p role="alert" x-show="error" x-text="error"></p>
 				<button type="button" x-show="error&&!source" :disabled="loading" @click="load()">
-					Retry memory settings</button
-				><template x-if="draft"
+					Retry memory settings
+				</button>
+				<section class="settings-section" aria-label="Songya configuration">
+					<h3>Songya memory</h3>
+					<p role="alert" x-show="configurationError" x-text="configurationError"></p>
+					<button type="button" x-show="configurationError" @click="loadConfiguration()">
+						Retry memory configuration
+					</button>
+					<template x-if="configuration"
+						><div>
+							<p role="status" x-show="configuration.incomplete">
+								Embedding configuration needs attention; readable settings and defaults are in use.
+							</p>
+							<p>
+								Automatic recall uses the current user’s and Clara’s memories. Entities and topics are
+								shared.
+							</p>
+							<code x-text="configuration.store"></code>
+							<p>Embedding model: <span x-text="configuration.model"></span></p>
+							<p>Embedding endpoint: <span x-text="configuration.base_url"></span></p>
+							<p>
+								Configure embeddings in <code x-text="configuration.config"></code>. Both queries and
+								records use this configuration.
+							</p>
+						</div></template
+					>
+				</section>
+				<template x-if="draft"
 					><fieldset :disabled="busy||loading">
 						<section class="settings-section">
-							<h3>Markdown storage</h3>
-							<p class="muted">
-								Each memory is a Markdown file. All memories share one collection. Optional taxonomy
-								labels help organize them.
-							</p>
-							<div class="settings-grid">
-								<label
-									>Memory scope<input
-										aria-label="Memory scope"
-										x-model="draft.memoryScope"
-										:placeholder="configuration?.defaults.scope??'Server default'" /></label
-								><label
-									>Memory collection<input
-										aria-label="Memory collection"
-										x-model="draft.memoryCollection"
-										:placeholder="configuration?.defaults.collection??'Server default'"
-								/></label>
-							</div>
-							<p class="muted">
-								Leave blank to inherit server settings. Changing scope or collection selects different
-								files; it does not move memories.
-							</p>
-							<p role="alert" x-show="configurationError" x-text="configurationError"></p>
-							<button type="button" x-show="configurationError" @click="loadConfiguration()">
-								Retry storage locations
-							</button>
-							<p class="muted" x-show="configuration">
-								Saved collection location: <code x-text="configuration?.collections.normal"></code>
-							</p>
-						</section>
-						<section class="settings-section">
-							<h3>Memory processing</h3>
-							<p class="muted">
-								Between 1 a.m. and 6 a.m. local time, after five idle minutes, memory workers process
-								incoming accounts and organize related existing memories using xhigh reasoning. MAGI
-								reviews each proposal and publishes approved changes. Rejected proposals return to the
-								same worker for refinement. New memories save immediately; unfinished processing waits
-								for the next night.
-							</p>
-							<p class="muted">
-								Memory length follows its purpose and substance. Embedding matches are candidates;
-								unrelated memories stay untouched.
-							</p>
-							<label
-								>Related candidates per organization<input
-									aria-label="Related candidates per organization"
-									type="number"
-									min="1"
-									step="1"
-									:value="draft.memoryOrganizationNeighbors"
-									@input="draft.memoryOrganizationNeighbors=Number($event.target.value)||8" /></label
-							><template
-								x-for="field in [{stage:'revision',key:'memoryRevisionPrompt',label:'Revision prompt'},{stage:'review',key:'memoryReviewPrompt',label:'Review prompt'},{stage:'organization',key:'memoryOrganizationPrompt',label:'Organization prompt'}]"
-								:key="field.stage"
-								><div>
-									<label
-										><span x-text="field.label"></span
-										><textarea
-											:aria-label="field.label"
-											rows="10"
-											:value="draft[field.key]??configuration?.[field.stage+'Prompt']??''"
-											@input="draft[field.key]=$event.target.value"
-										></textarea></label
-									><button
-										type="button"
-										@click="draft[field.key]=undefined"
-										x-text="'Use default '+field.label.toLowerCase()"
-									></button></div
-							></template>
-						</section>
-						<section class="settings-section">
 							<h3>Automatic recall</h3>
-							<p class="muted">
+							<p>
 								These settings apply to all chats and private thinking. Memory access stays scoped to
-								each conversation. Add relevant memories to chat context automatically. Clara can still
-								search memory and always receives taxonomy names when this is off.
+								each conversation.
+							</p>
+							<p>
+								Add relevant memories to chat context automatically. Clara can still search memory when
+								this is off.
 							</p>
 							<label class="check-label"
 								><input
 									type="checkbox"
-									aria-label="Recall relevant memories automatically"
 									x-model="draft.memoryContextEnabled"
+									aria-label="Recall relevant memories automatically"
 								/>Recall relevant memories automatically</label
 							>
-							<p class="muted">
+							<p>
 								Recollections appear beside the message that evoked them, separately from the
 								discussion. Counts limit retrieved candidates; duplicates and low scores are skipped
 								without replacements. Zero disables that side. Full memories are included within the
@@ -182,8 +140,9 @@
 												step="1"
 												:aria-label="side==='User'?'Memories per user message':'Memories per Clara response'"
 												:value="draft['memoryContext'+side+'Limit']"
-												@input="draft['memoryContext'+side+'Limit']=Number($event.target.value)||0" /></label
-										><label
+												@input="draft['memoryContext'+side+'Limit']=Number($event.target.value)||0"
+										/></label>
+										<label
 											><span
 												x-text="side==='User'?'User message relevance threshold':'Clara response relevance threshold'"
 											></span
@@ -195,69 +154,31 @@
 												:aria-label="side==='User'?'User message relevance threshold':'Clara response relevance threshold'"
 												:value="draft['memoryContext'+side+'MinScore']"
 												@input="draft['memoryContext'+side+'MinScore']=Number($event.target.value)||0"
-										/></label></div></template
-								><label
+										/></label></div
+								></template>
+								<label
 									>Recall timeout (ms)<input
 										type="number"
-										aria-label="Recall timeout (ms)"
 										min="100"
 										max="10000"
 										step="100"
+										aria-label="Recall timeout (ms)"
 										:value="draft.memoryContextTimeoutMs"
 										@input="draft.memoryContextTimeoutMs=Number($event.target.value)||1800"
 								/></label>
-								<p class="muted">Recall is skipped if this time is exceeded.</p>
+								<p>Recall is skipped if this time is exceeded.</p>
 							</fieldset>
 						</section>
-						<section class="settings-section">
-							<h3>Semantic search</h3>
-							<p class="muted">
-								Embeddings support semantic and hybrid searches in the unified collection. Saving
-								memories, text searches and taxonomy queries do not need embeddings. Leave fields blank
-								to inherit server configuration.
-							</p>
-							<label
-								>Embedding model<input
-									aria-label="Embedding model"
-									x-model="draft.embeddingModel"
-									:placeholder="configuration?.defaults.embedding.model??'Server default'" /></label
-							><label
-								>Embedding dimensions<input
-									type="number"
-									aria-label="Embedding dimensions"
-									min="1"
-									step="1"
-									x-model="draft.embeddingDimensions"
-									:placeholder="configuration?.defaults.embedding.dimensions.toString()??'Server default'" /></label
-							><label
-								>Embedding base URL<input
-									aria-label="Embedding base URL"
-									x-model="draft.embeddingBaseUrl"
-									:placeholder="configuration?.defaults.embedding.baseUrl??'Server default'" /></label
-							><label
-								>Embedding API key
-								<div class="settings-secret">
-									<input
-										:type="reveal?'text':'password'"
-										aria-label="Embedding API key"
-										x-model="draft.embeddingApiKey"
-										placeholder="Server default"
-										autocomplete="off"
-									/><button
-										type="button"
-										:aria-label="reveal?'Hide embedding API key':'Show embedding API key'"
-										@click="reveal=!reveal"
-										x-text="reveal?'Hide':'Show'"
-									></button></div
-							></label>
-						</section></fieldset
-				></template>
+					</fieldset></template
+				>
 			</div>
 			<footer>
-				<div class="editor-actions">
-					<button type="button" :disabled="busy" @click="close()">Close</button
-					><button type="submit" :disabled="busy||loading||!draft||!dirty">Save memory settings</button>
-				</div>
+				<button type="button" :disabled="busy" @click="close()">Close</button
+				><button
+					type="submit"
+					:disabled="busy||loading||!dirty"
+					x-text="busy?'Saving…':'Save memory settings'"
+				></button>
 				<p role="status" x-show="notice" x-text="notice"></p>
 			</footer>
 		</form>
@@ -270,345 +191,341 @@
 		EXPECTED_USER_HEADER,
 		deviceSettingsFromSettings,
 		memorySettingsDraft,
-		memoryStoreFromDraft,
 	} from "/generated/client.min.js"
-	let scope = null
-	const clara = createClaraClient({
-		fetcher: (input, init = {}) => {
-			const headers = new Headers(init.headers)
-			if (scope) headers.set(EXPECTED_USER_HEADER, scope)
-			return fetch(input, {
-				...init,
-				headers,
-				signal: AbortSignal.any([AbortSignal.timeout(45000), ...(init.signal ? [init.signal] : [])]),
-			})
-		},
-	})
-	Alpine.data("memorySettings", () => ({
-		opened: false,
-		height: 0,
-		profile: null,
-		requestedProfile: null,
-		version: 0,
-		sourceRead: 0,
-		configurationRead: 0,
-		loading: false,
-		busy: false,
-		source: null,
-		draft: null,
-		baseline: null,
-		error: "",
-		notice: "",
-		configuration: null,
-		configurationError: "",
-		reveal: false,
-		hydrating: false,
-		returnFocus: null,
-		blocked: false,
-		secretEdits: {},
-		get key() {
-			return "clara-ui-memory-settings:" + this.profile
-		},
-		get dirty() {
-			return !!this.draft && JSON.stringify(this.draft) !== JSON.stringify(this.baseline)
-		},
-		init() {
-			this.$watch("draft", () => this.persist())
-			this.resize = () => {
-				this.height = window.visualViewport?.height ?? innerHeight
-			}
-			this.resize()
-			window.visualViewport?.addEventListener("resize", this.resize)
-			this.unload = (event) => {
-				if (this.opened && this.dirty) {
-					this.persist()
-					event.preventDefault()
+	Alpine.data("memorySettings", () => {
+		let scope = null
+		const clara = createClaraClient({
+			fetcher: (input, init = {}) => {
+				const headers = new Headers(init.headers)
+				if (scope) headers.set(EXPECTED_USER_HEADER, scope)
+				return fetch(input, {
+					...init,
+					headers,
+					signal: AbortSignal.any([AbortSignal.timeout(45000), ...(init.signal ? [init.signal] : [])]),
+				})
+			},
+		})
+		return {
+			opened: false,
+			height: 0,
+			profile: null,
+			requestedProfile: null,
+			version: 0,
+			sourceRead: 0,
+			configurationRead: 0,
+			loading: false,
+			busy: false,
+			source: null,
+			draft: null,
+			baseline: null,
+			error: "",
+			notice: "",
+			configuration: null,
+			configurationError: "",
+			hydrating: false,
+			returnFocus: null,
+			blocked: false,
+			get key() {
+				return "clara-ui-memory-settings:" + this.profile
+			},
+			get dirty() {
+				return !!this.draft && JSON.stringify(this.draft) !== JSON.stringify(this.baseline)
+			},
+			init() {
+				this.$watch("draft", () => this.persist())
+				this.resize = () => {
+					this.height = window.visualViewport?.height ?? innerHeight
 				}
-			}
-			window.addEventListener("beforeunload", this.unload)
-			this.wake = () => {
-				if (this.opened && !this.busy && !this.loading && document.visibilityState === "visible") {
-					void this.refreshCleanSource()
-					void this.loadConfiguration()
-				}
-			}
-			for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
-		},
-		destroy() {
-			this.persist()
-			this.version++
-			window.visualViewport?.removeEventListener("resize", this.resize)
-			window.removeEventListener("beforeunload", this.unload)
-			for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
-		},
-		async authorized() {
-			const auth = await clara.auth.status()
-			if (
-				!auth.authenticated ||
-				!auth.activeUserId ||
-				((this.profile ?? this.requestedProfile) &&
-					auth.activeUserId !== (this.profile ?? this.requestedProfile))
-			)
-				throw Object.assign(Error("Profile changed. Refresh memory settings."), { status: 409 })
-			return auth.activeUserId
-		},
-		scopeError(error) {
-			if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
-				this.revoke()
-				this.$dispatch("chat-access-revoked")
-				return true
-			}
-			return false
-		},
-		open({ profile = null } = {}) {
-			if (this.busy) return
-			this.persist()
-			this.version++
-			this.profile = scope = null
-			this.requestedProfile = profile
-			this.source = this.draft = this.baseline = this.configuration = null
-			this.error = this.notice = this.configurationError = ""
-			this.reveal = this.blocked = false
-			this.returnFocus = document.activeElement
-			this.opened = true
-			this.$refs.dialog.showModal()
-			void this.load()
-		},
-		backdrop(event) {
-			const dialog = this.$refs.dialog,
-				rect = dialog.getBoundingClientRect()
-			if (
-				event.target === dialog &&
-				(event.clientX < rect.left ||
-					event.clientX > rect.right ||
-					event.clientY < rect.top ||
-					event.clientY > rect.bottom)
-			)
-				this.close()
-		},
-		close(force = false) {
-			if (this.busy && !force) return
-			this.persist()
-			this.version++
-			this.opened = false
-			this.loading = this.busy = this.reveal = false
-			this.$refs.dialog.close()
-			this.returnFocus?.focus?.()
-		},
-		revoke() {
-			this.close(true)
-			this.profile = scope = null
-			this.draft = this.source = this.baseline = this.configuration = null
-			this.secretEdits = {}
-		},
-		persist() {
-			if (!this.opened || !this.profile || this.hydrating || !this.draft) return
-			if (this.draft.embeddingApiKey !== this.baseline?.embeddingApiKey)
-				this.secretEdits[this.profile] = this.draft.embeddingApiKey
-			else delete this.secretEdits[this.profile]
-			if (this.blocked) return
-			try {
-				if (this.dirty) {
-					const { embeddingApiKey: _secret, ...draft } = this.draft
-					sessionStorage.setItem(
-						this.key,
-						JSON.stringify({
-							draft,
-							baseline: Object.fromEntries(
-								Object.entries(this.baseline ?? {}).filter(([key]) => key !== "embeddingApiKey"),
-							),
-						}),
-					)
-				} else sessionStorage.removeItem(this.key)
-			} catch {}
-		},
-		async load() {
-			if (this.loading || !this.opened) return
-			const version = this.version
-			this.loading = this.hydrating = true
-			this.sourceRead++
-			try {
-				const profile = await this.authorized()
-				if (version !== this.version) return
-				this.profile = scope = profile
-				const source = await clara.settings.get()
-				await this.authorized()
-				if (version !== this.version) return
-				this.source = source
-				this.draft = memorySettingsDraft(source)
-				this.baseline = JSON.parse(JSON.stringify(this.draft))
-				if (Object.hasOwn(this.secretEdits, this.profile))
-					this.draft.embeddingApiKey = this.secretEdits[this.profile]
-				let raw
-				try {
-					raw = sessionStorage.getItem(this.key)
-					const saved = JSON.parse(raw || "null")
-					if (saved) {
-						if (
-							!saved.draft ||
-							typeof saved.draft !== "object" ||
-							!saved.baseline ||
-							typeof saved.baseline !== "object"
-						)
-							throw Error("Unreadable settings draft")
-						let damaged = false
-						for (const key of Object.keys(this.draft)) {
-							if (
-								key === "embeddingApiKey" ||
-								JSON.stringify(saved.draft[key]) === JSON.stringify(saved.baseline[key])
-							)
-								continue
-							const value = saved.draft[key],
-								before = this.draft[key]
-							if (
-								typeof before === "number" &&
-								Number.isFinite(Number(value)) &&
-								value !== null &&
-								value !== ""
-							)
-								this.draft[key] = Number(value)
-							else if (typeof before === "boolean" && [true, false, "true", "false"].includes(value))
-								this.draft[key] = value === true || value === "true"
-							else if (key.endsWith("Prompt") && (value === undefined || value === null))
-								this.draft[key] = undefined
-							else if (
-								typeof value === "string" &&
-								(typeof before === "string" || key.endsWith("Prompt"))
-							)
-								this.draft[key] = value
-							else damaged = true
-						}
-						if (damaged) throw Error("Damaged settings field")
+				this.resize()
+				window.visualViewport?.addEventListener("resize", this.resize)
+				this.unload = (event) => {
+					if (this.opened && this.dirty) {
+						this.persist()
+						event.preventDefault()
 					}
-				} catch {
-					try {
-						if (raw) sessionStorage.setItem(this.key + ":recovery:" + Date.now(), raw)
-					} catch {
-						this.blocked = true
-					}
-					this.error = "Saved settings draft could not be fully read. Its original record is retained."
 				}
-				void this.loadConfiguration()
-			} catch (error) {
-				if (version === this.version && !this.scopeError(error)) this.error = error.message
-			} finally {
-				if (version === this.version) this.loading = this.hydrating = false
-			}
-		},
-		async refreshCleanSource() {
-			if (!this.draft || this.dirty) return
-			const version = this.version,
-				request = ++this.sourceRead,
-				fingerprint = JSON.stringify(this.draft)
-			try {
-				const source = await clara.settings.get()
-				await this.authorized()
+				window.addEventListener("beforeunload", this.unload)
+				this.wake = () => {
+					if (this.opened && !this.busy && !this.loading && document.visibilityState === "visible") {
+						void this.refreshCleanSource()
+						void this.loadConfiguration()
+					}
+				}
+				for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
+			},
+			destroy() {
+				this.persist()
+				this.version++
+				window.visualViewport?.removeEventListener("resize", this.resize)
+				window.removeEventListener("beforeunload", this.unload)
+				for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
+			},
+			async authorized() {
+				const auth = await clara.auth.status()
 				if (
-					version !== this.version ||
-					request !== this.sourceRead ||
-					this.dirty ||
-					fingerprint !== JSON.stringify(this.draft)
+					!auth.authenticated ||
+					!auth.activeUserId ||
+					((this.profile ?? this.requestedProfile) &&
+						auth.activeUserId !== (this.profile ?? this.requestedProfile))
 				)
-					return
-				this.hydrating = true
-				this.source = source
-				this.draft = memorySettingsDraft(source)
-				this.baseline = JSON.parse(JSON.stringify(this.draft))
-				this.hydrating = false
-			} catch (error) {
-				if (version === this.version && request === this.sourceRead && !this.scopeError(error))
-					this.error = error.message
-			}
-		},
-		async loadConfiguration() {
-			const version = this.version,
-				request = ++this.configurationRead
-			try {
-				const configuration = await clara.memory.configuration()
-				await this.authorized()
-				if (version === this.version && request === this.configurationRead) {
-					this.configuration = configuration
-					this.configurationError = ""
+					throw Object.assign(Error("Profile changed. Refresh memory settings."), { status: 409 })
+				return auth.activeUserId
+			},
+			scopeError(error) {
+				if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+					this.revoke()
+					this.$dispatch("chat-access-revoked")
+					return true
 				}
-			} catch (error) {
-				if (version === this.version && request === this.configurationRead && !this.scopeError(error))
-					this.configurationError = error.message
-			}
-		},
-		async save() {
-			if (!this.draft || !this.dirty || this.busy) return
-			const version = this.version,
-				snapshot = JSON.parse(JSON.stringify(this.draft)),
-				original = { ...this.baseline }
-			this.busy = true
-			this.sourceRead++
-			this.error = this.notice = ""
-			try {
-				await this.authorized()
-				const source = await clara.settings.get()
-				await this.authorized()
-				if (version !== this.version) return
-				const current = memorySettingsDraft(source)
-				for (const key of new Set([...Object.keys(original), ...Object.keys(snapshot)]))
-					if (JSON.stringify(snapshot[key]) !== JSON.stringify(original[key])) current[key] = snapshot[key]
-				const store = memoryStoreFromDraft(current, source),
-					context = {
-						enabled: current.memoryContextEnabled,
-						user: { limit: current.memoryContextUserLimit, minScore: current.memoryContextUserMinScore },
-						assistant: {
-							limit: current.memoryContextAssistantLimit,
-							minScore: current.memoryContextAssistantMinScore,
-						},
-						timeoutMs: Math.max(100, Math.floor(current.memoryContextTimeoutMs)),
-					},
-					payload = {
-						...deviceSettingsFromSettings(source),
-						...(store === undefined ? {} : { memoryStore: store }),
-						memoryContext: context,
-					}
-				let failure
+				return false
+			},
+			open({ profile = null } = {}) {
+				if (this.busy) return
+				this.persist()
+				this.version++
+				this.profile = scope = null
+				this.requestedProfile = profile
+				this.source = this.draft = this.baseline = this.configuration = null
+				this.error = this.notice = this.configurationError = ""
+				this.blocked = false
+				this.returnFocus = document.activeElement
+				this.opened = true
+				this.$refs.dialog.showModal()
+				void this.load()
+			},
+			backdrop(event) {
+				const dialog = this.$refs.dialog,
+					rect = dialog.getBoundingClientRect()
+				if (
+					event.target === dialog &&
+					(event.clientX < rect.left ||
+						event.clientX > rect.right ||
+						event.clientY < rect.top ||
+						event.clientY > rect.bottom)
+				)
+					this.close()
+			},
+			close(force = false) {
+				if (this.busy && !force) return
+				this.persist()
+				this.version++
+				this.opened = false
+				this.loading = this.busy = false
+				this.$refs.dialog.close()
+				this.returnFocus?.focus?.()
+			},
+			revoke() {
+				this.close(true)
+				this.profile = scope = null
+				this.draft = this.source = this.baseline = this.configuration = null
+			},
+			persist() {
+				if (!this.opened || !this.profile || this.hydrating || !this.draft) return
+				if (this.blocked) return
 				try {
-					await clara.settings.saveDevice(payload)
-				} catch (error) {
-					if (this.scopeError(error)) return
-					failure = error
-				}
-				const saved = await clara.settings.get()
-				await this.authorized()
-				if (version !== this.version) return
-				const after = memorySettingsDraft(saved)
-				for (const key of Object.keys(current))
-					if (JSON.stringify(after[key]) !== JSON.stringify(current[key]))
-						throw (
-							failure ??
-							Error(
-								"The saved memory settings differ. Your draft is kept; reload and compare before retrying.",
-							)
+					if (this.dirty) {
+						const draft = this.draft
+						sessionStorage.setItem(
+							this.key,
+							JSON.stringify({
+								draft,
+								baseline: this.baseline,
+							}),
 						)
-				this.hydrating = true
-				this.source = saved
-				this.draft = after
-				this.baseline = JSON.parse(JSON.stringify(after))
-				delete this.secretEdits[this.profile]
-				this.hydrating = false
-				if (!this.blocked)
+					} else sessionStorage.removeItem(this.key)
+				} catch {}
+			},
+			async load() {
+				if (this.loading || !this.opened) return
+				const version = this.version
+				this.loading = this.hydrating = true
+				this.sourceRead++
+				try {
+					const profile = await this.authorized()
+					if (version !== this.version) return
+					this.profile = scope = profile
+					const source = await clara.settings.get()
+					await this.authorized()
+					if (version !== this.version) return
+					this.source = source
+					this.draft = memorySettingsDraft(source)
+					this.baseline = JSON.parse(JSON.stringify(this.draft))
+					let raw
 					try {
-						sessionStorage.removeItem(this.key)
-					} catch {}
-				this.notice = failure
-					? "Memory settings recovered from the saved configuration."
-					: "Memory settings saved."
-				this.$dispatch("memory-settings-saved")
-				void this.loadConfiguration()
-			} catch (error) {
-				if (version === this.version && !this.scopeError(error)) {
-					this.error = error.message
-					this.persist()
+						raw = sessionStorage.getItem(this.key)
+						const saved = JSON.parse(raw || "null")
+						if (saved) {
+							const legacy = Object.keys(saved.draft ?? {}).some((key) => !Object.hasOwn(this.draft, key))
+							if (legacy) {
+								try {
+									sessionStorage.setItem(this.key + ":legacy:" + Date.now(), raw)
+								} catch {
+									this.blocked = true
+								}
+								this.notice =
+									"Earlier memory settings are retained as a recovery record. Embeddings are now configured in Songya."
+							}
+							if (
+								!saved.draft ||
+								typeof saved.draft !== "object" ||
+								!saved.baseline ||
+								typeof saved.baseline !== "object"
+							)
+								throw Error("Unreadable settings draft")
+							let damaged = false
+							for (const key of Object.keys(this.draft)) {
+								if (JSON.stringify(saved.draft[key]) === JSON.stringify(saved.baseline[key])) continue
+								const value = saved.draft[key],
+									before = this.draft[key]
+								if (
+									typeof before === "number" &&
+									Number.isFinite(Number(value)) &&
+									value !== null &&
+									value !== ""
+								)
+									this.draft[key] = Number(value)
+								else if (typeof before === "boolean" && [true, false, "true", "false"].includes(value))
+									this.draft[key] = value === true || value === "true"
+								else damaged = true
+							}
+							if (damaged) throw Error("Damaged settings field")
+						}
+					} catch {
+						try {
+							if (raw) sessionStorage.setItem(this.key + ":recovery:" + Date.now(), raw)
+						} catch {
+							this.blocked = true
+						}
+						this.error = "Saved settings draft could not be fully read. Its original record is retained."
+					}
+					void this.loadConfiguration()
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error)) this.error = error.message
+				} finally {
+					if (version === this.version) this.loading = this.hydrating = false
 				}
-			} finally {
-				if (version === this.version) this.busy = false
-			}
-		},
-	}))
+			},
+			async refreshCleanSource() {
+				if (!this.draft || this.dirty) return
+				const version = this.version,
+					request = ++this.sourceRead,
+					fingerprint = JSON.stringify(this.draft)
+				try {
+					const source = await clara.settings.get()
+					await this.authorized()
+					if (
+						version !== this.version ||
+						request !== this.sourceRead ||
+						this.dirty ||
+						fingerprint !== JSON.stringify(this.draft)
+					)
+						return
+					this.hydrating = true
+					this.source = source
+					this.draft = memorySettingsDraft(source)
+					this.baseline = JSON.parse(JSON.stringify(this.draft))
+					this.hydrating = false
+				} catch (error) {
+					if (version === this.version && request === this.sourceRead && !this.scopeError(error))
+						this.error = error.message
+				}
+			},
+			async loadConfiguration() {
+				const version = this.version,
+					request = ++this.configurationRead
+				try {
+					const configuration = await clara.memory.configuration()
+					await this.authorized()
+					if (
+						!configuration ||
+						["store", "model", "base_url", "config"].some((key) => typeof configuration[key] !== "string")
+					)
+						throw Error("Songya configuration is unavailable. Refresh after updating Core.")
+					if (version === this.version && request === this.configurationRead) {
+						this.configuration = configuration
+						this.configurationError = ""
+					}
+				} catch (error) {
+					if (version === this.version && request === this.configurationRead && !this.scopeError(error))
+						this.configurationError = error.message
+				}
+			},
+			async save() {
+				if (!this.draft || !this.dirty || this.busy) return
+				const version = this.version,
+					snapshot = JSON.parse(JSON.stringify(this.draft)),
+					original = { ...this.baseline }
+				this.busy = true
+				this.sourceRead++
+				this.error = this.notice = ""
+				try {
+					await this.authorized()
+					const source = await clara.settings.get()
+					await this.authorized()
+					if (version !== this.version) return
+					const current = memorySettingsDraft(source)
+					for (const key of new Set([...Object.keys(original), ...Object.keys(snapshot)]))
+						if (JSON.stringify(snapshot[key]) !== JSON.stringify(original[key]))
+							current[key] = snapshot[key]
+					const context = {
+							enabled: current.memoryContextEnabled,
+							user: {
+								limit: current.memoryContextUserLimit,
+								minScore: current.memoryContextUserMinScore,
+							},
+							assistant: {
+								limit: current.memoryContextAssistantLimit,
+								minScore: current.memoryContextAssistantMinScore,
+							},
+							timeoutMs: Math.max(100, Math.floor(current.memoryContextTimeoutMs)),
+						},
+						payload = {
+							...deviceSettingsFromSettings(source),
+							memoryContext: context,
+						}
+					let failure
+					try {
+						await clara.settings.saveDevice(payload)
+					} catch (error) {
+						if (this.scopeError(error)) return
+						failure = error
+					}
+					const saved = await clara.settings.get()
+					await this.authorized()
+					if (version !== this.version) return
+					const after = memorySettingsDraft(saved)
+					for (const key of Object.keys(current))
+						if (JSON.stringify(after[key]) !== JSON.stringify(current[key]))
+							throw (
+								failure ??
+								Error(
+									"The saved memory settings differ. Your draft is kept; reload and compare before retrying.",
+								)
+							)
+					this.hydrating = true
+					this.source = saved
+					this.draft = after
+					this.baseline = JSON.parse(JSON.stringify(after))
+					this.hydrating = false
+					if (!this.blocked)
+						try {
+							sessionStorage.removeItem(this.key)
+						} catch {}
+					this.notice = failure
+						? "Memory settings recovered from the saved configuration."
+						: "Memory settings saved."
+					this.$dispatch("memory-settings-saved")
+					void this.loadConfiguration()
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error)) {
+						this.error = error.message
+						this.persist()
+					}
+				} finally {
+					if (version === this.version) this.busy = false
+				}
+			},
+		}
+	})
 </script>
 {{end}}

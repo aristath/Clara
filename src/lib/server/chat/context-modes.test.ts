@@ -12,7 +12,6 @@ vi.mock("../core/identity", () => ({ loadIdentity: vi.fn(() => ({ soul: "SOUL_MA
 vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("ROOM_MARKER") }))
 vi.mock("../events/context", () => ({ formatEventContext: () => "EVENT_MARKER" }))
 vi.mock("../todos/context", () => ({ todoContext: () => "TODO_MARKER" }))
-vi.mock("../memory/vocabulary-context", () => ({ memoryVocabularyContext: () => Promise.resolve("TAXONOMY_MARKER") }))
 vi.mock("../inner-voice/instructions", () => ({ loadInnerInstructions: () => "INNER_MARKER" }))
 const settings: Settings = {
 	defaultModel: "model",
@@ -20,7 +19,6 @@ const settings: Settings = {
 	llmApiKey: "local",
 	workspace: "/tmp",
 	mcpServers: [],
-	memoryStore: {},
 }
 
 it.each(["chat", "subconscious", "autonomy"] as const)(
@@ -50,7 +48,6 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			"ROOM_MARKER",
 			"EVENT_MARKER",
 			"TODO_MARKER",
-			"TAXONOMY_MARKER",
 			"Use only the native tools available in this session.",
 			"OWN_NOTE_MARKER",
 			"AGENT_MARKER",
@@ -59,10 +56,12 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			"Tool discovery entry points",
 		])
 			expect(text).toContain(marker)
-		for (const marker of ["ROOM_MARKER", "EVENT_MARKER", "TODO_MARKER", "TAXONOMY_MARKER", "OWN_NOTE_MARKER"]) {
+		for (const marker of ["ROOM_MARKER", "EVENT_MARKER", "TODO_MARKER", "OWN_NOTE_MARKER"]) {
 			expect(header).not.toContain(marker)
 			expect(runtime).toContain(marker)
 		}
+		expect(text).not.toContain("TAXONOMY_MARKER")
+		expect(text).toContain("Long-term memory uses Songya")
 		expect(text.includes("INNER_MARKER")).toBe(mode === "subconscious")
 		expect(text.includes("USER_MARKER")).toBe(mode === "chat")
 		if (mode !== "chat") {

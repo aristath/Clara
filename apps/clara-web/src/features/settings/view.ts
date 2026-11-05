@@ -21,7 +21,7 @@ import {
 	type ToolCatalogItem,
 	type UserPreferences,
 } from "@clara/shared"
-import { memorySettingsDraft, memoryStoreFromDraft } from "../memory/settings"
+import { memorySettingsDraft } from "../memory/settings"
 const MILLISECONDS_PER_MINUTE = 60_000
 export type SettingsDraft = ReturnType<typeof draftFromSettings>
 export function draftFromSettings(settings: Settings, identity: Identity) {
@@ -71,10 +71,7 @@ export function draftFromSettings(settings: Settings, identity: Identity) {
 	}
 }
 
-export function payloadFromDraft(
-	draft: SettingsDraft,
-	source: Settings,
-): {
+export function payloadFromDraft(draft: SettingsDraft): {
 	device: DeviceSettings
 	preferences: UserPreferences
 	identity: Identity & { soulDefinition: SoulDefinition }
@@ -137,7 +134,6 @@ export function payloadFromDraft(
 			},
 		},
 		soulUpdate: { enabled: draft.soulUpdateEnabled },
-		memoryStore: memoryStoreFromDraft(draft, source),
 	}
 
 	const preferences: UserPreferences = {

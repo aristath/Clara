@@ -88,15 +88,15 @@ Defined in `src/lib/server/events/store.ts`.
 
 ## Prompts and LLM Context
 
-| Surface                         | Format                                                     | Location                               | User-visible risk                                                                                      |
-| ------------------------------- | ---------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Chat system prompt              | `Today's date and time is YYYY-MM-DD HH:mm:ss.`            | `src/lib/server/chat/context.ts`       | Assistant-local canonical date-time.                                                                   |
-| Generic tool loop system prompt | same local canonical prefix                                | `src/lib/server/llm/tool-loop.ts`      | Same behavior for task/tool-loop turns.                                                                |
-| Autonomy prompt                 | `Current time: YYYY-MM-DD HH:mm:ss`                        | `src/lib/server/autonomy/service.ts`   | Assistant-local canonical date-time.                                                                   |
-| Previous-chat search context    | `YYYY-MM-DD HH:mm:ss`                                      | `src/lib/server/chat/search.ts`        | Prior snippets are labeled with local canonical date-time.                                             |
-| Chat memory review transcript   | `[message_id YYYY-MM-DD HH:mm:ss role] text`               | `src/lib/server/chat/memory-review.ts` | Local canonical date-time in transcript passed to review task.                                         |
-| Event context                   | `at={...}` JSON date parts                                 | `src/lib/server/events/context.ts`     | Chat and user autonomy receive the nearest 10 past and 10 upcoming event occurrences within two weeks. |
-| Memory context                  | semantic text with memory ids and optional relevance score | `src/lib/server/memory/context.ts`     | Memory context is semantic only; date/range context comes from events.                                 |
+| Surface                         | Format                                                     | Location                             | User-visible risk                                                                                      |
+| ------------------------------- | ---------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Chat system prompt              | `Today's date and time is YYYY-MM-DD HH:mm:ss.`            | `src/lib/server/chat/context.ts`     | Assistant-local canonical date-time.                                                                   |
+| Generic tool loop system prompt | same local canonical prefix                                | `src/lib/server/llm/tool-loop.ts`    | Same behavior for task/tool-loop turns.                                                                |
+| Autonomy prompt                 | `Current time: YYYY-MM-DD HH:mm:ss`                        | `src/lib/server/autonomy/service.ts` | Assistant-local canonical date-time.                                                                   |
+| Previous-chat search context    | `YYYY-MM-DD HH:mm:ss`                                      | `src/lib/server/chat/search.ts`      | Prior snippets are labeled with local canonical date-time.                                             |
+| Chat memory review transcript   | `[message_id YYYY-MM-DD HH:mm:ss role] text`               | Retired legacy memory-review helper  | Local canonical date-time in transcript passed to review task.                                         |
+| Event context                   | `at={...}` JSON date parts                                 | `src/lib/server/events/context.ts`   | Chat and user autonomy receive the nearest 10 past and 10 upcoming event occurrences within two weeks. |
+| Memory context                  | semantic text with memory ids and optional relevance score | `src/lib/server/memory/context.ts`   | Memory context is semantic only; date/range context comes from events.                                 |
 
 ## UI Display Formats
 

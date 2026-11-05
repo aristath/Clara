@@ -30,15 +30,6 @@ it("coerces documented representations without any argument-sensitive execution 
 	expect(args.append).toBe(true)
 })
 
-it.each(["memory_create", "memory_list", "memory_vocabulary", "memory_graph"])(
-	"exposes %s without execution-mode controls",
-	(name) => {
-		const definition = getBuiltinToolDefinitions().find((d) => d.type === "function" && d.function.name === name)!
-		if (definition.type !== "function") throw new Error("Expected a function tool")
-		expect(definition.function.parameters?.properties).not.toHaveProperty("_execution")
-	},
-)
-
 it.each([
 	[
 		"foreach",

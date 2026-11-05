@@ -1,15 +1,5 @@
 github.com/RoaringBitmap/roaring/v2 v2.14.5 h1:ckd0o545JqDPeVJDgeFoaM21eBixUnlWfYgjE5VnyWw=
 github.com/RoaringBitmap/roaring/v2 v2.14.5/go.mod h1:eq4wdNXxtJIS/oikeCzdX1rBzek7ANzbth041hrU8Q4=
-github.com/aristath/go-md-memory-engine v0.0.0-20261015120050-8ad96472f18c h1:OmLk9QV9ovP6i8uYugxkwdkic6NkH68PYgbe+RNr1+Q=
-github.com/aristath/go-md-memory-engine v0.0.0-20261015120050-8ad96472f18c/go.mod h1:koO7npsD2JeVkOFF+dWaSxT/y/Xx67ZvJl0td77tm6E=
-github.com/aristath/go-md-memory-engine v0.0.0-20261020102511-e7287153fd7d h1:JSOKlhAoJ+cCubeovSGX0iMUlbYjHLPlBngtUV/LpKY=
-github.com/aristath/go-md-memory-engine v0.0.0-20261020102511-e7287153fd7d/go.mod h1:koO7npsD2JeVkOFF+dWaSxT/y/Xx67ZvJl0td77tm6E=
-github.com/aristath/go-md-memory-engine v0.0.0-20261025154642-f3e30968caf8 h1:EV4fHPSZEb5VCcq5Ipbie2wCd52lx+aTkeZ4s5tckf4=
-github.com/aristath/go-md-memory-engine v0.0.0-20261025154642-f3e30968caf8/go.mod h1:koO7npsD2JeVkOFF+dWaSxT/y/Xx67ZvJl0td77tm6E=
-github.com/aristath/go-md-memory-engine v0.0.0-20261025160007-c095e24ad5b8 h1:e0+Vb72Jp1qpFN8J45v4SQCwEbMyhYHHA4OoM02fqSQ=
-github.com/aristath/go-md-memory-engine v0.0.0-20261025160007-c095e24ad5b8/go.mod h1:koO7npsD2JeVkOFF+dWaSxT/y/Xx67ZvJl0td77tm6E=
-github.com/aristath/go-md-memory-engine v0.0.0-20261025160537-4f496c63d3d4 h1:WOF7RG8/HLwxWS2h4GifD6A5Mq8zhVpAoLhvabXnvMI=
-github.com/aristath/go-md-memory-engine v0.0.0-20261025160537-4f496c63d3d4/go.mod h1:koO7npsD2JeVkOFF+dWaSxT/y/Xx67ZvJl0td77tm6E=
 github.com/aristath/songya v0.0.0-20261104053118-ac7f637b92df h1:D7HOs0Mg0RRoII4EkTfaYrYvAleNBt8M8cyhvg5+cb8=
 github.com/aristath/songya v0.0.0-20261104053118-ac7f637b92df/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
 github.com/aristath/songya v0.0.0-20261104071210-51c5587d610d h1:P2PTd0bhQsbhsN0XkupDjqXjqCgOAFVM6ah7CPy+6kk=
@@ -28,6 +18,8 @@ github.com/aristath/songya v0.0.0-20261104202454-01471d78d750 h1:njvadoDmbx9t18d
 github.com/aristath/songya v0.0.0-20261104202454-01471d78d750/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
 github.com/aristath/songya v0.0.0-20261105040633-8973b5d9efb3 h1:L72mG6qyctAaVZMW6xcoBFzntHV0HFz4gdHj/p/i5HM=
 github.com/aristath/songya v0.0.0-20261105040633-8973b5d9efb3/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
+github.com/aristath/songya v0.0.0-20261105055825-f057e0b65594 h1:JpDRaw8dB9dk/cXZyx19OSk3e15naG/yxexziZOasCw=
+github.com/aristath/songya v0.0.0-20261105055825-f057e0b65594/go.mod h1:xygfjmiJ6P7ED79VFhRfAsO5n5U1Uk4eQo2OHaBpxxA=
 github.com/bits-and-blooms/bitset v1.24.2 h1:M7/NzVbsytmtfHbumG+K2bremQPMJuqv1JD3vOaFxp0=
 github.com/bits-and-blooms/bitset v1.24.2/go.mod h1:7hO7Gc7Pp1vODcmWvKMRA9BNmbv6a/7QIWpPxHddWR8=
 github.com/blevesearch/bleve/v2 v2.6.1 h1:47vLskRTqxvQEtxVPYHjf5KpOgzD2msslXFjvUQCgWQ=

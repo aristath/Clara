@@ -1,4 +1,4 @@
-import { omit } from "@clara/shared"
+import { interpretationCall } from "./interpretation-engine"
 
 type PlaybookRunSource = "manual" | "queued" | "hook"
 
@@ -10,10 +10,6 @@ export interface ActivePlaybookRun {
 	startedAt: number
 }
 
-interface StoredActivePlaybookRun extends ActivePlaybookRun {
-	abort?: AbortController
-}
-
 export class PlaybookAlreadyRunningError extends Error {
 	constructor(readonly active: ActivePlaybookRun) {
 		super(`Playbook "${active.playbookId}" is already running`)
@@ -21,51 +17,62 @@ export class PlaybookAlreadyRunningError extends Error {
 	}
 }
 
-const activeRuns = new Map<string, StoredActivePlaybookRun>()
+let state: Record<string, unknown> | undefined
+const controllers = new Map<string, { token: number; abort: AbortController }>()
+const releasedTokens = new Set<number>()
+interface GuardReply {
+	state: Record<string, unknown>
+	active?: ActivePlaybookRun | null
+	token?: number
+	runs?: ActivePlaybookRun[]
+}
+function guard(op: string, fields: Record<string, unknown> = {}): GuardReply {
+	const reply = interpretationCall<GuardReply>("run-guard", [state, { op, ...fields, released: [...releasedTokens] }])
+	state = reply.state
+	releasedTokens.clear()
+	return reply
+}
 
 export function acquirePlaybookRun(
 	playbookId: string,
 	run: Omit<ActivePlaybookRun, "playbookId" | "startedAt"> & { startedAt?: number; abort?: AbortController },
 ): () => void {
-	const active = activeRuns.get(playbookId)
-	if (active) throw new PlaybookAlreadyRunningError(publicRun(active))
-
-	const record: StoredActivePlaybookRun = {
-		playbookId,
-		source: run.source,
-		runId: run.runId,
-		title: run.title,
-		startedAt: run.startedAt ?? Date.now(),
-		abort: run.abort,
-	}
-	activeRuns.set(playbookId, record)
-
+	const { abort, ...record } = run
+	const reply = guard("acquire", { playbookId, run: record, now: Date.now() })
+	if (reply.active) throw new PlaybookAlreadyRunningError(reply.active)
+	const token = reply.token!
+	if (abort) controllers.set(playbookId, { token, abort })
 	let released = false
 	return () => {
 		if (released) return
 		released = true
-		if (activeRuns.get(playbookId) === record) activeRuns.delete(playbookId)
+		if (controllers.get(playbookId)?.token === token) controllers.delete(playbookId)
+		releasedTokens.add(token)
+		try {
+			guard("release", { token })
+		} catch (error) {
+			console.warn("Completed playbook guard release retained for reconnect:", error)
+		}
 	}
 }
 
-function publicRun(record: StoredActivePlaybookRun): ActivePlaybookRun {
-	return omit(record, "abort")
-}
-
 export function getActivePlaybookRun(playbookId: string): ActivePlaybookRun | null {
-	const active = activeRuns.get(playbookId)
-	return active ? publicRun(active) : null
+	return guard("get", { playbookId }).active ?? null
 }
 
 export function abortActivePlaybookRun(playbookId: string, reason?: unknown): boolean {
-	const active = activeRuns.get(playbookId)
-	if (!active?.abort || active.abort.signal.aborted) return false
-	active.abort.abort(reason)
+	const abort = controllers.get(playbookId)?.abort
+	if (!abort || abort.signal.aborted) return false
+	abort.abort(reason)
 	return true
 }
 
+export function abortAllPlaybookRuns(reason: unknown): void {
+	for (const { abort } of controllers.values()) if (!abort.signal.aborted) abort.abort(reason)
+}
+
 export function listActivePlaybookRuns(): ActivePlaybookRun[] {
-	return [...activeRuns.values()].sort((a, b) => a.startedAt - b.startedAt).map(publicRun)
+	return guard("list").runs!
 }
 
 export function playbookAlreadyRunningMessage(active: ActivePlaybookRun): string {

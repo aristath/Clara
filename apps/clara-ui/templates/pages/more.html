@@ -9,7 +9,9 @@
 	>
 		<template x-for="item in $store.shell.more" :key="item.to"
 			><a
-				:href="item.to"
+				:href="$store.shell.destination(item.to)"
+				:target="item.to==='/memory'?'_blank':null"
+				:rel="item.to==='/memory'?'noopener noreferrer':null"
 				:aria-current="$store.shell.path===item.to?'page':null"
 				x-text="item.label"
 				style="

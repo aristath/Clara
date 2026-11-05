@@ -92,12 +92,6 @@
     "explicit": false,
     "adapters": [
       {
-        "id": "realism-engine"
-      },
-      {
-        "id": "penetration-control"
-      },
-      {
         "id": "softwatercolor"
       }
     ],

@@ -1,3 +1,4 @@
+import { startTestGoHost } from "./test-go-host"
 import testConfig from "../../tests/config.ts"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -23,9 +24,12 @@ let clock = 0
 const fixtureDirectory = testConfig.wrapperFixtureDirectory
 const contexts: BrowserContext[] = []
 
+let front: Awaited<ReturnType<typeof startTestGoHost>>
+
 beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), "clara-wrapper-web-"))
 	mkdirSync(join(directory, "shared"), { recursive: true })
+	writeFileSync(join(directory, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
@@ -57,11 +61,10 @@ beforeAll(async () => {
 			...actual,
 			startPersistentChatRun: (input: Parameters<typeof actual.startPersistentChatRun>[0], runId?: string) => {
 				const run = actual.createPersistentChatRun(input.sessionId, runId)
-				const completion = new Promise<void>((resolve) => {
+				const completion = new Promise<void>((resolve, reject) => {
 					setTimeout(() => {
 						state.emitRunText(run, "Local fixture reply")
-						state.finishRun(run, "done")
-						resolve()
+						void state.finishRun(run, "done").then(resolve, reject)
 					}, 100)
 				})
 				return { run, completion }
@@ -87,6 +90,7 @@ beforeAll(async () => {
 		mcpServers: [],
 	})
 	const { createApp } = await import("./app")
+	const { withLocalServiceRequestMarker } = await import("./local-service-request")
 	const { serve } = await import("./test-server")
 	const application = createApp()
 	application.get("/wrapper-file-test", (c) =>
@@ -110,7 +114,14 @@ beforeAll(async () => {
 			}),
 	)
 	const corePort = await new Promise<number>((resolve) => {
-		core = serve({ fetch: application.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		core = serve(
+			{
+				fetch: (request, env) => application.fetch(withLocalServiceRequestMarker(request, env, true)),
+				port: 0,
+				hostname: "127.0.0.1",
+			},
+			(info) => resolve(info.port),
+		)
 	})
 	const { getAppHandle } = await import("$lib/server/core/app-store")
 	const qr = createRequire(join(process.cwd(), "apps/clara-web/package.json"))("qrcode") as {
@@ -238,7 +249,8 @@ beforeAll(async () => {
 		join(directory, "edge", "cloudflare-proxy.json"),
 		JSON.stringify({ host: new URL(origin).host, port: proxyPort, enabled: true }),
 	)
-	mobile.startMobileAccess(corePort)
+	front = await startTestGoHost(corePort, directory)
+	mobile.startMobileAccess(Number(new URL(front.url).port))
 	await vi.waitFor(() => expect(mobile.mobileAccessState().enabled).toBe(true))
 	gateway = { port: proxyPort, close: () => mobile.stopMobileAccess() }
 
@@ -269,6 +281,7 @@ afterAll(async () => {
 	vi.useRealTimers()
 	for (const context of contexts) await context.close()
 	await browser?.close()
+	await front?.close()
 	await gateway?.close()
 	if (tls) {
 		tls.closeAllConnections()

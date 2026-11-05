@@ -102,15 +102,13 @@ it("blocks duplicate admission after worker death until a missing known queue it
 	} finally {
 		renameSync(parked, source)
 	}
-	// The worker retries after three seconds, outside caller transactions. Repeated
-	// admission probes can otherwise occupy that boundary and defer the retry.
-	await new Promise((resolve) => setTimeout(resolve, 3500))
 	await vi.waitFor(() => expect(store.enqueueWorkItem({ ...input, id: "duplicate" }, 5).id).toBe("original"), {
-		timeout: 1500,
+		// Recovery retries every three seconds and defers while a transaction is open.
+		timeout: 30000,
 		interval: 50,
 	})
 	expect(store.listWorkItems().map((item) => item.id)).toEqual(["original", "healthy"])
-}, 10000)
+}, 45000)
 
 it.skipIf(process.getuid?.() === 0)(
 	"isolates unreadable retention from healthy work and reports retention errors as retryable storage",

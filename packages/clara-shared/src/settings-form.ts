@@ -72,9 +72,6 @@ export function deviceSettingsFromSettings(
 	}
 	if (settings.soulUpdate !== undefined) deviceSettings.soulUpdate = settings.soulUpdate
 	if (settings.subconsciousEnabled !== undefined) deviceSettings.subconsciousEnabled = settings.subconsciousEnabled
-	if (settings.memoryStore !== undefined) {
-		deviceSettings.memoryStore = settings.memoryStore
-	}
 	if (settings.chatCompaction !== undefined) deviceSettings.chatCompaction = settings.chatCompaction
 	if (settings.presenceContextMessages !== undefined)
 		deviceSettings.presenceContextMessages = settings.presenceContextMessages

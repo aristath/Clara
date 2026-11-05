@@ -20,7 +20,7 @@ their own owners; the chat references them.
 
 The file contains the conversation, its settings overrides, note, reading state,
 accepted input, follow-ups, action records and per-message compaction. Runtime
-indexes and message embeddings are rebuildable in-memory data. Model-request
+indexes are rebuildable in-memory data. Model-request
 snapshots and detailed activity are transient inspection data.
 
 ## Reading and editing as Clara

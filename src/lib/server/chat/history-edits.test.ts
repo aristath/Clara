@@ -1,4 +1,3 @@
-import { join } from "node:path"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { afterEach, expect, it } from "vitest"
 import { chatStore } from "./file-store"
@@ -16,12 +15,11 @@ import { fixtureQueueRecord } from "./file-test-support"
 import { deliverToolJob } from "./tool-job-delivery"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { writeFileSync } from "node:fs"
-import { existsSync } from "node:fs"
 import type { ToolJobMetadata } from "../tools/jobs/store"
 const runs: ChatRun[] = []
-afterEach(() => {
+afterEach(async () => {
 	for (const run of runs.splice(0))
-		if (run.status === "running") runWithUserContext(run.userId, () => finishRun(run, "cancelled"))
+		if (run.status === "running") await runWithUserContext(run.userId, () => finishRun(run, "cancelled"))
 })
 
 it("preserves retained message identity, chronology, reactions, receipts and later background results", async () => {
@@ -59,16 +57,6 @@ it("preserves retained message identity, chronology, reactions, receipts and lat
 		)
 	})
 })
-it("removes obsolete memory associations on a history edit", () =>
-	runWithUserContext("history-revert-recall", () => {
-		const session = createChatSession("History")
-		appendChatMessage(session.id, "user", "Keep")
-		appendChatMessage(session.id, "assistant", "Earlier answer")
-		const before = chatStore().messages(session.id)
-		replaceChatMessages(session.id, before.slice(0, 1), before.at(-1)!.id)
-		expect(chatStore().read(session.id)!.metadata.meta).not.toHaveProperty("related_memories")
-		expect(existsSync(join(chatStore().directory, session.id + ".embeddings.json"))).toBe(false)
-	}))
 it("retains the matching prefix for older clients without message IDs", () =>
 	runWithUserContext("history-legacy", () => {
 		const session = createChatSession("History")
@@ -83,7 +71,7 @@ it("retains the matching prefix for older clients without message IDs", () =>
 		expect(chatStore().messages(session.id)[1].id).toBeGreaterThan(previous[1].id)
 	}))
 it("rejects edits during a reply and keeps the streamed reply durable", () =>
-	runWithUserContext("history-running", () => {
+	runWithUserContext("history-running", async () => {
 		const session = createChatSession("History")
 		appendChatMessage(session.id, "user", "Question")
 		const run = createPersistentChatRun(session.id)
@@ -96,7 +84,7 @@ it("rejects edits during a reply and keeps the streamed reply durable", () =>
 		emitRunParts(run, [])
 		expect(() => replaceChatMessages(session.id, [])).toThrow(/Stop the active reply/)
 		emitRunText(run, " After rejected edit")
-		finishRun(run, "done")
+		await finishRun(run, "done")
 		expect(chatStore().messages(session.id)[1].content.parts[0]).toEqual({ type: "text", text: seen.join("") })
 	}))
 it("rejects stale and foreign retained IDs without changing saved history", () =>

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"math"
 	"sort"
@@ -95,6 +96,41 @@ func interpretationRequest(q *Object) (value any, err error) {
 		return undefined
 	}
 	switch text(q.Get("op")) {
+	case "ensure-workspace":
+		return nil, ensureExecutionWorkspace(text(arg(0)))
+	case "runtime-user-directories":
+		entries, err := storage.ReadDir(text(arg(0)))
+		if err != nil {
+			return nil, storageError("Playbook retention user inventory is unavailable", err)
+		}
+		users := []any{}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				users = append(users, entry.Name())
+			}
+		}
+		return users, nil
+	case "nested-invocation":
+		return nestedInvocation(text(arg(0)), text(arg(1)), text(arg(2)), array(arg(3)))
+	case "helper-checkpoint":
+		return helperCheckpoint(text(arg(0)), text(arg(1)), arg(2), arg(3), arg(4) == true)
+	case "helper-clear-intent":
+		return arg(3) == false || (arg(0) == "run" && arg(1) != true && arg(2) != true), nil
+	case "run-guard":
+		return runGuard(object(arg(0)), object(arg(1))), nil
+	case "queue-state":
+		return queueState(object(arg(0)), object(arg(1))), nil
+	case "read-text":
+		data, err := storage.ReadFile(text(arg(0)))
+		return j.UTF8(string(data)), err
+	case "execution-start":
+		return startExecution(object(arg(0)))
+	case "execution-next":
+		return nextExecution(object(arg(0)), object(arg(1)))
+	case "execution-metadata":
+		return executionMetadata(array(arg(0))), nil
+	case "checkpoint-name":
+		return checkpointName(text(arg(0)), arg(1), arg(2)), nil
 	case "validate":
 		return validateDefinition(arg(0)), nil
 	case "run-as":

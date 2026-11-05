@@ -4,7 +4,7 @@ Operator reference for persistence and recovery. For current usage see [configur
 
 Device-wide settings live in `~/.clara/shared/settings.json`: model endpoints and
 credentials, reasoning levels, audio settings, MCP servers, tool permissions,
-autonomy, memory backend configuration, and SOUL-update preferences. The root is
+autonomy, automatic recall policy, and SOUL-update preferences. The root is
 derived from Core's home, not its workspace. The existing settings editor, tools,
 background services, manual SOUL-update script, and phone bridge all use the same
 settings loader. Device settings use the shared JSON record, owned by the
@@ -23,8 +23,7 @@ with a private, flushed file using mode `0600`.
 
 Each read validates the canonical file, including known nested field types. MCP
 entries require a string name; partial settings and unknown fields are preserved, including across edits.
-Unknown fields remain outside the normalized public settings projection. Explicit
-saves still remove the retired splitting/consolidation memory prompts.
+Unknown fields remain outside the normalized public settings projection.
 A missing file means a new configuration. Malformed or unreadable files report an
 error, remain untouched by reads, and require explicit repair or a valid save.
 
@@ -47,3 +46,9 @@ User-preference saves now use atomic publication too, retaining existing file
 permissions and authorized symlink targets. A publication whose final flush fails
 still triggers reconciliation of visible preferences before reporting the error.
 Durability confirmation retries without rewriting the applied configuration.
+
+## Memory
+
+Songya is the long-term memory engine. Its MCP registration selects the store and
+its `config.json` configures embeddings. Shared `memoryContext` controls automatic
+recall. See [memory](memory.md).

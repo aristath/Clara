@@ -76,10 +76,75 @@ beforeEach(async () => {
 })
 afterEach(async () => {
 	await service.stopToolJobs()
+	vi.restoreAllMocks()
 })
 async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }
+it.each(["save_memory", "save_entity", "save_topic", "save_story"])(
+	"retains interrupted Songya %s for recovery with its original invocation",
+	async (tool) => {
+		mocks.execute
+			.mockImplementationOnce(
+				(_job, signal: AbortSignal) =>
+					new Promise((_done, reject) => {
+						signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true })
+					}),
+			)
+			.mockResolvedValue({ ok: true, text: "Original receipt recovered" })
+		const executor = service.getToolJobExecutor()
+		const input = {
+			name: `mcp__songya__${tool}`,
+			args: { append: "Precious words" },
+			callId: "songya-original",
+			owner,
+			resources: [],
+			dependencies: [],
+		}
+		const job = executor.store.create(input)
+		await executor.tick()
+		await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce())
+		await service.stopToolJobs()
+		expect(executor.store.get(job.id)?.status).toBe("running")
+		const recovered = service.getToolJobExecutor()
+		await recovered.recover()
+		await vi.waitFor(() => expect(recovered.store.get(job.id)?.status).toBe("succeeded"))
+		expect(mocks.execute).toHaveBeenCalledTimes(2)
+		const replay = mocks.execute.mock.calls[1][0] as import("./store").ToolJob
+		expect(replay).toMatchObject({ id: job.id, callId: input.callId, args: input.args, owner })
+	},
+)
+it.each(["save_memory", "save_entity", "save_topic", "save_story"])(
+	"preserves dispatched Songya %s when the caller shuts down",
+	async (tool) => {
+		const { RuntimeShutdownError } = await import("../../core/shutdown")
+		mocks.execute.mockImplementation(
+			(_job, signal: AbortSignal) =>
+				new Promise((_done, reject) => {
+					signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true })
+				}),
+		)
+		const abort = new AbortController()
+		const waiting = service
+			.dispatchToolJob({
+				name: `mcp__songya__${tool}`,
+				args: { append: "accepted words" },
+				callId: "dispatched-songya",
+				owner,
+				resources: [],
+				dependencies: [],
+				signal: abort.signal,
+			})
+			.catch((error) => error as Error)
+		await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce())
+		const store = service.getToolJobExecutor().store
+		const job = store.listMetadata().find((row) => row.callId === "dispatched-songya")!
+		abort.abort(new RuntimeShutdownError())
+		await service.stopToolJobs()
+		expect(await waiting).toBeInstanceOf(RuntimeShutdownError)
+		expect(store.getMetadata(job.id)).toMatchObject({ status: "running", cancelRequested: false })
+	},
+)
 it("continues healthy failure delivery when damaged checkpoints defer cleanup", async () => {
 	service.getToolJobExecutor()
 	const id = `checkpoint:${"0".repeat(64)}`
@@ -103,11 +168,39 @@ it("continues healthy failure delivery when damaged checkpoints defer cleanup", 
 		warning.mockRestore()
 	}
 })
+it("closes admission during shutdown while retaining an uninterruptible completed result", async () => {
+	const { RuntimeShutdownError } = await import("../../core/shutdown")
+	const job = service.enqueueToolJob({
+		name: "controlled",
+		args: {},
+		callId: "closing",
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce())
+	const store = service.getToolJobExecutor().store
+	const stopping = service.stopToolJobs()
+	expect(() =>
+		service.enqueueToolJob({
+			name: "controlled",
+			args: {},
+			callId: "late",
+			owner,
+			resources: [],
+			dependencies: [],
+		}),
+	).toThrow(RuntimeShutdownError)
+	resolve({ ok: true, text: "completed during shutdown" })
+	await stopping
+	expect(store.get(job.id)).toMatchObject({ status: "succeeded", result: { text: "completed during shutdown" } })
+	expect(mocks.execute).toHaveBeenCalledOnce()
+})
 it.each([
-	"memory_create",
-	"memory_list",
-	"memory_vocabulary",
-	"memory_graph",
+	"mcp__songya__save_memory",
+	"mcp__songya__save_entity",
+	"mcp__songya__save_topic",
+	"mcp__songya__save_story",
 	"generate_image",
 	"generate_speech",
 	"mcp__example__write",

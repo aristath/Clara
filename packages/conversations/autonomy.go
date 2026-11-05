@@ -23,6 +23,9 @@ type autonomyRequest struct {
 var autonomyMutex sync.Mutex
 
 func autonomy(r *Object) any {
+	if r.Get("action") == "push-runtime" {
+		return pushRuntimeRequest(r)
+	}
 	autonomyMutex.Lock()
 	defer autonomyMutex.Unlock()
 	if numbers, ok := r.Get("numbers").([]any); ok {
@@ -90,6 +93,8 @@ func (a *autonomyRequest) directory(path string) error {
 
 func (a *autonomyRequest) run() (any, error) {
 	switch a.q.Get("action") {
+	case "tool-policy":
+		return a.toolPolicy()
 	case "privacy":
 		return a.privacy()
 	case "inspect":

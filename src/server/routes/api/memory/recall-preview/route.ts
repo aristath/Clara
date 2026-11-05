@@ -1,4 +1,3 @@
-import { assertMemoryCollection } from "../request"
 import type { MemoryRecallPreview } from "@clara/shared"
 import { normalizeContent } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
@@ -13,9 +12,7 @@ export async function POST({ request }: RequestEvent) {
 	const role = body.role ?? "user"
 	if (role !== "user" && role !== "assistant") error(400, "role must be user or assistant")
 	const start = performance.now()
-	const settings = await loadSettings()
-	assertMemoryCollection(settings, request)
-	const { matches, ...lookup } = await lookupMessageMemories(settings, {
+	const { matches, ...lookup } = await lookupMessageMemories(await loadSettings(), {
 		role,
 		content: normalizeContent(body.text),
 	})

@@ -1,6 +1,6 @@
 import { createClaraClient } from "./account"
 import { live, type LiveStatus } from "../clara-web/src/live-client"
-import { primaryDestinations, moreDestinations } from "../clara-web/src/shell/navigation-items"
+import { primaryDestinations, moreDestinations, destinationHref } from "../clara-web/src/shell/navigation-items"
 import { adjacentTerminal, terminalAfterClose, terminalSize } from "../clara-web/src/shell/terminal-view"
 import { createNativeNavigation, type NativeAlpine } from "./navigation"
 
@@ -99,6 +99,9 @@ export function installNativeShell(Alpine: ShellAlpine): void {
 			})
 			setInterval(wake, 5000)
 			void this.checkProfile()
+		}
+		destination(path: string): string {
+			return destinationHref(path, location.href)
 		}
 		applyTheme(theme: Theme) {
 			this.theme = theme

@@ -1,0 +1,5 @@
+{
+	"configured": ["configured"],
+	"directories": ["configured", "orphan-chat/chats", "orphan-standalone/actions", "legacy/tool-jobs", "empty"],
+	"observed": ["configured", "legacy"]
+}

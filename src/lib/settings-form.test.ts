@@ -36,7 +36,6 @@ describe("deviceSettingsFromSettings", () => {
 				generic: { enabled: false, intervalMs: 1000, minIdleMs: 2000 },
 				user: { enabled: true, intervalMs: 3000, minIdleMs: 4000 },
 			},
-			memoryStore: { userId: "ari" },
 			soulUpdate: { enabled: false },
 			subconsciousEnabled: false,
 			contextSize: 8192,
@@ -56,7 +55,6 @@ describe("deviceSettingsFromSettings", () => {
 			toolPermissions: settings.toolPermissions,
 			toolIntentGuard: settings.toolIntentGuard,
 			autonomy: settings.autonomy,
-			memoryStore: settings.memoryStore,
 			soulUpdate: { enabled: false },
 			subconsciousEnabled: false,
 		})

@@ -331,6 +331,16 @@ func (a *autonomyRequest) queue() (any, error) {
 		return row, nil
 	}
 	if command == "accept" || command == "steer" {
+		retired := obj(obj(a.guard.Get("deletedQueues")).Get(root + "\x00" + str(q.Get("requestId"))))
+		if row == nil && retired != nil && a.deletedConversation(root, str(retired.Get("session_id"))) != "" {
+			if queueConflict(retired, q) {
+				return nil, errors.New("requestId was already used for a different message")
+			}
+			if command == "steer" {
+				return New("receipt", nil), nil
+			}
+			return retired.Copy(), nil
+		}
 		if row != nil {
 			if queueConflict(row, q) {
 				return nil, errors.New("requestId was already used for a different message")
@@ -491,6 +501,12 @@ func (a *autonomyRequest) queueSession(root string) (any, error) {
 		return nil, err
 	}
 	if document == nil {
+		if a.deletedConversation(root, session) != "" {
+			if q.Get("command") == "cutoff" {
+				return float64(0), nil
+			}
+			return []any{}, nil
+		}
 		return nil, errors.New("Conversation queue is unavailable; recovery will retry")
 	}
 	chat := obj(document.Get("chat"))

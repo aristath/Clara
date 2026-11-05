@@ -1,6 +1,3 @@
-import { memoryRevisions } from "../memory/observations"
-import { markdownMemoryEngine } from "../memory/markdown-config"
-import { recollectionReference } from "./related-memories"
 import { isRuntimeObservation } from "@clara/shared"
 import { projectSystemContext } from "./system-context"
 import { loadRecollections } from "../memory/context"
@@ -372,19 +369,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			if (JSON.stringify(refreshedTools) !== JSON.stringify(tools)) {
 				tools = refreshedTools
 				continue
-			}
-			if (run.sessionId && recollections) {
-				const supplied = new Set(
-					projected.messages.flatMap((message) => {
-						const ref = recollectionReference(message)
-						return ref ? [ref.memoryId] : []
-					}),
-				)
-				memoryRevisions(
-					run.sessionId,
-					markdownMemoryEngine(settings).root,
-					[...recollections.values()].flat().filter((memory) => supplied.has(memory.id)),
-				)
 			}
 			const streamEventStart = run.streamEvents.length
 			assertRequestBudget(projected.messages, tools, activeContextWindow, reserved)

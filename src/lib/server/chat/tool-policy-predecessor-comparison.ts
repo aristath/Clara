@@ -1,0 +1,79 @@
+import { createHash } from "node:crypto"
+import { afterAll, expect } from "vitest"
+import { readFileSync } from "node:fs"
+import type { createRunToolExposure } from "./tool-exposure"
+const path = "packages/conversations/testdata/tool-policy-exposure.json"
+const observed: unknown[] = []
+const expected = JSON.parse(readFileSync(path, "utf8")) as unknown[]
+function normalized(value: unknown): unknown {
+	if (typeof value === "string") {
+		try {
+			return JSON.parse(value, (key, v: unknown) => (key === "lastAttemptAt" ? 0 : v)) as unknown
+		} catch {
+			return value
+		}
+	}
+	return value
+}
+function record(method: string, args: unknown[], value: unknown, error?: unknown) {
+	const item = JSON.parse(
+		JSON.stringify({
+			test: expect.getState().currentTestName,
+			method,
+			args,
+			...(error
+				? { error: { name: (error as Error).name, message: (error as Error).message } }
+				: {
+						valueHash: createHash("sha256")
+							.update(JSON.stringify(normalized(value ?? null)))
+							.digest("hex"),
+					}),
+		}),
+	) as unknown
+	expect(item).toEqual(expected[observed.length])
+	observed.push(item)
+}
+afterAll(() => expect(observed).toHaveLength(expected.length))
+
+export function compareToolPolicyPredecessor(create: typeof createRunToolExposure): typeof createRunToolExposure {
+	return (input) => {
+		const exposure = create(input)
+		for (const key of [
+			"visibleTools",
+			"availableDefinitions",
+			"completeStep",
+			"execute",
+			"dispatch",
+			"isDiscoveryTool",
+			"discoveryToolNames",
+		] as const) {
+			const fn = exposure[key]
+			if (!fn) continue
+			Object.assign(exposure, {
+				[key]: (...args: unknown[]) => {
+					let value: unknown
+					try {
+						value = Reflect.apply(fn, exposure, args)
+					} catch (error) {
+						record(key, args, null, error)
+						throw error
+					}
+					if (value instanceof Promise)
+						return (value as Promise<unknown>).then(
+							(result) => {
+								record(key, args, result)
+								return result
+							},
+							(error) => {
+								record(key, args, null, error)
+								throw error
+							},
+						)
+					record(key, args, value)
+					return value
+				},
+			})
+		}
+		return exposure
+	}
+}

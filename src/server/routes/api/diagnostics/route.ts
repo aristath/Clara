@@ -34,7 +34,6 @@ export async function GET() {
 	const playbookList = playbooks.status === "fulfilled" ? playbooks.value : []
 	const invalidPlaybooks = playbookList.filter(isInvalidPlaybookEntry)
 	const validPlaybooks = playbookList.filter((playbook) => !isInvalidPlaybookEntry(playbook))
-	const chatMemoryPlaybook = validPlaybooks.find((playbook) => playbook.id === "chat-memory-review")
 	return json({
 		now: Date.now(),
 		core: { version: packageMetadata.version },
@@ -65,13 +64,6 @@ export async function GET() {
 				: { ok: false, error: errorMessage(playbooks.reason) },
 		memory: {
 			context: memoryContextFromSettings(settings),
-			reviewPlaybook: chatMemoryPlaybook
-				? {
-						id: chatMemoryPlaybook.id,
-						enabled: chatMemoryPlaybook.enabled,
-						schedule: chatMemoryPlaybook.schedule,
-					}
-				: null,
 		},
 		mcp:
 			mcpResult.status === "fulfilled"

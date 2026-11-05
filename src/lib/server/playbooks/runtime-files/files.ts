@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { resolve } from "node:path"
 import { PlaybookStorageError } from "./records"
 import { playbookQuery } from "./engine"
+import { GoTransportError } from "../../core/go-engine"
 
 type Prepared = { name: string; operation: Record<string, unknown> } | null
 interface ErrorDetail {
@@ -168,13 +169,13 @@ export class PlaybookFiles {
 }
 
 /** Retry saving the retained result/event, without repeating the external action. */
-export async function persistPlaybookChange<T>(change: () => T, delay = 3000): Promise<T> {
+export async function persistPlaybookChange<T>(change: () => T | Promise<T>, delay = 3000): Promise<T> {
 	let attempt: () => unknown = change
 	for (;;) {
 		try {
-			return attempt() as T
+			return (await attempt()) as T
 		} catch (error) {
-			if (!(error instanceof PlaybookStorageError)) throw error
+			if (!(error instanceof PlaybookStorageError) && !(error instanceof GoTransportError)) throw error
 			if (error instanceof PendingPlaybookSave) attempt = error.retry
 			console.warn("Retrying playbook persistence:", error.message)
 			await new Promise((resolve) => setTimeout(resolve, delay))

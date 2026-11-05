@@ -16,7 +16,10 @@ function setup(backend: JobBackend, path = ":memory:", concurrency = 8) {
 	executors.push(executor)
 	return { store, executor }
 }
-function create(store: ToolJobStore, options: Partial<Pick<ToolJob, "callId" | "resources" | "dependencies">> = {}) {
+function create(
+	store: ToolJobStore,
+	options: Partial<Pick<ToolJob, "name" | "callId" | "resources" | "dependencies">> = {},
+) {
 	return store.create({
 		name: "action",
 		args: { value: 1 },
@@ -75,7 +78,6 @@ it("retains a remote video's GPU reservation between polls and releases it on co
 	const { store, executor } = setup({
 		execute,
 		track: (job) => (job.callId === "video" ? [{ kind: "video", id: "remote" }] : []),
-		holdPendingResources: (job) => job.external.some((external) => external.kind === "video"),
 		poll: () => Promise.resolve(done ? { ok: true, text: "video completed" } : null),
 	})
 	const video = create(store, { callId: "video", resources: ["test:video-gpu"] })
@@ -96,7 +98,6 @@ it("restores a pending video's GPU reservation before starting another queued GP
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "new generation" }))
 	const { store, executor } = setup({
 		execute,
-		holdPendingResources: () => true,
 		poll: () => Promise.resolve(null),
 	})
 	const waitingImage = create(store, { callId: "image", resources: ["test:recovered-video-gpu"] })
@@ -143,7 +144,6 @@ it("keeps a pending job's poll delay until its next observation is due", async (
 it("lets a coordinator await child tools even with only one ordinary worker slot", async () => {
 	const setupResult: ReturnType<typeof setup> = setup(
 		{
-			isCoordinator: (job) => job.callId === "coordinator",
 			execute: async (job) => {
 				if (job.callId !== "coordinator") return { ok: true, text: "child finished" }
 				const child = create(setupResult.store, { callId: "child" })
@@ -155,14 +155,14 @@ it("lets a coordinator await child tools even with only one ordinary worker slot
 		1,
 	)
 	const { executor, store } = setupResult
-	const job = create(store, { callId: "coordinator" })
+	const job = create(store, { callId: "coordinator", name: "run_playbook" })
 	expect((await executor.wait(job.id, undefined, 1000)).result?.text).toBe("child finished")
 })
 
 it("recovers idempotent coordinator admission while marking an interrupted mutation unknown", async () => {
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "resumed" }))
-	const { store, executor } = setup({ execute, canResume: (job) => job.callId === "coordinator" })
-	const coordinator = create(store, { callId: "coordinator" })
+	const { store, executor } = setup({ execute })
+	const coordinator = create(store, { callId: "coordinator", name: "run_playbook" })
 	const mutation = create(store, { callId: "mutation" })
 	store.claim(coordinator.id)
 	store.claim(mutation.id)
@@ -175,7 +175,6 @@ it("recovers idempotent coordinator admission while marking an interrupted mutat
 it("fails a child requiring its waiting ancestor's resource instead of deadlocking", async () => {
 	const setupResult: ReturnType<typeof setup> = setup(
 		{
-			isCoordinator: (job) => job.callId === "coordinator",
 			execute: async (job) => {
 				if (job.callId !== "coordinator") throw new Error("Child must not execute")
 				const child = setupResult.store.create({
@@ -191,7 +190,7 @@ it("fails a child requiring its waiting ancestor's resource instead of deadlocki
 		1,
 	)
 	const { executor, store } = setupResult
-	const parent = create(store, { callId: "coordinator", resources: ["test:identity"] })
+	const parent = create(store, { callId: "coordinator", name: "run_playbook", resources: ["test:identity"] })
 	expect((await executor.wait(parent.id, undefined, 1000)).result).toMatchObject({
 		ok: false,
 		text: expect.stringContaining("deadlock") as unknown,
@@ -442,14 +441,14 @@ it("polls, checks dependencies and shuts down without reading historical payload
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Child finished" }))
 	const { store, executor } = setup({
 		execute,
-		canStart: (job) => job.callId !== "held",
+		runtimeFacts: () => ({ initializing: true }),
 		deliver: () => Promise.resolve(),
 	})
 	const history = create(store, { callId: "history" })
 	store.finish(history.id, "succeeded", { ok: true, text: "Historical result" })
 	patchJob(store, history.id, { deliveredAt: Date.now() })
 	corruptJobPayloads(store, history.id)
-	const held = create(store, { callId: "held" })
+	const held = create(store, { callId: "held", resources: ["initializing:fixture"] })
 	corruptJobPayloads(store, held.id)
 	const child = create(store, { callId: "child", dependencies: [history.id] })
 	await executor.tick()
@@ -471,7 +470,6 @@ it.each(["run_playbook", "generate_image", "edit_image", "generate_video", "imag
 						{ once: true },
 					),
 				),
-			canResume: (job) => job.name === name,
 		})
 		const job = first.store.create({
 			name,
@@ -486,7 +484,7 @@ it.each(["run_playbook", "generate_image", "edit_image", "generate_video", "imag
 		await first.executor.shutdown()
 		expect(first.store.get(job.id)?.status).toBe("running")
 		const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Original durable capture completed" }))
-		const resumed = new ToolJobExecutor(first.store, { execute, canResume: (item) => item.name === name })
+		const resumed = new ToolJobExecutor(first.store, { execute })
 		executors.push(resumed)
 		await resumed.recover()
 		expect((await resumed.wait(job.id)).result?.text).toBe("Original durable capture completed")
@@ -505,7 +503,6 @@ it("releases a completed video's GPU during publication recovery and preserves t
 	const backend: JobBackend = {
 		execute,
 		track: (job) => (job.callId === "video" ? [{ kind: "video", id: "rendered" }] : []),
-		holdPendingResources: (job) => job.external.some((e) => e.kind === "video" && !e.metadata?.receipt),
 		poll: (job) => {
 			if (!job.external[0].metadata?.receipt)
 				store.pending(

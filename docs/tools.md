@@ -26,7 +26,7 @@ listing groups. Calling `tools_list({})` returns that guide without connecting
 sources, loading schemas, or changing existing candidates. Unknown groups return
 `unknown_group` and the valid guide; malformed arguments are rejected.
 
-Built-in categories supply logical groups such as `memory`, `images`,
+Built-in categories supply logical groups such as `conversation-memory`, `images`,
 `documentation`, and `events`. SearXNG and Firefox share `web` with Core URL
 reading. Other configured MCP sources default to `mcp:<server-name>`; optional
 MCP configuration `group` assigns a lowercase capability identifier such as
@@ -52,9 +52,20 @@ starts with the permitted direct tools and discovery.
 For example, call `tools_list({"group":"documentation"})`, then call `read_doc`
 with `{"path":"playbooks.md"}` using its revealed schema. Listing tools grants no additional permissions.
 
-Permissions filter exact operational names before binding. Revealing schemas does
-not grant permission. Device settings contain Chat and Playbooks permission
-profiles; durable autonomy runs reuse Chat permissions. Contextual capabilities
+Go evaluates profile permissions, advanced-tool inheritance, delegated-worker restrictions,
+grouping, discovery responses, visible schemas, and tool-family retention through the
+existing conversations bridge. Permission defaults reuse the settings package. Each
+calculation shares a normalized profile and its conversation reads; no policy cache
+survives between requests.
+
+Core retains executable bindings, MCP connections, cancellation, and the run-local
+discovered/used tool names. Calculation-worker replacement preserves those names
+without replaying effects. A new Core run starts fresh. Execution checks current
+authorization again, including after an awaited MCP reconnect.
+
+Permissions filter exact operational names before advertising. Revealing schemas does
+not grant permission. Device settings contain Chat, Playbooks, Inner thoughts,
+and Self-directed time permission profiles. Contextual capabilities
 also require their `ToolContext` callbacks/data.
 
 MCP names are canonical `mcp__<server>__<tool>`. Invalid/overlong/colliding names
@@ -143,19 +154,12 @@ unknown enums, and unmet dependencies.
 
 ## Memory Tools
 
-The Memory group provides `memory_create`, `memory_search`, `memory_list`,
-`memory_read`, `memory_update`, and `memory_delete`. All content arguments use
-`content`; search uses `query`. Create/read/update return consistent complete records with ID, content, title and
-metadata. Metadata is replaced completely when supplied and preserved when omitted.
-No preceding read or model-managed hash is required. Real conflicts return the
-current record and attempted change for reconciliation.
-
-Search defaults to combined semantic/text retrieval, with explicit text mode and
-reported text fallback when embeddings fail. Use paginated listing for complete
-coverage. The Memory details group retains vocabulary and graph traversal.
-All memory arguments are literal data, never filesystem paths. Writes use the
-existing durable publication and retry mechanisms, without attaching chat evidence.
-See [memory](memory.md) for exact calls, filters, pagination and storage contracts.
+Songya’s `mcp:songya` group supplies long-term memory tools and compact usage
+guidance. Use `save_memory` for accounts, `id` plus `append` for enrichment,
+`recall_memory` for connected accounts, and `search_memory(mode:"semantic")` for
+meaning-based retrieval. Memories link to brief entities and shared topics.
+The current user is supplied automatically; Clara’s own accounts use `user:"clara"`.
+See [memory](memory.md).
 
 ## URL reading and scratchpad
 

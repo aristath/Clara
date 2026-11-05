@@ -114,6 +114,7 @@ export interface Asset {
 export interface MediaLibraryDetails extends Asset {
 	requestedPrompt: string | null
 	generationPrompt: string | null
+	adapters: { name: string; id?: string; filename?: string; strength?: number }[] | null
 }
 /** Editable library metadata, independent of generation provenance. */
 export interface MediaUpdate {
@@ -327,7 +328,7 @@ export interface TodoItem {
 	recurrenceIndex: number
 }
 export interface TodoItemInput {
-	/** Stable identity for retrying the same create after an interrupted response. */
+	/** Stable identity for retrying an interrupted create. */
 	requestId?: string
 	title: string
 	description?: string
@@ -586,19 +587,6 @@ export interface DeviceSettings {
 	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */
 	soulUpdate?: {
 		enabled?: boolean
-	}
-	memoryStore?: {
-		revisionPrompt?: string
-		reviewPrompt?: string
-		organizationPrompt?: string
-		organizationNeighbors?: number
-		userId?: string
-		collectionName?: string
-		embeddingModel?: string
-		embeddingBaseUrl?: string
-		embeddingApiKey?: string
-		embeddingDims?: number
-		duplicateThreshold?: number
 	}
 }
 /** Availability of the existing tunnel's authenticated web origin. */
@@ -1089,11 +1077,6 @@ export interface DiagnosticsResponse {
 	}
 	memory?: {
 		context?: DeviceSettings["memoryContext"]
-		reviewPlaybook?: {
-			id?: string
-			enabled?: boolean
-			schedule?: string | null
-		} | null
 	}
 	mcp?: {
 		ok?: boolean
@@ -1167,67 +1150,16 @@ export type WorkspaceFileAction =
 			action: "delete"
 			path: string
 	  }
-export type MemoryValue =
-	| {
-			type: "text"
-			text: string
-	  }
-	| {
-			type: "number"
-			number: number
-	  }
-	| {
-			type: "boolean"
-			boolean: boolean
-	  }
-	| {
-			type: "reference"
-			ref: string
-	  }
-	| {
-			type: "time"
-			time: {
-				date?: string
-				start?: string
-				end?: string
-				approximate?: boolean
-				unknown?: boolean
-				description?: string
-			}
-	  }
-	| {
-			type: "list"
-			items: MemoryValue[]
-	  }
-export type MemoryTaxonomies = Record<string, MemoryValue[]>
-export interface MemoryRecord {
-	hash?: string
-	id: string
-	content: string
-	title?: string
-	kind?: string
-	taxonomies?: MemoryTaxonomies
-	tags?: unknown
-	metadata?: unknown
-	created_at?: number | null
-	updated_at?: number | null
-	last_seen_at?: number | null
-	salience?: number | null
-	decay_lambda?: number | null
-	version?: number | null
-	relevance?: number | null
-	similarity?: number | null
-	score?: number | null
-}
 export interface MemoryRecallPreview {
 	text: string
 	role: "user" | "assistant"
-	status: "ready" | "disabled" | "no_text" | "continuation"
+	status: "ready" | "disabled" | "no_text" | "continuation" | "unavailable"
 	enabled: boolean
 	limit: number
 	minScore: number
 	timeoutMs: number
 	elapsedMs: number
+	diagnostics?: string[]
 	candidates: {
 		id: string
 		content: string
@@ -1244,80 +1176,41 @@ export interface MemoryRecallPreview {
 			| "continuation"
 	}[]
 }
-export interface MemoryConfiguration {
-	organizationPrompt?: string
-	revisionPrompt?: string
-	reviewPrompt?: string
-
-	collections: {
-		normal: string
-	}
-	defaults: {
-		scope: string
-		collection: string
-		embedding: {
-			model: string
-			baseUrl: string
-			dimensions: number
-		}
-	}
+export interface SongyaRecord {
+	id: string
+	source?: string
+	pending?: boolean
+	unconfirmed?: boolean
+	kind: "memories" | "stories" | "entities" | "topics"
+	user?: string
+	title: string
+	body: string
+	context?: string
+	time: { description?: string; earliest?: string; latest?: string }
+	relations?: { type: string; target: string }[]
+	redirects?: string[]
 }
-export interface MemoryStats {
+export type SongyaSummary = Pick<
+	SongyaRecord,
+	"id" | "source" | "kind" | "user" | "title" | "pending" | "unconfirmed"
+> & { preview: string }
+export interface SongyaMemoryConfiguration {
+	engine: "songya"
+	store: string
+	config: string
+	model: string
+	base_url: string
+	incomplete: boolean
+	owners: string[]
+}
+export type MemoryConfiguration = SongyaMemoryConfiguration
+export interface SongyaMemoryStats {
+	engine: "songya"
 	totalMemories: number
-	recentMemories: number
-	avgSalience?: string
-	decayStats?: {
-		total: number
-		avgLambda: string
-		minSalience: string
-		maxSalience: string
-	}
-	source: string
-	baseUrl?: string
-	dbPath?: string
-	backend?: string
-	duplicateThreshold?: number
-	system?: {
-		memoryUsage?: number
-		heapUsed?: number
-		heapTotal?: number
-		uptime?: {
-			seconds: number
-			days: number
-			hours: number
-		}
-	}
-	config?: Record<string, unknown>
-}
-export interface MemoryListResult {
-	items: MemoryRecord[]
-	total: number
-	source: string
-}
-export interface MemoryListOptions {
-	query?: string
-	filters?: Record<string, string | string[] | undefined>
-	limit?: number
-	offset?: number
-}
-export interface MemoryInput {
-	/** Stable identity for an explicit browser create retry. */
-	requestId?: string
-	title?: string
-	kind?: string
-	taxonomies?: MemoryTaxonomies
-	content: string
-	tags?: string[]
-	metadata?: Record<string, unknown>
-}
-export interface MemoryUpdateInput {
-	expectedHash: string
-	title?: string
-	kind?: string
-	taxonomies?: MemoryTaxonomies
-	content?: string
-	tags?: string[]
-	metadata?: Record<string, unknown>
+	entities: number
+	topics: number
+	stories: number
+	diagnostics?: { path: string; message: string }[]
 }
 export function textContent(text: string): MessageContent {
 	return { version: 1, parts: text ? [{ type: "text", text }] : [] }
