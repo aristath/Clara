@@ -87,9 +87,6 @@
   "defaults": {
     "adapters": [
       {
-        "id": "realism-engine"
-      },
-      {
         "id": "softwatercolor"
       }
     ],
