@@ -65,7 +65,7 @@ import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { confirmDiscardSettingsChanges, setSettingsDirty } from "../dirty-state"
 import { queryKeys } from "../query-keys"
-import { MemorySettings, memorySettingsDraft, memoryStoreFromDraft } from "./MemorySettings"
+import { MemorySettings, memorySettingsDraft } from "./MemorySettings"
 import { CompactionSettings } from "./CompactionSettings"
 import { ModelTemplateSettings } from "./ModelTemplateSettings"
 import { SoundLibrarySettings } from "./SoundLibrarySettings"
@@ -176,7 +176,7 @@ export function SettingsView() {
 	const saveMutation = useMutation({
 		mutationFn: async (current: SettingsDraft) => {
 			if (!settingsQuery.data) throw new Error("Settings not loaded")
-			const { device, preferences, identity } = payloadFromDraft(current, settingsQuery.data)
+			const { device, preferences, identity } = payloadFromDraft(current)
 			const saves: Promise<unknown>[] = [
 				clara.settings.saveDevice(device),
 				clara.settings.saveUserPreferences(preferences),
@@ -1647,10 +1647,7 @@ function draftFromSettings(settings: Settings, identity: Identity) {
 	}
 }
 
-function payloadFromDraft(
-	draft: SettingsDraft,
-	source: Settings,
-): {
+function payloadFromDraft(draft: SettingsDraft): {
 	device: DeviceSettings
 	preferences: UserPreferences
 	identity: Identity & { soulDefinition: SoulDefinition }
@@ -1713,7 +1710,6 @@ function payloadFromDraft(
 			},
 		},
 		soulUpdate: { enabled: draft.soulUpdateEnabled },
-		memoryStore: memoryStoreFromDraft(draft, source),
 	}
 
 	const preferences: UserPreferences = {

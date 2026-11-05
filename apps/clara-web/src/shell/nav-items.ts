@@ -42,7 +42,7 @@ export const MORE_NAV: NavItem[] = [
 	{ to: "/desktop", label: "Desktop", icon: Monitor },
 	{ to: "/files", label: "Files", icon: Files },
 	{ to: "/media", label: "Media library", icon: Images },
-	{ to: "/memory", label: "Memory", icon: Brain },
+	{ to: "/memory", label: "Memories", icon: Brain },
 	{ to: "/skills", label: "Skills", icon: Sparkles },
 	{ to: "/settings", label: "Settings", icon: Settings },
 	{ to: "/connect", label: "Connect", icon: QrCode },

@@ -12,7 +12,6 @@ vi.mock("../core/identity", () => ({ loadIdentity: vi.fn(() => ({ soul: "SOUL_MA
 vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("ROOM_MARKER") }))
 vi.mock("../events/context", () => ({ formatEventContext: () => "EVENT_MARKER" }))
 vi.mock("../todos/context", () => ({ todoContext: () => "TODO_MARKER" }))
-vi.mock("../memory/vocabulary-context", () => ({ memoryVocabularyContext: () => Promise.resolve("TAXONOMY_MARKER") }))
 vi.mock("../inner-voice/instructions", () => ({ loadInnerInstructions: () => "INNER_MARKER" }))
 const settings: Settings = {
 	defaultModel: "model",
@@ -20,7 +19,6 @@ const settings: Settings = {
 	llmApiKey: "local",
 	workspace: "/tmp",
 	mcpServers: [],
-	memoryStore: {},
 }
 
 it.each(["chat", "subconscious", "autonomy"] as const)(

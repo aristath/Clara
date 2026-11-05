@@ -36,17 +36,5 @@ exclude credentials. Restart the MCP connection after configuration changes.
 authoritative. Changed records and model/endpoint changes receive new cache keys;
 damaged vectors rebuild. Automatic injection never uses lexical fallback scores.
 
-## Cutover and rollback
-
-The shared setting `memoryEngine` defaults to `"songya"`. Set it explicitly to
-`"legacy"` and restart Core to re-enable the retained implementation. Songya failures
-never change this setting. Its active tools remain MCP tools; no duplicate native
-memory wrappers or old record-schema emulation is used.
-
-While Songya is selected, legacy engine construction, tools, APIs and workers are
-guarded. Legacy captures and interrupted/queued actions remain durable and dormant.
-The existing embedding service, conversation notes and other shared services stay
-available. No records are moved or migrated during the switch.
-
-See [memory](memory.md) for agent usage and automatic recall; the
-[legacy reference](legacy-memory.md) documents the retained code and storage.
+See [memory](memory.md) for agent usage and automatic recall. Songya is Clara’s
+only long-term memory engine. Conversation notes and chat history remain separate.

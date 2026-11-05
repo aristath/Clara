@@ -170,13 +170,6 @@
 				}
 			},
 			{
-				"callId": "paused",
-				"status": "running",
-				"cancelRequested": false,
-				"external": [],
-				"result": null
-			},
-			{
 				"callId": "dependent",
 				"status": "failed",
 				"cancelRequested": false,

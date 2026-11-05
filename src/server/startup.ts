@@ -1,6 +1,5 @@
 import runtime from "../lib/server/core/runtime-config.ts"
 import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-deletion"
-import { startMemoryConsolidation, stopMemoryConsolidation } from "$lib/server/memory/consolidation-service"
 import { shutdownSoundPlayback } from "$lib/server/integrations/sound-renderer"
 import { startMemoryRecall, stopMemoryRecall } from "$lib/server/memory/context"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
@@ -42,7 +41,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	startChatMessageQueue()
 	startChatCompaction()
 	startMemoryRecall()
-	startMemoryConsolidation()
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>
 		console.error("Failed to configure default breathing:", errorMessage(err)),
@@ -86,7 +84,6 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopChatMessageQueue,
 		stopChatCompaction,
 		stopMemoryRecall,
-		stopMemoryConsolidation,
 		stopAutomationRuntime,
 		stopCalendarSync,
 		stopClaraAutomationEventBridge,

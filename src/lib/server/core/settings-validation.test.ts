@@ -390,55 +390,6 @@ describe("validateDeviceSettings — shared context policy", () => {
 	})
 })
 
-describe("validateDeviceSettings — memoryStore", () => {
-	it("drops retired backend and vector-store fields from saved settings", () => {
-		const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
-		expect(
-			validateDeviceSettings({
-				...base,
-				memoryStore: {
-					backend: "anything",
-					vectorStoreConfig: { host: "unused" },
-					llmModel: "unused",
-					infer: true,
-				},
-			}).memoryStore,
-		).toEqual({})
-	})
-
-	it("preserves flat Markdown scope and embedding settings", () => {
-		const result = validateDeviceSettings({
-			llmBaseUrl: "",
-			llmApiKey: "",
-			defaultModel: "",
-			mcpServers: [],
-			memoryStore: {
-				userId: " user-1 ",
-				collectionName: " memories ",
-
-				embeddingModel: "BAAI/bge-m3",
-				embeddingBaseUrl: "http://localhost:8080/v1",
-				embeddingApiKey: "embedding-key",
-				embeddingDims: 768.8,
-
-				duplicateThreshold: 1.4,
-			},
-		})
-
-		expect(result.memoryStore).toEqual({
-			userId: "user-1",
-			collectionName: "memories",
-
-			embeddingModel: "BAAI/bge-m3",
-			embeddingBaseUrl: "http://localhost:8080/v1",
-			embeddingApiKey: "embedding-key",
-			embeddingDims: 768,
-
-			duplicateThreshold: 1,
-		})
-	})
-})
-
 describe("reasoning settings", () => {
 	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
 	it("supports arbitrary model-specific effort labels and disabling the parameter", () => {
@@ -487,36 +438,4 @@ describe("settings scope enforcement", () => {
 			}).innerVoiceModel,
 		).toBe("cpu-reflection")
 	})
-})
-
-it.each(["revisionPrompt", "reviewPrompt", "organizationPrompt"] as const)(
-	"validates the optional memory %s",
-	(field) => {
-		expect(
-			validateDeviceSettings({
-				mcpServers: [],
-				llmBaseUrl: "",
-				llmApiKey: "",
-				defaultModel: "",
-				memoryStore: { [field]: "Custom instruction" },
-			}).memoryStore?.[field],
-		).toBe("Custom instruction")
-		expect(() =>
-			validateDeviceSettings({
-				mcpServers: [],
-				llmBaseUrl: "",
-				llmApiKey: "",
-				defaultModel: "",
-				memoryStore: { [field]: 17 },
-			}),
-		).toThrow(`memoryStore.${field}`)
-	},
-)
-
-it("accepts file-configured organization neighbour counts", () => {
-	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
-	expect(validateDeviceSettings({ ...base, memoryStore: { organizationNeighbors: "12" } }).memoryStore).toMatchObject(
-		{ organizationNeighbors: 12 },
-	)
-	expect(() => validateDeviceSettings({ ...base, memoryStore: { organizationNeighbors: 0 } })).toThrow("positive")
 })

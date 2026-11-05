@@ -73,13 +73,7 @@ export interface ExternalContextPart {
 }
 export type ChatAttachmentPart = ImagePart | ExternalContextPart
 export type MessagePart =
-	| TextPart
-	| ImagePart
-	| AudioPart
-	| VideoPart
-	| ToolCallPart
-	| ToolResultPart
-	| ExternalContextPart
+	TextPart | ImagePart | AudioPart | VideoPart | ToolCallPart | ToolResultPart | ExternalContextPart
 // version 1: text/image/audio only. version 2: may also carry tool_call/tool_result parts.
 // version 3: may also carry explicitly untrusted external context.
 export interface MessageContent {
@@ -532,7 +526,6 @@ export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
 export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 export const DEFAULT_PRESENCE_CONTEXT_MESSAGES = 5
 export interface DeviceSettings {
-	memoryEngine?: "songya" | "legacy"
 	/** Master switch for new private thought and autonomy runs. Absent = enabled. */
 	subconsciousEnabled?: boolean
 	/** Shared context ceiling; 0 uses the selected model's advertised capacity. */
@@ -589,19 +582,6 @@ export interface DeviceSettings {
 	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */
 	soulUpdate?: {
 		enabled?: boolean
-	}
-	memoryStore?: {
-		revisionPrompt?: string
-		reviewPrompt?: string
-		organizationPrompt?: string
-		organizationNeighbors?: number
-		userId?: string
-		collectionName?: string
-		embeddingModel?: string
-		embeddingBaseUrl?: string
-		embeddingApiKey?: string
-		embeddingDims?: number
-		duplicateThreshold?: number
 	}
 }
 /** Availability of the existing tunnel's authenticated web origin. */
@@ -702,11 +682,7 @@ export interface PlaybookUntilStep extends PlaybookStepBase {
 	body: PlaybookStep[]
 }
 export type PlaybookStep =
-	| PlaybookInlineStep
-	| PlaybookConditionStep
-	| PlaybookLoopStep
-	| PlaybookUntilStep
-	| PlaybookOrchestratorStep
+	PlaybookInlineStep | PlaybookConditionStep | PlaybookLoopStep | PlaybookUntilStep | PlaybookOrchestratorStep
 export interface PlaybookOrchestratorStep extends PlaybookStepBase {
 	type: "orchestrator"
 	file: string
@@ -1096,11 +1072,6 @@ export interface DiagnosticsResponse {
 	}
 	memory?: {
 		context?: DeviceSettings["memoryContext"]
-		reviewPlaybook?: {
-			id?: string
-			enabled?: boolean
-			schedule?: string | null
-		} | null
 	}
 	mcp?: {
 		ok?: boolean
@@ -1174,58 +1145,6 @@ export type WorkspaceFileAction =
 			action: "delete"
 			path: string
 	  }
-export type MemoryValue =
-	| {
-			type: "text"
-			text: string
-	  }
-	| {
-			type: "number"
-			number: number
-	  }
-	| {
-			type: "boolean"
-			boolean: boolean
-	  }
-	| {
-			type: "reference"
-			ref: string
-	  }
-	| {
-			type: "time"
-			time: {
-				date?: string
-				start?: string
-				end?: string
-				approximate?: boolean
-				unknown?: boolean
-				description?: string
-			}
-	  }
-	| {
-			type: "list"
-			items: MemoryValue[]
-	  }
-export type MemoryTaxonomies = Record<string, MemoryValue[]>
-export interface MemoryRecord {
-	hash?: string
-	id: string
-	content: string
-	title?: string
-	kind?: string
-	taxonomies?: MemoryTaxonomies
-	tags?: unknown
-	metadata?: unknown
-	created_at?: number | null
-	updated_at?: number | null
-	last_seen_at?: number | null
-	salience?: number | null
-	decay_lambda?: number | null
-	version?: number | null
-	relevance?: number | null
-	similarity?: number | null
-	score?: number | null
-}
 export interface MemoryRecallPreview {
 	text: string
 	role: "user" | "assistant"
@@ -1279,26 +1198,7 @@ export interface SongyaMemoryConfiguration {
 	incomplete: boolean
 	owners: string[]
 }
-export type MemoryConfiguration = LegacyMemoryConfiguration | SongyaMemoryConfiguration
-export interface LegacyMemoryConfiguration {
-	engine?: "legacy"
-	organizationPrompt?: string
-	revisionPrompt?: string
-	reviewPrompt?: string
-
-	collections: {
-		normal: string
-	}
-	defaults: {
-		scope: string
-		collection: string
-		embedding: {
-			model: string
-			baseUrl: string
-			dimensions: number
-		}
-	}
-}
+export type MemoryConfiguration = SongyaMemoryConfiguration
 export interface SongyaMemoryStats {
 	engine: "songya"
 	totalMemories: number
@@ -1306,61 +1206,6 @@ export interface SongyaMemoryStats {
 	topics: number
 	stories: number
 	diagnostics?: { path: string; message: string }[]
-}
-export interface MemoryStats {
-	totalMemories: number
-	recentMemories: number
-	avgSalience?: string
-	decayStats?: {
-		total: number
-		avgLambda: string
-		minSalience: string
-		maxSalience: string
-	}
-	source: string
-	baseUrl?: string
-	dbPath?: string
-	backend?: string
-	duplicateThreshold?: number
-	system?: {
-		memoryUsage?: number
-		heapUsed?: number
-		heapTotal?: number
-		uptime?: {
-			seconds: number
-			days: number
-			hours: number
-		}
-	}
-	config?: Record<string, unknown>
-}
-export interface MemoryListResult {
-	items: MemoryRecord[]
-	total: number
-	source: string
-}
-export interface MemoryListOptions {
-	query?: string
-	filters?: Record<string, string | string[] | undefined>
-	limit?: number
-	offset?: number
-}
-export interface MemoryInput {
-	title?: string
-	kind?: string
-	taxonomies?: MemoryTaxonomies
-	content: string
-	tags?: string[]
-	metadata?: Record<string, unknown>
-}
-export interface MemoryUpdateInput {
-	expectedHash: string
-	title?: string
-	kind?: string
-	taxonomies?: MemoryTaxonomies
-	content?: string
-	tags?: string[]
-	metadata?: Record<string, unknown>
 }
 export function textContent(text: string): MessageContent {
 	return { version: 1, parts: text ? [{ type: "text", text }] : [] }

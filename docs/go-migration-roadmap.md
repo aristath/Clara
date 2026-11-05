@@ -293,12 +293,11 @@ timers only after their effect endpoints and state owners are ready.
 - [ ] **M5.3** Move SOUL daily/reaction/MAGI orchestration, model requests and
       publication. Retain current user timezone, permitted maintenance windows and
       idle requirements; test scheduling outside the allowed window and after restart.
-- [ ] **M5.4** Move active Songya clients, memory recall/context integration,
-      embeddings and memory-review scheduling. Explicitly decide whether configured
-      legacy memory remains supported: migrate its remaining orchestration if kept;
-      if retired, obtain a separate product decision and preserve existing data and
-      accepted work. Do not recreate an obsolete memory engine merely because TS
-      source is still present. Preserve applicable maintenance-hour restrictions.
+- [ ] **M5.4** Move Songya clients and automatic recall/context integration.
+      Songya owns query and record embeddings. The legacy memory engine is retired
+      by the user's explicit product decision; its tools, workers, settings and
+      build dependency have been removed. Preserve stored memory data and accepted
+      historical work. Do not recreate the retired engine or its maintenance scheduler.
 - [ ] **M5.5** Move speech parameters/modes, batches, partial clips, references,
       WAV/base64 handling and playback coordination. Remove unnecessary Go → Node
       PCM → Go round trips. Move voice focus, listener lifecycle, recording,

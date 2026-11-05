@@ -57,8 +57,7 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [automations](../src/lib/server/automations): user-store rules, triggers, durable
   runs, decisions, scheduling, and event dispatch.
 - [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
-- [memory](../src/lib/server/memory): unified Markdown records, the standalone Go engine, embeddings,
-  taxonomy-aware retrieval, and context recall.
+- [memory](../src/lib/server/memory): Songya MCP and query clients, record browsing, and automatic context recall.
 - [soul](../src/lib/server/soul): daily reaction-driven identity review. Go conversations
   selects and acknowledges reviewed reactions; Go identity prepares logical SOUL
   proposals for both the daily pipeline and interactive tools. Core retains the
@@ -145,7 +144,7 @@ Android uses the existing Cloudflare origin for the actual website and its APIs.
 
 The [Rust URL summarizer](../apps/url-summarizer/README.md) owns fetching,
 extraction, summaries, and its `content.sqlite` cache. Core's `read_url` calls it.
-The inference service owns chat models; the shared [embeddings client](../src/lib/server/embeddings.ts)
+The inference service owns chat models; Songya’s configured embedding client
 serves semantic memory retrieval. Chat search reads Markdown directly. Images/TTS share a B60 gateway; CPU ASR has
 independent admission. Breathing generation is CPU-only. See [images](images.md),
 [voice](voice.md) and [breathing](breathing.md).

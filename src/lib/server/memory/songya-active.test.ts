@@ -10,11 +10,8 @@ import type {
 	SongyaMemoryConfiguration,
 	MemoryRecallPreview,
 } from "@clara/shared"
-import { isLegacyMemory } from "./active"
 import { songyaQuery, songyaWrite, type SongyaRecall, type SongyaPage } from "./songya"
 import { loadRecollections } from "./context"
-import { MemoryConsolidator, startMemoryConsolidation, stopMemoryConsolidation } from "./consolidation-service"
-import * as legacy from "./markdown-config"
 import * as settingsModule from "../core/settings"
 import { shutdownPool } from "../integrations/mcp-pool"
 import { runWithUserContext } from "../core/users"
@@ -96,7 +93,6 @@ beforeEach(async () => {
 	fixtureSession(files, "chat")
 })
 afterEach(async () => {
-	await stopMemoryConsolidation()
 	await shutdownPool()
 	server.closeAllConnections()
 	await new Promise<void>((r) => server.close(() => r()))
@@ -133,19 +129,9 @@ it("uses the same shorthand registration paths for MCP writes and application qu
 	)
 })
 
-it("defaults to Songya, preserves accepted legacy work, and never opens legacy storage through active paths", async () => {
-	const old = legacy.markdownMemoryRoot({ userId: "user-1", collectionName: "retained-legacy" })
-	mkdirSync(old, { recursive: true })
-	writeFileSync(
-		join(old, ".consolidation.json"),
-		'{"version":2,"pending":{"accepted-capture":{"owner":"user-1","retryAt":0}}}',
-	)
-	const pending = readFileSync(join(old, ".consolidation.json"))
-	settings.memoryStore = { userId: "user-1", collectionName: "retained-legacy" }
-	const engine = vi.spyOn(legacy, "markdownMemoryEngine")
-	expect(isLegacyMemory(settings)).toBe(false)
+it("uses Songya for memory tools, browsing, stats and semantic recall", async () => {
 	expect(getBuiltinToolCatalog().filter((t) => t.name.startsWith("memory_"))).toEqual([])
-	await expect(callBuiltinTool("memory_create", { content: "Do not write" })).rejects.toThrow("disabled")
+	await expect(callBuiltinTool("memory_create", { content: "Do not write" })).resolves.toBeNull()
 	const id = await save("Alex played cello.")
 	expect(await save("Alex played cello.")).toBe(id)
 	await runWithUserContext("user-1", async () => {
@@ -160,37 +146,6 @@ it("defaults to Songya, preserves accepted legacy work, and never opens legacy s
 			request: new Request("http://test", { method: "POST", body: JSON.stringify({ text: "orchestra" }) }),
 		} as Parameters<typeof preview>[0])
 		expect((await json<MemoryRecallPreview>(trial)).candidates.find((r) => r.id === id)?.id).toBe(id)
-		startMemoryConsolidation()
-		const worker = new MemoryConsolidator(
-			() => false,
-			() => new Date(2026, 0, 1, 3).getTime(),
-			0,
-		)
-		try {
-			await worker.tick()
-		} finally {
-			await worker.stop()
-		}
-	})
-	expect(engine).not.toHaveBeenCalled()
-	expect(readFileSync(join(old, ".consolidation.json"))).toEqual(pending)
-	expect(() => legacy.markdownMemoryEngine(settings)).toThrow("disabled")
-	const enabled = { ...settings, memoryEngine: "legacy" as const }
-	expect(isLegacyMemory(enabled)).toBe(true)
-	expect(legacy.markdownMemoryEngine(enabled).root).toContain("retained-legacy")
-	expect(
-		(
-			await legacy
-				.markdownMemoryEngine(enabled)
-				.run("create", { id: "rollback-fixture", body: "The explicitly re-enabled engine works." })
-		).id,
-	).toBe("rollback-fixture")
-	expect(
-		(JSON.parse(readFileSync(join(old, ".consolidation.json"), "utf8")) as { pending: Record<string, unknown> })
-			.pending["accepted-capture"],
-	).toEqual({
-		owner: "user-1",
-		retryAt: 0,
 	})
 })
 

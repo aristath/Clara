@@ -38,7 +38,6 @@ beforeAll(async () => {
 
 	const { saveDeviceSettings } = await import("$lib/server/core/settings")
 	saveDeviceSettings({
-		memoryEngine: "legacy",
 		llmBaseUrl: "http://127.0.0.1:8080/v1",
 		llmApiKey: "local",
 		defaultModel: "default",
@@ -318,48 +317,51 @@ it("retains the browser draft after a failed file save and succeeds when storage
 	await expect.poll(() => page.getByLabel("API key", { exact: true }).inputValue()).toBe("retry-test-key")
 })
 
-it("configures Markdown memory without materializing inherited settings, and preserves it across reloads", async () => {
-	await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
-	await page.getByRole("tab", { name: "Memory", exact: true }).click()
-	await page.getByText("Saved storage locations", { exact: true }).waitFor({ state: "visible" })
-	const panel = page.getByRole("tabpanel", { name: "Memory", exact: true })
-	const scope = page.getByLabel("Memory scope", { exact: true })
-	const model = page.getByLabel("Embedding model", { exact: true })
-	expect(await scope.inputValue()).toBe("")
-	expect(await scope.getAttribute("placeholder")).toBe("clara")
-	expect(await panel.innerText()).toContain(join(claraDir, "users/clara/memories/clara_memories"))
-	for (const retired of ["Duplicate threshold", "PGVector", "Advanced vector config JSON"])
-		expect(await panel.innerText()).not.toContain(retired)
-	expect(await page.getByLabel("Memory backend", { exact: true }).count()).toBe(0)
-	await model.fill("test-memory-embedding")
-	const saved = page.waitForResponse(
-		(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+it("shows Songya configuration and persists automatic-recall settings", async () => {
+	await page.route("**/api/memory/configuration", (route) =>
+		route.fulfill({
+			json: {
+				engine: "songya",
+				store: "/fixture/memory",
+				config: "/fixture/memory/config.json",
+				model: "fixture",
+				base_url: "http://embed/v1",
+				incomplete: false,
+				owners: ["user-1", "clara"],
+			},
+		}),
 	)
-	await page.getByRole("button", { name: "Save", exact: true }).click()
-	expect((await saved).ok()).toBe(true)
-	const device = JSON.parse(readFileSync(join(claraDir, "shared/settings.json"), "utf8")) as {
-		memoryStore: Record<string, unknown>
+	try {
+		await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+		await page.getByRole("tab", { name: "Memory", exact: true }).click()
+		await page.getByText("Songya memory", { exact: true }).waitFor()
+		const panel = page.getByRole("tabpanel", { name: "Memory", exact: true })
+		expect(await panel.innerText()).toContain("/fixture/memory")
+		for (const label of [
+			"Memory scope",
+			"Memory collection",
+			"Embedding model",
+			"Review prompt",
+			"Revision prompt",
+		])
+			expect(await page.getByLabel(label, { exact: true }).count()).toBe(0)
+		const recall = page.getByLabel("Recall relevant memories automatically", { exact: true })
+		await recall.uncheck()
+		const saved = page.waitForResponse(
+			(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+		)
+		await page.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await saved).ok()).toBe(true)
+		expect(JSON.parse(readFileSync(join(claraDir, "shared/settings.json"), "utf8"))).toMatchObject({
+			memoryContext: { enabled: false },
+		})
+		await page.reload()
+		await page.getByRole("tab", { name: "Memory", exact: true }).click()
+		await expect.poll(() => recall.isChecked()).toBe(false)
+		await page.setViewportSize({ width: 390, height: 844 })
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+		await page.setViewportSize({ width: 1280, height: 900 })
+	} finally {
+		await page.unroute("**/api/memory/configuration")
 	}
-	expect(device.memoryStore).toEqual({ embeddingModel: "test-memory-embedding" })
-	await page.reload()
-	await page.getByRole("tab", { name: "Memory", exact: true }).click()
-	await expect.poll(() => model.inputValue()).toBe("test-memory-embedding")
-	expect(await scope.inputValue()).toBe("")
-	await model.fill("")
-	const cleared = page.waitForResponse(
-		(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
-	)
-	await page.getByRole("button", { name: "Save", exact: true }).click()
-	expect((await cleared).ok()).toBe(true)
-	const afterClear = JSON.parse(readFileSync(join(claraDir, "shared/settings.json"), "utf8")) as {
-		memoryStore: Record<string, unknown>
-	}
-	expect(afterClear.memoryStore).toEqual({})
-	await page.getByText("Saved storage locations", { exact: true }).waitFor({ state: "visible" })
-	await page.setViewportSize({ width: 1440, height: 1000 })
-	await page.screenshot({ path: "/tmp/clara-markdown-memory-settings-desktop.png", fullPage: true })
-	await page.setViewportSize({ width: 390, height: 844 })
-	await page.screenshot({ path: "/tmp/clara-markdown-memory-settings-mobile.png", fullPage: true })
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-	await page.setViewportSize({ width: 1280, height: 900 })
 })

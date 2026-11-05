@@ -9,6 +9,9 @@ import { MORE_NAV } from "./nav-items"
 export function MoreScreen() {
 	const navigate = useNavigate()
 	const location = useLocation()
+	const songya = new URL("/", window.location.href)
+	songya.protocol = "http:"
+	songya.port = "8664"
 	return (
 		<div className="more-screen">
 			{MORE_NAV.map((item) => (
@@ -16,6 +19,7 @@ export function MoreScreen() {
 					key={item.to}
 					icon={item.icon}
 					label={item.label}
+					href={item.to === "/memory" ? songya.href : undefined}
 					active={location.pathname === item.to}
 					onClick={() => void navigate(item.to)}
 				/>

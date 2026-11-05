@@ -3,19 +3,13 @@ import { createServer, type Server } from "node:http"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
+import { chromium, type Browser, type BrowserContext } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
 
 async function json<T>(response: { json(): Promise<unknown> }): Promise<T> {
 	return (await response.json()) as T
 }
-let root: string,
-	server: ServerType,
-	embeddings: Server,
-	browser: Browser,
-	context: BrowserContext,
-	page: Page,
-	id: string
+let root: string, server: ServerType, embeddings: Server, browser: Browser, context: BrowserContext, id: string
 let transcript: Buffer,
 	legacy: Buffer,
 	completions = 0
@@ -71,7 +65,6 @@ beforeAll(async () => {
 		defaultModel: "fixture",
 		contextSize: 262144,
 		mcpServers: [{ name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", join(root, "memory")] }],
-		memoryStore: { userId: "user-1", collectionName: "retained" },
 		memoryContext: { enabled: true, user: { limit: 3, minScore: 0.7 }, assistant: { limit: 0 }, timeoutMs: 10000 },
 	})
 	const old = join(root, "users", "user-1", "memories", "retained")
@@ -126,9 +119,6 @@ beforeAll(async () => {
 		files.appendMessage("songya-context", "user", "Tell me about Alex at the orchestra")
 		transcript = readFileSync(files.path("songya-context"))
 	})
-	page = await context.newPage()
-	page.setDefaultTimeout(10000)
-	await page.route("**/api/health", (r) => r.fulfill({ json: { llm: { models: [] } } }))
 }, 120000)
 afterAll(async () => {
 	await context?.close()
@@ -143,18 +133,15 @@ afterAll(async () => {
 	if (root) rmSync(root, { recursive: true, force: true })
 })
 
-it("uses Songya from the existing phone browser and durably enriches through the MCP", async () => {
-	await page.goto("/app/memory")
-	await page.locator(".memory-row-button").first().waitFor()
-	expect(await page.locator(".memory-row-button").count()).toBe(2)
-	await page.screenshot({ path: "/tmp/songya-cutover/songya-phone.png", fullPage: true })
-	await page.locator(".memory-row-button").filter({ hasText: "nervous rehearsal" }).click()
-	await page.getByRole("button", { name: "Enrich memory", exact: true }).click()
-	await page.getByLabel("Add to this memory", { exact: true }).fill("I felt joyful afterwards.")
-	await page.getByRole("button", { name: "Save", exact: true }).click()
-	await expect
-		.poll(async () => (await json<{ body: string }>(await context.request.get(`/api/memory/memories/${id}`))).body)
-		.toContain("joyful afterwards")
+it("durably enriches through the Songya API and MCP", async () => {
+	const response = await context.request.patch(`/api/memory/memories/${id}`, {
+		data: { append: "I felt joyful afterwards." },
+		headers: { "Idempotency-Key": "songya-enrichment" },
+	})
+	expect(response.ok()).toBe(true)
+	expect((await json<{ body: string }>(await context.request.get(`/api/memory/memories/${id}`))).body).toContain(
+		"joyful afterwards",
+	)
 	expect(readFileSync(join(root, "memory", "memories", `${id}.md`), "utf8")).toContain("joyful afterwards")
 	expect((await json<{ engine: string }>(await context.request.get("/api/memory/configuration"))).engine).toBe(
 		"songya",

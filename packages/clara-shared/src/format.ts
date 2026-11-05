@@ -1,5 +1,3 @@
-import { formatLocalDateTime } from "./local-datetime.ts"
-
 export function formatRelativeAge(ms: number | null | undefined): string {
 	if (ms === null || ms === undefined) return "n/a"
 	const abs = Math.abs(ms)
@@ -43,13 +41,4 @@ export function formatFileSize(bytes: number | null | undefined, fallback = "-")
 
 export function formatFileDate(value: string | null | undefined): string {
 	return formatDateTime(value, "-")
-}
-
-export function formatMemoryTime(value: number | null | undefined): string {
-	if (!value) return "unknown"
-	try {
-		return formatLocalDateTime(value)
-	} catch {
-		return "unknown"
-	}
 }

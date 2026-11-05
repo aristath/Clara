@@ -301,9 +301,6 @@ func compaction(v any) any {
 func deviceFrom(raw *j.Object) *j.Object {
 	in := merge(defaults, raw)
 	out := j.New()
-	if engine := j.Trim(text(in.Get("memoryEngine"))); engine == "legacy" || engine == "songya" {
-		out.Set("memoryEngine", engine)
-	}
 	for _, key := range []string{"contextSize", "presenceContextMessages"} {
 		if integer(in.Get(key)) && number(in.Get(key)) >= 0 {
 			out.Set(key, in.Get(key))
@@ -387,20 +384,6 @@ func deviceFrom(raw *j.Object) *j.Object {
 	}
 	if p := object(in.Get("soulUpdate")); p != nil {
 		out.Set("soulUpdate", j.New("enabled", p.Get("enabled") != false))
-	}
-	if m := object(in.Get("memoryStore")); m != nil {
-		o := j.New()
-		for _, key := range []string{"revisionPrompt", "reviewPrompt", "organizationPrompt", "userId", "collectionName", "embeddingModel", "embeddingBaseUrl", "embeddingApiKey"} {
-			if _, ok := m.Get(key).(string); ok {
-				o.Set(key, m.Get(key))
-			}
-		}
-		for _, key := range []string{"embeddingDims", "duplicateThreshold", "organizationNeighbors"} {
-			if finite(m.Get(key)) {
-				o.Set(key, m.Get(key))
-			}
-		}
-		out.Set("memoryStore", o)
 	}
 	return out
 }

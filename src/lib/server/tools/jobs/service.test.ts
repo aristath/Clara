@@ -81,47 +81,6 @@ afterEach(async () => {
 async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }
-it("retains queued and interrupted legacy memory actions while Songya is selected", async () => {
-	const executor = service.getToolJobExecutor()
-	const queued = executor.store.create({
-		name: "memory_create",
-		args: { content: "Precious accepted words" },
-		callId: "old-capture",
-		owner,
-		resources: [],
-		dependencies: [],
-	})
-	const interrupted = executor.store.create({
-		name: "memory_update",
-		args: { id: "existing", content: "Accepted correction" },
-		callId: "old-edit",
-		owner,
-		resources: [],
-		dependencies: [],
-	})
-	executor.store.claim(interrupted.id)
-	const before = [executor.store.get(queued.id), executor.store.get(interrupted.id)]
-	await executor.recover()
-	await executor.tick()
-	expect(mocks.execute).not.toHaveBeenCalled()
-	expect([executor.store.get(queued.id), executor.store.get(interrupted.id)]).toEqual(before)
-	const completed = executor.store.create({
-		name: "memory_create",
-		args: { content: "Previously saved" },
-		callId: "completed-old-capture",
-		owner,
-		resources: [],
-		dependencies: [],
-	})
-	executor.store.finish(completed.id, "succeeded", { ok: true, text: "Previously saved", data: { id: "old-record" } })
-	await executor.recover()
-	expect(executor.store.getResult(completed.id)).toEqual({
-		ok: true,
-		text: "Previously saved",
-		data: { id: "old-record" },
-	})
-	expect(mocks.execute).not.toHaveBeenCalled()
-})
 it.each(["save_memory", "save_entity", "save_topic", "save_story"])(
 	"retains interrupted Songya %s for recovery with its original invocation",
 	async (tool) => {
@@ -238,17 +197,14 @@ it("closes admission during shutdown while retaining an uninterruptible complete
 	expect(mocks.execute).toHaveBeenCalledOnce()
 })
 it.each([
-	"memory_create",
-	"memory_list",
-	"memory_vocabulary",
-	"memory_graph",
+	"mcp__songya__save_memory",
+	"mcp__songya__save_entity",
+	"mcp__songya__save_topic",
+	"mcp__songya__save_story",
 	"generate_image",
 	"generate_speech",
 	"mcp__example__write",
 ])("waits for %s and returns its actual result", async (name) => {
-	vi.spyOn(await import("../../core/settings"), "loadDeviceSettings").mockReturnValue({
-		memoryEngine: "legacy",
-	} as import("@clara/shared").DeviceSettings)
 	let completed = false
 	const waiting = service
 		.dispatchToolJob({

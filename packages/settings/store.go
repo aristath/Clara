@@ -227,7 +227,7 @@ func (s *store) saveDevice(value any, editor bool) any {
 		}
 		input.Set("wakeWord", wake)
 	}
-	for _, key := range []string{"memoryEngine", "subconsciousEnabled", "memoryStore", "reasoningLevels", "defaultReasoningEffort", "speechVolume", "breathingVolume", "innerVoiceModel", "contextSize", "memoryContext", "chatCompaction", "presenceContextMessages", "toolIntentGuard"} {
+	for _, key := range []string{"subconsciousEnabled", "reasoningLevels", "defaultReasoningEffort", "speechVolume", "breathingVolume", "innerVoiceModel", "contextSize", "memoryContext", "chatCompaction", "presenceContextMessages", "toolIntentGuard"} {
 		if input.Get(key) == nil && previous.Has(key) {
 			input.Set(key, previous.Get(key))
 		}
@@ -237,11 +237,6 @@ func (s *store) saveDevice(value any, editor bool) any {
 	schema.Set("activityHeartbeatMs", "any")
 	schema.Set("workspace", "retired")
 	schema.Set("defaultBreathingPreset", "retired")
-	memorySchema := object(schema.Get("memoryStore"))
-	memorySchema.Set("organizationTargetWords", "retired")
-	for _, key := range []string{"organizationPrompt", "organizationNeighbors", "splittingPrompt", "consolidationPrompt"} {
-		memorySchema.Set(key, "recognized")
-	}
 	data := preserveUnknown(raw, saved, schema)
 	return s.stage("device", data, j.New("previous", previous, "saved", saved))
 }

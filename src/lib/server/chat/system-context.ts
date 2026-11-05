@@ -1,5 +1,4 @@
 import { permittedTools } from "../tools/permissions"
-import { isLegacyMemory } from "../memory/active"
 import { readTopic } from "../autonomy/topics"
 import { llmString } from "../llm/strings"
 import { resolveChatCompaction } from "@clara/shared"
@@ -8,7 +7,6 @@ import { loadIdentity } from "../core/identity"
 import type { Skill } from "../instructions/skills"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { formatEventContext } from "../events/context"
-import { memoryVocabularyContext } from "../memory/vocabulary-context"
 import { roomContext } from "../presence/context"
 import { imageCatalogContext, readImageRecipe } from "../integrations/image-recipes"
 import { soundCatalogContext } from "../integrations/sound-library"
@@ -79,8 +77,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		permitted.has("conversation_memory_read")
 	const values: ContextValues = {
 		IS_CHAT: chat,
-		LEGACY_MEMORY: tools && isLegacyMemory(input.settings),
-		SONGYA_MEMORY: tools && !isLegacyMemory(input.settings),
+		SONGYA_MEMORY: tools,
 		PRIVATE_WORKER: !!worker && mode !== "chat",
 		NEW_THOUGHT: chat && input.newThought === true,
 		FOLLOW_UP: chat && input.newThought === true && input.followUp === true,
@@ -97,7 +94,6 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 		WORKSPACE: input.workspace,
 		ADDITIONAL_INSTRUCTIONS: input.additionalSystemPrompt?.trim() ?? "",
 		DISCOVERY_TOOL_NAMES: JSON.stringify(tools ? (input.exposure?.discoveryToolNames?.() ?? []) : []),
-		MEMORY_TAXONOMIES: tools ? ((await memoryVocabularyContext(input.settings, input.signal)) ?? "") : "",
 		PLAYBOOK_ID: input.playbookId ?? "",
 		PLAYBOOK_CWD: input.playbookCwd ?? "",
 		WORKING_MEMORY: input.workingMemory ?? "",

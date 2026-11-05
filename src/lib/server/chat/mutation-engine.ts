@@ -2,7 +2,6 @@ import { conversationStateQuery } from "./state-engine.ts"
 import type { FileChatStore } from "./file-store.ts"
 import { randomUUID } from "node:crypto"
 import { emitActivity } from "../observability/activity.ts"
-import { clearMessageEmbeddings, invalidateMessageEmbeddings } from "./message-embeddings.ts"
 import { removeContextSnapshot } from "./context-snapshot.ts"
 import { error } from "../http-kit.ts"
 import { ChatFileError } from "./document.ts"
@@ -12,7 +11,6 @@ interface MutationResult<T> {
 	changed: string[]
 	finalized?: string[]
 	readUpdated?: string[]
-	pruned?: number[]
 	invalidateContext?: boolean
 	clearCaches?: boolean
 }
@@ -75,8 +73,6 @@ export function mutateConversation<T>(
 	}
 	committed?.(result.value)
 	if (typeof fields.sessionId === "string") {
-		if (result.clearCaches) clearMessageEmbeddings(files.directory, fields.sessionId)
-		else if (result.pruned?.length) invalidateMessageEmbeddings(files.directory, fields.sessionId, result.pruned)
 		if (result.clearCaches || result.invalidateContext) removeContextSnapshot(files.directory, fields.sessionId)
 	}
 	if (files.notificationsEnabled)

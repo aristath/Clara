@@ -46,8 +46,8 @@ describe("executeToolCalls", () => {
 	it("preserves verbatim memory input through the chat dispatch boundary", async () => {
 		const toolExposure = exposure()
 		const account = "I wrote ~/notes, @/memories and PLAYBOOK_CWD in my notebook."
-		const call = toolCall("memory_create")
-		call.function!.arguments = JSON.stringify({ action: "create", record: { title: "Memory", body: account } })
+		const call = toolCall("mcp__songya__save_memory")
+		call.function!.arguments = JSON.stringify({ text: account, entities: ["Notebook"] })
 		await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 			requestIndex: 0,
@@ -55,9 +55,9 @@ describe("executeToolCalls", () => {
 			workspace: "/tmp",
 			toolExposure,
 		})
-		expect(toolExposure.execute).toHaveBeenCalledWith("memory_create", {
-			action: "create",
-			record: { title: "Memory", body: account },
+		expect(toolExposure.execute).toHaveBeenCalledWith("mcp__songya__save_memory", {
+			text: account,
+			entities: ["Notebook"],
 		})
 	})
 	it("passes the active output budget to the immediate saved-result reader", async () => {

@@ -1,5 +1,4 @@
-import * as settingsModule from "../core/settings"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import { getBuiltinToolDefinitions } from "../tools/registry"
 import { applyLlmStringsToToolDefinition, llmString, llmStringsPath } from "./strings"
 
@@ -12,21 +11,22 @@ describe("LLM strings", () => {
 	})
 
 	it("applies central text to exposed tool definitions", () => {
-		const selected = vi
-			.spyOn(settingsModule, "loadDeviceSettings")
-			.mockReturnValue({ memoryEngine: "legacy" } as import("@clara/shared").DeviceSettings)
 		const byName = new Map(
 			getBuiltinToolDefinitions()
 				.filter((tool) => tool.type === "function")
 				.map((tool) => [tool.function.name, tool]),
 		)
-		expect(byName.get("memory_create")?.function.description).toBe(llmString("tools.memory_create.description"))
-		const properties = byName.get("memory_create")?.function.parameters?.properties as Record<string, unknown>
+		expect(byName.get("conversation_memory_write")?.function.description).toBe(
+			llmString("tools.conversation_memory_write.description"),
+		)
+		const properties = byName.get("conversation_memory_write")?.function.parameters?.properties as Record<
+			string,
+			unknown
+		>
 		expect(properties.content).toMatchObject({
-			description: llmString("tools.memory_create.parameters.content.description"),
+			description: llmString("tools.conversation_memory_write.parameters.content.description"),
 		})
 		expect(properties.event_at).toBeUndefined()
-		selected.mockRestore()
 	})
 
 	it("rejects missing template variables instead of silently blanking model-facing text", () => {

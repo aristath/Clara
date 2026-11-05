@@ -1,17 +1,15 @@
 import { conversationQuery } from "../../chat/conversation-engine.ts"
 import { GoTransportError } from "../../core/go-engine.ts"
-import { legacyMemoryToolNames, songyaWriteToolNames } from "../../memory/active"
+import { songyaWriteToolNames } from "../../memory/songya"
 import { workflowNames } from "../workflows/spec"
 
 export interface JobRuntimeFacts {
-	legacy?: boolean
 	initializing?: boolean
 }
 
 export function jobFacts(facts: JobRuntimeFacts = {}) {
 	return {
 		...facts,
-		legacyNames: [...legacyMemoryToolNames],
 		songyaWrites: [...songyaWriteToolNames],
 		workflows: [...workflowNames],
 	}

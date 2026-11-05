@@ -138,7 +138,7 @@ it("captures pending poll timing and absence of repeated execution", async () =>
 	expect(polls).toBe(2)
 })
 
-it("captures resumable, uncertain, paused and failed-dependency recovery", async () => {
+it("captures resumable, uncertain and failed-dependency recovery", async () => {
 	const events: string[] = []
 	const { store, executor } = setup({
 		execute: (job) => {
@@ -147,9 +147,8 @@ it("captures resumable, uncertain, paused and failed-dependency recovery", async
 		},
 	})
 	const resume = create(store, "resume", { name: "spawn_agent" }),
-		unknown = create(store, "unknown"),
-		paused = create(store, "paused", { name: "memory_create" })
-	for (const job of [resume, unknown, paused]) store.claim(job.id)
+		unknown = create(store, "unknown")
+	for (const job of [resume, unknown]) store.claim(job.id)
 	create(store, "dependent", { dependencies: [unknown.id] })
 	await executor.recover()
 	await flush()

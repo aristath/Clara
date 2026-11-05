@@ -1,4 +1,3 @@
-import { isLegacyMemory, legacyMemoryToolNames } from "../memory/active"
 import { isInnerProfile } from "@clara/shared"
 import { assertToolAllowed } from "./permissions"
 import { loadSettings } from "../core/settings"
@@ -24,8 +23,6 @@ import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
 import { speechTools } from "./speech"
 import { soundTools } from "./sounds"
-import { markdownMemoryTools } from "./markdown-memory"
-import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { workingMemoryTools } from "./working-memory"
@@ -68,8 +65,6 @@ const tools: BuiltinTool[] = [
 	...eventTools,
 	...todoTools,
 	...notificationTools,
-	...markdownMemoryTools,
-	...memoryTools,
 	...chatTools,
 	...chatFileTools,
 	...playbookTools,
@@ -137,14 +132,6 @@ const toolCategories: Record<string, string> = {
 	todo_show: "Todos",
 	todo_query: "Todos",
 	notify_user: "Notifications",
-	memory_vocabulary: "Memory details",
-	memory_graph: "Memory details",
-	memory_create: "Memory",
-	memory_list: "Memory",
-	memory_search: "Memory",
-	memory_read: "Memory",
-	memory_update: "Memory",
-	memory_delete: "Memory",
 	create_chat: "Chat",
 	search_previous_chats: "Chat",
 	read_chat_messages: "Chat",
@@ -206,7 +193,6 @@ const toolCategories: Record<string, string> = {
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
-	const legacyMemory = isLegacyMemory()
 	const vars = {
 		local_datetime_format: LOCAL_DATETIME_FORMAT,
 		available_reasoning_levels: JSON.stringify(ctx?.reasoningLevels ?? DEFAULT_REASONING_LEVELS),
@@ -214,7 +200,6 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 	}
 	return [
 		...tools.flatMap((tool) => {
-			if (legacyMemoryToolNames.has(tool.name) && !legacyMemory) return []
 			let definition: OpenAI.Chat.ChatCompletionTool
 			try {
 				definition = ["generate_image", "edit_image", "generate_video"].includes(tool.name)
@@ -261,8 +246,6 @@ export async function callBuiltinTool(
 		assertToolAllowed({ profile: ctx.profile, sessionId: ctx.sessionId, settings: await loadSettings() }, name)
 	const tool = toolByName.get(name)
 	if (tool) {
-		if (legacyMemoryToolNames.has(name) && !isLegacyMemory())
-			throw new Error("Legacy memory tools are disabled. Use Songya.")
 		if (toolExecutionPolicy(name).resource === "gpu") await releaseGpuForMedia(ctx?.signal)
 		const schema = tool.definition.type === "function" ? tool.definition.function.parameters : undefined
 		return await tool.execute(normalizeToolArguments(args, schema), ctx)

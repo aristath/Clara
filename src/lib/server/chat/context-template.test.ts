@@ -226,8 +226,6 @@ it.each(["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY
 			EVENTS: "Previous event",
 			ROOM: "Previous presence",
 			WORKING_MEMORY: "Previous note",
-			MEMORY_TAXONOMIES: "Previous taxonomies",
-			LEGACY_MEMORY: true,
 			VOICE_PREFERENCES: "LISTENING_VALUE",
 			OMITTED_MESSAGES: 12,
 		}
@@ -237,19 +235,12 @@ it.each(["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY
 			EVENTS: "EVENT_VALUE",
 			ROOM: "PRESENCE_AND_WEATHER_VALUE",
 			WORKING_MEMORY: "NOTE_VALUE",
-			MEMORY_TAXONOMIES: "TAXONOMY_VALUE",
 			VOICE_PREFERENCES: "LISTENING_VALUE",
 			OMITTED_MESSAGES: 12,
 		}
 		expect(template.render(populated)).toBe(template.render(base))
 		const runtime = template.render(populated, "runtime")
-		for (const marker of [
-			"TODO_VALUE",
-			"EVENT_VALUE",
-			"PRESENCE_AND_WEATHER_VALUE",
-			"NOTE_VALUE",
-			"TAXONOMY_VALUE",
-		])
+		for (const marker of ["TODO_VALUE", "EVENT_VALUE", "PRESENCE_AND_WEATHER_VALUE", "NOTE_VALUE"])
 			expect(runtime).toContain(marker)
 		expect(runtime).not.toContain("12 older context entries")
 		expect(runtime).not.toContain("LISTENING_VALUE")

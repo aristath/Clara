@@ -1,4 +1,4 @@
-import { startTestEmbeddings } from "./test-embeddings"
+import { startTestModelServer } from "./test-model-server"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -17,7 +17,7 @@ import type { ChatRun } from "$lib/server/chat/run-state"
 
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
 const runs: { text: string; sessionId: string; run: ChatRun; finish: (status?: "done" | "error") => void }[] = []
-let embeddings: Awaited<ReturnType<typeof startTestEmbeddings>>
+let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let stopping = false
 function installStubRunner() {
 	vi.doMock("$lib/server/chat/runner", async () => {
@@ -57,7 +57,7 @@ function installStubRunner() {
 	})
 }
 beforeAll(async () => {
-	embeddings = await startTestEmbeddings()
+	modelServer = await startTestModelServer()
 	claraDir = mkdtempSync(join(tmpdir(), "clara-durable-chat-"))
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 	vi.resetModules()
@@ -94,8 +94,8 @@ beforeAll(async () => {
 					defaultModel: "e2e-model",
 					llmApiKey: "fixture",
 					contextSize: 262144,
-					llmBaseUrl: embeddings.baseUrl,
-					memoryStore: embeddings.memoryStore,
+					llmBaseUrl: modelServer.baseUrl,
+					memoryContext: { enabled: false },
 					mcpServers: [],
 				},
 			})
@@ -113,7 +113,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	await embeddings?.close()
+	await modelServer?.close()
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/chat/runner")
