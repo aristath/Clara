@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@hono/node-server", () => ({
-	serve: vi.fn(() => ({ close: mocks.closeHttp })),
+	createAdaptorServer: vi.fn(() => ({ close: mocks.closeHttp, address: () => "fixture.sock" })),
 }))
 vi.mock("./app", () => ({ app: { fetch: vi.fn() } }))
 vi.mock("./app-websockets", () => ({ attachAppWebSockets: vi.fn(() => vi.fn()) }))
@@ -17,19 +17,21 @@ vi.mock("./startup", () => ({
 }))
 
 import { requestBodySizeLimit, startClaraServer } from "./runtime"
-import { serve } from "@hono/node-server"
+import { listenPrivate } from "./private-listener"
+vi.mock("./private-listener", () => ({ listenPrivate: vi.fn(() => Promise.resolve()) }))
+vi.mock("../lib/server/core/auth-engine", () => ({ authCall: vi.fn() }))
 import runtime from "../lib/server/core/runtime-config.ts"
 
 describe("Clara server runtime", () => {
 	it("keeps controlled fixtures and native UI previews out of background execution", async () => {
-		const handle = startClaraServer({ backgroundServices: false, port: 3212, log: false })
+		const handle = await startClaraServer({ backgroundServices: false, socketPath: "fixture.sock", log: false })
 		await handle.close()
 		expect(mocks.startBackgroundServices).not.toHaveBeenCalled()
 		expect(mocks.stopBackgroundServices).not.toHaveBeenCalled()
 	})
 	it("keeps the private bind separate from the public mobile-proxy target", async () => {
-		const handle = startClaraServer({ legacyProxyMode: true, port: 3212, log: false })
-		expect(vi.mocked(serve).mock.calls.at(-1)?.[0]).toMatchObject({ port: 3212, hostname: "127.0.0.1" })
+		const handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
+		expect(listenPrivate).toHaveBeenLastCalledWith(handle.server, "fixture.sock")
 		expect(mocks.startBackgroundServices).toHaveBeenCalledWith(runtime.server.port)
 		await handle.close()
 	})
@@ -40,7 +42,7 @@ describe("Clara server runtime", () => {
 	})
 
 	it("closes HTTP admission before draining services", async () => {
-		const handle = startClaraServer({ port: 3210, log: false })
+		const handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
 
 		await handle.close()
 
@@ -52,7 +54,7 @@ describe("Clara server runtime", () => {
 	})
 
 	it("shares one shutdown across repeated close calls", async () => {
-		const handle = startClaraServer({ port: 3210, log: false })
+		const handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
 
 		await Promise.all([handle.close(), handle.close()])
 

@@ -5,25 +5,25 @@ import (
 	"fmt"
 	"math"
 	"net"
-	"net/url"
 	"strconv"
 	"strings"
 
+	auth "github.com/aristath/go-auth"
 	storage "github.com/aristath/go-storage"
 )
 
 type Config struct {
-	Address string
-	Legacy  *url.URL
+	Address     string
+	DefaultUser string
 }
 
 // LoadConfig reads the existing application configuration without opening stores.
 func LoadConfig(path string) (Config, error) {
 	var input struct {
 		Server struct {
-			Hostname   string `json:"hostname"`
-			Port       any    `json:"port"`
-			LegacyPort any    `json:"legacyPort"`
+			Hostname    string `json:"hostname"`
+			Port        any    `json:"port"`
+			DefaultUser string `json:"defaultUserId"`
 		} `json:"server"`
 	}
 	data, err := storage.ReadFile(path)
@@ -37,13 +37,9 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("server.port must be a TCP port")
 	}
-	legacy, err := tcpPort(input.Server.LegacyPort)
-	if err != nil || legacy == 0 || legacy == public {
-		return Config{}, fmt.Errorf("server.legacyPort must be a separate private TCP port")
-	}
 	return Config{
-		Address: net.JoinHostPort(input.Server.Hostname, strconv.Itoa(public)),
-		Legacy:  &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(legacy))},
+		Address:     net.JoinHostPort(input.Server.Hostname, strconv.Itoa(public)),
+		DefaultUser: auth.SanitizeUserID(input.Server.DefaultUser),
 	}, nil
 }
 
@@ -67,15 +63,4 @@ func tcpPort(value any) (int, error) {
 
 // ServiceAuthToken follows the existing supplied credential, including symlinks.
 // Missing or damaged credentials disable local assertions, never bootstrap keys.
-func ServiceAuthToken(path string) string {
-	data, err := storage.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	var value map[string]json.RawMessage
-	var token string
-	if json.Unmarshal(data, &value) != nil || json.Unmarshal(value["token"], &token) != nil {
-		return ""
-	}
-	return strings.TrimSpace(token)
-}
+func ServiceAuthToken(path string) string { return auth.ServiceAuthToken(path) }

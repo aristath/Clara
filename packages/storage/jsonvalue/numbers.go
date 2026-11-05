@@ -21,6 +21,31 @@ func Number(value any) any {
 	return n
 }
 
+// IntegerString normalizes strings accepted by JavaScript's Number followed by
+// Number.isSafeInteger. Keep uninterpretable input intact for the domain's error.
+func IntegerString(raw string) any {
+	text := Trim(raw)
+	var value any
+	switch {
+	case text == "":
+		value = float64(0)
+	case strings.ContainsAny(text, "_pP"):
+		return raw
+	case len(text) > 2 && text[0] == '0' && strings.ContainsRune("xXbBoO", rune(text[1])):
+		n, err := strconv.ParseUint(text, 0, 64)
+		if err != nil {
+			return raw
+		}
+		value = float64(n)
+	default:
+		value = Number(text)
+	}
+	if SafeInteger(value) {
+		return value
+	}
+	return raw
+}
+
 // NumberFields returns an owned map with only the declared numeric fields normalized.
 func NumberFields(source map[string]any, fields ...string) map[string]any {
 	result := make(map[string]any, len(source))

@@ -78,7 +78,8 @@ async function waitForGone(path: string, timeoutMs = 15_000) {
 }
 
 beforeAll(async () => {
-	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-"))
+	claraDir = join(mkdtempSync(join(tmpdir(), "clara-e2e-")), ".clara")
+	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "playbooks"), { recursive: true })
 
 	// The soul playbook now has its own Core service; keep the original editor test on an isolated fixture.
@@ -139,7 +140,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/app-root")
 	vi.doUnmock("$lib/server/core/paths")
 })

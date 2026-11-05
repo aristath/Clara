@@ -1,10 +1,9 @@
 import { WebSocket } from "ws"
 import { LIVE_PROTOCOL } from "@clara/shared"
 import { beforeAll, afterAll, expect, it, vi } from "vitest"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync } from "node:fs"
 import { join } from "node:path"
 import { CLARA_DIR, SHARED_DIR } from "$lib/server/core/paths"
-import { saveProfiles } from "$lib/server/core/users"
 import { startClaraServer, type ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
 import { fixtureServiceToken, verifyAuthProfileScenario, type ProfileRequest } from "./test-auth-profile"
@@ -12,20 +11,24 @@ import baseline from "./testdata/auth-profile-baseline.json"
 import { ToolJobExecutor } from "$lib/server/tools/jobs/executor"
 import { testJobStore } from "$lib/server/tools/jobs/test-support"
 
+vi.unmock("$lib/server/core/go-engine")
 let core: ClaraServerHandle
 let front: Awaited<ReturnType<typeof startTestGoHost>>
 beforeAll(async () => {
 	expect(CLARA_DIR).toContain("clara-unit-home-")
 	mkdirSync(SHARED_DIR, { recursive: true })
-	await saveProfiles([
-		{ id: "user-1", label: "John" },
-		{ id: "user-2", label: "Mary" },
-	])
+	writeFileSync(
+		join(SHARED_DIR, "users.json"),
+		JSON.stringify({
+			users: [
+				{ id: "user-1", label: "John" },
+				{ id: "user-2", label: "Mary" },
+			],
+		}),
+	)
 	writeFileSync(join(SHARED_DIR, "service-auth.json"), JSON.stringify({ token: fixtureServiceToken }))
-	core = startClaraServer({ legacyProxyMode: true, backgroundServices: false, port: 0, log: false })
-	await new Promise<void>((resolve) => core.server.once("listening", resolve))
-	const port = (core.server.address() as { port: number }).port
-	front = await startTestGoHost(port, CLARA_DIR)
+	core = await startClaraServer({ backgroundServices: false, log: false })
+	front = await startTestGoHost(CLARA_DIR)
 	expect(
 		front.remoteUrl,
 		"fixture needs a local non-loopback address to exercise real remote peer provenance",
@@ -159,4 +162,49 @@ it("retains the native 64KiB message limit across fragmented WebSocket frames", 
 		socket.on("error", () => undefined)
 	})
 	expect(code).toBe(1009)
+})
+
+it("restores opaque auth guards across a Go-only crash without bootstrapping missing records", async () => {
+	const login = await request("/api/auth/login", {}, { userId: "user-1", pin: "0000" })
+	expect(login.status).toBe(200)
+	const cookie = login.headers
+		.getSetCookie()
+		.map((value) => value.split(";")[0])
+		.join("; ")
+	const names = ["users.json", "auth.json", "paired-devices.json", "security.initialized"].filter((name) =>
+		existsSync(join(SHARED_DIR, name)),
+	)
+	const originals = new Map(names.map((name) => [name, readFileSync(join(SHARED_DIR, name))]))
+	for (const name of names) renameSync(join(SHARED_DIR, name), join(SHARED_DIR, name + ".fixture-removed"))
+	try {
+		await front.restart("SIGKILL")
+		expect((await request("/api/auth/status", { cookie })).status).toBe(500)
+		expect((await request("/api/auth/login", {}, { userId: "user-1", pin: "0000" })).status).toBe(400)
+		for (const name of names)
+			expect(existsSync(join(SHARED_DIR, name)), `missing ${name} was recreated`).toBe(false)
+	} finally {
+		for (const name of names) renameSync(join(SHARED_DIR, name + ".fixture-removed"), join(SHARED_DIR, name))
+	}
+	expect((await request("/api/auth/status", { cookie })).status).toBe(200)
+	for (const name of names) expect(readFileSync(join(SHARED_DIR, name))).toEqual(originals.get(name))
+})
+
+it("keeps signed browser access and private IPC working when the supplied service credential disappears", async () => {
+	const login = await request("/api/auth/login", {}, { userId: "user-1", pin: "0000" })
+	expect(login.status).toBe(200)
+	const cookie = login.headers
+		.getSetCookie()
+		.map((value) => value.split(";")[0])
+		.join("; ")
+	const path = join(SHARED_DIR, "service-auth.json")
+	renameSync(path, path + ".fixture-removed")
+	try {
+		expect((await request("/api/auth/status", { cookie })).status).toBe(200)
+		expect((await request("/api/sessions", { cookie })).status).toBe(200)
+		expect((await request("/api/sessions", { "x-clara-service-token": fixtureServiceToken })).status).toBe(401)
+		await front.restart("SIGKILL")
+		expect((await request("/api/sessions", { cookie })).status).toBe(200)
+	} finally {
+		renameSync(path + ".fixture-removed", path)
+	}
 })

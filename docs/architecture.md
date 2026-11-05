@@ -2,9 +2,9 @@
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 Clara Core has a [Go application host](../packages/core) and one temporary private
-Node execution Core. Go owns the public listener and connection lifecycle; Node
-retains application execution, authenticated domain APIs and the existing native
-store owners during M1. Clients share the same contracts. Inference and auxiliary
+Node execution Core. Go owns the public listener, connection lifecycle and authentication/profile
+application boundary. Node retains application execution and the native store
+owners scheduled for later handoffs. Clients share the same contracts. Inference and auxiliary
 services keep their separate process lifecycles.
 
 ## Runtime entry points
@@ -12,8 +12,12 @@ services keep their separate process lifecycles.
 - [Go entry](../packages/core/cmd/core/main.go) starts the public HTTP/stream/WebSocket host.
   Its [legacy handler](../packages/core/proxy.go) preserves the Node interface and
   authenticates peer locality independently of application service/profile auth.
-- [src/server/index.ts](../src/server/index.ts) runs with `--legacy-core` on private
-  loopback `server.legacyPort`. It remains the single execution owner.
+- [Go authentication](../packages/core/auth.go) owns cookies, service/profile
+  selection, public authentication APIs and HTTP/WebSocket admission. It restores
+  opaque observations before admitting public work after restart.
+- [src/server/index.ts](../src/server/index.ts) listens on private
+  `~/.clara/legacy-core.sock`. It consumes Go's trusted context and remains the
+  execution owner for chat, tools, leases and unmigrated services.
 - [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
   and bounds shutdown to 25 seconds before an unsuccessful exit.
 - [runtime.ts](../src/server/runtime.ts) owns legacy binding, body limits, admission shutdown,

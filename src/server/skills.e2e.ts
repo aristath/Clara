@@ -8,7 +8,8 @@ import type { SkillRecord } from "@clara/shared"
 
 let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-skills-e2e-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-skills-e2e-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	const fixture = join(root, "app")
 	mkdirSync(join(fixture, "data/skills/create-skill"), { recursive: true })
 	mkdirSync(join(fixture, "data/agents"), { recursive: true })
@@ -54,7 +55,7 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/core/app-root")
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/core/overlay")
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 })
 const reply = (method: string, path: string) =>
 	page.waitForResponse(

@@ -1,5 +1,5 @@
 import runtime from "../lib/server/core/runtime-config.ts"
-import { serve, type ServerType } from "@hono/node-server"
+import { createAdaptorServer, type ServerType, type HttpBindings, type Http2Bindings } from "@hono/node-server"
 import { app } from "./app"
 import {
 	DEFAULT_BODY_SIZE_LIMIT_BYTES,
@@ -7,55 +7,64 @@ import {
 	payloadTooLargeResponse,
 	PayloadTooLargeError,
 } from "./body-limit"
-import { withLocalServiceRequestMarker } from "./local-service-request"
+import {
+	isOwnerRequest,
+	isPrivateServer,
+	trustedIdentity,
+	withLocalServiceRequestMarker,
+} from "./local-service-request"
+import { join } from "node:path"
+import { CLARA_DIR } from "../lib/server/core/paths"
+import { authCall } from "../lib/server/core/auth-engine"
+import { listenPrivate } from "./private-listener"
+import { ownerEffect } from "./owner-effects"
 import { startBackgroundServices, stopBackgroundServices } from "./startup"
 import { attachAppWebSockets } from "./app-websockets"
 
 export interface ClaraServerHandle {
 	server: ServerType
-	port: number
-	hostname: string
+	socketPath: string
 	close: () => Promise<void>
 }
 
 export interface StartClaraServerOptions {
-	port?: number
-	hostname?: string
+	socketPath?: string
+	publicPort?: number
 	log?: boolean
-	legacyProxyMode?: boolean
 	backgroundServices?: boolean
 }
 
-export function startClaraServer(options: StartClaraServerOptions = {}): ClaraServerHandle {
-	const port = options.port ?? (options.legacyProxyMode ? runtime.server.legacyPort : runtime.server.port)
-	const hostname = options.hostname ?? (options.legacyProxyMode ? "127.0.0.1" : runtime.server.hostname)
+export async function startClaraServer(options: StartClaraServerOptions = {}): Promise<ClaraServerHandle> {
+	const socketPath = options.socketPath ?? join(CLARA_DIR, "legacy-core.sock")
 	let shuttingDown = false
 
-	const server = serve(
-		{
-			fetch: async (request, env) => {
-				if (shuttingDown) return new Response("Clara is shutting down", { status: 503 })
-				const appRequest = withLocalServiceRequestMarker(request, env, options.legacyProxyMode)
-				try {
-					await enforceRequestBodyLimit(appRequest, env, requestBodySizeLimit(appRequest))
-				} catch (err) {
-					if (err instanceof PayloadTooLargeError) return payloadTooLargeResponse()
-					throw err
-				}
-				if (shuttingDown) return new Response("Clara is shutting down", { status: 503 })
-				return app.fetch(appRequest)
-			},
-			port,
-			hostname,
-			autoCleanupIncoming: true,
-		},
-		(info) => {
-			if (options.log !== false) console.log(`Clara listening on http://${info.address}:${info.port}`)
-		},
-	)
+	const server = createAdaptorServer({
+		fetch: (request, env) =>
+			privateApplicationRequest(request, env, isPrivateServer(server), (request) =>
+				shuttingDown ? new Response("Clara is shutting down", { status: 503 }) : app.fetch(request),
+			),
+		autoCleanupIncoming: true,
+	})
+	await listenPrivate(server, socketPath)
+	if (options.log !== false) console.log(`Clara private Core listening on ${socketPath}`)
+
 	const closeSockets = attachAppWebSockets(server)
 	const background = options.backgroundServices !== false
-	if (background) startBackgroundServices(options.legacyProxyMode ? runtime.server.port : port)
+	let startupRetry: ReturnType<typeof setTimeout> | undefined
+	const start = () => {
+		if (shuttingDown || !background) return
+		try {
+			// A data-only observation handshake avoids initializing auth here and lets
+			// private callbacks answer while the public host is still starting.
+			authCall("observe")
+		} catch {
+			startupRetry = setTimeout(start, 250)
+			startupRetry.unref()
+			return
+		}
+		startBackgroundServices(options.publicPort ?? runtime.server.port)
+	}
+	start()
 	let closing: Promise<void> | null = null
 	const closeHttpServer = () =>
 		new Promise<void>((resolve, reject) => {
@@ -67,11 +76,11 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 
 	return {
 		server,
-		port,
-		hostname,
+		socketPath,
 		close: () => {
 			closing ??= (async () => {
 				shuttingDown = true
+				clearTimeout(startupRetry)
 				closeSockets()
 				const httpClosed = closeHttpServer()
 				// Close persistent SSE/stream connections as well as idle keep-alives.
@@ -97,4 +106,26 @@ export function requestBodySizeLimit(request: Request): number {
 	return new URL(request.url).pathname === "/api/chat/attachments"
 		? Number.POSITIVE_INFINITY
 		: DEFAULT_BODY_SIZE_LIMIT_BYTES
+}
+
+/** The private application boundary is shared with controlled HTTP fixtures. */
+export async function privateApplicationRequest(
+	request: Request,
+	env: HttpBindings | Http2Bindings,
+	privateTransport: boolean,
+	application: (request: Request, env: HttpBindings | Http2Bindings) => unknown,
+): Promise<unknown> {
+	const effectRequest = new URL(request.url).pathname === "/_clara/effects"
+	if (effectRequest && !isOwnerRequest(request, privateTransport))
+		return Response.json({ error: "Private owner request required" }, { status: 403 })
+	const appRequest = withLocalServiceRequestMarker(request, env, privateTransport)
+	try {
+		if (!trustedIdentity(appRequest))
+			await enforceRequestBodyLimit(appRequest, env, requestBodySizeLimit(appRequest))
+	} catch (error) {
+		if (error instanceof PayloadTooLargeError) return payloadTooLargeResponse()
+		throw error
+	}
+	if (effectRequest) return ownerEffect(appRequest)
+	return application(appRequest, env)
 }

@@ -41,14 +41,14 @@ that child independently; stopping the launcher drains both children.
 
 Background work remains in Node, so use disposable home/config/model services
 when development should not use installed state. The `backgroundServices: false`
-runtime option is for controlled fixtures and the native UI preview. Production's
-`--legacy-core` entry keeps background services enabled.
+runtime option is for controlled fixtures and the native UI preview. The production private
+entry keeps background services enabled after its owner handshake.
 
 `npm run build` builds the native packages and Go host, type-checks/builds React,
 bundles the legacy Node entry and copies its assets. `npm start` and
 `npm run server:start` launch the complete pair without watchers. The public
-address stays in `server.hostname`/`port`; private Node uses loopback
-`server.legacyPort`. `npm run web:preview` serves port 4174 and still needs the
+address stays in `server.hostname`/`port`; private Node uses
+`~/.clara/legacy-core.sock` and owner clients use `~/.clara/core.sock`. `npm run web:preview` serves port 4174 and still needs the
 application pair on its configured ports.
 
 ## Verification commands

@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,7 +14,7 @@ import (
 )
 
 func testPushRuntime() *pushDeliveryRuntime {
-	return &pushDeliveryRuntime{guard: New("directories", New(), "files", New()), active: map[string]bool{}, pending: New(), problems: New(), wake: make(chan struct{}, 1), now: time.Now}
+	return &pushDeliveryRuntime{authContext: context.Background(), guard: New("directories", New(), "files", New()), active: map[string]bool{}, pending: New(), problems: New(), wake: make(chan struct{}, 1), now: time.Now}
 }
 func pushRows(t *testing.T, path string) []any {
 	t.Helper()

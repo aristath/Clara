@@ -15,8 +15,8 @@ let metadata: Awaited<ReturnType<typeof startTestModelServer>>
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-go-browser-"))
-	mkdirSync(join(directory, "shared"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-go-browser-")), ".clara")
+	mkdirSync(join(directory, "shared"), { recursive: true })
 	writeFileSync(join(directory, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	writeFileSync(join(directory, "note.txt"), "Go front-door fixture note")
 	vi.resetModules()
@@ -85,9 +85,8 @@ beforeAll(async () => {
 	})
 	await saveUserPreferences({ ...(await loadUserPreferences()), workspace: directory })
 	const { startClaraServer } = await import("./runtime")
-	core = startClaraServer({ legacyProxyMode: true, backgroundServices: false, port: 0, log: false })
-	await new Promise<void>((resolve) => core.server.once("listening", resolve))
-	front = await startTestGoHost((core.server.address() as { port: number }).port, directory)
+	core = await startClaraServer({ backgroundServices: false, log: false })
+	front = await startTestGoHost(directory)
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL: front.url, viewport: { width: 390, height: 844 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
@@ -103,7 +102,7 @@ afterAll(async () => {
 	await metadata?.close()
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/llm")
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 })
 
 it("serves the shipped browser, completes a real chat/tool loop, and reconnects without repeating it", async () => {

@@ -1,4 +1,3 @@
-import { startTestGoHost } from "./test-go-host"
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,12 +7,10 @@ import type { ServerType } from "@hono/node-server"
 import { WebSocket } from "ws"
 
 let root: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
-let closeTerminals: () => void
-
-let front: Awaited<ReturnType<typeof startTestGoHost>>
 
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-terminal-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-terminal-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	mkdirSync(join(root, "shared"))
 	writeFileSync(join(root, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	vi.resetModules()
@@ -27,23 +24,21 @@ beforeAll(async () => {
 		PLAYBOOKS_DIR: root + "/playbooks",
 	}))
 	const { createApp } = await import("./app")
-	const { withLocalServiceRequestMarker } = await import("./local-service-request")
-	const { serve } = await import("@hono/node-server")
-	const { attachAppWebSockets: attachTerminalServer } = await import("./app-websockets")
+
+	const { serve } = await import("./test-server")
+
 	const app = createApp()
 	const port = await new Promise<number>((resolve) => {
 		server = serve(
 			{
-				fetch: (request, env) => app.fetch(withLocalServiceRequestMarker(request, env, true)),
+				fetch: (request) => app.fetch(request),
 				port: 0,
 				hostname: "127.0.0.1",
 			},
 			(info) => resolve(info.port),
 		)
-		closeTerminals = attachTerminalServer(server)
 	})
-	front = await startTestGoHost(port, root)
-	baseURL = front.url
+	baseURL = `http://127.0.0.1:${port}`
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
@@ -54,10 +49,8 @@ beforeAll(async () => {
 afterAll(async () => {
 	await context?.close()
 	await browser?.close()
-	await front?.close()
-	closeTerminals?.()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	rmSync(root, { recursive: true, force: true })
+	rmSync(join(root, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 

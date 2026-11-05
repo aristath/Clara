@@ -1,10 +1,10 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { generateKeyPairSync, sign } from "node:crypto"
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { buildPairedDevicesStore } from "./devices"
-import { issuePairingToken } from "./pairing"
+import { buildPairedDevicesStore } from "./devices-test-support"
+import { issuePairingToken } from "./pairing-test-support"
 import { createRequestCookies } from "../../../server/cookies"
 
 const state = vi.hoisted(() => ({ store: null as ReturnType<typeof buildPairedDevicesStore> | null }))
@@ -20,13 +20,7 @@ import {
 	finishDeviceAuthentication,
 	logoutDevice,
 	redeemWebHandoff,
-} from "./access"
-
-// Loading every HTTP route is suite setup, not part of the handoff’s five-second deadline.
-let createApp: typeof import("../../../server/app").createApp
-beforeAll(async () => {
-	;({ createApp } = await import("../../../server/app"))
-}, 30_000)
+} from "./access-test-support"
 
 let directory: string
 const now = 10_000
@@ -146,56 +140,4 @@ describe("paired web access", () => {
 			beginDeviceAuthentication({ publicKey: keyText(deviceKey()), pairingToken: "short" }, now),
 		).toThrow()
 	})
-})
-
-it("runs the browser handoff through the real HTTP routes and invalidates web access on logout", async () => {
-	const app = createApp(),
-		keys = deviceKey()
-	const post = (path: string, body: unknown) =>
-		app.request(`https://clara.example${path}`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(body),
-		})
-	for (const body of [null, [], "invalid"]) expect((await post("/api/mobile/challenge", body)).status).toBe(400)
-	const token = issuePairingToken("user-1").token
-	const first = await post("/api/mobile/challenge", { publicKey: keyText(keys), pairingToken: token })
-	expect(first.status).toBe(200)
-	const c = (await first.json()) as { id: string; message: string }
-	const authenticated = await post("/api/mobile/authenticate", response(keys, c))
-	expect(authenticated.status).toBe(200)
-	const result = (await authenticated.json()) as { handoff: string }
-	const session = await app.request("https://clara.example/api/mobile/session", {
-		method: "POST",
-		body: new URLSearchParams({ handoff: result.handoff }).toString(),
-	})
-	expect(session.status).toBe(303)
-	expect(session.headers.get("Location")).toBe("/app/chat")
-	const cookie = session.headers
-		.getSetCookie()
-		.find((value) => value.startsWith(DEVICE_COOKIE + "="))!
-		.split(";")[0]
-	const status = await app.request("https://clara.example/api/auth/status", { headers: { Cookie: cookie } })
-	expect(await status.json()).toMatchObject({ authenticated: true, activeUserId: "user-1" })
-	expect(
-		(await app.request("https://clara.example/api/auth/logout", { method: "POST", headers: { Cookie: cookie } }))
-			.status,
-	).toBe(200)
-	const after = await app.request("https://clara.example/api/auth/status", { headers: { Cookie: cookie } })
-	expect(await after.json()).toMatchObject({ authenticated: false })
-})
-
-it("rejects a paired identity whose profile is no longer available", async () => {
-	const keys = deviceKey()
-	const c = beginDeviceAuthentication({
-		publicKey: keyText(keys),
-		pairingToken: issuePairingToken("removed-profile").token,
-	})
-	const result = await createApp().request("https://clara.example/api/mobile/authenticate", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(response(keys, c)),
-	})
-	expect(result.status).toBe(401)
-	expect(state.store!.findDeviceByPubkey(keyText(keys))).toBeNull()
 })

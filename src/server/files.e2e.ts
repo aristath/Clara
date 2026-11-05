@@ -9,7 +9,8 @@ import type { WorkspaceFileContent, WorkspaceFileList } from "@clara/shared"
 let root: string, server: ServerType, browser: Browser, userOne: BrowserContext, userTwo: BrowserContext
 
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-owned-files-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-owned-files-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	for (const user of ["user-1", "user-2"]) {
 		const directory = join(root, "users", user, "memories", "clara_memories", "records")
 		mkdirSync(directory, { recursive: true })
@@ -47,7 +48,7 @@ afterAll(async () => {
 	await userTwo?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 

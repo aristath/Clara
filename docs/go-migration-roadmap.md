@@ -191,6 +191,9 @@ infrastructure progress, not a completed application migration.
 Transfer coherent domain groups, one owner at a time. Remaining TS code must use
 that owner; it cannot retain an independently initialized native writer.
 
+Go becomes the authentication/profile application owner;
+Node retains other execution and domain owners until their roadmap handoffs.
+
 - [ ] **M2.1** Move authentication and profile lifecycle: users, pairing, service
       auth, sessions/cookies, logout/revocation, selected-profile guards and trusted
       request context. Preserve opaque security/profile observations after reconnect.

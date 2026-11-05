@@ -31,7 +31,8 @@ function wav(seconds: number) {
 }
 
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-media-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-media-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: root,
@@ -139,7 +140,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 

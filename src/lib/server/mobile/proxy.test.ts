@@ -6,8 +6,8 @@ import { mkdtempSync, mkdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import WebSocket, { WebSocketServer } from "ws"
-import { buildPairedDevicesStore } from "./devices"
-import { issuePairingToken } from "./pairing"
+import { buildPairedDevicesStore } from "./devices-test-support"
+import { issuePairingToken } from "./pairing-test-support"
 import { createRequestCookies } from "../../../server/cookies"
 const state = vi.hoisted(() => ({ store: null as ReturnType<typeof buildPairedDevicesStore> | null }))
 vi.mock("../core/app-store", () => ({ getAppHandle: () => state.store! }))
@@ -17,7 +17,7 @@ import {
 	redeemWebHandoff,
 	authenticatedDevice,
 	DEVICE_COOKIE,
-} from "./access"
+} from "./access-test-support"
 import { startRemoteProxy } from "./proxy"
 
 let directory: string

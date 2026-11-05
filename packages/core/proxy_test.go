@@ -198,3 +198,19 @@ func TestAnAcceptedRequestWithALostReplyIsNeverReplayed(t *testing.T) {
 		})
 	}
 }
+
+func TestPrivateCallbacksAreNeverDispatchedByPublicForwarding(t *testing.T) {
+	var calls atomic.Int32
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(204) }))
+	defer backend.Close()
+	handler := legacy(t, backend, credential(t))
+	for _, path := range []string{"/_clara/effects", "/_clara/auth", "/_clara/domains"} {
+		request := httptest.NewRequest("POST", "http://public"+path, strings.NewReader(`{"action":"seedSoul","userId":"user-1"}`))
+		request.Header.Set(ProxyTokenHeader, "fixture-key")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != 404 || calls.Load() != 0 {
+			t.Fatal("public forwarding dispatched a private action", path, response.Code, calls.Load())
+		}
+	}
+}

@@ -1,24 +1,30 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { mkdtempSync, readFileSync, rmSync, renameSync, mkdirSync, readdirSync } from "node:fs"
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest"
+import { chmodSync, mkdtempSync, readFileSync, rmSync, renameSync, mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-const fault = vi.hoisted(() => ({ mode: "" }))
+const fault = vi.hoisted(() => ({ op: "", close: undefined as undefined | (() => Promise<void>) }))
 vi.mock("./go-engine.ts", async (original) => {
 	const actual = await original<typeof import("./go-engine.ts")>()
+	const { startAuthTestOwner } = await import("../../../server/test-auth-owner")
+	const owner = await startAuthTestOwner()
+	fault.close = owner.close
 	return {
 		...actual,
-		createGoQuery: (...args: Parameters<typeof actual.createGoQuery>) => {
-			const query = actual.createGoQuery(...args)
+		createGoQuery: (executable: () => string, script: () => string) => {
+			const query = actual.createGoQuery(
+				() =>
+					script().endsWith("/core-owner-client.mjs")
+						? JSON.stringify({ socketPath: owner.socketPath, path: "/_clara/auth" })
+						: executable(),
+				script,
+			)
 			const wrapped = <T>(input: Record<string, unknown>): T => {
-				if (input.op === "publish" && fault.mode) {
-					const mode = fault.mode
-					fault.mode = ""
-					if (mode === "pre") return { error: "disk unavailable", retryable: true } as T
-					const result = query<T>(input)
-					if (mode === "lost") throw new actual.GoTransportError("Reply lost after publication")
-					return { ...result, error: "directory flush unavailable", pending: true, retryable: true }
+				const result = query<T>(input)
+				if (input.op === fault.op) {
+					fault.op = ""
+					throw new actual.GoTransportError("Reply lost after accepted operation")
 				}
-				return query<T>(input)
+				return result
 			}
 			return Object.assign(wrapped, { async: query.async })
 		},
@@ -27,58 +33,59 @@ vi.mock("./go-engine.ts", async (original) => {
 import { authCall } from "./auth-engine.ts"
 let root: string
 const call = <T>(op: string, args: Record<string, unknown> = {}) => authCall<T>(op, args, { root })
-const auth = () =>
-	JSON.parse(readFileSync(join(root, "shared", "auth.json"), "utf8")) as {
+const record = (name: string) =>
+	JSON.parse(readFileSync(join(root, "shared", name), "utf8")) as {
 		revision: number
+		nextId: number
 		attempts: Record<string, { failures: number }>
+		devices: unknown[]
 	}
 beforeEach(() => {
-	root = mkdtempSync(join(tmpdir(), "auth-bridge-"))
+	root = mkdtempSync(join(tmpdir(), "auth-client-"))
+	fault.op = ""
 	call("secret")
 })
 afterEach(() => {
 	vi.restoreAllMocks()
 	rmSync(root, { recursive: true, force: true })
 })
-it("retains a lost login outcome and retries publication without counting the failure twice", async () => {
-	fault.mode = "lost"
+afterAll(async () => {
+	await fault.close?.()
+})
+it("never replays a login after losing the accepted reply", async () => {
+	fault.op = "login"
 	expect(() => call("login", { user: "user-1", pin: "1111" })).toThrow("Reply lost")
-	const revision = auth().revision
+	const revision = record("auth.json").revision
 	await new Promise((resolve) => setTimeout(resolve, 350))
-	expect(auth().revision).toBe(revision)
-	expect(auth().attempts["user-1"].failures).toBe(1)
+	expect(record("auth.json").revision).toBe(revision)
+	expect(record("auth.json").attempts["user-1"].failures).toBe(1)
 	expect(call("login", { user: "user-1", pin: "1111" })).toMatchObject({ remainingAttempts: 1 })
 })
-it("retries a pre-publication failure while preserving the prepared device credential", async () => {
-	fault.mode = "pre"
-	expect(() => call("registerDevice", { pubkey: "key", label: "Phone", user: "user-1" })).toThrow("disk unavailable")
-	await vi.waitFor(() => expect(call("findDeviceByPubkey", { pubkey: "key" })).toMatchObject({ id: 1 }))
-	const record = JSON.parse(readFileSync(join(root, "shared", "paired-devices.json"), "utf8")) as {
-		revision: number
-		nextId: number
-		devices: unknown[]
+it("lets the native owner finish a retained publication after a real filesystem outage", async () => {
+	const shared = join(root, "shared")
+	chmodSync(shared, 0o500)
+	try {
+		expect(() => call("registerDevice", { pubkey: "key", label: "Phone", user: "user-1" })).toThrow()
+	} finally {
+		chmodSync(shared, 0o700)
 	}
-	expect(record.revision).toBe(1)
-	expect(record.nextId).toBe(2)
-	expect(record.devices).toHaveLength(1)
+	await vi.waitFor(() => expect(call("findDeviceByPubkey", { pubkey: "key" })).toMatchObject({ id: 1 }))
+	expect(record("paired-devices.json")).toMatchObject({ revision: 1, nextId: 2 })
+	expect(record("paired-devices.json").devices).toHaveLength(1)
 })
-it("returns an applied revocation and confirms its flush without revising the record again", async () => {
+it("keeps an accepted revocation after its reply is lost without revising it again", async () => {
 	const id = call<number>("registerDevice", { pubkey: "key", label: "Phone", user: "user-1" })
-	vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	fault.mode = "flush"
-	expect(call("revokeDevice", { id })).toBe(true)
-	expect(call("findDeviceByPubkey", { pubkey: "key" })).toBeNull()
-	const path = join(root, "shared", "paired-devices.json"),
-		before = readFileSync(path, "utf8")
-	await new Promise((resolve) => setTimeout(resolve, 350))
-	expect(readFileSync(path, "utf8")).toBe(before)
+	fault.op = "revokeDevice"
+	expect(() => call("revokeDevice", { id })).toThrow("Reply lost")
+	const before = readFileSync(join(root, "shared", "paired-devices.json"), "utf8")
 	expect(call("deviceBinding", { id })).toBeNull()
+	await new Promise((resolve) => setTimeout(resolve, 350))
+	expect(readFileSync(join(root, "shared", "paired-devices.json"), "utf8")).toBe(before)
 })
-
-it("binds a first profile publication to its directory before a reply can be lost", () => {
+it("keeps first-publication directory identity at the Go owner despite a lost client reply", () => {
 	rmSync(root, { recursive: true, force: true })
 	root = mkdtempSync(join(tmpdir(), "auth-first-profile-"))
-	fault.mode = "lost"
+	fault.op = "updateProfile"
 	expect(() => call("updateProfile", { user: "user-1", input: { pin: "1234" } })).toThrow("Reply lost")
 	const shared = join(root, "shared"),
 		retained = join(root, "retained")

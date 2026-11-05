@@ -37,6 +37,44 @@ vi.mock("node:os", async () => {
 	return { ...actual, homedir: () => directory }
 })
 
+// Auth callers use a disposable independent Go owner. Transport replacement must
+// not replace that owner or reopen developer data. Production has no test fallback.
+const authFixture = vi.hoisted(() => ({
+	socketPath: "",
+	close: undefined as undefined | (() => Promise<void>),
+}))
+vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./src/lib/server/core/go-engine")>()
+	const { startAuthTestOwner } = await import("./src/server/test-auth-owner")
+	const processes = await vi.importActual<typeof import("node:child_process")>("node:child_process")
+	const owner = await startAuthTestOwner(processes.spawn.bind(processes))
+	authFixture.socketPath = owner.socketPath
+	authFixture.close = owner.close
+	return {
+		...actual,
+		createGoQuery: (executable: () => string, script: () => string) => {
+			const query = actual.createGoQuery(
+				() =>
+					script().endsWith("/core-owner-client.mjs") &&
+					(JSON.parse(executable()) as { path?: unknown }).path === "/_clara/auth"
+						? JSON.stringify({ socketPath: authFixture.socketPath, path: "/_clara/auth" })
+						: executable(),
+				script,
+			)
+			const prepare = (request: Record<string, unknown>) => {
+				if (request.action === "push-runtime") {
+					const config = request.config && typeof request.config === "object" ? request.config : {}
+					return { ...request, config: { ...config, authSocketPath: authFixture.socketPath } }
+				}
+				return request
+			}
+			return Object.assign(<T>(request: Record<string, unknown>) => query<T>(prepare(request)), {
+				async: <T>(request: Record<string, unknown>) => query.async<T>(prepare(request)),
+			})
+		},
+	}
+})
+
 // Only tests with a mocked clock send a fixed timestamp to the native store.
 // Production must sample Go's live clock after normalization and queue delays.
 vi.mock("$lib/server/core/agenda-engine", async (importOriginal) => {
@@ -53,6 +91,7 @@ vi.mock("$lib/server/core/agenda-engine", async (importOriginal) => {
 })
 
 afterAll(async () => {
+	await authFixture.close?.()
 	if (testData.directory) {
 		const { rmSync } = await import("node:fs")
 		rmSync(testData.directory, { recursive: true, force: true })

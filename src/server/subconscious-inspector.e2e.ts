@@ -26,7 +26,8 @@ beforeAll(async () => {
 		const { default: runtime } = await original<typeof import("$lib/server/core/runtime-config")>()
 		return { default: { ...runtime, server: { ...runtime.server, defaultUserId: primaryId } } }
 	})
-	root = mkdtempSync(join(tmpdir(), "clara-subconscious-inspector-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-subconscious-inspector-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	mkdirSync(join(root, "shared"), { recursive: true })
 	writeFileSync(
 		join(root, "shared", "users.json"),
@@ -232,7 +233,7 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	;(await import("$lib/server/tools/jobs/files")).closeJobFiles()
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/runtime-config")
 	for (const name of ["$lib/server/core/paths", "$lib/server/integrations/llm", "$lib/server/integrations/mcp-pool"])
 		vi.doUnmock(name)

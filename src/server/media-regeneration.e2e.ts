@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
@@ -18,7 +18,8 @@ const frozenImage = (settings: Record<string, unknown> = {}) => ({
 const releases = new Map<string, () => void>(),
 	executed: ToolJob[] = []
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-create-media-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-create-media-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: root,
@@ -97,9 +98,10 @@ beforeAll(async () => {
 		pollExternalJobs: () => null,
 		cancelExternalJobs: () => undefined,
 	}))
-	const { runWithUserContext, saveProfiles } = await import("$lib/server/core/users")
-	await saveProfiles([
-		{ id: "user-1", label: "User 1" },
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { seedProfiles } = await import("./test-profiles")
+	await seedProfiles([
+		{ id: "user-1", label: "John" },
 		{ id: "other", label: "Other" },
 	])
 	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
@@ -207,7 +209,7 @@ afterAll(async () => {
 	vi.unstubAllGlobals()
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/tools/jobs/backend")
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 })
 it("regenerates saved images and videos idempotently while preserving originals and ownership", async () => {
 	const requestId = randomUUID(),

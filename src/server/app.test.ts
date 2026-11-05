@@ -1,46 +1,53 @@
 import { describe, expect, it } from "vitest"
-import { createApp, isLocalInternalApiRoute } from "./app"
+import { createApp } from "./app"
+import type { HttpBindings } from "@hono/node-server"
+import { withLocalServiceRequestMarker, PROXY_IDENTITY_HEADER } from "./local-service-request"
+function admitted(url: string) {
+	return withLocalServiceRequestMarker(
+		new Request(url, {
+			headers: {
+				[PROXY_IDENTITY_HEADER]: JSON.stringify({
+					userId: "user-1",
+					authenticatedUserId: "",
+					serviceAuthenticated: false,
+					localService: false,
+				}),
+			},
+		}),
+		{} as HttpBindings,
+		true,
+	)
+}
 
 describe("Hono app", () => {
 	it("redirects root requests to the React app", async () => {
-		const response = await createApp().request("http://localhost/")
+		const response = await createApp().request(admitted("http://localhost/"))
 		expect(response.status).toBe(307)
 		expect(response.headers.get("location")).toBe("/app/overview")
 	})
 
 	it("redirects the app root to a concrete React route", async () => {
-		const response = await createApp().request("http://localhost/app")
+		const response = await createApp().request(admitted("http://localhost/app"))
 		expect(response.status).toBe(307)
 		expect(response.headers.get("location")).toBe("/app/overview")
 	})
 
 	it("redirects the slash-terminated app root too", async () => {
-		const response = await createApp().request("http://localhost/app/")
+		const response = await createApp().request(admitted("http://localhost/app/"))
 		expect(response.status).toBe(307)
 		expect(response.headers.get("location")).toBe("/app/overview")
 	})
 
 	it("serves root static files", async () => {
-		const response = await createApp().request("http://localhost/robots.txt")
+		const response = await createApp().request(admitted("http://localhost/robots.txt"))
 		expect(response.status).toBe(200)
 		expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8")
 		await expect(response.text()).resolves.toContain("User-agent")
 	})
 
-	it("keeps protected API routes behind auth", async () => {
+	it("rejects direct requests that bypass the Go application host", async () => {
 		const response = await createApp().request("http://localhost/api/health")
-		expect(response.status).toBe(401)
-		await expect(response.json()).resolves.toEqual({ message: "Login required" })
-	})
-
-	it("only allows local service auth for task-internal API routes", () => {
-		expect(isLocalInternalApiRoute("/api/playbook-queue")).toBe(true)
-		expect(isLocalInternalApiRoute("/api/scheduler")).toBe(false)
-		expect(isLocalInternalApiRoute("/api/memory/dedup-store")).toBe(true)
-		expect(isLocalInternalApiRoute("/api/memory/memories")).toBe(true)
-		expect(isLocalInternalApiRoute("/api/chat/media")).toBe(true)
-		expect(isLocalInternalApiRoute("/api/chat/attachments")).toBe(false)
-		expect(isLocalInternalApiRoute("/api/health")).toBe(false)
-		expect(isLocalInternalApiRoute("/api/playbooks/example/run")).toBe(false)
+		expect(response.status).toBe(403)
+		await expect(response.json()).resolves.toEqual({ message: "Trusted request context required" })
 	})
 })

@@ -26,8 +26,9 @@ isolated by user; devices retain their original user binding.
 ## Publication and recovery
 
 The [Go authentication package](../packages/auth/README.md) owns records and domain
-operations. Core's TypeScript facade retains HTTP/cookies, request context and
-identity initialization. Go uses shared storage to publish flushed, private
+operations. Go Core also owns HTTP/cookies and trusted request context. Node
+performs identity initialization and push cleanup through private callbacks.
+Go uses shared storage to publish flushed, private
 (0600) security records in real directories. Profile updates publish complete
 files atomically, retaining existing permissions and authorized symlink targets.
 Each record has an internal monotonically increasing `revision`. External edits
@@ -45,7 +46,7 @@ revocation cleanup and login accounting can finish. A credential-free warning
 reports the flush failure, and Core retains a retry to confirm durability. Reads
 never modify malformed files.
 
-Core retains prepared updates through native worker failures. Retrying the same
+The Go authentication owner retains prepared updates through IO adapter failures. Retrying the same
 plan confirms a visible result rather than repeating a login failure, credential
 rotation or ID allocation. Pending writes are ordered per record; healthy reads
 and unrelated records remain usable. A competing external edit is preserved and
@@ -55,7 +56,7 @@ assumed completed after a Core process crash.
 
 Mobile pairing tokens, challenges and browser handoffs remain temporary Core
 process state. Go owns their validation, expiry and consumption; replacing the
-native worker does not discard them. A Core restart does discard them, as before,
+IO adapter does not discard them. An authentication-owner restart discards them,
 while already issued device cookies remain valid against the saved credentials.
 Failed proofs consume challenges at the same protocol boundary as successful
 proofs. A handoff is activated after its device update is applied; retrying a
@@ -73,3 +74,12 @@ service requests are not regenerated or rewritten as part of that recovery.
 Core retains the shared directory identity across native worker restarts. A
 missing or replacement directory cannot become a fresh store during an outage;
 restore the original shared directory to resume retained work automatically.
+
+Remaining Node and native notification readers use the single Go owner through
+`~/.clara/core.sock`. They carry opaque observations, not another store or signer.
+Go restores surviving Node observations before public admission after restart,
+and mirrors changed guards before acknowledging public work. Replacing an IO
+worker does not replace the authentication owner or its pending publications.
+Private Unix transport is independent of the supplied service credential; a
+missing `service-auth.json` disables service-token access without invalidating
+healthy browser/device authentication.

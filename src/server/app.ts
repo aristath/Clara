@@ -1,10 +1,8 @@
 import { Hono } from "hono"
-import { authenticatedUserIdFromCookies, USER_COOKIE_NAME } from "$lib/server/core/auth"
-import { currentUserId, runWithUserContext } from "$lib/server/core/users"
-import { isServiceRequestAuthenticated, resolveRequestUserId } from "$lib/server/core/service-auth"
+import { runWithUserContext } from "$lib/server/core/users"
 import { serveReactAppPath, serveRootStaticPath } from "$lib/server/web/react-app"
 import { createRequestCookies } from "./cookies"
-import { isLocalServiceRequest } from "./local-service-request"
+import { trustedIdentity } from "./local-service-request"
 import {
 	dispatchRoute,
 	responseFromThrown,
@@ -26,34 +24,11 @@ export function createApp(): Hono<AppBindings> {
 		const cookies = createRequestCookies(c.req.raw.headers.get("cookie"))
 		c.set("cookies", cookies)
 
-		const authenticatedUserId = await authenticatedUserIdFromCookies(cookies)
-		const needsApiAuth = c.req.path.startsWith("/api/") && !isPublicApiRoute(c.req.path)
-		const serviceAuthenticated =
-			needsApiAuth &&
-			(isServiceRequestAuthenticated(c.req.raw) ||
-				(isLocalInternalApiRoute(c.req.path) && isLocalServiceRequest(c.req.raw)))
-		if (needsApiAuth && !authenticatedUserId && !serviceAuthenticated) {
-			return responseFromThrown({ status: 401, body: "Login required" }, true)
-		}
-
-		const userId = resolveRequestUserId({
-			authenticatedUserId,
-			fallbackUserId: currentUserId(),
-			request: c.req.raw,
-			serviceAuthenticated,
-		})
+		const identity = trustedIdentity(c.req.raw)
+		if (!identity) return responseFromThrown({ status: 403, body: "Trusted request context required" }, true)
+		const userId = identity.userId
 		c.set("userId", userId)
-
 		return runWithUserContext(userId, async () => {
-			if (authenticatedUserId) {
-				cookies.set(USER_COOKIE_NAME, userId, {
-					path: "/",
-					sameSite: "lax",
-					secure: false,
-					httpOnly: true,
-					maxAge: 60 * 60 * 24 * 365,
-				})
-			}
 			await next()
 			c.res = withCookieHeaders(c.res, cookies)
 		})
@@ -104,22 +79,4 @@ function apiRoutePath(modulePath: string): string {
 			return dynamic?.[1] ? `:${dynamic[1]}` : part
 		})
 	return `/api/${parts.join("/")}`
-}
-
-function isPublicApiRoute(pathname: string): boolean {
-	return (
-		pathname === "/api/auth/status" ||
-		pathname === "/api/display/open" ||
-		pathname === "/api/display/gallery" ||
-		pathname === "/api/mobile/challenge" ||
-		pathname === "/api/mobile/authenticate" ||
-		pathname === "/api/mobile/session" ||
-		pathname === "/api/auth/login" ||
-		pathname === "/api/auth/logout" ||
-		pathname === "/api/users/active"
-	)
-}
-
-export function isLocalInternalApiRoute(pathname: string): boolean {
-	return pathname === "/api/playbook-queue" || pathname.startsWith("/api/memory/") || pathname === "/api/chat/media"
 }

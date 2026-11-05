@@ -2,17 +2,18 @@ import { beforeEach, expect, it } from "vitest"
 import { readFileSync, writeFileSync } from "node:fs"
 import { createHash, generateKeyPairSync, sign } from "node:crypto"
 import { createRequestCookies } from "../../../server/cookies"
-import { setAuthCookies } from "../core/auth"
-import { ensureUserDir, saveProfiles } from "../core/users"
-import { getAppHandle } from "../core/app-store"
+import { setAuthCookies } from "../core/auth-test-support"
+import { ensureUserDir, saveProfiles } from "../core/users-test-support"
+import { buildPairedDevicesStore } from "../mobile/devices-test-support"
+import { CLARA_DIR } from "../core/paths"
 import { chatStore } from "../chat/file-store"
 import { resetTestChatFiles } from "../chat/file-test-support"
 import { postUserNotification } from "./system-channel"
 import { pushStore, type PushSubscription } from "./push-store"
 import { pushSubscriptionActive, registerPush, removeBrowserPushOnLogout, removePush } from "./push"
 import { POST, GET } from "../../../server/routes/api/push/subscriptions/route"
-import { beginDeviceAuthentication, finishDeviceAuthentication, redeemWebHandoff } from "../mobile/access"
-import { issuePairingToken } from "../mobile/pairing"
+import { beginDeviceAuthentication, finishDeviceAuthentication, redeemWebHandoff } from "../mobile/access-test-support"
+import { issuePairingToken } from "../mobile/pairing-test-support"
 import type { RequestEvent } from "../http-kit"
 const clientId = "installation_test_1234"
 const cookies = (userId = "push-one") => {
@@ -91,7 +92,7 @@ it("rejects Android registration through a desktop session and suppresses revoke
 	await expect(
 		POST({ locals: { userId: "push-one" }, cookies: cookies(), request, url: new URL(request.url), params: {} }),
 	).rejects.toMatchObject({ status: 403 })
-	const devices = getAppHandle(),
+	const devices = buildPairedDevicesStore(CLARA_DIR),
 		id = devices.registerDevice("notification-test-key", "Phone", "push-one")!
 	const subscription = row({
 		deviceId: id,
@@ -140,6 +141,6 @@ it("registers a real paired Android session with the unchanged native binding an
 	const renewed = await registerPush("push-one", input, next)
 	expect(renewed.binding).not.toBe(registered.binding)
 	expect(pushSubscriptionActive("push-one", renewed.id, renewed.binding, null)).toBe(true)
-	getAppHandle().revokeDevice(renewed.deviceId!)
+	buildPairedDevicesStore(CLARA_DIR).revokeDevice(renewed.deviceId!)
 	expect(pushSubscriptionActive("push-one", renewed.id, renewed.binding, null)).toBe(false)
 })

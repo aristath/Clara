@@ -79,7 +79,8 @@ async function start() {
 
 beforeAll(async () => {
 	modelServer = await startTestModelServer()
-	claraDir = mkdtempSync(join(tmpdir(), "clara-image-e2e-"))
+	claraDir = join(mkdtempSync(join(tmpdir(), "clara-image-e2e-")), ".clara")
+	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"))
 	writeFileSync(join(claraDir, "reference.png"), png)
 	vi.resetModules()
@@ -236,7 +237,7 @@ afterAll(async () => {
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await modelServer?.close()
-	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/imagegen")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")

@@ -8,7 +8,8 @@ import { firebaseConfig } from "$lib/server/notifications/firebase"
 
 let directory: string, server: ServerType, browser: Browser, context: BrowserContext, baseURL: string
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-push-e2e-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-push-e2e-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "shared"), { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
@@ -20,8 +21,8 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	const { saveProfiles } = await import("$lib/server/core/users")
-	await saveProfiles([{ id: "user-1", label: "User 1" }])
+	const { seedProfiles } = await import("./test-profiles")
+	await seedProfiles([{ id: "user-1", label: "John" }])
 	const { createApp } = await import("./app")
 	const { serve } = await import("./test-server")
 	const port = await new Promise<number>((resolve) => {
@@ -39,7 +40,7 @@ afterAll(async () => {
 		if ("closeAllConnections" in server) server.closeAllConnections()
 		await new Promise<void>((resolve) => server.close(() => resolve()))
 	}
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 })
 
 it("serves an active messaging worker, requests an authenticated background alert and suppresses it after logout", async () => {

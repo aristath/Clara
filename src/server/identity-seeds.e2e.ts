@@ -1,3 +1,5 @@
+import type { ClaraServerHandle } from "./runtime"
+import { startTestGoHost } from "./test-go-host"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { orchestratorCheckpointName } from "$lib/server/playbooks/orchestrator-runner"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -7,6 +9,8 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import type { SubconciousOptions } from "$lib/server/integrations/subconcious"
 import type { ToolResult } from "$lib/server/tools/types"
 
+let application: ClaraServerHandle
+let front: Awaited<ReturnType<typeof startTestGoHost>>
 let root: string
 let holdImage = false
 let releaseImage: (() => void) | undefined
@@ -42,7 +46,8 @@ let denyGeneration = false
 let unknownGeneration = false
 
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-identity-seeds-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-identity-seeds-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: root,
@@ -348,6 +353,9 @@ beforeAll(async () => {
 		if (context?.playbookId === "identity-seeds") directTools.push({ runId: "", name, args })
 		return callBuiltinTool(name, args, context)
 	})
+	const { startClaraServer } = await import("./runtime")
+	application = await startClaraServer({ backgroundServices: false, log: false })
+	front = await startTestGoHost(root)
 })
 
 afterAll(async () => {
@@ -360,7 +368,9 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/integrations/imagegen")
 	vi.doUnmock("$lib/server/integrations/videogen")
 	vi.restoreAllMocks()
-	if (root) rmSync(root, { recursive: true, force: true })
+	await front?.close()
+	await application?.close()
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 })
 
 async function invoke(

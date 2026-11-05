@@ -1,41 +1,61 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 import { generateKeyPairSync, sign } from "node:crypto"
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { chmodSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { once } from "node:events"
+import { join } from "node:path"
 import { tmpdir } from "node:os"
+import type { Worker } from "node:worker_threads"
+import type { startAuthTestOwner } from "../../../server/test-auth-owner"
 
-const fault = vi.hoisted(() => ({ mode: "", remaining: 0, publications: [] as string[] }))
-vi.mock("./go-engine.ts", async (original) => {
-	const actual = await original<typeof import("./go-engine.ts")>()
+const fixture = vi.hoisted(() => ({
+	owner: undefined as Awaited<ReturnType<typeof startAuthTestOwner>> | undefined,
+	worker: undefined as Worker | undefined,
+	loseReply: false,
+}))
+vi.mock("node:worker_threads", async (original) => {
+	const actual = await original<typeof import("node:worker_threads")>()
 	return {
 		...actual,
-		createGoQuery: (...args: Parameters<typeof actual.createGoQuery>) => {
-			const query = actual.createGoQuery(...args)
-			const wrapped = <T>(input: Record<string, unknown>): T => {
-				if (input.op === "publish") fault.publications.push(JSON.stringify(input.plan))
+		Worker: class extends actual.Worker {
+			constructor(filename: string | URL, options?: import("node:worker_threads").WorkerOptions) {
+				super(filename, options)
+				const data = options?.workerData as { script?: unknown } | undefined
+				if (typeof data?.script === "string" && data.script.endsWith("/core-owner-client.mjs"))
+					fixture.worker = this
+			}
+		},
+	}
+})
+vi.mock("./go-engine.ts", async (original) => {
+	const actual = await original<typeof import("./go-engine.ts")>()
+	const { startAuthTestOwner } = await import("../../../server/test-auth-owner")
+	fixture.owner = await startAuthTestOwner()
+	return {
+		...actual,
+		createGoQuery: (_executable: () => string, script: () => string) => {
+			const query = actual.createGoQuery(
+				() => JSON.stringify({ socketPath: fixture.owner!.socketPath, path: "/_clara/auth" }),
+				script,
+			)
+			const wrapped = <T>(request: Record<string, unknown>): T => {
+				const reply = query<T>(request)
 				if (
-					fault.remaining &&
-					(input.op === "publish" || (fault.mode === "calculate" && input.command === "finish"))
+					request.command === "finish" &&
+					fixture.loseReply &&
+					reply &&
+					typeof reply === "object" &&
+					!("error" in reply)
 				) {
-					fault.remaining--
-					if (fault.mode === "pre") return { error: "disk unavailable", retryable: true } as T
-					const result = query<T>(input)
-					if (fault.mode === "flush")
-						return { ...result, error: "flush unavailable", pending: true, retryable: true }
-					killAuth()
-					// Observe the real disconnect so the production retry reconnects.
-					query<T>(input)
-					throw new Error("Killed auth worker unexpectedly returned a reply")
+					fixture.loseReply = false
+					throw new actual.GoTransportError("Accepted authentication reply lost")
 				}
-				return query<T>(input)
+				return reply
 			}
 			return Object.assign(wrapped, { async: query.async })
 		},
 	}
 })
 import { authCall, mobileAuthCall } from "./auth-engine"
-
 let root: string
 const at = 10000
 const mobile = <T>(command: string, input: Record<string, unknown> = {}, now = at) =>
@@ -47,141 +67,147 @@ const registry = () =>
 		nextId: number
 		devices: { id: number; token: string; last_seen: number }[]
 	}
-function proof() {
-	const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
-	const publicKey = keys.publicKey.export({ type: "spki", format: "der" }).toString("base64")
-	const { token } = mobile<{ token: string }>("issue", { userId: "user-1" })
-	const challenge = mobile<{ id: string; message: string }>("begin", { publicKey, pairingToken: token })
-	const response = {
-		id: challenge.id,
-		signature: sign("sha256", Buffer.from(challenge.message), keys.privateKey).toString("base64"),
+function proof(publicKey?: string, keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" }), pair = true) {
+	publicKey ??= keys.publicKey.export({ type: "spki", format: "der" }).toString("base64")
+	const token = pair ? mobile<{ token: string }>("issue", { userId: "user-1" }).token : undefined
+	const challenge = mobile<{ id: string; message: string }>("begin", {
+		publicKey,
+		...(token ? { pairingToken: token } : {}),
+	})
+	return {
+		keys,
+		publicKey,
+		token,
+		response: {
+			id: challenge.id,
+			signature: sign("sha256", Buffer.from(challenge.message), keys.privateKey).toString("base64"),
+		},
 	}
-	return { keys, publicKey, token, response }
 }
 const finish = (response: ReturnType<typeof proof>["response"]) => mobile<{ handoff: string }>("finish", response)
 const redeem = (handoff: string) =>
 	mobile<{ cookie: string; device: { id: number; user: string } }>("redeem", { handoff })
-function killAuth() {
-	const executable = resolve(".bin/auth")
-	const child = execFileSync("ps", ["--ppid", String(process.pid), "-o", "pid=,args="], { encoding: "utf8" })
-		.split("\n")
-		.find((line) => line.trim().endsWith(executable))
-	expect(child, "the actual auth subprocess must exist").toBeDefined()
-	process.kill(Number(child!.trim().split(/\s+/)[0]), "SIGKILL")
+async function replaceTransport() {
+	const worker = fixture.worker
+	expect(worker, "the actual IO supervisor must exist").toBeDefined()
+	const exited = once(worker!, "exit")
+	worker!.postMessage("stop")
+	await exited
+	await new Promise<void>((resolve) => setImmediate(resolve))
 }
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "mobile-recovery-"))
+	vi.spyOn(Date, "now").mockReturnValue(at)
+	fixture.loseReply = false
 	call("secret")
-	fault.mode = ""
-	fault.remaining = 0
-	fault.publications = []
 })
 afterEach(() => {
 	vi.restoreAllMocks()
 	rmSync(root, { recursive: true, force: true })
 })
+afterAll(async () => {
+	if (fixture.worker && fixture.worker.threadId !== -1) await replaceTransport()
+	await fixture.owner?.close()
+})
 
-it("keeps QR grants, challenges, handoffs and sessions through actual native-worker replacement", () => {
+it("keeps grants, challenges, handoffs and signed sessions through actual IO-worker replacement", async () => {
 	const p = proof()
-	killAuth()
-	const first = finish(p.response)
-	killAuth()
-	const session = redeem(first.handoff)
-	killAuth()
+	await replaceTransport()
+	const result = finish(p.response)
+	await replaceTransport()
+	const session = redeem(result.handoff)
+	await replaceTransport()
 	expect(mobile("verify", { cookie: session.cookie })).toMatchObject({ user: "user-1" })
 	expect(() => finish(p.response)).toThrow("already used")
-	expect(() => redeem(first.handoff)).toThrow("already used")
+	expect(() => redeem(result.handoff)).toThrow("already used")
 	expect(mobile("consume", { token: p.token })).toBeNull()
 	expect(registry()).toMatchObject({ revision: 2, nextId: 2, devices: [expect.objectContaining({ id: 1 })] })
 })
-
-it("retains failed-proof consumption through worker replacement but keeps malformed attempts retryable", () => {
+it("retains failed-proof consumption through transport replacement while malformed attempts remain retryable", async () => {
 	const p = proof()
 	expect(() => finish({ ...p.response, signature: "not-base64!" })).toThrow("Invalid authentication response")
 	expect(() => finish({ ...p.response, signature: "AAAA" })).toThrow("signature rejected")
-	killAuth()
+	await replaceTransport()
 	expect(() => finish(p.response)).toThrow("already used")
 	expect(mobile("consume", { token: p.token })).toBe("user-1")
 })
-
-it("retries a lost calculation with its original runtime snapshot and publishes one credential", () => {
+it("does not replay accepted authentication after losing its reply; a fresh proof reuses the saved credential", async () => {
 	const p = proof()
-	fault.mode = "calculate"
-	fault.remaining = 1
-	const result = finish(p.response)
-	expect(redeem(result.handoff).device.user).toBe("user-1")
-	expect(registry()).toMatchObject({ revision: 2, nextId: 2 })
-	expect(fault.publications).toHaveLength(1)
+	fixture.loseReply = true
+	expect(() => finish(p.response)).toThrow("reply lost")
+	const before = registry()
+	expect(before).toMatchObject({ nextId: 2, revision: 2 })
+	await replaceTransport()
+	expect(() => finish(p.response)).toThrow("already used")
+	const renewal = proof(p.publicKey, p.keys, false)
+	expect(redeem(finish(renewal.response).handoff).device.user).toBe("user-1")
+	expect(registry()).toEqual(before)
 })
-
-it("reuses the exact plan after a lost publication reply, including re-pairing credentials", () => {
+it("applies re-pairing once after a lost reply and never restores the previous credential", async () => {
 	const p = proof()
-	const original = redeem(finish(p.response).handoff)
-	const token = registry().devices[0].token
+	const first = redeem(finish(p.response).handoff)
+	const oldToken = registry().devices[0].token
 	vi.spyOn(Date, "now").mockReturnValue(registry().devices[0].last_seen + 1000)
-	const qr = mobile<{ token: string }>("issue", { userId: "user-1" })
-	const c = mobile<{ id: string; message: string }>("begin", { publicKey: p.publicKey, pairingToken: qr.token })
-	fault.publications = []
-	fault.mode = "lost"
-	fault.remaining = 1
-	const next = finish({
-		id: c.id,
-		signature: sign("sha256", Buffer.from(c.message), p.keys.privateKey).toString("base64"),
-	})
-	expect(fault.publications).toHaveLength(2)
-	expect(fault.publications[0]).toBe(fault.publications[1])
-	expect(registry().devices[0].token).not.toBe(token)
-	expect(registry().revision).toBe(4)
-	expect(mobile("verify", { cookie: original.cookie })).toBeNull()
-	expect(mobile("verify", { cookie: redeem(next.handoff).cookie })).toMatchObject({ user: "user-1" })
+	const repair = proof(p.publicKey, p.keys)
+	fixture.loseReply = true
+	expect(() => finish(repair.response)).toThrow("reply lost")
+	const updated = registry()
+	expect(updated).toMatchObject({ nextId: 2, revision: 4 })
+	expect(updated.devices[0].token).not.toBe(oldToken)
+	await replaceTransport()
+	expect(mobile("verify", { cookie: first.cookie })).toBeNull()
+	const renewed = redeem(finish(proof(p.publicKey, p.keys, false).response).handoff)
+	expect(mobile("verify", { cookie: renewed.cookie })).toMatchObject({ user: "user-1" })
+	expect(registry()).toEqual(updated)
 })
-
-it("retains a failed write and preserves newer challenges when background publication succeeds", async () => {
-	const p = proof()
-	fault.mode = "pre"
-	fault.remaining = 1
-	expect(() => finish(p.response)).toThrow("disk unavailable")
-	const fresh = proof()
+it("retains a failed publication and preserves newer challenges when native background recovery succeeds", async () => {
+	const p = proof(),
+		shared = join(root, "shared")
+	chmodSync(shared, 0o500)
+	let fresh: ReturnType<typeof proof>
+	try {
+		expect(() => finish(p.response)).toThrow()
+		fresh = proof()
+	} finally {
+		chmodSync(shared, 0o700)
+	}
 	await vi.waitFor(() => expect(call("findDeviceByPubkey", { pubkey: p.publicKey })).toMatchObject({ id: 1 }))
 	expect(() => finish(p.response)).toThrow("already used")
 	expect(mobile("consume", { token: p.token })).toBeNull()
 	expect(redeem(finish(fresh.response).handoff).device.id).toBe(2)
 	expect(registry().nextId).toBe(3)
 })
-
-it("can flush a retained predecessor before another authentication without restoring consumed grants", async () => {
-	const first = proof()
-	fault.mode = "pre"
-	fault.remaining = 1
-	expect(() => finish(first.response)).toThrow("disk unavailable")
+it("settles an earlier retained publication before later credentials without restoring consumed proofs", async () => {
+	const first = proof(),
+		shared = join(root, "shared")
+	chmodSync(shared, 0o500)
+	try {
+		expect(() => finish(first.response)).toThrow()
+	} finally {
+		chmodSync(shared, 0o700)
+	}
 	const second = proof()
-	const result = finish(second.response)
-	expect(redeem(result.handoff).device.id).toBe(2)
+	expect(redeem(finish(second.response).handoff).device.id).toBe(2)
 	expect(() => finish(second.response)).toThrow("already used")
-	await new Promise((resolve) => setTimeout(resolve, 300))
-	expect(registry()).toMatchObject({ nextId: 3, revision: 4 })
+	await vi.waitFor(() => expect(registry()).toMatchObject({ nextId: 3, revision: 4 }))
 })
-
-it("does not resurrect a consumed handoff when a successful publication's flush is retried", async () => {
-	const p = proof()
-	vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	fault.mode = "flush"
-	fault.remaining = 1
-	const result = finish(p.response)
-	const session = redeem(result.handoff)
-	const before = JSON.stringify(registry())
-	await new Promise((resolve) => setTimeout(resolve, 350))
+it("keeps a consumed handoff consumed after transport recovery without revising its committed registry", async () => {
+	// Post-rename flush failure is tested at the actual Go publication owner by
+	// TestOwnerFlushRetryDoesNotRestoreConsumedHandoff and the store fault fixture.
+	const p = proof(),
+		result = finish(p.response),
+		session = redeem(result.handoff)
+	const before = registry()
+	await replaceTransport()
 	expect(() => redeem(result.handoff)).toThrow("already used")
 	expect(mobile("verifyBinding", { cookie: session.cookie })).toMatchObject({
 		binding: call<{ binding: string }>("deviceBinding", { id: 1 }).binding,
 	})
-	expect(JSON.stringify(registry())).toBe(before)
+	expect(registry()).toEqual(before)
 })
-
-it("preserves credentials during unavailable storage and consumes proof before QR authorization", () => {
-	const p = proof()
-	const path = join(root, "shared/paired-devices.json")
-	// A known record may not be replaced by an empty one during an outage.
+it("preserves unavailable credentials and consumes a proof before QR authorization", () => {
+	const p = proof(),
+		path = join(root, "shared/paired-devices.json")
 	call("listDevices")
 	const bytes = readFileSync(path, "utf8")
 	renameSync(path, path + ".held")
@@ -192,10 +218,9 @@ it("preserves credentials during unavailable storage and consumes proof before Q
 	expect(readFileSync(path, "utf8")).toBe(bytes)
 	expect(call("listDevices")).toEqual([])
 })
-
 it("isolates malformed device storage without recreating credentials or blocking pure challenges", () => {
-	const p = proof()
-	const path = join(root, "shared/paired-devices.json")
+	const p = proof(),
+		path = join(root, "shared/paired-devices.json")
 	call("listDevices")
 	const bytes = readFileSync(path, "utf8")
 	writeFileSync(path, "damaged")
@@ -205,52 +230,19 @@ it("isolates malformed device storage without recreating credentials or blocking
 	writeFileSync(path, bytes)
 	expect(redeem(finish(proof().response).handoff).device.user).toBe("user-1")
 })
-
-it("discards temporary grants on a full Core-process restart while retaining signed sessions and revocations", () => {
-	const engine = new URL("./auth-engine.ts", import.meta.url).href
-	const run = <T = unknown>(code: string): T =>
-		JSON.parse(
-			execFileSync(
-				process.execPath,
-				[
-					"--input-type=module",
-					"-e",
-					`
-import {mobileAuthCall,authCall} from ${JSON.stringify(engine)};
-import {generateKeyPairSync,sign} from 'node:crypto';
-const root=${JSON.stringify(root)},now=${at};
-const m=(command,input={})=>mobileAuthCall(command,input,now,{root});
-${code}
-`,
-				],
-				{ encoding: "utf8" },
-			),
-		) as T
-	const first = run<{ cookie: string }>(`
-const keys=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
-const publicKey=keys.publicKey.export({type:'spki',format:'der'}).toString('base64');
-const grant=m('issue',{userId:'user-1'});
-const proof=()=>{const c=m('begin',{publicKey,pairingToken:grant.token});return {id:c.id,signature:sign('sha256',Buffer.from(c.message),keys.privateKey).toString('base64')}};
-const handoff=m('finish',proof()).handoff;
-const cookie=m('redeem',{handoff}).cookie;
-const pendingGrant=m('issue',{userId:'user-1'}).token;
-const pendingProof=proof();
-const renewal=m('begin',{publicKey});
-const pendingHandoff=m('finish',{id:renewal.id,signature:sign('sha256',Buffer.from(renewal.message),keys.privateKey).toString('base64')}).handoff;
-console.log(JSON.stringify({cookie,pendingGrant,pendingProof,pendingHandoff}));
-`)
-	const restarted = run(`
-const saved=${JSON.stringify(first)};
-const attempt=(command,input)=>{try{return m(command,input)}catch(e){return {status:e.status,message:e.message}}};
-const result={device:m('verify',{cookie:saved.cookie}),grant:m('consume',{token:saved.pendingGrant}),proof:attempt('finish',saved.pendingProof),handoff:attempt('redeem',{handoff:saved.pendingHandoff})};
-m('logout',{cookie:saved.cookie});
-console.log(JSON.stringify(result));
-`)
-	expect(restarted).toMatchObject({
-		device: { user: "user-1" },
-		grant: null,
-		proof: { status: 401 },
-		handoff: { status: 401 },
-	})
-	expect(run(`console.log(JSON.stringify(m('verify',{cookie:${JSON.stringify(first.cookie)}})));`)).toBeNull()
+it("drops temporary grants on real auth-owner restart while retaining signed sessions and saved revocations", async () => {
+	const p = proof(),
+		session = redeem(finish(p.response).handoff)
+	const pending = proof()
+	const pendingHandoff = finish(proof(p.publicKey, p.keys, false).response).handoff
+	const pid = fixture.owner!.pid
+	await fixture.owner!.restart()
+	expect(fixture.owner!.pid).not.toBe(pid)
+	expect(mobile("verify", { cookie: session.cookie })).toMatchObject({ user: "user-1" })
+	expect(mobile("consume", { token: pending.token })).toBeNull()
+	expect(() => finish(pending.response)).toThrow("already used")
+	expect(() => redeem(pendingHandoff)).toThrow("already used")
+	mobile("logout", { cookie: session.cookie })
+	await fixture.owner!.restart()
+	expect(mobile("verify", { cookie: session.cookie })).toBeNull()
 })

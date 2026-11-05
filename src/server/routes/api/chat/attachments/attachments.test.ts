@@ -14,7 +14,7 @@ import { inspectWorkspaceFile } from "$lib/server/files/workspace"
 import { GET as readMedia } from "../media/route"
 import { POST } from "./route"
 import { createRequestCookies } from "../../../../cookies"
-import { withLocalServiceRequestMarker } from "../../../../local-service-request"
+import { withLocalServiceRequestMarker, PROXY_IDENTITY_HEADER } from "../../../../local-service-request"
 
 let user: string
 const asUser = <T>(fn: () => T) => runWithUserContext(user, fn)
@@ -107,9 +107,20 @@ describe("chat attachment upload API", () => {
 		const video = message.content.find((p) => "video_url" in p) as unknown as { video_url: { url: string } }
 		const url = new URL(video.video_url.url)
 		expect(url.searchParams.get("user")).toBe(user)
-		const local = withLocalServiceRequestMarker(new Request(url), {
-			incoming: { socket: { remoteAddress: "127.0.0.1" } },
-		} as unknown as HttpBindings)
+		const local = withLocalServiceRequestMarker(
+			new Request(url, {
+				headers: {
+					[PROXY_IDENTITY_HEADER]: JSON.stringify({
+						userId: "inference-default",
+						authenticatedUserId: "",
+						serviceAuthenticated: true,
+						localService: true,
+					}),
+				},
+			}),
+			{ incoming: { socket: { remoteAddress: "127.0.0.1" } } } as unknown as HttpBindings,
+			true,
+		)
 		const response = await runWithUserContext("inference-default", () =>
 			readMedia({ url, request: local, cookies: createRequestCookies(null) } as never),
 		)
@@ -125,9 +136,21 @@ describe("chat attachment upload API", () => {
 				readMedia({ url, request: remote, cookies: createRequestCookies(null) } as never),
 			),
 		).rejects.toMatchObject({ status: 403 })
-		const browser = new Request(local, {
-			headers: { ...Object.fromEntries(local.headers), cookie: "clara_user=other-profile" },
-		})
+		const browser = withLocalServiceRequestMarker(
+			new Request(url, {
+				headers: {
+					[PROXY_IDENTITY_HEADER]: JSON.stringify({
+						userId: "other-profile",
+						authenticatedUserId: "other-profile",
+						serviceAuthenticated: false,
+						localService: true,
+					}),
+					cookie: "clara_user=other-profile",
+				},
+			}),
+			{} as HttpBindings,
+			true,
+		)
 		await expect(
 			runWithUserContext("other-profile", () =>
 				readMedia({

@@ -1,14 +1,19 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
-import type { Cookies, RequestEvent } from "../http-kit"
+import { dirname, join } from "node:path"
+import type { Cookies } from "../http-kit"
+import type { ServerType } from "@hono/node-server"
+import { startTestGoHost } from "../../../server/test-go-host"
+vi.unmock("$lib/server/core/go-engine")
+let front: Awaited<ReturnType<typeof startTestGoHost>> | undefined
+let effects: ServerType | undefined
 
 let root: string
 const user = "login-test"
 async function setup() {
-	root = mkdtempSync(join(tmpdir(), "clara-auth-identity-"))
-	mkdirSync(join(root, "shared"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-auth-identity-")), ".clara")
+	mkdirSync(join(root, "shared"), { recursive: true })
 	mkdirSync(join(root, "users", user), { recursive: true })
 	writeFileSync(join(root, "shared", "users.json"), JSON.stringify({ users: [{ id: user, label: "Login test" }] }))
 	vi.resetModules()
@@ -24,7 +29,12 @@ async function setup() {
 	const identity = await import("./identity")
 	const { identityQuery } = await import("./identity-engine")
 	const auth = await import("./auth")
-	const { POST } = await import("../../../server/routes/api/auth/login/route")
+	const { createAdaptorServer } = await import("@hono/node-server")
+	const { ownerEffect } = await import("../../../server/owner-effects")
+	const { listenPrivate } = await import("../../../server/private-listener")
+	effects = createAdaptorServer({ fetch: ownerEffect })
+	await listenPrivate(effects, join(root, "legacy-core.sock"))
+	front = await startTestGoHost(root)
 	const values = new Map<string, string>()
 	const cookies: Cookies = {
 		get: (name) => values.get(name),
@@ -35,30 +45,41 @@ async function setup() {
 			values.delete(name)
 		},
 	}
-	const login = () =>
-		POST({
-			cookies,
-			request: new Request("http://local/api/auth/login", {
-				method: "POST",
-				body: JSON.stringify({ userId: user, pin: "0000" }),
-			}),
-		} as RequestEvent)
+	const login = async (pin = "0000"): Promise<Response> => {
+		const response = await fetch(front!.url + "/api/auth/login", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ userId: user, pin }),
+		})
+		for (const cookie of response.headers.getSetCookie()) {
+			const pair = cookie.split(";")[0],
+				split = pair.indexOf("=")
+			values.set(pair.slice(0, split), decodeURIComponent(pair.slice(split + 1)))
+		}
+		return response
+	}
 	async function authenticated(response: Response) {
-		expect(response.status).toBe(200)
+		expect(response.status, await response.clone().text()).toBe(200)
 		expect(await response.json()).toEqual({ ok: true, userId: user })
 		expect(await auth.authenticatedUserIdFromCookies(cookies)).toBe(user)
 	}
 	return { identity, identityQuery, login, authenticated }
 }
-afterEach(() => {
+afterEach(async () => {
+	await front?.close()
+	front = undefined
+	await new Promise<void>((resolve) => (effects ? effects.close(() => resolve()) : resolve()))
+	effects = undefined
 	vi.restoreAllMocks()
 	vi.doUnmock("./paths.ts")
 	vi.resetModules()
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(dirname(root), { recursive: true, force: true })
 })
 
 it("finishes healthy first-login seeding before issuing usable authentication cookies", async () => {
 	const { identity, login, authenticated } = await setup()
+	expect((await login("1111")).status).toBe(401)
+	expect(identity.getIdentity("soul", user)).toBe("")
 	await authenticated(await login())
 	expect(identity.getIdentity("soul", user)).not.toBe("")
 	expect(identity.listIdentityVersions("soul", user)).toHaveLength(1)

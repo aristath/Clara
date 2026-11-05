@@ -2,7 +2,11 @@ import { join } from "node:path"
 import { writeFirebaseConfig } from "../../../../scripts/firebase-config.ts"
 import { homedir } from "node:os"
 import { setTimeout as sleep } from "node:timers/promises"
-import { authenticationObservation, retainAuthenticationObservation } from "../core/auth-engine"
+import {
+	authenticationObservation,
+	authenticationOwnerAddress,
+	retainAuthenticationObservation,
+} from "../core/auth-engine"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
 import { DEFAULT_USER_ID } from "../core/users"
@@ -13,6 +17,7 @@ const config = () => {
 	writeFirebaseConfig(root)
 	return {
 		root: CLARA_DIR,
+		authSocketPath: authenticationOwnerAddress().socketPath,
 		defaultUser: DEFAULT_USER_ID,
 		firebasePath: join(root, "data", "firebase.json"),
 		credentialPath: join(homedir(), ".config", "clara", "firebase-service-account.json"),

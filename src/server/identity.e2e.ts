@@ -15,14 +15,17 @@ let root: string,
 	user2: BrowserContext,
 	page: Page
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-identity-e2e-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-identity-e2e-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	mkdirSync(join(root, "shared"), { recursive: true })
 	writeFileSync(
 		join(root, "shared", "users.json"),
 		JSON.stringify({
 			users: [
-				{ id: "user-1", label: "User-1" },
-				{ id: "user-2", label: "User-2" },
+				{ id: "user-1", label: "John" },
+				{ id: "user-2", label: "Mary" },
+				{ id: "first-login", label: "First Login" },
+				{ id: "first-switch", label: "First Switch" },
 			],
 		}),
 	)
@@ -54,7 +57,7 @@ beforeAll(async () => {
 		mcpServers: [],
 	})
 	const { createApp } = await import("./app"),
-		{ serve } = await import("@hono/node-server")
+		{ serve } = await import("./test-server")
 	const port = await new Promise<number>((resolve) => {
 		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
@@ -79,7 +82,7 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	const { shutdownPool } = await import("$lib/server/integrations/mcp-pool")
 	await shutdownPool()
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/mcp-pool")
 })
@@ -386,8 +389,6 @@ describe("profile identity workflow", () => {
 		"initializes a missing SOUL through %s without replacing later edits",
 		async (path) => {
 			const userId = path.endsWith("active") ? "first-switch" : "first-login"
-			const { loadProfiles, saveProfiles } = await import("$lib/server/core/users")
-			await saveProfiles([...(await loadProfiles()), { id: userId, label: "First Login" }])
 			const context = await browser.newContext({ baseURL })
 			try {
 				expect((await context.request.post(path, { data: { userId, pin: "0000" } })).ok()).toBe(true)

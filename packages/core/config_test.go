@@ -9,7 +9,7 @@ import (
 func TestConfigurationAndCredentialReadsPreserveFiles(t *testing.T) {
 	dir := t.TempDir()
 	config := filepath.Join(dir, "runtime.json")
-	if err := os.WriteFile(config, []byte(`{"server":{"hostname":"::1","port":"3000","legacyPort":"3002"},"other":"retained"}`), 0600); err != nil {
+	if err := os.WriteFile(config, []byte(`{"server":{"hostname":"::1","port":"3000","defaultUserId":" USER-1 "},"other":"retained"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "runtime-link.json")
@@ -17,7 +17,7 @@ func TestConfigurationAndCredentialReadsPreserveFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	value, err := LoadConfig(link)
-	if err != nil || value.Address != "[::1]:3000" || value.Legacy.String() != "http://127.0.0.1:3002" {
+	if err != nil || value.Address != "[::1]:3000" || value.DefaultUser != "user-1" {
 		t.Fatalf("configuration: %+v, %v", value, err)
 	}
 	credential := filepath.Join(dir, "service-auth.json")
@@ -46,12 +46,12 @@ func TestConfigurationAndCredentialReadsPreserveFiles(t *testing.T) {
 	}
 }
 
-func TestConfigurationCannotCreateAForwardingLoop(t *testing.T) {
+func TestConfigurationRejectsInvalidPublicPort(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runtime.json")
 	for _, input := range []string{
-		`{"server":{"port":3000,"legacyPort":3000}}`,
-		`{"server":{"port":3000}}`,
-		`{"server":{"port":3000,"legacyPort":0}}`,
+		`{"server":{"port":-1}}`,
+		`{"server":{}}`,
+		`{"server":{"port":"wrong"}}`,
 		`{"server":{"port":3000.5,"legacyPort":3002}}`,
 	} {
 		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
@@ -70,7 +70,7 @@ func TestEquivalentNumericPortRepresentations(t *testing.T) {
 			t.Fatal(err)
 		}
 		config, err := LoadConfig(path)
-		if err != nil || config.Address != "127.0.0.1:3000" || config.Legacy.Host != "127.0.0.1:3002" {
+		if err != nil || config.Address != "127.0.0.1:3000" {
 			t.Fatal(port, config, err)
 		}
 	}

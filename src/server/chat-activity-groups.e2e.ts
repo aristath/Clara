@@ -9,7 +9,8 @@ import type { MessagePart } from "@clara/shared"
 let directory: string, server: ServerType, browser: Browser, context: BrowserContext, baseURL: string, sessionId: string
 let sourceMessageId: number
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-activity-groups-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-activity-groups-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "shared"), { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
@@ -21,8 +22,8 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	const { saveProfiles } = await import("$lib/server/core/users")
-	await saveProfiles([{ id: "user-1", label: "User 1" }])
+	const { seedProfiles } = await import("./test-profiles")
+	await seedProfiles([{ id: "user-1", label: "John" }])
 	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings")
 	saveDeviceSettings({ ...loadDeviceSettings(), llmBaseUrl: "http://127.0.0.1:1/v1", mcpServers: [] })
 	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
@@ -75,7 +76,7 @@ afterAll(async () => {
 		if ("closeAllConnections" in server) server.closeAllConnections()
 		await new Promise<void>((resolve) => server.close(() => resolve()))
 	}
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 it("groups saved continuations on desktop and mobile while keeping inspection, history actions and reactions on the source message", async () => {

@@ -49,7 +49,8 @@ function dateParts(value: Date): Record<string, number | string> {
 }
 
 beforeAll(async () => {
-	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-calendar-"))
+	claraDir = join(mkdtempSync(join(tmpdir(), "clara-e2e-calendar-")), ".clara")
+	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 
 	vi.resetModules()
@@ -86,7 +87,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 

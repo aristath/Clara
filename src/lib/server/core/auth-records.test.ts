@@ -14,7 +14,7 @@ import { join } from "node:path"
 import { spawnSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { authCall } from "./auth-engine.ts"
-import { buildPairedDevicesStore } from "../mobile/devices"
+import { buildPairedDevicesStore } from "../mobile/devices-test-support"
 let root: string
 const path = (name: string) => join(root, "shared", name)
 const json = <T>(name: string) => JSON.parse(readFileSync(path(name), "utf8")) as T

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { beforeAll, afterAll, expect, it, vi } from "vitest"
@@ -9,7 +9,8 @@ const title = "Privacy browser fixture",
 	message = "Private fixture message α🙂",
 	password = "Synthetic private password α🙂"
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-privacy-e2e-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-privacy-e2e-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
 		SHARED_DIR: join(directory, "shared"),
@@ -19,8 +20,8 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	const { saveProfiles } = await import("$lib/server/core/users")
-	await saveProfiles([
+	const { seedProfiles } = await import("./test-profiles")
+	await seedProfiles([
 		{ id: "user-1", label: "John" },
 		{ id: "other", label: "Other" },
 	])
@@ -47,7 +48,7 @@ afterAll(async () => {
 		if ("closeAllConnections" in server) server.closeAllConnections()
 		await new Promise<void>((resolve) => server.close(() => resolve()))
 	}
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 for (const viewport of [

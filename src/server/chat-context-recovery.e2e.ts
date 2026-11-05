@@ -28,7 +28,8 @@ async function api(path: string, init?: RequestInit) {
 const content = (text: string): MessageContent => ({ version: 2, parts: [{ type: "text", text }] })
 
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-context-e2e-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-context-e2e-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "tasks"), { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/memory/context", () => ({
@@ -133,7 +134,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
 	vi.doUnmock("$lib/server/memory/context")

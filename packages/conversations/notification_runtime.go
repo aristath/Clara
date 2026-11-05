@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -19,12 +20,15 @@ type pushDeliveryRuntime struct {
 	sender                   firebaseSender
 	send                     func(*Object, float64) string
 	now                      func() time.Time
+	authContext              context.Context
+	stopAuth                 context.CancelFunc
 }
 
 var pushDeliveries = map[string]*pushDeliveryRuntime{}
 
 func newPushDeliveryRuntime(config, state, guard *Object, running bool) *pushDeliveryRuntime {
-	r := &pushDeliveryRuntime{config: obj(clone(config)), guard: obj(clone(guard)), authState: obj(clone(state.Get("auth"))), active: map[string]bool{}, pending: New(), problems: New(), wake: make(chan struct{}, 1), running: running, now: time.Now}
+	authContext, stopAuth := context.WithCancel(context.Background())
+	r := &pushDeliveryRuntime{authContext: authContext, stopAuth: stopAuth, config: obj(clone(config)), guard: obj(clone(guard)), authState: obj(clone(state.Get("auth"))), active: map[string]bool{}, pending: New(), problems: New(), wake: make(chan struct{}, 1), running: running, now: time.Now}
 	if r.guard == nil {
 		r.guard = New("directories", New(), "files", New())
 	}
@@ -77,25 +81,30 @@ func pushRuntimeRequest(q *Object) any {
 			}
 		}
 	}
-	incomingAuth := obj(q.Get("auth"))
-	if r.authState == nil {
-		r.authState = New()
-	}
-	if obj(r.authState.Get("directory")) == nil && obj(incomingAuth.Get("directory")) != nil {
-		r.authState.Set("directory", clone(incomingAuth.Get("directory")))
-	}
-	for _, key := range []string{"securityKnown", "profilesKnown"} {
-		if incomingAuth.Get(key) == true {
-			r.authState.Set(key, true)
-		}
-	}
+	r.observeAuth(obj(q.Get("auth")))
 	if q.Get("command") == "stop" {
 		r.running = false
+		r.stopAuth()
 	}
 	if q.Get("command") == "wake" || q.Get("command") == "stop" {
 		r.signal()
 	}
 	return New("guard", clone(r.guard), "value", New("state", New("auth", clone(r.authState), "pending", clone(r.pending)), "done", r.finished, "problems", clone(r.problems)))
+}
+
+// Opaque observations merge monotonically while the conversation mutex is held.
+func (r *pushDeliveryRuntime) observeAuth(incoming *Object) {
+	if r.authState == nil {
+		r.authState = New()
+	}
+	if obj(r.authState.Get("directory")) == nil && obj(incoming.Get("directory")) != nil {
+		r.authState.Set("directory", clone(incoming.Get("directory")))
+	}
+	for _, key := range []string{"securityKnown", "profilesKnown"} {
+		if incoming.Get(key) == true {
+			r.authState.Set(key, true)
+		}
+	}
 }
 func (r *pushDeliveryRuntime) signal() {
 	select {
@@ -111,9 +120,20 @@ func (r *pushDeliveryRuntime) auth(op string, fields *Object) (any, error) {
 		}
 		r.authState.Set("securityKnown", true)
 	}
-	q := New("root", r.config.Get("root"), "defaultUser", r.config.Get("defaultUser"), "state", r.authState, "op", op).Merge(fields)
-	reply := auth.Run(q)
-	r.authState = obj(reply.Get("state"))
+	q := New("root", r.config.Get("root"), "defaultUser", r.config.Get("defaultUser"), "state", clone(r.authState), "op", op).Merge(fields)
+	socketPath := str(r.config.Get("authSocketPath"))
+	if socketPath == "" {
+		return nil, errors.New("Notification runtime requires the application auth owner")
+	}
+	// The remaining execution owner must stay responsive while Core is slow or
+	// unavailable. Read-only queries can be cancelled at notification shutdown.
+	autonomyMutex.Unlock()
+	reply, err := auth.NewClient(socketPath).Request(r.authContext, q)
+	autonomyMutex.Lock()
+	if err != nil {
+		return nil, err
+	}
+	r.observeAuth(obj(reply.Get("state")))
 	if reply.Has("error") {
 		return nil, errors.New(str(reply.Get("error")))
 	}
@@ -160,6 +180,9 @@ func (r *pushDeliveryRuntime) scan() {
 		return
 	}
 	profiles, err := r.auth("profiles", nil)
+	if !r.running {
+		return
+	}
 	if err != nil {
 		r.problems.Set("profiles", err.Error())
 		return
@@ -217,7 +240,7 @@ func (r *pushDeliveryRuntime) deliver(user, directory string, deliveries []any, 
 			if err == nil {
 				row, err = r.query(New("command", "next", "directory", directory, "subscription", expected, "messageId", id, "userId", user, "now", now, "activeAt", float64(r.now().UnixMilli()), "devices", devices))
 			}
-			if err != nil {
+			if err != nil && !errors.Is(err, context.Canceled) {
 				r.problems.Set(user, err.Error())
 			}
 			autonomyMutex.Unlock()

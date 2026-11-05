@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -9,7 +9,8 @@ let directory: string, baseURL: string, server: ServerType, browser: Browser
 let authenticated: BrowserContext
 
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-navigation-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-navigation-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
@@ -55,7 +56,7 @@ afterAll(async () => {
 	await authenticated?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/audio/voice-listener")
 })

@@ -24,7 +24,8 @@ let context: BrowserContext
 let page: Page
 
 beforeAll(async () => {
-	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-voice-"))
+	claraDir = join(mkdtempSync(join(tmpdir(), "clara-e2e-voice-")), ".clara")
+	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 
 	vi.resetModules()
@@ -94,7 +95,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/audio/voice-listener")
 	vi.doUnmock("$lib/server/chat/runner")

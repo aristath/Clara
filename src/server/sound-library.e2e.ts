@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -19,7 +19,8 @@ vi.mock("$lib/server/integrations/sound-renderer", async (original) => ({
 let root: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
 const pageErrors: string[] = []
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-sounds-e2e-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-sounds-e2e-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: root,
 		SHARED_DIR: join(root, "shared"),
@@ -29,9 +30,9 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	const { saveProfiles } = await import("$lib/server/core/users")
-	await saveProfiles([
-		{ id: "user-1", label: "User 1" },
+	const { seedProfiles } = await import("./test-profiles")
+	await seedProfiles([
+		{ id: "user-1", label: "John" },
 		{ id: "other", label: "Other" },
 	])
 	const { createApp } = await import("./app")
@@ -54,7 +55,7 @@ afterAll(async () => {
 	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
 	stopChatMessageQueue()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 

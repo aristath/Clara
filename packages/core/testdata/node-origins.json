@@ -1,0 +1,105 @@
+{
+	"source": "Node v24; src/server/websockets.ts at 61487539 URL/Origin admission",
+	"cases": [
+		{
+			"raw": "",
+			"host": "public.example",
+			"status": 403
+		},
+		{
+			"raw": "null",
+			"host": "public.example",
+			"status": 400
+		},
+		{
+			"raw": "broken url",
+			"host": "public.example",
+			"status": 400
+		},
+		{
+			"raw": "http://PUBLIC.example",
+			"host": "public.example",
+			"status": 200
+		},
+		{
+			"raw": "http://public.example:80",
+			"host": "public.example",
+			"status": 200
+		},
+		{
+			"raw": "https://public.example:443",
+			"host": "public.example",
+			"status": 200
+		},
+		{
+			"raw": "http://public.example:00080",
+			"host": "public.example",
+			"status": 200
+		},
+		{
+			"raw": "http://public.example:65536",
+			"host": "public.example",
+			"status": 400
+		},
+		{
+			"raw": "http://[::1]:80",
+			"host": "public.example",
+			"status": 403
+		},
+		{
+			"raw": "http://",
+			"host": "public.example",
+			"status": 400
+		},
+		{
+			"raw": "",
+			"host": "[::1]",
+			"status": 403
+		},
+		{
+			"raw": "null",
+			"host": "[::1]",
+			"status": 400
+		},
+		{
+			"raw": "broken url",
+			"host": "[::1]",
+			"status": 400
+		},
+		{
+			"raw": "http://PUBLIC.example",
+			"host": "[::1]",
+			"status": 403
+		},
+		{
+			"raw": "http://public.example:80",
+			"host": "[::1]",
+			"status": 403
+		},
+		{
+			"raw": "https://public.example:443",
+			"host": "[::1]",
+			"status": 403
+		},
+		{
+			"raw": "http://public.example:00080",
+			"host": "[::1]",
+			"status": 403
+		},
+		{
+			"raw": "http://public.example:65536",
+			"host": "[::1]",
+			"status": 400
+		},
+		{
+			"raw": "http://[::1]:80",
+			"host": "[::1]",
+			"status": 200
+		},
+		{
+			"raw": "http://",
+			"host": "[::1]",
+			"status": 400
+		}
+	]
+}

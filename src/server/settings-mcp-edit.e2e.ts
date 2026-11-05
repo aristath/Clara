@@ -14,7 +14,8 @@ let page: Page
 const breathingStart = vi.fn()
 
 beforeAll(async () => {
-	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-mcp-settings-"))
+	claraDir = join(mkdtempSync(join(tmpdir(), "clara-e2e-mcp-settings-")), ".clara")
+	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 
 	vi.resetModules()
@@ -106,7 +107,7 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	const { shutdownPool } = await import("$lib/server/integrations/mcp-pool")
 	await shutdownPool()
-	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/mcp-pool")
 	vi.doUnmock("$lib/server/integrations/breathing-output")

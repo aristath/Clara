@@ -7,6 +7,7 @@ import (
 	"fmt"
 	auth "github.com/aristath/go-auth"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,6 +141,47 @@ func waitForPush(t *testing.T, check func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// The delivery worker is a client of an independent application auth owner.
+// Killing delivery must not replace the auth owner or its observations.
+func startPushAuthOwner(t *testing.T, root, user string) string {
+	t.Helper()
+	directory, err := os.MkdirTemp("", "clara-push-auth-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(directory) })
+	path := filepath.Join(directory, "owner.sock")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := auth.NewOwner(root, user)
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "invalid request", 400)
+			return
+		}
+		value, err := Decode(data)
+		if err != nil {
+			http.Error(w, "invalid JSON", 400)
+			return
+		}
+		q := obj(value)
+		op := str(q.Get("op"))
+		if op != "profiles" && op != "deviceBinding" {
+			http.Error(w, "unknown operation", 400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(Encode(New("value", owner.Call(op, q))))
+	})}
+	go server.Serve(listener)
+	t.Cleanup(func() { server.Close(); owner.Close() })
+	return path
+}
+
 func pushWorkerFixture(t *testing.T, users ...string) (*Object, map[string]string) {
 	t.Helper()
 	root := t.TempDir()
@@ -168,7 +210,7 @@ func pushWorkerFixture(t *testing.T, users ...string) (*Object, map[string]strin
 	}
 	credential := filepath.Join(root, "service-account.json")
 	os.WriteFile(credential, []byte("{}"), 0600)
-	return New("root", root, "defaultUser", users[0], "credentialPath", credential, "firebasePath", filepath.Join(root, "firebase.json")), paths
+	return New("root", root, "authSocketPath", startPushAuthOwner(t, root, users[0]), "defaultUser", users[0], "credentialPath", credential, "firebasePath", filepath.Join(root, "firebase.json")), paths
 }
 func TestPushWorkerRetainsProviderResultAcrossProcessReplacement(t *testing.T) {
 	config, paths := pushWorkerFixture(t, "blocked", "healthy")
@@ -365,4 +407,59 @@ func TestPushWorkerSharesAuthenticationOwnerObservations(t *testing.T) {
 	if err := worker.cmd.Wait(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestPushWorkerCanStopWhileAuthenticationOwnerIsStalled(t *testing.T) {
+	config, _ := pushWorkerFixture(t, "user-1")
+	directory, err := os.MkdirTemp("", "push-stalled-auth-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(directory)
+	path := filepath.Join(directory, "owner.sock")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered := make(chan struct{})
+	var once sync.Once
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		once.Do(func() { close(entered) })
+		<-r.Context().Done()
+	})}
+	go server.Serve(listener)
+	defer server.Close()
+	config.Set("authSocketPath", path)
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("provider send bypassed unavailable authentication")
+	}))
+	defer provider.Close()
+	worker := startPushWorker(t, provider.URL, config, nil)
+	worker.request("start")
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("notification worker never queried authentication")
+	}
+	// A blocked lookup must not hold the conversation mutex or prevent its own
+	// cancellation. This uses the real subprocess protocol, not a mocked mutex.
+	stopped := make(chan error, 1)
+	go func() {
+		input := New("op", "autonomy", "action", "push-runtime", "command", "stop", "config", config)
+		_, err := worker.input.Write(append(Encode(input), '\n'))
+		if err == nil && !worker.output.Scan() {
+			err = fmt.Errorf("worker failed to acknowledge stop: %v", worker.output.Err())
+		}
+		stopped <- err
+	}()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("authentication wait blocked notification shutdown")
+	}
+	waitForPush(t, func() bool { return worker.request("stop").Get("done") == true })
 }

@@ -1,4 +1,3 @@
-import { startTestGoHost } from "./test-go-host"
 import testConfig from "../../tests/config.ts"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -24,10 +23,11 @@ let clock = 0
 const fixtureDirectory = testConfig.wrapperFixtureDirectory
 const contexts: BrowserContext[] = []
 
-let front: Awaited<ReturnType<typeof startTestGoHost>>
+let coreUrl: string
 
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-wrapper-web-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-wrapper-web-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "shared"), { recursive: true })
 	writeFileSync(join(directory, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	vi.resetModules()
@@ -72,9 +72,10 @@ beforeAll(async () => {
 		}
 	})
 	const users = await import("$lib/server/core/users")
-	await users.saveProfiles([
-		{ id: "user-1", label: "User 1" },
-		{ id: "user-2", label: "User 2" },
+	const { seedProfiles } = await import("./test-profiles")
+	await seedProfiles([
+		{ id: "user-1", label: "John" },
+		{ id: "user-2", label: "Mary" },
 	])
 	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
 	for (const user of ["user-1", "user-2"])
@@ -90,8 +91,8 @@ beforeAll(async () => {
 		mcpServers: [],
 	})
 	const { createApp } = await import("./app")
-	const { withLocalServiceRequestMarker } = await import("./local-service-request")
-	const { serve } = await import("./test-server")
+
+	const { serve, advanceTestClock } = await import("./test-server")
 	const application = createApp()
 	application.get("/wrapper-file-test", (c) =>
 		c.html(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wrapper file fixture</title>
@@ -116,14 +117,15 @@ beforeAll(async () => {
 	const corePort = await new Promise<number>((resolve) => {
 		core = serve(
 			{
-				fetch: (request, env) => application.fetch(withLocalServiceRequestMarker(request, env, true)),
+				fetch: (request) => application.fetch(request),
 				port: 0,
 				hostname: "127.0.0.1",
 			},
 			(info) => resolve(info.port),
+			true,
 		)
 	})
-	const { getAppHandle } = await import("$lib/server/core/app-store")
+	const service = (user: string) => ({ "x-clara-service-token": "frontdoor-fixture", "x-clara-service-user": user })
 	const qr = createRequire(join(process.cwd(), "apps/clara-web/package.json"))("qrcode") as {
 		toBuffer: (text: string, opts: { width: number; margin: number }) => Promise<Buffer>
 	}
@@ -140,7 +142,9 @@ beforeAll(async () => {
 					res.setHeader("Cache-Control", "no-store")
 					if (url.pathname === "/__fixture/qr") {
 						const user = url.searchParams.get("user") === "user-2" ? "user-2" : "user-1"
-						const payload = mobile.currentQrPayload(user)
+						const { payload } = (await (
+							await fetch(coreUrl + "/api/mobile/qr", { headers: service(user) })
+						).json()) as { payload: string }
 						if (!payload) throw new Error("Local mobile pairing is unavailable")
 						const encoded = await qr.toBuffer(payload, { width: 200, margin: 4 })
 						const { PNG } = createRequire(join(process.cwd(), "apps/clara-web/package.json"))("pngjs") as {
@@ -176,8 +180,14 @@ beforeAll(async () => {
 					}
 					if (url.pathname === "/__fixture/revoke") {
 						const user = url.searchParams.get("user") ?? "user-1"
-						const owned = getAppHandle().listDevices(user)
-						for (const device of owned) getAppHandle().revokeDevice(device.id)
+						const owned = (await (
+							await fetch(coreUrl + "/api/mobile/devices", { headers: service(user) })
+						).json()) as { id: number }[]
+						for (const device of owned)
+							await fetch(coreUrl + `/api/mobile/devices/${device.id}/revoke`, {
+								method: "POST",
+								headers: service(user),
+							})
 						res.end(JSON.stringify({ revoked: owned.length }))
 						return
 					}
@@ -188,7 +198,7 @@ beforeAll(async () => {
 					if (url.pathname === "/__fixture/advance") {
 						clock += 3600001
 						vi.useFakeTimers({ toFake: ["Date"] })
-						vi.setSystemTime(Date.now() + 3600001)
+						vi.setSystemTime(await advanceTestClock(core, 3600001))
 						res.end(JSON.stringify({ advanced: clock }))
 						return
 					}
@@ -249,8 +259,8 @@ beforeAll(async () => {
 		join(directory, "edge", "cloudflare-proxy.json"),
 		JSON.stringify({ host: new URL(origin).host, port: proxyPort, enabled: true }),
 	)
-	front = await startTestGoHost(corePort, directory)
-	mobile.startMobileAccess(Number(new URL(front.url).port))
+	coreUrl = `http://127.0.0.1:${corePort}`
+	mobile.startMobileAccess(Number(new URL(coreUrl).port))
 	await vi.waitFor(() => expect(mobile.mobileAccessState().enabled).toBe(true))
 	gateway = { port: proxyPort, close: () => mobile.stopMobileAccess() }
 
@@ -281,7 +291,6 @@ afterAll(async () => {
 	vi.useRealTimers()
 	for (const context of contexts) await context.close()
 	await browser?.close()
-	await front?.close()
 	await gateway?.close()
 	if (tls) {
 		tls.closeAllConnections()
@@ -291,7 +300,7 @@ afterAll(async () => {
 		if ("closeAllConnections" in core) core.closeAllConnections()
 		await new Promise<void>((resolve) => core.close(() => resolve()))
 	}
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/chat/runner")
 })
@@ -324,7 +333,7 @@ async function paired(user: string) {
 		maxRedirects: 0,
 	})
 	expect(session.status()).toBe(303)
-	return { context, payload, handoff: handoff.handoff }
+	return { context, payload, handoff: handoff.handoff, keys }
 }
 it("loads the actual website for the QR profile, isolates users and preserves navigation after reload", async () => {
 	const { context } = await paired("user-2")
@@ -417,6 +426,39 @@ it("protects the website, rejects handoff replay, and invalidates browser access
 	await closed
 	expect((await context.request.get(`${origin}/app/chat`)).status()).toBe(401)
 })
+it.skipIf(Boolean(fixtureDirectory))(
+	"expires existing cookies and renews a device proof with a consistent Go/Node clock",
+	async () => {
+		const { context, keys } = await paired("user-1")
+		expect((await context.request.get(`${origin}/api/auth/status`)).status()).toBe(200)
+		await context.request.get(`${origin}/__fixture/advance`)
+		expect((await context.request.get(`${origin}/api/auth/status`)).status()).toBe(401)
+		const publicKey = keys.publicKey.export({ type: "spki", format: "der" }).toString("base64")
+		const challenge = await context.request.post(`${origin}/api/mobile/challenge`, { data: { publicKey } })
+		expect(challenge.status()).toBe(200)
+		const proof = (await challenge.json()) as { id: string; message: string }
+		const authentication = await context.request.post(`${origin}/api/mobile/authenticate`, {
+			data: {
+				id: proof.id,
+				signature: sign("sha256", Buffer.from(proof.message), keys.privateKey).toString("base64"),
+			},
+		})
+		expect(authentication.status()).toBe(200)
+		const { handoff } = (await authentication.json()) as { handoff: string }
+		// Authorization of the expired cookie during renewal must not prune a newly
+		// issued handoff. The proxy and public host share the controlled epoch.
+		expect((await context.request.get(`${origin}/api/auth/status`)).status()).toBe(401)
+		const session = await context.request.post(`${origin}/api/mobile/session`, {
+			form: { handoff },
+			maxRedirects: 0,
+		})
+		expect(session.status()).toBe(303)
+		expect(await (await context.request.get(`${origin}/api/auth/status`)).json()).toMatchObject({
+			authenticated: true,
+			activeUserId: "user-1",
+		})
+	},
+)
 it.runIf(Boolean(fixtureDirectory))(
 	"holds only the explicitly requested disposable Android fixture",
 	async () => {

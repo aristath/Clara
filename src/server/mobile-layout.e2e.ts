@@ -51,7 +51,8 @@ interface Offender {
 }
 
 beforeAll(async () => {
-	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-mobile-"))
+	claraDir = join(mkdtempSync(join(tmpdir(), "clara-e2e-mobile-")), ".clara")
+	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "playbooks"), { recursive: true })
 
 	// Seed a playbook whose strings are pathologically long and UNBROKEN — file paths, URLs, model
@@ -112,7 +113,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/playbooks/queue-worker")
 })

@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http"
-import { mkdtempSync, rmSync, readFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -24,7 +24,8 @@ async function api(path: string, body?: object) {
 	})
 }
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-model-template-e2e-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-model-template-e2e-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	upstream = createServer((req, res) => {
 		void (async () => {
 			const chunks: Buffer[] = []
@@ -110,7 +111,7 @@ afterAll(async () => {
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await new Promise<void>((resolve) => (upstream ? upstream.close(() => resolve()) : resolve()))
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 it("edits and previews a model copy, sends saved overrides, rejects invalid saves and restores the default", async () => {

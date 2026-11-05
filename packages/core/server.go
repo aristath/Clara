@@ -17,7 +17,7 @@ type Server struct {
 
 func NewServer(address string, handler http.Handler) *Server {
 	s := &Server{handler: handler, upgrades: make(map[*http.Request]context.CancelFunc)}
-	s.Server = &http.Server{Addr: address, Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: time.Minute}
+	s.Server = &http.Server{Addr: address, Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: time.Minute, ConnContext: ownerConnection}
 	return s
 }
 

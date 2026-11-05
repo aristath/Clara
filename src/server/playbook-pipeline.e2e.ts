@@ -1,3 +1,5 @@
+import type { ClaraServerHandle } from "./runtime"
+import { startTestGoHost } from "./test-go-host"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -5,12 +7,15 @@ import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 
+let application: ClaraServerHandle
+let front: Awaited<ReturnType<typeof startTestGoHost>>
 let root: string
 let reasoningLevels = ["low", "medium", "xhigh"]
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-restored-pipeline-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-restored-pipeline-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	const playbookDir = join(root, "playbooks", "select-references")
 	mkdirSync(playbookDir, { recursive: true })
 	writeFileSync(
@@ -76,6 +81,9 @@ await run("finish.mjs");
 		...(await vi.importActual<typeof import("$lib/server/integrations/llm")>("$lib/server/integrations/llm")),
 		createLLMClient: () => nativeFixture,
 	}))
+	const { startClaraServer } = await import("./runtime")
+	application = await startClaraServer({ backgroundServices: false, log: false })
+	front = await startTestGoHost(root)
 })
 
 afterAll(async () => {
@@ -84,7 +92,9 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/core/settings")
 	vi.doUnmock("$lib/server/integrations/llm")
-	if (root) rmSync(root, { recursive: true, force: true })
+	await front?.close()
+	await application?.close()
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 })
 
 it("runs the original tool-to-script-to-prompt pipeline through the durable playbook queue and returns its last helper output", async () => {

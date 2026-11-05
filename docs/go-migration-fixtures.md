@@ -19,9 +19,9 @@ recaptured from this application revision.
 
 ### Authentication and profile isolation
 
-[auth-profile-baseline.test.ts](../src/server/auth-profile-baseline.test.ts) runs
-real Hono routing, cookie adaptation, service authentication, profile context and
-native auth/conversation stores. Its portable
+[go-host.test.ts](../src/server/go-host.test.ts) replays the M0.4 predecessor
+capture through real Go authentication and the private Node application, including
+cookie adaptation, service/profile context and native conversation stores. The portable
 [HTTP capture](../src/server/testdata/auth-profile-baseline.json) records seven
 request/status/body pairs and login/logout cookie attributes and ordering.
 Only random signed-cookie values are excluded; subsequent authenticated requests
@@ -38,7 +38,7 @@ The current body reader also accepts the scenario's JSON strings without
 requiring an application/json request header.
 
 Reuse [auth-identity.test.ts](../src/lib/server/core/auth-identity.test.ts) for
-login during identity repair, [service-auth.test.ts](../src/lib/server/core/service-auth.test.ts)
+login during identity repair, [native HTTP tests](../packages/core/auth_test.go)
 for token/user precedence, and
 [mobile-auth-recovery.test.ts](../src/lib/server/core/mobile-auth-recovery.test.ts)
 for retained paired-device security observations. The real-browser
@@ -207,7 +207,7 @@ Run the following from the checkout root. `npm test` builds the existing native
 executables before the selected unit suites:
 
 ```sh
-npm test -- src/lib/server/core src/lib/server/chat src/lib/server/subconscious src/lib/server/tools/jobs src/lib/server/tools/workflows src/lib/server/automations src/lib/server/playbooks src/lib/server/notifications src/server/auth-profile-baseline.test.ts src/server/local-service-request.test.ts src/server/live.test.ts src/server/routes/api/playbooks apps/clara-web/src/live-client.test.ts
+npm test -- src/lib/server/core src/lib/server/chat src/lib/server/subconscious src/lib/server/tools/jobs src/lib/server/tools/workflows src/lib/server/automations src/lib/server/playbooks src/lib/server/notifications src/server/go-host.test.ts src/server/local-service-request.test.ts src/server/live.test.ts src/server/routes/api/playbooks apps/clara-web/src/live-client.test.ts
 npm run web:build
 npx vitest run --config vitest.e2e.config.ts src/server/chat-send.e2e.ts src/server/chat-privacy.e2e.ts src/server/subconscious-inspector.e2e.ts src/server/mobile-web.e2e.ts src/server/playbook-pipeline.e2e.ts src/server/notifications.e2e.ts src/server/media-library.e2e.ts
 ```
@@ -219,9 +219,9 @@ go -C packages/conversations test -race -count=1 ./...
 go -C packages/playbook-runtime test -race -count=1 ./...
 ```
 
-The HTTP capture is replayed by `auth-profile-baseline.test.ts`; it does not need a
+The HTTP capture is replayed by `go-host.test.ts`; it does not need a
 capture service or generator. To inspect that small capture alone after building
-native tools, run `npx vitest run src/server/auth-profile-baseline.test.ts`.
+native tools, run `npx vitest run src/server/go-host.test.ts`.
 Do not automatically bless a mismatch: inspect the named TS source/caller and
 compare actual responses first. Retain accepted fixes and explain intentional
 contract changes when a later migration requires them.

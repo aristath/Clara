@@ -30,16 +30,10 @@ export function userSettingsPath(userId = currentUserId()): string {
 function profileContext() {
 	return { root: CLARA_DIR, sharedRoot: SHARED_DIR, usersRoot: USERS_DIR }
 }
-export function ensureUserDir(userId = currentUserId()): string {
-	return authCall("ensureUserDir", { user: sanitizeUserId(userId) }, profileContext())
-}
 export async function loadProfiles(): Promise<UserProfile[]> {
 	return authCall("profiles", {}, profileContext())
 }
 /** Internal scopes own shared state but must never become login profiles. */
 export function isReservedUserId(userId: string): boolean {
 	return sanitizeUserId(userId) === GLOBAL_PLAYBOOK_USER_ID
-}
-export async function saveProfiles(profiles: UserProfile[]): Promise<void> {
-	await Promise.resolve(authCall<void>("saveProfiles", { profiles }, profileContext()))
 }

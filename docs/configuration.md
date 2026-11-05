@@ -89,8 +89,9 @@ See [chat](chat.md) for capacity checks and history retrieval.
 [Runtime settings](../data/runtime.json) hold the Core bind address, default profile,
 service addresses, native executable paths, and speech process settings.
 Go, legacy Core and the Python services read this JSON at startup. Public
-`server.hostname`/`port` stay unchanged. `server.legacyPort` must be a separate
-port; Node binds it only on loopback. `internalMediaBaseUrl` and the mobile proxy
+`server.hostname`/`port` stay unchanged. Private Go/Node IPC uses fixed
+mode-0600 sockets under `~/.clara`, with no separate legacy TCP port.
+`internalMediaBaseUrl` and the mobile proxy
 still target the public Go port. Edit the file and restart the affected owners;
 a full application release restarts both Go and legacy Core. There are no
 environment-variable overrides.

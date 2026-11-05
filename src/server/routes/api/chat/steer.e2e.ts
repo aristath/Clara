@@ -53,7 +53,8 @@ async function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<vo
 
 beforeAll(async () => {
 	modelServer = await startTestModelServer()
-	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-steer-"))
+	claraDir = join(mkdtempSync(join(tmpdir(), "clara-e2e-steer-")), ".clara")
+	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 
 	vi.resetModules()
@@ -107,7 +108,7 @@ beforeAll(async () => {
 
 	const { createApp } = await import("../../../app")
 	const app = createApp()
-	const { serve } = await import("@hono/node-server")
+	const { serve } = await import("../../../test-server")
 	const port = await new Promise<number>((resolve) => {
 		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
@@ -142,7 +143,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await modelServer?.close()
-	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/playbooks/queue-worker")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")

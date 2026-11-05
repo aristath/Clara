@@ -49,6 +49,29 @@ func (s *store) operation(q *j.Object) (any, error) {
 		}
 		p, err := s.profile(user)
 		return details(p), err
+	case "createProfile":
+		id, err := requireUser(q.Get("user"))
+		if err != nil {
+			return nil, err
+		}
+		if id == "clara" {
+			return nil, errors.New("That user id is reserved for Clara's internal state")
+		}
+		name := j.Trim(text(q.Get("label")))
+		if name == "" {
+			name = id
+		}
+		profiles, err := s.profiles()
+		if err != nil {
+			return nil, err
+		}
+		result := j.New("id", id, "label", name)
+		for _, row := range profiles {
+			if object(row).Get("id") == id {
+				return result, nil
+			}
+		}
+		return result, s.stage("users", j.New("users", append(profiles, j.New("id", id, "label", name))))
 	case "saveProfiles":
 		existing, err := s.profiles()
 		if err != nil {

@@ -9,10 +9,7 @@ const serverEntry = resolve(root, "build", "index.js")
 const coreEntry = resolve(root, ".bin", "core")
 const children = new Set()
 const servers = new Map([
-	[
-		"legacy",
-		{ command: process.execPath, args: [serverEntry, "--legacy-core"], child: null, timer: null, replacing: false },
-	],
+	["legacy", { command: process.execPath, args: [serverEntry], child: null, timer: null, replacing: false }],
 	["core", { command: coreEntry, args: [], child: null, timer: null, replacing: false }],
 ])
 let shuttingDown = false

@@ -11,7 +11,7 @@ WorkingDirectory=%h/clara
 # and wait for it to exit before replacing the private execution owner.
 ExecStartPre=-/usr/bin/podman exec --user %u clara /usr/bin/pkill -TERM -f '(^|/)node build/index[.]js( --legacy-core)?$'
 ExecStartPre=/usr/bin/podman exec --user %u clara /usr/bin/bash -c 'while pgrep -f "(^|/)node build/index[.]js( --legacy-core)?$" >/dev/null; do sleep 0.1; done'
-ExecStart=/usr/bin/podman exec --user %u --env HOME=%h -w %h/clara clara %h/.local/lib/clara-node-v24.22.2/bin/node build/index.js --legacy-core
+ExecStart=/usr/bin/podman exec --user %u --env HOME=%h -w %h/clara clara %h/.local/lib/clara-node-v24.22.2/bin/node build/index.js
 ExecStop=/usr/bin/podman exec --user %u clara /usr/bin/bash -c 'pkill -TERM -f "(^|/)node build/index[.]js( --legacy-core)?$" || true; while pgrep -f "(^|/)node build/index[.]js( --legacy-core)?$" >/dev/null; do sleep 0.1; done'
 ExecStopPost=-/usr/bin/podman exec --user %u clara /usr/bin/pkill -KILL -f '(^|/)node build/index[.]js( --legacy-core)?$'
 TimeoutStopSec=30

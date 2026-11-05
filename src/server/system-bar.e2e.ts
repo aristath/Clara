@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -38,7 +38,8 @@ const snapshot: SystemMetrics = {
 }
 
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-systembar-e2e-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-systembar-e2e-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
 		SHARED_DIR: join(directory, "shared"),
@@ -75,7 +76,7 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/observability/system-metrics")
 	vi.doUnmock("$lib/server/observability/gpu-power")

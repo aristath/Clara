@@ -1,17 +1,20 @@
 import { spawn, type ChildProcess } from "node:child_process"
 import { once } from "node:events"
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { networkInterfaces, tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 
 /** Real Go process and disposable configuration, sharing only fixture data. */
-export async function startTestGoHost(legacyPort: number, claraDirectory: string) {
+export async function startTestGoHost(
+	claraDirectory: string,
+	options: { controlledClock?: boolean; port?: number; defaultUserId?: string } = {},
+) {
 	const directory = mkdtempSync(join(tmpdir(), "clara-go-host-"))
-	const home = join(directory, "home")
-	mkdirSync(home)
+	if (basename(claraDirectory) !== ".clara") throw new Error("Go fixture needs a real HOME/.clara directory")
+	const home = dirname(claraDirectory)
 	mkdirSync(join(directory, "data"))
-	symlinkSync(claraDirectory, join(home, ".clara"), "dir")
-	let port = 0
+	const controlledClock = options.controlledClock === true
+	let port = options.port ?? 0
 	let child: ChildProcess
 	const remote = Object.values(networkInterfaces())
 		.flat()
@@ -19,14 +22,18 @@ export async function startTestGoHost(legacyPort: number, claraDirectory: string
 	async function launch() {
 		writeFileSync(
 			join(directory, "data/runtime.json"),
-			JSON.stringify({ server: { hostname: "0.0.0.0", port, legacyPort } }),
+			JSON.stringify({ server: { hostname: "0.0.0.0", port, defaultUserId: options.defaultUserId ?? "user-1" } }),
 		)
-		child = spawn(resolve(".bin/core"), [], {
-			cwd: directory,
-			// Give only the fixture child its disposable home; the parent is unchanged.
-			env: { ...process.env, HOME: home },
-			stdio: ["ignore", "ignore", "pipe"],
-		})
+		child = spawn(
+			resolve(controlledClock ? ".bin/core-test-host" : ".bin/core"),
+			controlledClock ? ["-test.run=^TestCoreClockHost$", "--", "--clock-host"] : [],
+			{
+				cwd: directory,
+				// Give only the fixture child its disposable home; the parent is unchanged.
+				env: { ...process.env, HOME: home },
+				stdio: ["ignore", "ignore", "pipe"],
+			},
+		)
 		port = await new Promise<number>((resolve, reject) => {
 			let output = ""
 			const timer = setTimeout(() => reject(new Error(`Go fixture did not listen: ${output}`)), 10000)

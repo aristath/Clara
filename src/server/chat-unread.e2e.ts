@@ -9,7 +9,8 @@ import type { Message, SessionRow } from "@clara/shared"
 let directory: string, server: ServerType, browser: Browser, baseURL: string
 const contexts: BrowserContext[] = []
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-unread-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-unread-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "shared"), { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
@@ -41,10 +42,10 @@ beforeAll(async () => {
 			utteranceId: null,
 		}),
 	}))
-	const { saveProfiles } = await import("$lib/server/core/users")
-	await saveProfiles([
-		{ id: "user-1", label: "User 1" },
-		{ id: "user-2", label: "User 2" },
+	const { seedProfiles } = await import("./test-profiles")
+	await seedProfiles([
+		{ id: "user-1", label: "John" },
+		{ id: "user-2", label: "Mary" },
 	])
 	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings")
 	saveDeviceSettings({ ...loadDeviceSettings(), llmBaseUrl: "http://127.0.0.1:1/v1", mcpServers: [] })
@@ -63,7 +64,7 @@ afterAll(async () => {
 		if ("closeAllConnections" in server) server.closeAllConnections()
 		await new Promise<void>((resolve) => server.close(() => resolve()))
 	}
-	if (directory) rmSync(directory, { recursive: true, force: true })
+	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 })
 async function client(user = "user-1") {
 	const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })

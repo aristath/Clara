@@ -1,4 +1,3 @@
-import { startTestGoHost } from "./test-go-host"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -10,14 +9,13 @@ import { WebSocket } from "ws"
 import { GuacamoleParser, instruction } from "../lib/server/desktop/protocol"
 
 let directory: string, server: ServerType, gateway: Server, browser: Browser, context: BrowserContext, baseURL: string
-let closeSockets: () => void
 const upstream = new Set<Socket>()
 const received: string[][] = []
 const password = "e2e-private-password"
-let front: Awaited<ReturnType<typeof startTestGoHost>>
 
 beforeAll(async () => {
-	directory = mkdtempSync(join(tmpdir(), "clara-desktop-e2e-"))
+	directory = join(mkdtempSync(join(tmpdir(), "clara-desktop-e2e-")), ".clara")
+	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "shared"))
 	writeFileSync(join(directory, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	gateway = createServer((socket) => {
@@ -77,23 +75,21 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	const { createApp } = await import("./app")
-	const { withLocalServiceRequestMarker } = await import("./local-service-request")
-	const { serve } = await import("@hono/node-server")
-	const { attachAppWebSockets } = await import("./app-websockets")
+
+	const { serve } = await import("./test-server")
+
 	const application = createApp()
 	const httpPort = await new Promise<number>((resolve) => {
 		server = serve(
 			{
-				fetch: (request, env) => application.fetch(withLocalServiceRequestMarker(request, env, true)),
+				fetch: (request) => application.fetch(request),
 				port: 0,
 				hostname: "127.0.0.1",
 			},
 			(info) => resolve(info.port),
 		)
-		closeSockets = attachAppWebSockets(server)
 	})
-	front = await startTestGoHost(httpPort, directory)
-	baseURL = front.url
+	baseURL = `http://127.0.0.1:${httpPort}`
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
@@ -101,14 +97,12 @@ beforeAll(async () => {
 afterAll(async () => {
 	await context?.close()
 	await browser?.close()
-	await front?.close()
-	closeSockets?.()
 	for (const socket of upstream) socket.destroy()
 	await Promise.all([
 		new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())),
 		new Promise<void>((resolve) => (gateway ? gateway.close(() => resolve()) : resolve())),
 	])
-	rmSync(directory, { recursive: true, force: true })
+	rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 })
 

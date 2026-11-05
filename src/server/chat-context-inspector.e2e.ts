@@ -11,7 +11,8 @@ import type OpenAI from "openai"
 let root: string, server: ServerType, browser: Browser, context: BrowserContext, page: Page
 const requests: unknown[] = []
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-context-inspector-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-context-inspector-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	mkdirSync(join(root, "tasks"), { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
@@ -163,7 +164,7 @@ afterAll(async () => {
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 	for (const name of ["$lib/server/core/paths", "$lib/server/memory/context", "$lib/server/integrations/llm"])
 		vi.doUnmock(name)
 })

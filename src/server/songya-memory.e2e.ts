@@ -14,7 +14,8 @@ let transcript: Buffer,
 	legacy: Buffer,
 	completions = 0
 beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-songya-browser-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-songya-browser-")), ".clara")
+	mkdirSync(root, { recursive: true })
 	mkdirSync(join(root, "shared"), { recursive: true })
 	mkdirSync(join(root, "memory"))
 	embeddings = createServer((req, res) => {
@@ -130,7 +131,7 @@ afterAll(async () => {
 	await new Promise<void>((r) => (embeddings ? embeddings.close(() => r()) : r()))
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/llm")
-	if (root) rmSync(root, { recursive: true, force: true })
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 })
 
 it("durably enriches through the Songya API and MCP", async () => {

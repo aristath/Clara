@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
 import { emitActivity } from "../observability/activity"
-import { issuePairingToken } from "./pairing"
 import { startRemoteProxy, type RemoteProxyConfig } from "./proxy"
 
 let active: Awaited<ReturnType<typeof startRemoteProxy>> | null = null
@@ -55,9 +54,4 @@ export async function stopMobileAccess(): Promise<void> {
 	active = null
 	host = null
 	await server?.close()
-}
-export function currentQrPayload(userId: string): string | null {
-	if (!active || !host) return null
-	const { token, expiresAt } = issuePairingToken(userId)
-	return `clara://pair?${new URLSearchParams({ url: `https://${host}`, token, exp: String(expiresAt) })}`
 }

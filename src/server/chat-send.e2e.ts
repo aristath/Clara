@@ -58,7 +58,8 @@ function installStubRunner() {
 }
 beforeAll(async () => {
 	modelServer = await startTestModelServer()
-	claraDir = mkdtempSync(join(tmpdir(), "clara-durable-chat-"))
+	claraDir = join(mkdtempSync(join(tmpdir(), "clara-durable-chat-")), ".clara")
+	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
@@ -114,7 +115,7 @@ afterAll(async () => {
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await modelServer?.close()
-	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/chat/runner")
 	vi.doUnmock("$lib/server/chat/search")
@@ -806,7 +807,9 @@ it("recovers accepted input and published partial text after a restart, then acc
 	const { createApp } = await import("./app"),
 		{ serve } = await import("./test-server")
 	const app = createApp()
-	server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" })
+	await new Promise<void>((resolve) => {
+		server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => resolve())
+	})
 	;(await import("$lib/server/chat/message-queue")).startChatMessageQueue()
 	await expect.poll(() => page.getByLabel("Live connection", { exact: true }).count()).toBe(0)
 	// Other tests may have their own durable work; assertions follow this conversation.
@@ -883,11 +886,7 @@ it("rejects unauthenticated and cross-origin live subscriptions and isolates pri
 	expect(await rejected("http://unrelated.example", true)).toBe(403)
 	const other = await browser.newContext({ baseURL })
 	try {
-		const { saveProfiles } = await import("$lib/server/core/users")
-		await saveProfiles([
-			{ id: "user-1", label: "User-1" },
-			{ id: "user-2", label: "User-2" },
-		])
+		expect((await context.request.post("/api/users", { data: { id: "user-2", label: "Mary" } })).status()).toBe(201)
 		expect((await other.request.post("/api/auth/login", { data: { userId: "user-2", pin: "0000" } })).ok()).toBe(
 			true,
 		)

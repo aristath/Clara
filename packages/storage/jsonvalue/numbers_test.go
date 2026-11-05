@@ -22,3 +22,19 @@ func TestEquivalentRepresentations(t *testing.T) {
 		t.Fatal("invented a value for unclear input")
 	}
 }
+
+func TestIntegerStringMatchesJavaScriptIntegerInputs(t *testing.T) {
+	for _, raw := range []string{"3", "+3", "03", "3e0", "\ufeff3 ", "0x3", "0b11", "0o3"} {
+		if IntegerString(raw) != float64(3) {
+			t.Fatal("integer spelling rejected", raw)
+		}
+	}
+	for _, raw := range []string{"3_0", "0x3p0", "3.1", "Infinity", "9007199254740992", "0x10000000000000000", "broken"} {
+		if IntegerString(raw) != raw {
+			t.Fatal("unsupported integer rewritten", raw)
+		}
+	}
+	if IntegerString(" ") != float64(0) {
+		t.Fatal("empty JavaScript Number spelling changed")
+	}
+}

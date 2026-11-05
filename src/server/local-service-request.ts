@@ -1,43 +1,72 @@
-import type { Http2Bindings, HttpBindings } from "@hono/node-server"
-import { serviceAuthToken, tokenMatches } from "../lib/server/core/service-auth"
+import type { HttpBindings, Http2Bindings, ServerType } from "@hono/node-server"
+import { sanitizeUserId } from "../lib/server/core/user-id"
 
 export const LOCAL_SERVICE_REQUEST_HEADER = "x-clara-local-service-request"
 export const PROXY_TOKEN_HEADER = "x-clara-proxy-token"
 export const PROXY_LOCAL_HEADER = "x-clara-proxy-local"
+export const PROXY_IDENTITY_HEADER = "x-clara-proxy-identity"
+export const PROXY_OWNER_HEADER = "x-clara-proxy-owner"
 
+export interface TrustedIdentity {
+	userId: string
+	authenticatedUserId: string
+	serviceAuthenticated: boolean
+	localService: boolean
+}
+const identities = new WeakMap<Request, TrustedIdentity>()
+export function trustedIdentity(request: Request): TrustedIdentity | undefined {
+	return identities.get(request)
+}
+
+// The actual listener, never a header or a service credential, supplies trust.
+export function isPrivateServer(server: ServerType): boolean {
+	return typeof server.address() === "string"
+}
+export function trustedProxyIdentity(headers: Headers, privateTransport: boolean): TrustedIdentity | undefined {
+	if (!privateTransport) return
+	try {
+		const identity: unknown = JSON.parse(headers.get(PROXY_IDENTITY_HEADER) ?? "null")
+		if (!identity || typeof identity !== "object") return
+		const value = identity as TrustedIdentity
+		if (
+			typeof value.userId !== "string" ||
+			!value.userId ||
+			sanitizeUserId(value.userId) !== value.userId ||
+			typeof value.authenticatedUserId !== "string" ||
+			(value.authenticatedUserId !== "" &&
+				(value.authenticatedUserId !== value.userId ||
+					sanitizeUserId(value.authenticatedUserId) !== value.authenticatedUserId)) ||
+			typeof value.serviceAuthenticated !== "boolean" ||
+			typeof value.localService !== "boolean"
+		)
+			return
+		return {
+			userId: value.userId,
+			authenticatedUserId: value.authenticatedUserId,
+			serviceAuthenticated: value.serviceAuthenticated,
+			localService: value.localService,
+		}
+	} catch {
+		return
+	}
+}
 export function withLocalServiceRequestMarker(
 	request: Request,
-	env: HttpBindings | Http2Bindings,
-	legacyProxyMode = false,
+	_env: HttpBindings | Http2Bindings,
+	privateTransport = false,
 ): Request {
 	const headers = new Headers(request.headers)
-	const token = legacyProxyMode ? serviceAuthToken() : null
-	const verifiedLocal =
-		!legacyProxyMode ||
-		(token && headers.get(PROXY_LOCAL_HEADER) === "1" && tokenMatches(headers.get(PROXY_TOKEN_HEADER), token))
-	headers.delete(LOCAL_SERVICE_REQUEST_HEADER)
-	headers.delete(PROXY_TOKEN_HEADER)
-	headers.delete(PROXY_LOCAL_HEADER)
-	if (verifiedLocal && isLoopbackAddress(env.incoming.socket.remoteAddress)) {
-		headers.set(LOCAL_SERVICE_REQUEST_HEADER, "1")
-	}
-	return new Request(request, { headers })
+	const identity = trustedProxyIdentity(headers, privateTransport)
+	for (const name of [...headers.keys()])
+		if (name === LOCAL_SERVICE_REQUEST_HEADER || name.startsWith("x-clara-proxy-")) headers.delete(name)
+	if (identity?.localService) headers.set(LOCAL_SERVICE_REQUEST_HEADER, "1")
+	const forwarded = new Request(request, { headers })
+	if (identity) identities.set(forwarded, identity)
+	return forwarded
 }
-
 export function isLocalServiceRequest(request: Request): boolean {
-	return request.headers.get(LOCAL_SERVICE_REQUEST_HEADER) === "1"
+	return trustedIdentity(request)?.localService === true
 }
-
-export function isLoopbackAddress(address: string | undefined): boolean {
-	if (!address) return false
-	const normalized = address.trim().toLowerCase()
-	if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") return true
-	const ipv4 = normalized.startsWith("::ffff:") ? normalized.slice("::ffff:".length) : normalized
-	const parts = ipv4.split(".")
-	if (parts.length !== 4 || parts[0] !== "127") return false
-	return parts.every((part) => {
-		if (!/^\d+$/.test(part)) return false
-		const value = Number(part)
-		return value >= 0 && value <= 255
-	})
+export function isOwnerRequest(request: Request, privateTransport: boolean): boolean {
+	return privateTransport && request.headers.get(PROXY_OWNER_HEADER) === "1"
 }
