@@ -165,6 +165,7 @@ export function MediaLibrary() {
 	const result = assetsQuery.data
 	const selectedCount = Object.keys(selected).length
 	const pageSelected = !!result?.items.length && result.items.every((asset) => asset.id in selected)
+	const selectionBusy = assetsQuery.isFetching || search !== debouncedSearch || bulkDelete.isPending
 	return (
 		<Stack gap="md" className="artifacts-workbench">
 			<Group justify="space-between" align="center">
@@ -269,7 +270,7 @@ export function MediaLibrary() {
 						label="Select this page"
 						checked={pageSelected}
 						indeterminate={!pageSelected && !!result?.items.some((asset) => asset.id in selected)}
-						disabled={assetsQuery.isFetching || bulkDelete.isPending}
+						disabled={selectionBusy}
 						onChange={() =>
 							setSelected((current) => {
 								const next = { ...current }
@@ -366,7 +367,7 @@ export function MediaLibrary() {
 										<Checkbox
 											aria-label={`Select ${asset.filename}`}
 											checked={asset.id in selected}
-											disabled={bulkDelete.isPending}
+											disabled={selectionBusy}
 											onChange={() =>
 												setSelected((current) => {
 													const next = { ...current }
