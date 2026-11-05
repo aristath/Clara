@@ -78,8 +78,11 @@ Notifications share this owner: message publication/deduplication/recent selecti
 subscription registration and profile transfers, binding checks, ordered delivery
 selection, retry decisions and guarded acknowledgement. The existing Notifications
 Markdown chat and per-profile `push.json` remain authoritative. Core supplies
-current authenticated facts, public reply tokens, timers and Firebase SDK calls.
-Provider results are retained through local publication recovery. No new executable,
+authenticated registration facts and public reply tokens. The Go worker owns
+profile discovery, live device checks through the authentication package, polling,
+FCM sending with Google OAuth, and shutdown. Core supervises its opaque pending
+results across native worker replacement; provider results remain retained through
+local publication recovery. No new executable,
 message history or delivery ledger is introduced.
 
 Core retains native directory observations through worker replacement. Topic

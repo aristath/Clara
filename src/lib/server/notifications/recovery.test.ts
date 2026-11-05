@@ -5,8 +5,6 @@ import { join, resolve } from "node:path"
 import { FileChatStore } from "../chat/file-store"
 import { postUserNotification } from "./system-channel"
 import { PushStore, type PushSubscription } from "./push-store"
-import { deliverPush } from "./push"
-
 const native = vi.hoisted(() => ({ root: "", executable: "", fault: "" }))
 vi.mock("../chat/conversation-engine.ts", async () => {
 	const { createGoQuery } = await import("../core/go-engine.ts")
@@ -101,68 +99,7 @@ for (const phase of ["before", "after"]) {
 		store.query("remove", { id: request.input.id, binding: registered.binding })
 		expect(store.read()).toEqual([])
 	})
-	it(`never repeats an accepted provider send after worker loss ${phase} acknowledgement`, async () => {
-		const { store, files: history } = files()
-		writeFileSync(store.path, JSON.stringify([row()]))
-		const notice = postUserNotification({ message: "Pending" }, history)
-		const send = vi.fn().mockImplementation(() => {
-			fault("settle", phase)
-			return Promise.resolve()
-		})
-		await deliverPush(store, history, send, 1000)
-		expect(send).toHaveBeenCalledTimes(1)
-		expect(store.read()[0].afterId).toBe(notice.messageId)
-	})
 }
-it.each(["success", "transient failure"])(
-	"retains a provider %s while unavailable local storage is repaired",
-	async (outcome) => {
-		const { store, files: history } = files()
-		writeFileSync(store.path, JSON.stringify([row()]))
-		const notice = postUserNotification({ message: "Pending" }, history)
-		const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-		let restore: ReturnType<typeof setTimeout> | undefined
-		const send = vi.fn().mockImplementation(() => {
-			renameSync(store.path, store.path + ".retained")
-			restore = setTimeout(() => renameSync(store.path + ".retained", store.path), 50)
-			if (outcome === "transient failure")
-				return Promise.reject(Object.assign(new Error("Unavailable"), { code: "messaging/server-unavailable" }))
-			return Promise.resolve()
-		})
-		try {
-			await deliverPush(store, history, send, 1000)
-			expect(send).toHaveBeenCalledTimes(1)
-			expect(store.read()[0]).toMatchObject(
-				outcome === "success"
-					? { afterId: notice.messageId, failures: 0 }
-					: { afterId: 0, failures: 1, retryAt: 16000 },
-			)
-			expect(warning).toHaveBeenCalled()
-		} finally {
-			clearTimeout(restore)
-			warning.mockRestore()
-		}
-	},
-)
-it("isolates damaged entries and normalizes numeric strings while retaining unknown fields", async () => {
-	const { store, files: history } = files()
-	const damaged = { id: "damaged", afterId: null },
-		healthy = { ...row(), afterId: "0", failures: "0", retryAt: "0", extra: "retained" }
-	writeFileSync(store.path, JSON.stringify([damaged, healthy]))
-	const notice = postUserNotification({ message: "Pending" }, history)
-	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined),
-		send = vi.fn().mockResolvedValue(undefined)
-	try {
-		await deliverPush(store, history, send, 1000)
-		expect(send).toHaveBeenCalledTimes(1)
-		expect(JSON.parse(readFileSync(store.path, "utf8"))).toEqual([
-			damaged,
-			{ ...row(), afterId: notice.messageId, extra: "retained" },
-		])
-	} finally {
-		warning.mockRestore()
-	}
-})
 it("does not modify a replacement registration or increment a replayed failure twice", () => {
 	const { store, files: history } = files(),
 		sent = row()
@@ -189,58 +126,4 @@ it("retains an unavailable registry and rejects replacement of its observed dire
 	expect(() => store.read()).toThrow()
 	renameSync(store.directory + ".retained", store.directory)
 	expect(store.read()).toEqual([row()])
-})
-
-it("does not acknowledge a provider error with an empty code", async () => {
-	const { store, files: history } = files()
-	writeFileSync(store.path, JSON.stringify([row()]))
-	postUserNotification({ message: "Pending" }, history)
-	const send = vi.fn().mockRejectedValue({ code: "" })
-	await deliverPush(store, history, send, 1000)
-	expect(store.read()[0]).toMatchObject({ afterId: 0, failures: 1, retryAt: 16000, lastError: "" })
-})
-
-it("retains an accepted send when its matching subscription is damaged until that row is repaired", async () => {
-	const { store, files: history } = files(),
-		subscription = row()
-	writeFileSync(store.path, JSON.stringify([subscription]))
-	const notice = postUserNotification({ message: "Pending" }, history)
-	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	let repair: ReturnType<typeof setTimeout> | undefined
-	const send = vi.fn().mockImplementation(() => {
-		writeFileSync(store.path, JSON.stringify([{ ...subscription, afterId: null }]))
-		repair = setTimeout(
-			() => writeFileSync(store.path, JSON.stringify([{ ...subscription, extra: "retained" }])),
-			50,
-		)
-		return Promise.resolve()
-	})
-	try {
-		await deliverPush(store, history, send, 1000)
-		expect(send).toHaveBeenCalledTimes(1)
-		expect(
-			(JSON.parse(readFileSync(store.path, "utf8")) as (PushSubscription & { extra: string })[])[0],
-		).toMatchObject({
-			afterId: notice.messageId,
-			extra: "retained",
-		})
-		expect(warning).toHaveBeenCalled()
-	} finally {
-		clearTimeout(repair)
-		warning.mockRestore()
-	}
-})
-
-it("acknowledges an accepted send when the same installation renews during delivery", async () => {
-	const { store, files: history } = files(),
-		subscription = { ...row(), failures: 1, retryAt: 1000 }
-	writeFileSync(store.path, JSON.stringify([subscription]))
-	const notice = postUserNotification({ message: "Pending" }, history)
-	const send = vi.fn().mockImplementation(() => {
-		writeFileSync(store.path, JSON.stringify([{ ...row(), extra: "renewed" }]))
-		return Promise.resolve()
-	})
-	await deliverPush(store, history, send, 1000)
-	expect(store.read()).toEqual([{ ...row(), afterId: notice.messageId, extra: "renewed" }])
-	expect(send).toHaveBeenCalledTimes(1)
 })
