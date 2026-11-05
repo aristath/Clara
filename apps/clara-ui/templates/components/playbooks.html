@@ -1,7 +1,7 @@
 {{define "playbooks"}}
 <style>
 	.playbooks-page {
-		color: #eee;
+		color: var(--clara-text);
 		box-sizing: border-box;
 		max-width: 76rem;
 		margin: auto;
@@ -35,8 +35,8 @@
 		width: 44px;
 		height: 44px;
 		border: 0;
-		background: #000;
-		color: #eee;
+		background: var(--clara-background);
+		color: var(--clara-text);
 		font-size: 24px;
 	}
 	.playbooks-page label {
@@ -51,8 +51,8 @@
 	.playbooks-dialog button {
 		font: inherit;
 		color: inherit;
-		background: #161616;
-		border: 1px solid #444;
+		background: var(--clara-surface-raised);
+		border: 1px solid var(--clara-border-strong);
 		padding: 0.6rem;
 		min-height: 44px;
 	}
@@ -75,16 +75,16 @@
 	}
 	.playbooks-page :focus-visible,
 	.playbooks-dialog :focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: 2px;
 	}
 	.playbooks-page [role="alert"],
 	.playbooks-dialog [role="alert"] {
-		color: #f38ba8;
+		color: var(--clara-error);
 		white-space: pre-wrap;
 	}
 	.playbooks-page .pb-muted {
-		color: #999;
+		color: var(--clara-muted-strong);
 		overflow-wrap: anywhere;
 	}
 	.playbooks-page .pb-tabs {
@@ -94,7 +94,7 @@
 		margin: 1rem 0;
 	}
 	.playbooks-page [aria-selected="true"] {
-		border-color: #ddd;
+		border-color: var(--clara-text-strong);
 	}
 	.playbooks-page .pb-actions {
 		display: flex;
@@ -115,14 +115,14 @@
 		overflow-wrap: anywhere;
 		font: inherit;
 		padding: 1rem;
-		background: #0c0c0c;
-		border: 1px solid #333;
+		background: var(--clara-surface-soft);
+		border: 1px solid var(--clara-border);
 	}
 	.playbooks-page clara-code-editor {
 		display: block;
 		max-width: 100%;
 		overflow: hidden;
-		border: 1px solid #333;
+		border: 1px solid var(--clara-border);
 		min-height: 360px;
 	}
 	.playbooks-page fieldset {
@@ -134,9 +134,9 @@
 		width: min(32rem, 100vw);
 		max-height: 85dvh;
 		overflow: auto;
-		border: 1px solid #444;
-		color: #eee;
-		background: #0c0c0c;
+		border: 1px solid var(--clara-border-strong);
+		color: var(--clara-text);
+		background: var(--clara-surface-soft);
 		padding: 1rem;
 		font: inherit;
 	}
@@ -174,6 +174,7 @@
 <main class="playbooks-page" x-data="playbooksPage">
 	<header>
 		<h1>Playbooks</h1>
+		{{template "live-status" .}}
 		<button
 			x-ref="optionsButton"
 			class="pb-options"

@@ -19,10 +19,10 @@
 		border-radius: 6px;
 	}
 	clara-message .chat-message-content[role="button"]:hover {
-		background: #ffffff0a;
+		background: var(--clara-hover-faint);
 	}
 	clara-message [data-select-message]:focus-visible {
-		outline: 2px solid #c1c2c5;
+		outline: 2px solid var(--clara-text-soft);
 		outline-offset: 3px;
 		border-radius: 6px;
 	}
@@ -32,7 +32,7 @@
 		vertical-align: baseline;
 		font: inherit;
 		line-height: inherit;
-		color: #ffd27a;
+		color: var(--clara-warning-bright);
 		background: none;
 		border: 0;
 		padding: 0;
@@ -54,7 +54,7 @@
 		vertical-align: middle;
 	}
 	clara-message .external-context-details {
-		color: #828282;
+		color: var(--clara-muted-soft);
 		margin: 0.25rem 0;
 	}
 	clara-message .external-context-details pre {
@@ -71,7 +71,7 @@
 	}
 	clara-message th,
 	clara-message td {
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		padding: 0.4rem;
 	}
 	clara-message button.tool-details {
@@ -80,7 +80,7 @@
 		vertical-align: baseline;
 		font: inherit;
 		line-height: inherit;
-		color: #828282;
+		color: var(--clara-muted-soft);
 		padding: 0;
 		margin: 0 0.15em;
 		border: 0;
@@ -89,10 +89,10 @@
 	}
 	clara-message button.tool-details:hover {
 		background: none;
-		color: #c1c2c5;
+		color: var(--clara-text-soft);
 	}
 	clara-message button.tool-details.error {
-		color: #fa5252;
+		color: var(--clara-error-bright);
 	}
 	clara-message .chat-message-edit-actions {
 		display: flex;
@@ -114,8 +114,8 @@
 		resize: vertical;
 		font: inherit;
 		line-height: 1.5;
-		background: #181818;
-		border: 1px solid #555;
+		background: var(--clara-input);
+		border: 1px solid var(--clara-border-focus);
 		border-radius: 4px;
 		padding: 0.5rem;
 		color: inherit;
@@ -133,12 +133,12 @@
 		padding: 0;
 		border: 0;
 		border-radius: 4px;
-		color: #828282;
+		color: var(--clara-muted-soft);
 		background: transparent;
 	}
 	clara-message .reaction-row button[aria-pressed="true"] {
-		color: #eee;
-		background: #ffffff1a;
+		color: var(--clara-text);
+		background: var(--clara-hover-light);
 	}
 	clara-message .chat-message-meta {
 		display: flex;
@@ -149,18 +149,18 @@
 	clara-message .chat-message-queued {
 		display: inline-block;
 		padding: 0.05rem 0.45rem;
-		border: 1px solid #e6e6e64d;
+		border: 1px solid var(--clara-selection-border);
 		border-radius: 999px;
 		font-size: 0.7rem;
 		font-weight: 600;
-		background: #e6e6e61f;
+		background: var(--clara-selection-hover);
 	}
 	clara-message .chat-message-streaming::before {
 		content: "";
 		width: 0.65rem;
 		height: 0.65rem;
-		border: 2px solid #555;
-		border-top-color: #c1c2c5;
+		border: 2px solid var(--clara-border-focus);
+		border-top-color: var(--clara-text-soft);
 		border-radius: 50%;
 		animation: chat-spin 0.8s linear infinite;
 	}
@@ -256,11 +256,11 @@
 		margin: 0.55em 0;
 		padding: 0.25em 0.8em;
 		border-left: 3px solid light-dark(rgba(22, 22, 22, 0.22), rgba(225, 225, 225, 0.18));
-		color: #828282;
+		color: var(--clara-muted-soft);
 	}
 
 	clara-message .markdown-content a {
-		color: #c1c2c5;
+		color: var(--clara-text-soft);
 		text-decoration: underline;
 		text-underline-offset: 0.15em;
 	}
@@ -274,13 +274,13 @@
 	}
 
 	clara-message .markdown-content summary {
-		color: #828282;
+		color: var(--clara-muted-soft);
 		cursor: pointer;
 		font-weight: 800;
 	}
 
 	clara-message .markdown-content .think {
-		color: #828282;
+		color: var(--clara-muted-soft);
 		font-size: 0.88rem;
 	}
 
@@ -323,7 +323,7 @@
 	}
 
 	clara-message .activity-step-label {
-		color: #828282;
+		color: var(--clara-muted-soft);
 		font-size: 0.88rem;
 	}
 
@@ -377,7 +377,7 @@
 		vertical-align: middle;
 	}
 	clara-message button.chat-media-preview:focus-visible {
-		outline: 2px solid #c1c2c5;
+		outline: 2px solid var(--clara-text-soft);
 		outline-offset: 3px;
 		border-radius: 7px;
 	}
@@ -412,9 +412,9 @@
 	}
 
 	.chat-message-dialog {
-		background: #111;
-		color: #eee;
-		border: 1px solid #555;
+		background: var(--clara-surface);
+		color: var(--clara-text);
+		border: 1px solid var(--clara-border-focus);
 		font: inherit;
 		max-width: min(54rem, 90vw);
 		max-height: 85dvh;
@@ -427,7 +427,7 @@
 		font: inherit;
 		color: inherit;
 		background: transparent;
-		border: 1px solid #555;
+		border: 1px solid var(--clara-border-focus);
 		padding: 0.5rem;
 		cursor: pointer;
 	}

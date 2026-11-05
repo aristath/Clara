@@ -4,6 +4,7 @@ import { mkdir, writeFile, rm } from "node:fs/promises"
 import { execFileSync } from "node:child_process"
 import { resolve, join } from "node:path"
 import { nativeFixture } from "./native-fixture.mjs"
+import { enterFromMore } from "./navigation-fixture.mjs"
 const fixture = await nativeFixture(),
 	{ browser, port, directory } = fixture,
 	root = resolve(import.meta.dirname, "../../.."),
@@ -162,10 +163,7 @@ try {
 			.filter({ hasText: new RegExp("^" + text + "$") })
 			.waitFor()
 	await page.getByRole("button", { name: "Open menu", exact: true }).click()
-	const skillsLink = page.getByRole("link", { name: "Skills", exact: true })
-	await skillsLink.waitFor()
-	assert.equal(await skillsLink.getAttribute("aria-current"), "page")
-	await Promise.all([page.waitForEvent("domcontentloaded"), skillsLink.click()])
+	await enterFromMore(page, "Skills", "/skills")
 	await name.waitFor()
 	assert.equal(await name.inputValue(), "Core alpha")
 	assert.equal(await main.getByRole("button", { name: /^Select / }).count(), 4)

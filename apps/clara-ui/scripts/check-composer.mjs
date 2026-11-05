@@ -287,7 +287,7 @@ try {
 	const bounds = await page.locator(".chat-composer").boundingBox()
 	assert.ok(bounds.y + bounds.height <= 844)
 
-	assert.equal(await page.locator("header").count(), 0)
+	assert.equal(await page.locator("header:visible").count(), 0)
 	assert.equal(await page.locator("footer.clara-systembar").count(), 1)
 	assert.equal(await page.getByRole("button", { name: "Pause listening", exact: true }).isVisible(), false)
 	assert.deepEqual(errors, [])

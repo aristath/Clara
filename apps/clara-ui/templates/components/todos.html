@@ -5,7 +5,7 @@
 		max-width: 54rem;
 		margin: auto;
 		padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom));
-		color: #eee;
+		color: var(--clara-text);
 		font-size: 14px;
 		line-height: 1.5;
 	}
@@ -32,8 +32,8 @@
 		z-index: 2;
 		width: 44px;
 		height: 44px;
-		background: #000;
-		color: #eee;
+		background: var(--clara-background);
+		color: var(--clara-text);
 		border: 0;
 		font-size: 24px;
 	}
@@ -57,7 +57,7 @@
 	}
 	.todos-page :focus-visible,
 	.todo-sheet :focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: 3px;
 	}
 	.todo-tabs {
@@ -70,17 +70,17 @@
 		min-height: 44px;
 		border: 0;
 		background: transparent;
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.todo-tabs button[aria-selected="true"] {
-		color: #eee;
-		border-bottom: 1px solid #eee;
+		color: var(--clara-text);
+		border-bottom: 1px solid var(--clara-text);
 	}
 	.todo-search {
 		width: 100%;
 		min-height: 44px;
-		border: 1px solid #333;
-		background: #111;
+		border: 1px solid var(--clara-border);
+		background: var(--clara-surface);
 		padding: 0.6rem 0.75rem;
 		border-radius: 4px;
 		margin-bottom: 1rem;
@@ -94,8 +94,8 @@
 		align-items: center;
 		min-width: 0;
 		min-height: 56px;
-		border-bottom: 1px solid #222;
-		background: #111;
+		border-bottom: 1px solid var(--clara-hover);
+		background: var(--clara-surface);
 	}
 	.native-todo.blocked {
 		opacity: 0.55;
@@ -108,7 +108,7 @@
 		opacity: 0.4;
 	}
 	.native-todo.drop-target {
-		outline: 1px solid #999;
+		outline: 1px solid var(--clara-muted-strong);
 		outline-offset: -1px;
 	}
 	.todo-check,
@@ -146,7 +146,7 @@
 		touch-action: none;
 		cursor: grab;
 		user-select: none;
-		color: #888;
+		color: var(--clara-muted);
 		font-size: 20px;
 	}
 	.todo-grip:active {
@@ -157,15 +157,15 @@
 		text-align: center;
 	}
 	.todo-muted {
-		color: #999;
+		color: var(--clara-muted-strong);
 		font-size: 0.8rem;
 	}
 	.todo-error {
-		color: #e49a91;
+		color: var(--clara-error-soft);
 		overflow-wrap: anywhere;
 	}
 	.todo-warning {
-		color: #d4ad51;
+		color: var(--clara-warning-muted);
 	}
 	.todo-status {
 		margin: 0.75rem 0;
@@ -184,10 +184,10 @@
 	}
 	.todo-sheet {
 		padding: 1.5rem;
-		border: 1px solid #333;
+		border: 1px solid var(--clara-border);
 		border-radius: 12px;
-		background: #111;
-		color: #eee;
+		background: var(--clara-surface);
+		color: var(--clara-text);
 		font-size: 14px;
 		line-height: 1.5;
 		width: min(36rem, calc(100vw - 2rem));
@@ -222,8 +222,8 @@
 	.todo-form-actions button {
 		min-height: 44px;
 		padding: 0.65rem 0.8rem;
-		background: #181818;
-		border: 1px solid #444;
+		background: var(--clara-input);
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 4px;
 		text-align: left;
 	}
@@ -251,9 +251,9 @@
 		width: 100%;
 		min-height: 44px;
 		padding: 0.6rem;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 4px;
-		background: #181818;
+		background: var(--clara-input);
 	}
 	.todo-sheet textarea {
 		resize: vertical;
@@ -267,7 +267,7 @@
 	.todo-sheet input[type="checkbox"] {
 		width: 20px;
 		height: 20px;
-		accent-color: #ddd;
+		accent-color: var(--clara-text-strong);
 		flex: none;
 	}
 	.todo-form-row,
@@ -291,29 +291,29 @@
 		gap: 0.5rem;
 	}
 	.todo-form-actions .todo-primary {
-		background: #ddd;
-		color: #111;
-		border-color: #ddd;
+		background: var(--clara-text-strong);
+		color: var(--clara-surface);
+		border-color: var(--clara-text-strong);
 	}
 	.todo-dependencies {
 		max-height: 18rem;
 		overflow: auto;
 	}
 	.todo-sheet .calendar-subsection {
-		border-left: 1px solid #444;
+		border-left: 1px solid var(--clara-border-strong);
 		padding-left: 0.75rem;
 	}
 	.todo-sheet .calendar-fields button {
 		min-height: 44px;
-		background: #181818;
+		background: var(--clara-input);
 		color: inherit;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 4px;
 		padding: 0.5rem;
 	}
 	.todo-sheet .calendar-muted {
 		font-size: 0.8rem;
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.todo-sr {
 		position: absolute;
@@ -363,6 +363,7 @@
 >
 	<header class="todo-head">
 		<h1>TODOs</h1>
+		{{template "live-status" .}}
 		<button
 			class="todo-options"
 			type="button"

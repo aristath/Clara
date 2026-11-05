@@ -149,10 +149,7 @@ try {
 	)
 	await main.getByText("Fixture MCP:3", { exact: true }).waitFor()
 	await page.getByRole("button", { name: "Open menu", exact: true }).click()
-	assert.equal(
-		await page.getByRole("link", { name: "Diagnostics", exact: true }).getAttribute("aria-current"),
-		"page",
-	)
+	assert.equal(await page.getByRole("link", { name: "More", exact: true }).getAttribute("href"), "/more")
 	await page.keyboard.press("Escape")
 	const runtime = main.getByRole("region", {
 		name: "Runtime diagnostics",
@@ -241,7 +238,7 @@ try {
 	activity(sockets[1], 2, "pending-auth.event", {
 		text: "Retained while auth unavailable",
 	})
-	await main.getByRole("alert").filter({ hasText: "Authentication unavailable" }).waitFor()
+	await main.getByRole("alert").filter({ hasText: "Authentication unavailable" }).first().waitFor()
 	assert.equal(await main.getByText("Retained while auth unavailable", { exact: true }).count(), 0)
 	failAuth = false
 	await options("Refresh diagnostics")
@@ -262,11 +259,14 @@ try {
 	assert.equal(await main.getByText("Old pending activity must not return", { exact: true }).count(), 0)
 	failAuth = true
 	send(sockets[1], { type: "reset", id: "activity", instance: "fourth-instance", cursor: 0, reason: "invalid" })
-	await main.getByRole("alert").filter({ hasText: "Authentication unavailable" }).waitFor()
+	await main.getByRole("alert").filter({ hasText: "Authentication unavailable" }).first().waitFor()
 	failAuth = false
 	await options("Refresh diagnostics")
 	await page.waitForFunction(() => !document.querySelector(".diagnostics-page")._x_dataStack[0].loading)
-	assert.equal(await main.getByRole("alert").filter({ hasText: "Authentication unavailable" }).isVisible(), false)
+	assert.equal(
+		await main.locator('[role="alert"]:visible').filter({ hasText: "Authentication unavailable" }).count(),
+		0,
+	)
 	activity(sockets[1], 1, "fourth-instance.event", { text: "Recovered activity" })
 	await main.getByText("Recovered activity", { exact: true }).waitFor()
 	await page.evaluate(() => {
@@ -394,7 +394,7 @@ try {
 	profile = "ari"
 	failAuth = true
 	await page.reload()
-	await main.getByRole("alert").filter({ hasText: "Authentication unavailable" }).waitFor()
+	await main.getByRole("alert").filter({ hasText: "Authentication unavailable" }).first().waitFor()
 	assert.equal(await main.getByText("Sign in to see diagnostics.", { exact: true }).isVisible(), false)
 	failAuth = false
 	data = { ...data, settings: { defaultModel: "Ari model" } }

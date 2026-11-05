@@ -11,7 +11,7 @@
 		min-width: 0;
 	}
 	.settings-page .settings-card {
-		border: 1px solid #333;
+		border: 1px solid var(--clara-border);
 		padding: 1rem;
 		margin: 1rem 0;
 	}
@@ -71,7 +71,7 @@
 		min-width: 0;
 	}
 	.settings-page details {
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 		padding: 0.75rem 0;
 		margin: 0.5rem 0;
 	}
@@ -81,7 +81,7 @@
 	}
 	.settings-page summary small {
 		display: block;
-		color: #999;
+		color: var(--clara-muted-strong);
 		overflow-wrap: anywhere;
 	}
 	.settings-page clara-code-editor {
@@ -101,7 +101,7 @@
 	.settings-page th {
 		padding: 0.5rem;
 		text-align: left;
-		border-bottom: 1px solid #333;
+		border-bottom: 1px solid var(--clara-border);
 	}
 	.settings-page th:first-child,
 	.settings-page td:first-child {
@@ -171,6 +171,7 @@
 	@sound-library-saved.window="if($event.detail?.profile===profile)soundCatalog=$event.detail.catalog"
 >
 	<h1>Settings</h1>
+	{{template "live-status" .}}
 	<button
 		type="button"
 		class="wb-options"

@@ -25,18 +25,24 @@ class ClaraCodeEditor extends HTMLElement {
 	private language: Compartment | undefined
 	private editable: Compartment | undefined
 	private readonly: Compartment | undefined
+	private theme: Compartment | undefined
+	private applyTheme: (() => void) | null = null
+	private onTheme = () => this.applyTheme?.()
 	private languageKey = ""
 	private documentId = ""
 	private fallback: HTMLTextAreaElement | null = null
 	connectedCallback() {
+		window.addEventListener("clara-theme-changed", this.onTheme)
 		if (this.desired) void this.setDocument(this.desired)
 	}
 	disconnectedCallback() {
+		window.removeEventListener("clara-theme-changed", this.onTheme)
 		this.version++
 		this.view?.destroy()
 		this.view = null
 		this.replaceChildren()
 		this.fallback = null
+		this.applyTheme = null
 	}
 	async setDocument(input: DocumentInput) {
 		this.desired = { ...input }
@@ -49,7 +55,7 @@ class ClaraCodeEditor extends HTMLElement {
 				{ markdown },
 				{ languages },
 				{ LanguageDescription },
-				{ catppuccinMocha },
+				{ catppuccinMocha, catppuccinLatte },
 			] = await (loading ??= runtime())
 			const key = input.language + "\n" + input.filename
 			let language: Extension = []
@@ -68,6 +74,24 @@ class ClaraCodeEditor extends HTMLElement {
 				this.language = new Compartment()
 				this.editable = new Compartment()
 				this.readonly = new Compartment()
+				this.theme = new Compartment()
+			}
+			const theme = () => {
+				const dark = document.documentElement.dataset.claraTheme !== "light"
+				return [
+					dark ? catppuccinMocha : catppuccinLatte,
+					EditorView.theme(
+						{
+							"&": { minHeight: "360px", fontSize: "14px" },
+							".cm-scroller": { fontFamily: "inherit", lineHeight: "1.48" },
+							".cm-content": { padding: ".6rem 0" },
+						},
+						{ dark },
+					),
+				]
+			}
+			this.applyTheme = () => {
+				if (this.view && this.theme) this.view.dispatch({ effects: this.theme.reconfigure(theme()) })
 			}
 			const state = () =>
 				EditorState.create({
@@ -75,19 +99,11 @@ class ClaraCodeEditor extends HTMLElement {
 					extensions: [
 						basicSetup,
 						EditorView.lineWrapping,
-						catppuccinMocha,
+						this.theme!.of(theme()),
 						this.language!.of(language),
 						this.editable!.of(EditorView.editable.of(!input.disabled)),
 						this.readonly!.of(EditorState.readOnly.of(!!input.disabled)),
 						EditorView.contentAttributes.of({ "aria-label": input.label ?? "Code editor" }),
-						EditorView.theme(
-							{
-								"&": { minHeight: "360px", fontSize: "14px" },
-								".cm-scroller": { fontFamily: "inherit", lineHeight: "1.48" },
-								".cm-content": { padding: ".6rem 0" },
-							},
-							{ dark: true },
-						),
 						EditorView.updateListener.of((update) => {
 							if (update.docChanged) {
 								const value = update.state.doc.toString()

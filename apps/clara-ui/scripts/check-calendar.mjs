@@ -853,7 +853,9 @@ try {
 	const captured = new Promise((resolve) => {
 		readCaptured = resolve
 	})
-	const inflight = refresh()
+	const inflight = refresh().catch((error) => {
+		if (!error.message.includes("Execution context was destroyed")) throw error
+	})
 	await captured
 	profile = "other"
 	resetLive()

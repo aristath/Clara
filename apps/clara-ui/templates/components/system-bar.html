@@ -4,7 +4,7 @@
 		--clara-systembar-height: calc(44px + env(safe-area-inset-bottom, 0px));
 	}
 	.chat-workspace {
-		height: calc(100dvh - var(--clara-systembar-height, 0px));
+		height: calc(var(--clara-page-height, 100dvh) - var(--clara-systembar-height, 0px));
 	}
 	.clara-systembar {
 		position: fixed;
@@ -13,9 +13,9 @@
 		box-sizing: border-box;
 		height: var(--clara-systembar-height, 44px);
 		padding-bottom: env(safe-area-inset-bottom, 0px);
-		border-top: 1px solid #222;
-		background: #000;
-		color: #ccc;
+		border-top: 1px solid var(--clara-hover);
+		background: var(--clara-background);
+		color: var(--clara-text-secondary);
 		font:
 			12px/1.5 "IBM Plex Mono",
 			ui-monospace,
@@ -46,7 +46,7 @@
 		min-width: 0;
 	}
 	.system-summary .summary-caption {
-		color: #999;
+		color: var(--clara-muted-strong);
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
@@ -60,7 +60,7 @@
 		font-size: 11px;
 	}
 	.clara-systembar :focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: -2px;
 	}
 	.system-sheet {
@@ -73,9 +73,9 @@
 		max-height: 85dvh;
 		overflow: auto;
 		overscroll-behavior: contain;
-		background: #111;
-		color: #ccc;
-		border: 1px solid #444;
+		background: var(--clara-surface);
+		color: var(--clara-text-secondary);
+		border: 1px solid var(--clara-border-strong);
 		border-bottom: 0;
 		border-radius: 18px 18px 0 0;
 		padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
@@ -99,7 +99,7 @@
 		position: sticky;
 		top: -1rem;
 		z-index: 1;
-		background: #111;
+		background: var(--clara-surface);
 		padding: 0.25rem 0;
 	}
 	.system-sheet h2 {
@@ -114,7 +114,7 @@
 	.system-sheet button {
 		min-height: 44px;
 		padding: 0.5rem 0.75rem;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 6px;
 		background: transparent;
 		color: inherit;
@@ -126,11 +126,11 @@
 		cursor: default;
 	}
 	.system-sheet button[aria-pressed="true"] {
-		border-color: #ffb4b4;
-		color: #ffb4b4;
+		border-color: var(--clara-danger);
+		color: var(--clara-danger);
 	}
 	.system-sheet .system-device {
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 		margin-top: 1rem;
 		padding-top: 0.75rem;
 	}
@@ -146,24 +146,24 @@
 	}
 	.system-reading small,
 	.system-sheet .muted {
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.system-sheet .memory-detail {
 		font-size: 12px;
 		overflow-wrap: anywhere;
 	}
 	.clara-systembar [data-level="low"] .reading-value {
-		color: #7bd49f;
+		color: var(--clara-level-low);
 	}
 	.clara-systembar [data-level="mid"] .reading-value {
-		color: #e6c66c;
+		color: var(--clara-level-mid);
 	}
 	.clara-systembar [data-level="high"] .reading-value {
-		color: #f3a969;
+		color: var(--clara-level-high);
 	}
 	.clara-systembar [data-level="critical"] .reading-value,
 	.system-sheet .error {
-		color: #ff858b;
+		color: var(--clara-level-critical);
 	}
 	.clara-systembar [data-status="stale"] .reading-value {
 		text-decoration: underline dotted;
@@ -171,7 +171,7 @@
 		opacity: 0.75;
 	}
 	.system-sheet .system-alerts {
-		color: #ffb4b4;
+		color: var(--clara-danger);
 		padding-left: 1.25rem;
 	}
 	.system-announcement {

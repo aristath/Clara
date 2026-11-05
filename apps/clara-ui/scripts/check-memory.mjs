@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { createServer } from "vite"
 import { nativeFixture } from "./native-fixture.mjs"
+import { enterFromMore } from "./navigation-fixture.mjs"
 const fixture = await nativeFixture(),
 	{ browser, port, directory } = fixture,
 	root = resolve(import.meta.dirname, "../../.."),
@@ -244,10 +245,7 @@ try {
 		await readyEditor()
 	}
 	await page.getByRole("button", { name: "Open menu", exact: true }).click()
-	const memoryLink = page.getByRole("link", { name: "Memory", exact: true })
-	await memoryLink.waitFor()
-	assert.equal(await memoryLink.getAttribute("aria-current"), "page")
-	await Promise.all([page.waitForEvent("domcontentloaded"), memoryLink.click()])
+	await enterFromMore(page, "Memory", "/memory")
 	await browse.locator(".memory-row").first().waitFor()
 	assert.equal(lists[0].limit, "25")
 	assert.equal(await browse.locator(".memory-row").count(), 25)

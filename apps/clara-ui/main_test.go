@@ -21,7 +21,7 @@ func TestPagesWithoutCore(t *testing.T) {
 	backend := httptest.NewServer(http.NotFoundHandler())
 	backend.Close()
 	handler := newHandler(coreURL(backend.URL), os.DirFS("web"), os.DirFS("templates"))
-	for _, path := range []string{"/chat", "/calendar", "/todos", "/overview", "/profile", "/playbooks", "/runs", "/desktop", "/files", "/media", "/memory", "/skills", "/settings", "/connect", "/diagnostics", "/vendor/alpine.min.js"} {
+	for _, path := range []string{"/chat", "/calendar", "/todos", "/overview", "/profile", "/playbooks", "/runs", "/desktop", "/files", "/media", "/memory", "/skills", "/settings", "/connect", "/diagnostics", "/more", "/vendor/alpine.min.js"} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
@@ -54,6 +54,30 @@ func TestNotificationWorkerAndExistingConversationLinks(t *testing.T) {
 	handler.ServeHTTP(link, httptest.NewRequest("GET", "/app/chat?session=system_notifications", nil))
 	if link.Code != http.StatusFound || link.Header().Get("Location") != "/chat?session=system_notifications" {
 		t.Fatalf("notification conversation link lost: %d %v", link.Code, link.Header())
+	}
+}
+
+func TestLegacyNavigationKeepsDestinationsAndQueries(t *testing.T) {
+	handler := newHandler(coreURL("http://127.0.0.1:1"), os.DirFS("web"), os.DirFS("templates"))
+	for source, target := range map[string]string{
+		"/sessions": "/chat", "/archive?session=saved": "/chat?session=saved", "/artifacts?kind=image": "/media?kind=image",
+		"/app": "/chat", "/app/": "/chat", "/app/calendar": "/calendar", "/app/todos?filter=active": "/todos?filter=active",
+		"/app/files?path=notes%2F%CE%B1.txt": "/files?path=notes%2F%CE%B1.txt", "/app/artifacts": "/media", "/app/missing-route": "/overview",
+	} {
+		t.Run(source, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest("GET", source, nil))
+			if response.Code != http.StatusFound || response.Header().Get("Location") != target {
+				t.Fatalf("got %d %q, want %q", response.Code, response.Header().Get("Location"), target)
+			}
+		})
+	}
+	for _, source := range []string{"/config.json", "/app/config.json", "/app/assets/missing.js"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest("GET", source, nil))
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("missing asset %s became a page: %d", source, response.Code)
+		}
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"path"
+	"strings"
 	"time"
 )
 
@@ -18,6 +20,14 @@ type config struct {
 	Listen      string `json:"listen"`
 	CoreBaseURL string `json:"coreBaseUrl"`
 }
+
+var nativePages = map[string]string{
+	"/chat": "chat", "/calendar": "calendar", "/todos": "todos", "/overview": "overview",
+	"/profile": "profile", "/playbooks": "playbooks", "/runs": "runs", "/desktop": "desktop",
+	"/files": "files", "/media": "media-library", "/memory": "memory", "/skills": "skills",
+	"/settings": "settings", "/connect": "connect", "/diagnostics": "diagnostics", "/more": "more",
+}
+var legacyPages = map[string]string{"/": "/chat", "/sessions": "/chat", "/archive": "/chat", "/artifacts": "/media"}
 
 func newHandler(core *url.URL, assets, views fs.FS) http.Handler {
 	proxy := &httputil.ReverseProxy{
@@ -45,50 +55,36 @@ func newHandler(core *url.URL, assets, views fs.FS) http.Handler {
 		w.Header().Set("Service-Worker-Allowed", "/")
 		files.ServeHTTP(w, r)
 	})
-	mux.HandleFunc("/app/chat", func(w http.ResponseWriter, r *http.Request) {
-		// Existing Android notification links keep reaching the saved conversation.
-		target := "/chat"
-		if r.URL.RawQuery != "" {
-			target += "?" + r.URL.RawQuery
-		}
-		http.Redirect(w, r, target, http.StatusFound)
-	})
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
-			http.Redirect(w, r, "/chat", http.StatusFound)
+		route := r.URL.Path
+		legacy := route == "/app" || strings.HasPrefix(route, "/app/")
+		if legacy {
+			route = strings.TrimPrefix(route, "/app")
+			if route == "" {
+				route = "/"
+			}
+		}
+		target, alias := legacyPages[route]
+		if alias {
+			route = target
+		}
+		page, ok := nativePages[route]
+		if !ok && legacy && path.Ext(route) == "" {
+			route = "/overview"
+			page = "overview"
+			ok = true
+		}
+		if !ok {
+			http.NotFound(w, r)
 			return
 		}
-		page := "chat"
-		if r.URL.Path == "/calendar" {
-			page = "calendar"
-		} else if r.URL.Path == "/todos" {
-			page = "todos"
-		} else if r.URL.Path == "/overview" {
-			page = "overview"
-		} else if r.URL.Path == "/profile" {
-			page = "profile"
-		} else if r.URL.Path == "/playbooks" {
-			page = "playbooks"
-		} else if r.URL.Path == "/runs" {
-			page = "runs"
-		} else if r.URL.Path == "/desktop" {
-			page = "desktop"
-		} else if r.URL.Path == "/files" {
-			page = "files"
-		} else if r.URL.Path == "/media" {
-			page = "media-library"
-		} else if r.URL.Path == "/memory" {
-			page = "memory"
-		} else if r.URL.Path == "/skills" {
-			page = "skills"
-		} else if r.URL.Path == "/settings" {
-			page = "settings"
-		} else if r.URL.Path == "/diagnostics" {
-			page = "diagnostics"
-		} else if r.URL.Path == "/connect" {
-			page = "connect"
-		} else if r.URL.Path != "/chat" {
-			http.NotFound(w, r)
+		if legacy || alias {
+			target = route
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusFound)
 			return
 		}
 		// Read templates on each request so local edits appear on refresh.

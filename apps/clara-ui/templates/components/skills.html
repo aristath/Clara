@@ -36,7 +36,7 @@
 		padding: 0.75rem;
 	}
 	.skills-page .skill-row[aria-current="true"] {
-		border-color: #eee;
+		border-color: var(--clara-text);
 	}
 	.skills-page .skill-row strong,
 	.skills-page .skill-row p {
@@ -47,7 +47,7 @@
 		line-height: 1.55;
 	}
 	.skills-page .skill-row p {
-		color: #999;
+		color: var(--clara-muted-strong);
 	}
 	.skills-page .skill-badges {
 		display: flex;
@@ -56,14 +56,14 @@
 		align-items: center;
 	}
 	.skills-page .skill-badges span {
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		padding: 0.1rem 0.3rem;
 		font-size: 12px;
-		color: #aaa;
+		color: var(--clara-text-subtle);
 	}
 	.skills-page .skill-editor {
 		min-width: 0;
-		border: 1px solid #333;
+		border: 1px solid var(--clara-border);
 		padding: 1rem;
 		scroll-margin-top: 1rem;
 	}
@@ -109,7 +109,7 @@
 	}
 	.skills-page details {
 		margin: 1rem 0;
-		border-block: 1px solid #333;
+		border-block: 1px solid var(--clara-border);
 		padding: 0.5rem 0;
 	}
 	.skills-page summary {
@@ -146,7 +146,7 @@
 		margin-top: 1rem;
 	}
 	.skills-page .pending-skill {
-		border: 1px solid #555;
+		border: 1px solid var(--clara-border-focus);
 		padding: 0.75rem;
 		margin: 1rem 0;
 	}
@@ -185,6 +185,7 @@
 </style>
 <main class="workbench-page skills-page" x-data="skillsPage" @chat-access-revoked.window="revoke()">
 	<h1>Skills</h1>
+	{{template "live-status" .}}
 	<button type="button" class="wb-options" aria-label="Skill options" aria-haspopup="dialog" @click="openOptions()">
 		⋮
 	</button>

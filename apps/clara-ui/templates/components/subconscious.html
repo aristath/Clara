@@ -6,7 +6,7 @@
 		width: calc(100vw - 2rem);
 		height: calc(100dvh - 2rem);
 		max-height: none;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 12px;
 	}
 	.subconscious-native .inspector-layout {
@@ -31,8 +31,8 @@
 		width: 100%;
 		min-height: 44px;
 		padding: 0.5rem;
-		background: #181818;
-		border: 1px solid #444;
+		background: var(--clara-input);
+		border: 1px solid var(--clara-border-strong);
 		border-radius: 6px;
 		color: inherit;
 		font: inherit;
@@ -46,8 +46,8 @@
 	}
 	.subconscious-native button[aria-pressed="true"] {
 		color: inherit;
-		border-color: #aaa;
-		background: #202020;
+		border-color: var(--clara-text-subtle);
+		background: var(--clara-button);
 	}
 	.subconscious-native .private-content {
 		min-width: 0;
@@ -65,7 +65,7 @@
 		cursor: pointer;
 	}
 	.subconscious-native .private-entry {
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 		padding: 1rem 0;
 	}
 	.subconscious-native .inspector-tabs {
@@ -74,10 +74,10 @@
 		gap: 0.25rem;
 	}
 	.subconscious-native a {
-		color: #ccc;
+		color: var(--clara-text-secondary);
 	}
 	.subconscious-native :focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: 2px;
 	}
 	@media (max-width: 640px) {

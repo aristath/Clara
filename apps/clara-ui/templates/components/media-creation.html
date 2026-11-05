@@ -1,9 +1,9 @@
 {{define "media-creation"}}
 <style>
 	.media-create-dialog {
-		background: #080808;
-		color: #eee;
-		border: 1px solid #444;
+		background: var(--clara-surface-low);
+		color: var(--clara-text);
+		border: 1px solid var(--clara-border-strong);
 		width: min(48rem, calc(100% - 2rem));
 		max-width: calc(100% - 2rem);
 		max-height: min(92dvh, var(--creation-height));
@@ -31,10 +31,10 @@
 		gap: 0.75rem;
 		padding: 1rem;
 		flex: none;
-		border-bottom: 1px solid #333;
+		border-bottom: 1px solid var(--clara-border);
 	}
 	.media-create-dialog footer {
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 		border-bottom: 0;
 		padding-bottom: calc(1rem + env(safe-area-inset-bottom));
 	}
@@ -63,9 +63,9 @@
 	.media-create-dialog textarea,
 	.media-create-dialog button {
 		font: inherit;
-		background: #161616;
+		background: var(--clara-surface-raised);
 		color: inherit;
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		min-height: 44px;
 		padding: 0.6rem;
 	}
@@ -84,7 +84,7 @@
 		cursor: default;
 	}
 	.media-create-dialog :focus-visible {
-		outline: 1px solid #eee;
+		outline: 1px solid var(--clara-text);
 		outline-offset: 2px;
 	}
 	.media-create-dialog fieldset {
@@ -106,17 +106,17 @@
 		min-width: 24px;
 	}
 	.media-create-dialog [role="alert"] {
-		color: #f38ba8;
+		color: var(--clara-error);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
 	.media-create-dialog .muted {
-		color: #999;
+		color: var(--clara-muted-strong);
 		overflow-wrap: anywhere;
 	}
 	.media-create-dialog details {
 		margin: 1rem 0;
-		border-top: 1px solid #333;
+		border-top: 1px solid var(--clara-border);
 		padding-top: 1rem;
 	}
 	.media-create-dialog summary {
@@ -133,7 +133,7 @@
 		gap: 0.5rem;
 	}
 	.media-create-dialog .kind-controls button[aria-pressed="true"] {
-		border-color: #eee;
+		border-color: var(--clara-text);
 	}
 	.media-create-dialog .adapter-row {
 		display: flex;
@@ -173,7 +173,7 @@
 		overflow-wrap: anywhere;
 	}
 	.media-create-dialog .reference-group {
-		border-bottom: 1px solid #333;
+		border-bottom: 1px solid var(--clara-border);
 		padding-bottom: 1rem;
 	}
 	.media-create-dialog .reference-group input[type="file"] {
@@ -192,7 +192,7 @@
 		overflow: auto;
 	}
 	.media-create-dialog .receipt {
-		border: 1px solid #444;
+		border: 1px solid var(--clara-border-strong);
 		padding: 0.5rem;
 		margin: 0.5rem 0;
 		overflow-wrap: anywhere;
