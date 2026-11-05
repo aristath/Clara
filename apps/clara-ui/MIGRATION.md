@@ -5,21 +5,21 @@ components/client calls. Preserve the existing Chat, Calendar and TODO pages.
 Work on the existing `feat/ui-refactor` branch. Local lockfile edits and runtime
 files are outside this migration.
 
-| Item            | State                         | Parity and review evidence                                                                                                                                                 |
-| --------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview        | Complete (`31170cf2`)         | LLM Healthy/Offline, selected model/fallback, active user, singular/plural profile count, connected indicator, loading/error/retry, 15-second refresh; phone/desktop.      |
-| Profile         | Complete (`5e911783`)         | ID/name/PIN editing, reveal/validation/dirty state, interrupted-write retention, profile-safe saves, active-profile label and logout.                                      |
-| Playbooks       | Complete (`c69562f3`)         | Native editor, metadata/file CRUD and core fallback, validation, configured reasoning and live run/reconnect/stop; parity, recovery, profile and responsive checks passed. |
-| Runs            | Complete (`c88a93a7`)         | 80 recent runs, details/200 events, 5-second refresh, exact-run Stop, typed Retry, recovery/profile/layout checks.                                                         |
-| Desktop         | Complete (`dbad90aa`)         | Remote display/input, UTF-8 clipboard/drafts, fullscreen, access/connection recovery and cleanup; native and predecessor checks passed.                                    |
-| Files           | Complete (`19276fbd`)         | Workspace navigation/sorting, previews/protected editors, file actions, upload/draft recovery, profile and responsive checks.                                              |
-| Media library   | Complete (main parity update) | Library/filter/pagination, all asset actions/previews, schema-driven generation, references/identities/adapters and live creation jobs.                                    |
-| Memory          | Complete (current-main sync)  | Songya admin handoff plus six recall settings; retired legacy editor/tester removed with main.                                                                             |
-| Skills          | Complete (`ff1ece91`)         | Core/overlay/disabled groups, Markdown editor, all mutations, draft and interrupted-create recovery.                                                                       |
-| Settings        | Complete (`8ffd6f06`)         | Nine sections, all nested editors/actions, versioned identity, sound/model workflows, recovery and scoped saves.                                                           |
-| Connect         | Complete (`45b1ead1`)         | Notifications, real pairing QR/link, owned device list and revocation with account-safe recovery.                                                                          |
-| Diagnostics     | Complete (`96f5c88b`)         | Include every inspector and diagnostic action.                                                                                                                             |
-| More/navigation | Complete (`b8f4a649`)         | Vertical navigation and legacy redirects; global terminal with sessions, hide/reopen, keyboard tabs, resizing and live I/O.                                                |
+| Item            | State                 | Parity and review evidence                                                                                                                                                 |
+| --------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview        | Complete (`31170cf2`) | LLM Healthy/Offline, selected model/fallback, active user, singular/plural profile count, connected indicator, loading/error/retry, 15-second refresh; phone/desktop.      |
+| Profile         | Complete (`5e911783`) | ID/name/PIN editing, reveal/validation/dirty state, interrupted-write retention, profile-safe saves, active-profile label and logout.                                      |
+| Playbooks       | Complete (`c69562f3`) | Native editor, metadata/file CRUD and core fallback, validation, configured reasoning and live run/reconnect/stop; parity, recovery, profile and responsive checks passed. |
+| Runs            | Complete (`c88a93a7`) | 80 recent runs, details/200 events, 5-second refresh, exact-run Stop, typed Retry, recovery/profile/layout checks.                                                         |
+| Desktop         | Complete (`dbad90aa`) | Remote display/input, UTF-8 clipboard/drafts, fullscreen, access/connection recovery and cleanup; native and predecessor checks passed.                                    |
+| Files           | Complete (`19276fbd`) | Workspace navigation/sorting, previews/protected editors, file actions, upload/draft recovery, profile and responsive checks.                                              |
+| Media library   | Complete (`7472c51f`) | Library/filter/pagination, all asset actions/previews, schema-driven generation, references/identities/adapters and live creation jobs.                                    |
+| Memory          | Complete (`eec7e83f`) | Songya admin handoff plus six recall settings; retired legacy editor/tester removed with main.                                                                             |
+| Skills          | Complete (`ff1ece91`) | Core/overlay/disabled groups, Markdown editor, all mutations, draft and interrupted-create recovery.                                                                       |
+| Settings        | Complete (`8ffd6f06`) | Nine sections, all nested editors/actions, versioned identity, sound/model workflows, recovery and scoped saves.                                                           |
+| Connect         | Complete (`45b1ead1`) | Notifications, real pairing QR/link, owned device list and revocation with account-safe recovery.                                                                          |
+| Diagnostics     | Complete (`96f5c88b`) | Include every inspector and diagnostic action.                                                                                                                             |
+| More/navigation | Complete (`b8f4a649`) | Vertical navigation and legacy redirects; global terminal with sessions, hide/reopen, keyboard tabs, resizing and live I/O.                                                |
 
 For each item: predecessor checklist → implementation → parity review/fixes until
 clean → implementation review/fixes until clean → browser verification → atomic
@@ -287,3 +287,25 @@ Reference: MoreScreen, NavDrawer/NavRow/nav-items, App/AppShell/TopBar, ProfileS
 - Native Go hosting now composes the committed M1 `core.NewLegacyHandler` and `core.NewServer` APIs. The private Node preview uses legacy proxy mode with background services paused and remains the sole execution/store owner. Shared transport preserves Host/raw query/streaming/upgrades, strips forged local/proxy authority and avoids replay after ambiguous effects; shutdown cancels upgraded connections before draining. The host reads the existing service credential without bootstrapping one. Isolated fixtures use owned credential paths, and the real native terminal now reaches the same private Node directly through one Go host.
 - Paired-phone HTTP/WebSocket forwarding now retains only the advisory expected-user guard among the previously stripped Clara headers. Privileged service/proxy/local headers remain stripped. Focused proxy tests prove authority stripping alongside expected-user forwarding; the real paired-phone browser fixture proves matching-user reads succeed and mismatched-user reads return 409.
 - Focused native Go tests, including active upgraded-connection shutdown, root types/lint and five mobile-proxy unit tests pass. Real terminal plus paired-phone browser checks pass nine tests (one pre-existing skip). The full native integration inventory passed all 28 stages: the initial 19-stage prefix, then Media and the remaining eight checks. The Media fixture now awaits the asynchronous uploaded row after its success notice; no product change was needed for that timing assertion. Fresh parity and implementation review found no remaining concrete host/phone integration issues. The normal atomic commit gate follows before push and the idle preview restart.
+
+## Migration completion and validation
+
+All twelve remaining destinations and More are implemented, with the nested
+workflows recorded above. Chat, Calendar and TODO behavior is retained. The React
+reference remains available. Feature parity and implementation reviews are complete;
+there are no known remaining migration gaps.
+
+- Current-main integration: `eec7e83f` (main `61487539`).
+- Media parity and privacy-event scope: `7472c51f`.
+- Shared unread-record preservation and automatic draft recovery: `1c9278d9`.
+- Shared Core host and paired-phone account guards: `89005896`.
+- Final normal host commit gate: formatting/lint, documentation, root/shared types, all required Go checks, production build, **4,108 unit tests passed** and **265 browser tests passed** (existing skips retained).
+- Full native integration inventory: **28 stages passed**, including all migrated pages and Chat/Calendar/TODO regressions. The one immediate upload-row assertion was changed to await its asynchronous refresh; only the failed check and previously unrun remainder were rerun.
+- Focused real terminal/paired-phone integration: nine tests passed; native Go active-upgrade shutdown and five mobile-proxy tests passed. Mutation/recovery checks used isolated fixtures.
+
+The final handoff pushes this branch, rebuilds the local preview from its committed
+revision, checks that its owned processes are idle, then restarts them and verifies
+authentication, health, native pages/APIs and served-asset hashes. The running
+revision and acceptance result are recorded in `/tmp/clara-ui-preview-revision.json`
+and `/tmp/clara-ui-final-live-result.json`. Unrelated lockfile edits and runtime
+work remain outside these commits.
