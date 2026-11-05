@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from "node:fs"
 import { mediaQuery } from "./media-engine"
+import type { MediaLibraryDetails } from "@clara/shared"
 
 export interface MediaProvenance {
 	tool: string
@@ -17,6 +18,38 @@ export function requestedMediaPrompt(provenance: MediaProvenance | null | undefi
 		provenance?.tool === "edit_image" ? provenance.parameters?.instruction : provenance?.parameters?.prompt
 	if (typeof input === "string") return input
 	return typeof provenance?.prompt === "string" ? provenance.prompt : null
+}
+
+/** Project only recorded adapter labels and strengths, never private generation context. */
+export function recordedMediaAdapters(provenance: MediaProvenance | null | undefined): MediaLibraryDetails["adapters"] {
+	const parameters = provenance?.parameters
+	if (!parameters || (!Array.isArray(parameters.adapters) && !parameters.style && !parameters.reid)) return null
+	const adapters: NonNullable<MediaLibraryDetails["adapters"]> = []
+	const seen = new Set<string>()
+	for (const value of [
+		...(Array.isArray(parameters.adapters) ? (parameters.adapters as unknown[]) : []),
+		parameters.style,
+		parameters.reid,
+	]) {
+		if (!value || typeof value !== "object" || Array.isArray(value)) continue
+		const item = value as Record<string, unknown>
+		if (item.strength === 0) continue
+		const id = typeof item.id === "string" && item.id ? item.id : undefined
+		const filename = typeof item.filename === "string" && item.filename ? item.filename : undefined
+		const name = typeof item.name === "string" && item.name ? item.name : (id ?? filename)
+		if (!name) continue
+		const strength = typeof item.strength === "number" && Number.isFinite(item.strength) ? item.strength : undefined
+		const key = JSON.stringify([filename ?? id ?? name, strength])
+		if (seen.has(key)) continue
+		seen.add(key)
+		adapters.push({
+			name,
+			...(id && { id }),
+			...(filename && { filename }),
+			...(strength === undefined ? {} : { strength }),
+		})
+	}
+	return adapters
 }
 
 /** The sidecar is the complete persistent record; paths and URLs are derived. */

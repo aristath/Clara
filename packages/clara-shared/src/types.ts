@@ -73,7 +73,13 @@ export interface ExternalContextPart {
 }
 export type ChatAttachmentPart = ImagePart | ExternalContextPart
 export type MessagePart =
-	TextPart | ImagePart | AudioPart | VideoPart | ToolCallPart | ToolResultPart | ExternalContextPart
+	| TextPart
+	| ImagePart
+	| AudioPart
+	| VideoPart
+	| ToolCallPart
+	| ToolResultPart
+	| ExternalContextPart
 // version 1: text/image/audio only. version 2: may also carry tool_call/tool_result parts.
 // version 3: may also carry explicitly untrusted external context.
 export interface MessageContent {
@@ -114,6 +120,7 @@ export interface Asset {
 export interface MediaLibraryDetails extends Asset {
 	requestedPrompt: string | null
 	generationPrompt: string | null
+	adapters: { name: string; id?: string; filename?: string; strength?: number }[] | null
 }
 /** Editable library metadata, independent of generation provenance. */
 export interface MediaUpdate {
@@ -698,7 +705,11 @@ export interface PlaybookUntilStep extends PlaybookStepBase {
 	body: PlaybookStep[]
 }
 export type PlaybookStep =
-	PlaybookInlineStep | PlaybookConditionStep | PlaybookLoopStep | PlaybookUntilStep | PlaybookOrchestratorStep
+	| PlaybookInlineStep
+	| PlaybookConditionStep
+	| PlaybookLoopStep
+	| PlaybookUntilStep
+	| PlaybookOrchestratorStep
 export interface PlaybookOrchestratorStep extends PlaybookStepBase {
 	type: "orchestrator"
 	file: string
