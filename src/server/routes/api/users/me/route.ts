@@ -10,6 +10,8 @@ export async function GET({ locals }: RequestEvent) {
 
 export async function PUT({ locals, request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
+	if (body.expectedUserId !== undefined && body.expectedUserId !== locals.userId)
+		error(409, "Profile changed. Reload the profile before saving.")
 	try {
 		return json(
 			await updateCurrentUserProfile(locals.userId, {

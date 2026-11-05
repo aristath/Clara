@@ -168,6 +168,15 @@
 				<a href="/calendar" :aria-current="location.pathname === '/calendar' ? 'page' : null">Calendar</a>
 				<a href="/todos" :aria-current="location.pathname === '/todos' ? 'page' : null">TODOs</a>
 				<a href="/overview" :aria-current="location.pathname === '/overview' ? 'page' : null">Overview</a>
+				<a href="/profile" :aria-current="location.pathname === '/profile' ? 'page' : null">Profile</a>
+			</div>
+			<div x-show="!needsLogin && userId" class="chat-menu-row">
+				<span
+					class="chat-menu-profile-name"
+					style="flex: 1; overflow-wrap: anywhere"
+					x-text="users.find(user => user.id === userId)?.label || userId"
+				></span>
+				<button type="button" :disabled="signingOut" @click="signOut()">Logout</button>
 			</div>
 			<p x-show="loading" role="status">Loading chats…</p>
 			<p x-show="error" x-text="error" role="alert"></p>
@@ -262,6 +271,8 @@
 </div>
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
+	import { createClaraClient } from "/generated/client.min.js"
+	const clara = createClaraClient()
 	Alpine.data("chatMenu", () => ({
 		isChatPage: location.pathname === "/chat",
 		menuOpen: false,
@@ -300,6 +311,21 @@
 		userId: "",
 		pin: "",
 		signingIn: false,
+		signingOut: false,
+		async signOut() {
+			this.signingOut = true
+			this.error = ""
+			try {
+				await clara.auth.logout()
+				try {
+					localStorage.removeItem("clara.activeSessionId")
+				} catch {}
+				location.reload()
+			} catch (error) {
+				this.error = error.message
+				this.signingOut = false
+			}
+		},
 		hideLocked(id) {
 			for (const group of this.groups)
 				group.chats = group.chats.map((chat) =>
@@ -357,7 +383,7 @@
 				if (!response.ok) throw new Error("Could not load chats. Please try again.")
 				const auth = await response.json()
 				this.users = auth.users
-				this.userId ||= auth.users[0]?.id ?? ""
+				this.userId = auth.authenticated ? auth.activeUserId : this.userId || auth.users[0]?.id || ""
 				this.needsLogin = !auth.authenticated
 				if (this.needsLogin) return
 				if (this.isChatPage) await Promise.all(this.groups.map((group) => this.loadGroup(group)))

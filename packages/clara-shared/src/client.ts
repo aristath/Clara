@@ -300,7 +300,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			setActive: (userId: string, pin: string) =>
 				request<{ ok: true; userId: string }>("/api/users/active", jsonInit("POST", { userId, pin })),
 			me: () => request<UserProfileDetails>("/api/users/me"),
-			updateMe: (input: { label: string; pin?: string }) =>
+			updateMe: (input: { label: string; pin?: string; expectedUserId?: string }) =>
 				request<UserProfileDetails>("/api/users/me", jsonInit("PUT", input)),
 		},
 

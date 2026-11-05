@@ -1,25 +1,8 @@
 /* global document, innerWidth */
-import { chromium } from "playwright-core"
 import assert from "node:assert/strict"
-import { mkdtemp, writeFile, symlink, rm } from "node:fs/promises"
-import { execFileSync, spawn } from "node:child_process"
-import { createServer } from "node:net"
-import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
-const root = resolve(import.meta.dirname, "../../.."),
-	dir = await mkdtemp(join(tmpdir(), "clara-overview-"))
-const reservation = createServer()
-await new Promise((r) => reservation.listen(0, "127.0.0.1", r))
-const port = reservation.address().port
-await new Promise((r) => reservation.close(r))
-execFileSync("go", ["build", "-o", join(dir, "ui"), "."], { cwd: join(root, "apps/clara-ui") })
-for (const name of ["web", "templates"]) await symlink(join(root, "apps/clara-ui", name), join(dir, name))
-await writeFile(
-	join(dir, "config.json"),
-	JSON.stringify({ listen: "127.0.0.1:" + port, coreBaseUrl: "http://127.0.0.1:1" }),
-)
-const server = spawn(join(dir, "ui"), [], { cwd: dir, stdio: "ignore" }),
-	browser = await chromium.launch({ headless: true })
+import { nativeFixture } from "./native-fixture.mjs"
+const fixture = await nativeFixture(),
+	{ browser, port } = fixture
 try {
 	const page = await browser.newPage({ viewport: { width: 390, height: 844 } }),
 		errors = []
@@ -124,8 +107,5 @@ try {
 		"PASS: predecessor health/model/user/count, loading, polling, offline/fallback, failed-read retention/retry, profile-race isolation/sign-out, native navigation and phone/desktop overflow; zero user writes.",
 	)
 } finally {
-	await browser.close()
-	server.kill("SIGTERM")
-	await new Promise((r) => server.once("exit", r))
-	await rm(dir, { recursive: true, force: true })
+	await fixture.close()
 }
