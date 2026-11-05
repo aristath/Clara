@@ -78,9 +78,14 @@ func TestQueueHistoryDiscardAndDeleteKeepCompactReceipts(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "delete":
-				if _, err := runStore(New("op", "remove", "directory", chats, "id", "chat")); err != nil {
-					t.Fatal(err)
+				c.ok("mutation", mutationFrame(t, chats, "delete"))
+				if _, err := os.Stat(filepath.Join(chats, "chat.md")); !os.IsNotExist(err) {
+					t.Fatal("deleted chat file survived")
 				}
+				if !c.call("queue", New("command", "accept", "directory", chats, "sessionId", "chat", "requestId", "once", "content", "Late input", "options", "{}", "now", 13000)).Has("error") {
+					t.Fatal("deleted chat accepted a late send")
+				}
+				return
 			case "restore":
 				c.ok("queue", New("command", "clear", "directory", chats, "sessionId", "chat"))
 				current, _ := Read(chats, "chat")

@@ -37,6 +37,9 @@ func (a *autonomyRequest) notificationPost() (any, error) {
 		return nil, err
 	}
 	if row == nil {
+		if truth(a.q.Get("recovering")) && str(a.q.Get("observed")) != "" && a.deletedConversation(directory, notificationsID) != "" {
+			return nil, errors.New("Notifications conversation was deleted")
+		}
 		chat := New("metadata", New("format", float64(2), "id", notificationsID, "name", "Notifications", "name_source", "manual", "created_at", now, "updated_at", now, "agent_id", nil, "archived_at", nil, "meta", New()), "messages", []any{})
 		deleted, failure := Read(directory, notificationsID)
 		if failure != nil {
