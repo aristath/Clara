@@ -40,20 +40,31 @@
 		cursor: pointer;
 	}
 	.chat-menu {
+		display: flex;
+		flex-direction: column;
 		position: fixed;
 		inset: 0 auto 0 0;
 		z-index: 1;
 		box-sizing: border-box;
 		width: min(18rem, 100vw);
-		padding: 5rem 1rem 1rem;
+		padding: 5rem 1rem 0;
 		border-right: 1px solid var(--clara-hover);
 		background: var(--clara-surface-soft);
 		color: var(--clara-text);
 		font-size: 13px;
 	}
 	.chat-menu-content {
-		height: 100%;
+		flex: 1;
+		min-height: 0;
 		overflow-y: auto;
+	}
+	.chat-menu-footer {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex: none;
+		padding: 0.75rem 0 max(0.75rem, env(safe-area-inset-bottom));
+		border-top: 1px solid var(--clara-hover);
 	}
 	.chat-menu section + section {
 		margin-top: 2rem;
@@ -145,7 +156,23 @@
 	.chat-menu button {
 		cursor: pointer;
 	}
+	.chat-menu-footer button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+	}
+	.chat-menu-footer button:hover,
+	.chat-menu-footer button[aria-pressed="true"] {
+		background: var(--clara-surface-strong);
+	}
 	.chat-menu a:focus-visible,
+	.chat-menu-footer button:focus-visible,
 	.chat-menu-toggle:focus-visible {
 		outline: 1px solid var(--clara-text);
 		outline-offset: 2px;
@@ -217,18 +244,6 @@
 						></a
 					></template>
 					<a href="/more" :aria-current="$store.shell.path==='/more'?'page':null">More</a>
-					<button
-						type="button"
-						:aria-label="$store.shell.opened?'Hide terminal':'Open terminal'"
-						:aria-pressed="$store.shell.opened"
-						@click="$store.shell.toggleTerminal();menuOpen=false"
-						x-text="$store.shell.busy?'Cancel terminal loading':$store.shell.opened?'Hide terminal':'Open terminal'"
-					></button>
-					<button
-						type="button"
-						@click="$store.shell.toggleTheme();menuOpen=false"
-						x-text="$store.shell.theme==='dark'?'Light mode':'Dark mode'"
-					></button>
 				</div>
 				<div x-show="!needsLogin && userId" class="chat-menu-row">
 					<span
@@ -334,6 +349,57 @@
 						</section>
 					</template>
 				</div>
+			</div>
+			<div class="chat-menu-footer" role="group" aria-label="Display controls">
+				<button
+					type="button"
+					:aria-label="$store.shell.busy?'Cancel terminal loading':$store.shell.opened?'Hide terminal':'Open terminal'"
+					:title="$store.shell.busy?'Cancel terminal loading':$store.shell.opened?'Hide terminal':'Open terminal'"
+					:aria-pressed="$store.shell.opened"
+					@click="$store.shell.toggleTerminal();menuOpen=false"
+				>
+					<svg
+						width="20"
+						height="20"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<rect x="3" y="4" width="18" height="16" rx="2" />
+						<path d="m7 9 3 3-3 3m6 0h4" />
+					</svg>
+				</button>
+				<button
+					type="button"
+					:aria-label="$store.shell.theme==='dark'?'Light mode':'Dark mode'"
+					:title="$store.shell.theme==='dark'?'Light mode':'Dark mode'"
+					@click="$store.shell.toggleTheme();menuOpen=false"
+				>
+					<svg
+						width="20"
+						height="20"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<g x-show="$store.shell.theme==='dark'">
+							<circle cx="12" cy="12" r="4" />
+							<path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+						</g>
+						<path
+							x-show="$store.shell.theme!=='dark'"
+							d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"
+						/>
+					</svg>
+				</button>
 			</div>
 		</nav>
 	</dialog>
