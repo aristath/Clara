@@ -30,6 +30,7 @@
 		margin: auto;
 		height: 43px;
 		padding: 0 0.65rem;
+		padding-inline-end: 2.5rem;
 		border: 0;
 		background: transparent;
 		color: inherit;
@@ -56,6 +57,22 @@
 	}
 	.system-summary .summary-more {
 		font-size: 11px;
+	}
+	.system-activity {
+		position: absolute;
+		inset: 14px 0.75rem auto auto;
+		width: 12px;
+		height: 12px;
+		border: 2px solid var(--clara-border);
+		border-top-color: var(--clara-blue);
+		border-radius: 50%;
+		animation: system-activity-spin 0.8s linear infinite;
+		pointer-events: none;
+	}
+	@keyframes system-activity-spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 	.clara-systembar :focus-visible {
 		outline: 1px solid var(--clara-text);
@@ -216,6 +233,14 @@
 		<span class="summary-more" x-show="extraAlerts" x-text="'+' + extraAlerts" :title="alertText"></span>
 		<span aria-hidden="true">⌃</span>
 	</button>
+	<span
+		class="system-activity"
+		role="status"
+		aria-label="Background activity"
+		title="Background activity"
+		x-show="$store.shell.path!=='/chat' && ($store.pageActivity.pending>0 || $store.shell.navigating || ($store.shell.profile && $store.shell.liveStatus!=='live'))"
+		style="display: none"
+	></span>
 	<span class="system-announcement" role="status" aria-live="polite" x-text="announcement"></span>
 	<dialog
 		class="system-sheet"

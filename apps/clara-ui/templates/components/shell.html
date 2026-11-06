@@ -144,7 +144,9 @@
 </style>
 <div x-data="{}">
 	<div class="native-shell-notices" aria-label="Page status">
-		<div x-show="$store.shell.navigating" style="display: none"><p role="status">Loading page…</p></div>
+		<div x-show="$store.shell.path==='/chat' && $store.shell.navigating" style="display: none">
+			<p role="status">Loading page…</p>
+		</div>
 		<div x-show="$store.shell.navigationError" style="display: none">
 			<p role="alert" x-text="$store.shell.navigationError"></p>
 			<button type="button" @click="$store.shell.retryNavigation()">Retry page</button
@@ -253,6 +255,7 @@
 </div>
 {{end}} {{define "live-status"}}
 <p
+	:class="$store.shell.path==='/chat' ? '' : 'background-status'"
 	x-data="{}"
 	x-show="$store.shell.profile && $store.shell.liveStatus !== 'live'"
 	style="display: none; margin: -1.5rem 0 1rem; font-size: 12px; color: var(--clara-muted-strong)"

@@ -114,7 +114,7 @@
 		margin: 0.5rem 0 1rem;
 	}
 </style>
-<main class="workbench-page files-page" x-data="filesPage">
+<main class="workbench-page files-page" x-background-activity="loading||busy||previewLoading" x-data="filesPage">
 	<h1>Files</h1>
 	{{template "live-status" .}}
 	<button
@@ -128,7 +128,7 @@
 		⋮
 	</button>
 	<p class="muted" x-text="'@/'+path"></p>
-	<p role="status" x-show="loading" x-text="'Loading @/'+requestedPath+'…'"></p>
+	<p class="background-status" role="status" x-show="loading" x-text="'Loading @/'+requestedPath+'…'"></p>
 	<div x-show="!loading&&!profile&&!error">
 		<p>Sign in to manage files.</p>
 		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
@@ -253,7 +253,7 @@
 				</dl>
 				<button type="button" :disabled="busy||loading" @click="openPath(selected.path)">Open Folder</button>
 			</div>
-			<p role="status" x-show="previewLoading&&!preview">Loading preview…</p>
+			<p class="background-status" role="status" x-show="previewLoading&&!preview">Loading preview…</p>
 			<div x-show="previewError">
 				<p role="alert" x-text="previewError"></p>
 				<button type="button" :disabled="previewLoading||busy" @click="imageVersion++;loadPreview()">

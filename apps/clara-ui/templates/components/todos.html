@@ -333,6 +333,7 @@
 </style>
 <main
 	class="todos-page"
+	x-background-activity="authLoading||loading||archiveLoading||busy"
 	x-data="todosPage"
 	@clara-authenticated.window="authenticate()"
 	@pointermove.window="pointerMove($event)"
@@ -356,6 +357,7 @@
 		</button>
 	</header>
 	<p
+		class="background-status"
 		role="status"
 		x-show="authLoading || (loading && !active.length)"
 		x-text="authLoading ? 'Loading profile…' : 'Loading todos…'"
@@ -411,7 +413,9 @@
 			Retry archived todos
 		</button>
 	</div>
-	<p role="status" x-show="section === 'archived' && archiveLoading">Loading archived todos…</p>
+	<p class="background-status" role="status" x-show="section === 'archived' && archiveLoading">
+		Loading archived todos…
+	</p>
 	<div
 		class="todo-empty"
 		x-show="profile && !loading && !error && !warnings.length && !(section === 'archived' && (archiveError || archiveWarnings.length)) && !(section === 'archived' && archiveLoading) && !rows.length"

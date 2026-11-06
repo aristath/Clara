@@ -171,6 +171,7 @@
 </style>
 <main
 	class="workbench-page skills-page"
+	x-background-activity="loading||busy"
 	x-data="skillsPage"
 	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
 >
@@ -185,7 +186,12 @@
 	>
 		⋮
 	</button>
-	<p role="status" x-show="loading&&!loaded" x-text="profile?'Loading skills…':'Checking authentication…'"></p>
+	<p
+		class="background-status"
+		role="status"
+		x-show="loading&&!loaded"
+		x-text="profile?'Loading skills…':'Checking authentication…'"
+	></p>
 	<p x-show="!loading&&!profile&&!error">Sign in to view skills.</p>
 	<div x-show="error">
 		<p role="alert" x-text="error"></p>
@@ -209,7 +215,7 @@
 	<div x-show="profile&&loaded">
 		<div class="skills-summary">
 			<span x-text="items.length+' configured skills'"></span
-			><span class="muted" x-show="loading">Refreshing…</span>
+			><span class="muted background-status" x-show="loading">Refreshing…</span>
 		</div>
 		<div class="skills-grid">
 			<aside class="skills-list" aria-label="Configured skills">

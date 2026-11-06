@@ -171,6 +171,7 @@
 </style>
 <main
 	class="workbench-page settings-page"
+	x-background-activity="loading||busy||historyBusy"
 	x-data="settingsPage"
 	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
 	@memory-settings-saved.window="load()"
@@ -201,7 +202,12 @@
 			></a>
 		</template>
 	</nav>
-	<p role="status" x-show="loading" x-text="profile?'Loading settings…':'Checking authentication…'"></p>
+	<p
+		class="background-status"
+		role="status"
+		x-show="loading"
+		x-text="profile?'Loading settings…':'Checking authentication…'"
+	></p>
 	<p x-show="!loading&&!profile&&!error">Sign in to view settings.</p>
 	<p role="alert" x-show="error" x-text="error"></p>
 	<button type="button" x-show="error" :disabled="loading||busy" @click="load()">Retry settings</button>

@@ -63,11 +63,11 @@
 		outline-offset: 3px;
 	}
 </style>
-<main class="overview-page" x-data="overviewPage">
+<main class="overview-page" x-background-activity="loading" x-data="overviewPage">
 	<h1>Overview</h1>
 	{{template "live-status" .}}
 	<p class="runtime-status">Current server state from Clara API.</p>
-	<p role="status" x-show="loading && !data">Reading Clara runtime…</p>
+	<p class="background-status" role="status" x-show="loading && !data">Reading Clara runtime…</p>
 	<div x-show="!loading && !profile && !error">
 		<p>Sign in to see Clara’s runtime.</p>
 		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>

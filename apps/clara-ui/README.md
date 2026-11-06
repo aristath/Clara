@@ -29,8 +29,15 @@ pause/resume, live transcripts, and microphone/playback meters while audio is ac
 The selected listening chat keeps its foreground lease while browsing other chats;
 hidden pages release it.
 Layouts use intrinsic sizing: grids fit as many readable cards or fields as their container allows,
-and list/detail panes wrap when their preferred content widths no longer fit. The media library fills
-the page width, with no fixed column count. There are no CSS media queries or screen-size layout switches.
+and list/detail panes wrap when their preferred content widths no longer fit. All pages use the
+available width except the chat transcript. Files, Skills and Settings lists grow with their content;
+Desktop fills the available viewport. The media library has no fixed column count.
+There are no CSS media queries or screen-size layout switches.
+
+Non-chat pages report background work through `x-background-activity`. The system bar shows a small
+spinner while page work, navigation or reconnection is pending. Routine progress announcements stay
+available to assistive technology without adding rows to the page. Activity is counted across nested
+sections and released when navigation removes them.
 Three-dot action menus open beside their triggering button, above or below according to
 available space. The shared `x-action-menu` directive keeps menus within the viewport,
 allows scrolling when needed, and handles outside-click dismissal and focus restoration.

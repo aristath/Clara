@@ -84,10 +84,10 @@
 		overflow-wrap: anywhere;
 	}
 </style>
-<main class="profile-page" x-data="profilePage">
+<main class="profile-page" x-background-activity="loading||busy" x-data="profilePage">
 	<h1>Profile</h1>
 	{{template "live-status" .}}
-	<p role="status" x-show="loading && !record">Loading profile…</p>
+	<p class="background-status" role="status" x-show="loading && !record">Loading profile…</p>
 	<div x-show="error">
 		<p role="alert" x-text="error"></p>
 		<button type="button" @click="load()" :disabled="busy || loading">Retry profile</button>

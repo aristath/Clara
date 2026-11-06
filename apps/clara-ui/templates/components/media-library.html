@@ -158,6 +158,7 @@
 </style>
 <main
 	class="workbench-page media-library"
+	x-background-activity="loading||busy||jobsLoading||bulkBusy||bulkRecovering"
 	x-data="mediaLibrary"
 	@native-media-created.window="created($event.detail)"
 	@chat-media-updated.window="updated($event.detail)"
@@ -181,7 +182,7 @@
 		x-text="result?result.total+' '+(result.total===1?'file':'files')+' · '+formatFileSize(result.sizeBytes):'Clara’s saved media and files'"
 	></p>
 	<p class="muted">Tool outputs, breathing presets, and uploaded files.</p>
-	<p role="status" x-show="loading&&!result">Loading media library…</p>
+	<p class="background-status" role="status" x-show="loading&&!result">Loading media library…</p>
 	<div x-show="!loading&&!profile&&!error">
 		<p>Sign in to view the media library.</p>
 		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
@@ -248,7 +249,7 @@
 		<button type="button" x-show="selectedCount" @click="clearSelection()">Clear selection</button>
 	</div>
 	<section x-show="bulkPending.length || bulkJournalError" aria-label="Deletion recovery">
-		<p role="status" x-show="bulkRecovering">Checking earlier deletions…</p>
+		<p class="background-status" role="status" x-show="bulkRecovering">Checking earlier deletions…</p>
 		<p role="alert" x-show="bulkError" x-text="bulkError"></p>
 		<p role="alert" x-show="bulkJournalError" x-text="bulkJournalError"></p>
 		<p

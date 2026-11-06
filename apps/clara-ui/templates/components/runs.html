@@ -57,7 +57,7 @@
 		min-width: 0;
 	}
 </style>
-<main class="workbench-page runs-page" x-data="runsPage">
+<main class="workbench-page runs-page" x-background-activity="loading||busy||detailLoading" x-data="runsPage">
 	<h1>Runs</h1>
 	{{template "live-status" .}}
 	<button
@@ -70,7 +70,7 @@
 	>
 		⋮
 	</button>
-	<p role="status" x-show="loading&&!runs.length">Loading runs…</p>
+	<p class="background-status" role="status" x-show="loading&&!runs.length">Loading runs…</p>
 	<div x-show="!loading&&!profile&&!error">
 		<p>Sign in to view runs.</p>
 		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
@@ -107,7 +107,7 @@
 			></template>
 		</nav>
 		<section aria-label="Run details">
-			<p role="status" x-show="detailLoading&&!detail">Loading run…</p>
+			<p class="background-status" role="status" x-show="detailLoading&&!detail">Loading run…</p>
 			<div x-show="detailError">
 				<p role="alert" x-text="detailError"></p>
 				<p class="muted" x-show="detail">Showing the last loaded details.</p>
@@ -147,7 +147,7 @@
 					<p x-show="detail&&!detail.events.length">No events recorded.</p>
 				</div>
 			</div>
-			<p x-show="!selected&&!detailLoading">Select a run.</p>
+			<p class="background-status" x-show="!selected&&!detailLoading">Select a run.</p>
 		</section>
 	</div>
 	<dialog

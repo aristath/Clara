@@ -165,7 +165,7 @@
 		margin: 0;
 	}
 </style>
-<main class="playbooks-page" x-data="playbooksPage">
+<main class="playbooks-page" x-background-activity="loading||busy||fileLoading||settingsLoading" x-data="playbooksPage">
 	<header>
 		<h1>Playbooks</h1>
 		{{template "live-status" .}}
@@ -181,7 +181,7 @@
 			⋮
 		</button>
 	</header>
-	<p role="status" x-show="loading && !list.length">Loading playbooks…</p>
+	<p class="background-status" role="status" x-show="loading && !list.length">Loading playbooks…</p>
 	<div x-show="!loading && !profile && !error">
 		<p>Sign in to manage playbooks.</p>
 		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
@@ -244,7 +244,7 @@
 			></pre>
 		</div>
 		<section x-show="tab==='files'" aria-label="Playbook files">
-			<p role="status" x-show="fileLoading">Loading file…</p>
+			<p class="background-status" role="status" x-show="fileLoading">Loading file…</p>
 			<p role="alert" x-show="fileError" x-text="fileError"></p>
 			<button type="button" x-show="fileError" :disabled="fileLoading||busy" @click="loadFiles()">
 				Retry files
@@ -267,7 +267,7 @@
 					New file
 				</button>
 			</div>
-			<p x-show="!files.length && !fileLoading && !fileError">No files.</p>
+			<p class="background-status" x-show="!files.length && !fileLoading && !fileError">No files.</p>
 			<div x-show="activeFile && !fileLoading">
 				<p class="pb-muted" x-text="activeFile+(activeInfo?.protected?' · protected':'')"></p>
 				<clara-code-editor

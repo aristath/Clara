@@ -1,5 +1,6 @@
 {{define "settings-automations"}}
 <article
+	x-background-activity="loading||busy"
 	x-data="settingsAutomations"
 	aria-label="Automation rules"
 	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
@@ -18,7 +19,7 @@
 			</select></label
 		>
 	</div>
-	<p role="status" x-show="loading">Loading rules…</p>
+	<p class="background-status" role="status" x-show="loading">Loading rules…</p>
 	<p role="alert" x-show="error" x-text="error"></p>
 	<p :role="failed?'alert':'status'" x-show="notice" x-text="notice"></p>
 	<p role="alert" x-show="journalError" x-text="journalError"></p>

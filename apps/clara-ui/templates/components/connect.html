@@ -75,6 +75,7 @@
 </style>
 <main
 	class="workbench-page connect-page"
+	x-background-activity="checking||busy||statusLoading||qrLoading||devicesLoading"
 	x-data="connectPage"
 	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
 >
@@ -89,7 +90,7 @@
 	>
 		⋮
 	</button>
-	<p role="status" x-show="checking">Checking authentication…</p>
+	<p class="background-status" role="status" x-show="checking">Checking authentication…</p>
 	<p x-show="!checking&&!profile&&!authError">Sign in to connect devices.</p>
 	<p role="alert" x-show="authError" x-text="authError"></p>
 	<button type="button" x-show="authError" :disabled="checking" @click="load()">Retry authentication</button>
@@ -107,7 +108,7 @@
 		</section>
 		<section class="connect-card" aria-label="Pair a device">
 			<h2>Pair a device</h2>
-			<p role="status" x-show="statusLoading">Checking remote web access…</p>
+			<p class="background-status" role="status" x-show="statusLoading">Checking remote web access…</p>
 			<p role="alert" x-show="statusError" x-text="statusError"></p>
 			<button type="button" x-show="statusError" :disabled="statusLoading" @click="loadStatus()">
 				Retry remote access
@@ -117,7 +118,7 @@
 				<p class="muted">Configure the existing Cloudflare origin proxy and restart Clara after activation.</p>
 			</div>
 			<div class="connect-qr" x-show="!!status?.enabled">
-				<p role="status" x-show="qrLoading">Generating QR…</p>
+				<p class="background-status" role="status" x-show="qrLoading">Generating QR…</p>
 				<template x-if="qr"><img :src="qr" alt="Pairing QR code" width="280" height="280" /></template>
 				<p role="alert" x-show="qrError" x-text="qrError"></p>
 				<button type="button" x-show="qrError" :disabled="qrLoading" @click="loadQr()">
@@ -131,7 +132,7 @@
 		</section>
 		<section class="connect-card" aria-label="Paired devices">
 			<header><h2 x-text="'Paired devices'+(devicesLoaded?' ('+devices.length+')':'')"></h2></header>
-			<p role="status" x-show="devicesLoading">Loading paired devices…</p>
+			<p class="background-status" role="status" x-show="devicesLoading">Loading paired devices…</p>
 			<p role="alert" x-show="devicesError" x-text="devicesError"></p>
 			<button type="button" x-show="devicesError" :disabled="devicesLoading||busy" @click="loadDevices()">
 				Retry paired devices

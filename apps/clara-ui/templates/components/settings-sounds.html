@@ -1,5 +1,6 @@
 {{define "settings-sounds"}}
 <article
+	x-background-activity="loading||busy"
 	x-data="settingsSounds"
 	aria-label="Sound library"
 	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
@@ -11,7 +12,7 @@
 		<button type="button" :disabled="busy||loading" @click="load(true)">Reload library</button
 		><button class="button-green" type="button" :disabled="busy||!dirty" @click="save()">Save sound library</button>
 	</div>
-	<p role="status" x-show="loading">Loading sound library…</p>
+	<p class="background-status" role="status" x-show="loading">Loading sound library…</p>
 	<p role="alert" x-show="error" x-text="error"></p>
 	<button type="button" x-show="error" :disabled="loading||busy" @click="load()">Retry sound library</button>
 	<p role="alert" x-show="journalError" x-text="journalError"></p>

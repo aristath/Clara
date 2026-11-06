@@ -1,5 +1,6 @@
 {{define "settings-model-templates"}}
 <article
+	x-background-activity="loading||busy"
 	x-data="settingsTemplates"
 	aria-label="Model templates"
 	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
@@ -21,7 +22,7 @@
 				><option :value="item.id" :disabled="!item.supported" x-text="item.name"></option
 			></template></select
 	></label>
-	<p role="status" x-show="loading">Loading template…</p>
+	<p class="background-status" role="status" x-show="loading">Loading template…</p>
 	<p role="alert" x-show="error" x-text="error"></p>
 	<button type="button" x-show="error" :disabled="loading||busy" @click="load()">Retry templates</button>
 	<p role="alert" x-show="journalError" x-text="journalError"></p>

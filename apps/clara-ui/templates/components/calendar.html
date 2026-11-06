@@ -297,7 +297,12 @@
 		margin-top: 0.5rem;
 	}
 </style>
-<main class="calendar-page" x-data="calendarPage" @clara-authenticated.window="authenticate()">
+<main
+	class="calendar-page"
+	x-background-activity="authLoading||loading||busy||manageLoading||syncBusy"
+	x-data="calendarPage"
+	@clara-authenticated.window="authenticate()"
+>
 	<header class="calendar-head">
 		<h1>Calendar</h1>
 		{{template "live-status" .}}
@@ -317,6 +322,7 @@
 		<button class="calendar-plain" type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
 	</div>
 	<p
+		class="background-status"
 		role="status"
 		x-show="authLoading || (loading && !pages.length)"
 		x-text="authLoading ? 'Loading profile…' : 'Loading calendar…'"
@@ -416,7 +422,7 @@
 		</form>
 		<div class="calendar-fields" x-show="panel === 'manage'">
 			<p class="calendar-muted">All stored events, including series with no visible occurrences.</p>
-			<p role="status" x-show="manageLoading">Loading events…</p>
+			<p class="background-status" role="status" x-show="manageLoading">Loading events…</p>
 			<button type="button" x-show="manageError" @click="openManage()">Retry events</button>
 			<p class="calendar-error" x-show="manageError" x-text="manageError"></p>
 			<p x-show="!manageLoading && !storedEvents.length && !manageError">No stored events.</p>

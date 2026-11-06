@@ -91,6 +91,7 @@
 </style>
 <main
 	class="workbench-page diagnostics-page"
+	x-background-activity="loading||permissionBusy"
 	x-data="diagnosticsPage"
 	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
 >
@@ -106,7 +107,12 @@
 		⋮
 	</button>
 	<p class="muted">Service, MCP, memory, and disk state</p>
-	<p role="status" x-show="loading" x-text="data?'Refreshing diagnostics…':'Loading diagnostics…'"></p>
+	<p
+		class="background-status"
+		role="status"
+		x-show="loading"
+		x-text="data?'Refreshing diagnostics…':'Loading diagnostics…'"
+	></p>
 	<p role="alert" x-show="error" x-text="error"></p>
 	<button type="button" x-show="error" :disabled="loading" @click="load()">Retry diagnostics</button>
 	<p class="muted" x-show="error&&data">Showing the last loaded diagnostics.</p>

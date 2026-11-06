@@ -78,7 +78,7 @@
 		margin-top: 0.75rem;
 	}
 </style>
-<main class="workbench-page desktop-page" x-data="desktopPage">
+<main class="workbench-page desktop-page" x-background-activity="connection==='connecting'" x-data="desktopPage">
 	<h1>Desktop</h1>
 	{{template "live-status" .}}
 	<button

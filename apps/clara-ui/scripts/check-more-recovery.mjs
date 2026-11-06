@@ -284,7 +284,10 @@ try {
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent("clara-navigate", { detail: { url: "/more" } })))
 	holdPage = false
 	pageRelease()
-	await page.getByText("Loading page…", { exact: true }).waitFor({ state: "hidden" })
+	await page.waitForFunction(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		return !Alpine.store("shell").navigating
+	})
 	assert.equal(new URL(page.url()).pathname, "/more")
 	// Real editor guards retain a draft after a cancelled link or Back navigation.
 	await more().getByRole("link", { name: "Skills", exact: true }).click()
@@ -310,7 +313,10 @@ try {
 		pageRelease()
 		return Promise.resolve()
 	})
-	await page.getByText("Loading page…", { exact: true }).waitFor({ state: "hidden" })
+	await page.waitForFunction(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		return !Alpine.store("shell").navigating
+	})
 	assert.equal(new URL(page.url()).pathname, "/skills")
 	assert.equal(await name.inputValue(), "Newer unsaved skill")
 	await withDialog("accept", () => go("More"))

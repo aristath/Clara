@@ -337,9 +337,18 @@ try {
 		await main.getByRole("article", { name: "Disk", exact: true }).locator(".metric-value").textContent(),
 		"?",
 	)
+	await page.evaluate(
+		() => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))),
+	)
+	const beforeRefresh = await runtime.boundingBox()
 	const stale = (holdData = {})
-	await options("Refresh diagnostics")
+	await page.evaluate(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		void Alpine.$data(document.querySelector(".diagnostics-page")).load()
+	})
 	await waitFor(() => !!stale.release)
+	await page.getByRole("status", { name: "Background activity", exact: true }).waitFor()
+	assert.equal((await runtime.boundingBox()).y, beforeRefresh.y, "Refreshing does not shift the report")
 	data = {
 		...data,
 		settings: { defaultModel: "New model", workspace: "/new" },
