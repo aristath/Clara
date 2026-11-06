@@ -264,9 +264,10 @@ around the existing conversations, context, response, MCP and process packages.
       Keep accepted effects and model-facing result identities through retries.
       Context/materialization, physical callbacks/leases and live persistence/publication
       retain their current owners until the later M3 handoffs.
-- [ ] **M3.2** Move context assembly, editable templates, recollections, working
+- [x] **M3.2** Move context assembly, editable templates, recollections, working
       memory and media materialization. Reuse native projection and response parsing;
       preserve Unicode/word-boundary behavior currently supplied by `Intl.Segmenter`.
+      [Context handoff](go-host-handoff.md#m32-context-ownership-and-qualification).
 - [ ] **M3.3** Move the actual tool registry, schemas and callback implementations,
       argument/path preparation and result shaping. Reuse domain packages instead of
       retaining duplicate file access or policy. Trace built-in, contextual and
@@ -490,7 +491,7 @@ release record; this document should remain a usable checklist.
 | M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
-| M3 | M3.1 complete; M3.2 next | `df13ecc3` | Native race, unit and browser checks | Native chat invocation and accepted receipt recovery |
+| M3 | M3.1-M3.2 complete; M3.3 next | `6c311b78` | Native race, unit and browser checks | Native context preview and recovery |
 | M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                           |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
