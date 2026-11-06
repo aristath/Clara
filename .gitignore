@@ -51,3 +51,5 @@ coverage/
 
 # Local opt-in model and browser qualification settings
 .test-config.json
+
+data/playbooks/visual-identity/.work/
