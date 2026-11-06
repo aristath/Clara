@@ -136,7 +136,8 @@ export function createGoQuery(executable: () => string, script: () => string) {
 		}
 		return decodeGoReply<T>(message.output!)
 	}
-	async function asyncQuery<T>(request: Record<string, unknown>): Promise<T> {
+	async function asyncQuery<T>(request: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+		signal?.throwIfAborted()
 		const input = JSON.stringify(request)
 		const current = connection()
 		const { port1, port2 } = new MessageChannel()
@@ -146,11 +147,17 @@ export function createGoQuery(executable: () => string, script: () => string) {
 				if (settled) return
 				settled = true
 				current.pending.delete(onFailure)
+				signal?.removeEventListener("abort", abort)
 				port1.close()
 				if (error) reject(error)
 				else resolve(value!)
 			}
+			const abort = () => {
+				port1.postMessage({ cancel: true })
+				finish(new Error("Operation cancelled"))
+			}
 			const onFailure = (error: Error) => finish(error)
+			signal?.addEventListener("abort", abort, { once: true })
 			current.pending.add(onFailure)
 			port1.on("message", (message: { output?: string; error?: string; fatal?: boolean }) => {
 				if (message.error !== undefined) {
@@ -163,8 +170,13 @@ export function createGoQuery(executable: () => string, script: () => string) {
 					finish(error instanceof Error ? error : new Error(String(error)))
 				}
 			})
-			if (current.failure) finish(current.failure)
-			else current.port.postMessage({ input, reply: port2 }, [port2])
+			if (signal?.aborted) {
+				abort()
+				port2.close()
+			} else if (current.failure) {
+				finish(current.failure)
+				port2.close()
+			} else current.port.postMessage({ input, reply: port2 }, [port2])
 		})
 	}
 	return Object.assign(query, { async: asyncQuery })

@@ -1,6 +1,5 @@
-import { cookingQuery } from "../cooking/epicure"
-import { llmString } from "../llm/strings"
-import { type BuiltinTool, type ToolResult } from "./types"
+import { executeAgendaTool } from "../core/agenda-tools"
+import type { BuiltinTool } from "./types"
 
 const PERSPECTIVES = ["recipe_context", "cooc", "practical", "balanced", "core", "chemistry", "chem"] as const
 
@@ -37,10 +36,6 @@ const targetProperty = {
 	description: "",
 } as const
 
-function result(data: Record<string, unknown>): ToolResult {
-	return { ok: true, text: llmString("tool_results.cooking.completed"), data }
-}
-
 export const cookingTools: BuiltinTool[] = [
 	{
 		name: "cooking_ingredient_search",
@@ -57,7 +52,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("ingredient_search", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_ingredient_search", args, {}, ctx),
 	},
 	{
 		name: "cooking_ingredient_profile",
@@ -74,7 +69,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("ingredient_profile", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_ingredient_profile", args, {}, ctx),
 	},
 	{
 		name: "cooking_neighbors",
@@ -95,7 +90,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("neighbors", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_neighbors", args, {}, ctx),
 	},
 	{
 		name: "cooking_find_pairings",
@@ -122,7 +117,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("find_pairings", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_find_pairings", args, {}, ctx),
 	},
 	{
 		name: "cooking_pairing_score",
@@ -139,7 +134,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("pairing_score", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_pairing_score", args, {}, ctx),
 	},
 	{
 		name: "cooking_dish_analysis",
@@ -161,7 +156,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("dish_analysis", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_dish_analysis", args, {}, ctx),
 	},
 	{
 		name: "cooking_compare_perspectives",
@@ -178,7 +173,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("compare_perspectives", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_compare_perspectives", args, {}, ctx),
 	},
 	{
 		name: "cooking_morph",
@@ -201,7 +196,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("morph", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_morph", args, {}, ctx),
 	},
 	{
 		name: "cooking_pareto_navigate",
@@ -223,7 +218,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("pareto_navigate", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_pareto_navigate", args, {}, ctx),
 	},
 	{
 		name: "cooking_list_targets",
@@ -245,7 +240,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("list_targets", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_list_targets", args, {}, ctx),
 	},
 	{
 		name: "cooking_closest_modes",
@@ -267,7 +262,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("closest_modes", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_closest_modes", args, {}, ctx),
 	},
 	{
 		name: "cooking_cultural_profile",
@@ -284,7 +279,7 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("cultural_profile", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_cultural_profile", args, {}, ctx),
 	},
 	{
 		name: "cooking_compare_targets",
@@ -305,6 +300,6 @@ export const cookingTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args, ctx) => result(await cookingQuery("compare_targets", args, ctx?.signal)),
+		execute: (args, ctx) => executeAgendaTool("cooking_compare_targets", args, {}, ctx),
 	},
 ]

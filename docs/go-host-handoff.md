@@ -360,3 +360,57 @@ simplification reviews. Its Git tree is `668895ecbf98d2c11c2cfd0a714401eab23fedf
 The normal commit hook passed 3,996 unit tests (3 existing skips), 263 browser
 tests (4 existing skips), all native race/vet checks, types, staged-file lint,
 documentation and the production build.
+
+## M2.3 agenda and cooking owner qualification
+
+This candidate transfers events, todos, calendar entry/preview/normalization and
+cooking application policy to Go Core. Its TS application predecessor is
+`8992fa59`; committed native UI integration through `f1a3e2c2` is included.
+Release verification is still pending, so M2.3 remains unchecked in the roadmap.
+
+One embedded `packages/agenda` composition serves public HTTP, remaining Node
+store handles, tools, context readers, calendar synchronization, automation
+scheduling and outboxes. Canonical event handles share the same cache. Native
+calendar/todo packages retain their formats, redo operations and existing receipts,
+including the UI's todo creation request IDs. Initial directory observations cross
+the private boundary before a mutation; async callers establish them before yielding
+so a later synchronous read cannot overtake preparation. Known records and original
+collection identities survive replacement through the existing opaque host state.
+Unavailable storage is not a fresh installation or an authoritative empty result.
+
+Node retains tool schema registration, physical callbacks and held outcomes,
+calendar provider/MCP calls, synchronization timers, subscriptions and execution
+resource leases until M3/M5. Those callers use the same native stores. Automation
+todo creation reconciles its existing run metadata in Go rather than adding a
+receipt database. No second writer, fallback or effect-replay layer is introduced.
+
+Core shares Epicure's immutable models, owns configured byte/concurrency limits
+and passes cancellation to queries. Calendar calculations retain their separate
+process because upstream recurrence iteration cannot always be interrupted inside
+the library; Go supervises cancellation for both pure and combined queries.
+Eight TS route modules, the TS tool bodies, Node calculation/model supervisors,
+and unused agenda/Epicure command hosts are removed. The optional cooking QA client
+now calls the running local Core.
+
+Pinned [tool captures](../packages/core/domains/testdata/agenda-tool-predecessor.json)
+and [HTTP captures](../packages/core/domains/testdata/agenda-http-predecessor.json)
+exercise 29 tool operations and 25 HTTP requests through the native application.
+Only generated recurrence-series IDs and live admission timestamps are normalized.
+Existing native numerical, recurrence, storage and predecessor fixtures remain.
+Fault checks replace the actual disposable Core with SIGKILL, retain Node callback
+outcomes, settle an accepted calendar provider write once, restore unavailable
+stores/records, and cancel actual calculation processes and active cooking queries.
+Slow cooking response publication still occupies its configured admission slot.
+
+Full shutdown starts Go first and drains Node before stopping its stores. Node
+rejects new application requests while keeping its private effect listener alive
+until settlement finishes. Real launcher TERM/terminal-INT checks and a real
+Unix-socket drain test cover this ordering, an accepted native write and callbacks.
+The service graph also verifies with disposable external-service dependencies.
+
+Fresh browser qualification exposed fixtures calling domain CLIs already removed
+by M2.2. Those checks now use `core-test-owner --library` for native validation and
+disposable instruction/workspace files. Generic todo bridge/browser fixtures use
+`test-todos`. Both commands are built only by `core:test-build`; installed stores
+and settings writes are rejected by the library fixture. No application worker
+was restored to make tests pass.

@@ -39,7 +39,8 @@ vi.mock("node:os", async () => {
 // not replace that owner or reopen developer data. Production has no test fallback.
 const coreFixture = vi.hoisted(() => ({
 	socketPath: "",
-	owner: undefined as undefined | Promise<{ socketPath: string; close: () => Promise<void> }>,
+	owner: undefined as
+		undefined | Promise<Awaited<ReturnType<typeof import("./src/server/test-core-owner").startCoreTestOwner>>>,
 }))
 vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./src/lib/server/core/go-engine")>()
@@ -64,6 +65,7 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 				() => (coreRequest ? resolve("scripts/core-owner-client.mjs") : script()),
 			)
 			if (address?.path === "/_clara/domains") {
+				owner.rememberRoot(dirname(address.socketPath), dirname(dirname(script())))
 				query({
 					op: "_test_open_root",
 					_testRoot: dirname(address.socketPath),
@@ -79,7 +81,8 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 				return request
 			}
 			return Object.assign(<T>(request: Record<string, unknown>) => query<T>(prepare(request)), {
-				async: <T>(request: Record<string, unknown>) => query.async<T>(prepare(request)),
+				async: <T>(request: Record<string, unknown>, signal?: AbortSignal) =>
+					query.async<T>(prepare(request), signal),
 			})
 		},
 	}
@@ -95,6 +98,11 @@ vi.mock("$lib/server/core/agenda-engine", async (importOriginal) => {
 		...actual,
 		agendaQuery: <T>(request: Record<string, unknown>) => actual.agendaQuery<T>(withClock(request)),
 		agendaQueryAsync: <T>(request: Record<string, unknown>) => actual.agendaQueryAsync<T>(withClock(request)),
+		calculationQuery: <T>(
+			domain: Parameters<typeof actual.calculationQuery>[0],
+			request: Record<string, unknown>,
+			signal?: AbortSignal,
+		) => actual.calculationQuery<T>(domain, withClock(request), signal),
 		agendaCalendarQuery: <T>(request: Record<string, unknown>, signal?: AbortSignal) =>
 			actual.agendaCalendarQuery<T>(withClock(request), signal),
 	}

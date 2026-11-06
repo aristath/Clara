@@ -1,9 +1,6 @@
-import { closeCookingEngine } from "../cooking/epicure"
-import { afterAll, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { cookingTools } from "./cooking"
 import type { ToolResult } from "./types"
-
-afterAll(closeCookingEngine)
 
 const expectedNames = [
 	"cooking_ingredient_search",
@@ -49,7 +46,7 @@ describe("cooking tools", () => {
 	})
 
 	it("searches ingredients and returns model provenance", async () => {
-		const result = await execute("cooking_ingredient_search", { query: "eggplant", limit: 5 })
+		const result = await execute("cooking_ingredient_search", { query: "eggplant", limit: 5, unused: undefined })
 		expect(result.ok).toBe(true)
 		const results = result.data?.results as { name: string }[]
 		const model = result.data?.model as { local: boolean; vocabularySize: number }

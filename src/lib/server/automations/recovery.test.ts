@@ -1,3 +1,4 @@
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { expect, it, vi } from "vitest"
 import * as engine from "./engine"
 import { GoTransportError } from "../core/go-engine"
@@ -50,8 +51,8 @@ it.each([false, true])(
 			}
 			expect(pending).toBeInstanceOf(PendingAutomationSave)
 			const owner = JSON.parse(readFileSync(join(store.files.root, "writer.json"), "utf8")) as { pid: number }
-			expect(realpathSync(`/proc/${owner.pid}/exe`)).toBe(realpathSync(".bin/agenda"))
-			process.kill(owner.pid, "SIGKILL")
+			expect(realpathSync(`/proc/${owner.pid}/exe`)).toBe(realpathSync(".bin/core-test-owner"))
+			await restartTestCoreOwner()
 			await vi.waitFor(() => pending!.retry(), { timeout: 6000 })
 			const notify = vi.fn(() => 41)
 			expect((await evaluateAutomationEvent(event, { store, notify })).runs[0]).toMatchObject({
@@ -75,13 +76,14 @@ it("finds an accepted todo after its creation reply is lost", async () => {
 	let creates = 0
 	const spy = vi.spyOn(todoEngine, "todoQueryAsync").mockImplementation(async (request) => {
 		const value = await original(request)
-		if (request.op === "create" && ++creates === 1) throw new GoTransportError("Lost accepted todo reply")
+		if (request.op === "automation-create" && ++creates === 1)
+			throw new GoTransportError("Lost accepted todo reply")
 		return value
 	})
 	try {
 		const input = { title: "Created once", metadata: { automationRunId: "11111111-1111-4111-8111-111111111111" } }
 		const item = await resolveDependencies({ store }).createTodo(input, {})
-		expect(creates).toBe(1)
+		expect(creates).toBe(2)
 		expect(todos.queryItems({ archived: "all" }).map(({ id }) => id)).toEqual([item.id])
 	} finally {
 		spy.mockRestore()
@@ -176,8 +178,8 @@ it("recovers background dispatch without replaying a foreground model callback s
 	try {
 		await entered
 		const owner = JSON.parse(readFileSync(join(store.files.root, "writer.json"), "utf8")) as { pid: number }
-		expect(realpathSync(`/proc/${owner.pid}/exe`)).toBe(realpathSync(".bin/agenda"))
-		process.kill(owner.pid, "SIGKILL")
+		expect(realpathSync(`/proc/${owner.pid}/exe`)).toBe(realpathSync(".bin/core-test-owner"))
+		await restartTestCoreOwner()
 		const event = {
 			id: "healthy-after-replacement",
 			kind: "todo" as const,
@@ -236,8 +238,8 @@ it("recovers a still-running Core model callback after the actual agenda owner i
 	try {
 		await started
 		const owner = JSON.parse(readFileSync(join(store.files.root, "writer.json"), "utf8")) as { pid: number }
-		expect(realpathSync(`/proc/${owner.pid}/exe`)).toBe(realpathSync(".bin/agenda"))
-		process.kill(owner.pid, "SIGKILL")
+		expect(realpathSync(`/proc/${owner.pid}/exe`)).toBe(realpathSync(".bin/core-test-owner"))
+		await restartTestCoreOwner()
 		release("Answer retained across replacement")
 		const result = await running
 		expect(result.runs[0]).toMatchObject({

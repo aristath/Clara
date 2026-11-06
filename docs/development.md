@@ -42,7 +42,8 @@ Core, the Vite server-build watcher and the web dev server on port 5174. Web
 `/api` traffic still reaches port 3000. A rebuilt Go binary restarts only Go;
 a rebuilt `build/index.js` replaces only the legacy child. Repeated build events
 cannot launch two replacement execution owners. Unexpected child exits recover
-that child independently; stopping the launcher drains both children.
+that child independently; stopping the launcher drains legacy before stopping
+Go so native stores remain available for settlement.
 
 Background work remains in Node, so use disposable home/config/model services
 when development should not use installed state. The `backgroundServices: false`
@@ -50,8 +51,8 @@ runtime option is for controlled fixtures and the native UI preview. The product
 entry keeps background services enabled after its owner handshake.
 
 `npm run core:build` builds the Go application and `.bin/clara-configure` operator
-command. Settings, identity, instructions and workspace files are linked into
-Core; their package check commands run native race tests and vet.
+command. Settings, identity, instructions, workspace files, agenda and cooking
+are linked into Core; their package check commands run native race tests and vet.
 
 `npm run build` builds the native packages and Go host, builds the native browser modules,
 bundles the legacy Node entry and copies its assets. `npm start` and
@@ -68,7 +69,7 @@ address stays in `server.hostname`/`port`; private Node uses
 - `npm test`: TypeScript/web/workspace Vitest unit tests.
 - `npm run test:coverage`: V8 coverage. `test:changed-coverage` also checks changed executable TS lines.
 - `npm run build`: production build and web type check.
-- `npm run test:e2e`: native asset build followed by real-browser tests using
+- `npm run test:e2e`: disposable native fixture/asset builds followed by real-browser tests using
   [vitest.e2e.config.ts](../vitest.e2e.config.ts).
 - `npm run core:check`: Go host race tests and vet, including provenance, lost replies, streams and upgrade shutdown.
 - `npm run url-summarizer:check`: Rust tests for the summarizer.

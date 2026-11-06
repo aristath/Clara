@@ -84,7 +84,7 @@ try {
 			writes.push(input)
 			if (failWrite) return json({ message: "Recall write unavailable" }, 503)
 			const result = JSON.parse(
-				execFileSync(resolve(import.meta.dirname, "../../../.bin/settings"), [], {
+				execFileSync(resolve(import.meta.dirname, "../../../.bin/core-test-owner"), ["--library", "settings"], {
 					input: JSON.stringify({ id: 1, request: { op: "validate-device", value: input } }) + "\n",
 					encoding: "utf8",
 				}),

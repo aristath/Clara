@@ -29,8 +29,8 @@ if (development) {
 			server.timer = setTimeout(() => restart(name), 100)
 		})
 }
-if (existsSync(serverEntry)) launch("legacy")
 launch("core")
+if (existsSync(serverEntry)) launch("legacy")
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => shutdown(signal))
 
 function launch(name) {
@@ -49,7 +49,9 @@ function restart(name) {
 	} else launch(name)
 }
 function start(command, args, name) {
-	const child = spawn(command, args, { cwd: root, stdio: "inherit", env: process.env })
+	// The launcher forwards terminal signals in owner order; servers must not
+	// receive the terminal's process-group signal before legacy has settled.
+	const child = spawn(command, args, { cwd: root, stdio: "inherit", env: process.env, detached: servers.has(name) })
 	children.add(child)
 	child.once("error", (error) => console.error(`${name}: ${error.message}`))
 	child.once("close", (code, signal) => {
@@ -72,11 +74,17 @@ function start(command, args, name) {
 	})
 	return child
 }
-function shutdown(signal) {
+async function shutdown(signal) {
 	if (shuttingDown) return
 	shuttingDown = true
 	for (const server of servers.values()) clearTimeout(server.timer)
 	unwatchFile(serverEntry)
 	unwatchFile(coreEntry)
-	for (const child of children) child.kill(signal)
+	const core = servers.get("core").child
+	const legacy = servers.get("legacy").child
+	const drained = legacy ? new Promise((resolve) => legacy.once("close", resolve)) : Promise.resolve()
+	for (const child of children) if (child !== core) child.kill(signal)
+	// Settling accepted work still needs the native stores and private callbacks.
+	await drained
+	core?.kill(signal)
 }

@@ -1,3 +1,4 @@
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createHash } from "node:crypto"
 import {
@@ -8,7 +9,6 @@ import {
 	readdirSync,
 	renameSync,
 	mkdirSync,
-	readlinkSync,
 	existsSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -299,7 +299,7 @@ it.each(["step", "ack"])("recovers a lost %s reply without duplicate remote crea
 	expect(store.snapshotItems()).toHaveLength(1)
 	expect(writes).toBe(1)
 })
-it("retains pending writes through actual native-worker interruption", async () => {
+it("settles an accepted provider write after actual Core owner replacement", async () => {
 	await store.createItem(event)
 	let killed = false
 	const interrupted: SyncRemote = {
@@ -307,28 +307,16 @@ it("retains pending writes through actual native-worker interruption", async () 
 		write: async (...args) => {
 			const result = await remote.write(...args)
 			if (!killed) {
-				const target = join(process.cwd(), ".bin/agenda")
-				const pids = readdirSync("/proc")
-					.filter((id) => /^\d+$/.test(id))
-					.filter((id) => {
-						try {
-							return (
-								readlinkSync(`/proc/${id}/exe`) === target &&
-								/^PPid:\s+(\d+)/m.exec(readFileSync(`/proc/${id}/status`, "utf8"))?.[1] ===
-									String(process.pid)
-							)
-						} catch {
-							return false
-						}
-					})
-				expect(pids).toHaveLength(1)
-				process.kill(Number(pids[0]), "SIGKILL")
+				const replaced = await restartTestCoreOwner()
+				expect(replaced.before).toBeTruthy()
+				expect(replaced.after).not.toBe(replaced.before)
 				killed = true
 			}
 			return result
 		},
 	}
-	expect((await sync(interrupted)).length).toBeGreaterThan(0)
+	expect(await sync(interrupted)).toEqual([])
+	expect(killed).toBe(true)
 	expect(await sync()).toEqual([])
 	expect(remoteItems.size).toBe(1)
 	expect(writes).toBe(1)

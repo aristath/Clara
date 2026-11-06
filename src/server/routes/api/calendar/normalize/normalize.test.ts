@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { POST } from "./route"
+import { normalizePOST as POST } from "../../../../test-agenda-api"
 import type { EventItem } from "$lib/server/events/model"
 
 async function normalize(input: Record<string, unknown>) {

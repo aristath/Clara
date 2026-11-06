@@ -897,3 +897,28 @@ Run views/activity streams and tool discovery combine native records with live h
 `activity/stream/route.ts`, `activity/test/route.ts`, `diagnostics/route.ts`, `health/route.ts`,
 `runs/[id]/route.ts`, `runs/route.ts`, `system/gpu-power/route.ts`, `system/metrics/route.ts`,
 `tools/route.ts`
+
+## M2.3 owner transfer (implementation in progress)
+
+The historical census above remains pinned to its named predecessor. M2.3's
+worktree moves event/todo CRUD, calendar entry/preview HTTP and event/todo/cooking
+tool application policy into `packages/core/domains`. Go Core embeds the existing
+`packages/agenda` composition and directly shares Epicure's immutable models.
+Eight legacy event/todo/calendar route modules and the Node calendar/Epicure
+supervisors are removed in that candidate. Production is not yet cut over.
+
+Remaining `core/agenda-engine.ts`, store handles, outboxes and calendar entry/date
+clients carry requests to the same private Core owner. Tool schemas remain in
+the M3 registry; Node wake subscribers, provider synchronization, automation
+physical callbacks and retained callback outcomes remain until M5. Automation
+todo creation reconciles its existing run metadata in Go. No second agenda writer,
+new ledger or persisted format is introduced. Unused agenda and Epicure command
+hosts are removed. The manual cooking evaluation calls the running native owner;
+only disposable bridge/browser fixtures build a separate test-only todo command.
+
+Original directory and known-record observations use the existing opaque domain
+handoff state. Initial private preparation returns observations before executing
+the requested operation; lost preparation replies do not execute a mutation.
+Public requests mirror observations before publication. Remaining work includes
+mixed-runtime fault qualification, review loops, committed concurrent integration,
+normal gates and exact-revision deployment before this milestone can be complete.

@@ -15,6 +15,8 @@ import (
 )
 
 type fileStore struct {
+	known            map[float64]bool
+	guard            func(bool) error
 	root             string
 	pending          []Object
 	retryAt          float64
@@ -61,7 +63,18 @@ func (f *fileStore) initialize() error {
 	_, err := atomicWrite(filepath.Join(f.root, "initialized"), []byte("initialized\n"))
 	return err
 }
-func (f *fileStore) ensure() error {
+func (f *fileStore) ensure() (err error) {
+	if f.guard != nil {
+		if err = f.guard(false); err != nil {
+			return err
+		}
+		defer func() {
+			if err == nil {
+				err = f.guard(true)
+			}
+		}()
+	}
+
 	if err := realDirectory(f.root); err != nil {
 		return err
 	}
@@ -204,6 +217,16 @@ func validateOperation(op Object) error {
 	return nil
 }
 func (f *fileStore) setPending(op Object) {
+	if f.known == nil {
+		f.known = map[float64]bool{}
+	}
+	for _, value := range array(op["writes"]) {
+		f.known[number(object(value)["id"])] = true
+	}
+	for _, id := range array(op["deletes"]) {
+		delete(f.known, number(id))
+	}
+
 	for i, r := range f.pending {
 		if r["id"] == op["id"] {
 			f.pending[i] = op
@@ -314,7 +337,19 @@ func (f *fileStore) materialize(op Object) error {
 	}
 	return f.remove("operations/" + text(op["id"]) + ".json")
 }
-func (f *fileStore) get(id any) (Object, error) {
+func (f *fileStore) get(id any) (record Object, err error) {
+	defer func() {
+		if err == nil && record != nil {
+			if f.known == nil {
+				f.known = map[float64]bool{}
+			}
+			f.known[number(id)] = true
+		}
+		if err == nil && record == nil && f.known[number(id)] {
+			err = errors.New("Known event record is temporarily unavailable; restore its files")
+		}
+	}()
+
 	if err := f.recover(); err != nil {
 		return nil, err
 	}
@@ -380,6 +415,9 @@ func (f *fileStore) snapshot(strict bool) (Object, error) {
 		warnings := append([]any{}, f.recoveryWarnings...)
 		warn := func(w string) { warnings = append(warnings, w) }
 		ids := map[float64]bool{}
+		for id := range f.known {
+			ids[id] = true
+		}
 		shards, err := storage.ReadDir(filepath.Join(f.root, "items"))
 		if err != nil {
 			warn("Event inventory is temporarily unavailable")

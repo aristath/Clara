@@ -167,6 +167,11 @@ When deployment is authorized:
 systemctl --user restart clara-legacy-core.service clara.service
 ```
 
+The units start Go before the legacy execution host and stop legacy first.
+Keep Go's stores and Node's private callback listener alive until accepted work
+has settled. Install both updated unit templates and reload the user daemon
+when changing this ordering; restarting Go alone leaves Node jobs running.
+
 Then prove the effective unit/process started the intended build, authenticated
 health/affected API behavior, and the web bundle actually served. Build success,
 Git SHA, and running service status each prove different things. Perform this one brief verification after the restart settles, including the

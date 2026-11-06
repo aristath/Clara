@@ -3,11 +3,13 @@ package store
 import (
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 
 	"maps"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"syscall"
 	"time"
@@ -17,10 +19,14 @@ import (
 // Production uses the live clock; an explicit now supports deterministic tests.
 type Engine struct {
 	mu     sync.Mutex
+	known  map[string]map[float64]bool
+	guards storage.DirectoryObservations
 	stores map[string]*fileStore
 }
 
-func NewEngine() *Engine { return &Engine{stores: map[string]*fileStore{}} }
+func NewEngine() *Engine {
+	return &Engine{known: map[string]map[float64]bool{}, guards: storage.DirectoryObservations{}, stores: map[string]*fileStore{}}
+}
 
 func (e *Engine) Run(q Object) (any, error) {
 	e.mu.Lock()
@@ -63,6 +69,11 @@ func (e *Engine) run(q Object) (any, error) {
 		files = &fileStore{root: root}
 		e.stores[key] = files
 	}
+	if e.known[root] == nil {
+		e.known[root] = map[float64]bool{}
+	}
+	files.known = e.known[root]
+	files.guard = func(establish bool) error { return e.guard(root, establish) }
 	files.now = func() float64 { return float64(time.Now().UnixMilli()) }
 	if now, ok := q["now"].(float64); ok {
 		files.now = func() float64 { return now }
@@ -78,6 +89,8 @@ func (e *Engine) run(q Object) (any, error) {
 	}
 	context := object(q["context"])
 	switch op {
+	case "ensure":
+		return nil, s.files.ensure()
 	case "create":
 		return s.create(object(q["input"]), context)
 	case "update":
@@ -159,4 +172,50 @@ func Reply(value any, err error) []byte {
 		return []byte(fmt.Sprintf(`{"error":%q}`, err.Error()))
 	}
 	return b
+}
+
+// Checkpoint binds initialized stores to their original directories across owner replacement.
+func (e *Engine) Checkpoint() map[string][]storage.DirectoryIdentity {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.guards.Snapshot()
+}
+func (e *Engine) Observe(guards map[string][]storage.DirectoryIdentity) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.guards.Restore(guards)
+}
+func (e *Engine) guard(root string, establish bool) error {
+	if establish {
+		return e.guards.Remember(root, "items", "operations", "outbox", "deleted")
+	}
+	return e.guards.Check(root)
+}
+
+func (e *Engine) KnownRecords() map[string][]float64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	result := map[string][]float64{}
+	for root, known := range e.known {
+		ids := []float64{}
+		for id := range known {
+			ids = append(ids, id)
+		}
+		sort.Float64s(ids)
+		result[root] = ids
+	}
+	return result
+}
+func (e *Engine) ObserveRecords(records map[string][]float64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for root, ids := range records {
+		if e.known[root] == nil {
+			known := map[float64]bool{}
+			for _, id := range ids {
+				known[id] = true
+			}
+			e.known[root] = known
+		}
+	}
 }

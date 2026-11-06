@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { EventDateParts } from "@clara/shared"
-import { POST } from "./route"
+import { previewPOST as POST } from "../../../../test-agenda-api"
 
 interface Preview {
 	startEpochMs: number

@@ -11,6 +11,9 @@ const effects = vi.hoisted(() => ({
 	heartbeat: vi.fn(),
 	autonomy: vi.fn().mockResolvedValue(undefined),
 	preset: vi.fn().mockResolvedValue(undefined),
+	agenda: vi.fn(),
+	syncStatus: vi.fn(),
+	syncRun: vi.fn(),
 }))
 vi.mock("$lib/server/integrations/breathing-output", () => ({ applyBreathingVolume: effects.volume }))
 vi.mock("$lib/server/integrations/audio-output", () => ({ applySpeechVolume: effects.speech }))
@@ -25,6 +28,12 @@ vi.mock("$lib/server/notifications/push", () => ({ removeBrowserPushOnLogout: ef
 vi.mock("$lib/server/mobile", () => ({
 	mobileAccessState: () => ({ enabled: true, host: "paired.example", port: 44444 }),
 }))
+vi.mock("$lib/server/events/store", () => ({ notifyEventChange: effects.agenda }))
+vi.mock("$lib/server/calendar/sync", () => ({
+	calendarSyncStatus: effects.syncStatus,
+	runCalendarSync: effects.syncRun,
+}))
+import { currentUserId } from "$lib/server/core/users"
 import { ownerEffect } from "./owner-effects"
 
 afterEach(() => vi.restoreAllMocks())
@@ -144,3 +153,29 @@ it("validates selected breathing presets and forwards the user reconciliation fl
 	expect(effects.preset).toHaveBeenCalledWith("selected.wav")
 	expect(effects.breathing).toHaveBeenCalledWith(true)
 })
+
+it.each(["agendaChanged", "calendarSyncStatus", "runCalendarSync"] as const)(
+	"keeps %s connected to its single execution owner and selected profile",
+	async (action) => {
+		const selected =
+			action === "agendaChanged"
+				? effects.agenda
+				: action === "calendarSyncStatus"
+					? effects.syncStatus
+					: effects.syncRun
+		const value = action === "agendaChanged" ? null : { running: false, errors: [], calendars: [] }
+		selected.mockImplementationOnce(() => {
+			expect(currentUserId()).toBe("user-2")
+			return value
+		})
+		const response = await ownerEffect(
+			new Request("http://private/_clara/effects", {
+				method: "POST",
+				body: JSON.stringify({ action, userId: "user-2" }),
+			}),
+		)
+		expect(response.status).toBe(200)
+		expect(await response.json()).toEqual({ value })
+		expect(selected).toHaveBeenCalledOnce()
+	},
+)

@@ -1,6 +1,7 @@
 [Unit]
 Description=Clara Go application host
-After=clara-legacy-core.service
+After=self-update.service
+Before=clara-legacy-core.service
 Wants=clara-legacy-core.service
 
 [Service]

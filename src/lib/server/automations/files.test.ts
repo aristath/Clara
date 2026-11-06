@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, renameSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import * as engine from "./engine"
 import { AutomationFiles, automationFiles, closeAutomationFiles, relativeRecord, PendingAutomationSave } from "./files"
@@ -242,7 +243,7 @@ it("releases a retained publication after native recovery confirms it and does n
 	expect(store.getRun(result.run.id)?.triggerEventId).toBe("one")
 	expect(requests.at(-1)?.retained).toEqual([])
 })
-it("keeps unpublished admission protected after the actual native worker exits", async () => {
+it("keeps unpublished admission protected after actual Core owner replacement", async () => {
 	const store = createAutomationStore(root)
 	await store.createRule(rule, 1000)
 	const original = engine.automationQuery
@@ -264,13 +265,10 @@ it("keeps unpublished admission protected after the actual native worker exits",
 	}
 	expect(pending).toBeInstanceOf(PendingAutomationSave)
 	const writer = JSON.parse(readFileSync(join(root, "writer.json"), "utf8")) as { pid: number }
-	process.kill(writer.pid, "SIGKILL")
-	await vi.waitFor(
-		() => {
-			original({ ...context, op: "filesEnsure" })
-		},
-		{ timeout: 10000 },
-	)
+	const replaced = await restartTestCoreOwner()
+	expect(replaced.before).toBe(writer.pid)
+	expect(replaced.after).not.toBe(writer.pid)
+	original({ ...context, op: "filesEnsure" })
 	expect(() => store.beginRun(rule.id, "one", { text: "later" }, 2100)).toThrow("admission will retry")
 	const first = pending!.retry() as { run: { id: string } }
 	expect(store.beginRun(rule.id, "one", {}, 2200)).toMatchObject({

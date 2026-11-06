@@ -1,6 +1,6 @@
 import { automationQuery } from "./engine"
 import { executeAutomation } from "./execution"
-import { AutomationStorageError, persistAutomation } from "./files"
+import { todoQueryAsync } from "../todos/engine"
 import { GoTransportError } from "../core/go-engine"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { createLLMClient } from "$lib/server/integrations/llm"
@@ -162,27 +162,14 @@ async function askClaraWithoutTools(input: AutomationAskInput): Promise<string> 
 	return result.choices[0]?.message?.content?.trim() ?? ""
 }
 async function createTodoIdempotently(input: TodoItemInput, context: TodoMutationContext): Promise<{ id: number }> {
-	const handle = getTodoHandle()
-	const runId = input.metadata?.automationRunId
-	if (typeof runId !== "string") return handle.createItem(input, context)
 	for (;;) {
-		const existing = await persistAutomation(() => {
-			try {
-				const snapshot = handle.queryItemsResult({ archived: "all" })
-				const found = snapshot.items.find((item) => item.metadata.automationRunId === runId)
-				if (found) return found
-				if (snapshot.warnings.length) throw new Error("Todo inventory is incomplete")
-				return null
-			} catch (cause) {
-				throw new AutomationStorageError("Automation todo lookup unavailable; creation will retry", { cause })
-			}
-		})
-		if (existing) return { id: existing.id }
 		try {
-			return await handle.createItem(input, context)
+			return await todoQueryAsync({ op: "automation-create", directory: getTodoHandle().root, input, context })
 		} catch (error) {
 			if (!(error instanceof GoTransportError) && typeof (error as { code?: unknown })?.code !== "string")
 				throw error
+			// The M5 execution host retains this pending callback. Go owns lookup,
+			// incomplete-inventory decisions and publication of the canonical todo.
 			await new Promise((resolve) => setTimeout(resolve, 3000))
 		}
 	}

@@ -216,6 +216,8 @@ See the [domain handoff](go-host-handoff.md#m22-domain-owner-qualification).
 - [x] **M2.2** Move settings, identity, instructions, agents and skills editing,
       workspace files, scratchpad and presence APIs/tools. Reuse native owners and
       storage; preserve permissions, path expansion, user overrides and repair.
+
+
 - [ ] **M2.3** Move events, todos, agenda, calendar entry APIs and Epicure/cooking
       application adapters. Keep calendar provider synchronization single-owned until
       its M5 handoff. Do not duplicate recurrence or date policy in handlers.

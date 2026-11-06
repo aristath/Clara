@@ -91,10 +91,10 @@ Summaries and addition suggestions cover the whole dish regardless of the page.
 ## Implementation and configuration
 
 [`packages/epicure`](../packages/epicure/README.md) is an independent Go package.
-TypeScript defines the tools and forwards requests to one `.bin/epicure` child.
-The child loads local models once and runs calculations outside Node's event
-loop. Requests and responses are correlated JSON lines. Cancellation stops that
-request's calculation without cancelling another caller.
+Go Core owns tool execution, argument decoding and result shaping, and shares
+one immutable native model engine. The remaining Node registry supplies schemas
+and invokes the private Core socket; it starts no Epicure child. Cancellation
+travels with the request and stops only that caller's query.
 
 [`data/cooking.json`](../data/cooking.json) selects the model bundle directory and
 operational settings. Relative paths resolve from the config file. The selected
@@ -104,13 +104,13 @@ required. Restart Clara to reload the config. There are no environment overrides
 or runtime downloads. Licenses and provenance remain in `data/models/epicure`.
 
 Current configurable safeguards allow 4 MiB requests, 64 MiB responses, 1 GiB per
-artifact, 8 MiB of pairs per page, and 8 simultaneous worker queries. The default
-pair page has 1000 entries. A full worker returns a per-request busy error and
+artifact, 8 MiB of pairs per page, and 8 simultaneous queries. The default
+pair page has 1000 entries. A full owner returns a per-request busy error and
 continues accepting cancellation. There is no query deadline or ingredient-count
 cap. Dish analysis retains only its page and summary extrema, keeping memory
 bounded while all pairs contribute to the summary.
 
-`npm run cooking:build` builds the child; normal builds/dev/tests include it.
+The normal Core build embeds the model engine; it starts no cooking child.
 `npm run cooking:check` runs the Go race tests and vet. Numerical references are
 produced with the authors' pinned `epicure.py`; see the package README for
 regeneration and live cooking validation.

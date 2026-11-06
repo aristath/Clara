@@ -49,3 +49,45 @@ func (d *DirectoryIdentity) Check() error {
 	}
 	return nil
 }
+
+// DirectoryObservations retains original identities for stores with multiple
+// fixed collections. Callers serialize access and retain Snapshot across restart.
+type DirectoryObservations map[string][]DirectoryIdentity
+
+func (observed DirectoryObservations) Check(root string) error {
+	for _, identity := range observed[root] {
+		if err := identity.Check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (observed DirectoryObservations) Remember(root string, collections ...string) error {
+	if observed[root] != nil {
+		return observed.Check(root)
+	}
+	identities := []DirectoryIdentity{}
+	for _, name := range append([]string{"."}, collections...) {
+		identity, err := SnapshotDirectory(filepath.Join(root, name))
+		if err != nil {
+			return err
+		}
+		identities = append(identities, *identity)
+	}
+	observed[root] = identities
+	return nil
+}
+func (observed DirectoryObservations) Snapshot() DirectoryObservations {
+	result := DirectoryObservations{}
+	for root, identities := range observed {
+		result[root] = append([]DirectoryIdentity{}, identities...)
+	}
+	return result
+}
+func (observed DirectoryObservations) Restore(snapshot DirectoryObservations) {
+	for root, identities := range snapshot {
+		if observed[root] == nil {
+			observed[root] = append([]DirectoryIdentity{}, identities...)
+		}
+	}
+}

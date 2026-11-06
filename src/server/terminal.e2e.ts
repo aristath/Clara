@@ -98,6 +98,14 @@ it("accepts the matching expected profile without changing the terminal upgrade 
 
 it("keeps a real native PTY through page navigation, theme, hide, resize and independent tab closure", async () => {
 	await page.goto("/more")
+	let resizedRows = 0
+	page.on("websocket", (socket) => {
+		if (!new URL(socket.url()).pathname.endsWith("/api/terminal/ws")) return
+		socket.on("framesent", ({ payload }) => {
+			const frame = JSON.parse(String(payload)) as { type?: string; rows?: number }
+			if (frame.type === "resize" && typeof frame.rows === "number") resizedRows = frame.rows
+		})
+	})
 	await page
 		.getByRole("navigation", { name: "More destinations", exact: true })
 		.getByRole("link", { name: "Overview", exact: true })
@@ -142,10 +150,12 @@ it("keeps a real native PTY through page navigation, theme, hide, resize and ind
 			)
 		})
 		.toBe(true)
+	await expect.poll(() => resizedRows).toBeGreaterThan(3)
 	await command(
 		"export NATIVE_SESSION=kept; cd /tmp; test -t 0 && printf '\\nNATIVE_TTY_OK\\n'; tty; printf '\\nNATIVE_PID=%s\\n' \"$$\"; printf 'NATIVE_SIZE='; stty size",
 	)
 	await expect.poll(text).toMatch(/NATIVE_PID=\d+/)
+	await expect.poll(text).toMatch(/NATIVE_SIZE=\d+ \d+/)
 	let output = (await text())!
 	expect(output).toContain("NATIVE_TTY_OK")
 	expect(output).toContain("/dev/pts/")
@@ -161,6 +171,9 @@ it("keeps a real native PTY through page navigation, theme, hide, resize and ind
 	await page.keyboard.press("ArrowUp")
 	expect((await main.boundingBox())!.height).toBeLessThan(height)
 	await expect.poll(async () => (await screen.boundingBox())!.height).toBeGreaterThan(screenHeight)
+	// Layout can change before ResizeObserver fits the terminal. Observe the
+	// actual resize frame so shell input follows that frame on the same socket.
+	await expect.poll(() => resizedRows).toBeGreaterThan(rows)
 	await command("printf '\\nNATIVE_RESIZED='; stty size")
 	await expect.poll(async () => Number(/NATIVE_RESIZED=(\d+) \d+/.exec((await text())!)?.[1])).toBeGreaterThan(rows)
 	await page

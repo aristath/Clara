@@ -41,14 +41,23 @@ describe("Clara server runtime", () => {
 		mocks.closeHttp.mockImplementation((callback) => callback())
 	})
 
-	it("closes HTTP admission before draining services", async () => {
+	it("keeps the private callback listener alive until services finish settling", async () => {
 		const handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
-
-		await handle.close()
+		let drained!: () => void
+		mocks.stopBackgroundServices.mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					drained = resolve
+				}),
+		)
+		const closing = handle.close()
+		expect(mocks.closeHttp).not.toHaveBeenCalled()
+		drained()
+		await closing
 
 		expect(mocks.stopBackgroundServices).toHaveBeenCalledOnce()
 		expect(mocks.closeHttp).toHaveBeenCalledOnce()
-		expect(mocks.closeHttp.mock.invocationCallOrder[0]).toBeLessThan(
+		expect(mocks.closeHttp.mock.invocationCallOrder[0]).toBeGreaterThan(
 			mocks.stopBackgroundServices.mock.invocationCallOrder[0],
 		)
 	})

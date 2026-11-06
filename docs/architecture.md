@@ -4,7 +4,9 @@ Base context wording and ordering use the [context template](context.md), with a
 Clara Core has a [Go application host](../packages/core) and one temporary private
 Node execution Core. Go owns the public listener, connection lifecycle and authentication/profile
 application boundary. Go also owns settings, identity, instructions, workspace files, scratchpad and
-presence application APIs. Node retains execution and domain owners scheduled for
+presence application APIs, together with events, todos, calendar projections and
+cooking tool policy. One embedded agenda composition serves their remaining
+Node callers. Node retains execution and domain owners scheduled for
 later handoffs. Clients share the same contracts. Inference and auxiliary
 services keep their separate process lifecycles.
 
@@ -22,7 +24,8 @@ services keep their separate process lifecycles.
 - [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
   and bounds shutdown to 25 seconds before an unsuccessful exit.
 - [runtime.ts](../src/server/runtime.ts) owns legacy binding, body limits, admission shutdown,
-  and closure of persistent connections before awaiting service cleanup.
+  and closure of persistent connections. Its private callback listener remains
+  available until service cleanup has settled accepted work.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
   activity heartbeat, MCP pool, autonomy, automation scheduler/event dispatcher,
   soul updates and remote web access once per process. It also owns their
@@ -41,6 +44,7 @@ for Go and private Node, recovering each child independently. Production uses
 the toolbox. A Go-only restart leaves Node jobs and leases alive. Full application
 releases coordinate both units. See [operations](operations.md) and the
 [host handoff](go-host-handoff.md).
+Go starts before legacy and remains available until legacy finishes draining.
 
 ## Modules and ownership
 

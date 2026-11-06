@@ -18,15 +18,19 @@ npm run todos:build
 npm run todos:check
 ```
 
-The shared `.bin/agenda` executable accepts
-`{"id":1,"request":{"domain":"todos",...}}` per line and
-returns `{"id":1,"reply":{"value":...}}` (or a reply containing `error`).
-Replies are matched by ID because date work may finish out of order. Core uses
-the shared Go bridge and `scripts/go-store-worker.mjs` for both asynchronous
-mutations and synchronous reads. The [`agenda` package](../agenda/agenda.go)
-owns this engine alongside the event engine and combined calendar queries.
-`npm run todos:build` delegates to `calendar:build`, which builds `.bin/agenda`
-and the separate `.bin/calendar` calculation executable.
+The Go Core application embeds the [`agenda` package](../agenda/agenda.go),
+which owns one todo engine alongside events, calendar synchronization and
+native automation decisions. HTTP and tool application policy also run in Go.
+Remaining Node callers use the private Core socket through a data-only adapter;
+they do not start another store process. Their execution callbacks and wake
+subscriptions remain with the existing host until M3/M5.
+
+`npm run todos:build` builds the separate `.bin/calendar` calculator, whose
+process isolation keeps recurrence cancellation effective. Original directory
+and record observations are retained with Core's existing opaque handoff state.
+An unavailable known store or record cannot become a fresh empty collection
+when the Go owner is replaced. Canonical operation journals retain accepted
+writes and outbox receipts; no additional persisted format is introduced.
 
 Library callers use `NewEngine().Run(request)`. The engine serializes file access
 and retains pending recovery state, releasing its lock during date calculations.
@@ -47,3 +51,8 @@ normalizes generated UUIDs only. Full-store reads use `query` with
 Native tests additionally exercise interrupted
 publication, recurrence, archive moves, deletion, concurrent revision changes,
 file permissions, external edits, corrupted records and delivered-event replay.
+
+The browser/component and generic bridge regressions use `.bin/test-todos`,
+built only by `core:test-build`. That fixture command refuses stores outside the
+temporary directory. It is not an application writer or a production build target.
+Application recovery tests restart the actual disposable Go Core owner.

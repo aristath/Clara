@@ -49,22 +49,16 @@ manifest and configs. Selecting another local bundle requires config changes,
 not source edits. Restart Clara after edits. There are no environment overrides
 or runtime downloads.
 
-Clara owns one `.bin/epicure` child, keeping the models loaded outside Node's heap.
-Each JSON line is a request with an `id`, `operation` and `args`; replies contain
-the same ID and either `result` or `error`. Operations are cooking tool names
-without `cooking_`, with the same argument names. Cancellation is `{"cancel":1}`.
-The Go API also exposes `Resolve(ctx, input)`, `Search(ctx, input, limit)`, `Info()`.
+Go Core loads and shares one immutable model engine. Its application owner
+validates requests, enforces byte/concurrency safeguards, shapes tool results and
+passes cancellation to native queries. The Node tool registry retains only its
+schema definitions and a private-socket call until M3; it owns no model process.
 
-```sh
-printf '%s\n' '{"id":1,"operation":"find_pairings","args":{"ingredients":["onion","tomato","basil"],"candidate_query":"cheese"}}' |
-  .bin/epicure data/cooking.json
-```
-
-The child checks cancellation in search, ranking and scoring loops. It exits
-when stdin closes and submitted work completes, or its owner terminates it.
+Queries check cancellation in search, ranking and scoring loops. A cancelled
+caller does not cancel another caller or unload the shared models.
 Safeguards currently allow 4 MiB requests, 64 MiB responses, 1 GiB per artifact,
 8 MiB of pairs per page and 8 simultaneous queries; all are configurable. A full
-worker rejects the new request as busy while continuing to accept cancellation.
+owner rejects the new request as busy while continuing to accept cancellation.
 There is no fixed query deadline or ingredient-count cap.
 
 Dish pair pages use `pair_offset` (default 0) and `pair_limit` (default config
@@ -75,7 +69,6 @@ stay accessible. Every page includes whole-dish summaries.
 ## Validation
 
 ```sh
-npm run cooking:build
 npm run cooking:check
 ```
 
@@ -93,7 +86,8 @@ No Python dependency is needed to build, run or test the Go package. The Go test
 also cover corrupt artifacts, raw metadata, input matching, concurrent callers,
 cancellation, paging, byte limits and requests above the initial read buffer.
 
-For a manual conversation check against a live configured LLM:
+For a manual conversation check against a live configured LLM, first start the
+matching local Go Core. The QA client uses its private cooking endpoint:
 
 ```sh
 node scripts/eval-cooking.mjs /private/path/settings.json /tmp/cooking-report.json

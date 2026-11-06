@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process"
 import { once } from "node:events"
-import { cpSync, existsSync, symlinkSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, readFileSync, symlinkSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { networkInterfaces, tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { appRoot } from "$lib/server/core/app-root"
@@ -16,10 +16,23 @@ export async function startTestGoHost(
 	mkdirSync(join(directory, "data"))
 	mkdirSync(join(directory, "apps"))
 	symlinkSync(join(appRoot(), "apps/clara-ui"), join(directory, "apps/clara-ui"), "dir")
-	for (const name of ["agents", "skills", "audio.json", "llm-strings.json", "soul-seed.md"]) {
+	for (const name of [
+		"agents",
+		"skills",
+		"audio.json",
+		"calendar.json",
+		"cooking.json",
+		"llm-strings.json",
+		"soul-seed.md",
+	]) {
 		const source = join(appRoot(), "data", name)
 		if (existsSync(source)) cpSync(source, join(directory, "data", name), { recursive: true })
 	}
+	mkdirSync(join(directory, ".bin"))
+	cpSync(join(appRoot(), ".bin/calendar"), join(directory, ".bin/calendar"))
+	const cooking = JSON.parse(readFileSync(join(directory, "data/cooking.json"), "utf8")) as { modelsDir: string }
+	cooking.modelsDir = resolve(appRoot(), "data", cooking.modelsDir)
+	writeFileSync(join(directory, "data/cooking.json"), JSON.stringify(cooking))
 	const controlledClock = options.controlledClock === true
 	let port = options.port ?? 0
 	let child: ChildProcess

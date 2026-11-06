@@ -1,3 +1,4 @@
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { expect, it, vi } from "vitest"
 import { testAutomationStore } from "./test-support"
 import { testTodoStore } from "../todos/test-support"
@@ -115,8 +116,8 @@ it("keeps shared events pending for an unavailable user while healthy work conti
 		expect(existsSync(bob.files.root)).toBe(false)
 		expect(todos.outbox.pending()).toHaveLength(1)
 		const owner = JSON.parse(readFileSync(join(alice.files.root, "writer.json"), "utf8")) as { pid: number }
-		expect(realpathSync(`/proc/${owner.pid}/exe`)).toBe(realpathSync(".bin/agenda"))
-		process.kill(owner.pid, "SIGKILL")
+		expect(realpathSync(`/proc/${owner.pid}/exe`)).toBe(realpathSync(".bin/core-test-owner"))
+		await restartTestCoreOwner()
 		const event = {
 			id: "healthy-during-outage",
 			kind: "clara" as const,

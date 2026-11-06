@@ -1,3 +1,4 @@
+import { request } from "node:http"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -9,6 +10,7 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn) {
 	const socketPath = join(directory, "owner.sock")
 	const create = () =>
 		createProcess(resolve(".bin/core-test-owner"), ["--socket", socketPath], { stdio: ["pipe", "pipe", "pipe"] })
+	const roots = new Map<string, string>()
 	let child: ReturnType<typeof create>
 	async function launch() {
 		child = create()
@@ -49,16 +51,42 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn) {
 		rmSync(directory, { recursive: true, force: true })
 		throw error
 	}
-	return {
+	const owner = {
+		rememberRoot(root: string, appRoot: string) {
+			roots.set(root, appRoot)
+		},
 		socketPath,
 		get pid() {
 			return child.pid
 		},
-		async restart(this: void) {
-			await stop("SIGTERM")
+		async restart(this: void, signal: NodeJS.Signals = "SIGTERM") {
+			await stop(signal)
 			rmSync(socketPath, { force: true })
 			try {
 				await launch()
+				for (const [root, appRoot] of roots)
+					await new Promise<void>((resolve, reject) => {
+						const client = request(
+							{
+								socketPath,
+								path: "/_clara/domains",
+								method: "POST",
+								agent: false,
+								headers: { "Content-Type": "application/json", "X-Clara-Proxy-Owner": "1" },
+							},
+							(response) => {
+								response.resume()
+								response.once("error", reject)
+								response.once("end", () =>
+									response.statusCode === 200
+										? resolve()
+										: reject(new Error(`Fixture root reopen failed (${response.statusCode})`)),
+								)
+							},
+						)
+						client.once("error", reject)
+						client.end(JSON.stringify({ op: "_test_open_root", _testRoot: root, appRoot }))
+					})
 			} catch (error) {
 				await stop("SIGKILL")
 				throw error
@@ -69,4 +97,21 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn) {
 			rmSync(directory, { recursive: true, force: true })
 		},
 	}
+	const key = Symbol.for("clara.test-core-owner")
+	;(globalThis as typeof globalThis & { [key]?: typeof owner })[key] = owner
+	return owner
+}
+
+/** Kill/restart the real disposable application owner, retaining its Node client. */
+export async function restartTestCoreOwner() {
+	const key = Symbol.for("clara.test-core-owner")
+	const owner = (
+		globalThis as typeof globalThis & {
+			[key]?: { pid?: number; restart: (signal: NodeJS.Signals) => Promise<void> }
+		}
+	)[key]
+	if (!owner) throw new Error("Disposable Core owner is not running")
+	const before = owner.pid
+	await owner.restart("SIGKILL")
+	return { before, after: owner.pid }
 }

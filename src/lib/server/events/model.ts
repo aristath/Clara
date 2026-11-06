@@ -1,3 +1,4 @@
+import { calculationQuery } from "../core/agenda-engine"
 import { calendarQuery } from "./engine"
 
 export type JsonObject = Record<string, unknown>
@@ -112,30 +113,10 @@ export interface EventOccurrenceQueryResult {
 	truncated: boolean
 	nextCursor: string | null
 }
-export async function normalizeEventInput(input: EventItemInput, signal?: AbortSignal): Promise<Omit<EventItem, "id">> {
-	const { id: _, ...event } = await calendarQuery<EventItem>(
-		{
-			operation: "normalizeEvent",
-			event: {
-				id: 0,
-				title: input.title,
-				description: input.description ?? "",
-				allDay: input.allDay ?? false,
-				at: input.at,
-				duration: input.duration ?? "",
-				recurrence: input.recurrence ?? null,
-				metadata: input.metadata ?? {},
-				inclusionRules: input.inclusionRules,
-				additionalDates: input.additionalDates,
-				excludedDates: input.excludedDates,
-				exclusionRules: input.exclusionRules,
-				exceptions: input.exceptions,
-			},
-		},
-		signal,
-	)
-	return event
+export function normalizeEventInput(input: EventItemInput, signal?: AbortSignal): Promise<Omit<EventItem, "id">> {
+	return calculationQuery("calendar", { op: "normalize-event", input }, signal)
 }
+
 export function normalizeScheduledDate(
 	at: unknown,
 	recurrence: unknown,

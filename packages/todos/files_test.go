@@ -338,8 +338,9 @@ func TestSymlinksAndConflictingCopies(t *testing.T) {
 	h.assertError("query", Object{"options": Object{"archived": "all"}}, "")
 	_ = os.Remove(path)
 	_ = os.WriteFile(filepath.Join(h.root, "active/renamed.json"), []byte("{}"), 0600)
-	if len(array(object(h.must("page", nil))["warnings"])) != 1 {
-		t.Fatal("invalid filename unreported")
+	warnings := array(object(h.must("page", nil))["warnings"])
+	if len(warnings) != 2 || !strings.Contains(fmt.Sprint(warnings), "filename") || !strings.Contains(fmt.Sprint(warnings), "Todo 1 is unavailable") {
+		t.Fatal("invalid filename and missing known record must both remain visible", warnings)
 	}
 	h.assertError("query", Object{"options": Object{"archived": "all"}}, "filename")
 }

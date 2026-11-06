@@ -27,6 +27,7 @@ export interface DomainReply<T> {
 	next?: Record<string, unknown>
 	delay?: number
 	source?: unknown
+	agenda?: unknown
 	observation?: Observation
 	numbers?: SpecialNumber[]
 	json?: boolean
@@ -41,6 +42,15 @@ export const domainTransport = createGoQuery(
 	() => JSON.stringify(domainOwnerAddress()),
 	() => join(appRoot(), "scripts/core-owner-client.mjs"),
 )
+interface AgendaObservation {
+	owner: string
+	version: number
+	eventRecords: Record<string, number[]>
+	todoRecords: Record<string, Record<string, boolean>>
+	events: Record<string, unknown>
+	todos: Record<string, unknown>
+}
+let agenda: AgendaObservation | undefined
 let source: unknown
 let observation: Observation | undefined
 const active = new Map<string, Record<string, unknown>>()
@@ -72,20 +82,37 @@ function settingsAdmission(request: Record<string, unknown>) {
 
 // These are opaque Go-authored observations, not another evaluator or writer.
 export function domainObservations(
-	state?: Pick<DomainReply<unknown>, "source" | "observation"> & {
+	state?: Pick<DomainReply<unknown>, "source" | "observation" | "agenda"> & {
 		pending?: Record<string, unknown>
 		settled?: string
 	},
 ) {
-	if (state) remember({ result: undefined, source: state.source, observation: state.observation })
+	if (state)
+		remember({ result: undefined, source: state.source, observation: state.observation, agenda: state.agenda })
 	if (state?.pending && typeof state.pending.callId === "string") active.set(state.pending.callId, state.pending)
 	if (state?.settled) active.delete(state.settled)
-	return { source, observation, active: [...active.values()] }
+	return { source, observation, agenda, active: [...active.values()] }
 }
 
 function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 	decodeGoValues(reply)
 	source ??= reply.source
+	if (reply.agenda) {
+		const incoming = reply.agenda as AgendaObservation
+		const previousBorn = agenda && Number(agenda.owner.split(":")[1])
+		const born = Number(incoming.owner.split(":")[1])
+		if (
+			!agenda ||
+			(incoming.owner === agenda.owner && incoming.version >= agenda.version) ||
+			(incoming.owner !== agenda.owner && !(Number.isFinite(previousBorn) && born < previousBorn!))
+		) {
+			agenda = {
+				...incoming,
+				events: { ...incoming.events, ...agenda?.events },
+				todos: { ...incoming.todos, ...agenda?.todos },
+			}
+		}
+	}
 	if (reply.observation) {
 		const incoming = reply.observation
 		const born = Number(incoming.owner.split(":")[1])

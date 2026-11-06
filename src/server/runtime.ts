@@ -82,13 +82,13 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 				shuttingDown = true
 				clearTimeout(startupRetry)
 				closeSockets()
+				// Reject new application requests above, but leave private owner effects
+				// reachable while native-backed callbacks settle accepted work.
+				const results = await Promise.allSettled([background ? stopBackgroundServices() : Promise.resolve()])
 				const httpClosed = closeHttpServer()
 				// Close persistent SSE/stream connections as well as idle keep-alives.
 				if ("closeAllConnections" in server) server.closeAllConnections()
-				const results = await Promise.allSettled([
-					background ? stopBackgroundServices() : Promise.resolve(),
-					httpClosed,
-				])
+				results.push(...(await Promise.allSettled([httpClosed])))
 				const errors = results.filter((result) => result.status === "rejected")
 				if (errors.length)
 					throw new AggregateError(

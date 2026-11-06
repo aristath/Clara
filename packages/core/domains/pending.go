@@ -59,7 +59,7 @@ func (h *Handler) privateRequest(ctx context.Context, input *j.Object) *j.Object
 		return j.New("error", "Write retained while its caller process identity is unavailable", "retryable", true, "next", input.Copy(), "delay", 250)
 	}
 	if consumer == "" || id == "" || !retainedWrite(input) {
-		return h.privateCall(input)
+		return h.privateCallContext(ctx, input)
 	}
 	h.pendingMu.Lock()
 	if err := ctx.Err(); err != nil {
@@ -167,5 +167,6 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
 	h.cancel()
+	_ = h.agenda.Close()
 	h.settings.Close()
 }

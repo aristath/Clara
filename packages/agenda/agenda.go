@@ -2,14 +2,9 @@
 package agenda
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -296,32 +291,9 @@ func (e *Engine) calculate(ctx context.Context, q Object, sources []any) (calend
 			}
 		}
 	}
-	input := encode(request)
-	if int64(len(input)) > config.MaxRequestBytes {
-		return page, errors.New("Calendar request exceeds configured byte safeguard")
-	}
-	// The upstream iterator cannot interrupt every search step. A separate child
-	// keeps cancellation effective without terminating either owning store.
-	command := exec.CommandContext(ctx, e.Calculator, text(q["calendarConfig"]))
-	command.Stdin = bytes.NewReader(input)
-	var diagnostic bytes.Buffer
-	command.Stderr = &diagnostic
-	output, err := command.Output()
-	if ctx.Err() != nil {
-		return page, errors.New("Calendar operation cancelled")
-	}
+	output, err := e.Calculate(ctx, encode(request), text(q["calendarConfig"]))
 	if err != nil {
-		var message struct{ Error string }
-		if json.Unmarshal(diagnostic.Bytes(), &message) == nil && message.Error != "" {
-			return page, errors.New(message.Error)
-		}
-		if diagnostic.Len() > 0 {
-			return page, errors.New(diagnostic.String())
-		}
 		return page, err
-	}
-	if int64(len(output)) > config.MaxResponseBytes {
-		return page, errors.New("Calendar response exceeds configured byte safeguard")
 	}
 	if err = calendar.Decode(output, &page); err != nil {
 		return page, err
@@ -378,11 +350,14 @@ func project(rows []calendar.Occurrence, todos []any) []any {
 	return entries
 }
 
-// SiblingCalculator locates the calculation executable built with the owner.
-func SiblingCalculator() string {
-	path, err := os.Executable()
-	if err != nil {
-		return ".bin/calendar"
+// Close stops scheduling and local calculations. Physical callbacks remain in
+// their existing host, which retains their outcomes across this owner's restart.
+func (e *Engine) Close() error {
+	e.Automations.Shutdown()
+	e.mu.Lock()
+	for _, cancel := range e.pending {
+		cancel()
 	}
-	return filepath.Join(filepath.Dir(path), "calendar")
+	e.mu.Unlock()
+	return e.Automations.Close()
 }

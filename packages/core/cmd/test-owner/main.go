@@ -29,7 +29,15 @@ import (
 func object(v any) *j.Object { o, _ := v.(*j.Object); return o }
 func main() {
 	socketPath := flag.String("socket", "", "disposable fixture socket")
+	library := flag.String("library", "", "disposable browser fixture library")
 	flag.Parse()
+	if *library != "" {
+		if err := runLibrary(*library, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *socketPath == "" {
 		panic("an explicit disposable socket is required")
 	}
@@ -196,7 +204,7 @@ func main() {
 
 func serveDomain(w http.ResponseWriter, r *http.Request, domain *domains.Handler) {
 	r = r.WithContext(domains.WithConsumer(r.Context(), core.OwnerProcess(r)))
-	if r.Method == "POST" {
+	if r.Method == "POST" && r.URL.Path == "/_clara/domains" {
 		data, err := io.ReadAll(r.Body)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
@@ -219,17 +227,27 @@ func serveTestRoute(w http.ResponseWriter, r *http.Request, domain *domains.Hand
 	method, _ := input.Get("method").(string)
 	path, _ := input.Get("path").(string)
 	user, _ := input.Get("user").(string)
-	request, err := http.NewRequestWithContext(r.Context(), method, "http://fixture"+path, bytes.NewReader(j.Encode(input.Get("value"))))
+	data := j.Encode(input.Get("value"))
+	if raw, ok := input.Get("raw").(string); ok {
+		data = []byte(raw)
+	}
+	request, err := http.NewRequestWithContext(r.Context(), method, "http://fixture"+path, bytes.NewReader(data))
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 		return
+	}
+	if stores := object(input.Get("stores")); stores != nil {
+		events, _ := stores.Get("events").(string)
+		handle, _ := stores.Get("handle").(string)
+		todos, _ := stores.Get("todos").(string)
+		request = request.WithContext(domains.WithAgendaStores(request.Context(), events, handle, todos))
 	}
 	response := httptest.NewRecorder()
 	if !domain.Serve(response, request, user, false) {
 		response.WriteHeader(404)
 	}
 	value, err := j.Decode(response.Body.Bytes())
-	reply := j.New("result", value)
+	reply := j.New("result", value, "status", response.Code)
 	if response.Code >= 400 {
 		reply.Set("error", object(value).Get("message"))
 		reply.Set("status", response.Code)

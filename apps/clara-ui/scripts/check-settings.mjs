@@ -7,7 +7,7 @@ const fixture = await nativeFixture(),
 	{ browser, port } = fixture
 const validate = (op, value) => {
 	const result = JSON.parse(
-		execFileSync(resolve(import.meta.dirname, "../../../.bin/settings"), [], {
+		execFileSync(resolve(import.meta.dirname, "../../../.bin/core-test-owner"), ["--library", "settings"], {
 			input: JSON.stringify({ id: 1, request: { op, value, microphones: 2, workspace: "/fixture/user-1" } }) + "\n",
 			encoding: "utf8",
 		}),

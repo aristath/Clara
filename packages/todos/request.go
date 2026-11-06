@@ -3,9 +3,11 @@ package todos
 import (
 	"errors"
 	"fmt"
+	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -15,10 +17,14 @@ import (
 // Request timestamps retain the caller's clock, including tests using a controlled clock.
 type Engine struct {
 	mu     sync.Mutex
+	known  map[string]map[float64]bool
+	guards storage.DirectoryObservations
 	stores map[string]*store
 }
 
-func NewEngine() *Engine { return &Engine{stores: map[string]*store{}} }
+func NewEngine() *Engine {
+	return &Engine{known: map[string]map[float64]bool{}, guards: storage.DirectoryObservations{}, stores: map[string]*store{}}
+}
 
 func (e *Engine) Run(q Object) (any, error) {
 	e.mu.Lock()
@@ -72,6 +78,11 @@ func (e *Engine) run(q Object) (any, error) {
 		s = &store{files: &fileStore{root: root, now: func() float64 { return float64(time.Now().UnixMilli()) }}}
 		e.stores[root] = s
 	}
+	if e.known[root] == nil {
+		e.known[root] = map[float64]bool{}
+	}
+	s.files.known = e.known[root]
+	s.files.guard = func(establish bool) error { return e.guard(root, establish) }
 	s.files.now = func() float64 { return float64(time.Now().UnixMilli()) }
 	if now, ok := q["now"].(float64); ok {
 		s.files.now = func() float64 { return now }
@@ -87,6 +98,8 @@ func (e *Engine) run(q Object) (any, error) {
 	}
 	context := object(q["context"])
 	switch op {
+	case "ensure":
+		return nil, s.files.ensure()
 	case "create":
 		return s.create(object(q["input"]), context)
 	case "update":
@@ -166,4 +179,52 @@ func Reply(value any, err error) []byte {
 		return []byte(fmt.Sprintf(`{"error":%q}`, err.Error()))
 	}
 	return b
+}
+
+// Checkpoint binds initialized stores to their original directories across owner replacement.
+func (e *Engine) Checkpoint() map[string][]storage.DirectoryIdentity {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.guards.Snapshot()
+}
+func (e *Engine) Observe(guards map[string][]storage.DirectoryIdentity) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.guards.Restore(guards)
+}
+func (e *Engine) guard(root string, establish bool) error {
+	if establish {
+		return e.guards.Remember(root, "active", "archived", "operations", "outbox")
+	}
+	return e.guards.Check(root)
+}
+
+func (e *Engine) KnownRecords() map[string]map[string]bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	result := map[string]map[string]bool{}
+	for root, known := range e.known {
+		records := map[string]bool{}
+		for id, archived := range known {
+			records[strconv.FormatFloat(id, 'f', -1, 64)] = archived
+		}
+		result[root] = records
+	}
+	return result
+}
+func (e *Engine) ObserveRecords(records map[string]map[string]bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for root, ids := range records {
+		if e.known[root] == nil {
+			known := map[float64]bool{}
+			for key, archived := range ids {
+				id, err := strconv.ParseFloat(key, 64)
+				if err == nil && positive(id) {
+					known[id] = archived
+				}
+			}
+			e.known[root] = known
+		}
+	}
 }

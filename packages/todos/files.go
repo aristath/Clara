@@ -15,6 +15,8 @@ import (
 )
 
 type fileStore struct {
+	known                    map[float64]bool
+	guard                    func(bool) error
 	root                     string
 	pending                  []Object
 	recovering, initializing bool
@@ -42,7 +44,18 @@ func (f *fileStore) read(path string, validate func(Object) error) (Object, erro
 func (f *fileStore) write(path string, r Object, validate func(Object) error) (bool, error) {
 	return writeRecord(filepath.Join(f.root, path), r, validate)
 }
-func (f *fileStore) ensure() error {
+func (f *fileStore) ensure() (err error) {
+	if f.guard != nil {
+		if err = f.guard(false); err != nil {
+			return fmt.Errorf("Todo directory unavailable: %w", err)
+		}
+		defer func() {
+			if err == nil {
+				err = f.guard(true)
+			}
+		}()
+	}
+
 	if err := realDirectory(f.root); err != nil {
 		return err
 	}
@@ -209,6 +222,16 @@ func validateOperation(op Object) error {
 	return nil
 }
 func (f *fileStore) setPending(op Object) {
+	if f.known == nil {
+		f.known = map[float64]bool{}
+	}
+	for _, value := range array(op["writes"]) {
+		f.known[number(object(value)["id"])] = object(value)["archivedAt"] != nil
+	}
+	for _, id := range array(op["deletes"]) {
+		delete(f.known, number(id))
+	}
+
 	for i, r := range f.pending {
 		if r["id"] == op["id"] {
 			f.pending[i] = op
@@ -345,7 +368,20 @@ func (f *fileStore) materialize(op Object) error {
 	}
 	return f.remove("operations/" + text(op["id"]) + ".json")
 }
-func (f *fileStore) get(id float64) (Object, error) {
+func (f *fileStore) get(id float64) (record Object, err error) {
+	defer func() {
+		if err == nil && record != nil {
+			if f.known == nil {
+				f.known = map[float64]bool{}
+			}
+			f.known[id] = record["archivedAt"] != nil
+		}
+		_, known := f.known[id]
+		if err == nil && record == nil && known {
+			err = errors.New("Known todo record is temporarily unavailable; restore its files")
+		}
+	}()
+
 	if err := f.recover(); err != nil {
 		return nil, err
 	}
@@ -404,6 +440,17 @@ func (f *fileStore) iterate(archived any, onError func(string), visit func(Objec
 			add(id)
 		}
 	}
+	knownIDs := []float64{}
+	for id, isArchived := range f.known {
+		if !seen[id] && (archived == "all" || isArchived == archived) {
+			knownIDs = append(knownIDs, id)
+		}
+	}
+	sort.Float64s(knownIDs)
+	for _, id := range knownIDs {
+		add(id)
+	}
+
 	for _, op := range f.pending {
 		for _, v := range array(op["writes"]) {
 			add(number(object(v)["id"]))

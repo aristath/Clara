@@ -28,7 +28,7 @@ seed(
 let profile = "user-1"
 const query = (op, path = "", options = {}) => {
 	const reply = JSON.parse(
-		execFileSync(join(root, ".bin/workspace-files"), [], {
+		execFileSync(join(root, ".bin/core-test-owner"), ["--library", "workspace"], {
 			input:
 				JSON.stringify({ id: 1, request: { op, path, root: workspace, userId: profile, ...options } }) + "\n",
 			encoding: "utf8",

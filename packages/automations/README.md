@@ -7,15 +7,15 @@ history and retention, event outbox state, effect intents/results, scheduling,
 event dispatch, execution coordination, recovery and shutdown draining. The current files, identifiers, API/tool shapes, and user ownership are
 preserved.
 
-The package runs inside `.bin/agenda`. Scheduling reads the existing Go todo and
+The package runs inside the Go Core application through `packages/agenda`. Scheduling reads the existing Go todo and
 calendar owners through that coordinator; it does not open additional writers for
 their data. Date normalization and recurrence calculations use the calendar
 package and the timezone in `data/calendar.json`.
 
 TypeScript adapters supply user contexts, activity subscriptions and calls to
 the existing notification, todo and model integrations. Native timers refresh
-users, expand schedules and drain the existing outboxes. Core invokes integration
-callbacks over the existing agenda transport; returned results are saved before
+users, expand schedules and drain the existing outboxes. The existing Node execution host invokes integration
+callbacks through the private Core transport; returned results are saved before
 acknowledgement, including after a lost reply. Model selection remains
 in Clara's existing settings. There is no separate service or configuration path.
 

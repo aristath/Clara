@@ -292,4 +292,12 @@ describe("todo tools", () => {
 		const archivedItem = (archived as unknown as { data: { items: { archived_at: unknown }[] } }).data.items[0]
 		expect(archivedItem?.archived_at).toBeTypeOf("number")
 	})
+	it("retains a local mutation result when its execution context is cancelled", async () => {
+		const controller = new AbortController()
+		const creating = tool("todo_add").execute({ title: "Accepted local work" }, { signal: controller.signal })
+		controller.abort()
+		const result = await creating
+		expect(result).toMatchObject({ ok: true, data: { item: { id: 1, title: "Accepted local work" } } })
+		expect(todo.getItem(1)?.title).toBe("Accepted local work")
+	})
 })

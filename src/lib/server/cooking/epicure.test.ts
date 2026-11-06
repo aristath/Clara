@@ -1,7 +1,6 @@
-import { afterAll, describe, expect, it } from "vitest"
-import { closeCookingEngine, cookingQuery } from "./epicure"
-
-afterAll(closeCookingEngine)
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { describe, expect, it } from "vitest"
+import { cookingQuery } from "./epicure"
 
 describe("local Go cooking engine", () => {
 	it("returns useful cooking evidence from all three models", async () => {
@@ -29,7 +28,7 @@ describe("local Go cooking engine", () => {
 		const result = await cookingQuery("neighbors", { ingredient: "rice", limit: 100 })
 		expect(result.results).toHaveLength(100)
 		const pairings = await cookingQuery("find_pairings", {
-			ingredients: Array.from({ length: 100 }, () => "rice"),
+			ingredients: Array.from({ length: 12000 }, () => "rice"),
 			limit: 60,
 		})
 		expect(pairings.ingredients).toEqual(["rice"])
@@ -60,8 +59,8 @@ describe("local Go cooking engine", () => {
 		await expect(cancelled).rejects.toThrow(/cancelled/)
 		expect((await unaffected).results).toHaveLength(2)
 	})
-	it("starts a fresh child after explicit shutdown", async () => {
-		closeCookingEngine()
+	it("reloads its models after Core owner replacement", async () => {
+		await restartTestCoreOwner()
 		expect((await cookingQuery("neighbors", { ingredient: "rice", limit: 1 })).results).toHaveLength(1)
 	})
 })

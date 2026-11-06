@@ -22,7 +22,7 @@ afterEach(() => {
 it("shares one store between async mutations and synchronous reads, preserving concurrent edits", async () => {
 	const directory = temporary()
 	const client = createGoQuery(
-		() => resolve(".bin/agenda"),
+		() => resolve(".bin/test-todos"),
 		() => resolve("scripts/go-store-worker.mjs"),
 	)
 	const scope = { domain: "todos", directory, calendarConfig: resolve("data/calendar.json") }
@@ -45,7 +45,7 @@ it("shares one store between async mutations and synchronous reads, preserving c
 it("rejects missing async transports and executables and recovers on the next request", async () => {
 	const root = temporary(),
 		script = join(root, "scripts/go-store-worker.mjs"),
-		executable = join(root, ".bin/agenda")
+		executable = join(root, ".bin/test-todos")
 	const client = createGoQuery(
 		() => executable,
 		() => script,
@@ -55,7 +55,7 @@ it("rejects missing async transports and executables and recovers on the next re
 	copyFileSync(resolve("scripts/go-store-worker.mjs"), script)
 	await expect(client.async({})).rejects.toThrow(/ENOENT/)
 	mkdirSync(join(root, ".bin"))
-	symlinkSync(resolve(".bin/agenda"), executable)
+	symlinkSync(resolve(".bin/test-todos"), executable)
 	expect(await client.async({ domain: "todos", op: "query", directory: join(root, "data") })).toEqual([])
 })
 
@@ -70,7 +70,7 @@ it.each(["process.exit(7)", 'throw new Error("I/O worker crashed")'])(
 		)
 		const source = `
 import {createGoQuery} from ${JSON.stringify(pathToFileURL(resolve("src/lib/server/core/go-engine.ts")).href)}
-const client=createGoQuery(()=>${JSON.stringify(resolve(".bin/agenda"))},()=>${JSON.stringify(script)})
+const client=createGoQuery(()=>${JSON.stringify(resolve(".bin/test-todos"))},()=>${JSON.stringify(script)})
 const settled=Promise.allSettled([client.async({}),client.async({})])
 try {client({});throw new Error("Worker failure was ignored")}catch(error){console.log(error.message)}
 console.log((await settled).map(result=>result.status).join(","))
@@ -173,7 +173,7 @@ it("keeps timers and synchronous reads responsive during a slow native recurrenc
 	const directory = temporary()
 	const source = `
 import {createGoQuery} from ${JSON.stringify(pathToFileURL(resolve("src/lib/server/core/go-engine.ts")).href)}
-const query=createGoQuery(()=>${JSON.stringify(resolve(".bin/agenda"))},()=>${JSON.stringify(resolve("scripts/go-store-worker.mjs"))})
+const query=createGoQuery(()=>${JSON.stringify(resolve(".bin/test-todos"))},()=>${JSON.stringify(resolve("scripts/go-store-worker.mjs"))})
 const scope={domain:"todos",directory:${JSON.stringify(directory)},calendarConfig:${JSON.stringify(resolve("data/calendar.json"))}}
 await query.async({...scope,op:"create",input:{title:"Slow",dueAt:"2026-01-01 09:00",recurrence:{frequency:"secondly",bySetPosition:[2]}}})
 query.async({...scope,op:"update",id:1,patch:{done:true}}).catch(()=>{})

@@ -12,7 +12,7 @@ const directory = await mkdtemp(join(tmpdir(), "clara-native-todos-"))
 const now = Date.parse("2026-11-04T12:00:00Z")
 const store = (request) => {
 	const response = JSON.parse(
-		execFileSync(resolve(root, ".bin/agenda"), [], {
+		execFileSync(resolve(root, ".bin/test-todos"), [], {
 			input:
 				JSON.stringify({
 					id: 1,

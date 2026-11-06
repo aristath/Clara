@@ -110,7 +110,8 @@ describe("Go todo storage through Core", () => {
 		expect(() => store.queryItems({ archived: "all" })).toThrow()
 		rmSync(path)
 		writeFileSync(join(root, "active/renamed.json"), "{}")
-		expect(store.queryPage().warnings).toHaveLength(1)
+		expect(store.queryPage().warnings).toHaveLength(2)
+		expect(store.queryPage().warnings.join(" ")).toContain("Todo 1 is unavailable")
 		expect(() => store.queryItems({ archived: "all" })).toThrow("filename")
 	})
 	it("retains allocation state without reusing deleted IDs", async () => {

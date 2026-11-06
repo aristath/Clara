@@ -1,6 +1,6 @@
 // Run Clara's real agent loop and cooking tools against a configured live LLM.
 // node scripts/eval-cooking.mjs /private/path/settings.json /tmp/cooking-report.json
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "vite"
 
 const [settingsPath, reportPath] = process.argv.slice(2)
@@ -13,7 +13,6 @@ const report = {
 	scope: "Clara agent loop + cooking tools + live configured LLM; isolated cooking context, not the deployed chat UI",
 	cases: [],
 }
-let closeCookingEngine
 try {
 	const { runAgent } = await vite.ssrLoadModule("/src/lib/server/llm/agent/engine.ts")
 	const { createLLMClient, streamChatCompletion } = await vite.ssrLoadModule("/src/lib/server/integrations/llm.ts")
@@ -21,7 +20,9 @@ try {
 	const { applyLlmStringsToToolDefinition } = await vite.ssrLoadModule("/src/lib/server/llm/strings.ts")
 	const { toolResultToText } = await vite.ssrLoadModule("/src/lib/server/tools/types.ts")
 	const { normalizeToolArguments } = await vite.ssrLoadModule("/src/lib/server/tools/argument-normalization.ts")
-	;({ closeCookingEngine } = await vite.ssrLoadModule("/src/lib/server/cooking/epicure.ts"))
+	const { domainOwnerAddress } = await vite.ssrLoadModule("/src/lib/server/core/domain-client.ts")
+	if (!existsSync(domainOwnerAddress().socketPath))
+		throw new Error("Start the matching local Go Core before running the cooking evaluation")
 	const tools = cookingTools.map((tool) => ({
 		...tool,
 		definition: applyLlmStringsToToolDefinition(tool.definition),
@@ -93,6 +94,5 @@ try {
 	if (report.cases.some((entry) => entry.error)) throw new Error(`Cooking evaluation failed; see ${reportPath}`)
 } finally {
 	writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n")
-	closeCookingEngine?.()
 	await vite.close()
 }

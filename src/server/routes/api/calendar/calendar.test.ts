@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { __setEventHandleForTests, createEventStore, type EventHandle } from "$lib/server/events/store"
 import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "$lib/server/todos/store"
 import type { CalendarEntry } from "@clara/shared"
-import { GET } from "./route"
+import { calendarGET as GET } from "../../../test-agenda-api"
 
 interface CalendarPage {
 	entries: CalendarEntry[]

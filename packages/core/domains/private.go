@@ -35,7 +35,8 @@ func (h *Handler) userID(raw string) (string, error) {
 	return auth.RequireUserID(raw, "user id")
 }
 
-func (h *Handler) privateCall(input *j.Object) (reply *j.Object) {
+func (h *Handler) privateCall(input *j.Object) *j.Object { return h.privateCallContext(h.done, input) }
+func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (reply *j.Object) {
 	if numbers, ok := input.Get("numbers").([]any); ok {
 		if _, err := j.DecodeSpecialNumbers(input, numbers); err != nil {
 			return j.New("error", err.Error())
@@ -80,6 +81,9 @@ func (h *Handler) privateCall(input *j.Object) (reply *j.Object) {
 	defer func() {
 		identity := wireObject(source)
 		reply.Set("source", identity)
+		if input.Get("domain") == "agenda" || input.Get("domain") == "agenda-tool" {
+			reply.Set("agenda", h.agendaCheckpoint())
+		}
 		if next, ok := reply.Get("next").(*j.Object); ok {
 			next.Set("source", identity)
 		}
@@ -89,6 +93,12 @@ func (h *Handler) privateCall(input *j.Object) (reply *j.Object) {
 		return j.New("error", err.Error())
 	}
 	switch stringValue(input.Get("domain")) {
+	case "agenda-tool":
+		return h.agendaToolCall(ctx, input)
+	case "agenda":
+		return h.agendaCall(ctx, input)
+	case "calendar":
+		return h.calendarCall(ctx, input)
 	case "tool":
 		return h.tool(user, input)
 	case "settings":

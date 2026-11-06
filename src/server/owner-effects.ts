@@ -20,6 +20,12 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			switch (body.action) {
 				case "domainObservations":
 					return Response.json({ value: domainEffects.domainObservations(body.args) })
+				case "agendaChanged":
+					return Response.json({ value: await domainEffects.agendaChanged() })
+				case "calendarSyncStatus":
+					return Response.json({ value: await domainEffects.calendarSyncStatus() })
+				case "runCalendarSync":
+					return Response.json({ value: await domainEffects.runCalendarSync() })
 				case "settingsDeviceApplied":
 					return Response.json({ value: await domainEffects.settingsDeviceApplied(args) })
 				case "validateBreathingPreset":

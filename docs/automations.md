@@ -2,8 +2,8 @@
 
 Automations are structured rules in the active user's server-owned `automations/` files.
 The [Go automations package](../packages/automations/README.md) owns rule normalization,
-matching, scheduling, event dispatch, execution coordination, recovery, and durable event/effect records. It runs in
-`.bin/agenda` with the existing calendar and todo owners. TypeScript supplies user context,
+matching, scheduling, event dispatch, execution coordination, recovery, and durable event/effect records. It runs inside Go Core
+through `packages/agenda` with the existing calendar and todo owners. TypeScript supplies user context,
 activity subscriptions, and calls to the existing action integrations.
 See [storage and recovery](automation-storage.md).
 [Playbooks](playbooks.md) provide executable

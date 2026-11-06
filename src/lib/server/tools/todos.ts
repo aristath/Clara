@@ -1,20 +1,7 @@
-import { completeDateSchema, optionalDateArg, recurrenceSchema } from "./schedule-schema"
-import { llmString } from "../llm/strings"
-import {
-	getTodoHandle,
-	TODO_PRIORITIES,
-	type JsonObject,
-	type TodoItem,
-	type TodoItemPatch,
-	type TodoPriority,
-} from "../todos/store"
-import {
-	optionalBooleanArg,
-	optionalFiniteNumberArg,
-	optionalStringArg,
-	requiredStringArg,
-	type BuiltinTool,
-} from "./types"
+import { completeDateSchema, recurrenceSchema } from "./schedule-schema"
+import { getTodoHandle, TODO_PRIORITIES } from "../todos/store"
+import { executeAgendaTool } from "../core/agenda-tools"
+import type { BuiltinTool } from "./types"
 
 const nullableDueAtSchema = { anyOf: [completeDateSchema, { type: "null" }] } as const
 const prioritySchema = { type: "string", enum: TODO_PRIORITIES } as const
@@ -46,23 +33,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
-			const item = await getTodoHandle().createItem({
-				title: requiredStringArg(args.title, "title"),
-				description: optionalStringArg(args.description, "description"),
-				priority: optionalPriorityArg(args.priority),
-				tags: optionalTagsArg(args.tags),
-				dependencyIds: optionalDependencyIdsArg(args.dependency_ids),
-				dueAt: optionalDateArg(args.due_at, "due_at"),
-				recurrence: optionalNullableJsonObjectArg(args.recurrence, "recurrence"),
-				metadata: jsonObjectArg(args.metadata, "metadata"),
-			})
-			return {
-				ok: true,
-				text: llmString("tool_results.todo_item.added", { id: item.id }),
-				data: { item: publicItem(item) },
-			}
-		},
+		execute: (args, ctx) => executeAgendaTool("todo_add", args, { directory: getTodoHandle().root }, ctx),
 	},
 	{
 		name: "todo_change",
@@ -90,36 +61,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
-			const id = requiredIdArg(args.id)
-			const patch: TodoItemPatch = {}
-			if (Object.hasOwn(args, "title")) patch.title = requiredStringArg(args.title, "title")
-			if (Object.hasOwn(args, "description"))
-				patch.description = optionalStringArg(args.description, "description") ?? ""
-			if (Object.hasOwn(args, "done")) patch.done = optionalBooleanArg(args.done, "done")
-			if (Object.hasOwn(args, "priority")) patch.priority = optionalPriorityArg(args.priority)
-			if (Object.hasOwn(args, "tags")) patch.tags = optionalTagsArg(args.tags) ?? []
-			if (Object.hasOwn(args, "dependency_ids"))
-				patch.dependencyIds = optionalDependencyIdsArg(args.dependency_ids) ?? []
-			if (Object.hasOwn(args, "due_at")) patch.dueAt = optionalDateArg(args.due_at, "due_at")
-			if (Object.hasOwn(args, "recurrence"))
-				patch.recurrence = optionalNullableJsonObjectArg(args.recurrence, "recurrence")
-			if (Object.hasOwn(args, "archived")) patch.archived = optionalBooleanArg(args.archived, "archived")
-			if (Object.hasOwn(args, "metadata")) patch.metadata = jsonObjectArg(args.metadata, "metadata") ?? {}
-			const item = await getTodoHandle().updateItem(id, patch)
-			if (!item) {
-				return {
-					ok: false,
-					text: llmString("tool_results.todo_item.not_found", { id }),
-					data: { id, found: false },
-				}
-			}
-			return {
-				ok: true,
-				text: llmString("tool_results.todo_item.changed", { id }),
-				data: { item: publicItem(item) },
-			}
-		},
+		execute: (args, ctx) => executeAgendaTool("todo_change", args, { directory: getTodoHandle().root }, ctx),
 	},
 	{
 		name: "todo_complete",
@@ -138,24 +80,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
-			const id = requiredIdArg(args.id)
-			const done = Object.hasOwn(args, "done") ? (optionalBooleanArg(args.done, "done") ?? true) : true
-			const item = await getTodoHandle().updateItem(id, { done })
-			if (!item) {
-				return {
-					ok: false,
-					text: llmString("tool_results.todo_item.not_found", { id }),
-					data: { id, found: false },
-				}
-			}
-			const nextItem = done ? getTodoHandle().getSuccessor(id) : null
-			return {
-				ok: true,
-				text: llmString(done ? "tool_results.todo_item.completed" : "tool_results.todo_item.reopened", { id }),
-				data: { item: publicItem(item), next_item: nextItem ? publicItem(nextItem) : null },
-			}
-		},
+		execute: (args, ctx) => executeAgendaTool("todo_complete", args, { directory: getTodoHandle().root }, ctx),
 	},
 	{
 		name: "todo_remove",
@@ -173,17 +98,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const id = requiredIdArg(args.id)
-			const deleted = getTodoHandle().deleteItem(id)
-			return {
-				ok: deleted,
-				text: deleted
-					? llmString("tool_results.todo_item.removed", { id })
-					: llmString("tool_results.todo_item.not_found", { id }),
-				data: { id, deleted },
-			}
-		},
+		execute: (args, ctx) => executeAgendaTool("todo_remove", args, { directory: getTodoHandle().root }, ctx),
 	},
 	{
 		name: "todo_show",
@@ -201,22 +116,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const id = requiredIdArg(args.id)
-			const item = getTodoHandle().getItem(id)
-			if (!item) {
-				return {
-					ok: false,
-					text: llmString("tool_results.todo_item.not_found", { id }),
-					data: { id, found: false },
-				}
-			}
-			return {
-				ok: true,
-				text: llmString("tool_results.todo_item.shown", { id }),
-				data: { item: publicItem(item) },
-			}
-		},
+		execute: (args, ctx) => executeAgendaTool("todo_show", args, { directory: getTodoHandle().root }, ctx),
 	},
 	{
 		name: "todo_query",
@@ -237,126 +137,6 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const query = optionalStringArg(args.query, "query")?.trim()
-			const done = Object.hasOwn(args, "done") ? optionalBooleanArg(args.done, "done") : undefined
-			const archived = optionalArchiveFilter(args.archived)
-			const page = getTodoHandle().queryPage({
-				query: query ?? "",
-				done,
-				archived,
-				limit: optionalFiniteNumberArg(args.limit, "limit"),
-				cursor: optionalStringArg(args.cursor, "cursor"),
-			})
-			const items = page.items
-			return {
-				ok: true,
-				text: llmString("tool_results.todo_query.results", {
-					count: items.length,
-					results: items.map(formatItem).join("\n") || "(none)",
-				}),
-				data: { items: items.map(publicItem), next_cursor: page.nextCursor, warnings: page.warnings },
-			}
-		},
+		execute: (args, ctx) => executeAgendaTool("todo_query", args, { directory: getTodoHandle().root }, ctx),
 	},
 ]
-
-function formatItem(item: TodoItem): string {
-	const check = item.done ? "x" : " "
-	const due = item.dueAt ? ` (due ${formatJson(item.dueAt)})` : ""
-	const priority = item.priority === "normal" ? "" : ` [${item.priority}]`
-	const dependencies = item.dependencyIds.length
-		? ` depends on ${item.dependencyIds.map((id) => `#${id}`).join(", ")}`
-		: ""
-	return `- [${check}] [${item.id}] ${item.title}${priority}${due}${dependencies}`
-}
-
-function publicItem(item: TodoItem) {
-	return {
-		id: item.id,
-		title: item.title,
-		description: item.description,
-		done: item.done,
-		priority: item.priority,
-		tags: item.tags,
-		dependency_ids: item.dependencyIds,
-		due_at: item.dueAt,
-		metadata: item.metadata,
-		sort_order: item.sortOrder,
-		created_at: item.createdAt,
-		updated_at: item.updatedAt,
-		completed_at: item.completedAt,
-		archived_at: item.archivedAt,
-		recurrence: item.recurrence,
-		recurrence_series_id: item.recurrenceSeriesId,
-		recurrence_parent_id: item.recurrenceParentId,
-		recurrence_index: item.recurrenceIndex,
-	}
-}
-
-function requiredNumberArg(value: unknown, field: string): number {
-	const number = optionalFiniteNumberArg(value, field)
-	if (number === undefined) throw new Error(`${field} must be a finite number`)
-	return number
-}
-
-function requiredIdArg(value: unknown): number {
-	const id = requiredNumberArg(value, "id")
-	if (!Number.isSafeInteger(id) || id < 1) throw new Error("id must be a positive integer")
-	return id
-}
-
-function optionalPriorityArg(value: unknown): TodoPriority | undefined {
-	if (value === undefined || value === null) return undefined
-	if (typeof value !== "string" || !TODO_PRIORITIES.includes(value as TodoPriority)) {
-		throw new Error(`priority must be one of ${TODO_PRIORITIES.join(", ")}`)
-	}
-	return value as TodoPriority
-}
-
-function optionalArchiveFilter(value: unknown): boolean | "all" | undefined {
-	if (value === undefined || value === null || value === "active") return false
-	if (value === "archived") return true
-	if (value === "all") return "all"
-	throw new Error("archived must be active, archived, or all")
-}
-
-function optionalTagsArg(value: unknown): string[] | undefined {
-	if (value === undefined || value === null) return undefined
-	if (!Array.isArray(value)) throw new Error("tags must be an array of strings")
-	return value as string[]
-}
-
-function optionalDependencyIdsArg(value: unknown): number[] | undefined {
-	if (value === undefined || value === null) return undefined
-	if (!Array.isArray(value)) throw new Error("dependency_ids must be an array of positive integer ids")
-	const ids: number[] = []
-	for (const entry of value) {
-		if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1) {
-			throw new Error("dependency_ids must be an array of positive integer ids")
-		}
-		if (!ids.includes(entry)) ids.push(entry)
-	}
-	return ids
-}
-
-function jsonObjectArg(value: unknown, field: string): JsonObject | undefined {
-	if (value === undefined || value === null) return undefined
-	return requiredJsonObjectArg(value, field)
-}
-
-function requiredJsonObjectArg(value: unknown, field: string): JsonObject {
-	if (typeof value !== "object" || value === null || Array.isArray(value))
-		throw new Error(`${field} must be an object`)
-	return value as JsonObject
-}
-
-function optionalNullableJsonObjectArg(value: unknown, field: string): JsonObject | null | undefined {
-	if (value === undefined) return undefined
-	if (value === null) return null
-	return requiredJsonObjectArg(value, field)
-}
-
-function formatJson(value: JsonObject): string {
-	return JSON.stringify(value)
-}

@@ -3,16 +3,20 @@ package domains
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
+	agenda "github.com/aristath/go-agenda"
 	identity "github.com/aristath/go-identity"
 	instructions "github.com/aristath/go-instructions"
 	settings "github.com/aristath/go-settings"
@@ -23,6 +27,13 @@ import (
 )
 
 type Handler struct {
+	agendaStateMu              sync.Mutex
+	automationTodoMu           sync.Mutex
+	agendaOwner                string
+	agendaVersion              uint64
+	agendaStateJSON            string
+	agenda                     *agenda.Engine
+	cooking                    cookingOwner
 	pendingMu                  sync.Mutex
 	pending                    map[string]*pendingWrite
 	watching                   bool
@@ -47,7 +58,7 @@ type Handler struct {
 
 func New(root, appRoot, defaultUser string, effect func(context.Context, string, string, any) (any, error)) *Handler {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Handler{root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
+	return &Handler{agendaOwner: fmt.Sprintf("agenda:%d:%s", time.Now().UnixNano(), rand.Text()), agenda: agenda.NewEngine(filepath.Join(appRoot, ".bin/calendar")), root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
 }
 
 type failure struct {
@@ -125,9 +136,17 @@ func nativeError(replyError string, status int) error {
 // separators until a dynamic segment is decoded below.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, ownerRequest bool) bool {
 	path := r.URL.Path
-	owned := path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 	if !owned {
 		return false
+	}
+	if path == "/_clara/cooking" || path == "/_clara/cooking/tool" {
+		if !ownerRequest {
+			jsonResponse(w, 401, j.New("message", "Login required"))
+			return true
+		}
+		h.cookingHTTP(w, r, path == "/_clara/cooking/tool")
+		return true
 	}
 	if path == "/_clara/domains" || path == "/_clara/domains/file" {
 		if !ownerRequest {
@@ -153,6 +172,20 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 				return true
 			}
 		}
+
+		admitted := false
+		if r.Header.Get("X-Clara-Agenda-Admission") == "1" {
+			admit := func() {
+				if admitted {
+					return
+				}
+				admitted = true
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(200)
+				_ = http.NewResponseController(w).Flush()
+			}
+			r = r.WithContext(context.WithValue(r.Context(), agendaAdmissionKey{}, admit))
+		}
 		var reply *j.Object
 		if input.Get("domain") == "configure" {
 			reply = h.Configure(context.WithoutCancel(r.Context()), input)
@@ -161,7 +194,11 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		}
 		safe, numbers := j.EncodeSpecialNumbers(reply)
 		safe.(*j.Object).Set("numbers", numbers)
-		jsonResponse(w, 200, j.New("value", safe))
+		if admitted {
+			_, _ = w.Write(j.Encode(j.New("value", safe)))
+		} else {
+			jsonResponse(w, 200, j.New("value", safe))
+		}
 		return true
 	}
 	if user == "" {
@@ -218,6 +255,9 @@ func (h *Handler) route(r *http.Request, user string) (int, any, error) {
 	path := r.URL.Path
 	if segment, found := strings.CutPrefix(path, "/api/skills/"); found && segment != "" && !strings.Contains(segment, "/") {
 		path = "/api/skills/[id]"
+	}
+	if agendaPath(path) {
+		return h.agendaHTTP(r, user)
 	}
 	switch r.Method + " " + path {
 	case "GET /api/agents", "GET /api/skills", "POST /api/skills", "GET /api/skills/[id]", "PUT /api/skills/[id]", "DELETE /api/skills/[id]":
@@ -497,4 +537,8 @@ func nonnegativeInteger(value any) bool {
 	value = j.Number(value)
 	n, ok := value.(float64)
 	return ok && n >= 0 && n <= 9007199254740991 && n == float64(int64(n))
+}
+
+func agendaPath(path string) bool {
+	return path == "/api/events" || strings.HasPrefix(path, "/api/events/") || path == "/api/todos" || strings.HasPrefix(path, "/api/todos/") || path == "/api/calendar" || path == "/api/calendar/preview" || path == "/api/calendar/normalize" || path == "/api/calendar/sync"
 }

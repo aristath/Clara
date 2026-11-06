@@ -45,9 +45,11 @@ for time-zone policies, duration semantics, cursor identities and safeguards.
 revisions, ID allocation, deletion timestamps and the durable automation outbox.
 Its `Engine` accepts JSON-shaped requests through `Run` or `Dispatch`. Clara's
 [`agenda` package](../agenda/agenda.go) composes this engine with the todo owner
-and combined calendar queries in one persistent `.bin/agenda` process. Requests
-use `domain: "events"`, `"todos"` or `"calendar"`. `npm run calendar:build` builds
-both `.bin/agenda` and the separate `.bin/calendar` calculation executable.
+and combined calendar queries inside the Go Core application. Remaining Node
+store consumers use the private Core socket with `domain: "events"`, `"todos"`
+or `"calendar"`; no second store worker is started. `npm run calendar:build`
+builds the separate `.bin/calendar` calculation executable. Go supervises each
+calculation so cancellation cannot terminate the store owner.
 
 The file layout remains `items/<shard>/<id>.json`, `state.json`, `initialized`,
 `operations/`, `deleted/` and `outbox/`. Mutations first reserve IDs and publish a

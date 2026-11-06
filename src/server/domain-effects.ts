@@ -13,6 +13,17 @@ import { domainObservations } from "$lib/server/core/domain-client"
 // These effects stay with the existing execution/resource owner. Persistence and
 // ordering belong to Go; callbacks run only after its record lock is released.
 export const domainEffects = {
+	async agendaChanged() {
+		const { notifyEventChange } = await import("$lib/server/events/store")
+		notifyEventChange()
+		return null
+	},
+	async calendarSyncStatus() {
+		return (await import("$lib/server/calendar/sync")).calendarSyncStatus()
+	},
+	async runCalendarSync() {
+		return (await import("$lib/server/calendar/sync")).runCalendarSync()
+	},
 	domainObservations(args?: unknown) {
 		return domainObservations(args as Parameters<typeof domainObservations>[0])
 	},

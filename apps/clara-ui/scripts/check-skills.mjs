@@ -14,7 +14,7 @@ await mkdir(core)
 await mkdir(overlay)
 const query = (op, args = {}) => {
 	const reply = JSON.parse(
-		execFileSync(join(root, ".bin/instructions"), [], {
+		execFileSync(join(root, ".bin/core-test-owner"), ["--library", "instructions"], {
 			input: JSON.stringify({ id: 1, request: { op, coreRoot: core, overlayRoot: overlay, ...args } }) + "\n",
 			encoding: "utf8",
 		}),

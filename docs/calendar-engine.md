@@ -73,22 +73,24 @@ because [Go time does not represent leap seconds](https://pkg.go.dev/time).
 
 ## Integration and resource safeguards
 
-Build `.bin/calendar` and `.bin/agenda` with `npm run calendar:build`. The
-calculation executable reads one JSON request from stdin and writes one JSON
-result to stdout. It receives the config filename as its only argument.
-TypeScript uses it for standalone date calculations; the agenda owner uses it
-for combined calendar projection. Aborting a request kills only its calculation
-process, leaving the owning stores running.
+Build `.bin/calendar` with `npm run calendar:build`. It reads one JSON request
+from stdin and writes one JSON result to stdout, with the config filename as
+its argument. Go Core supervises this cancellable calculation process for both
+standalone date operations and combined calendar projection. Aborting a request
+kills only its calculation, leaving stores and other callers running.
 
-Core uses one persistent `.bin/agenda` process through
-`scripts/go-store-worker.mjs`. It owns the event and todo engines and combines
-their snapshots into the calendar view. Event-only occurrence queries and the
-combined view share native range handling, paging and cancellation. Requests select `domain: "events"`,
-`"todos"` or `"calendar"`. Synchronous reads and asynchronous mutations retain
-the existing application interface, file layouts and redo recovery. No separate
-service or fallback engine is needed. The `calendar-sync` domain reconciles
-strict event snapshots through that same writer; Core performs remote MCP calls
-between native operations without holding event-store locks.
+Core embeds `packages/agenda`: one event engine and one todo engine serve HTTP,
+tools, context readers, synchronization and automation/outbox consumers. Remaining
+Node callers use the existing private Core socket. The Node host retains calendar
+provider/MCP execution, sync timers and automation physical callbacks until M5;
+its store access reaches this same owner. No request-time fallback or independent
+writer is retained.
+
+Original directory and known-record observations cross the existing opaque
+handoff boundary before private mutations/publication. Canonical redo operations
+and outbox receipts retain accepted writes. Owner replacement cannot initialize
+over an unavailable known tree or hide missing known records as empty results.
+No additional ledger or storage format is introduced.
 
 `data/calendar.json` configures the application timezone, request/reply byte
 safeguards and the default page size. The shipped safeguards allow 256 MiB requests and 128 MiB replies; the
@@ -102,9 +104,8 @@ Queries merge lazy per-series iterators and retain one pending occurrence per
 series plus the current page. Uncounted rules seek near the requested period;
 simple UTC counted intervals can seek while retaining their lifetime count.
 Filtered or zoned counted rules may need to scan their history to preserve exact
-count semantics. These calculations run outside Node's event loop. The upstream
-iterator cannot interrupt an internal search step, so process cancellation is
-also enforced at the TypeScript boundary.
+count semantics. The upstream iterator cannot interrupt every internal search step, so Go Core
+also enforces process cancellation at its application boundary.
 
 Calendar events and dated todos share one bounded stream. Cursors order by start
 instant, source kind, source ID, and original occurrence instant. Todos are not

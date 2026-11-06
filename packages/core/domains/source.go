@@ -32,6 +32,9 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 					return err
 				}
 			}
+			if err := h.observeAgenda(observed.Get("agenda")); err != nil {
+				return err
+			}
 			if settings, ok := observed.Get("observation").(*j.Object); ok {
 				h.settings.Observe(settings)
 			}
@@ -117,7 +120,7 @@ func (h *Handler) rememberObservations(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	state := j.New("source", wireObject(source), "observation", h.settings.Checkpoint())
+	state := j.New("source", wireObject(source), "observation", h.settings.Checkpoint(), "agenda", h.agendaCheckpoint())
 	encoded := string(j.Encode(state))
 	if encoded == h.mirrored {
 		return nil

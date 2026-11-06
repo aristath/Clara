@@ -7,11 +7,6 @@ import { todoQuery, todoQueryAsync } from "./engine"
 import type { TodoItem, TodoItemInput, TodoItemPatch, TodoMutationContext, TodoQuery } from "./types"
 export * from "./types"
 
-// JSON turns NaN/Infinity into null, which these fields accept as an omitted value.
-function nonFinite(value: number | null | undefined): boolean {
-	return typeof value === "number" && !Number.isFinite(value)
-}
-
 export interface TodoPage {
 	items: TodoItem[]
 	nextCursor: string | null
@@ -43,15 +38,9 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 		root,
 		outbox: new TodoOutbox(root),
 		async createItem(input, context) {
-			if (nonFinite(input.sortOrder)) throw new Error("sortOrder must be finite")
 			return changed(await todoQueryAsync<TodoItem>({ directory: root, op: "create", input, context }))
 		},
 		async updateItem(id, patch, context) {
-			if (nonFinite(patch.sortOrder)) {
-				// The predecessor resolves a missing target before validating its patch.
-				if (!query<TodoItem | null>({ op: "get", id })) return null
-				throw new Error("sortOrder must be finite")
-			}
 			// JSON omits undefined object properties, but an explicitly supplied
 			// undefined patch field has the predecessor's reset semantics.
 			const supplied = Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, value ?? null]))
@@ -65,7 +54,6 @@ export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): Todo
 		queryItems: (options = {}) => query({ op: "query", options }),
 		queryItemsResult: (options = {}) => query({ op: "queryResult", options }),
 		queryPage(options = {}) {
-			if (nonFinite(options.limit)) throw new Error("limit must be between 1 and 500")
 			return query({ op: "page", options })
 		},
 	}

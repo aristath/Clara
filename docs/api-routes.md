@@ -59,10 +59,10 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## calendar
 
-- **GET** `/api/calendar` — [handler](../src/server/routes/api/calendar/route.ts)
-- **POST** `/api/calendar/normalize` — [handler](../src/server/routes/api/calendar/normalize/route.ts)
-- **POST** `/api/calendar/preview` — [handler](../src/server/routes/api/calendar/preview/route.ts)
-- **GET, POST** `/api/calendar/sync` — [handler](../src/server/routes/api/calendar/sync/route.ts)
+- **GET** `/api/calendar` — [handler](../packages/core/domains/agenda_http.go)
+- **POST** `/api/calendar/normalize` — [handler](../packages/core/domains/agenda_http.go)
+- **POST** `/api/calendar/preview` — [handler](../packages/core/domains/agenda_http.go)
+- **GET, POST** `/api/calendar/sync` — [handler](../packages/core/domains/agenda_http.go)
 
 ## chat
 
@@ -92,8 +92,8 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## events
 
-- **GET, POST** `/api/events` — [handler](../src/server/routes/api/events/route.ts)
-- **GET, PATCH, DELETE** `/api/events/[id]` — [handler](../src/server/routes/api/events/[id]/route.ts)
+- **GET, POST** `/api/events` — [handler](../packages/core/domains/agenda_http.go)
+- **GET, PATCH, DELETE** `/api/events/[id]` — [handler](../packages/core/domains/agenda_http.go)
 
 ## files
 
@@ -212,8 +212,8 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## todos
 
-- **GET, POST** `/api/todos` — [handler](../src/server/routes/api/todos/route.ts)
-- **PATCH, DELETE** `/api/todos/[id]` — [handler](../src/server/routes/api/todos/[id]/route.ts)
+- **GET, POST** `/api/todos` — [handler](../packages/core/domains/agenda_http.go)
+- **PATCH, DELETE** `/api/todos/[id]` — [handler](../packages/core/domains/agenda_http.go)
 
 ## tools
 

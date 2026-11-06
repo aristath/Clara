@@ -1,32 +1,27 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import { expect, it, vi } from "vitest"
+import { domainTransport } from "../core/domain-client"
 import { eventQuery, eventQueryAsync } from "./storage-engine"
 import type { EventRecord } from "./records"
 
-const state = vi.hoisted(() => ({ root: "" }))
-vi.mock("../core/app-root", () => ({ appRoot: () => state.root }))
-
 it("timestamps mutations after transport delays using the live clock", async () => {
 	const root = mkdtempSync(join(tmpdir(), "event-clock-"))
-	state.root = root
-	const started = join(root, "started"),
-		release = join(root, "release")
-	const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
-	mkdirSync(join(root, ".bin"))
-	mkdirSync(join(root, "scripts"))
-	symlinkSync(resolve("scripts/go-store-worker.mjs"), join(root, "scripts/go-store-worker.mjs"))
-	// Hold the real executable before it reads the already-submitted request.
-	writeFileSync(
-		join(root, ".bin/agenda"),
-		`#!/bin/sh
-: > ${quote(started)}
-while [ ! -f ${quote(release)} ]; do sleep 0.01; done
-exec ${quote(resolve(".bin/agenda"))}
-`,
-		{ mode: 0o700 },
-	)
+	let started = false,
+		release!: () => void
+	const waiting = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	const original = domainTransport.async
+	const delayed = vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
+		const native = request.request as { domain?: string; op?: string } | undefined
+		if (!started && request.domain === "agenda" && native?.domain === "events" && native.op === "create") {
+			started = true
+			await waiting
+		}
+		return original(request, signal)
+	})
 	const scope = { directory: join(root, "events"), handle: "clock-test" }
 	const submittedAt = Date.now()
 	const creation = eventQueryAsync<{ id: number }>({
@@ -35,10 +30,10 @@ exec ${quote(resolve(".bin/agenda"))}
 		input: { title: "Delayed create", at: "2026-11-01 09:00" },
 	})
 	try {
-		await vi.waitFor(() => expect(existsSync(started)).toBe(true))
+		await vi.waitFor(() => expect(started).toBe(true))
 		const releasedAt = Date.now()
 		expect(releasedAt).toBeGreaterThan(submittedAt)
-		writeFileSync(release, "")
+		release()
 		const item = await creation
 		const record = eventQuery<EventRecord>({ ...scope, op: "record", id: item.id })
 		expect(record.createdAt).toBeGreaterThanOrEqual(releasedAt)
@@ -52,8 +47,9 @@ exec ${quote(resolve(".bin/agenda"))}
 		expect(eventQuery({ ...scope, op: "delete", id: item.id })).toBe(true)
 		expect(eventQuery<number>({ ...scope, op: "deletedAt", id: item.id })).toBeGreaterThanOrEqual(deletingAt)
 	} finally {
-		writeFileSync(release, "")
+		release()
 		await creation.catch(() => undefined)
+		delayed.mockRestore()
 		eventQuery({ ...scope, op: "close" })
 		rmSync(root, { recursive: true, force: true })
 	}
