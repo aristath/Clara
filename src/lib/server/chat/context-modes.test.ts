@@ -1,18 +1,26 @@
-import { expect, it, vi } from "vitest"
+import { beforeAll, expect, it } from "vitest"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { Settings } from "@clara/shared"
+import { coreSoul, type Settings } from "@clara/shared"
 import { CLARA_DIR } from "../core/paths"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { prepareSystemContext } from "./system-context"
-import { loadIdentity } from "../core/identity"
+import { saveIdentity, saveSoulDefinition } from "../core/identity"
+import { presenceStore } from "../presence/store"
+import { getTodoHandle } from "../todos/store"
+import { getEventHandle } from "../events/store"
+import { enableTestCoreEffects } from "../../../server/test-core-owner"
 
-vi.mock("../core/identity", () => ({ loadIdentity: vi.fn(() => ({ soul: "SOUL_MARKER", user: "USER_MARKER" })) }))
-vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("ROOM_MARKER") }))
-vi.mock("../events/context", () => ({ formatEventContext: () => "EVENT_MARKER" }))
-vi.mock("../todos/context", () => ({ todoContext: () => "TODO_MARKER" }))
-vi.mock("../inner-voice/instructions", () => ({ loadInnerInstructions: () => "INNER_MARKER" }))
+beforeAll(async () => {
+	await enableTestCoreEffects(CLARA_DIR)
+	await saveSoulDefinition(coreSoul("SOUL_MARKER"), 0)
+	await saveIdentity("user", "USER_MARKER", 0)
+	presenceStore().write("ROOM_MARKER", "fixture")
+	await getTodoHandle().createItem({ title: "TODO_MARKER" })
+	await getEventHandle().createItem({ title: "EVENT_MARKER", at: new Date(Date.now() + 3600000).toISOString() })
+	writeFileSync(join(CLARA_DIR, "INNER_THOUGHT.md"), "INNER_MARKER")
+})
 const settings: Settings = {
 	defaultModel: "model",
 	llmBaseUrl: "http://unused.invalid/v1",
@@ -42,7 +50,7 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 		const runtime = frame.runtime!()
 		const text = header + "\n" + runtime
 		expect(text).not.toContain("Today's date and time is")
-		expect(loadIdentity).toHaveBeenLastCalledWith(undefined, mode)
+		expect(frame.snapshot.values?.SOUL).toBe("SOUL_MARKER")
 		for (const marker of [
 			"SOUL_MARKER",
 			"ROOM_MARKER",
@@ -83,7 +91,7 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 it.each([
 	["inner_thought", "subconscious"],
 	["inner_autonomy", "autonomy"],
-] as const)("keeps %s workers in private context without parent lifecycle instructions", async (profile, mode) => {
+] as const)("keeps %s workers in private context without parent lifecycle instructions", async (profile, _mode) => {
 	const id = `worker-${profile}`
 	fixtureSession(chatStore(), id)
 	chatStore().update(id, (chat) => {
@@ -98,7 +106,7 @@ it.each([
 		forcedSkill: { id: "test", name: "test", description: "", content: "BRANCH_SKILL" },
 		additionalSystemPrompt: "BRANCH_INSTRUCTIONS",
 	})
-	expect(loadIdentity).toHaveBeenLastCalledWith(undefined, mode)
+	expect(frame.snapshot.values?.SOUL).toBe("SOUL_MARKER")
 	const text = frame.render() + "\n" + frame.runtime!()
 	for (const marker of ["SOUL_MARKER", "ROOM_MARKER", "BRANCH_AGENT", "BRANCH_SKILL", "BRANCH_INSTRUCTIONS"])
 		expect(text).toContain(marker)

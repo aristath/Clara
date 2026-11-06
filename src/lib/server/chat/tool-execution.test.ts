@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { contextPNGURL, seedContextImage } from "./media-context-test-support"
+import { saveAssetBuffer } from "./assets"
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { executeToolCalls } from "./tool-execution"
 import type { ToolExposure } from "./tool-exposure"
@@ -8,13 +10,11 @@ const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	materializeToolResult: vi.fn(),
 	getAsset: vi.fn(),
-	getAssetDataUrl: vi.fn(),
 }))
 
 vi.mock("./assets", async (original) => ({
 	...(await original<typeof import("./assets")>()),
 	getAsset: mocks.getAsset,
-	getAssetDataUrl: mocks.getAssetDataUrl,
 }))
 
 vi.mock("./run-state", () => ({
@@ -24,6 +24,11 @@ vi.mock("./run-state", () => ({
 vi.mock("./tool-result-files", () => ({
 	materializeToolResult: mocks.materializeToolResult,
 }))
+
+beforeAll(async () => {
+	await seedContextImage("asset-1")
+	await saveAssetBuffer(Buffer.from("frames"), { id: "video-1", filename: "video.mp4", mimeType: "video/mp4" })
+})
 
 function toolCall(name: string): OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall {
 	return {
@@ -88,7 +93,6 @@ describe("executeToolCalls", () => {
 			url: "/api/assets/video-1",
 			sizeBytes: 100,
 		})
-		mocks.getAssetDataUrl.mockResolvedValue("data:video/mp4;base64,frames")
 		const onParts = vi.fn<NonNullable<Parameters<typeof executeToolCalls>[0]["onParts"]>>()
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
@@ -105,13 +109,12 @@ describe("executeToolCalls", () => {
 		)
 		expect(messages[1].content).toContainEqual({
 			type: "video_url",
-			video_url: { url: "data:video/mp4;base64,frames" },
+			video_url: { url: `data:video/mp4;base64,${Buffer.from("frames").toString("base64")}` },
 		})
 	})
 	beforeEach(() => {
 		mocks.emitChatActivity.mockReset()
 		mocks.getAsset.mockReset()
-		mocks.getAssetDataUrl.mockReset().mockResolvedValue("data:image/png;base64,pixels")
 		mocks.materializeToolResult.mockImplementation((input: { result: string }) => ({
 			contextResult: input.result,
 			file: null,
@@ -165,7 +168,7 @@ describe("executeToolCalls", () => {
 		expect(messages).toHaveLength(2)
 		expect(messages[1].role).toBe("user")
 		expect(messages[1].content).toEqual(
-			expect.arrayContaining([{ type: "image_url", image_url: { url: "data:image/png;base64,pixels" } }]),
+			expect.arrayContaining([{ type: "image_url", image_url: { url: contextPNGURL } }]),
 		)
 		expect(onParts.mock.calls[1][0]).toEqual([
 			{ type: "tool_result", id: "call-generate_image", name: "generate_image", result: "Generated." },

@@ -3,6 +3,7 @@ import { once } from "node:events"
 import { cpSync, existsSync, readFileSync, symlinkSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { networkInterfaces, tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
+import runtime from "$lib/server/core/runtime-config"
 import { appRoot } from "$lib/server/core/app-root"
 
 /** Real Go process and disposable configuration, sharing only fixture data. */
@@ -23,6 +24,10 @@ export async function startTestGoHost(
 		"calendar.json",
 		"cooking.json",
 		"llm-strings.json",
+		"CONTEXT.md",
+		"CONTEXT_SUBCONSCIOUS.md",
+		"CONTEXT_SUBCONSCIOUS_AUTONOMY.md",
+		"INNER_THOUGHT.md",
 		"soul-seed.md",
 	]) {
 		const source = join(appRoot(), "data", name)
@@ -42,7 +47,14 @@ export async function startTestGoHost(
 	async function launch() {
 		writeFileSync(
 			join(directory, "data/runtime.json"),
-			JSON.stringify({ server: { hostname: "0.0.0.0", port, defaultUserId: options.defaultUserId ?? "user-1" } }),
+			JSON.stringify({
+				server: {
+					hostname: "0.0.0.0",
+					port,
+					defaultUserId: options.defaultUserId ?? "user-1",
+					internalMediaBaseUrl: runtime.server.internalMediaBaseUrl,
+				},
+			}),
 		)
 		child = spawn(
 			resolve(controlledClock ? ".bin/core-test-host" : ".bin/core"),

@@ -7,7 +7,6 @@ import { loadSoundCatalog, saveSoundCatalog } from "../integrations/sound-librar
 import { createRunToolExposure } from "./tool-exposure"
 import { prepareSystemContext } from "./system-context"
 
-vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("") }))
 const settings: Settings = {
 	llmBaseUrl: "http://unused.invalid",
 	llmApiKey: "test",

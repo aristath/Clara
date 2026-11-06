@@ -134,6 +134,10 @@ func Reply(value any, err error) []byte {
 		if errors.As(err, &unsupported) {
 			reply["code"] = "UNSUPPORTED_IMAGE_FORMAT"
 		}
+		var missing *AssetNotFoundError
+		if errors.As(err, &missing) {
+			reply["code"] = "ASSET_NOT_FOUND"
+		}
 	}
 	data, e := encode(reply)
 	if e != nil {

@@ -1,3 +1,4 @@
+import { conversationQuery } from "./conversation-engine"
 import { createHash } from "node:crypto"
 import { chatStore, type FileChatStore } from "./file-store"
 import { readChatState, saveChatState } from "./document.ts"
@@ -30,25 +31,7 @@ function accessible(files: FileChatStore, sessionId: string) {
 }
 
 function validReader(reader: Reader): boolean {
-	return (
-		reader.version === 1 &&
-		typeof reader.sessionId === "string" &&
-		Array.isArray(reader.messages) &&
-		reader.messages.every(
-			(message) => Number.isSafeInteger(message.id) && message.id > 0 && /^[a-f0-9]{64}$/.test(message.hash),
-		) &&
-		Number.isSafeInteger(reader.index) &&
-		reader.index >= 0 &&
-		reader.index <= reader.messages.length &&
-		Number.isSafeInteger(reader.offset) &&
-		reader.offset >= 0 &&
-		(!reader.previous ||
-			(Number.isSafeInteger(reader.previous.index) &&
-				reader.previous.index >= 0 &&
-				reader.previous.index <= reader.messages.length &&
-				Number.isSafeInteger(reader.previous.offset) &&
-				reader.previous.offset >= 0))
-	)
+	return conversationQuery({ op: "reader-valid", value: reader })
 }
 
 /** A bookmark records what was read, never that it was checked or remembered. */
@@ -159,21 +142,4 @@ function requestId(files: FileChatStore, sessionId: string) {
 				(row) => row.role === "user" && !isContinuation(searchableMessageText(row.content, false, row.role)),
 			)?.id ?? 0
 	)
-}
-
-export function readerContext(sessionId: string, files = chatStore()): Record<string, unknown> | undefined {
-	const reader = readChatState<Reader>(files.directory, sessionId, "reader")
-	if (!reader || !validReader(reader) || reader.finished || requestId(files, sessionId) !== reader.requestId) return
-	try {
-		accessible(files, reader.sessionId)
-	} catch {
-		return
-	}
-	return {
-		session_id: reader.sessionId,
-		last_read_message: reader.lastRead ?? null,
-		...(reader.offset ? { more_of_this_message: true } : {}),
-		remaining_messages: reader.messages.length - reader.index,
-		note: "This is your reading position, not proof that a memory was checked or saved.",
-	}
 }

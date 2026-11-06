@@ -37,6 +37,8 @@ export async function mediaEffect(action: string, args: Record<string, unknown>,
 		return Response.json({
 			value: {
 				error: error instanceof Error ? error.message : String(error),
+				code: (error as { code?: string }).code,
+				errno: (error as { errno?: number }).errno,
 				status:
 					(error as { code?: string }).code === "UNSUPPORTED_IMAGE_FORMAT"
 						? 415

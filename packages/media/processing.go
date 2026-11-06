@@ -484,6 +484,10 @@ func replaceExtension(filename, ext string) string {
 
 type UnsupportedImageFormatError struct{ error }
 
+func NewUnsupportedImageFormatError(message string) error {
+	return &UnsupportedImageFormatError{errors.New(message)}
+}
+
 func (p *processor) normalize(data []byte, mime string) (string, string, error) {
 	ext := Extension(mime)
 	if ext == "" {

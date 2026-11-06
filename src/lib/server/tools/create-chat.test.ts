@@ -6,7 +6,7 @@ import { currentUserId, DEFAULT_USER_ID, runWithUserContext } from "../core/user
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { appendChatMessage, createChatSession, listChatSessions, loadChatMessages } from "../chat/sessions"
-import { resolveRunMessages } from "../chat/context"
+import { assembledContextFixture } from "../chat/context-frame-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { textContent } from "$lib/types/chat"
 
@@ -29,7 +29,11 @@ describe("create_chat", () => {
 			])
 			appendChatMessage(id, "user", "Yes, tell me more.")
 			expect(loadChatMessages(id).map((message) => message.role)).toEqual(["assistant", "user"])
-			expect(resolveRunMessages([], id).map((message) => message.role)).toEqual(["assistant", "user"])
+			expect(
+				(await assembledContextFixture(id)).cleanMessages
+					.filter((message) => message.role !== "system")
+					.map((message) => message.role),
+			).toEqual(["assistant", "user"])
 		})
 	})
 

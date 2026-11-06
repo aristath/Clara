@@ -1,3 +1,5 @@
+import { seedContextImage } from "../../chat/media-context-test-support"
+import { coreSoul } from "@clara/shared"
 import { modelTestClient } from "../../llm/http-test-support"
 import { fixtureIteration } from "./test-support"
 import { isRuntimeObservation } from "@clara/shared"
@@ -12,7 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type OpenAI from "openai"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { currentUserId } from "../../core/users"
 import type { MCPClientHandle } from "../../integrations/mcp"
 import type { ToolResult } from "../types"
@@ -58,15 +60,9 @@ vi.mock("../../core/settings", () => ({
 			},
 		}),
 }))
-vi.mock("../../core/identity", async (original) => ({
-	...(await original<typeof import("../../core/identity")>()),
-	loadIdentity: () => ({ soul: "SOUL_MARKER", user: "USER_MARKER" }),
-}))
 vi.mock("../../memory/context", () => ({
 	prepareChatRecall: () => Promise.resolve(),
-	loadRecollections: () => Promise.resolve(new Map()),
 }))
-vi.mock("../../events/context", () => ({ formatEventContext: () => "" }))
 vi.mock("../../instructions/skills", async (original) => ({
 	...(await original<typeof import("../../instructions/skills")>()),
 	listSkills: () => Promise.resolve([]),
@@ -94,21 +90,6 @@ vi.mock("../playbooks", async (original) => ({
 	executeToolPlaybook: () =>
 		Promise.resolve({ ok: true, text: "Generated image", attachments: [{ assetId: "worker-image" }] }),
 }))
-vi.mock("../../chat/assets", async (original) => ({
-	...(await original<typeof import("../../chat/assets")>()),
-	saveAssetBuffer: () => Promise.resolve(testAsset()),
-	getAsset: (id: string) => (id === "worker-image" ? testAsset() : null),
-	getAssetDataUrl: () => Promise.resolve("data:image/png;base64,pixels"),
-}))
-function testAsset() {
-	return {
-		id: "worker-image",
-		filename: "image.png",
-		mimeType: "image/png",
-		sizeBytes: 10,
-		url: "/api/assets/worker-image",
-	}
-}
 function testHandle(): MCPClientHandle {
 	return {
 		name: "test",
@@ -127,7 +108,14 @@ const requests: Request[] = []
 let service: typeof import("../jobs/service")
 let queue: typeof import("../../chat/message-queue")
 let runtime: typeof import("./runtime")
+beforeAll(async () => {
+	await seedContextImage("worker-image")
+})
+
 beforeEach(async () => {
+	const identity = await import("../../core/identity")
+	await identity.saveSoulDefinition(coreSoul("SOUL_MARKER"), identity.readIdentity("soul")?.version ?? 0)
+	await identity.saveIdentity("user", "USER_MARKER", identity.readIdentity("user")?.version ?? 0)
 	modelConnection = await modelTestClient(mocks.create)
 	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()

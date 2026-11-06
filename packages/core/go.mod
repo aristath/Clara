@@ -6,7 +6,6 @@ require (
 	cloud.google.com/go/compute/metadata v0.3.0 // indirect
 	github.com/aristath/go-automation-events v0.0.0 // indirect
 	github.com/aristath/go-automations v0.0.0 // indirect
-	github.com/aristath/go-chat-context v0.0.0 // indirect
 	github.com/aristath/go-todos v0.0.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
@@ -40,6 +39,7 @@ require (
 	github.com/aristath/go-agenda v0.0.0
 	github.com/aristath/go-auth v0.0.0
 	github.com/aristath/go-calendar v0.0.0
+	github.com/aristath/go-chat-context v0.0.0
 	github.com/aristath/go-conversations v0.0.0
 	github.com/aristath/go-epicure v0.0.0
 	github.com/aristath/go-identity v0.0.0

@@ -1,3 +1,4 @@
+import { contextCall } from "../chat/context-engine"
 import { normalizeNumber, normalizeToolArguments } from "../tools/argument-normalization"
 import { join } from "node:path"
 import { runCommand } from "./shell-exec"
@@ -157,44 +158,7 @@ export function readImageRecipe() {
 
 /** Compact selection data shared by generation and editing, without a model lookup round trip. */
 export function imageCatalogContext(catalog = readImageRecipe(), compact = false): string {
-	const groups = new Map<string, { models: string[]; choices: (ImageChoice & { field: string })[] }>()
-	for (const model of catalog.models) {
-		if (model.available === false) continue
-		const choices = catalog.choices[model.id] ?? []
-		const key = JSON.stringify(choices)
-		const group = groups.get(key) ?? { models: [], choices }
-		group.models.push(model.id)
-		groups.set(key, group)
-	}
-	return [
-		"# Available image models, content and styles",
-		compact
-			? `Default model: ${catalog.recipe.default_model}.`
-			: `Default model: ${catalog.recipe.default_model}. Models: ${catalog.models
-					.filter((model) => model.available !== false)
-					.map(({ id, name }) => `${id}: ${name}`)
-					.join("; ")}`,
-		...(compact ? ["Compact selection index; labels are shortened. Strengths and triggers are automatic."] : []),
-		...Array.from(groups.values(), ({ models, choices }) => {
-			const lines = [`Compatible models: ${models.join(", ")}`]
-			for (const field of new Set(choices.map((choice) => choice.field)))
-				for (const kind of new Set(
-					choices.filter((choice) => choice.field === field).map((choice) => choice.kind ?? "content"),
-				)) {
-					lines.push(`${kind} choices for ${field}:`)
-					for (const choice of choices.filter(
-						(choice) => choice.field === field && (choice.kind ?? "content") === kind,
-					))
-						lines.push(
-							compact
-								? `${choice.id} | ${(choice.description ?? choice.name).split(/\s+/).slice(0, 3).join(" ")}`
-								: `${choice.id} | ${choice.description ?? choice.name} [${(choice.tags ?? []).join(", ")}]${choice.triggers?.length ? ` Trigger: ${choice.triggers.join("; ")}` : ""}`,
-						)
-				}
-			return lines.join("\n")
-		}),
-		...catalog.warnings,
-	].join("\n")
+	return contextCall("image-catalog-context", [catalog, compact])
 }
 
 export async function imageAvailability(catalog: ReturnType<typeof readImageRecipe>) {

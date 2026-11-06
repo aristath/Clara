@@ -25,7 +25,7 @@ import { contextSafetyMargin } from "../chat/context-budget"
 import { fetchModelContextWindow } from "../integrations/llm"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { expandToolArguments } from "../tools/argument-paths"
-import { prepareSystemContext, projectSystemContext } from "../chat/system-context"
+import { prepareSystemContext, selectSystemContext } from "../chat/system-context"
 import { loadSettings } from "../core/settings"
 
 export type ToolLoopChunk =
@@ -135,10 +135,18 @@ export async function* streamWithTools(
 			contextWindow,
 			reserved,
 		)
-		const projected = projectSystemContext(frame, bounded, {
-			tokenLimit: contextWindow - contextSafetyMargin(contextWindow) - reserved,
-			tools,
-		}).messages
+		const projected = (
+			await selectSystemContext(
+				frame,
+				bounded,
+				{
+					tokenLimit: contextWindow - contextSafetyMargin(contextWindow) - reserved,
+					tools,
+				},
+				{ retrieveMemories: false },
+				opts?.signal,
+			)
+		).messages
 		assertRequestBudget(projected, tools ?? [], contextWindow, reserved)
 		releaseInference = isInnerProfile(opts?.toolPermissionScope?.profile) ? trackSubconciousInference() : undefined
 		return { request: { messages: projected, tools } }

@@ -18,6 +18,38 @@ func Run(q *Object) *Object {
 	var value any
 	var err error
 	switch text(q.Get("op")) {
+	case "image-catalog-context":
+		value = ImageCatalogContext(object(arg(0)), truth(arg(1)))
+	case "system-context-render", "system-context-project":
+		snapshot := arg(0)
+		if q.Get("op") == "system-context-project" {
+			snapshot = arg(2)
+		}
+		var frame *SystemContextFrame
+		frame, err = NewSystemContextFrame(object(snapshot))
+		if err == nil {
+			if q.Get("op") == "system-context-project" {
+				value, err = frame.Project(array(arg(0)), object(arg(1)))
+			} else {
+				omitted := number(arg(2))
+				if !finite(omitted) {
+					omitted = 0
+				}
+				value = frame.Render(text(arg(1)), omitted, truth(arg(3)))
+			}
+		}
+	case "context-template-load":
+		var template *ContextTemplate
+		template, err = LoadContextTemplate(text(arg(0)), text(arg(1)), text(arg(2)))
+		if err == nil {
+			value = New("text", template.Text, "source", template.Source)
+		}
+	case "context-template-compile", "context-template-render":
+		var template *ContextTemplate
+		template, err = CompileContextTemplate(text(arg(0)), object(arg(1)))
+		if err == nil && q.Get("op") == "context-template-render" {
+			value = template.Render(object(arg(2)), text(arg(3)))
+		}
 	case "message-projection":
 		value = ProjectMessages(object(arg(0)))
 	case "estimate":
@@ -29,10 +61,7 @@ func Run(q *Object) *Object {
 	case "window":
 		value = Window(arg(0), arg(1))
 	case "planning-window":
-		value = Window(arg(0), arg(1))
-		if value == nil {
-			value = 16384
-		}
+		value = PlanningWindow(arg(0), arg(1))
 	case "breakdown":
 		value = Breakdown(array(arg(0)), array(arg(1)))
 	case "assert-budget":
@@ -58,8 +87,7 @@ func Run(q *Object) *Object {
 	case "recall-text":
 		value = RecallText(object(arg(0)))
 	case "recall-source":
-		m := object(arg(0))
-		value = hash([]any{m.Get("role"), RecallText(m)})
+		value = RecallSource(object(arg(0)))
 
 	case "compact-segments":
 		value = CompactSegments(object(arg(0)), truth(arg(1)))

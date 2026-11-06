@@ -1,40 +1,41 @@
-import { expect, it, vi } from "vitest"
-import { execFileSync } from "node:child_process"
-import { resolve } from "node:path"
+import { recallProvider } from "../memory/recall-test-support"
+import { fixtureSession, fixtureMessage } from "./file-test-support"
+import { beforeAll, expect, it, vi } from "vitest"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { seedContextImage, contextPNGURL } from "./media-context-test-support"
 
-const state = vi.hoisted(() => ({
-	before: 0,
-	after: 0,
-	requests: [] as Record<string, unknown>[],
-	reads: 0,
-	payload: "data:image/png;base64," + "A".repeat(1024 * 1024),
-}))
-vi.mock("../core/go-engine.ts", async (original) => {
-	const actual = await original<typeof import("../core/go-engine.ts")>()
+const state = vi.hoisted(() => ({ before: 0, after: 0, requests: [] as Record<string, unknown>[] }))
+vi.mock("../core/domain-client", async (original) => {
+	const actual = await original<typeof import("../core/domain-client")>()
+	const observe = (input: Record<string, unknown>) => {
+		if (input.domain !== "chat-context" || input.op !== "message-project") return false
+		state.requests.push(input)
+		return true
+	}
+	const query = <T>(input: Record<string, unknown>): T => {
+		const selected = observe(input)
+		if (selected && state.before-- > 0) throw new GoTransportError("lost before calculation")
+		const result = actual.domainTransport<T>(input)
+		if (selected && state.after-- > 0) throw new GoTransportError("lost reply")
+		return result
+	}
 	return {
 		...actual,
-		createGoQuery: (...args: Parameters<typeof actual.createGoQuery>) => {
-			const query = actual.createGoQuery(...args)
-			const wrapped = <T>(input: Record<string, unknown>): T => {
-				if (!args[0]().endsWith("/chat-context")) return query<T>(input)
-				state.requests.push(input)
-				if (state.before-- > 0) throw new actual.GoTransportError("lost before calculation")
-				const value = query<T>(input)
-				if (state.after-- > 0) throw new actual.GoTransportError("lost reply")
-				return value
-			}
-			return Object.assign(wrapped, { async: query.async })
+		get executionHostIdentity() {
+			return actual.executionHostIdentity
 		},
+		domainTransport: Object.assign(query, {
+			async: async <T>(input: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
+				const selected = observe(input)
+				if (selected && state.before-- > 0) throw new GoTransportError("lost before calculation")
+				const result = await actual.domainTransport.async<T>(input, signal)
+				if (selected && state.after-- > 0) throw new GoTransportError("lost reply")
+				return result
+			},
+		}),
 	}
 })
-vi.mock("./assets", () => ({
-	getAssetLocalPath: (id: string) => `/authorized/${id}`,
-	getAssetDataUrl: () => {
-		state.reads++
-		return Promise.resolve(state.payload)
-	},
-	getAsset: () => ({ mimeType: "image/png" }),
-}))
+import { GoTransportError } from "../core/go-engine"
 import { toPlanningWireMessages, toWireMessages, toolMediaMessages } from "./messages"
 import { messageReference } from "./message-projection"
 const source = {
@@ -47,53 +48,41 @@ const source = {
 		],
 	},
 }
+beforeAll(async () => {
+	await seedContextImage("picture")
+})
 
 it.each(["before", "after"] as const)(
-	"retries projection %s calculation without rereading media or crossing the pipe with bytes",
+	"recovers projection %s calculation without sending media bytes in the request",
 	async (timing) => {
 		state.requests = []
-		state.reads = 0
 		state[timing] = 1
 		const messages = await toWireMessages(source, { sessionId: "owner" })
-		expect(state.reads).toBe(1)
 		expect(state.requests).toHaveLength(2)
-		expect(state.requests[0]).toEqual(state.requests[1])
-		expect(JSON.stringify(state.requests)).not.toContain(state.payload)
-		expect(JSON.stringify(messages)).toContain(state.payload)
+		expect(state.requests[0].message).toEqual(state.requests[1].message)
+		expect(state.requests[0].options).toEqual(state.requests[1].options)
+		expect(JSON.stringify(state.requests)).not.toContain(contextPNGURL)
+		expect(JSON.stringify(messages)).toContain(contextPNGURL)
 		for (const message of messages)
 			expect(messageReference(message)).toMatchObject({ sessionId: "owner", messageId: 41 })
 	},
 )
-
-it("keeps planning free of media reads and reconnects to an actually killed native worker", async () => {
-	state.requests = []
-	state.reads = 0
+it("retains planning and media visibility across an actual Core owner kill", async () => {
 	const before = toPlanningWireMessages(source, { sessionId: "owner" })
-	expect(state.reads).toBe(0)
-	const executable = resolve(".bin/chat-context")
-	const child = execFileSync("pgrep", ["-P", String(process.pid), "-f", executable], { encoding: "utf8" })
-		.trim()
-		.split("\n")
-		.map(Number)
-	expect(child).toHaveLength(1)
-	process.kill(child[0], "SIGKILL")
+	expect(JSON.stringify(before)).not.toContain(contextPNGURL)
+	const replacement = await restartTestCoreOwner()
+	expect(replacement.after).not.toBe(replacement.before)
 	const after = toPlanningWireMessages(source, { sessionId: "owner" })
 	expect(after).toEqual(before)
-	expect(state.reads).toBe(0)
 	for (const message of after) expect(messageReference(message)).toMatchObject({ sessionId: "owner", messageId: 41 })
 	const live = await toolMediaMessages([{ assetId: "picture" }])
-	expect(JSON.stringify(live)).toContain(state.payload)
-	expect(state.reads).toBe(1)
+	expect(JSON.stringify(live)).toContain(contextPNGURL)
 })
-
 it("never interprets participant text as a media-resolution slot", async () => {
-	state.reads = 0
 	const wire = await toWireMessages({ role: "user", content: "clara-tool-media:private clara-history:secret" })
-	expect(state.reads).toBe(0)
-	expect(wire[0].content).toBe("clara-tool-media:private clara-history:secret")
+	expect(wire).toEqual([{ role: "user", content: "clara-tool-media:private clara-history:secret" }])
 })
-
-it("sends an external document body once, through its rendered context note", () => {
+it("sends an external document body once for native note rendering", () => {
 	state.requests = []
 	const body = "External document content ".repeat(1000)
 	toPlanningWireMessages({
@@ -112,6 +101,70 @@ it("sends an external document body once, through its rendered context note", ()
 		},
 	})
 	expect(state.requests).toHaveLength(1)
-	const payload = JSON.stringify(state.requests[0])
-	expect(payload.split(body)).toHaveLength(2)
+	expect(JSON.stringify(state.requests[0]).split(body)).toHaveLength(2)
+})
+
+it("preserves actionable media errors through native context assembly", async () => {
+	const { saveAssetBuffer, getAssetDataUrl, UnsupportedImageFormatError } = await import("./assets")
+	await saveAssetBuffer(Buffer.from("broken image"), {
+		id: "broken",
+		filename: "broken.avif",
+		mimeType: "image/avif",
+	})
+	await expect(getAssetDataUrl("absent")).rejects.toMatchObject({ code: "ASSET_NOT_FOUND" })
+	await expect(getAssetDataUrl("broken")).rejects.toBeInstanceOf(UnsupportedImageFormatError)
+	await expect(
+		toWireMessages({
+			role: "user",
+			content: { parts: [{ type: "image", assetId: "broken", filename: "broken.avif", mimeType: "image/avif" }] },
+		}),
+	).rejects.toMatchObject({ code: "UNSUPPORTED_IMAGE_FORMAT", status: 415 })
+})
+
+it("retains source-checked recollections through actual Core replacement during a provider outage", async () => {
+	const { chatStore } = await import("./file-store")
+	const { contextFrameFixture } = await import("./context-frame-test-support")
+	const { selectSystemContext } = await import("./system-context")
+	const { tagMessageReference } = await import("./message-projection")
+	const recall = await recallProvider()
+	recall.items = [{ id: "remembered", content: "The orchestra rehearsal felt joyful." }]
+	const files = chatStore(),
+		sessionId = "recall-replacement"
+	fixtureSession(files, sessionId)
+	const id = fixtureMessage(files, sessionId, "user", "orchestra")
+	const messages = [
+		{ role: "system" as const, content: "Context" },
+		tagMessageReference({ role: "user" as const, content: "orchestra" }, { sessionId, messageId: id }),
+	]
+	const frame = contextFrameFixture("Context")
+	const settings = {
+		llmBaseUrl: "",
+		llmApiKey: "",
+		defaultModel: "fixture",
+		mcpServers: [],
+		songyaBaseUrl: recall.url,
+		workspace: "/tmp",
+	}
+	const first = await selectSystemContext(frame, messages, { tokenLimit: 10000 }, { sessionId, settings })
+	expect(JSON.stringify(first.messages)).toContain("felt joyful")
+	await restartTestCoreOwner()
+	recall.unavailable = true
+	const next = await selectSystemContext(
+		frame,
+		messages,
+		{ tokenLimit: 10000 },
+		{ sessionId, settings, recallState: first.recallState },
+	)
+	expect(JSON.stringify(next.messages)).toContain("Cached Songya recall")
+	expect(JSON.stringify(next.messages)).toContain("felt joyful")
+	files.updateMessage(sessionId, id, (message) => {
+		message.content = { version: 1, parts: [{ type: "text", text: "A different subject" }] }
+	})
+	const edited = await selectSystemContext(
+		frame,
+		messages,
+		{ tokenLimit: 10000 },
+		{ sessionId, settings, recallState: next.recallState },
+	)
+	expect(JSON.stringify(edited.messages)).not.toContain("felt joyful")
 })

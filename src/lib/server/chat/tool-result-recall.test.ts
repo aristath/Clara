@@ -1,14 +1,9 @@
+import { compactViewFixture } from "./compact-view-test-support"
 import { expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { textContent } from "@clara/shared"
 import { fixtureSession, testChatFiles } from "./file-test-support"
-import {
-	compactContextMessages,
-	compactSegments,
-	CONTEXT_SEGMENTS,
-	compactSource,
-	writeCompactRecord,
-} from "./compact-view"
+import { compactSegments, CONTEXT_SEGMENTS, compactSource, writeCompactRecord } from "./compact-view"
 import { readStoredToolResult } from "./tool-result-files"
 import { chatToolResultId, parseChatToolResultId } from "./tool-result-reference"
 import { FileChatStore, chatStore } from "./file-store"
@@ -50,7 +45,7 @@ function fixture(name = "mcp__evolution__list_calendars", partId = "call:one", f
 it("keeps recent results and switches them to a working explicit reference at the configured boundary", async () => {
 	const { files, message, output, reference } = fixture()
 	const before = readFileSync(files.path("chat"), "utf8")
-	const recent = compactContextMessages(files.messages("chat"), files.directory, "chat", 1)[0]
+	const recent = compactViewFixture(files.messages("chat"), files.directory, "chat", 1)[0]
 	for (const wire of [
 		toPlanningWireMessages(recent, { sessionId: "chat" }),
 		await toWireMessages(recent, { sessionId: "chat" }),
@@ -62,7 +57,7 @@ it("keeps recent results and switches them to a working explicit reference at th
 		expect(wire.some((row) => row.role === "tool" || "tool_calls" in row)).toBe(false)
 	}
 	files.appendMessage("chat", "user", "And what next?")
-	const older = compactContextMessages(files.messages("chat"), files.directory, "chat", 1)[0]
+	const older = compactViewFixture(files.messages("chat"), files.directory, "chat", 1)[0]
 	const facts = older[CONTEXT_SEGMENTS]!.filter((s) => s.type === "marker").map((s) => observation(s.text))
 	expect(facts[0]).toMatchObject({ name: "mcp__evolution__list_calendars", compacted: true, result_id: reference })
 	expect(facts[0].instruction).toContain(`read_tool_result(${JSON.stringify({ result_id: reference })})`)
@@ -75,7 +70,7 @@ it("dispatches the exact suggested read without discovery and still enforces too
 	await runWithUserContext("result-reader-test", async () => {
 		const { files, output } = fixture("tools_list", "discovery", chatStore())
 		try {
-			const projected = compactContextMessages(files.messages("chat"), files.directory, "chat", 0)[0]
+			const projected = compactViewFixture(files.messages("chat"), files.directory, "chat", 0)[0]
 			const marker = observation(projected[CONTEXT_SEGMENTS]!.find((segment) => segment.type === "marker")!.text)
 			const args = JSON.parse(
 				/^Result compacted\. Retrieve the original with read_tool_result\((.*)\)\.$/u.exec(
@@ -143,7 +138,7 @@ it.each(["tools_list", "presence_write"])(
 			chat.metadata.archived_at = 123
 		})
 		const cold = new FileChatStore(files.directory, files.userId, false)
-		const projected = compactContextMessages(cold.messages("chat"), files.directory, "chat", 0)[0]
+		const projected = compactViewFixture(cold.messages("chat"), files.directory, "chat", 0)[0]
 		expect(JSON.stringify(projected[CONTEXT_SEGMENTS])).toContain(reference)
 		expect((await readStoredToolResult(reference, "chat", undefined, files.directory)).text).toBe(output)
 		files.update("chat", (chat) => {
@@ -188,7 +183,7 @@ it("bounds oversized recent observations after escaping and provides an exact re
 		const result = message.content.parts.find((p) => p.type === "tool_result")!
 		if (result.type === "tool_result") result.result = '<x>"\\😀'.repeat(10000)
 	})
-	const projected = compactContextMessages(files.messages("chat"), files.directory, "chat", 1)[0]
+	const projected = compactViewFixture(files.messages("chat"), files.directory, "chat", 1)[0]
 	const marker = projected[CONTEXT_SEGMENTS]!.find((s) => s.type === "marker")!
 	expect(Buffer.byteLength(marker.text)).toBeLessThanOrEqual(MODEL_RESULT_BYTES)
 	expect(JSON.parse(marker.text)).toMatchObject({ compacted: true, result_id: reference })
@@ -196,7 +191,7 @@ it("bounds oversized recent observations after escaping and provides an exact re
 })
 it("zero recent messages omits payloads and no reference is invented for an unsaved response", () => {
 	const { files, reference } = fixture()
-	const projected = compactContextMessages(files.messages("chat"), files.directory, "chat", 0)[0]
+	const projected = compactViewFixture(files.messages("chat"), files.directory, "chat", 0)[0]
 	expect(JSON.stringify(projected[CONTEXT_SEGMENTS])).toContain(reference)
 	expect(JSON.stringify(projected[CONTEXT_SEGMENTS])).not.toContain("actual-calendar-id")
 	expect(parseChatToolResultId(chatToolResultId(42, "with:spaces 🌿")!)).toEqual({

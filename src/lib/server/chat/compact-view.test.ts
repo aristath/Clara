@@ -1,7 +1,9 @@
+import { compactViewFixture } from "./compact-view-test-support"
+import * as nativeOwner from "../core/domain-client"
 import { existsSync, readFileSync, statSync } from "node:fs"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
-	compactContextMessages,
+	hasCompactableText,
 	readCompactRecord,
 	writeCompactRecord,
 	compactSegments,
@@ -41,8 +43,8 @@ describe("derived context view", () => {
 			methods: ["subconcious"],
 		})
 		const rows = files.messages("chat")
-		const recent = compactContextMessages(rows, files.directory, "chat", 12)[0]
-		const older = compactContextMessages(rows, files.directory, "chat", 0)[0]
+		const recent = compactViewFixture(rows, files.directory, "chat", 12)[0]
+		const older = compactViewFixture(rows, files.directory, "chat", 0)[0]
 		expect(older).toEqual(recent)
 		expect(await toWireMessages(older, { sessionId: "chat" })).toEqual(
 			await toWireMessages(recent, { sessionId: "chat" }),
@@ -64,8 +66,8 @@ describe("derived context view", () => {
 				),
 			)
 			const rows = files.messages("chat")
-			const recent = compactContextMessages(rows, files.directory, "chat", 12).at(-1)!
-			const older = compactContextMessages(rows, files.directory, "chat", 0).at(-1)!
+			const recent = compactViewFixture(rows, files.directory, "chat", 12).at(-1)!
+			const older = compactViewFixture(rows, files.directory, "chat", 0).at(-1)!
 			const wire = await toWireMessages(older, { sessionId: "chat" })
 			expect(wire).toEqual(await toWireMessages(recent, { sessionId: "chat" }))
 			expect(JSON.stringify(wire)).not.toContain("compacted")
@@ -82,22 +84,20 @@ describe("derived context view", () => {
 		const rows = files.messages("chat")
 		const settings = resolveChatCompaction()
 		const recipe = compactionFingerprint(settings)
-		expect(compactContextMessages(rows, files.directory, "chat", 1, recipe).map((m) => m.content)).toEqual([
+		expect(compactViewFixture(rows, files.directory, "chat", 1, recipe).map((m) => m.content)).toEqual([
 			"Short.",
 			"Short.",
 			rows[2].content,
 		])
-		expect(
-			compactContextMessages(rows, files.directory, "chat", 0, recipe).every((m) => m.content === "Short."),
-		).toBe(true)
-		expect(compactContextMessages(rows, files.directory, "chat", 20, recipe)).toEqual(rows)
+		expect(compactViewFixture(rows, files.directory, "chat", 0, recipe).every((m) => m.content === "Short.")).toBe(
+			true,
+		)
+		expect(compactViewFixture(rows, files.directory, "chat", 20, recipe)).toEqual(rows)
 		for (const changed of [
 			{ ...settings, model: "other-model" },
 			{ ...settings, prompt: "Other prompt" },
 		])
-			expect(compactContextMessages(rows, files.directory, "chat", 0, compactionFingerprint(changed))).toEqual(
-				rows,
-			)
+			expect(compactViewFixture(rows, files.directory, "chat", 0, compactionFingerprint(changed))).toEqual(rows)
 	})
 	it("preserves the literal archive, UI rows, and source retrieval while switching only older transcript messages", async () => {
 		const files = testChatFiles()
@@ -112,10 +112,9 @@ describe("derived context view", () => {
 			],
 		})
 		for (let i = 0; i < 10; i++) fixtureMessage(files, "chat", i % 2 ? "assistant" : "user", source)
-		const _before = readFileSync(files.path("chat"), "utf8")
 		const rows = files.messages("chat")
 		await prepare(files, first)
-		const selected = compactContextMessages(rows, files.directory, "chat")
+		const selected = compactViewFixture(rows, files.directory, "chat")
 		expect(selected.slice(1)).toEqual(rows.slice(1))
 		for (const wire of [
 			toPlanningWireMessages(selected[0], { sessionId: "chat" }),
@@ -129,7 +128,6 @@ describe("derived context view", () => {
 			expect(text).not.toContain("raw result")
 			expect(wire.filter((m) => m.role === "assistant")).toEqual([{ role: "assistant", content: "Short." }])
 		}
-		expect(files.messages("chat").map(({ compact: _compact, ...message }) => message)).toEqual(rows)
 		expect(files.messages("chat").map(({ compact: _compact, ...message }) => message)).toEqual(rows)
 		const recalled = readChatMessages(
 			{ message_ids: [first], include_archived: true },
@@ -153,7 +151,7 @@ describe("derived context view", () => {
 				],
 			})
 		await prepare(files, id)
-		const initial = compactContextMessages(files.messages("chat"), files.directory, "chat")
+		const initial = compactViewFixture(files.messages("chat"), files.directory, "chat")
 		expect(initial[0]).toEqual(files.messages("chat")[0])
 		for (const message of initial.slice(1)) {
 			const wire = await toWireMessages(message, { model: "default", sessionId: "chat" })
@@ -163,8 +161,8 @@ describe("derived context view", () => {
 		}
 		fixtureMessage(files, "chat", "user", "latest")
 		const restarted = new FileChatStore(files.directory)
-		expect(compactContextMessages(restarted.messages("chat"), files.directory, "chat")[0].content).toBe("Short.")
-		const unavailable = compactContextMessages(restarted.messages("chat"), files.directory, "other")
+		expect(compactViewFixture(restarted.messages("chat"), files.directory, "chat")[0].content).toBe("Short.")
+		const unavailable = compactViewFixture(restarted.messages("chat"), files.directory, "other")
 		expect(unavailable[0]).toEqual(files.messages("chat")[0])
 		expect(
 			unavailable
@@ -242,7 +240,7 @@ it("retains recent results while compacting older payloads without losing media 
 	const original = readFileSync(files.path("chat"), "utf8")
 	const rows = files.messages("chat")
 	for (const window of [0, 10]) {
-		const projected = compactContextMessages(rows, files.directory, "chat", window)[0]
+		const projected = compactViewFixture(rows, files.directory, "chat", window)[0]
 		const text = JSON.stringify(projected[CONTEXT_SEGMENTS])
 		for (const value of ["PRIVATE_REASONING", "PRIVATE_ARGUMENTS", "PRIVATE_LEGACY"])
 			expect(text).not.toContain(value)
@@ -303,8 +301,8 @@ it("projects recorded audio speech once and keeps media bookkeeping outside assi
 	)
 	for (const source of [
 		message,
-		compactContextMessages([message], files.directory, "chat", 10)[0],
-		compactContextMessages([message], files.directory, "chat", 0)[0],
+		compactViewFixture([message], files.directory, "chat", 10)[0],
+		compactViewFixture([message], files.directory, "chat", 0)[0],
 	]) {
 		for (const wire of [
 			toPlanningWireMessages(source, { sessionId: "chat" }),
@@ -322,4 +320,26 @@ it("projects recorded audio speech once and keeps media bookkeeping outside assi
 			expect(text).toContain("clip.mp4")
 		}
 	}
+})
+
+it("retains original messages when word boundaries are unavailable and retries after repair", () => {
+	const files = testChatFiles()
+	fixtureSession(files, "chat")
+	fixtureMessage(files, "chat", "user", "A long original thought. ".repeat(80))
+	const messages = files.messages("chat")
+	const original = nativeOwner.domainQuery
+	const failed = vi.spyOn(nativeOwner, "domainQuery").mockImplementation((request) => {
+		if (request.domain === "chat-context" && request.op === "word-counts")
+			throw new Error("Context word boundaries unavailable")
+		return original(request)
+	})
+	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	try {
+		expect(hasCompactableText([{ type: "text", text: "Original ".repeat(80) }])).toBe(false)
+	} finally {
+		failed.mockRestore()
+		warning.mockRestore()
+	}
+	expect(hasCompactableText([{ type: "text", text: "Original ".repeat(80) }])).toBe(true)
+	expect(files.messages("chat")).toEqual(messages)
 })

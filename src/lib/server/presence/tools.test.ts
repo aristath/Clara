@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users.ts"
 import { callBuiltinTool } from "../tools/registry.ts"
-import { roomContext } from "./context.ts"
+import { roomContext } from "./context-test-support"
 
 it("preserves actual tools, room context, pagination and SOUL ownership", async () => {
 	async function tool(name: string, args: Record<string, unknown>, invocationId?: string) {

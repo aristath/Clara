@@ -256,7 +256,7 @@ func referenceMessages(messages []any, q *Object) []any {
 	projected := []any{}
 	for _, v := range messages {
 		m := object(v)
-		if q.Get("segments") != nil && (truth(q.Get("sourceText")) || trim(projectionMessageText(m, text(notes.Get("imagePlaceholder")))) == "") {
+		if q.Get("segments") != nil && (truth(q.Get("sourceText")) || trim(MessageText(m, text(notes.Get("imagePlaceholder")))) == "") {
 			continue
 		}
 		if truth(q.Get("preserveReasoning")) {
@@ -292,7 +292,7 @@ func referenceMessages(messages []any, q *Object) []any {
 			if !ok {
 				kind = "autonomy_cycle"
 			}
-			messages[i] = wireObservation(New("kind", kind, "prompt", projectionMessageText(m, text(notes.Get("imagePlaceholder")))))
+			messages[i] = wireObservation(New("kind", kind, "prompt", MessageText(m, text(notes.Get("imagePlaceholder")))))
 		}
 	}
 	if reference != nil && len(messages) > 0 {
@@ -332,7 +332,7 @@ func projectionResult(p *Object) any {
 func wireObservation(facts *Object) *Object {
 	return New("role", "system", "name", "clara_runtime", "content", "<clara_runtime>\n"+runtimeJSON(facts)+"\n</clara_runtime>")
 }
-func projectionMessageText(m *Object, imagePlaceholder string) string {
+func MessageText(m *Object, imagePlaceholder string) string {
 	if s, ok := m.Get("content").(string); ok {
 		return s
 	}
@@ -345,8 +345,10 @@ func projectionMessageText(m *Object, imagePlaceholder string) string {
 			s = text(p.Get("text"))
 		case "image_url":
 			s = imagePlaceholder
-		case "video_url":
-			s = "[Attached video]"
+		default:
+			if p.Has("video_url") {
+				s = "[Attached video]"
+			}
 		}
 		if s != "" {
 			texts = append(texts, s)

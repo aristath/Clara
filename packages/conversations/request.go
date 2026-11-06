@@ -4,6 +4,8 @@ package conversations
 // storage interfaces. No format conversion or new storage artifacts are needed.
 func Run(request *Object) (any, error) {
 	switch str(request.Get("op")) {
+	case "reader-valid":
+		return ValidReader(obj(request.Get("value"))), nil
 	case "workflow":
 		return workflowRequest(request), nil
 	case "autonomy":

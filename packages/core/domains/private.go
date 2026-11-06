@@ -37,6 +37,9 @@ func (h *Handler) userID(raw string) (string, error) {
 
 func (h *Handler) privateCall(input *j.Object) *j.Object { return h.privateCallContext(h.done, input) }
 func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "chat-context" && input.Get("op") == "word-counts" {
+		return contextWordCounts(input)
+	}
 	if input.Get("domain") == "notification-runtime" {
 		return h.notificationLifecycle(ctx, stringValue(input.Get("command")))
 	}
@@ -106,6 +109,11 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 				reply.Set("conversation", h.conversations.Checkpoint())
 			}
 		}
+		if input.Get("domain") == "chat-context" {
+			reply.Set("conversation", h.conversations.Checkpoint())
+			reply.Set("agenda", h.agendaCheckpoint())
+			reply.Set("media", h.mediaCheckpoint())
+		}
 		if next, ok := reply.Get("next").(*j.Object); ok {
 			next.Set("source", identity)
 		}
@@ -115,6 +123,16 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 		return j.New("error", err.Error())
 	}
 	switch stringValue(input.Get("domain")) {
+	case "chat-context":
+		if err := h.observeMedia(input.Get("media")); err != nil {
+			return fileReply(nil, err)
+		}
+		if err := h.observeAgenda(input.Get("agenda")); err != nil {
+			return fileReply(nil, err)
+		}
+		h.conversations.Observe(objectValue(input.Get("conversation")))
+		h.conversations.BindHost(stringValue(input.Get("executionHost")))
+		return h.contextCall(ctx, user, input)
 	case "media":
 		return h.mediaCall(ctx, input)
 	case "agenda-tool":

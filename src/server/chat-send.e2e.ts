@@ -1180,12 +1180,16 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 	await send("Keep all earlier context")
 	await expect.poll(() => runs.length).toBe(before + 1)
 	const run = runs[before]
-	const { resolveRunMessages } = await import("$lib/server/chat/context")
+	const { assembledContextFixture } = await import("$lib/server/chat/context-frame-test-support")
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const modelHistory = runWithUserContext("user-1", () => resolveRunMessages([], sessionId))
+	const modelHistory = await runWithUserContext("user-1", () => assembledContextFixture(sessionId))
 	expect(
-		modelHistory
-			.filter((message) => message.id !== run.run.assistantMessageId)
+		modelHistory.cleanMessages
+			.filter(
+				(message, index) =>
+					message.role !== "system" &&
+					modelHistory.references[index]?.messageId !== run.run.assistantMessageId,
+			)
 			.map((message) => displayText(normalizeContent(message.content))),
 	).toEqual([...history.map((message) => displayText(message.content)), "Keep all earlier context"])
 	await expect.poll(() => rows.count()).toBe(10)

@@ -36,9 +36,11 @@ index retains every ID; this requires no extra model request. See [images](image
 
 Context selection, budgeting, recalled-memory projection, and deterministic
 compaction run in [the Go context package](../packages/chat-context/README.md).
-The application supplies model/search results, renders templates, and materializes
-retained media through the existing adapters. Chat files, settings, context
-inspection, and model-facing behavior keep their existing formats and interfaces.
+Go Core gathers dynamic values, renders editable templates, reads source-bound
+Songya recollections and working memory, and materializes retained media through
+its existing owners. The execution host supplies current model/tool facts and
+retained provider callbacks. Chat files, settings, context inspection and
+model-facing behavior keep their existing formats and interfaces.
 
 Each stored user or Clara message is preceded in model context by a runtime
 `message_source` observation. Its `created_at` is the saved message creation time

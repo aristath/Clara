@@ -21,6 +21,11 @@ import (
 	"unicode/utf8"
 )
 
+type AssetNotFoundError struct{ ID string }
+
+func (e *AssetNotFoundError) Error() string { return fmt.Sprintf("Asset '%s' not found", e.ID) }
+func (e *AssetNotFoundError) Unwrap() error { return os.ErrNotExist }
+
 func Extension(mime string) string { return filetype.Extension(mime) }
 func Sniff(data []byte) any {
 	if len(data) >= 4 && bytes.Equal(data[:4], []byte{0x89, 'P', 'N', 'G'}) {

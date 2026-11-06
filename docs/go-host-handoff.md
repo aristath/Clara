@@ -537,3 +537,28 @@ encoding and UTF-16 filename boundary tests retain the predecessor contracts.
 Native fixtures also start real owners and process workers, so unit file workers
 are capped at available CPUs, up to eight. This preserves the original deadlines
 and assertions of the affected login, run and 100-step fixtures.
+
+## M3.2 context ownership and qualification
+
+Go Core owns context gathering, editable-template rendering, canonical source
+assembly, compact views, selection/rebudgeting, Songya recall, working-note/reader
+projection and retained attachment materialization. It composes the existing
+conversation, settings, identity, instructions, agenda, workspace and media owners.
+Planning performs no media or workspace I/O. Chat documents and their embedded
+notes/derived records retain their canonical formats and single-file layout.
+
+The retained execution host supplies current model/tool facts, selected MCP
+handles and the existing physical/provider callbacks. It carries Go-authored
+note/recall recovery state with each run and restores JavaScript source-object
+identity. Model loops, tool registry, execution leases, live publication and
+background scheduling retain their separately tracked milestone boundaries.
+Context retries never dispatch a fallback TypeScript implementation.
+
+The comparison baseline is `455c8269705a871e1c926d217adc81c42a682eba`.
+Core replays all 792 captured planning/materialization cases and references;
+126 word-boundary fixtures retain the deployed ICU `Intl.Segmenter` behavior.
+Native integration checks cover canonical-source selection, configured compact
+windows, request/new-thought protection, recipe changes, source immutability,
+evicted media, visibility and unsupported/missing image errors. Actual owner
+replacement during a provider outage retains eligible recalled prose and rejects
+it after a source edit. Working-note recovery preserves unrelated metadata.

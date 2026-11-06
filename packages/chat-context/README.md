@@ -1,31 +1,32 @@
 # Chat context preparation
 
-Go owns token estimates, capacity and response budgets, source/tool grouping,
-rolling selection, recollection decisions and projection, archived reasoning,
-compaction segments, operational facts, source/recipe hashes, summary acceptance,
-retry metadata, stored-message planning and wire projection, and selection of
-prepared context views.
+The package owns editable template loading/rendering, token estimates, response
+budgets, source/tool grouping, rolling selection, recollection projection,
+archived reasoning, compact views and source/recipe hashes. Ordered JSON,
+UTF-16 strings, special numbers and hashes use the shared storage value helpers.
 
-The package is stateless. It receives snapshots and returns projections; it does
-not read chats, call models, search memory, or persist derived records. Existing
-conversation APIs retain the single file per chat and its compaction records.
+Go Core composes these calculations with its existing conversations, settings,
+identity, instructions, agenda, workspace and media owners. It gathers dynamic
+context, reads canonical sources, prepares compact views, selects sources for
+Songya recall, rechecks provenance, reselects and materializes only retained
+media. Working memory and compaction records stay inside the single chat file.
+Planning performs no media or workspace I/O.
 
-TypeScript keeps application scheduling, model/search/media I/O, authorized
-media resolution, template rendering, and object-identity metadata. Go returns
-explicit slots for its generated media parts; attachment bytes stay in Core and
-never cross the calculation pipe. Planning performs no media I/O, and final
-materialization resolves only retained messages. Each projection includes source
-observations and reasoning in the same calculation. Its ICU
-`Intl.Segmenter` supplies the existing language-specific word boundaries; Go owns
-the eligibility threshold. Reasoning parsing is shared with the Go conversation
-owner. Ordered JSON, UTF-16 strings, special numbers, and source hashes use the
-shared storage value helpers.
+The context package receives snapshots; application reads and provider calls
+belong to Core. Its word counter loads the host ICU 78 word-break implementation,
+preserving the deployed `Intl.Segmenter` language boundaries and existing
+eligibility threshold. An unavailable segmenter retains original source views
+and can be retried.
 
-The supervised `chat-context` executable uses the existing pipe transport.
-Calculations can be retried after worker loss without repeating model or tool
-calls. A failed replacement remains a recoverable error instead of blocking Core
-in an endless synchronous reconnect loop. Rolling replies return original indices and changed projections rather
-than copying the retained archive back over the pipe.
+Remaining TypeScript adapters carry serializable data and restore object-identity
+metadata. The execution host still supplies current tool definitions and selected
+MCP handles, model metadata and later-milestone provider/physical callbacks. It
+retains live jobs, cancellation and resource leases until their owner handoffs.
+No context failure dispatches a fallback TypeScript action.
+
+The supervised `chat-context` executable remains for pure calculations with
+actual callers. Its retries do not repeat model or tool calls. Go Core owns
+assembly, recall and authorized attachment bytes through its private owner API.
 
 `go test -race ./...` checks captured TypeScript predecessor outputs, request
 framing, and damaged-request isolation. Adapter tests cover actual worker
@@ -34,5 +35,6 @@ The fixture baseline is repository revision `2ac9a99a`.
 
 `testdata/message-projection-predecessor.json` captures 792 TypeScript cases
 at `2c19d237`, including exact serialized planning/materialized messages and
-reference metadata. Consumer tests compare these outputs, exercise actual native
-worker replacement and lost replies, and prove media bytes stay outside requests.
+reference metadata. Core tests replay these exact outputs. Consumer tests exercise actual native
+owner replacement, lost replies and authorized media conversion, and prove
+attachment bytes are absent from context requests.

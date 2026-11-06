@@ -4,7 +4,14 @@ import { legacyPresence } from "./test-fixtures"
 import { describe, expect, it, vi } from "vitest"
 import { runWithUserContext } from "../core/users"
 import { presenceStore } from "./store"
-import { roomContext } from "./context"
+import { roomContext as nativeRoomContext } from "./context-test-support"
+import type { MCPPoolLease } from "../integrations/mcp-pool"
+
+const roomContext = (lease?: MCPPoolLease, limit = 5) =>
+	nativeRoomContext(
+		lease ?? ({ handles: () => [{ name: "weather", tools: [{ name: "get_weather_details" }] }] } as MCPPoolLease),
+		limit,
+	)
 import { currentRoomWeather } from "./weather"
 vi.mock("./weather", () => ({ currentRoomWeather: vi.fn(() => Promise.resolve(undefined)) }))
 

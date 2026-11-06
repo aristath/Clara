@@ -65,6 +65,14 @@ func (h *Handler) mediaCall(ctx context.Context, input *j.Object) *j.Object {
 		value, err := h.mediaReferences(values(input.Get("pendingReferences")))
 		return mediaReply(value, err)
 	}
+	if request["op"] == "asset-data-url" {
+		user, err := h.userID(stringValue(request["owner"]))
+		if err != nil {
+			return mediaReply(nil, err)
+		}
+		value, err := h.assetDataURL(ctx, user, request)
+		return mediaReply(value, err)
+	}
 	value, err := h.media.RunAdmitted(request, func() { agendaAdmitted(ctx) })
 	if request["op"] == "scan-deletions" && err == nil {
 		for _, row := range value.([]media.Record) {

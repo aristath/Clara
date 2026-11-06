@@ -62,6 +62,7 @@ await run("finish.mjs");
 				llmBaseUrl: nativeFixture.baseURL,
 				llmApiKey: nativeFixture.apiKey,
 				defaultModel: "fixture",
+				songyaBaseUrl: "http://127.0.0.1:1",
 				reasoningLevels,
 				defaultReasoningEffort: "medium",
 				contextSize: 250_000,

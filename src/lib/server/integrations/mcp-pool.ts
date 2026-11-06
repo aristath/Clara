@@ -5,11 +5,7 @@ import { mcpQuery, mcpQueryAsync, mcpGenerationIds } from "./mcp-engine"
 
 export type MCPConnectionStatus = "available" | "connecting" | "unavailable"
 export type MCPFailureReason =
-	| "authentication_failed"
-	| "connection_refused"
-	| "invalid_response"
-	| "timeout"
-	| "connection_failed"
+	"authentication_failed" | "connection_refused" | "invalid_response" | "timeout" | "connection_failed"
 export interface MCPServerState {
 	name: string
 	status: MCPConnectionStatus
@@ -38,7 +34,7 @@ function pruneHandles(): void {
 	const known = mcpGenerationIds()
 	for (const generation of handles.keys()) if (!known.has(generation)) handles.delete(generation)
 }
-function identity(handle: MCPClientHandle): MCPClientHandle {
+export function mcpHandleIdentity(handle: MCPClientHandle): MCPClientHandle {
 	if (!handle.generation) return handle
 	const previous = handles.get(handle.generation)
 	if (previous && previous.id === handle.id) return previous
@@ -63,7 +59,7 @@ export async function acquireMcpPool(
 		return value
 	}
 	return {
-		handles: () => snapshot().handles.map(identity),
+		handles: () => snapshot().handles.map(mcpHandleIdentity),
 		states: () => snapshot().states,
 		ensureConnected: async (name, options) => {
 			if (options?.signal?.aborted) return null
@@ -73,7 +69,7 @@ export async function acquireMcpPool(
 				options?.signal,
 			)
 			pruneHandles()
-			return handle ? identity(handle) : null
+			return handle ? mcpHandleIdentity(handle) : null
 		},
 		release: async () => {
 			await mcpQueryAsync<void>("release", { id })

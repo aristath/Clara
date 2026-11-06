@@ -138,23 +138,19 @@ it("keeps accumulated omission counts in runtime state without changing the lead
 })
 
 it("keeps permitted guidance stable while TODOs, events and the note become empty or populated", async () => {
-	const todos = await import("../todos/context")
-	const events = await import("../events/context")
-	const todo = vi
-		.spyOn(todos, "todoContext")
-		.mockReturnValueOnce("")
-		.mockReturnValueOnce("TODO_ENTRY")
-		.mockReturnValueOnce("")
-	const event = vi
-		.spyOn(events, "formatEventContext")
-		.mockResolvedValueOnce(null)
-		.mockResolvedValueOnce("EVENT_ENTRY")
-		.mockResolvedValueOnce(null)
+	const todos = (await import("../todos/store")).getTodoHandle()
+	const events = (await import("../events/store")).getEventHandle()
+	let todoId: number | undefined, eventId: number | undefined
 	try {
 		fixtureSession(chatStore(), "stable-state")
 		const input = { settings, workspace: "/tmp", sessionId: "stable-state" }
 		const empty = await prepareSystemContext({ ...input, workingMemory: '{"content":""}' })
+		todoId = (await todos.createItem({ title: "TODO_ENTRY" })).id
+		eventId = (await events.createItem({ title: "EVENT_ENTRY", at: new Date(Date.now() + 3600000).toISOString() }))
+			.id
 		const filled = await prepareSystemContext({ ...input, workingMemory: '{"content":"NOTE_ENTRY"}' })
+		todos.deleteItem(todoId)
+		events.deleteItem(eventId)
 		const cleared = await prepareSystemContext({ ...input, workingMemory: '{"content":""}' })
 		expect(filled.render()).toBe(empty.render())
 		expect(cleared.render()).toBe(empty.render())
@@ -166,8 +162,8 @@ it("keeps permitted guidance stable while TODOs, events and the note become empt
 		expect(empty.runtime!()).toContain("No open TODO reminders.")
 		expect(empty.runtime!()).toContain("No calendar events included in this request.")
 	} finally {
-		todo.mockRestore()
-		event.mockRestore()
+		if (todoId !== undefined) todos.deleteItem(todoId)
+		if (eventId !== undefined) events.deleteItem(eventId)
 	}
 })
 
@@ -176,7 +172,7 @@ it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
 	async (profile) => {
 		const sessionId = `denied-context-${profile}`
 		fixtureSession(chatStore(), sessionId)
-		const todo = vi.spyOn(await import("../todos/context"), "todoContext")
+		const todo = await (await import("../todos/store")).getTodoHandle().createItem({ title: "DENIED_TODO_MARKER" })
 		const deniedSettings: Settings = {
 			...settings,
 			toolPermissions: {
@@ -207,9 +203,9 @@ it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
 			expect(frame.render()).not.toContain("The conversation note holds")
 			expect(frame.runtime!()).not.toContain("PRIVATE_NOTE_MARKER")
 			expect(frame.runtime!()).not.toContain("Shared TODO reminders")
-			expect(todo).not.toHaveBeenCalled()
+			expect(frame.runtime!()).not.toContain("DENIED_TODO_MARKER")
 		} finally {
-			todo.mockRestore()
+			;(await import("../todos/store")).getTodoHandle().deleteItem(todo.id)
 		}
 	},
 )

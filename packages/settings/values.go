@@ -301,6 +301,15 @@ func compaction(v any) any {
 	return d
 }
 
+func ResolveChatCompaction(value any) *j.Object { return object(compaction(value)) }
+
+func PresenceContextLimit(value any) any {
+	if value != nil {
+		return value
+	}
+	return defaults.Get("presenceContextMessages")
+}
+
 // ReasoningOptions resolves configured labels without inventing a fixed effort scale.
 func ReasoningOptions(in *j.Object) ([]any, string) {
 	levels, ok := in.Get("reasoningLevels").([]any)

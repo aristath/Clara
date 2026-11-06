@@ -123,6 +123,14 @@ func Window(configured, discovered any) any {
 	return nil
 }
 
+// PlanningWindow retains the existing budget when model metadata is unavailable.
+func PlanningWindow(configured, discovered any) float64 {
+	if value := Window(configured, discovered); value != nil {
+		return number(value)
+	}
+	return 16384
+}
+
 func Reserve(window float64, requested any) float64 {
 	value := number(requested)
 	if !finite(value) {

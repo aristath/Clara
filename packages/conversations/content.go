@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+// NormalizeContent is the canonical forgiving content boundary shared by
+// stored conversations, queues and request-only context projections.
+func NormalizeContent(value any) *Object { return queueContent(value) }
+
 func displayChatContent(value any) string {
 	return displayChatText(queueContent(value))
 }

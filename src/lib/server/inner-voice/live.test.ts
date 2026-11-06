@@ -28,7 +28,6 @@ vi.mock("../core/identity", () => ({
 		user: "",
 	}),
 }))
-vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("") }))
 import { CLARA_DIR } from "../core/paths"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"

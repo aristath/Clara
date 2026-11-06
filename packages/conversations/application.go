@@ -31,6 +31,33 @@ func internalSession(meta *Object) bool {
 	return worker(meta) || thoughtMetadata(meta) || parseAutonomyMetadata(string(Encode(meta))) != nil
 }
 
+// ContextMetadata uses the same validated internal-session classifications as
+// storage, privacy and scheduling. Context callers must not infer them from text.
+func ContextMetadata(meta *Object) *Object {
+	autonomy := parseAutonomyMetadata(string(Encode(meta)))
+	var workerMeta *Object
+	if worker(meta) {
+		workerMeta = meta
+	}
+	inner := thoughtMetadata(meta)
+	profile := str(obj(workerMeta.Get("system")).Get("profile"))
+	if profile == "" {
+		profile = "chat"
+		if inner {
+			profile = "inner_thought"
+		} else if obj(autonomy.Get("system")).Get("autonomyKind") == "generic" {
+			profile = "inner_autonomy"
+		}
+	}
+	mode := "chat"
+	if inner || profile == "inner_thought" {
+		mode = "subconscious"
+	} else if obj(autonomy.Get("system")).Get("autonomyKind") == "generic" || profile == "inner_autonomy" {
+		mode = "autonomy"
+	}
+	return New("worker", workerMeta, "autonomy", autonomy, "innerThought", inner, "internal", internalSession(meta), "mode", mode, "profile", profile, "privateWorker", workerMeta != nil && IsInnerProfile(profile))
+}
+
 func (a *autonomyRequest) storeSession(id string) (*Object, error) {
 	row, damaged, err := a.privacyRead(str(a.q.Get("directory")), id)
 	if err != nil || row == nil {

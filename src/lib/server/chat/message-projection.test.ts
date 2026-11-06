@@ -1,15 +1,15 @@
 import type OpenAI from "openai"
-import { describe, expect, it, vi } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 import { isRuntimeObservation } from "@clara/shared"
 import { withMessageReference, messageReference, sourceObservation } from "./message-projection"
 import { COMPACTED_CONTEXT } from "./compact-view"
 import { rollingContext } from "./rolling-context"
 import { estimateRequestSafetyTokens } from "./context-budget"
 import { toPlanningWireMessages, toWireMessages, messageParamText } from "./messages"
-vi.mock("./assets", () => ({
-	getAssetDataUrl: () => Promise.resolve("data:image/png;base64,pixels"),
-	getAssetLocalPath: () => "/fixture/picture.png",
-}))
+import { seedContextImage } from "./media-context-test-support"
+beforeAll(async () => {
+	await seedContextImage("picture")
+})
 type Message = OpenAI.Chat.ChatCompletionMessageParam
 const reference = { sessionId: "conversation-a", messageId: 8470 }
 const data = (message: Message) => JSON.parse(messageParamText(message).split("\n")[1]) as Record<string, unknown>

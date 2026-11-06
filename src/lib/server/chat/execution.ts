@@ -1,8 +1,7 @@
 import { isRuntimeObservation } from "@clara/shared"
-import { projectSystemContext } from "./system-context"
-import { loadRecollections } from "../memory/context"
+import { selectSystemContext } from "./system-context"
 import { messageReference } from "./message-projection"
-import { innerObservations, thoughtState } from "../inner-voice/store"
+import { thoughtState } from "../inner-voice/store"
 import { isInnerThoughtMetadata, parseAutonomySessionMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
 import { chatStore } from "./file-store"
 import type OpenAI from "openai"
@@ -119,10 +118,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		const refreshWorkingContext = async (newThought: boolean) => {
 			contextFrame = await context.systemContext(omittedContextEntries, newThought)
 			systemHeader.content = contextFrame.render()
-			if (run.sessionId)
-				for (const observation of innerObservations(run.sessionId))
-					if (!currentMessages.some((m) => m.content === observation.content))
-						currentMessages.push(observation)
 		}
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		const appendAssistantTurn = (message: OpenAI.Chat.ChatCompletionAssistantMessageParam) => {
@@ -180,7 +175,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
 		let pendingFailureIds: number[] = []
 		let steered: ReturnType<typeof drainSteeringQueue> = []
-		let prepared: ReturnType<typeof projectSystemContext> | undefined
+		let prepared: Awaited<ReturnType<typeof selectSystemContext>> | undefined
 		let activeWindow = effectiveContextWindow
 		let reserved = responseReserve(activeWindow, maxTokens)
 		let streamEventStart = 0
@@ -362,22 +357,22 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 									}),
 								],
 							}
-							const preliminary = projectSystemContext(contextFrame, currentMessages, selectionOptions)
-							const recollectionIds = new Set(
-								preliminary.sourceMessages.flatMap((message) => {
-									const reference = messageReference(message)
-									return reference ? [reference.messageId] : []
-								}),
+							const projected = await selectSystemContext(
+								contextFrame,
+								currentMessages,
+								{
+									...selectionOptions,
+									recollections: context.recollections,
+								},
+								{
+									sessionId: run.sessionId,
+									settings,
+									refreshObservations: true,
+									recallState: context.recallState,
+								},
+								signal,
 							)
-							const recollections = run.sessionId
-								? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds, {
-										signal,
-									})
-								: context.recollections
-							const projected = projectSystemContext(contextFrame, currentMessages, {
-								...selectionOptions,
-								recollections,
-							})
+							context.recallState = projected.recallState
 							currentMessages = projected.sourceMessages
 							omittedContextEntries += projected.omittedMessages
 							if (projected.omittedMessages)

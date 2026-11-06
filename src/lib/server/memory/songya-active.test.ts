@@ -1,3 +1,4 @@
+import { contextFrameFixture } from "../chat/context-frame-test-support"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createServer, type Server } from "node:http"
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -12,7 +13,7 @@ import type {
 } from "@clara/shared"
 import { songyaQuery, songyaWrite, songyaRecall, type SongyaPage } from "./songya"
 import { startSongyaWeb } from "./songya-test-support"
-import { loadRecollections } from "./context"
+import { loadRecollections } from "./recall-test-support"
 import * as settingsModule from "../core/settings"
 import { shutdownPool } from "../integrations/mcp-pool"
 import { runWithUserContext } from "../core/users"
@@ -191,7 +192,7 @@ it("injects current-user plus Clara memories, retains follow-up context, reuses 
 		expect(inputs.map((r) => r.input)).toContain("How did she feel?")
 		expect(inputs.every((r) => r.model === "fixture")).toBe(true)
 		const projected = projectSystemContext(
-			{ template: { kind: "default", path: "fixture", sha256: "fixture" }, render: () => "Context" },
+			contextFrameFixture("Context"),
 			[
 				{ role: "system", content: "Context" },
 				withMessageReference({ role: "user", content: "orchestra" }, { sessionId: "chat", messageId: first })!,

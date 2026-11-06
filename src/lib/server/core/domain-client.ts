@@ -43,6 +43,7 @@ export interface DomainReply<T> {
 	source?: unknown
 	agenda?: unknown
 	media?: unknown
+	conversation?: ConversationObservation
 	observation?: Observation
 	numbers?: SpecialNumber[]
 	json?: boolean

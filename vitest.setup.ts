@@ -73,13 +73,32 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 				})
 			}
 			const prepare = (request: Record<string, unknown>) => {
+				if (request.domain === "chat-context" && request.settings) {
+					const settings = request.settings as Record<string, unknown>
+					if (settings.songyaBaseUrl === undefined)
+						request = { ...request, settings: { ...settings, songyaBaseUrl: "http://127.0.0.1:1" } }
+				}
 				if (address?.path === "/_clara/domains") return { ...request, _testRoot: dirname(address.socketPath) }
 
 				return request
 			}
+			let contextEffects: Promise<void> | undefined
 			return Object.assign(<T>(request: Record<string, unknown>) => query<T>(prepare(request)), {
-				async: <T>(request: Record<string, unknown>, signal?: AbortSignal) =>
-					query.async<T>(prepare(request), signal),
+				async: async <T>(request: Record<string, unknown>, signal?: AbortSignal) => {
+					if (
+						address &&
+						((request.domain === "chat-context" &&
+							(request.op === "system-context" ||
+								(request.op === "message-project" && !request.planning))) ||
+							(request.domain === "media" &&
+								(request.request as { op?: string } | undefined)?.op === "asset-data-url"))
+					) {
+						const { registerExecutionHost } = await import("./src/lib/server/core/domain-client")
+						registerExecutionHost()
+						await (contextEffects ??= owner.enableEffects(dirname(address.socketPath)))
+					}
+					return query.async<T>(prepare(request), signal)
+				},
 			})
 		},
 	}

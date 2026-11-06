@@ -42,6 +42,8 @@ type Handler struct {
 	mediaVersion               uint64
 	mediaStateJSON             string
 	media                      *media.Owner
+	modelMediaMu               sync.Mutex
+	modelMedia                 []modelMediaURL
 	streamEffect               func(context.Context, string, string, any) (*http.Response, error)
 	agendaStateMu              sync.Mutex
 	automationTodoMu           sync.Mutex
@@ -71,6 +73,8 @@ type Handler struct {
 	instructions               instructions.Owner
 	workspace                  workspace.Owner
 	strings                    llmStrings
+	recallMu                   sync.Mutex
+	recalls                    []contextRecall
 	notificationAuth           conversations.PushAuthentication
 	notificationConfig         *j.Object
 	notificationDone           chan struct{}

@@ -35,7 +35,6 @@ beforeAll(async () => {
 	vi.resetModules()
 	vi.doMock("$lib/server/memory/context", () => ({
 		prepareChatRecall: () => Promise.resolve(),
-		loadRecollections: () => Promise.resolve(new Map()),
 	}))
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
@@ -109,6 +108,7 @@ beforeAll(async () => {
 				body: JSON.stringify({
 					contextSize: 262144,
 					defaultModel: "e2e-model",
+					songyaBaseUrl: "http://127.0.0.1:1",
 					llmBaseUrl: model.baseURL,
 					llmApiKey: "e2e",
 					mcpServers: [],

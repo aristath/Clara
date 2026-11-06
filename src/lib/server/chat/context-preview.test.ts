@@ -1,3 +1,5 @@
+import { contextFrameFixture } from "./context-frame-test-support"
+import { createSystemContextFrame } from "./system-context"
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ChatExecutionContext } from "./context"
 import { prepareChatExecutionContext } from "./context"
@@ -16,10 +18,11 @@ beforeEach(() => {
 		modelContextWindow: 32768,
 		effectiveTemperature: 0.3,
 		effectiveReasoningEffort: "off",
-		contextFrame: {
-			template: { kind: "default", path: "fixture/CONTEXT.md", sha256: "abc" },
-			render: () => "Shared rendered system context",
-		},
+		contextFrame: contextFrameFixture("Shared rendered system context", "", "", {
+			kind: "default",
+			path: "fixture/CONTEXT.md",
+			sha256: "abc",
+		}),
 		systemMessages: [{ role: "system", content: "SOUL\nTool instructions\nUSER\nMemory\nEvents\n\nOld room" }],
 		cleanMessages: [
 			{ role: "user", content: "[COMPACTED]\nGist\n[clara_source]" },
@@ -63,14 +66,14 @@ it("uses the shared context and request projection, retains ordered content and 
 it("releases context resources even when preview assembly fails", async () => {
 	vi.mocked(prepareChatExecutionContext).mockResolvedValueOnce({
 		...(await prepareChatExecutionContext({ messages: [], signal: new AbortController().signal })),
-		contextFrame: {
-			template: { kind: "default", path: "fixture", sha256: "abc" },
-			render: () => {
-				throw new Error("Preview failed")
+		contextFrame: createSystemContextFrame({
+			template: {
+				text: "{{UNKNOWN}}{{CHAT_MESSAGES}}",
+				source: { kind: "default", path: "fixture", sha256: "abc" },
 			},
-		},
+		}),
 	})
-	await expect(previewChatContext("chat", new AbortController().signal)).rejects.toThrow("Preview failed")
+	await expect(previewChatContext("chat", new AbortController().signal)).rejects.toThrow("Unknown placeholder")
 	expect(release).toHaveBeenCalledOnce()
 	expect(create).not.toHaveBeenCalled()
 })

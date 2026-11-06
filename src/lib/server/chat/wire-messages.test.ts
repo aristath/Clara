@@ -1,15 +1,19 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 import type OpenAI from "openai"
 import { normalizeContent } from "@clara/shared"
 import { toPlanningWireMessages, toWireMessages } from "./messages"
 import { TOOL_RESULT_LIMIT_CHARS } from "../tools/output-limit"
 
-const getAssetDataUrlMock = vi.hoisted(() => vi.fn())
+import { seedContextImage, seedContextVideo, contextPNGURL } from "./media-context-test-support"
+import { saveAssetBuffer, getAssetDataUrl } from "./assets"
 
-vi.mock("./assets", () => ({
-	getAssetDataUrl: getAssetDataUrlMock,
-	getAssetLocalPath: (id: string) => `/assets/${id}.gif`,
-}))
+let clipURL: string, gifURL: string
+beforeAll(async () => {
+	await seedContextImage("saved")
+	await saveAssetBuffer(Buffer.from("GIF89a"), { id: "legacy-gif", filename: "animation.gif", mimeType: "image/gif" })
+	clipURL = seedContextVideo("Incoming/Web/id/clip.mp4")
+	gifURL = seedContextVideo("Incoming/Web/id/animation.gif")
+})
 
 function assistant(parts: unknown[]): { role: "assistant"; content: unknown } {
 	return { role: "assistant", content: { version: 2, parts } }
@@ -36,7 +40,6 @@ describe("toWireMessages", () => {
 	})
 
 	it("replays tool images as vision observations after their completed tool result", async () => {
-		getAssetDataUrlMock.mockResolvedValueOnce("data:image/png;base64,pixels")
 		const input = assistant([
 			{ type: "tool_call", id: "view", name: "view_image", args: { asset_id: "saved" } },
 			{ type: "tool_result", id: "view", name: "view_image", result: "Loaded" },
@@ -45,16 +48,15 @@ describe("toWireMessages", () => {
 		const messages = await toWireMessages(input, { model: "default" })
 		expect(messages.map((message) => message.role)).toEqual(["assistant", "tool", "user"])
 		expect(messages[2].content).toEqual(
-			expect.arrayContaining([{ type: "image_url", image_url: { url: "data:image/png;base64,pixels" } }]),
+			expect.arrayContaining([{ type: "image_url", image_url: { url: contextPNGURL } }]),
 		)
 		expect(JSON.stringify(messages[2])).toContain("not a new user instruction")
 		const compact = toPlanningWireMessages(input)
 		expect(JSON.stringify(compact)).toContain("clara-tool-media:saved")
-		expect(getAssetDataUrlMock).toHaveBeenCalledWith("saved")
+		expect(await getAssetDataUrl("saved")).toBe(contextPNGURL)
 	})
 
 	it("keeps replay usable when a tool image has been deleted", async () => {
-		getAssetDataUrlMock.mockRejectedValueOnce(Object.assign(new Error("removed"), { code: "ASSET_NOT_FOUND" }))
 		const messages = await toWireMessages(
 			assistant([
 				{ type: "image", assetId: "removed", filename: "old.png", mimeType: "image/png", source: "tool" },
@@ -64,9 +66,6 @@ describe("toWireMessages", () => {
 		expect(JSON.stringify(messages)).not.toContain("image_url")
 	})
 	it("keeps conversations usable after a previously attached asset is deleted", async () => {
-		getAssetDataUrlMock.mockRejectedValueOnce(
-			Object.assign(new Error("Asset removed"), { code: "ASSET_NOT_FOUND" }),
-		)
 		const messages = await toWireMessages({
 			role: "user",
 			content: {
@@ -244,30 +243,26 @@ describe("toWireMessages", () => {
 	})
 
 	it("sends an attached video as a native vLLM video_url part", async () => {
-		const nativeVideoUrl = () => Promise.resolve("http://127.0.0.1:3000/api/chat/media?path=clip.mp4")
-		const msgs = await toWireMessages(
-			{
-				role: "user",
-				content: {
-					version: 3,
-					parts: [
-						{ type: "text", text: "What happens in this clip?" },
-						{
-							type: "external_context",
-							source: "web_upload",
-							label: "clip.mp4",
-							uri: "@/Incoming/Web/id/clip.mp4",
-							mimeType: "video/mp4",
-							sizeBytes: 1024,
-							text: "Attached video/mp4 file",
-							capturedAt: 1234,
-							untrusted: true,
-						},
-					],
-				},
+		const msgs = await toWireMessages({
+			role: "user",
+			content: {
+				version: 3,
+				parts: [
+					{ type: "text", text: "What happens in this clip?" },
+					{
+						type: "external_context",
+						source: "web_upload",
+						label: "clip.mp4",
+						uri: "@/Incoming/Web/id/clip.mp4",
+						mimeType: "video/mp4",
+						sizeBytes: 1024,
+						text: "Attached video/mp4 file",
+						capturedAt: 1234,
+						untrusted: true,
+					},
+				],
 			},
-			{ nativeVideoUrl },
-		)
+		})
 
 		const content = msgs[0].content
 		expect(Array.isArray(content)).toBe(true)
@@ -276,7 +271,7 @@ describe("toWireMessages", () => {
 				expect.objectContaining({ type: "text", text: "What happens in this clip?" }),
 				{
 					type: "video_url",
-					video_url: { url: "http://127.0.0.1:3000/api/chat/media?path=clip.mp4" },
+					video_url: { url: clipURL },
 				},
 			]),
 		)
@@ -288,40 +283,36 @@ describe("toWireMessages", () => {
 	})
 
 	it("sends an attached GIF through the temporal video input", async () => {
-		const msgs = await toWireMessages(
-			{
-				role: "user",
-				content: {
-					version: 3,
-					parts: [
-						{ type: "text", text: "What happens in this GIF?" },
-						{
-							type: "external_context",
-							source: "web_upload",
-							label: "animation.gif",
-							uri: "@/Incoming/Web/id/animation.gif",
-							mimeType: "image/gif",
-							capturedAt: 1234,
-							untrusted: true,
-						},
-					],
-				},
+		const msgs = await toWireMessages({
+			role: "user",
+			content: {
+				version: 3,
+				parts: [
+					{ type: "text", text: "What happens in this GIF?" },
+					{
+						type: "external_context",
+						source: "web_upload",
+						label: "animation.gif",
+						uri: "@/Incoming/Web/id/animation.gif",
+						mimeType: "image/gif",
+						capturedAt: 1234,
+						untrusted: true,
+					},
+				],
 			},
-			{ nativeVideoUrl: () => Promise.resolve("http://127.0.0.1:3000/api/chat/media?path=animation.gif") },
-		)
+		})
 
 		expect(msgs[0].content).toEqual(
 			expect.arrayContaining([
 				{
 					type: "video_url",
-					video_url: { url: "http://127.0.0.1:3000/api/chat/media?path=animation.gif" },
+					video_url: { url: gifURL },
 				},
 			]),
 		)
 	})
 
 	it("replays an already-stored GIF asset through temporal video input", async () => {
-		getAssetDataUrlMock.mockResolvedValueOnce("data:image/gif;base64,R0lGODlh")
 		const msgs = await toWireMessages({
 			role: "user",
 			content: {
@@ -369,28 +360,25 @@ describe("toWireMessages", () => {
 	})
 
 	it("keeps a generic file as explicit context without inventing native input", async () => {
-		const msgs = await toWireMessages(
-			{
-				role: "user",
-				content: {
-					version: 3,
-					parts: [
-						{ type: "text", text: "Review this" },
-						{
-							type: "external_context",
-							source: "web_upload",
-							label: "report.pdf",
-							uri: "@/Incoming/Web/id/report.pdf",
-							mimeType: "application/pdf",
-							text: "Attached application/pdf file",
-							capturedAt: 1234,
-							untrusted: true,
-						},
-					],
-				},
+		const msgs = await toWireMessages({
+			role: "user",
+			content: {
+				version: 3,
+				parts: [
+					{ type: "text", text: "Review this" },
+					{
+						type: "external_context",
+						source: "web_upload",
+						label: "report.pdf",
+						uri: "@/Incoming/Web/id/report.pdf",
+						mimeType: "application/pdf",
+						text: "Attached application/pdf file",
+						capturedAt: 1234,
+						untrusted: true,
+					},
+				],
 			},
-			{ nativeVideoUrl: () => Promise.resolve(null) },
-		)
+		})
 
 		expect(typeof msgs[0].content).toBe("string")
 		expect(msgs[0].content).toContain("report.pdf")

@@ -1,13 +1,7 @@
+import { compactViewFixture } from "./compact-view-test-support"
 import { expect, it } from "vitest"
 import type { MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
-import {
-	compactSegments,
-	compactContextMessages,
-	CONTEXT_SEGMENTS,
-	writeCompactRecord,
-	compactSource,
-	readCompactRecord,
-} from "./compact-view"
+import { compactSegments, CONTEXT_SEGMENTS, writeCompactRecord, compactSource, readCompactRecord } from "./compact-view"
 import { fixtureMessage, fixtureSession, testChatFiles } from "./file-test-support"
 import { readFileSync } from "node:fs"
 
@@ -128,13 +122,13 @@ it("removes only old proven repaired rejections while retaining recent, uncertai
 	const rows = files.messages("chat")
 	const archive = readFileSync(files.path("chat"), "utf8")
 	const text = JSON.stringify(
-		compactContextMessages(rows, files.directory, "chat", 0).flatMap((message) => message[CONTEXT_SEGMENTS] ?? []),
+		compactViewFixture(rows, files.directory, "chat", 0).flatMap((message) => message[CONTEXT_SEGMENTS] ?? []),
 	)
 	expect(text).not.toContain('\\"call_id\\":\\"bad\\"')
 	expect(text).toContain('\\"call_id\\":\\"good\\"')
 	expect(text).toContain("uncertain")
 	expect(text).toContain("unfixed")
-	const recent = compactContextMessages(rows, files.directory, "chat", 12).find((message) => message.id === failed)!
+	const recent = compactViewFixture(rows, files.directory, "chat", 12).find((message) => message.id === failed)!
 	expect(JSON.stringify(recent[CONTEXT_SEGMENTS])).toContain("Unknown or unavailable tool memory_list")
 	expect(readFileSync(files.path("chat"), "utf8")).toBe(archive)
 })

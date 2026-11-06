@@ -1,13 +1,14 @@
 import type { ModelClient } from "../llm/native-request"
 import {
-	projectSystemContext,
+	createSystemContextFrame,
 	prepareSystemContext,
 	type SystemContextFrame,
 	type SystemContextInput,
+	type SystemContextSnapshot,
 } from "./system-context"
-import { messageReference } from "./message-projection"
-import { contextSafetyMargin, resolvePlanningContextWindow } from "./context-budget"
-import { responseReserve } from "./request-budget"
+import { tagMessageReference, type MessageReference } from "./message-projection"
+import { contextOwner, contextOwnerSync } from "./context-owner"
+import { resolvePlanningContextWindow } from "./context-budget"
 import { resultContextBudget } from "../tools/result-context"
 import { createWorkingMemoryLoader } from "./working-memory"
 import { parseSessionMetadata } from "./privacy"
@@ -21,23 +22,18 @@ import { acquireMcpPool, type MCPPoolLease } from "../integrations/mcp-pool"
 import { type AgentRunOpts, type ToolContext } from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { createRunToolExposure, type ToolExposure } from "./tool-exposure"
-import type { Settings } from "$lib/types/settings"
-import { isSlashCommandName, parseSlashCommand, isInnerProfile } from "@clara/shared"
-import { loadRecollections } from "../memory/context"
+import type { Settings, ToolPermissionProfileId } from "$lib/types/settings"
+import { isSlashCommandName, parseSlashCommand } from "@clara/shared"
 import type { Recollection } from "./related-memories"
-import { toWireMessages, toPlanningWireMessages, type IncomingChatMessage } from "./messages"
+import { type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { chatStore } from "./file-store"
-import type { FileChatMessage } from "./markdown"
-import { parseWorkerSessionMetadata, parseAutonomySessionMetadata, isInnerThoughtMetadata } from "./internal-sessions"
-import { innerObservations } from "../inner-voice/store"
+import type { WorkerSessionMetadata, AutonomySessionMetadata } from "./internal-sessions"
 import { routeModel } from "../llm/model-routing"
 import { responseCall } from "../llm/response-engine"
 import type { JobOwner } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
-import { compactContextMessages, compactionFingerprint } from "./compact-view"
-import { resolveChatCompaction } from "@clara/shared"
-import { isContinuation } from "./continuation"
+import { COMPACTED_CONTEXT, CONTEXT_SEGMENTS } from "./compact-view"
 
 export interface ChatContextInput {
 	messages: IncomingChatMessage[]
@@ -57,6 +53,7 @@ export interface ChatExecutionContext {
 	requestMessageIds?: number[]
 	autonomyInput?: OpenAI.Chat.ChatCompletionMessageParam[]
 	recollections?: ReadonlyMap<number, Recollection[]>
+	recallState?: unknown
 	systemContext: (omittedMessages?: number, newThought?: boolean) => Promise<SystemContextFrame>
 	contextFrame: SystemContextFrame
 	continuation?: JobOwner["continuation"]
@@ -79,13 +76,13 @@ export interface ChatExecutionContext {
 export async function prepareChatExecutionContext(input: ChatContextInput): Promise<ChatExecutionContext> {
 	const settings = expandSettings(await loadSettings())
 	const session = input.sessionId ? chatStore().session(input.sessionId) : undefined
-	const worker = parseWorkerSessionMetadata(session?.meta)
-	const autonomy = parseAutonomySessionMetadata(session?.meta)
-	const innerThought = isInnerThoughtMetadata(session?.meta)
-	const privateWorker = !!worker && isInnerProfile(worker.system.profile)
-	const profile =
-		worker?.system.profile ??
-		(innerThought ? "inner_thought" : autonomy?.system.autonomyKind === "generic" ? "inner_autonomy" : "chat")
+	const { worker, autonomy, innerThought, privateWorker, profile } = contextOwnerSync<{
+		worker: WorkerSessionMetadata | null
+		autonomy: AutonomySessionMetadata | null
+		innerThought: boolean
+		privateWorker: boolean
+		profile: ToolPermissionProfileId
+	}>({ op: "context-metadata", meta: session?.meta })
 	const route = await routeModel(settings, {
 		kind: "chat",
 		profile,
@@ -99,32 +96,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const { subconsciousModel, client } = route
 	const effectiveReasoningEffort = route.effectiveReasoningEffort ?? undefined
 
-	const sourceMessages = resolveRunMessages(input.messages, input.sessionId)
-	const request = sourceMessages.findLast(
-		(message) => message.role === "user" && !isContinuation(contentText(normalizeContent(message.content))),
-	)
-	const latestUser = sourceMessages.findLast((message) => message.role === "user")
-	const requestMessageIds = [...new Set([request?.id, latestUser?.id].filter((id): id is number => !!id))]
-	const compaction = resolveChatCompaction(settings.chatCompaction)
-	const compactedMessages = input.sessionId
-		? compactContextMessages(
-				sourceMessages,
-				chatStore().directory,
-				input.sessionId,
-				compaction.recentMessages,
-				compactionFingerprint(compaction),
-			)
-		: sourceMessages
-	// Keep the completed response available when starting another thought.
-	const messages = compactedMessages.map((message) =>
-		message.id === input.newThoughtMessageId || (message.role === "user" && requestMessageIds.includes(message.id!))
-			? sourceMessages.find((source) => source.id === message.id)!
-			: message,
-	)
-	const autonomyInputId =
-		autonomy || innerThought || privateWorker
-			? messages.findLast((message) => message.role === "user")?.id
-			: undefined
 	if (worker && worker.system.ownerUserId !== currentUserId()) throw new Error("Worker session ownership mismatch")
 	const agentId = input.agentId ?? worker?.system.agent
 	const agent = agentId ? await resolveAgent(agentId) : null
@@ -133,25 +104,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 
 	const effectiveTemperature =
 		responseCall<number | null>("model-temperature", [input.temperature, agent?.temperature]) ?? undefined
-
-	const planning = messages.map((message) => {
-		const options = {
-			model: settings.defaultModel,
-			sessionId: input.sessionId,
-			preserveReasoning: input.newThoughtMessageId !== undefined && message.id === input.newThoughtMessageId,
-			runtimeInput: innerThought
-				? ("inner_thought" as const)
-				: privateWorker
-					? ("private_branch" as const)
-					: !!autonomy,
-		}
-		return { message, options, wire: toPlanningWireMessages(message, options) }
-	})
-	const observations = input.sessionId ? innerObservations(input.sessionId) : []
-	const planningMessages = planning.flatMap((entry) => [
-		...entry.wire,
-		...observations.filter((m) => messageReference(m)?.messageId === entry.message.id),
-	])
 
 	const modelContextWindow = await fetchModelContextWindow(
 		settings.llmBaseUrl,
@@ -222,64 +174,52 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				omittedMessages: initialOmissions + omittedMessages,
 			})
 		let contextFrame = await systemContext(0, input.newThoughtMessageId !== undefined)
-		const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-			{ role: "system", content: contextFrame.render() },
-		]
-		const selectionOptions = {
-			tokenLimit: window - contextSafetyMargin(window) - responseReserve(window, input.maxTokens),
-			tools: toolExposure.visibleTools(),
-			protectedMessages: planningMessages.filter((message) => {
-				const id = messageReference(message)?.messageId
-				return (
-					id !== undefined &&
-					(requestMessageIds.includes(id) || id === input.newThoughtMessageId || id === autonomyInputId)
-				)
-			}),
-		}
-		const combined = [...systemMessages, ...planningMessages]
-		const preliminary = projectSystemContext(contextFrame, combined, selectionOptions)
-		const messageIds = new Set(
-			preliminary.sourceMessages.flatMap((m) => {
-				const ref = messageReference(m)
-				return ref ? [ref.messageId] : []
-			}),
+		const assembled = await contextOwner<{
+			requestMessageIds: number[]
+			cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
+			references: (MessageReference | null)[]
+			systemMessages: OpenAI.Chat.ChatCompletionMessageParam[]
+			frame: SystemContextSnapshot
+			omittedMessages: number
+			autonomous: boolean
+			autonomyInputIndices: number[]
+			recollections: [number, Recollection[]][]
+			recallState?: unknown
+		}>(
+			{
+				op: "assemble-chat",
+				directory: chatStore().directory,
+				sessionId: input.sessionId,
+				entries: input.messages.map((message) => ({
+					message,
+					segments: message[CONTEXT_SEGMENTS],
+					compacted: message[COMPACTED_CONTEXT] === true,
+				})),
+				frame: contextFrame.snapshot,
+				settings,
+				modelContextWindow,
+				maxTokens: input.maxTokens,
+				newThoughtMessageId: input.newThoughtMessageId,
+				tools: toolExposure.visibleTools(),
+				retrieveMemories: input.retrieveMemories,
+			},
+			input.signal,
 		)
-		const recollections =
-			input.sessionId && input.retrieveMemories !== false
-				? await loadRecollections(input.sessionId, settings, chatStore(), messageIds, { signal: input.signal })
-				: new Map<number, Recollection[]>()
-		const selected = projectSystemContext(contextFrame, combined, { ...selectionOptions, recollections })
-		initialOmissions = selected.omittedMessages
-		const initialFrame = contextFrame
-		contextFrame = {
-			...initialFrame,
-			render: (omittedMessages = 0) => initialFrame.render(initialOmissions + omittedMessages),
-			runtime: initialFrame.runtime
-				? (omittedMessages = 0) => initialFrame.runtime!(initialOmissions + omittedMessages)
-				: undefined,
-		}
-		systemMessages[0] = selected.messages[0]
-		const retained = new Set(selected.sourceMessages)
-		const cleanMessages = (
-			await Promise.all(
-				planning
-					.filter((entry) => entry.wire.some((message) => retained.has(message)))
-					.map(async (entry) => [
-						...(await toWireMessages(entry.message, entry.options)),
-						...observations.filter(
-							(m) => retained.has(m) && messageReference(m)?.messageId === entry.message.id,
-						),
-					]),
-			)
-		).flat()
+		initialOmissions = assembled.omittedMessages
+		contextFrame = createSystemContextFrame(assembled.frame)
+		const cleanMessages = assembled.cleanMessages.map((message, index) =>
+			assembled.references[index] ? tagMessageReference(message, assembled.references[index]) : message,
+		)
+		const { requestMessageIds, systemMessages } = assembled
+		const recollections = new Map(assembled.recollections)
 
 		return {
 			requestMessageIds,
-			autonomyInput:
-				autonomy || innerThought || privateWorker
-					? cleanMessages.filter((message) => messageReference(message)?.messageId === autonomyInputId)
-					: undefined,
+			autonomyInput: assembled.autonomous
+				? assembled.autonomyInputIndices.map((index) => cleanMessages[index])
+				: undefined,
 			recollections,
+			recallState: assembled.recallState,
 			systemContext,
 			contextFrame,
 			continuation: { agentId, skillId: forcedSkill?.id, temperature: input.temperature },
@@ -302,25 +242,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		await mcpLease.release()
 		throw error
 	}
-}
-
-export function resolveRunMessages(
-	messages: IncomingChatMessage[],
-	sessionId?: string,
-	load: (id: string) => Pick<FileChatMessage, "id" | "role" | "content" | "created_at">[] = (id) =>
-		chatStore().messages(id),
-): IncomingChatMessage[] {
-	if (!sessionId) return messages
-	const resolved: IncomingChatMessage[] = []
-	for (const message of load(sessionId)) {
-		resolved.push({
-			id: message.id,
-			created_at: message.created_at,
-			role: message.role === "user" ? "user" : "assistant",
-			content: message.content,
-		})
-	}
-	return resolved
 }
 
 export async function runSubAgent(input: {

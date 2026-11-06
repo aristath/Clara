@@ -1,28 +1,26 @@
+import { compactViewFixture } from "./compact-view-test-support"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import { randomUUID } from "node:crypto"
 
-const state = vi.hoisted(() => ({ root: "" }))
-vi.mock("../core/users", async (original) => {
-	const actual = await original<typeof import("../core/users")>()
-	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
-})
+const state = { root: "", user: "" }
 import { runWithUserContext } from "../core/users"
 import { deleteAsset, saveAssetBuffer } from "./assets"
 import { toolMediaMessages, toPlanningWireMessages, toWireMessages, type IncomingChatMessage } from "./messages"
-import { compactContextMessages } from "./compact-view"
 import { estimateTokens } from "./context-budget"
 import { mediaTools } from "../tools/media"
 
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-video-observations-"))
+	state.user = "video-" + randomUUID()
 })
 afterEach(async () => {
 	await rm(state.root, { recursive: true, force: true })
 })
 
-const own = <T>(fn: () => T) => runWithUserContext("alice", fn)
+const own = <T>(fn: () => T) => runWithUserContext(state.user, fn)
 const save = (mimeType = "video/mp4", filename = "animation.mp4") =>
 	own(() => saveAssetBuffer(Buffer.from("media bytes"), { filename, mimeType, source: "tool" }))
 
@@ -65,7 +63,7 @@ it("retains generated video vision through context projection, replay and budget
 			],
 		},
 	}
-	const projected = compactContextMessages([message], state.root, "chat", 1)[0]
+	const projected = compactViewFixture([message], state.root, "chat", 1)[0]
 	const planning = own(() => toPlanningWireMessages(projected))
 	const replay = await own(() => toWireMessages(projected))
 	expect(JSON.stringify(planning)).toContain('"video_url"')
@@ -96,6 +94,6 @@ it("views saved animations without file tools and rejects another user's asset o
 		const result = await own(() => view.execute({ asset_id: asset.id }))
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: asset.id }] })
 	}
-	await expect(runWithUserContext("bob", () => view.execute({ asset_id: video.id }))).rejects.toThrow("owned video")
+	await expect(runWithUserContext("user-2", () => view.execute({ asset_id: video.id }))).rejects.toThrow("owned video")
 	await expect(own(() => view.execute({ asset_id: image.id }))).rejects.toThrow("owned video")
 })

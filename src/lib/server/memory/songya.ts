@@ -1,3 +1,4 @@
+import { contextOwner } from "../chat/context-owner"
 import { execFile } from "node:child_process"
 import { join } from "node:path"
 import { type Settings } from "@clara/shared"
@@ -76,33 +77,7 @@ export async function songyaRecall(
 	messages: string[],
 	signal?: AbortSignal,
 ): Promise<SongyaRecall[]> {
-	const configured = settings.songyaBaseUrl?.trim()
-	const base = (configured?.length ? configured : "http://127.0.0.1:8664").replace(/\/$/, "")
-	const response = await fetch(base + "/api/recall", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ messages, owners: songyaOwners() }),
-		signal: AbortSignal.any([AbortSignal.timeout(65000), ...(signal ? [signal] : [])]),
-	})
-	const value = (await response.json()) as { error?: string; results?: SongyaRecall[] }
-	if (!response.ok) throw new Error(value.error ?? `Songya recall returned HTTP ${response.status}`)
-	if (
-		!Array.isArray(value.results) ||
-		value.results.length !== messages.length ||
-		value.results.some(
-			(r: SongyaRecall) =>
-				r.mode !== "semantic" ||
-				!["ready", "partial", "unavailable"].includes(r.status) ||
-				typeof r.incomplete !== "boolean" ||
-				!Array.isArray(r.items) ||
-				r.items.some((item) => typeof item.id !== "string" || typeof item.content !== "string"),
-		)
-	)
-		throw new Error("Songya returned an incomplete recall response")
-	return value.results.map((r: SongyaRecall) => ({
-		...r,
-		items: r.items.map((item) => ({ ...item, score: item.score ?? null })),
-	}))
+	return contextOwner<SongyaRecall[]>({ op: "songya-recall", settings, messages }, signal)
 }
 
 export function songyaOwners(): string[] {

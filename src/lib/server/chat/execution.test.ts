@@ -1,10 +1,13 @@
+import * as contextOwnerModule from "./context-owner"
+import { recallProvider } from "../memory/recall-test-support"
+import { contextFrameFixture } from "./context-frame-test-support"
 import { modelTestClient } from "../llm/http-test-support"
 import type OpenAI from "openai"
 import { defaultToolIntentGuard } from "@clara/shared"
 import { prepareSystemContext } from "./system-context"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
-import { fixtureSession, resetTestChatFiles } from "./file-test-support"
+import { fixtureSession, fixtureMessage, resetTestChatFiles } from "./file-test-support"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { currentUserId, runWithUserContext } from "../core/users"
 import type { TurnHostInput } from "./turn-host"
@@ -129,10 +132,7 @@ vi.mock("./context", () => ({
 			toolPermissionScope: context.toolPermissionScope ?? { profile: "chat", settings: context.settings },
 			systemMessages,
 			systemContext,
-			contextFrame: {
-				template: { kind: "default", path: "fixture", sha256: "fixture" },
-				render: () => "Base context",
-			},
+			contextFrame: contextFrameFixture("Base context"),
 		}
 	},
 }))
@@ -486,13 +486,14 @@ describe("chat execution", () => {
 	it("budgets a growing runtime snapshot before recalling memories on a tool continuation", async () => {
 		const budget = await vi.importActual<typeof import("./context-budget")>("./context-budget")
 		const { tagMessageReference } = await import("./message-projection")
-		const memory = await import("../memory/context")
-		const recall = vi.spyOn(memory, "loadRecollections").mockResolvedValue(new Map())
+		const recall = await recallProvider()
 		const run = fakeRun()
 		run.sessionId = "growing-state"
 		run.assistantMessageId = 3
 		run.rootAssistantMessageId = 3
 		fixtureSession(chatStore(), run.sessionId)
+		expect(fixtureMessage(chatStore(), run.sessionId, "assistant", "History ".repeat(450))).toBe(1)
+		expect(fixtureMessage(chatStore(), run.sessionId, "user", "Current question")).toBe(2)
 		const history = tagMessageReference(
 			{ role: "assistant", content: "History ".repeat(450) },
 			{ sessionId: run.sessionId, messageId: 1 },
@@ -504,7 +505,7 @@ describe("chat execution", () => {
 		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
 			...context,
-			settings: { ...context.settings, memoryContext: { enabled: true } },
+			settings: { ...context.settings, songyaBaseUrl: recall.url, memoryContext: { enabled: true } },
 			// Leave the real 2048-token safety margin while still forcing history eviction.
 			modelContextWindow: 6000,
 			requestMessageIds: [2],
@@ -512,11 +513,7 @@ describe("chat execution", () => {
 		})
 		mocks.estimateRequestSafetyTokens.mockImplementation(budget.estimateRequestSafetyTokens)
 		mocks.contextSafetyMargin.mockImplementation(budget.contextSafetyMargin)
-		const frame = (state: string) => ({
-			template: { kind: "default" as const, path: "fixture", sha256: "fixture" },
-			render: () => "Stable instructions",
-			runtime: () => state,
-		})
+		const frame = (state: string) => contextFrameFixture("Stable instructions", state)
 		mocks.prepareSystemContext
 			.mockResolvedValueOnce(frame("Small note"))
 			.mockResolvedValue(frame("Working note ".repeat(250)))
@@ -532,14 +529,18 @@ describe("chat execution", () => {
 				},
 			],
 		})
-		mocks.executeToolCalls.mockResolvedValueOnce([{ role: "tool", tool_call_id: "note-update", content: "Saved" }])
-		try {
+		mocks.executeToolCalls.mockImplementationOnce(() => {
+			expect(fixtureMessage(chatStore(), run.sessionId, "assistant", "Updating my note.")).toBe(3)
+			return Promise.resolve([{ role: "tool", tool_call_id: "note-update", content: "Saved" }])
+		})
+		{
 			const { executeChatRun } = await import("./execution")
 			await executeChatRun(run, { sessionId: run.sessionId, messages: [], maxTokens: 256 })
 			expect(mocks.emitRunError).not.toHaveBeenCalled()
-			expect(recall).toHaveBeenCalledTimes(2)
-			expect([...recall.mock.calls[0][3]!]).toEqual([1, 2])
-			expect([...recall.mock.calls[1][3]!]).toEqual([2, 3])
+			expect(recall.queries).toEqual([
+				["Current question", "History ".repeat(450).trim()],
+				["Updating my note.", "Current question"],
+			])
 			expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 			const first = (mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).messages
 			const second = (mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput).messages
@@ -562,13 +563,11 @@ describe("chat execution", () => {
 			)
 			expect(omissions).toHaveLength(1)
 			expect(omissions[0][2]).toMatchObject({ omittedMessages: 1 })
-		} finally {
-			recall.mockRestore()
 		}
 	})
 	it("refreshes the room on the next generation, including after a tool continuation", async () => {
 		const { presenceStore } = await import("../presence/store")
-		const { roomContext } = await import("../presence/context")
+		const { roomContext } = await import("../presence/context-test-support")
 		presenceStore().write("REFRESH_BEFORE", "refresh-before", Date.now() - 60000)
 		const initialRoom = await roomContext()
 		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
@@ -959,6 +958,7 @@ describe("chat execution", () => {
 		expect((mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).tools).toEqual([search, common])
 	})
 	it("rechecks the tool budget when a common MCP connects during preflight", async () => {
+		const native = vi.spyOn(contextOwnerModule, "contextOwner")
 		const { executeChatRun } = await import("./execution")
 		const search = { type: "function", function: { name: "tools_list" } }
 		const common = { type: "function", function: { name: "mcp__search__web_search" } }
@@ -972,10 +972,15 @@ describe("chat execution", () => {
 		await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "search" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
 		expect((mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).tools).toEqual([search, common])
-		expect(mocks.nativeContext).toHaveBeenCalledWith("rolling", [
-			expect.any(Array),
-			expect.objectContaining({ tools: [search, common] }),
-		])
+		expect(native).toHaveBeenCalledWith(
+			expect.objectContaining({
+				op: "select-context",
+				options: expect.objectContaining({ tools: [search, common] }) as unknown,
+				frame: expect.objectContaining({ template: expect.any(Object) as unknown }) as unknown,
+			}),
+			expect.any(AbortSignal),
+		)
+		native.mockRestore()
 	})
 	it("adds a pre-turn tool-intent notice when the user request matches configured phrases", async () => {
 		const { executeChatRun } = await import("./execution")
@@ -1571,10 +1576,7 @@ describe("chat execution steering", () => {
 
 it("stops at the original one hundred step limit without delivering a queued steer", async () => {
 	// This tests the execution cap, not 100 rounds of filesystem-backed context assembly.
-	mocks.prepareSystemContext.mockResolvedValue({
-		template: { kind: "default", path: "fixture", sha256: "fixture" },
-		render: () => "Base context",
-	})
+	mocks.prepareSystemContext.mockResolvedValue(contextFrameFixture("Base context"))
 	const { executeChatRun } = await import("./execution")
 	let index = 0
 	mocks.streamAssistantTurn.mockImplementation(() => {

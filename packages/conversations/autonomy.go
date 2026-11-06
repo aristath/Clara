@@ -108,6 +108,8 @@ func (a *autonomyRequest) run() (any, error) {
 	}
 
 	switch a.q.Get("action") {
+	case "working-memory":
+		return a.workingMemory()
 	case "tool-policy":
 		return a.toolPolicy()
 	case "privacy":

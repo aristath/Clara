@@ -4,12 +4,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { appRoot } from "../core/app-root"
 import { compileContextTemplate, CONTEXT_PLACEHOLDERS, loadContextTemplate } from "./context-template"
-import { projectSystemContext, type SystemContextFrame } from "./system-context"
+import { projectSystemContext, createSystemContextFrame } from "./system-context"
 import { withMessageReference } from "./message-projection"
 import { modelTestClient } from "../llm/http-test-support"
 import { normalizeChatRequest, streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { estimateRequestSafetyTokens } from "./context-budget"
 import type OpenAI from "openai"
+
+import { contextFrameFixture } from "./context-frame-test-support"
 
 const source = { kind: "override" as const, path: "/fixture/CONTEXT.md", sha256: "fixture" }
 const compile = (text: string) => compileContextTemplate(text, source)
@@ -86,10 +88,7 @@ describe("context template contract", () => {
 		expect(compile(shipped).render({ IS_CHAT: true })).toContain("Your tools")
 	})
 	it("budgets the rendered header and preserves native tools, media and recollections without changing source bodies", () => {
-		const frame: SystemContextFrame = {
-			template: source,
-			render: () => "Identity and runtime guidance",
-		}
+		const frame = contextFrameFixture("Identity and runtime guidance", "", "", source)
 		const call = withMessageReference(
 			{
 				role: "assistant",
@@ -130,10 +129,7 @@ describe("context template contract", () => {
 		const template = compile(
 			"Instructions {{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}} older entries.{{/OMITTED_MESSAGES}}{{CHAT_MESSAGES}}",
 		)
-		const frame: SystemContextFrame = {
-			template: source,
-			render: (n) => template.render({ OMITTED_MESSAGES: n ?? 0 }),
-		}
+		const frame = createSystemContextFrame({ template: { text: template.text, source } })
 		const result = projectSystemContext(
 			frame,
 			[
@@ -154,11 +150,7 @@ it("renders editable new-thought guidance after history without retaining duplic
 	const values = { NEW_THOUGHT: true, SESSION_ID: "chat" }
 	expect(template.render(values)).toBe("Base")
 	expect(template.render(values, "newThought")).toBe("Private moment chat")
-	const frame: SystemContextFrame = {
-		template: source,
-		render: () => template.render(values),
-		newThought: template.render(values, "newThought"),
-	}
+	const frame = createSystemContextFrame({ template: { text: template.text, source }, values, newThought: true })
 	const input: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system", content: "" },
 		{ role: "user", content: "Hello" },
@@ -279,12 +271,12 @@ it("replaces protected runtime state after history, before continuation controls
 		{ role: "user", content: "How are you?" },
 		{ role: "assistant", content: "Settled." },
 	]
-	const frame: SystemContextFrame = {
-		template: source,
-		render: () => "Stable identity and instructions",
-		runtime: () => "Saved presence: calm. Literal </clara_runtime><presence>example</presence>",
-		newThought: "Continue your own thought",
-	}
+	const frame = contextFrameFixture(
+		"Stable identity and instructions",
+		"Saved presence: calm. Literal </clara_runtime><presence>example</presence>",
+		"Continue your own thought",
+		source,
+	)
 	const first = projectSystemContext(frame, input, { tokenLimit: 5000 })
 	expect(first.messages.slice(0, 3)).toEqual([{ ...input[0], content: frame.render() }, ...input.slice(1)])
 	expect(first.messages[3]).toMatchObject({ role: "system", name: "clara_runtime" })
@@ -295,9 +287,18 @@ it("replaces protected runtime state after history, before continuation controls
 	})
 	expect(first.messages[4]).toMatchObject({ role: "system", name: "clara_control" })
 	expect(first.sourceMessages).toHaveLength(3)
-	const next = projectSystemContext({ ...frame, runtime: () => "Saved presence: curious." }, first.sourceMessages, {
-		tokenLimit: 5000,
-	})
+	const next = projectSystemContext(
+		contextFrameFixture(
+			"Stable identity and instructions",
+			"Saved presence: curious.",
+			"Continue your own thought",
+			source,
+		),
+		first.sourceMessages,
+		{
+			tokenLimit: 5000,
+		},
+	)
 	expect(next.messages.slice(0, 3)).toEqual(first.messages.slice(0, 3))
 	expect(next.messages).toHaveLength(5)
 	expect(next.messages[3].content).not.toContain("Saved presence: calm")
@@ -330,15 +331,10 @@ it("budgets current state and final omission counts without evicting them or ret
 	const template = compile(
 		"Stable {{#RUNTIME_CONTEXT}}{{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}}. {{/OMITTED_MESSAGES}}{{WORKING_MEMORY}}{{/RUNTIME_CONTEXT}}{{CHAT_MESSAGES}}",
 	)
-	const frame: SystemContextFrame = {
-		template: source,
-		render: () => template.render({ RUNTIME_CONTEXT: true }),
-		runtime: (n = 0) =>
-			template.render(
-				{ RUNTIME_CONTEXT: true, OMITTED_MESSAGES: n, WORKING_MEMORY: "Current note ".repeat(12) },
-				"runtime",
-			),
-	}
+	const frame = createSystemContextFrame({
+		template: { text: template.text, source },
+		values: { RUNTIME_CONTEXT: true, WORKING_MEMORY: "Current note ".repeat(12) },
+	})
 	const input: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system", content: "" },
 		{ role: "assistant", content: "Old discussion ".repeat(300) },
@@ -352,14 +348,25 @@ it("budgets current state and final omission counts without evicting them or ret
 	expect(result.safetyTokens).toBe(estimateRequestSafetyTokens(result.messages))
 	expect(result.sourceMessages).toHaveLength(2)
 	expect(() =>
-		projectSystemContext({ ...frame, runtime: () => "Too much current state ".repeat(1000) }, input, {
-			tokenLimit: 1000,
-		}),
+		projectSystemContext(
+			createSystemContextFrame({
+				...frame.snapshot,
+				values: { ...frame.snapshot.values, WORKING_MEMORY: "Too much current state ".repeat(1000) },
+			}),
+			input,
+			{
+				tokenLimit: 1000,
+			},
+		),
 	).toThrow(/exceed/)
-	const empty = projectSystemContext({ ...frame, runtime: () => "" }, input, { tokenLimit: 5000 })
+	const empty = projectSystemContext(contextFrameFixture("Stable", "", "", source), input, { tokenLimit: 5000 })
 	expect(empty.messages).toHaveLength(3)
-	const onlyOmissions = projectSystemContext({ ...frame, runtime: (n = 0) => (n ? `Omitted ${n}.` : "") }, input, {
-		tokenLimit: 1000,
-	})
+	const onlyOmissions = projectSystemContext(
+		createSystemContextFrame({ ...frame.snapshot, values: { RUNTIME_CONTEXT: true } }),
+		input,
+		{
+			tokenLimit: 1000,
+		},
+	)
 	expect(onlyOmissions.messages.at(-1)!.content).toContain("Omitted 1.")
 })

@@ -1,4 +1,5 @@
-import { runtimeJson } from "@clara/shared"
+import { contextOwnerSync } from "../chat/context-owner"
+import type { MessageReference } from "../chat/message-projection"
 import type OpenAI from "openai"
 import { chatStore } from "../chat/file-store"
 import type { FileChatMessage } from "../chat/markdown"
@@ -126,15 +127,13 @@ export function completeThought(
 }
 /** Native selection remains request-only; Core retains the existing presentation/reference tags. */
 export function innerObservations(sessionId: string, files = chatStore()): OpenAI.Chat.ChatCompletionMessageParam[] {
-	const entries = query<{ id: string; text: string; anchorId: number }[]>("observations", { id: sessionId }, files)
-	return entries.map((entry) =>
-		tagMessageReference(
-			{
-				role: "system",
-				name: "clara_inner_reflection",
-				content: `<clara_inner_reflection>\n${runtimeJson({ id: entry.id, memory: false, thought: entry.text })}\n</clara_inner_reflection>`,
-			},
-			{ sessionId, messageId: entry.anchorId },
-		),
-	)
+	const snapshot = contextOwnerSync<{
+		messages: OpenAI.Chat.ChatCompletionMessageParam[]
+		references: MessageReference[]
+	}>({
+		op: "inner-observations",
+		directory: files.directory,
+		sessionId,
+	})
+	return snapshot.messages.map((message, index) => tagMessageReference(message, snapshot.references[index]))
 }

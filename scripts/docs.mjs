@@ -39,16 +39,7 @@ function property(node, name) {
 }
 
 // Keep the operator/Clara placeholder reference in step with the explicit registry.
-const contextRegistry = []
-visit(source("context-template.ts", await read("src/lib/server/chat/context-template.ts")), (node) => {
-	if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.name.text !== "CONTEXT_PLACEHOLDERS")
-		return
-	const value =
-		node.initializer && ts.isAsExpression(node.initializer) ? node.initializer.expression : node.initializer
-	if (!value || !ts.isArrayLiteralExpression(value) || !value.elements.every(ts.isStringLiteral))
-		throw new Error("Cannot read context placeholder registry")
-	contextRegistry.push(...value.elements.map((entry) => entry.text))
-})
+const contextRegistry = JSON.parse(await read("packages/chat-context/context-templates.json")).placeholders
 const contextGuide = [...(await read("docs/context.md")).matchAll(/^### `\{\{([A-Z_]+)\}\}`/gm)].map(
 	(match) => match[1],
 )

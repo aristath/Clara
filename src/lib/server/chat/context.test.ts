@@ -1,18 +1,17 @@
-import { writeDocument } from "./document"
-import { normalizeContent } from "@clara/shared"
+import { contextFrameFixture } from "./context-frame-test-support"
+import { writeDocument, documentSnapshot, updateDocument } from "./document"
+import { CLARA_DIR } from "../core/paths"
+import { enableTestCoreEffects } from "../../../server/test-core-owner"
+import { getEventHandle } from "../events/store"
+import * as nativeFrames from "./system-context"
+import { normalizeContent, coreSoul } from "@clara/shared"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { resolveChatCompaction } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
 import { textContent } from "$lib/types/chat"
-import {
-	buildSystemPrompt,
-	prepareChatExecutionContext,
-	resolveRunMessages,
-	slashSkillIdFromLatestUserMessage,
-} from "./context"
-import { loadRecollections } from "../memory/context"
+import { buildSystemPrompt, prepareChatExecutionContext, slashSkillIdFromLatestUserMessage } from "./context"
+import { recallProvider } from "../memory/recall-test-support"
 import { prepareSystemContext } from "./system-context"
-import { formatEventContext } from "../events/context"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -31,21 +30,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../memory/context", () => ({
 	prepareChatRecall: () => Promise.resolve(),
-	loadRecollections: vi.fn(() => Promise.resolve(new Map())),
 }))
 
 // Private reflection projection has dedicated real-store integration checks.
 vi.mock("../inner-voice/store", () => ({ innerObservations: () => [] }))
 
-vi.mock("../events/context", () => ({
-	formatEventContext: vi.fn(() => "Near-now event."),
-}))
-
-vi.mock("../core/identity", () => ({
-	loadIdentity: vi.fn(() => mocks.identity),
-}))
-
-vi.mock("../core/users", () => ({
+vi.mock("../core/users", async (original) => ({
+	...(await original<typeof import("../core/users")>()),
 	currentUserId: vi.fn(() => "user-1"),
 	sanitizeUserId: vi.fn((value: string) => value),
 	userDataDir: vi.fn(() => "/tmp/assistant/users/user-1"),
@@ -103,14 +94,45 @@ const settings: Settings = {
 }
 
 let fixtureDirectory = ""
-beforeEach(() => {
+let recall: Awaited<ReturnType<typeof recallProvider>>
+beforeEach(async () => {
+	recall = await recallProvider()
+	settings.songyaBaseUrl = recall.url
 	mocks.identity = { soul: "", user: "" }
 	mocks.sessionMeta = null
 	mocks.storedMessages = undefined
 	fixtureDirectory = mkdtempSync(join(tmpdir(), "clara-context-fixture-"))
 	mocks.directory = fixtureDirectory
+	await enableTestCoreEffects(CLARA_DIR)
+	const event = getEventHandle()
+	for (const item of event.queryItems({})) event.deleteItem(item.id)
+	await event.createItem({ title: "Near-now event.", at: new Date(Date.now() + 3600000).toISOString() })
+	const prepare = nativeFrames.prepareSystemContext
+	vi.spyOn(nativeFrames, "prepareSystemContext").mockImplementation(async (input) => {
+		const identity = await vi.importActual<typeof import("../core/identity")>("../core/identity")
+		for (const target of ["soul", "user"] as const) {
+			const before = identity.readIdentity(target)
+			if (target === "soul") {
+				const definition = coreSoul(mocks.identity.soul)
+				if (JSON.stringify(before?.soulDefinition) !== JSON.stringify(definition))
+					await identity.saveSoulDefinition(definition, before?.version ?? 0)
+			} else if ((before?.content ?? "") !== mocks.identity[target])
+				await identity.saveIdentity(target, mocks.identity[target], before?.version ?? 0)
+		}
+		if (input.sessionId) {
+			if (!documentSnapshot(mocks.directory, input.sessionId)) seedArchive(input.sessionId)
+			else
+				updateDocument(mocks.directory, input.sessionId, (chat) => {
+					chat.metadata.meta = JSON.parse(mocks.sessionMeta ?? "{}") as typeof chat.metadata.meta
+				})
+		}
+		return prepare(input)
+	})
 })
-afterEach(() => rmSync(fixtureDirectory, { recursive: true, force: true }))
+afterEach(() => {
+	vi.restoreAllMocks()
+	rmSync(fixtureDirectory, { recursive: true, force: true })
+})
 
 function seedArchive(id: string) {
 	writeDocument(
@@ -125,9 +147,11 @@ function seedArchive(id: string) {
 				updated_at: 1,
 				agent_id: null,
 				archived_at: null,
-				meta: {},
+				meta: JSON.parse(mocks.sessionMeta ?? "{}") as Record<string, unknown>,
 			},
-			messages: (mocks.storedMessages ?? []).map((message) => ({
+			messages: (
+				mocks.storedMessages ?? [{ id: 81, role: "user" as const, content: textContent("latest raw request") }]
+			).map((message) => ({
 				...message,
 				id: message.id!,
 				session_id: id,
@@ -169,6 +193,7 @@ describe("chat context", () => {
 			{ id: 1, created_at: 1000, role: "assistant", content: "Old discussion ".repeat(120) },
 			{ id: 2, created_at: 2000, role: "user", content: "Current question" },
 		]
+		seedArchive("budget-chat")
 		const header = { role: "system" as const, content: "Stable instructions" }
 		const planning = mocks.storedMessages.flatMap((message) =>
 			toPlanningWireMessages(message, { model: "model", sessionId: "budget-chat" }),
@@ -178,11 +203,9 @@ describe("chat context", () => {
 		expect(contextSafetyMargin(window)).toBe(2048)
 		expect(rollingContext([header, ...planning], { tokenLimit }).sourceMessages).toHaveLength(5)
 		vi.mocked(fetchModelContextWindow).mockResolvedValueOnce(window)
-		const frame = vi.spyOn(frames, "prepareSystemContext").mockResolvedValueOnce({
-			template: { kind: "default", path: "fixture", sha256: "fixture" },
-			render: () => header.content,
-			runtime: () => "Current state ".repeat(60),
-		})
+		const frame = vi
+			.spyOn(frames, "prepareSystemContext")
+			.mockResolvedValueOnce(contextFrameFixture(header.content, "Current state ".repeat(60)))
 		let prepared: Awaited<ReturnType<typeof prepareChatExecutionContext>> | undefined
 		try {
 			prepared = await prepareChatExecutionContext({
@@ -191,8 +214,7 @@ describe("chat context", () => {
 				maxTokens: 256,
 				signal: new AbortController().signal,
 			})
-			const ids = vi.mocked(loadRecollections).mock.calls.at(-1)![3]!
-			expect([...ids]).toEqual([2])
+			expect(recall.queries).toEqual([["Current question"]])
 			expect(JSON.stringify(prepared.cleanMessages)).not.toContain("Old discussion")
 			expect(JSON.stringify(prepared.cleanMessages)).toContain("Current question")
 		} finally {
@@ -314,21 +336,6 @@ describe("chat context", () => {
 		expect(original.systemMessages[0].content).toContain("SELECTED_SKILL_MARKER")
 	})
 
-	it("uses server-owned stored context for persistent sessions and request messages only for ephemeral runs", () => {
-		const supplied = [{ role: "user" as const, content: textContent("stale client history") }]
-		const canonical = [
-			{ id: 7, created_at: 1234, role: "user" as const, content: textContent("canonical history") },
-		]
-		const load = vi.fn(() => canonical)
-
-		expect(resolveRunMessages(supplied, "session-1", load)).toEqual([
-			{ id: 7, created_at: 1234, role: "user" as const, content: textContent("canonical history") },
-		])
-		expect(load).toHaveBeenCalledWith("session-1")
-		expect(resolveRunMessages(supplied, undefined, load)).toBe(supplied)
-		expect(load).toHaveBeenCalledOnce()
-	})
-
 	it("rebinds references on conversation switches and never labels ephemeral client IDs", async () => {
 		const first = await prepareChatExecutionContext({
 			sessionId: "first-chat",
@@ -366,7 +373,7 @@ describe("chat context", () => {
 			content: "latest raw request",
 		})
 		expect(prepared.systemMessages[0].content).toContain("Current conversation: session_id=session-1")
-		expect(loadRecollections).toHaveBeenCalled()
+		expect(recall.queries).toEqual([["latest raw request"]])
 	})
 
 	it.each([true, false])(
@@ -421,7 +428,6 @@ describe("chat context", () => {
 			workspace: settings.workspace,
 		})
 
-		expect(formatEventContext).toHaveBeenCalledWith()
 		expect(prompt).toContain("Automatically recalled memories")
 		expect(prompt).not.toContain("# Relevant Memory")
 		expect(prompt).not.toContain("Long-term fact.")
@@ -433,9 +439,10 @@ describe("chat context", () => {
 	})
 
 	it("continues chat context construction when event lookup fails", async () => {
-		vi.mocked(formatEventContext).mockImplementationOnce(() => {
-			throw new Error("events unavailable")
-		})
+		const { renameSync, writeFileSync } = await import("node:fs")
+		const path = join(CLARA_DIR, "shared", "events")
+		renameSync(path, path + ".unavailable")
+		writeFileSync(path, "temporarily unavailable")
 
 		const prompt = await buildSystemPrompt({
 			settings,
@@ -447,6 +454,8 @@ describe("chat context", () => {
 		expect(prompt).toContain("Automatically recalled memories")
 		expect(prompt).toContain("# Events")
 		expect(prompt).not.toContain("Near-now event.")
+		rmSync(path)
+		renameSync(path + ".unavailable", path)
 	})
 
 	it("injects a forced slash-command skill into the system prompt", async () => {

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { stat } from "node:fs/promises"
 import { createReadStream } from "node:fs"
 import { join } from "node:path"
-import { mediaCatalog, mediaScope, visibleMediaRecord, type VisibleMediaRecord } from "./media-catalog"
+import { mediaCatalog, mediaScope, type VisibleMediaRecord } from "./media-catalog"
 import { MediaPublishedError, type MediaRecord } from "./media-records.ts"
 import type { MediaProvenance } from "./media-records.ts"
 export type { MediaProvenance } from "./media-records.ts"
@@ -223,10 +223,7 @@ export function renameAsset(id: string, filename: string): Asset | null {
 }
 
 export async function deleteAsset(id: string): Promise<boolean> {
-	const deleted = await deleteMediaFiles(id)
-	if (deleted)
-		for (const key of dataUrlCache.keys()) if (key.startsWith(`${userDataDir()}:`)) dataUrlCache.delete(key)
-	return deleted
+	return await deleteMediaFiles(id)
 }
 
 export function getAssetPath(id: string): string | null {
@@ -239,40 +236,17 @@ export function getAssetLocalPath(id: string): string {
 	return path
 }
 
-// Asset content is immutable (write-once, never mutated), so the data URL is
-// safe to memoize indefinitely. Bounded with FIFO eviction so a long-lived
-// process doesn't accumulate hundreds of MB of base64 strings — chat history
-// can reference the same image many times across turns.
-const DATA_URL_CACHE_LIMIT = 64
-const dataUrlCache = new Map<string, string>()
-
+/** Model bytes and visibility share the existing native media owner. */
 export async function getAssetDataUrl(id: string): Promise<string> {
-	// Check visibility/existence even when bytes were previously cached.
-	const visible = visibleMediaRecord(id)
-	if (!visible) throw new AssetNotFoundError(`Asset '${id}' not found`)
-	const row = visible.record
-	const cacheKey = `${userDataDir()}:${id}:${visible.owner}:${row.sha256}`
-	const cached = dataUrlCache.get(cacheKey)
-	if (cached !== undefined) {
-		// Move to end of insertion order so it's evicted last under FIFO.
-		dataUrlCache.delete(cacheKey)
-		dataUrlCache.set(cacheKey, cached)
-		return cached
-	}
-	let dataUrl: string
 	try {
-		dataUrl = await processMedia<string>({ op: "image-data-url", id })
+		return await mediaQuery.async({ op: "asset-data-url", ...mediaScope(), id })
 	} catch (error) {
 		if ((error as { code?: string }).code === "UNSUPPORTED_IMAGE_FORMAT")
 			throw new UnsupportedImageFormatError((error as Error).message)
+		if ((error as { code?: string }).code === "ASSET_NOT_FOUND")
+			throw new AssetNotFoundError((error as Error).message)
 		throw error
 	}
-	if (dataUrlCache.size >= DATA_URL_CACHE_LIMIT) {
-		const firstKey = dataUrlCache.keys().next().value
-		if (firstKey !== undefined) dataUrlCache.delete(firstKey)
-	}
-	dataUrlCache.set(cacheKey, dataUrl)
-	return dataUrl
 }
 
 export function assetFromRecord(row: MediaRecord): Asset {

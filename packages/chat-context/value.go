@@ -75,6 +75,8 @@ func hash(v any) string    { return fmt.Sprintf("%x", sha256.Sum256([]byte(j.UTF
 func runtimeJSON(v any) string {
 	return strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`).Replace(js(v))
 }
+
+func RuntimeJSON(value any) string { return runtimeJSON(value) }
 func runtimeObservation(m *Object) bool {
 	role, name := text(m.Get("role")), text(m.Get("name"))
 	if role == "user" && name == "clara_control" {

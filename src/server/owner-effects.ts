@@ -17,6 +17,10 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
+				case "contextProvider": {
+					const { contextProvider } = await import("./context-providers")
+					return Response.json({ value: await contextProvider(args) })
+				}
 				case "diagnosticPlaybooks":
 				case "diagnosticMcp":
 				case "diagnosticAudio": {

@@ -1,47 +1,32 @@
-import { documentSnapshot, updateDocument } from "./document.ts"
+import { conversationStateQuery } from "./state-engine.ts"
+import { contextOwner } from "./context-owner.ts"
 import { chatStore } from "./file-store.ts"
-import { permittedTools } from "../tools/permissions"
-import { previewText, MODEL_RESULT_BYTES } from "../tools/result-context"
-import type { ToolPermissionScope } from "../tools/permissions"
-import { readerContext } from "./message-reader"
+import { MODEL_RESULT_BYTES } from "../tools/result-context.ts"
+import type { ToolPermissionScope } from "../tools/permissions.ts"
 
 export const WORKING_MEMORY_TOOLS = ["conversation_memory_read", "conversation_memory_write"] as const
 
-// eslint-disable-next-line @typescript-eslint/require-await -- Keep async error delivery for callers; the document transaction is synchronous.
 export async function readWorkingMemory(sessionId: string): Promise<string> {
-	return documentSnapshot(chatStore().directory, sessionId)?.note ?? ""
+	return conversationStateQuery("working-memory", { command: "read", directory: chatStore().directory, sessionId })
 }
-// eslint-disable-next-line @typescript-eslint/require-await -- Keep async error delivery for callers; the document transaction is synchronous.
+// eslint-disable-next-line @typescript-eslint/require-await -- Preserve asynchronous error delivery.
 export async function writeWorkingMemory(sessionId: string, content: string): Promise<void> {
-	if (
-		!updateDocument(chatStore().directory, sessionId, (chat) => {
-			chat.note = content
-		})
-	)
-		throw new Error("Conversation not found")
+	conversationStateQuery("working-memory", { command: "write", directory: chatStore().directory, sessionId, content })
 }
 
-/** Reload outside the rolling window; a transient file failure keeps the last readable note. */
+/** The run carries Go-authored state; the single owner reads and projects the note. */
 export function createWorkingMemoryLoader(sessionId?: string, scope?: ToolPermissionScope) {
-	let lastContent = ""
+	let state: unknown
 	return async (maxBytes = MODEL_RESULT_BYTES): Promise<string> => {
-		if (!sessionId || (scope && !permittedTools(scope, ["conversation_memory_read"]).length)) return ""
-		try {
-			lastContent = await readWorkingMemory(sessionId)
-		} catch (error) {
-			console.warn("Conversation memory reload skipped; continuing with the last readable note:", error)
-		}
-		const content = previewText(lastContent, maxBytes)
-		let reader: Record<string, unknown> | undefined
-		try {
-			reader = readerContext(sessionId)
-		} catch {
-			/* A damaged archive must not discard the last readable note. */
-		}
-		return JSON.stringify({
-			content,
-			...(reader ? { reader } : {}),
-			...(content !== lastContent ? { truncated: true, continuation_offset: [...content].length } : {}),
+		const next = await contextOwner<{ value: string; state: unknown }>({
+			op: "working-memory",
+			directory: chatStore().directory,
+			sessionId,
+			scope,
+			maxBytes,
+			state,
 		})
+		state = next.state
+		return next.value
 	}
 }

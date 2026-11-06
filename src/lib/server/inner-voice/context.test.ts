@@ -16,7 +16,6 @@ vi.mock("../integrations/llm", () => ({
 	createLLMClient: () => ({}),
 	fetchModelContextWindow: () => Promise.resolve(32768),
 }))
-vi.mock("../presence/context", () => ({ roomContext: () => Promise.resolve("") }))
 vi.mock("../core/identity", () => ({ loadIdentity: () => ({ soul: "PROTECTED_SOUL", user: "USER_CONTEXT" }) }))
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"

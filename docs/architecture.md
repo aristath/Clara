@@ -113,10 +113,12 @@ persistent and ephemeral runs. See [chat queue](chat-queue.md).
 routing, request construction, streaming chat/agent loops, steering, cancellation
 and recovery. [execution.ts](../src/lib/server/chat/execution.ts) supplies retained
 context and physical tool callbacks, busy state, persistence and live publication.
-[context.ts](../src/lib/server/chat/context.ts) prepares scoped settings, history
-and the MCP lease. [system-context.ts](../src/lib/server/chat/system-context.ts)
-collects dynamic values and renders the single [CONTEXT.md template](context.md).
-Chats, continuations, previews and tool/playbook calls share this renderer;
+[context.ts](../src/lib/server/chat/context.ts) connects scoped model/tool facts
+and the existing MCP lease to Go Core's context owner. Core gathers dynamic
+values, renders [editable context templates](context.md), reads canonical history
+and working memory, selects source-bound Songya recollections and materializes
+retained attachments through the same native media owner. Chats, continuations,
+previews and tool/playbook calls share native rendering and selection;
 structured conversation projection and tool schemas remain outside Markdown.
 [turn-host.ts](../src/lib/server/chat/turn-host.ts) retains live run checkpoints,
 sent request snapshots and publication callbacks for native turns.
