@@ -37,6 +37,9 @@ func (h *Handler) userID(raw string) (string, error) {
 
 func (h *Handler) privateCall(input *j.Object) *j.Object { return h.privateCallContext(h.done, input) }
 func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "notification-runtime" {
+		return h.notificationLifecycle(ctx, stringValue(input.Get("command")))
+	}
 	if input.Get("domain") == "conversations" {
 		summaries, _ := input.Get("sessionSummaries").(*j.Object)
 		h.conversations.ObserveSummaries(summaries)

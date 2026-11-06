@@ -1,0 +1,241 @@
+{
+	"predecessor": "fddfa38395d9e279408186972e48e14c1bef38f1",
+	"now": 1793960000000,
+	"cases": [
+		{
+			"name": "configuration",
+			"method": "GET",
+			"path": "/api/push/config",
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 200,
+			"value": {
+				"web": {
+					"projectId": "fixture.invalid",
+					"appId": "invalid:fixture",
+					"storageBucket": "storage.invalid.invalid",
+					"apiKey": "[INVALID_FIXTURE_API_KEY]",
+					"authDomain": "auth.invalid.invalid",
+					"messagingSenderId": "invalid-fixture",
+					"projectNumber": "invalid-fixture",
+					"version": "2"
+				},
+				"vapidKey": "[INVALID_FIXTURE_VAPID_KEY]",
+				"ready": false
+			},
+			"cache": "no-store"
+		},
+		{
+			"name": "no subscription",
+			"method": "GET",
+			"path": "/api/push/subscriptions?id=absent",
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 200,
+			"value": {
+				"active": false
+			},
+			"cache": "no-store"
+		},
+		{
+			"name": "invalid installation",
+			"method": "POST",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "short",
+				"fid": "firebase_installation_1",
+				"platform": "web",
+				"userId": "push-one"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 400,
+			"value": {
+				"message": "Invalid installation ID"
+			},
+			"cache": null
+		},
+		{
+			"name": "invalid firebase installation",
+			"method": "POST",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "installation_test_1234",
+				"fid": "short",
+				"platform": "web",
+				"userId": "push-one"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 400,
+			"value": {
+				"message": "Invalid Firebase installation ID"
+			},
+			"cache": null
+		},
+		{
+			"name": "invalid platform",
+			"method": "POST",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "installation_test_1234",
+				"fid": "firebase_installation_1",
+				"platform": "other",
+				"userId": "push-one"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 400,
+			"value": {
+				"message": "Invalid notification platform"
+			},
+			"cache": null
+		},
+		{
+			"name": "wrong profile",
+			"method": "POST",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "installation_test_1234",
+				"fid": "firebase_installation_1",
+				"platform": "web",
+				"userId": "push-two"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 409,
+			"value": {
+				"message": "The signed-in profile changed. Enable notifications again."
+			},
+			"cache": null
+		},
+		{
+			"name": "android requires pairing",
+			"method": "POST",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "installation_test_1234",
+				"fid": "firebase_installation_1",
+				"platform": "android",
+				"userId": "push-one"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 403,
+			"value": {
+				"message": "Pair Android before enabling notifications"
+			},
+			"cache": null
+		},
+		{
+			"name": "registration",
+			"method": "POST",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "installation_test_1234",
+				"fid": "firebase_installation_1",
+				"platform": "web",
+				"userId": "push-one"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 200,
+			"value": {
+				"id": "f9374f34acc4c1603c70f0bd602ae7cd0fa8f111aff78d5ee941bbd4c82aafa9",
+				"binding": "bb56f62dae0603d12e39cc6abb398114008cd489660b228eb38a29ef9a5c1b42"
+			},
+			"cache": "no-store"
+		},
+		{
+			"name": "active",
+			"method": "GET",
+			"path": "/api/push/subscriptions?id=f9374f34acc4c1603c70f0bd602ae7cd0fa8f111aff78d5ee941bbd4c82aafa9&binding=bb56f62dae0603d12e39cc6abb398114008cd489660b228eb38a29ef9a5c1b42",
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 200,
+			"value": {
+				"active": true
+			},
+			"cache": "no-store"
+		},
+		{
+			"name": "stale binding",
+			"method": "GET",
+			"path": "/api/push/subscriptions?id=f9374f34acc4c1603c70f0bd602ae7cd0fa8f111aff78d5ee941bbd4c82aafa9&binding=stale",
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 200,
+			"value": {
+				"active": false
+			},
+			"cache": "no-store"
+		},
+		{
+			"name": "invalid delete",
+			"method": "DELETE",
+			"path": "/api/push/subscriptions",
+			"body": {},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 400,
+			"value": {
+				"message": "Installation ID is required"
+			},
+			"cache": null
+		},
+		{
+			"name": "changed profile delete",
+			"method": "DELETE",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "installation_test_1234",
+				"userId": "push-two"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 409,
+			"value": {
+				"message": "The signed-in profile changed"
+			},
+			"cache": null
+		},
+		{
+			"name": "other binding delete",
+			"method": "DELETE",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "installation_test_1234"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.other.sig",
+			"status": 200,
+			"value": {
+				"ok": true
+			},
+			"cache": null
+		},
+		{
+			"name": "still active",
+			"method": "GET",
+			"path": "/api/push/subscriptions?id=f9374f34acc4c1603c70f0bd602ae7cd0fa8f111aff78d5ee941bbd4c82aafa9",
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 200,
+			"value": {
+				"active": true
+			},
+			"cache": "no-store"
+		},
+		{
+			"name": "remove",
+			"method": "DELETE",
+			"path": "/api/push/subscriptions",
+			"body": {
+				"id": "installation_test_1234"
+			},
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 200,
+			"value": {
+				"ok": true
+			},
+			"cache": null
+		},
+		{
+			"name": "removed",
+			"method": "GET",
+			"path": "/api/push/subscriptions?id=f9374f34acc4c1603c70f0bd602ae7cd0fa8f111aff78d5ee941bbd4c82aafa9",
+			"cookie": "clara_auth=push-one.9999999999999.fixture.sig",
+			"status": 200,
+			"value": {
+				"active": false
+			},
+			"cache": "no-store"
+		}
+	]
+}

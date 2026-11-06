@@ -74,10 +74,7 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 			}
 			const prepare = (request: Record<string, unknown>) => {
 				if (address?.path === "/_clara/domains") return { ...request, _testRoot: dirname(address.socketPath) }
-				if (request.action === "push-runtime") {
-					const config = request.config && typeof request.config === "object" ? request.config : {}
-					return { ...request, config: { ...config, authSocketPath: coreFixture.socketPath } }
-				}
+
 				return request
 			}
 			return Object.assign(<T>(request: Record<string, unknown>) => query<T>(prepare(request)), {

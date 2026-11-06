@@ -30,7 +30,9 @@ host's opaque auth observations. Changed guards are mirrored before public
 acknowledgement. Private queries remain available during restoration to avoid a
 startup dependency cycle. Node keeps chat/tool execution, resource leases and
 unmigrated domain owners. Identity initialization uses the same Go identity owner
-as editors and tools; push cleanup remains with its current owner. Settings
+as editors and tools. Notification HTTP, logout cleanup and delivery supervision
+use the embedded conversation owner and shared authentication owner. Node only
+announces readiness/drain and retains opaque checkpoints. Settings
 reconciliation callbacks remain with the Node resource executor.
 
 Public identity, settings and conversation editors hand their prepared write to that same

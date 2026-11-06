@@ -2,8 +2,6 @@ import { conversationEffect } from "./conversation-effects"
 import { seedSoul } from "$lib/server/core/identity"
 import { requireUserId, runWithUserContext } from "$lib/server/core/users"
 import { mobileAccessState } from "$lib/server/mobile"
-import { removeBrowserPushOnLogout } from "$lib/server/notifications/push"
-import { createRequestCookies } from "./cookies"
 import { isRecord } from "$lib/server/records"
 import { authenticationObservation, retainAuthenticationObservation } from "$lib/server/core/auth-engine"
 import { domainEffects } from "./domain-effects"
@@ -55,12 +53,6 @@ export async function ownerEffect(request: Request): Promise<Response> {
 							})
 						})
 					} else await seedSoul(userId)
-					return Response.json({ value: null })
-				case "logoutPush":
-					removeBrowserPushOnLogout(
-						userId,
-						createRequestCookies(typeof args.cookie === "string" ? args.cookie : null),
-					)
 					return Response.json({ value: null })
 				case "mobileState":
 					return Response.json({ value: mobileAccessState() })

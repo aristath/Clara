@@ -20,6 +20,9 @@ type Owner struct {
 	restored       bool
 	summaries      *Object
 	summaryVersion uint64
+	push           *pushDeliveryRuntime
+	pushState      *Object
+	pushStopped    bool
 }
 
 func (o *Owner) Observe(checkpoint *Object) {
@@ -29,6 +32,12 @@ func (o *Owner) Observe(checkpoint *Object) {
 }
 
 func (o *Owner) observe(checkpoint *Object) {
+	if o.push == nil && o.pushState == nil && checkpoint.Get("push") != nil {
+		o.pushState = obj(clone(checkpoint.Get("push")))
+		if o.pushState.Get("running") == false {
+			o.pushStopped = true
+		}
+	}
 	if !o.restored && checkpoint != nil && (checkpoint.Get("guard") != nil || str(checkpoint.Get("host")) != "") {
 		o.guard = obj(clone(checkpoint.Get("guard")))
 		o.grants = obj(clone(checkpoint.Get("grants")))
@@ -105,7 +114,8 @@ func (o *Owner) Checkpoint() *Object {
 }
 
 func (o *Owner) checkpoint() *Object {
-	return New("guard", clone(o.guard), "version", float64(o.version), "host", o.host, "grants", clone(o.grants))
+	o.capturePush()
+	return New("guard", clone(o.guard), "version", float64(o.version), "host", o.host, "grants", clone(o.grants), "push", clone(o.pushState))
 }
 
 // Call retains the original value/error envelope, including special-number
@@ -113,10 +123,19 @@ func (o *Owner) checkpoint() *Object {
 func (o *Owner) Call(input *Object, checkpoint *Object) (reply *Object) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.capturePush()
 	o.observe(checkpoint)
 	defer func() {
 		if failure := recover(); failure != nil {
 			reply = New("error", fmt.Sprint(failure))
+		}
+		if o.push != nil {
+			autonomyMutex.Lock()
+			o.push.guard = obj(clone(o.guard))
+			if input.Get("action") == "notification" && (input.Get("command") == "post" || input.Get("command") == "register") {
+				o.push.signal()
+			}
+			autonomyMutex.Unlock()
 		}
 		reply.Set("checkpoint", o.checkpoint())
 	}()

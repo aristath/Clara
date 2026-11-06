@@ -161,8 +161,8 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## push
 
-- **GET** `/api/push/config` — [handler](../src/server/routes/api/push/config/route.ts)
-- **GET, POST, DELETE** `/api/push/subscriptions` — [handler](../src/server/routes/api/push/subscriptions/route.ts)
+- **GET** `/api/push/config` — [handler](../packages/core/domains/notifications.go)
+- **GET, POST, DELETE** `/api/push/subscriptions` — [handler](../packages/core/domains/notifications.go)
 
 ## runs
 

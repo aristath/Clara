@@ -149,7 +149,7 @@ captures remain reusable alongside these application checks.
 
 ### Notifications
 
-[push.test.ts](../src/lib/server/notifications/push.test.ts),
+[native notification HTTP tests](../packages/core/notifications_test.go),
 [system-channel.test.ts](../src/lib/server/notifications/system-channel.test.ts),
 [recovery.test.ts](../src/lib/server/notifications/recovery.test.ts) and
 [lifecycle.test.ts](../src/lib/server/notifications/lifecycle.test.ts) cover

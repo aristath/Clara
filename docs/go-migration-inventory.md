@@ -404,11 +404,11 @@ Uploads/library/reference discovery and response streaming wrap native storage, 
 
 **Target:** M2.6; M5.10. **Existing owner/boundary:** conversations native delivery, auth, storage.
 
-Go already owns publication, subscription policy, scheduling, FCM OAuth/sending and settlement. TS supplies HTTP/cookies/activity and supervises opaque native state through conversationStateQuery. Transfer this supervisor once, preserving directory/file/auth observations and accepted outcomes; do not write another sender.
+Go Core owns publication, subscription policy, HTTP/cookies/logout, supervision, FCM OAuth/sending and settlement. The remaining TS producers publish live activity and announce execution-host readiness/drain. Opaque conversation checkpoints retain directory/file/auth observations and accepted outcomes across Go replacement.
 
-**Directory:** `src/lib/server/notifications/`. **Files (6):**
+**Directory:** `src/lib/server/notifications/`. **Files (3):**
 
-`constants.ts`, `firebase.ts`, `push-store.ts`, `push.ts`, `runtime.ts`, `system-channel.ts`
+`constants.ts`, `lifecycle.ts`, `system-channel.ts`
 
 ### G23 — Playbook definitions, execution adapters and queue host
 

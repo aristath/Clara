@@ -238,6 +238,9 @@ See the [agenda handoff](go-host-handoff.md#m23-agenda-and-cooking-owner-qualifi
       once. Retain confirmed provider outcomes through local settlement failures;
       preserve the existing retry identity for ambiguous outcomes without promising
       exactly-once delivery from the provider.
+      Native HTTP/logout and supervision now share the conversation/auth owners.
+      Retained checkpoints use the existing execution-host observation channel;
+      replaced TS push routes, facades and polling are removed.
 
 Exit per group: its HTTP and tool callers use one Go owner, its TS policy/writer
 path is removed, and restarting either side cannot bootstrap over known storage.
@@ -356,7 +359,7 @@ timers only after their effect endpoints and state owners are ready.
       projection, weather and URL-summarizer clients, plus any residual file,
       instruction, todo, event or cooking adapters. Keep the independent Rust URL
       summarizer and other external services outside the language rewrite scope.
-- [ ] **M5.10** Remove the remaining notification/application timers, reconnect
+- [ ] **M5.10** Remove the remaining application timers, reconnect
       loops and Node native-worker supervisors. Preserve directory/security/profile
       guards and provider outcomes identified by the push-delivery work.
 

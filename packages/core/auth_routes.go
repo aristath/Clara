@@ -86,8 +86,10 @@ func (a *AuthApplication) serveAuth(w http.ResponseWriter, r *http.Request, iden
 		}
 		authJSON(w, 200, j.New("ok", true, "userId", user))
 	case "POST /api/auth/logout":
-		if _, err := CallLegacyEffect(r.Context(), a.legacy, a.credentialPath, "logoutPush", identity.UserID, j.New("cookie", requestHeader(r, "Cookie"))); err != nil {
-			log.Print("Push subscription cleanup deferred; signed-out browser workers cannot display notifications")
+		if a.logoutPush != nil {
+			if err := a.logoutPush(r.Context(), identity.UserID, requestHeader(r, "Cookie")); err != nil {
+				log.Print("Push subscription cleanup deferred; signed-out browser workers cannot display notifications")
+			}
 		}
 		if cookie := auth.CookieValues(requestHeader(r, "Cookie"))[auth.DeviceCookie]; cookie != "" {
 			if _, ok := a.call(w, r, "mobile", j.New("command", "logout", "input", j.New("cookie", cookie), "at", now), 500); !ok {

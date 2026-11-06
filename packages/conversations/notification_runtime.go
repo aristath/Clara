@@ -5,9 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync"
 	"time"
-
-	auth "github.com/aristath/go-auth"
 )
 
 // Protected by the conversation owner's existing mutex. Network waits never hold it.
@@ -22,13 +21,17 @@ type pushDeliveryRuntime struct {
 	now                      func() time.Time
 	authContext              context.Context
 	stopAuth                 context.CancelFunc
+	authenticate             PushAuthentication
+	done                     chan struct{}
+	ownerMu                  *sync.Mutex
 }
 
-var pushDeliveries = map[string]*pushDeliveryRuntime{}
+// PushAuthentication queries the existing application auth owner directly.
+type PushAuthentication func(context.Context, string, *Object) (*Object, error)
 
 func newPushDeliveryRuntime(config, state, guard *Object, running bool) *pushDeliveryRuntime {
 	authContext, stopAuth := context.WithCancel(context.Background())
-	r := &pushDeliveryRuntime{authContext: authContext, stopAuth: stopAuth, config: obj(clone(config)), guard: obj(clone(guard)), authState: obj(clone(state.Get("auth"))), active: map[string]bool{}, pending: New(), problems: New(), wake: make(chan struct{}, 1), running: running, now: time.Now}
+	r := &pushDeliveryRuntime{authContext: authContext, stopAuth: stopAuth, config: obj(clone(config)), guard: obj(clone(guard)), authState: obj(clone(state.Get("auth"))), active: map[string]bool{}, pending: New(), problems: New(), wake: make(chan struct{}, 1), done: make(chan struct{}), running: running, now: time.Now}
 	if r.guard == nil {
 		r.guard = New("directories", New(), "files", New())
 	}
@@ -41,55 +44,6 @@ func newPushDeliveryRuntime(config, state, guard *Object, running bool) *pushDel
 		return r.sender.send(str(r.config.Get("firebasePath")), str(r.config.Get("credentialPath")), row, id)
 	}
 	return r
-}
-
-func pushRuntimeRequest(q *Object) any {
-	autonomyMutex.Lock()
-	defer autonomyMutex.Unlock()
-	config := obj(q.Get("config"))
-	if q.Get("command") == "ready" {
-		return New("value", firebaseReady(str(config.Get("credentialPath"))))
-	}
-	if q.Get("command") == "config" {
-		value, err := firebaseConfig(str(config.Get("firebasePath")))
-		if err != nil {
-			return New("error", err.Error())
-		}
-		return New("value", New("config", value, "ready", firebaseReady(str(config.Get("credentialPath")))))
-	}
-	root := str(config.Get("root"))
-	if root == "" || str(config.Get("defaultUser")) == "" {
-		return New("error", "Notification runtime requires its application paths and default profile")
-	}
-	r := pushDeliveries[root]
-	if r == nil || r.finished && q.Get("command") == "start" {
-		r = newPushDeliveryRuntime(config, obj(q.Get("state")), obj(q.Get("guard")), q.Get("command") != "stop")
-		pushDeliveries[root] = r
-		go r.run()
-	}
-	// Observations from normal Core calls and background delivery have one owner.
-	incoming := obj(q.Get("guard"))
-	for _, kind := range incoming.Keys() {
-		if kind != "directories" && kind != "files" {
-			r.guard.Set(kind, clone(incoming.Get(kind)))
-			continue
-		}
-		for _, path := range obj(incoming.Get(kind)).Keys() {
-			known := obj(r.guard.Get(kind))
-			if kind == "files" || !known.Has(path) {
-				known.Set(path, obj(incoming.Get(kind)).Get(path))
-			}
-		}
-	}
-	r.observeAuth(obj(q.Get("auth")))
-	if q.Get("command") == "stop" {
-		r.running = false
-		r.stopAuth()
-	}
-	if q.Get("command") == "wake" || q.Get("command") == "stop" {
-		r.signal()
-	}
-	return New("guard", clone(r.guard), "value", New("state", New("auth", clone(r.authState), "pending", clone(r.pending)), "done", r.finished, "problems", clone(r.problems)))
 }
 
 // Opaque observations merge monotonically while the conversation mutex is held.
@@ -120,16 +74,14 @@ func (r *pushDeliveryRuntime) auth(op string, fields *Object) (any, error) {
 		}
 		r.authState.Set("securityKnown", true)
 	}
-	q := New("root", r.config.Get("root"), "defaultUser", r.config.Get("defaultUser"), "state", clone(r.authState), "op", op).Merge(fields)
-	socketPath := str(r.config.Get("authSocketPath"))
-	if socketPath == "" {
+	q := New("state", clone(r.authState)).Merge(fields)
+	ctx := r.authContext
+	if r.authenticate == nil {
 		return nil, errors.New("Notification runtime requires the application auth owner")
 	}
-	// The remaining execution owner must stay responsive while Core is slow or
-	// unavailable. Read-only queries can be cancelled at notification shutdown.
-	autonomyMutex.Unlock()
-	reply, err := auth.NewClient(socketPath).Request(r.authContext, q)
-	autonomyMutex.Lock()
+	r.unlock()
+	reply, err := r.authenticate(ctx, op, q)
+	r.lock()
 	if err != nil {
 		return nil, err
 	}
@@ -143,16 +95,31 @@ func (r *pushDeliveryRuntime) query(fields *Object) (any, error) {
 	a := &autonomyRequest{q: fields, guard: r.guard}
 	return a.push()
 }
+func (r *pushDeliveryRuntime) lock() {
+	if r.ownerMu != nil {
+		r.ownerMu.Lock()
+	}
+	autonomyMutex.Lock()
+}
+func (r *pushDeliveryRuntime) unlock() {
+	autonomyMutex.Unlock()
+	if r.ownerMu != nil {
+		r.ownerMu.Unlock()
+	}
+}
 func (r *pushDeliveryRuntime) run() {
 	for {
 		r.scan()
-		autonomyMutex.Lock()
+		r.lock()
 		if !r.running && len(r.active) == 0 {
 			r.finished = true
-			autonomyMutex.Unlock()
+			if r.done != nil {
+				close(r.done)
+			}
+			r.unlock()
 			return
 		}
-		autonomyMutex.Unlock()
+		r.unlock()
 		timer := time.NewTimer(15 * time.Second)
 		select {
 		case <-timer.C:
@@ -167,8 +134,8 @@ func (r *pushDeliveryRuntime) run() {
 	}
 }
 func (r *pushDeliveryRuntime) scan() {
-	autonomyMutex.Lock()
-	defer autonomyMutex.Unlock()
+	r.lock()
+	defer r.unlock()
 	for _, user := range r.pending.Keys() {
 		result := obj(r.pending.Get(user))
 		if !r.active[user] {
@@ -213,12 +180,12 @@ func (r *pushDeliveryRuntime) scan() {
 	}
 }
 func (r *pushDeliveryRuntime) finish(user string) {
-	autonomyMutex.Lock()
+	r.lock()
 	delete(r.active, user)
 	if !r.running {
 		r.signal()
 	}
-	autonomyMutex.Unlock()
+	r.unlock()
 }
 func (r *pushDeliveryRuntime) deliver(user, directory string, deliveries []any, now float64) {
 	defer r.finish(user)
@@ -226,7 +193,11 @@ func (r *pushDeliveryRuntime) deliver(user, directory string, deliveries []any, 
 		delivery := obj(value)
 		expected := obj(delivery.Get("subscription"))
 		for _, id := range arr(delivery.Get("messageIds")) {
-			autonomyMutex.Lock()
+			r.lock()
+			if r.ownerMu != nil && !r.running {
+				r.unlock()
+				return
+			}
 			devices := []any{}
 			var err error
 			if expected.Has("deviceId") {
@@ -243,8 +214,9 @@ func (r *pushDeliveryRuntime) deliver(user, directory string, deliveries []any, 
 			if err != nil && !errors.Is(err, context.Canceled) {
 				r.problems.Set(user, err.Error())
 			}
-			autonomyMutex.Unlock()
-			if err != nil {
+			stopping := r.ownerMu != nil && !r.running
+			r.unlock()
+			if err != nil || stopping {
 				return
 			}
 			if row == nil {
@@ -255,9 +227,9 @@ func (r *pushDeliveryRuntime) deliver(user, directory string, deliveries []any, 
 			if code != "" {
 				result.Set("code", code)
 			}
-			autonomyMutex.Lock()
+			r.lock()
 			r.pending.Set(user, result)
-			autonomyMutex.Unlock()
+			r.unlock()
 			r.settle(user, result)
 			if code != "" {
 				break
@@ -267,7 +239,7 @@ func (r *pushDeliveryRuntime) deliver(user, directory string, deliveries []any, 
 }
 func (r *pushDeliveryRuntime) settle(user string, result *Object) {
 	for {
-		autonomyMutex.Lock()
+		r.lock()
 		_, err := r.query(result)
 		if err == nil {
 			r.pending.Del(user)
@@ -275,7 +247,7 @@ func (r *pushDeliveryRuntime) settle(user string, result *Object) {
 		} else {
 			r.problems.Set(user, fmt.Sprintf("Push result retained: %v", err))
 		}
-		autonomyMutex.Unlock()
+		r.unlock()
 		if err == nil {
 			return
 		}

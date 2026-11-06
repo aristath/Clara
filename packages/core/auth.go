@@ -33,6 +33,7 @@ type AuthApplication struct {
 	seeds                       map[string]*time.Timer
 	ctx                         context.Context
 	cancel                      context.CancelFunc
+	logoutPush                  func(context.Context, string, string) error
 }
 
 func NewAuthApplication(root, defaultUser, credentialPath string, legacy *url.URL) *AuthApplication {

@@ -169,6 +169,10 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
 	h.cancel()
+	if h.notificationDone != nil {
+		<-h.notificationDone
+	}
+	h.closeNotifications()
 	_ = h.agenda.Close()
 	h.settings.Close()
 }

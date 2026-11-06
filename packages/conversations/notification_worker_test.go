@@ -3,6 +3,7 @@ package conversations
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	auth "github.com/aristath/go-auth"
@@ -25,6 +26,7 @@ func TestPushNativeWorker(t *testing.T) {
 		t.Skip("subprocess entry")
 	}
 	provider := os.Args[len(os.Args)-1]
+	var owner Owner
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
 		input := append([]byte{}, scanner.Bytes()...)
@@ -33,35 +35,50 @@ func TestPushNativeWorker(t *testing.T) {
 			t.Fatal(err)
 		}
 		q := obj(value)
-		var start *pushDeliveryRuntime
-		if q.Get("action") == "push-runtime" && q.Get("command") != "config" && q.Get("command") != "ready" {
-			config := obj(q.Get("config"))
-			root := str(config.Get("root"))
-			autonomyMutex.Lock()
-			if pushDeliveries[root] == nil {
-				r := newPushDeliveryRuntime(config, obj(q.Get("state")), obj(q.Get("guard")), q.Get("command") != "stop")
-				r.send = func(row *Object, id float64) string {
-					response, err := http.Post(provider, "application/json", bytes.NewReader(Encode(New("subscription", row, "messageId", id))))
-					if err != nil {
-						return "provider-unavailable"
-					}
-					defer response.Body.Close()
-					data, err := io.ReadAll(response.Body)
-					if err != nil {
-						return "provider-unavailable"
-					}
-					v, _ := Decode(data)
-					return str(obj(v).Get("code"))
-				}
-				pushDeliveries[root] = r
-				start = r
+		config := obj(q.Get("config"))
+		state := obj(q.Get("state"))
+		if state == nil {
+			state = New()
+		}
+		if q.Get("auth") != nil {
+			state.Set("auth", q.Get("auth"))
+		}
+		owner.Observe(New("guard", q.Get("guard"), "push", state))
+		if request := obj(q.Get("conversation")); request != nil {
+			reply := owner.Call(request, nil)
+			if reply.Has("error") || obj(reply.Get("value")).Has("error") {
+				t.Fatal("native conversation call", string(Encode(reply)))
 			}
-			autonomyMutex.Unlock()
 		}
-		output := requestTestReply(input)
-		if start != nil {
-			go start.run()
+		authenticate := func(ctx context.Context, op string, fields *Object) (*Object, error) {
+			return auth.NewClient(str(config.Get("authSocketPath"))).Request(ctx, fields.Copy().Merge(New("op", op)))
 		}
+		owner.mu.Lock()
+		if owner.push == nil || owner.push.finished && q.Get("command") == "start" {
+			r := newPushDeliveryRuntime(config, owner.pushState, owner.guard, q.Get("command") != "stop")
+			r.authenticate, r.ownerMu = authenticate, &owner.mu
+			r.send = func(row *Object, id float64) string {
+				response, err := http.Post(provider, "application/json", bytes.NewReader(Encode(New("subscription", row, "messageId", id))))
+				if err != nil {
+					return "provider-unavailable"
+				}
+				defer response.Body.Close()
+				data, err := io.ReadAll(response.Body)
+				if err != nil {
+					return "provider-unavailable"
+				}
+				v, _ := Decode(data)
+				return str(obj(v).Get("code"))
+			}
+			owner.push = r
+			go r.run()
+		}
+		owner.mu.Unlock()
+		result := owner.NotificationRuntime(config, str(q.Get("command")), authenticate)
+		checkpoint := owner.Checkpoint()
+		result.Set("guard", checkpoint.Get("guard"))
+		obj(result.Get("value")).Set("state", checkpoint.Get("push"))
+		output := Encode(New("value", result))
 		if _, err := os.Stdout.Write(append(output, '\n')); err != nil {
 			t.Fatal(err)
 		}
@@ -108,9 +125,12 @@ func startPushWorker(t *testing.T, provider string, config, state *Object, guard
 	})
 	return worker
 }
-func (w *pushWorker) request(command string) *Object {
+func (w *pushWorker) request(command string, fields ...*Object) *Object {
 	w.t.Helper()
-	q := New("op", "autonomy", "action", "push-runtime", "command", command, "config", w.config, "state", w.state, "guard", w.guard, "auth", w.auth)
+	q := New("command", command, "config", w.config, "state", w.state, "guard", w.guard, "auth", w.auth)
+	if len(fields) > 0 {
+		q.Merge(fields[0])
+	}
 	if _, err := w.input.Write(append(Encode(q), '\n')); err != nil {
 		w.t.Fatal(err)
 	}
@@ -336,14 +356,17 @@ func TestPushWorkerSharesAcknowledgedRegistryObservations(t *testing.T) {
 	}))
 	defer provider.Close()
 	worker := startPushWorker(t, provider.URL, config, nil, c.guard)
-	worker.guard.Ensure("queues").Set("completed-job", true)
+	queueKey := filepath.Join(directory, "chats") + "\x00" + notificationsID + "\x00completed-job"
+	worker.guard.Ensure("queues").Set(queueKey, true)
 	worker.request("start")
 	waitForPush(t, func() bool { return obj(worker.request("start").Get("problems")).Has("user-1") })
 	history := filepath.Join(directory, "chats", notificationsID+".md")
-	worker.guard.Ensure("files").Set(history, "deleted:"+history)
-	worker.guard.Ensure("queues").Del("completed-job")
-	worker.request("start")
-	if worker.guard.Ensure("files").Get(history) != "deleted:"+history || worker.guard.Ensure("queues").Has("completed-job") {
+	row, err := Read(filepath.Dir(history), notificationsID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker.request("start", New("conversation", New("op", "autonomy", "action", "mutation", "command", "delete", "directory", filepath.Dir(history), "sessionId", notificationsID, "observed", row.Get("fingerprint"), "now", 2000)))
+	if worker.guard.Ensure("files").Get(history) != "deleted:"+history || worker.guard.Ensure("queues").Has(queueKey) {
 		t.Fatal("background delivery overwrote newer Core deletion or queue observations")
 	}
 	mu.Lock()
@@ -354,8 +377,8 @@ func TestPushWorkerSharesAcknowledgedRegistryObservations(t *testing.T) {
 	if err := os.Rename(paths["user-1"]+".retained", paths["user-1"]); err != nil {
 		t.Fatal(err)
 	}
-	worker.request("wake")
-	waitForPush(t, func() bool { return num(obj(pushRows(t, paths["user-1"])[0]).Get("afterId")) == 1 })
+	worker.request("wake", New("conversation", New("op", "autonomy", "action", "notification", "command", "post", "directory", filepath.Dir(history), "message", "After deletion", "key", "fresh", "now", 3000)))
+	waitForPush(t, func() bool { return num(obj(pushRows(t, paths["user-1"])[0]).Get("afterId")) == 2 })
 	waitForPush(t, func() bool { return worker.request("stop").Get("done") == true })
 	worker.input.Close()
 	if err := worker.cmd.Wait(); err != nil {
@@ -446,7 +469,7 @@ func TestPushWorkerCanStopWhileAuthenticationOwnerIsStalled(t *testing.T) {
 	// cancellation. This uses the real subprocess protocol, not a mocked mutex.
 	stopped := make(chan error, 1)
 	go func() {
-		input := New("op", "autonomy", "action", "push-runtime", "command", "stop", "config", config)
+		input := New("command", "stop", "config", config)
 		_, err := worker.input.Write(append(Encode(input), '\n'))
 		if err == nil && !worker.output.Scan() {
 			err = fmt.Errorf("worker failed to acknowledge stop: %v", worker.output.Err())

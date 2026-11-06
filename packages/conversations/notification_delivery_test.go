@@ -417,6 +417,9 @@ func TestNativeDeliveryChecksLiveAndroidBindingAndPreservesMissingSecurity(t *te
 			c.ok("notification", New("command", "post", "directory", filepath.Join(root, "users", "user-1", "chats"), "message", "Two", "key", "two", "now", 1001))
 			r := testPushRuntime()
 			r.config = config
+			r.authenticate = func(ctx context.Context, op string, fields *Object) (*Object, error) {
+				return auth.NewClient(str(config.Get("authSocketPath"))).Request(ctx, fields.Copy().Merge(New("op", op)))
+			}
 			value, err := r.query(New("command", "pending", "directory", filepath.Dir(paths["user-1"]), "chatDirectory", filepath.Join(root, "users", "user-1", "chats"), "now", 1001))
 			if err != nil {
 				t.Fatal(err)

@@ -1,8 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest"
-import type { Cookies } from "$lib/server/http-kit"
 const effects = vi.hoisted(() => ({
 	seed: vi.fn(),
-	logout: vi.fn<(user: string, cookies: Cookies) => void>(),
 	volume: vi.fn(),
 	speech: vi.fn().mockResolvedValue(undefined),
 	breathing: vi.fn().mockResolvedValue(undefined),
@@ -24,7 +22,6 @@ vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbea
 vi.mock("$lib/server/autonomy/service", () => ({ reloadAutonomyTimers: effects.autonomy }))
 vi.mock("$lib/server/integrations/sound-breathing", () => ({ getDefaultBreathingPreset: effects.preset }))
 vi.mock("$lib/server/core/identity", () => ({ seedSoul: effects.seed }))
-vi.mock("$lib/server/notifications/push", () => ({ removeBrowserPushOnLogout: effects.logout }))
 vi.mock("$lib/server/mobile", () => ({
 	mobileAccessState: () => ({ enabled: true, host: "paired.example", port: 44444 }),
 }))
@@ -78,7 +75,7 @@ it.each([false, true])("handles identity rejection after deferral: %s", async (d
 	expect((await pending).status).toBe(200)
 	await vi.waitFor(() => expect(warning).toHaveBeenCalledWith("SOUL initialization deferred:", "seed needs repair"))
 })
-it("keeps transport state and logout cleanup with their existing owner", async () => {
+it("reads the remaining mobile transport state", async () => {
 	const state = await ownerEffect(
 		new Request("http://private/_clara/effects", {
 			method: "POST",
@@ -86,16 +83,6 @@ it("keeps transport state and logout cleanup with their existing owner", async (
 		}),
 	)
 	expect(await state.json()).toEqual({ value: { enabled: true, host: "paired.example", port: 44444 } })
-	const logout = await ownerEffect(
-		new Request("http://private/_clara/effects", {
-			method: "POST",
-			body: JSON.stringify({ action: "logoutPush", userId: "user-2", args: { cookie: "clara_auth=signed" } }),
-		}),
-	)
-	expect(logout.status).toBe(200)
-	expect(effects.logout).toHaveBeenCalledOnce()
-	expect(effects.logout.mock.calls[0][0]).toBe("user-2")
-	expect(effects.logout.mock.calls[0][1].get("clara_auth")).toBe("signed")
 })
 it("does not dispatch arbitrary actions", async () => {
 	const response = await ownerEffect(

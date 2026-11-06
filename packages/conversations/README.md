@@ -98,8 +98,9 @@ work. Interrupted creation or delivery reuses existing records.
 Notifications use the Notifications conversation and per-profile `push.json`.
 Native code owns deduplication, registration/transfers, binding checks, ordered
 delivery, retries, guarded acknowledgement, provider discovery, Google OAuth and
-FCM sending. The execution host supplies authenticated context and supervises the
-native runtime's opaque state. Confirmed provider results remain retained while
+FCM sending. Go Core supplies the shared authentication owner and supervises delivery.
+Its opaque conversation checkpoint retains pending outcomes and storage guards
+with the surviving execution host across Go replacement. Confirmed provider results remain retained while
 local settlement recovers. Go replacement must restore that state before sending.
 
 Subconscious inspection projects private sessions, runs, actions, queues, saved

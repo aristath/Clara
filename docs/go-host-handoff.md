@@ -299,8 +299,9 @@ service/profile precedence and authenticates HTTP and all three WebSocket
 channels. Node receives the resolved context over the private socket; transport
 intent alone never supplies application identity.
 
-Node retains identity seeding, push cleanup, tunnel state and all existing
-chat/tool/background execution. Explicit callbacks preserve those domain effects.
+Node retains identity seeding, tunnel state and the remaining
+chat/tool/background execution. Go Core owns notification HTTP, logout cleanup
+and delivery supervision through the embedded conversation and auth owners. Explicit callbacks preserve those domain effects.
 The remaining Node auth adapter and native notification client perform required
 reads against Go and retain opaque observations. They neither open auth records
 nor export mutation plans or signing secrets. Remove these adapters with their

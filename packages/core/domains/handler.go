@@ -56,6 +56,10 @@ type Handler struct {
 	instructions               instructions.Owner
 	workspace                  workspace.Owner
 	strings                    llmStrings
+	notificationAuth           conversations.PushAuthentication
+	notificationConfig         *j.Object
+	notificationDone           chan struct{}
+	notificationMirrored       string
 }
 
 func New(root, appRoot, defaultUser string, effect func(context.Context, string, string, any) (any, error)) *Handler {
@@ -146,7 +150,7 @@ func nativeError(replyError string, status int) error {
 // separators until a dynamic segment is decoded below.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, ownerRequest bool) bool {
 	path := r.URL.Path
-	owned := conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := notificationPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 	if !owned {
 		return false
 	}
@@ -245,6 +249,9 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		return true
 	}
 	status, value, err := h.route(r, user)
+	if err == nil && notificationPath(path) && (r.Method == "GET" || r.Method == "POST") {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	if mirrorError := h.rememberObservations(context.WithoutCancel(r.Context())); mirrorError != nil {
 		status, value, err = 503, nil, failure{503, mirrorError.Error()}
 	}
@@ -263,6 +270,9 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 }
 
 func (h *Handler) route(r *http.Request, user string) (int, any, error) {
+	if notificationPath(r.URL.Path) {
+		return h.notificationRoute(r, user)
+	}
 	if conversationRoutePath(r.URL.Path) {
 		return h.conversationRoute(r, user)
 	}

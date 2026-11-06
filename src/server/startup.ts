@@ -28,7 +28,7 @@ import { startChatMessageQueue, stopChatMessageQueue } from "$lib/server/chat/me
 import { startToolJobs, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { ensurePlaybookQueueStarted, stopPlaybookQueue } from "$lib/server/playbooks/queue-worker"
 import { startPlaybookCleanup, stopPlaybookCleanup } from "$lib/server/playbooks/cleanup"
-import { startPushDelivery, stopPushDelivery } from "$lib/server/notifications/push"
+import { startPushDelivery, stopPushDelivery } from "$lib/server/notifications/lifecycle"
 
 let started = false
 
