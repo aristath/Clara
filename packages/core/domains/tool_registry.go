@@ -11,6 +11,7 @@ import (
 	settings "github.com/aristath/go-settings"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
+	workspace "github.com/aristath/go-workspace-files"
 )
 
 func (h *Handler) toolEntries() ([]any, error) {
@@ -218,13 +219,23 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 			}
 			result = append(result, j.New("name", name, "description", stringValue(function.Get("description")), "category", category, "source", "builtin"))
 		}
-		sort.SliceStable(result, func(i, k int) bool {
-			a, b := objectValue(result[i]), objectValue(result[k])
-			if a.Get("category") != b.Get("category") {
-				return stringValue(a.Get("category")) < stringValue(b.Get("category"))
+		if len(result) > 1 {
+			order, err := workspace.NewLocaleOrder()
+			if err != nil {
+				return fileReply(nil, err)
 			}
-			return stringValue(a.Get("name")) < stringValue(b.Get("name"))
-		})
+			defer order.Close()
+			sort.SliceStable(result, func(i, k int) bool {
+				a, b := objectValue(result[i]), objectValue(result[k])
+				if compared := order.CompareString(stringValue(a.Get("category")), stringValue(b.Get("category"))); compared != 0 {
+					return compared < 0
+				}
+				return order.CompareString(stringValue(a.Get("name")), stringValue(b.Get("name"))) < 0
+			})
+			if err := order.Err(); err != nil {
+				return fileReply(nil, err)
+			}
+		}
 		return j.New("result", result)
 	}
 	definitions := []any{}
@@ -255,6 +266,9 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 		}
 		if err == nil {
 			definition, err = h.toolDefinition(entry, ctx, user)
+			if err == nil && op != "prepare" {
+				err = h.localizeLightingSchema(definition)
+			}
 		}
 		if err != nil {
 			if entry.Has("playbook") && op == "definitions" {
@@ -287,4 +301,29 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 		return j.New("error", "Unknown tool registry operation: "+op)
 	}
 	return j.New("result", definitions)
+}
+
+func (h *Handler) localizeLightingSchema(definition *j.Object) error {
+	name := stringValue(objectValue(definition.Get("function")).Get("name"))
+	properties := toolProperties(definition)
+	var descriptions *j.Object
+	prefix := ""
+	switch name {
+	case "control_lighting":
+		descriptions = objectValue(objectValue(properties.Get("animation")).Get("properties"))
+		prefix = "lighting.control."
+	case "led_animation_save", "led_animation_play":
+		descriptions = objectValue(objectValue(objectValue(properties.Get("steps")).Get("items")).Get("properties"))
+		prefix = "lighting.step."
+	default:
+		return nil
+	}
+	for _, key := range descriptions.Keys() {
+		description, err := h.llmString(prefix+key, nil)
+		if err != nil {
+			return err
+		}
+		objectValue(descriptions.Get(key)).Set("description", description)
+	}
+	return nil
 }

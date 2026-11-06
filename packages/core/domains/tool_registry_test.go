@@ -124,3 +124,69 @@ func TestCopiedToolDefinitionsRetainTheirSourceAcrossOutageAndOwnerLoss(t *testi
 		t.Fatal("original definition did not recover", string(j.Encode(reply)))
 	}
 }
+
+func TestLightingDefinitionsPreserveActualPredecessorNestedLocalization(t *testing.T) {
+	data, err := os.ReadFile("testdata/lighting-schema-predecessor.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := j.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture := objectValue(fixture)
+	sourceApp, _ := filepath.Abs("../../..")
+	app := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(app, "data/tools"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	registry, err := os.ReadFile(filepath.Join(sourceApp, "data/tools/registry.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "data/tools/registry.json"), registry, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "data/llm-strings.json"), j.Encode(j.New("strings", capture.Get("strings"))), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := New(t.TempDir(), app, "user-1", nil)
+	t.Cleanup(h.Close)
+	for _, item := range values(capture.Get("definitions")) {
+		row := objectValue(item)
+		reply := h.toolRegistry(j.New("op", "definition", "name", row.Get("name")))
+		if reply.Get("error") != nil || !j.DeepEqual(reply.Get("result"), row.Get("definition")) {
+			t.Errorf("Nested localization differs for %s", row.Get("name"))
+		}
+	}
+	if err := os.Remove(filepath.Join(app, "data/llm-strings.json")); err != nil {
+		t.Fatal(err)
+	}
+	prepared := h.toolRegistry(j.New("op", "prepare", "name", "control_lighting", "args", j.New("animation", j.New("type", "heartbeat", "rate", "90"))))
+	if prepared.Get("error") != nil || objectValue(objectValue(prepared.Get("result")).Get("animation")).Get("rate") != float64(90) {
+		t.Fatal("Description outage blocked independent argument preparation", string(j.Encode(prepared)))
+	}
+	if missing := h.toolRegistry(j.New("op", "definition", "name", "control_lighting")); missing.Get("error") == nil {
+		t.Fatal("Unavailable configured descriptions became frozen defaults")
+	}
+
+}
+
+func TestToolCatalogOrderMatchesActualTypeScriptLocaleComparison(t *testing.T) {
+	data, err := os.ReadFile("testdata/catalog-order-predecessor.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := j.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture := objectValue(fixture)
+	app, _ := filepath.Abs("../../..")
+	h := New(t.TempDir(), app, "user-1", nil)
+	t.Cleanup(h.Close)
+	reply := h.toolRegistry(j.New("op", "catalog", "definitions", capture.Get("definitions")))
+	if reply.Get("error") != nil || !j.DeepEqual(reply.Get("result"), capture.Get("expected")) {
+		t.Fatal("Catalog does not preserve predecessor locale ordering")
+	}
+}

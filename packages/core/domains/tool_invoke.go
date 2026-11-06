@@ -99,6 +99,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
 			}
+			if effect.Get("kind") == "lighting" {
+				return h.retainToolReply(ctx, q, h.finishLightingTool(q, outcome))
+			}
 			if err := ctx.Err(); err != nil {
 				// Retain a completed provider's output, but do not start an
 				// unaccepted tool mutation after cancellation of that callback.
@@ -241,6 +244,8 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 		}
 		q.Set("effect", j.New("kind", "workflow", "name", name, "args", q.Get("args"), "context", q.Get("context")))
 		return h.retainToolReply(ctx, q, j.New("next", q))
+	case "control_lighting", "led_status", "led_set", "led_animations", "led_animation_save", "led_animation_play", "led_stop":
+		return h.beginLightingTool(ctx, q)
 	case "next_chat_message", "read_chat_messages", "search_previous_chats", "conversation_memory_read", "conversation_memory_write", "chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files", "create_chat":
 		q.Set("domain", "conversation-tool")
 	case "media_list", "media_get", "get_available_assets_tags", "view_video", "read_file", "write_file", "list_directory", "list_docs", "read_doc", "scratchpad_read", "scratchpad_write", "scratchpad_list", "scratchpad_json_read", "scratchpad_json_write", "presence_read", "presence_write", "read_identity", "load_skill":

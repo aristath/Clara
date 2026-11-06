@@ -101,8 +101,21 @@ connection identity. Native invocation emits `mcp-connect`, retains the acquired
 generation, checks current permissions, then emits `mcp-call` or fallback
 `mcp-search`. Raw outcomes and stable image IDs are retained before publication
 through the shared media owner. Repair cannot repeat the provider call.
+Queued jobs without a selected binding request the same `mcp-connect` effect;
+the physical holder returns `{handles: [...]}`. Native code retains that one
+leased discovery and resolves its exact canonical name before authorization and
+execution. Recovery neither guesses a server prefix nor reconnects another pool.
 The physical holder and production MCP callback cutover remain M3.4 integration
 work; legacy internal MCP clients still retain their current adapter.
+
+The lighting producer emits only finite `lighting` effects with plain controller
+arguments. Native validation and result formatting reuse the existing invocation
+receipt. The dedicated M5.6 adapter calls the current lighting controller and
+returns raw state; it owns neither tool policy nor another hardware/store owner.
+Production driver integration and removal of the legacy lighting callbacks remain
+open. Catalog ordering shares the workspace owner's ICU comparator,
+including UTF-16 names; there is no separate application sorting policy. Nested lighting schemas read their configured description strings from the
+same native loader; argument normalization needs no description-file access.
 
 `Server` drains ordinary HTTP and cancels active upgraded tunnels on shutdown.
 That closes transport connections, not the legacy process or its accepted jobs.
