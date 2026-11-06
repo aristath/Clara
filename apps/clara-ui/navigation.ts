@@ -163,12 +163,35 @@ export function createNativeNavigation(Alpine: NativeAlpine, routes: string[], h
 			})
 			return
 		}
+		// A page can handle its own child routes while retaining in-memory drafts.
+		// The shell still owns history entries, Back/Forward, and scroll restoration.
+		remember()
+		const local = new CustomEvent("clara-page-route", { cancelable: true, detail: { url: target.href } })
+		if (!window.dispatchEvent(local)) {
+			if (pop) index = pop.index
+			else {
+				index = (historyIndex(history.state) ?? current.index) + 1
+				history.pushState(historyState(index, { window: 0, page: 0 }), "", target)
+			}
+			if (pop && target.href !== location.href) history.replaceState(historyState(index, pop.scroll), "", target)
+			current = { href: target.href, index, scroll: pop?.scroll ?? { window: 0, page: 0 } }
+			positions.set(index, current.scroll)
+			hooks.error("", "")
+			hooks.location(target)
+			window.dispatchEvent(new CustomEvent("clara-navigated", { detail: { url: target.href } }))
+			requestAnimationFrame(() => {
+				if (request !== sequence) return
+				window.scrollTo(0, current.scroll.window)
+				page.scrollTop = current.scroll.page
+				focusPage()
+			})
+			return
+		}
 		if (!canLeavePage()) {
 			rollback()
 			return
 		}
 		const draft = draftSignature(page)
-		remember()
 		const abort = new AbortController(),
 			signal = AbortSignal.any([abort.signal, AbortSignal.timeout(45000)])
 		controller = abort
@@ -199,6 +222,7 @@ export function createNativeNavigation(Alpine: NativeAlpine, routes: string[], h
 			if (pop && url.href !== location.href) history.replaceState(historyState(index, pop.scroll), "", url)
 			Alpine.mutateDom(() => {
 				Alpine.destroyTree(page)
+				document.title = documentPage.title
 				page.replaceChildren(...next.childNodes)
 				Alpine.initTree(page)
 			})

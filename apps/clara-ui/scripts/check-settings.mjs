@@ -397,13 +397,101 @@ try {
 	})
 	await page.goto(`http://127.0.0.1:${port}/settings`)
 	const main = page.locator(".settings-page"),
-		section = page.getByRole("combobox", { name: "Settings section", exact: true })
+		section = async (key) => {
+			const tab = page.locator("#settings-tab-" + key)
+			await tab.click()
+			await page.waitForURL("**/settings/" + (key === "sounds" ? "sound-library" : key))
+			await page.waitForFunction(
+				(key) => document.getElementById("settings-tab-" + key).getAttribute("aria-selected") === "true",
+				key,
+			)
+		}
 	await page.getByRole("textbox", { name: "Base URL", exact: true }).waitFor()
 	const status = async (text) =>
 		main
 			.getByRole("status")
 			.filter({ hasText: new RegExp("^" + text + "$") })
 			.waitFor()
+	assert.equal(new URL(page.url()).pathname, "/settings/runtime")
+	assert.equal(await page.getByRole("combobox", { name: "Settings section", exact: true }).count(), 0)
+	const destinations = [
+		["Runtime", "runtime"],
+		["Sound library", "sound-library"],
+		["Model templates", "model-templates"],
+		["Identity", "identity"],
+		["Automation", "automation"],
+		["Memory", "memory"],
+		["Compaction", "compaction"],
+		["Tools", "tools"],
+		["Raw", "raw"],
+	]
+	assert.equal(await page.getByRole("tab").count(), destinations.length)
+	for (const [label, slug] of destinations) {
+		await page.goto(`http://127.0.0.1:${port}/settings/${slug}`)
+		await page.getByRole("tabpanel", { name: label, exact: true }).waitFor()
+		assert.equal(await page.getByRole("tab", { name: label, exact: true }).getAttribute("aria-selected"), "true")
+		assert.equal(
+			await page.getByRole("tab", { name: label, exact: true }).getAttribute("href"),
+			`/settings/${slug}`,
+		)
+		assert.equal(await page.title(), `${label} settings · Clara`)
+	}
+	await section("runtime")
+	const initialWrites = writes.length,
+		workspace = page.getByRole("textbox", { name: "Workspace", exact: true }),
+		key = page.getByLabel("API key", { exact: true })
+	await workspace.fill("/fixture/tab-navigation-draft")
+	await key.fill("unsaved-tab-navigation-key")
+	await section("identity")
+	await page.goBack()
+	await page.waitForURL("**/settings/runtime")
+	assert.equal(
+		await page.getByRole("tab", { name: "Runtime", exact: true }).evaluate((tab) => tab === document.activeElement),
+		true,
+	)
+	assert.equal(await workspace.inputValue(), "/fixture/tab-navigation-draft")
+	assert.equal(await key.inputValue(), "unsaved-tab-navigation-key")
+	await page.goForward()
+	await page.waitForURL("**/settings/identity")
+	await section("runtime")
+	await page.getByRole("tab", { name: "Runtime", exact: true }).press("ArrowRight")
+	await page.waitForURL("**/settings/sound-library")
+	assert.equal(
+		await page
+			.getByRole("tab", { name: "Sound library", exact: true })
+			.evaluate((tab) => tab === document.activeElement),
+		true,
+	)
+	await page.getByRole("tab", { name: "Sound library", exact: true }).press("End")
+	await page.waitForURL("**/settings/raw")
+	await page.getByRole("tab", { name: "Raw", exact: true }).press("Home")
+	await page.waitForURL("**/settings/runtime")
+	assert.equal(await workspace.inputValue(), "/fixture/tab-navigation-draft")
+	assert.equal(await key.inputValue(), "unsaved-tab-navigation-key")
+	assert.equal(
+		await page.evaluate(() =>
+			sessionStorage.getItem("clara-ui-settings:user-1").includes("unsaved-tab-navigation-key"),
+		),
+		false,
+	)
+	assert.equal(writes.length, initialWrites, "tab and history navigation never save settings")
+	const leave = new Promise((resolve) =>
+		page.once("dialog", async (dialog) => {
+			await dialog.dismiss()
+			resolve()
+		}),
+	)
+	await page.evaluate(() => window.dispatchEvent(new CustomEvent("clara-navigate", { detail: { url: "/more" } })))
+	await leave
+	assert.equal(new URL(page.url()).pathname, "/settings/runtime", "leaving settings still protects the draft")
+	await main.getByRole("button", { name: "Reset", exact: true }).click()
+	await page.evaluate(() => window.dispatchEvent(new CustomEvent("clara-navigate", { detail: { url: "/more" } })))
+	await page.waitForURL("**/more")
+	await page.getByRole("heading", { name: "More", exact: true }).waitFor()
+	assert.equal(await page.title(), "Clara")
+	await page.goBack()
+	await page.waitForURL("**/settings/runtime")
+	await page.getByRole("textbox", { name: "Base URL", exact: true }).waitFor()
 	assert.equal(await page.getByRole("textbox", { name: "Base URL", exact: true }).inputValue(), settings.llmBaseUrl)
 	await page.getByRole("button", { name: "Test microphone", exact: true }).click()
 	await page.getByRole("button", { name: "Stop recording", exact: true }).click()
@@ -430,7 +518,7 @@ try {
 	await page.getByRole("textbox", { name: "Workspace", exact: true }).fill("Unsent")
 	await main.getByRole("button", { name: "Reset", exact: true }).click()
 	assert.equal(await page.getByRole("textbox", { name: "Workspace", exact: true }).inputValue(), "/fixture/changed")
-	await section.selectOption("identity")
+	await section("identity")
 	await page.getByRole("textbox", { name: "USER", exact: true }).waitFor()
 	await page.getByRole("spinbutton", { name: "Presence messages in context", exact: true }).fill("")
 	await page.getByRole("textbox", { name: "New module filename", exact: true }).fill("SOUL-TEST.md")
@@ -458,7 +546,7 @@ try {
 	await status("Identity version restored")
 	assert.equal(writes.filter((item) => item.path === "/api/identity/restore").length, restoreCount)
 
-	await section.selectOption("compaction")
+	await section("compaction")
 	await page.getByRole("spinbutton", { name: "Recent messages to keep uncompacted", exact: true }).fill("")
 	await page.getByRole("combobox", { name: "Subconscious model", exact: true }).fill("unloaded")
 	await page.getByRole("textbox", { name: "Compaction prompt", exact: true }).fill("A fixture compaction prompt")
@@ -467,7 +555,7 @@ try {
 	assert.equal(settings.chatCompaction.model, "unloaded")
 	assert.equal(settings.chatCompaction.recentMessages, 0)
 	assert.equal(settings.soulUpdate.enabled, false)
-	await section.selectOption("tools")
+	await section("tools")
 	await page.getByRole("button", { name: "Add MCP server", exact: true }).click()
 	const server = page.getByRole("dialog", { name: "MCP server", exact: true })
 	await server.getByRole("textbox", { name: "MCP server name", exact: true }).fill("local")
@@ -508,7 +596,7 @@ try {
 	assert.equal(settings.toolPermissions.profiles.chat.tools.mcp__example__lookup, "deny")
 	assert.equal(settings.toolIntentGuard.postTurnNotice, "A fixture receipt is required.")
 
-	await section.selectOption("model-templates")
+	await section("model-templates")
 	await page.getByRole("combobox", { name: "Template model", exact: true }).selectOption("fixture")
 	await page.getByRole("textbox", { name: "Model chat template", exact: true }).fill("{{ messages }} edited")
 	await page.getByRole("checkbox", { name: "Use this template for this model", exact: true }).check()
@@ -556,8 +644,8 @@ try {
 		"My protected template edit",
 	)
 	await page.reload()
-	await section.waitFor()
-	await section.selectOption("model-templates")
+	await page.getByRole("tablist", { name: "Settings sections", exact: true }).waitFor()
+	await section("model-templates")
 	await modelSelect.selectOption("fixture")
 	await page
 		.getByRole("textbox", { name: "Model chat template", exact: true })
@@ -583,7 +671,7 @@ try {
 		await page.getByRole("textbox", { name: "Model chat template", exact: true }).textContent(),
 		template.template,
 	)
-	await section.selectOption("sounds")
+	await section("sounds")
 	await page.getByRole("textbox", { name: "Callable name", exact: true }).waitFor()
 	await page.getByRole("textbox", { name: "Sound description", exact: true }).fill("Edited chuckle")
 	loseSound = true
@@ -667,12 +755,12 @@ try {
 		.filter({ hasText: /Sound library saved/ })
 		.waitFor()
 
-	await section.selectOption("runtime")
+	await section("runtime")
 	await page.getByRole("combobox", { name: "Default breathing sound", exact: true }).selectOption("sfx:new-preset")
 	await main.getByRole("button", { name: "Save", exact: true }).click()
 	await status("Saved")
 	assert.equal(settings.defaultBreathingPreset, "sfx:new-preset")
-	await section.selectOption("automation")
+	await section("automation")
 	await page.getByRole("button", { name: "New rule", exact: true }).click()
 	const editor = page.getByRole("dialog", { name: "Automation editor", exact: true })
 	await editor.getByRole("textbox", { name: "Automation name", exact: true }).fill("Observe fixture")
@@ -755,7 +843,7 @@ try {
 		["executed", "denied", "cancelled"],
 	)
 
-	await section.selectOption("memory")
+	await section("memory")
 	await page.getByRole("button", { name: "Edit memory settings", exact: true }).click()
 	const memory = page.getByRole("dialog", { name: "Memory settings", exact: true })
 	await memory.getByRole("spinbutton", { name: "Memories per user message", exact: true }).fill("0")
@@ -769,7 +857,7 @@ try {
 	assert.equal(settings.soulUpdate.enabled, false)
 	await memory.screenshot({ path: "/tmp/clara-native-settings-memory-phone.png" })
 	await memory.getByRole("button", { name: "Close memory settings", exact: true }).click()
-	await section.selectOption("raw")
+	await section("raw")
 	await page.getByLabel("Effective settings", { exact: true }).waitFor()
 	for (const width of [320, 390, 1280]) {
 		await page.setViewportSize({ width, height: 844 })
@@ -777,8 +865,20 @@ try {
 			() => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))),
 		)
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+		assert.equal(
+			await page
+				.getByRole("tablist", { name: "Settings sections", exact: true })
+				.getByRole("tab")
+				.evaluateAll((tabs) =>
+					tabs.every((tab) => {
+						const box = tab.getBoundingClientRect()
+						return box.left >= 0 && box.right <= innerWidth && box.height >= 44
+					}),
+				),
+			true,
+		)
 	}
-	await section.selectOption("runtime")
+	await section("runtime")
 	await page.getByRole("textbox", { name: "Workspace", exact: true }).fill("/fixture/retry")
 	failWrite = true
 	await main.getByRole("button", { name: "Save", exact: true }).click()
@@ -869,20 +969,20 @@ try {
 		.waitFor()
 	await page.getByRole("textbox", { name: "Workspace", exact: true }).fill("Healthy edit beside damaged journal")
 	await main.getByRole("button", { name: "Reset", exact: true }).click()
-	await section.selectOption("sounds")
+	await section("sounds")
 	await main
 		.getByRole("alert")
 		.filter({ hasText: /Saved sound library draft could not be read/ })
 		.waitFor()
 	await page.getByRole("textbox", { name: "Sound description", exact: true }).fill("Healthy sound editor")
-	await section.selectOption("model-templates")
+	await section("model-templates")
 	await page.getByRole("combobox", { name: "Template model", exact: true }).selectOption("fixture")
 	await main
 		.getByRole("alert")
 		.filter({ hasText: /Saved template draft could not be read/ })
 		.waitFor()
 	await page.getByRole("textbox", { name: "Model chat template", exact: true }).fill("Healthy template editor")
-	await section.selectOption("automation")
+	await section("automation")
 	await main
 		.getByRole("alert")
 		.filter({ hasText: /Saved automation progress could not be read/ })

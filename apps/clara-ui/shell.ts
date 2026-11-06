@@ -1,6 +1,6 @@
 import { createClaraClient } from "./account"
 import { live, type LiveStatus } from "./src/live-client"
-import { primaryDestinations, moreDestinations, destinationHref } from "./src/shell/navigation-items"
+import { primaryDestinations, moreDestinations, destinationHref, settingsSections } from "./src/shell/navigation-items"
 import { adjacentTerminal, terminalAfterClose, terminalSize } from "./src/shell/terminal-view"
 import { createNativeNavigation, type NativeAlpine } from "./navigation"
 
@@ -63,7 +63,8 @@ export function installNativeShell(Alpine: ShellAlpine): void {
 				Alpine,
 				[...this.primary, ...this.more]
 					.map((item) => item.to)
-					.concat(["/more", "/sessions", "/archive", "/artifacts"]),
+					.concat(settingsSections.map((section) => section.href))
+					.concat(["/more", "/sessions", "/archive", "/artifacts", "/settings"]),
 				{
 					loading: (value) => {
 						this.navigating = value

@@ -402,7 +402,8 @@ it("loads the actual website for the QR profile, isolates users and preserves na
 		(await context.request.get(`${origin}/api/settings`, { headers: { "X-Clara-Expected-User": "user-1" } })).status(),
 	).toBe(409)
 	await page.goto(`${origin}/app/settings`, { waitUntil: "domcontentloaded" })
-	await page.getByRole("combobox", { name: "Settings section", exact: true }).selectOption("automation")
+	await page.getByRole("tab", { name: "Automation", exact: true }).click()
+	await page.waitForURL("**/settings/automation")
 	await page.getByRole("button", { name: /new rule|add rule|create rule/i }).waitFor()
 	const cookie = await context.cookies()
 	expect(cookie.find((c) => c.name === "__Host-clara_device")).toMatchObject({

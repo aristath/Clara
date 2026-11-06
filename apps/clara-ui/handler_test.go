@@ -14,7 +14,7 @@ func TestPagesWithoutCore(t *testing.T) {
 	backend := httptest.NewServer(http.NotFoundHandler())
 	backend.Close()
 	handler := NewHandler(os.DirFS("web"), os.DirFS("templates"), http.NotFoundHandler())
-	for _, path := range []string{"/chat", "/calendar", "/todos", "/overview", "/profile", "/playbooks", "/runs", "/desktop", "/files", "/media", "/memory", "/skills", "/settings", "/connect", "/diagnostics", "/more", "/vendor/alpine.min.js", "/favicon.ico", "/favicon.svg", "/robots.txt"} {
+	for _, path := range []string{"/chat", "/calendar", "/todos", "/overview", "/profile", "/playbooks", "/runs", "/desktop", "/files", "/media", "/memory", "/skills", "/settings/runtime", "/settings/sound-library", "/settings/model-templates", "/settings/identity", "/settings/automation", "/settings/memory", "/settings/compaction", "/settings/tools", "/settings/raw", "/connect", "/diagnostics", "/more", "/vendor/alpine.min.js", "/favicon.ico", "/favicon.svg", "/robots.txt"} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
@@ -26,7 +26,7 @@ func TestPagesWithoutCore(t *testing.T) {
 			}
 		})
 	}
-	for path, want := range map[string]int{"/": 302, "/unknown": 404, "/config.json": 404, "/api/auth/status": 404} {
+	for path, want := range map[string]int{"/": 302, "/settings": 302, "/settings/unknown": 404, "/unknown": 404, "/config.json": 404, "/api/auth/status": 404} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
 		if response.Code != want {
@@ -56,6 +56,7 @@ func TestLegacyNavigationKeepsDestinationsAndQueries(t *testing.T) {
 		"/sessions": "/chat", "/archive?session=saved": "/chat?session=saved", "/artifacts?kind=image": "/media?kind=image",
 		"/app": "/chat", "/app/": "/chat", "/app/calendar": "/calendar", "/app/todos?filter=active": "/todos?filter=active",
 		"/app/files?path=notes%2F%CE%B1.txt": "/files?path=notes%2F%CE%B1.txt", "/app/artifacts": "/media", "/app/missing-route": "/overview",
+		"/settings?from=menu": "/settings/runtime?from=menu", "/app/settings": "/settings/runtime", "/app/settings/identity": "/settings/identity",
 	} {
 		t.Run(source, func(t *testing.T) {
 			response := httptest.NewRecorder()

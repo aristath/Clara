@@ -102,6 +102,7 @@ export { memorySettingsDraft } from "./src/features/memory/settings"
 export { groupSkills, skillDraft, skillInput, skillMatchesInput, newSkillInput } from "./src/features/skills/view"
 
 export * from "./src/features/settings/view"
+export { settingsSections } from "./src/shell/navigation-items"
 export * from "./src/features/settings/sounds"
 export {
 	AUTHORITIES,

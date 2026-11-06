@@ -117,6 +117,12 @@ Memory administration opens Songya on the browser hostname, port 8664, in a new
 tab. Clara retains six recall policy settings; Songya owns embedding/storage
 configuration and records.
 
+Settings sections have their own URLs under `/settings/`, with `/settings` opening
+`/settings/runtime`. A wrapping tab bar links Runtime, Sound library, Model templates,
+Identity, Automation, Memory, Compaction, Tools, and Raw. Section navigation retains
+in-memory edits and supports direct links, reload, keyboard navigation, and browser
+Back/Forward. Leaving Settings continues to protect unsaved drafts.
+
 The existing theme preference key and mobile authentication protocol identifiers
 are persisted contracts, not frontend dependencies. They are retained so UI
 retirement does not reset preferences or require phones to pair again. Historical

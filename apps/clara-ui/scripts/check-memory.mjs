@@ -116,10 +116,10 @@ try {
 		"http://127.0.0.1:8664/",
 	)
 	await page.getByRole("link", { name: "Settings", exact: true }).click()
-	const section = page.getByRole("combobox", { name: "Settings section", exact: true }),
+	const section = page.getByRole("tab", { name: "Memory", exact: true }),
 		sheet = page.getByRole("dialog", { name: "Memory settings", exact: true })
 	const open = async () => {
-		await section.selectOption("memory")
+		await section.click()
 		await page.getByRole("button", { name: "Edit memory settings", exact: true }).click()
 		await sheet.waitFor()
 	}

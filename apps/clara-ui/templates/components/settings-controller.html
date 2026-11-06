@@ -36,6 +36,7 @@
 		formatDateTime,
 		MCP_SERVER_TITLE_MAX_LENGTH,
 		MCP_SERVER_DESCRIPTION_MAX_LENGTH,
+		settingsSections,
 	} from "/generated/client.min.js"
 	const clone = (value) => JSON.parse(JSON.stringify(value))
 	const secretKeys = ["llmApiKey", "embeddingApiKey"]
@@ -61,7 +62,8 @@
 	}
 	Alpine.data("settingsPage", () => {
 		const access = createSettingsAccess(),
-			clara = access.client
+			clara = access.client,
+			initial = settingsSections.find((section) => section.href === location.pathname)?.key ?? "runtime"
 		return {
 			profile: null,
 			version: 0,
@@ -84,19 +86,9 @@
 			voiceReads: 0,
 			modelReads: 0,
 			changedElsewhere: false,
-			tab: "runtime",
-			opened: ["runtime"],
-			sections: [
-				["runtime", "Runtime"],
-				["sounds", "Sound library"],
-				["model-templates", "Model templates"],
-				["identity", "Identity"],
-				["automation", "Automation"],
-				["memory", "Memory"],
-				["compaction", "Compaction"],
-				["tools", "Tools"],
-				["raw", "Raw"],
-			],
+			tab: initial,
+			opened: [initial],
+			sections: settingsSections,
 			health: null,
 			tools: [],
 			toolsError: "",
@@ -173,6 +165,19 @@
 				return "clara-ui-settings:" + this.profile
 			},
 			init() {
+				this.route = (event) => {
+					const url = new URL(event.detail.url),
+						section = this.sections.find((section) => section.href === url.pathname)
+					if (url.origin !== location.origin || !section) return
+					event.preventDefault()
+					this.showSection(section.key)
+					if (document.activeElement?.closest(".settings-tabs"))
+						this.$nextTick(() =>
+							this.$el.querySelector("#settings-tab-" + section.key).focus({ preventScroll: true }),
+						)
+				}
+				window.addEventListener("clara-page-route", this.route)
+				this.showSection(this.tab)
 				this.$watch("draft", () => this.persist())
 				this.wake = () => {
 					if (document.visibilityState === "visible" && !this.reloading && !this.busy) void this.load()
@@ -211,6 +216,7 @@
 				for (const event of ["focus", "online", "clara-authenticated"])
 					window.removeEventListener(event, this.wake)
 				window.removeEventListener("beforeunload", this.unload)
+				window.removeEventListener("clara-page-route", this.route)
 			},
 			revoke() {
 				if (this.reloading) return
@@ -227,11 +233,42 @@
 				location.reload()
 			},
 			section(next) {
+				const section = this.sections.find((section) => section.key === next)
+				if (section) this.$dispatch("clara-navigate", { url: section.href })
+			},
+			showSection(next) {
 				this.tab = next
 				if (!this.opened.includes(next)) this.opened.push(next)
+				document.title = this.sections.find((section) => section.key === next).label + " settings · Clara"
 				this.$dispatch("settings-section-changed", { section: next })
-				if (next === "identity") for (const target of ["soul", "user"]) void this.loadHistory(target)
-				if (next === "compaction") void this.loadModels()
+				if (this.draft && this.profile) {
+					if (next === "identity") for (const target of ["soul", "user"]) void this.loadHistory(target)
+					if (next === "compaction") void this.loadModels()
+				}
+			},
+			tabKey(event) {
+				if (event.altKey || event.ctrlKey || event.metaKey) return
+				if (event.key === " ") {
+					event.preventDefault()
+					this.section(this.tab)
+					return
+				}
+				const current = this.sections.findIndex((section) => section.key === this.tab),
+					index =
+						event.key === "Home"
+							? 0
+							: event.key === "End"
+								? this.sections.length - 1
+								: event.key === "ArrowRight"
+									? (current + 1) % this.sections.length
+									: event.key === "ArrowLeft"
+										? (current + this.sections.length - 1) % this.sections.length
+										: -1
+				if (index < 0) return
+				event.preventDefault()
+				const next = this.sections[index]
+				this.$el.querySelector("#settings-tab-" + next.key).focus()
+				this.section(next.key)
 			},
 			async load(discard = false, confirmed = false) {
 				if (this.busy || this.reloading) return
@@ -264,6 +301,7 @@
 						this.changedElsewhere = false
 						if (discard) this.discard()
 						else if (!wasLoaded) this.restore()
+						if (!wasLoaded) this.showSection(this.tab)
 					} else this.changedElsewhere = !equal(publicDraft(next), publicDraft(this.baseline))
 					void this.loadAuxiliary()
 					void this.loadAudio()

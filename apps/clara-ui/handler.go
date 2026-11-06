@@ -15,9 +15,12 @@ var nativePages = map[string]string{
 	"/chat": "chat", "/calendar": "calendar", "/todos": "todos", "/overview": "overview",
 	"/profile": "profile", "/playbooks": "playbooks", "/runs": "runs", "/desktop": "desktop",
 	"/files": "files", "/media": "media-library", "/memory": "memory", "/skills": "skills",
-	"/settings": "settings", "/connect": "connect", "/diagnostics": "diagnostics", "/more": "more",
+	"/settings/runtime": "settings", "/settings/sound-library": "settings", "/settings/model-templates": "settings",
+	"/settings/identity": "settings", "/settings/automation": "settings", "/settings/memory": "settings",
+	"/settings/compaction": "settings", "/settings/tools": "settings", "/settings/raw": "settings",
+	"/connect": "connect", "/diagnostics": "diagnostics", "/more": "more",
 }
-var legacyPages = map[string]string{"/": "/chat", "/sessions": "/chat", "/archive": "/chat", "/artifacts": "/media"}
+var legacyPages = map[string]string{"/": "/chat", "/sessions": "/chat", "/archive": "/chat", "/artifacts": "/media", "/settings": "/settings/runtime"}
 
 func NewHandler(assets, views fs.FS, next http.Handler) http.Handler {
 	if next == nil {
