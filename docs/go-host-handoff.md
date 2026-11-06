@@ -533,3 +533,7 @@ exercise actual public upload normalization through Node codec admission back in
 the shared Go catalogue, process loss, retained-prefix recovery and accepted
 backend cleanup through damaged or unavailable local receipts. Multipart transfer
 encoding and UTF-16 filename boundary tests retain the predecessor contracts.
+
+Native fixtures also start real owners and process workers, so unit file workers
+are capped at available CPUs, up to eight. This preserves the original deadlines
+and assertions of the affected login, run and 100-step fixtures.
