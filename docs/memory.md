@@ -25,6 +25,17 @@ Time describes when the experience happened;
 Songya assigns creation timestamps and IDs automatically. Clara’s stable invocation
 ID makes accepted writes retry-safe without model-managed keys.
 
+Use structured event dates as well as prose. Combine exact dates, relative timing
+and known related events into supported bounds; preserve temporal wording and the
+basis of inferred bounds without inventing an exact date. Keep separately dated
+events in separate connected memories. Omitted time components stay intact on
+update; explicit null clears a component, and `time:null` clears all three.
+
+For `save_memory`, compare `outcome`, `changed_fields` and the returned content/time
+with the intended facts. `status:"committed"` establishes durability; `unchanged`
+means no fields changed and does not advance the memory timestamp. Do not claim
+new facts were saved or repeat the same unchanged call.
+
 Memories and stories have owners. New records default to the current user;
 updates preserve ownership unless a user is supplied. Use `user:"clara"` for her
 own experiences. Entities and topics are shared.

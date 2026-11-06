@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
-	github.com/aristath/songya v0.0.0-20261105204657-af22f5a56be4 // indirect
+	github.com/aristath/songya v0.0.0-20261106085422-98784e073778 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
 	github.com/blevesearch/bleve/v2 v2.6.1 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect

@@ -38,6 +38,9 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 			for (const technical of ['"changes"', '"ref"', '"revision"', '"key"'])
 				expect(JSON.stringify(tool.parameters)).not.toContain(technical)
 		}
+		const saveTool = tools.find((tool) => tool.name === "mcp__songya__save_memory")!
+		expect(saveTool.parameters).toHaveProperty("anyOf")
+		expect(saveTool.parameters).toHaveProperty("examples")
 		const example = JSON.parse(guide.split("save_memory(")[1].split(")\n")[0]) as Record<string, unknown> & {
 			text: string
 		}
@@ -47,10 +50,14 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 			expect(envelope.status).toBe("ok")
 			return envelope.data
 		}
-		const saved = decode<{ status: string; id: string; relations: { target: string; name: string }[] }>(
-			await runWithUserContext("user-1", () => exposure.execute("mcp__songya__save_memory", example)),
-		)
+		const saved = decode<{
+			status: string
+			outcome: string
+			id: string
+			relations: { target: string; name: string }[]
+		}>(await runWithUserContext("user-1", () => exposure.execute("mcp__songya__save_memory", example)))
 		expect(saved.status).toBe("committed")
+		expect(saved.outcome).toBe("created")
 		expect(saved.relations.map((entity) => entity.name).sort()).toEqual(["Alex", "Cedar Café", "Sam"])
 		const recall = decode<{ text: string; truncated: boolean }>(
 			await runWithUserContext("user-1", () => exposure.execute("mcp__songya__recall_memory", { text: "Alex" })),
@@ -67,6 +74,27 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 		for (const entity of saved.relations) expect(read.text).toContain(entity.target)
 		expect(read.text).toContain(example.text)
 		expect(readFileSync(join(directory, "memories", `${saved.id}.md`), "utf8")).toBe(read.text)
+
+		const enriched = decode<{ outcome: string; text: string; time: { date: string }; relations: unknown[] }>(
+			await exposure.execute("mcp__songya__save_memory", {
+				id: saved.id,
+				append: "They first tried it on 31 December 2024.",
+				time: { date: "2024-12-31" },
+			}),
+		)
+		expect(enriched.outcome).toBe("updated")
+		expect(enriched.text).toBe(`${example.text}\n\nThey first tried it on 31 December 2024.`)
+		expect(enriched.time).toEqual({ date: "2024-12-31", earliest: null, latest: null })
+		expect(enriched.relations).toEqual(saved.relations)
+		const memoryPath = join(directory, "memories", `${saved.id}.md`)
+		const beforeUnchanged = readFileSync(memoryPath, "utf8")
+		const unchanged = decode<{ outcome: string; changed_fields: string[]; diagnostics: { message: string }[] }>(
+			await exposure.execute("mcp__songya__save_memory", { id: saved.id, user: "user-1" }),
+		)
+		expect(unchanged.outcome).toBe("unchanged")
+		expect(unchanged.changed_fields).toEqual([])
+		expect(unchanged.diagnostics.some((item) => item.message.includes("No memory fields changed"))).toBe(true)
+		expect(readFileSync(memoryPath, "utf8")).toBe(beforeUnchanged)
 
 		// Retries use Clara's invocation metadata; the model never supplies a key.
 		const capture = (invocationId: string) =>
