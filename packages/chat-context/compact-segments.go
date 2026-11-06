@@ -37,7 +37,7 @@ func RecallSource(message *Object) string {
 	return hash([]any{message.Get("role"), RecallText(message)})
 }
 
-func IsContinuation(value string) bool { return continuation.MatchString(trim(value)) }
+func IsContinuation(value string) bool { return conversations.IsContinuation(value) }
 
 var unknownJob = pattern(`"outcomeUnknown"\s*:\s*true`)
 var cancelledJob = pattern(`"cancelled"\s*:\s*true`)

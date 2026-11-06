@@ -3,6 +3,7 @@ package domains
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 
 	media "github.com/aristath/go-media"
@@ -94,7 +95,12 @@ func mediaReply(value any, err error) *j.Object {
 	if decodeError != nil {
 		return fileReply(nil, err)
 	}
-	return objectValue(reply)
+	result := objectValue(reply)
+	var observation mediaObservationError
+	if errors.As(err, &observation) {
+		result.Set("retryable", true)
+	}
+	return result
 }
 
 // The media package keeps ordinary map records. Preserve numeric values while

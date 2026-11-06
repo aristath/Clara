@@ -1,0 +1,1173 @@
+{
+	"strings": {
+		"mcp_tools.default.description": "External MCP tool {{tool_name}} from {{server_name}}.",
+		"mcp_tools.localized.read.description": "Read {{tool_name}} from {{server_name}}.",
+		"mcp_tools.localized.read.input_schema.description": "Root {{parameter}}",
+		"mcp_tools.localized.read.parameters.query.description": "Query {{parameter}}",
+		"mcp_tools.localized.read.parameters.list.items.description": "List {{parameter}}",
+		"mcp_tools.localized.read.parameters.tuple.0.description": "Tuple {{parameter}}",
+		"mcp_tools.localized.read.parameters.anyOf.0.description": "Any {{parameter}}",
+		"mcp_tools.localized.read.parameters.oneOf.0.description": "One {{parameter}}",
+		"mcp_tools.localized.read.parameters.allOf.0.description": "All {{parameter}}",
+		"mcp_tools.empty.read.description": "",
+		"mcp_tools.empty.read.parameters.query.description": ""
+	},
+	"captures": [
+		{
+			"label": "empty",
+			"handles": [],
+			"expected": []
+		},
+		{
+			"label": "provider-and-fallback",
+			"handles": [
+				{
+					"name": "demo",
+					"title": "Original handle",
+					"generation": "g",
+					"tools": [
+						{
+							"name": "read",
+							"description": " Read\n\taccount\u000brecords﻿now. ",
+							"inputSchema": {
+								"type": "object",
+								"description": "Root original",
+								"properties": {
+									"query": {
+										"description": "Query original",
+										"type": "string"
+									},
+									"list": {
+										"type": "array",
+										"items": {
+											"description": "List original"
+										}
+									},
+									"tuple": {
+										"items": [
+											{
+												"description": "Tuple original"
+											},
+											true
+										]
+									}
+								},
+								"anyOf": [
+									{
+										"description": "Any original"
+									}
+								],
+								"oneOf": [
+									{
+										"description": "One original"
+									}
+								],
+								"allOf": [
+									{
+										"description": "All original"
+									}
+								]
+							}
+						},
+						{
+							"name": "missing",
+							"inputSchema": null
+						},
+						{
+							"name": "bool-schema",
+							"inputSchema": true
+						},
+						{
+							"name": "array-schema",
+							"inputSchema": []
+						},
+						{
+							"name": "empty-schema",
+							"description": " \t",
+							"inputSchema": {}
+						}
+					]
+				}
+			],
+			"expected": [
+				{
+					"handle": {
+						"name": "demo",
+						"title": "Original handle",
+						"generation": "g",
+						"tools": [
+							{
+								"name": "read",
+								"description": " Read\n\taccount\u000brecords﻿now. ",
+								"inputSchema": {
+									"type": "object",
+									"description": "Root original",
+									"properties": {
+										"query": {
+											"description": "Query original",
+											"type": "string"
+										},
+										"list": {
+											"type": "array",
+											"items": {
+												"description": "List original"
+											}
+										},
+										"tuple": {
+											"items": [
+												{
+													"description": "Tuple original"
+												},
+												true
+											]
+										}
+									},
+									"anyOf": [
+										{
+											"description": "Any original"
+										}
+									],
+									"oneOf": [
+										{
+											"description": "One original"
+										}
+									],
+									"allOf": [
+										{
+											"description": "All original"
+										}
+									]
+								}
+							},
+							{
+								"name": "missing",
+								"inputSchema": null
+							},
+							{
+								"name": "bool-schema",
+								"inputSchema": true
+							},
+							{
+								"name": "array-schema",
+								"inputSchema": []
+							},
+							{
+								"name": "empty-schema",
+								"description": " \t",
+								"inputSchema": {}
+							}
+						]
+					},
+					"rawToolName": "read",
+					"name": "mcp__demo__read",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__demo__read",
+							"description": "Read\n\taccount\u000brecords﻿now.",
+							"parameters": {
+								"type": "object",
+								"description": "Root original",
+								"properties": {
+									"query": {
+										"description": "Query original",
+										"type": "string"
+									},
+									"list": {
+										"type": "array",
+										"items": {
+											"description": "List original"
+										}
+									},
+									"tuple": {
+										"items": [
+											{
+												"description": "Tuple original"
+											},
+											true
+										]
+									}
+								},
+								"anyOf": [
+									{
+										"description": "Any original"
+									}
+								],
+								"oneOf": [
+									{
+										"description": "One original"
+									}
+								],
+								"allOf": [
+									{
+										"description": "All original"
+									}
+								]
+							}
+						}
+					},
+					"catalog": {
+						"name": "mcp__demo__read",
+						"description": "Read account records now.",
+						"descriptionSource": "mcp",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "demo"
+					}
+				},
+				{
+					"handle": {
+						"name": "demo",
+						"title": "Original handle",
+						"generation": "g",
+						"tools": [
+							{
+								"name": "read",
+								"description": " Read\n\taccount\u000brecords﻿now. ",
+								"inputSchema": {
+									"type": "object",
+									"description": "Root original",
+									"properties": {
+										"query": {
+											"description": "Query original",
+											"type": "string"
+										},
+										"list": {
+											"type": "array",
+											"items": {
+												"description": "List original"
+											}
+										},
+										"tuple": {
+											"items": [
+												{
+													"description": "Tuple original"
+												},
+												true
+											]
+										}
+									},
+									"anyOf": [
+										{
+											"description": "Any original"
+										}
+									],
+									"oneOf": [
+										{
+											"description": "One original"
+										}
+									],
+									"allOf": [
+										{
+											"description": "All original"
+										}
+									]
+								}
+							},
+							{
+								"name": "missing",
+								"inputSchema": null
+							},
+							{
+								"name": "bool-schema",
+								"inputSchema": true
+							},
+							{
+								"name": "array-schema",
+								"inputSchema": []
+							},
+							{
+								"name": "empty-schema",
+								"description": " \t",
+								"inputSchema": {}
+							}
+						]
+					},
+					"rawToolName": "missing",
+					"name": "mcp__demo__missing",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__demo__missing",
+							"description": "External MCP tool missing from demo.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					},
+					"catalog": {
+						"name": "mcp__demo__missing",
+						"description": "External MCP tool missing from demo.",
+						"descriptionSource": "fallback",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "demo"
+					}
+				},
+				{
+					"handle": {
+						"name": "demo",
+						"title": "Original handle",
+						"generation": "g",
+						"tools": [
+							{
+								"name": "read",
+								"description": " Read\n\taccount\u000brecords﻿now. ",
+								"inputSchema": {
+									"type": "object",
+									"description": "Root original",
+									"properties": {
+										"query": {
+											"description": "Query original",
+											"type": "string"
+										},
+										"list": {
+											"type": "array",
+											"items": {
+												"description": "List original"
+											}
+										},
+										"tuple": {
+											"items": [
+												{
+													"description": "Tuple original"
+												},
+												true
+											]
+										}
+									},
+									"anyOf": [
+										{
+											"description": "Any original"
+										}
+									],
+									"oneOf": [
+										{
+											"description": "One original"
+										}
+									],
+									"allOf": [
+										{
+											"description": "All original"
+										}
+									]
+								}
+							},
+							{
+								"name": "missing",
+								"inputSchema": null
+							},
+							{
+								"name": "bool-schema",
+								"inputSchema": true
+							},
+							{
+								"name": "array-schema",
+								"inputSchema": []
+							},
+							{
+								"name": "empty-schema",
+								"description": " \t",
+								"inputSchema": {}
+							}
+						]
+					},
+					"rawToolName": "bool-schema",
+					"name": "mcp__demo__bool-schema",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__demo__bool-schema",
+							"description": "External MCP tool bool-schema from demo.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					},
+					"catalog": {
+						"name": "mcp__demo__bool-schema",
+						"description": "External MCP tool bool-schema from demo.",
+						"descriptionSource": "fallback",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "demo"
+					}
+				},
+				{
+					"handle": {
+						"name": "demo",
+						"title": "Original handle",
+						"generation": "g",
+						"tools": [
+							{
+								"name": "read",
+								"description": " Read\n\taccount\u000brecords﻿now. ",
+								"inputSchema": {
+									"type": "object",
+									"description": "Root original",
+									"properties": {
+										"query": {
+											"description": "Query original",
+											"type": "string"
+										},
+										"list": {
+											"type": "array",
+											"items": {
+												"description": "List original"
+											}
+										},
+										"tuple": {
+											"items": [
+												{
+													"description": "Tuple original"
+												},
+												true
+											]
+										}
+									},
+									"anyOf": [
+										{
+											"description": "Any original"
+										}
+									],
+									"oneOf": [
+										{
+											"description": "One original"
+										}
+									],
+									"allOf": [
+										{
+											"description": "All original"
+										}
+									]
+								}
+							},
+							{
+								"name": "missing",
+								"inputSchema": null
+							},
+							{
+								"name": "bool-schema",
+								"inputSchema": true
+							},
+							{
+								"name": "array-schema",
+								"inputSchema": []
+							},
+							{
+								"name": "empty-schema",
+								"description": " \t",
+								"inputSchema": {}
+							}
+						]
+					},
+					"rawToolName": "array-schema",
+					"name": "mcp__demo__array-schema",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__demo__array-schema",
+							"description": "External MCP tool array-schema from demo.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					},
+					"catalog": {
+						"name": "mcp__demo__array-schema",
+						"description": "External MCP tool array-schema from demo.",
+						"descriptionSource": "fallback",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "demo"
+					}
+				},
+				{
+					"handle": {
+						"name": "demo",
+						"title": "Original handle",
+						"generation": "g",
+						"tools": [
+							{
+								"name": "read",
+								"description": " Read\n\taccount\u000brecords﻿now. ",
+								"inputSchema": {
+									"type": "object",
+									"description": "Root original",
+									"properties": {
+										"query": {
+											"description": "Query original",
+											"type": "string"
+										},
+										"list": {
+											"type": "array",
+											"items": {
+												"description": "List original"
+											}
+										},
+										"tuple": {
+											"items": [
+												{
+													"description": "Tuple original"
+												},
+												true
+											]
+										}
+									},
+									"anyOf": [
+										{
+											"description": "Any original"
+										}
+									],
+									"oneOf": [
+										{
+											"description": "One original"
+										}
+									],
+									"allOf": [
+										{
+											"description": "All original"
+										}
+									]
+								}
+							},
+							{
+								"name": "missing",
+								"inputSchema": null
+							},
+							{
+								"name": "bool-schema",
+								"inputSchema": true
+							},
+							{
+								"name": "array-schema",
+								"inputSchema": []
+							},
+							{
+								"name": "empty-schema",
+								"description": " \t",
+								"inputSchema": {}
+							}
+						]
+					},
+					"rawToolName": "empty-schema",
+					"name": "mcp__demo__empty-schema",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__demo__empty-schema",
+							"description": "External MCP tool empty-schema from demo.",
+							"parameters": {}
+						}
+					},
+					"catalog": {
+						"name": "mcp__demo__empty-schema",
+						"description": "External MCP tool empty-schema from demo.",
+						"descriptionSource": "fallback",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "demo"
+					}
+				}
+			]
+		},
+		{
+			"label": "localized",
+			"handles": [
+				{
+					"name": "localized",
+					"tools": [
+						{
+							"name": "read",
+							"description": "Provider prose",
+							"inputSchema": {
+								"type": "object",
+								"description": "Root original",
+								"properties": {
+									"query": {
+										"description": "Query original",
+										"type": "string"
+									},
+									"list": {
+										"type": "array",
+										"items": {
+											"description": "List original"
+										}
+									},
+									"tuple": {
+										"items": [
+											{
+												"description": "Tuple original"
+											},
+											true
+										]
+									}
+								},
+								"anyOf": [
+									{
+										"description": "Any original"
+									}
+								],
+								"oneOf": [
+									{
+										"description": "One original"
+									}
+								],
+								"allOf": [
+									{
+										"description": "All original"
+									}
+								]
+							}
+						}
+					]
+				}
+			],
+			"expected": [
+				{
+					"handle": {
+						"name": "localized",
+						"tools": [
+							{
+								"name": "read",
+								"description": "Provider prose",
+								"inputSchema": {
+									"type": "object",
+									"description": "Root original",
+									"properties": {
+										"query": {
+											"description": "Query original",
+											"type": "string"
+										},
+										"list": {
+											"type": "array",
+											"items": {
+												"description": "List original"
+											}
+										},
+										"tuple": {
+											"items": [
+												{
+													"description": "Tuple original"
+												},
+												true
+											]
+										}
+									},
+									"anyOf": [
+										{
+											"description": "Any original"
+										}
+									],
+									"oneOf": [
+										{
+											"description": "One original"
+										}
+									],
+									"allOf": [
+										{
+											"description": "All original"
+										}
+									]
+								}
+							}
+						]
+					},
+					"rawToolName": "read",
+					"name": "mcp__localized__read",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__localized__read",
+							"description": "Read read from localized.",
+							"parameters": {
+								"type": "object",
+								"description": "Root ",
+								"properties": {
+									"query": {
+										"description": "Query query",
+										"type": "string"
+									},
+									"list": {
+										"type": "array",
+										"items": {
+											"description": "List list.items"
+										}
+									},
+									"tuple": {
+										"items": [
+											{
+												"description": "Tuple tuple.0"
+											},
+											true
+										]
+									}
+								},
+								"anyOf": [
+									{
+										"description": "Any anyOf.0"
+									}
+								],
+								"oneOf": [
+									{
+										"description": "One oneOf.0"
+									}
+								],
+								"allOf": [
+									{
+										"description": "All allOf.0"
+									}
+								]
+							}
+						}
+					},
+					"catalog": {
+						"name": "mcp__localized__read",
+						"description": "Read read from localized.",
+						"descriptionSource": "clara",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "localized"
+					}
+				}
+			]
+		},
+		{
+			"label": "empty-override",
+			"handles": [
+				{
+					"name": "empty",
+					"tools": [
+						{
+							"name": "read",
+							"description": "Provider prose",
+							"inputSchema": {
+								"type": "object",
+								"description": "Root original",
+								"properties": {
+									"query": {
+										"description": "Query original",
+										"type": "string"
+									},
+									"list": {
+										"type": "array",
+										"items": {
+											"description": "List original"
+										}
+									},
+									"tuple": {
+										"items": [
+											{
+												"description": "Tuple original"
+											},
+											true
+										]
+									}
+								},
+								"anyOf": [
+									{
+										"description": "Any original"
+									}
+								],
+								"oneOf": [
+									{
+										"description": "One original"
+									}
+								],
+								"allOf": [
+									{
+										"description": "All original"
+									}
+								]
+							}
+						}
+					]
+				}
+			],
+			"expected": [
+				{
+					"handle": {
+						"name": "empty",
+						"tools": [
+							{
+								"name": "read",
+								"description": "Provider prose",
+								"inputSchema": {
+									"type": "object",
+									"description": "Root original",
+									"properties": {
+										"query": {
+											"description": "Query original",
+											"type": "string"
+										},
+										"list": {
+											"type": "array",
+											"items": {
+												"description": "List original"
+											}
+										},
+										"tuple": {
+											"items": [
+												{
+													"description": "Tuple original"
+												},
+												true
+											]
+										}
+									},
+									"anyOf": [
+										{
+											"description": "Any original"
+										}
+									],
+									"oneOf": [
+										{
+											"description": "One original"
+										}
+									],
+									"allOf": [
+										{
+											"description": "All original"
+										}
+									]
+								}
+							}
+						]
+					},
+					"rawToolName": "read",
+					"name": "mcp__empty__read",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__empty__read",
+							"description": "",
+							"parameters": {
+								"type": "object",
+								"description": "Root original",
+								"properties": {
+									"query": {
+										"description": "Query original",
+										"type": "string"
+									},
+									"list": {
+										"type": "array",
+										"items": {
+											"description": "List original"
+										}
+									},
+									"tuple": {
+										"items": [
+											{
+												"description": "Tuple original"
+											},
+											true
+										]
+									}
+								},
+								"anyOf": [
+									{
+										"description": "Any original"
+									}
+								],
+								"oneOf": [
+									{
+										"description": "One original"
+									}
+								],
+								"allOf": [
+									{
+										"description": "All original"
+									}
+								]
+							}
+						}
+					},
+					"catalog": {
+						"name": "mcp__empty__read",
+						"description": "",
+						"descriptionSource": "mcp",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "empty"
+					}
+				}
+			]
+		},
+		{
+			"label": "long-unicode-description",
+			"handles": [
+				{
+					"name": "café α🐶",
+					"tools": [
+						{
+							"name": "a.b",
+							"description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🐶 tail",
+							"inputSchema": {}
+						}
+					]
+				}
+			],
+			"expected": [
+				{
+					"handle": {
+						"name": "café α🐶",
+						"tools": [
+							{
+								"name": "a.b",
+								"description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🐶 tail",
+								"inputSchema": {}
+							}
+						]
+					},
+					"rawToolName": "a.b",
+					"name": "mcp__caf_______a_b__801a529e",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__caf_______a_b__801a529e",
+							"description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🐶 tail",
+							"parameters": {}
+						}
+					},
+					"catalog": {
+						"name": "mcp__caf_______a_b__801a529e",
+						"description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d",
+						"descriptionSource": "mcp",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "café α🐶"
+					}
+				}
+			]
+		},
+		{
+			"label": "duplicates",
+			"handles": [
+				{
+					"name": "a",
+					"tools": [
+						{
+							"name": "b__c",
+							"inputSchema": {}
+						}
+					]
+				},
+				{
+					"name": "a__b",
+					"tools": [
+						{
+							"name": "c",
+							"inputSchema": {}
+						}
+					]
+				},
+				{
+					"name": "dup",
+					"tools": [
+						{
+							"name": "read",
+							"inputSchema": {}
+						},
+						{
+							"name": "read",
+							"inputSchema": {
+								"type": "string"
+							}
+						}
+					]
+				}
+			],
+			"expected": [
+				{
+					"handle": {
+						"name": "a",
+						"tools": [
+							{
+								"name": "b__c",
+								"inputSchema": {}
+							}
+						]
+					},
+					"rawToolName": "b__c",
+					"name": "mcp__a__b__c__01b8a75b",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__a__b__c__01b8a75b",
+							"description": "External MCP tool b__c from a.",
+							"parameters": {}
+						}
+					},
+					"catalog": {
+						"name": "mcp__a__b__c__01b8a75b",
+						"description": "External MCP tool b__c from a.",
+						"descriptionSource": "fallback",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "a"
+					}
+				},
+				{
+					"handle": {
+						"name": "a__b",
+						"tools": [
+							{
+								"name": "c",
+								"inputSchema": {}
+							}
+						]
+					},
+					"rawToolName": "c",
+					"name": "mcp__a__b__c__a92700ce",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__a__b__c__a92700ce",
+							"description": "External MCP tool c from a__b.",
+							"parameters": {}
+						}
+					},
+					"catalog": {
+						"name": "mcp__a__b__c__a92700ce",
+						"description": "External MCP tool c from a__b.",
+						"descriptionSource": "fallback",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "a__b"
+					}
+				},
+				{
+					"handle": {
+						"name": "dup",
+						"tools": [
+							{
+								"name": "read",
+								"inputSchema": {}
+							},
+							{
+								"name": "read",
+								"inputSchema": {
+									"type": "string"
+								}
+							}
+						]
+					},
+					"rawToolName": "read",
+					"name": "mcp__dup__read__dbc3c8b3",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__dup__read__dbc3c8b3",
+							"description": "External MCP tool read from dup.",
+							"parameters": {}
+						}
+					},
+					"catalog": {
+						"name": "mcp__dup__read__dbc3c8b3",
+						"description": "External MCP tool read from dup.",
+						"descriptionSource": "fallback",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "dup"
+					}
+				},
+				{
+					"handle": {
+						"name": "dup",
+						"tools": [
+							{
+								"name": "read",
+								"inputSchema": {}
+							},
+							{
+								"name": "read",
+								"inputSchema": {
+									"type": "string"
+								}
+							}
+						]
+					},
+					"rawToolName": "read",
+					"name": "mcp__dup__read__dbc3c8b3",
+					"definition": {
+						"type": "function",
+						"function": {
+							"name": "mcp__dup__read__dbc3c8b3",
+							"description": "External MCP tool read from dup.",
+							"parameters": {
+								"type": "string"
+							}
+						}
+					},
+					"catalog": {
+						"name": "mcp__dup__read__dbc3c8b3",
+						"description": "External MCP tool read from dup.",
+						"descriptionSource": "fallback",
+						"category": "MCP",
+						"source": "mcp",
+						"serverName": "dup"
+					}
+				}
+			]
+		}
+	],
+	"names": [
+		{
+			"server": "search",
+			"tool": "web_search",
+			"forceHash": false,
+			"expected": "mcp__search__web_search"
+		},
+		{
+			"server": "Search service",
+			"tool": "find/current.pages",
+			"forceHash": false,
+			"expected": "mcp__Search_service__find_current_pages__00c0dd71"
+		},
+		{
+			"server": "a",
+			"tool": "b__c",
+			"forceHash": false,
+			"expected": "mcp__a__b__c__01b8a75b"
+		},
+		{
+			"server": "a__b",
+			"tool": "c",
+			"forceHash": false,
+			"expected": "mcp__a__b__c__a92700ce"
+		},
+		{
+			"server": "longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong",
+			"tool": "tooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltooltool",
+			"forceHash": false,
+			"expected": "mcp__longlonglonglonglonglonglonglonglonglonglonglongl__4589b29c"
+		},
+		{
+			"server": "café α🐶",
+			"tool": "a.b",
+			"forceHash": false,
+			"expected": "mcp__caf_______a_b__801a529e"
+		},
+		{
+			"server": "\ud800",
+			"tool": "\udc00",
+			"forceHash": false,
+			"expected": "mcp________baf676a9"
+		},
+		{
+			"server": "",
+			"tool": "",
+			"forceHash": false,
+			"expected": "mcp____"
+		},
+		{
+			"server": "a",
+			"tool": "b",
+			"forceHash": true,
+			"expected": "mcp__a__b__59b271ae"
+		}
+	]
+}

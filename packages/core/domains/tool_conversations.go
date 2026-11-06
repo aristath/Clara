@@ -16,6 +16,8 @@ func (h *Handler) conversationTool(user string, input *j.Object) *j.Object {
 	ctx := objectValue(input.Get("context"))
 	fields := j.New("directory", input.Get("directory"), "userId", user)
 	switch input.Get("op") {
+	case "next_chat_message", "reader-source":
+		return h.conversationToolCall(fields.Merge(j.New("command", input.Get("op"), "args", args, "context", ctx)))
 	case "conversation_memory_write", "chat_write_file", "create_chat":
 		return h.conversationToolWrite(user, input)
 	case "search_previous_chats":

@@ -3,7 +3,8 @@ import { join } from "node:path"
 import { expect, it } from "vitest"
 import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
 import { saveAssetBuffer, renameAsset, getAsset } from "../chat/assets"
-import { testChatFiles } from "../chat/file-test-support"
+import { testChatFiles, fixtureSession, fixtureMessage } from "../chat/file-test-support"
+import { readChatState } from "../chat/document"
 import { domainObservations, domainTransport } from "../core/domain-client"
 import { CLARA_DIR } from "../core/paths"
 import { runWithUserContext } from "../core/users"
@@ -11,6 +12,47 @@ import { runWithUserContext } from "../core/users"
 interface InvocationReply extends Record<string, unknown> {
 	next?: Record<string, unknown>
 }
+
+it("replays an accepted reader page after Core loss without moving a newer bookmark", async () => {
+	await runWithUserContext("native-invoke-reader", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const files = testChatFiles()
+		fixtureSession(files, "reader")
+		const first = fixtureMessage(files, "reader", "user", "The first original message.")
+		const second = fixtureMessage(files, "reader", "user", "The second original message.")
+		const initial = {
+			domain: "tool-invoke",
+			op: "next_chat_message",
+			user: files.userId,
+			directory: files.directory,
+			callId: "accepted-reader-page",
+			args: {},
+			context: { sessionId: "reader", invocationId: "reader-first" },
+		}
+		const accepted = await invoke(initial)
+		expect(accepted.error).toBeUndefined()
+		expect(accepted.result).toMatchObject({ ok: true, data: { message_id: first } })
+		const later = {
+			...initial,
+			callId: "newer-reader-page",
+			context: { ...initial.context, invocationId: "reader-second" },
+		}
+		const newer = await invoke(later)
+		expect(newer.result).toMatchObject({ ok: true, data: { message_id: second } })
+		await invoke({ ...later, context: { ...later.context, acknowledged: true } })
+		const { before, after } = await restartTestCoreOwner()
+		expect(after).not.toBe(before)
+		const recovered = await invoke({ ...initial, args: { session_id: "missing" } })
+		expect(recovered.error).toBeUndefined()
+		expect(recovered.result).toEqual(accepted.result)
+		expect(readChatState(files.directory, "reader", "reader")).toMatchObject({
+			lastRead: second,
+			invocation: "reader-second",
+		})
+		await invoke({ ...initial, context: { ...initial.context, acknowledged: true } })
+		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+	})
+})
 
 async function invoke(request: Record<string, unknown>): Promise<InvocationReply> {
 	for (let count = 0; count < 16; count++) {
@@ -165,5 +207,73 @@ it("retains the original media result across actual Core loss and a newer catalo
 		expect(repeated.error).toBeUndefined()
 		expect(repeated.next).toBeUndefined()
 		expect(getAsset(asset.id)?.filename).toBe("Newer.png")
+	})
+})
+
+it("retains the selected MCP generation and accepted raw image through actual Core replacement", async () => {
+	await runWithUserContext("native-invoke-mcp", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const handle = {
+			name: "fixture",
+			generation: "selected-generation",
+			tools: [{ name: "read", inputSchema: { type: "object", properties: { limit: { type: "number" } } } }],
+		}
+		const definition = {
+			type: "function",
+			function: { name: "mcp__fixture__read", parameters: handle.tools[0].inputSchema },
+		}
+		const initial = {
+			domain: "tool-invoke",
+			op: "mcp__fixture__read",
+			user: "native-invoke-mcp",
+			callId: "native-accepted-mcp",
+			args: { limit: "2" },
+			context: {
+				invocationId: "mcp-physical-call",
+				selectedMcp: { serverName: "fixture", rawToolName: "read", handle, definition },
+			},
+		}
+		const connecting = await invoke(initial)
+		expect(connecting.next?.effect).toMatchObject({ kind: "mcp-connect" })
+		const latest = { ...handle, generation: "connected-generation" }
+		// Stop after retaining the acquired generation, before native preparation.
+		const ready = await domainTransport.async<InvocationReply>({
+			...initial,
+			context: { outcome: { result: latest } },
+		})
+		expect(ready.next).toMatchObject({ stage: "mcp-ready", mcpHandle: latest })
+		await restartTestCoreOwner()
+		const calling = await invoke({ ...initial, args: {}, context: {} })
+		expect(calling.next?.effect).toMatchObject({
+			kind: "mcp-call",
+			selectedMcp: { handle: latest },
+			args: { limit: 2 },
+		})
+		const raw = { text: "Accepted observation", isError: false, images: ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"] }
+		// Retain the physical outcome before publishing its image; restart cannot
+		// reconnect, repeat the provider call, or allocate another publication ID.
+		const accepted = await domainTransport.async<InvocationReply>({
+			...initial,
+			context: { outcome: { result: raw } },
+		})
+		expect(accepted.next).toMatchObject({ stage: "mcp-result", mcpResult: raw })
+		const [id] = accepted.next?.mcpImageIds as string[]
+		await restartTestCoreOwner()
+		const published = await invoke({ ...initial, args: {}, context: {} })
+		expect(published.error).toBeUndefined()
+		expect(published.result).toEqual({
+			ok: true,
+			text: raw.text,
+			attachments: [{ assetId: id, alt: "Image from mcp__fixture__read" }],
+		})
+		expect(getAsset(id)).toMatchObject({ id, filename: "mcp__fixture__read-1.png", source: "tool" })
+		expect(renameAsset(id, "Newer independent edit.png")?.filename).toBe("Newer independent edit.png")
+		await restartTestCoreOwner()
+		const replayed = await invoke({ ...initial, args: {}, context: {} })
+		expect(replayed.result).toEqual(published.result)
+		expect(replayed.next?.effect).toBeUndefined()
+		expect(getAsset(id)?.filename).toBe("Newer independent edit.png")
+		await invoke({ ...initial, context: { acknowledged: true } })
+		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
 	})
 })

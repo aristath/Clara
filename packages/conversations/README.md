@@ -35,6 +35,12 @@ notes and transcripts, and delayed work cannot recreate a deleted conversation.
 File edits share the canonical writer's revision, cleanup and read-state policy;
 creation shares its allocator, exclusive publication and stable invocation IDs.
 
+`next_chat_message` also selects and pages original user messages in this owner.
+Its privacy checks, source hashes and reader bookmark use the same serialized
+request and canonical document. Accepted pages survive Core replacement without
+moving a newer bookmark. Continuation-phrase classification is shared with chat
+context; TypeScript no longer maintains its own reader or phrase policy.
+
 Read acknowledgements are tied to the exact public reply version. A stale read
 cannot acknowledge newer output. Read acknowledgements do not invalidate prepared
 edits; changes to their source content still do. Privacy masking, parent-chain locking and

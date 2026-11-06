@@ -40,6 +40,16 @@ Core replacement without allocating another rule or overwriting newer edits.
 The execution host supplies its existing runtime scope and scheduler refresh;
 source observations prevent a missing or replaced store becoming empty rules.
 
+Original-message reader selection, privacy, paging and bookmark publication now
+share the native conversation owner. Retrying an accepted page preserves newer
+reader progress instead of advancing it again.
+
+MCP presentation uses the native registry for names, descriptions and schemas.
+Its native invocation path retains the connected generation and raw result before
+permission rechecks and local media publication, respectively. Physical execution
+and production callback cutover remain coordinated with M3.4; existing internal
+MCP consumers retain their current adapter until those callers move.
+
 The `subconscious-topics` group exposes `subconscious_topics` for listing, reading,
 creating, updating and deleting Clara's plain Markdown autonomy topics. Each file
 has its own persistent conversation and rest schedule. See [Autonomy](autonomy.md#subconscious-topics).

@@ -1,17 +1,17 @@
 import { mcpQueryAsync } from "./mcp-engine"
-import { createHash } from "node:crypto"
 import { firstNonEmpty } from "@clara/shared"
 import { DEFAULT_BROWSER_SEARCH_BASE_URL } from "$lib/types/settings"
 import type OpenAI from "openai"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { loadDeviceSettings } from "../core/settings"
 import { currentUserId } from "../core/users"
-import { llmString, maybeLlmString } from "../llm/strings"
+import { llmString } from "../llm/strings"
 import { normalizeToolArguments } from "../tools/argument-normalization"
 import { randomUUID } from "node:crypto"
 import { retainProducedAsset, saveAssetBuffer, sniffMime } from "../chat/assets"
 import type { ToolResult } from "../tools/types"
 import { isRecord } from "../records.ts"
+import { toolRegistry } from "../tools/native-registry.ts"
 
 interface NativeMcpResult {
 	structuredContent?: unknown
@@ -60,7 +60,6 @@ function mcpToolResult(result: McpCallResult): string | ToolResult {
 }
 
 const MCP_TOOL_TIMEOUT_MS = 60_000
-const MAX_MODEL_TOOL_NAME_LENGTH = 64
 
 export interface MCPClientHandle {
 	name: string
@@ -90,154 +89,14 @@ export function getMcpToolCatalog(handles: MCPClientHandle[]): ToolCatalogItem[]
 }
 
 export function getResolvedMcpTools(handles: MCPClientHandle[]): ResolvedMcpTool[] {
-	return mcpToolEntries(handles).map(({ handle, tool, name }) => {
-		const override = maybeLlmString(`mcp_tools.${handle.name}.${tool.name}.description`, {
-			server_name: handle.name,
-			tool_name: tool.name,
-		})
-		const external = compactMcpDescription(tool.description)
-		const catalog: ToolCatalogItem = {
-			name,
-			description: override ?? (external || mcpToolDescription(handle.name, tool.name)),
-			descriptionSource: override ? "clara" : external ? "mcp" : "fallback",
-			category: "MCP",
-			source: "mcp",
-			serverName: handle.name,
-		}
-		return {
-			handle,
-			rawToolName: tool.name,
-			name,
-			definition: {
-				type: "function" as const,
-				function: {
-					name,
-					description:
-						override ?? firstNonEmpty(tool.description) ?? mcpToolDescription(handle.name, tool.name),
-					parameters: centralizeMcpInputSchema(handle.name, tool.name, tool.inputSchema),
-				},
-			},
-			catalog,
-		}
+	const bindings = toolRegistry<(Omit<ResolvedMcpTool, "handle"> & { handleIndex: number })[]>("mcp-bindings", {
+		handles,
 	})
-}
-
-function compactMcpDescription(value: string | undefined): string {
-	return (value ?? "").replace(/\s+/g, " ").trim().slice(0, 500)
+	return bindings.map(({ handleIndex, ...binding }) => ({ ...binding, handle: handles[handleIndex] }))
 }
 
 export function canonicalMcpToolName(serverName: string, toolName: string, forceHash = false): string {
-	const raw = `mcp__${serverName}__${toolName}`
-	const normalized = raw.replace(/[^a-zA-Z0-9_-]/g, "_")
-	const ambiguousSeparator = serverName.includes("__") || toolName.includes("__")
-	if (!forceHash && !ambiguousSeparator && normalized === raw && normalized.length <= MAX_MODEL_TOOL_NAME_LENGTH) {
-		return normalized
-	}
-
-	const hash = createHash("sha256").update(`${serverName}\0${toolName}`).digest("hex").slice(0, 8)
-	const suffix = `__${hash}`
-	return `${normalized.slice(0, MAX_MODEL_TOOL_NAME_LENGTH - suffix.length)}${suffix}`
-}
-
-function mcpToolEntries(handles: MCPClientHandle[]): {
-	handle: MCPClientHandle
-	tool: MCPClientHandle["tools"][number]
-	name: string
-}[] {
-	const entries = handles.flatMap((handle) =>
-		handle.tools.map((tool) => ({ handle, tool, name: canonicalMcpToolName(handle.name, tool.name) })),
-	)
-	const counts = new Map<string, number>()
-	for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1)
-	return entries.map((entry) =>
-		counts.get(entry.name)! > 1
-			? { ...entry, name: canonicalMcpToolName(entry.handle.name, entry.tool.name, true) }
-			: entry,
-	)
-}
-
-function mcpToolDescription(serverName: string, toolName: string): string {
-	return (
-		maybeLlmString(`mcp_tools.${serverName}.${toolName}.description`, {
-			server_name: serverName,
-			tool_name: toolName,
-		}) ??
-		llmString("mcp_tools.default.description", {
-			server_name: serverName,
-			tool_name: toolName,
-		})
-	)
-}
-
-function centralizeMcpInputSchema(serverName: string, toolName: string, inputSchema: unknown): Record<string, unknown> {
-	const schema = cloneRecord(inputSchema) ?? { type: "object", properties: {} }
-	centralizeSchemaDescriptions(schema, {
-		serverName,
-		toolName,
-		path: [],
-	})
-	return schema
-}
-
-function centralizeSchemaDescriptions(
-	schema: unknown,
-	context: { serverName: string; toolName: string; path: string[] },
-): void {
-	if (!isRecord(schema)) return
-	if (typeof schema.description === "string") {
-		const override = maybeLlmString(mcpSchemaDescriptionKey(context), {
-			server_name: context.serverName,
-			tool_name: context.toolName,
-			parameter: context.path.join("."),
-		})
-		if (override) schema.description = override
-	}
-
-	const properties = schema.properties
-	if (isRecord(properties)) {
-		for (const [name, propertySchema] of Object.entries(properties)) {
-			centralizeSchemaDescriptions(propertySchema, {
-				...context,
-				path: [...context.path, name],
-			})
-		}
-	}
-
-	const items = schema.items
-	if (Array.isArray(items)) {
-		items.forEach((item, index) =>
-			centralizeSchemaDescriptions(item, {
-				...context,
-				path: [...context.path, String(index)],
-			}),
-		)
-	} else if (isRecord(items)) {
-		centralizeSchemaDescriptions(items, {
-			...context,
-			path: [...context.path, "items"],
-		})
-	}
-
-	for (const keyword of ["anyOf", "oneOf", "allOf"] as const) {
-		const variants = schema[keyword]
-		if (!Array.isArray(variants)) continue
-		variants.forEach((variant, index) =>
-			centralizeSchemaDescriptions(variant, {
-				...context,
-				path: [...context.path, keyword, String(index)],
-			}),
-		)
-	}
-}
-
-function mcpSchemaDescriptionKey(context: { serverName: string; toolName: string; path: string[] }): string {
-	const target = context.path.length ? `parameters.${context.path.join(".")}` : "input_schema"
-	return `mcp_tools.${context.serverName}.${context.toolName}.${target}.description`
-}
-
-function cloneRecord(value: unknown): Record<string, unknown> | null {
-	if (!isRecord(value)) return null
-	return structuredClone(value)
+	return toolRegistry<string>("mcp-name", { serverName, toolName, forceHash })
 }
 
 export async function callMCPTool(
@@ -247,8 +106,12 @@ export async function callMCPTool(
 	signal?: AbortSignal,
 	invocationId?: string,
 ): Promise<string | ToolResult> {
-	const entry = mcpToolEntries(handles).find((candidate) => candidate.name === toolName)
-	if (entry) return callMCPToolByRawName(entry.handle, entry.tool.name, args, toolName, signal, invocationId)
+	const entry = toolRegistry<{ handleIndex: number; rawToolName: string; name: string }[]>("mcp-bindings", {
+		handles,
+		namesOnly: true,
+	}).find((candidate) => candidate.name === toolName)
+	if (entry)
+		return callMCPToolByRawName(handles[entry.handleIndex], entry.rawToolName, args, toolName, signal, invocationId)
 	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
 }
 

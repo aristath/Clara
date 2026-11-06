@@ -172,6 +172,13 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 		}
 	}()
 	op := stringValue(input.Get("op"))
+	if op == "mcp-name" {
+		return j.New("result", canonicalMCPToolName(stringValue(input.Get("serverName")), stringValue(input.Get("toolName")), input.Get("forceHash") == true))
+	}
+	if op == "mcp-bindings" {
+		bindings, err := h.mcpBindings(values(input.Get("handles")), input.Get("namesOnly") == true)
+		return fileReply(bindings, err)
+	}
 	if op == "normalize" {
 		return j.New("result", normalizeToolArguments(input.Get("args"), input.Get("schema")))
 	}

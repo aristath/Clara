@@ -94,6 +94,16 @@ adapter supplies only its established runtime scope and an idempotent refresh
 nudge for the existing M5 scheduler. API consumers retain their current
 transaction adapter until those callers move.
 
+MCP presentation also uses this registry: canonical names, collision hashing,
+provider descriptions, localization and nested schemas have one native owner.
+The adapter reattaches the original live handle by its returned index, preserving
+connection identity. Native invocation emits `mcp-connect`, retains the acquired
+generation, checks current permissions, then emits `mcp-call` or fallback
+`mcp-search`. Raw outcomes and stable image IDs are retained before publication
+through the shared media owner. Repair cannot repeat the provider call.
+The physical holder and production MCP callback cutover remain M3.4 integration
+work; legacy internal MCP clients still retain their current adapter.
+
 `Server` drains ordinary HTTP and cancels active upgraded tunnels on shutdown.
 That closes transport connections, not the legacy process or its accepted jobs.
 Full application operations coordinate both service units; a Go-only restart

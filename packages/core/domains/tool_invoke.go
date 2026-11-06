@@ -93,6 +93,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if outcome == nil {
 				return h.retainToolReply(ctx, q, j.New("next", q, "delay", 250))
 			}
+			if strings.HasPrefix(stringValue(effect.Get("kind")), "mcp-") {
+				return h.mcpEffectOutcome(ctx, q, effect, outcome)
+			}
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
 			}
@@ -115,6 +118,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 				return j.New("error", "Unknown tool effect continuation")
 			}
 			q.Del("effect")
+		}
+		if q.Get("stage") == "mcp-ready" || q.Get("stage") == "mcp-result" || q.Get("stage") == "mcp-error" {
+			return h.mcpToolStep(ctx, q)
 		}
 		if q.Get("stage") == "paths" {
 			return h.prepareInvocationPaths(ctx, q)
@@ -166,7 +172,17 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 			return failure
 		}
 	}
-	prepared := h.toolRegistry(j.New("op", "prepare", "user", user, "name", name, "args", args, "context", toolContext, "source", toolContext.Get("source")))
+	selected, err := selectedMCP(toolContext, name)
+	if err != nil {
+		return fileReply(nil, err)
+	}
+	var prepared *j.Object
+	if selected != nil {
+		schema := objectValue(objectValue(selected.Get("definition")).Get("function")).Get("parameters")
+		prepared = j.New("result", normalizeToolArguments(args, schema), "registered", true)
+	} else {
+		prepared = h.toolRegistry(j.New("op", "prepare", "user", user, "name", name, "args", args, "context", toolContext, "source", toolContext.Get("source")))
+	}
 	if prepared.Get("error") != nil {
 		return prepared
 	}
@@ -174,6 +190,9 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 		return j.New("result", nil)
 	}
 	contextData := toolContext.Without("next", "outcome", "conversation", "sessionSummaries", "source", "agenda", "media", "permissionScope")
+	if selected != nil {
+		contextData.Set("selectedMcp", selected)
+	}
 	q := j.New("domain", "tool", "op", name, "user", user, "args", prepared.Get("result"), "context", contextData, "directory", directory, "toolInvocation", j.New("user", user, "name", name))
 	for _, field := range []string{"callId", "invocationId", "now", "executionCwd", "executionTimeZone", "executionHost", "source", "conversation", "sessionSummaries", "notify", "public", "agenda", "media", "scope", "handle", "json"} {
 		if toolContext.Has(field) {
@@ -198,6 +217,10 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 	}
 	q.Set("explicitDirectory", toolContext.Has("directory"))
 	q.Set("permissionScope", scope)
+	if selected != nil {
+		q.Set("effect", j.New("kind", "mcp-connect", "selectedMcp", selected))
+		return h.retainMCP(ctx, q, nil)
+	}
 	q.Set("stage", "paths")
 	return h.prepareInvocationPaths(ctx, q)
 }
@@ -214,7 +237,7 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 		}
 		q.Set("effect", j.New("kind", "workflow", "name", name, "args", q.Get("args"), "context", q.Get("context")))
 		return h.retainToolReply(ctx, q, j.New("next", q))
-	case "read_chat_messages", "search_previous_chats", "conversation_memory_read", "conversation_memory_write", "chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files", "create_chat":
+	case "next_chat_message", "read_chat_messages", "search_previous_chats", "conversation_memory_read", "conversation_memory_write", "chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files", "create_chat":
 		q.Set("domain", "conversation-tool")
 	case "media_list", "media_get", "get_available_assets_tags", "view_video", "read_file", "write_file", "list_directory", "list_docs", "read_doc", "scratchpad_read", "scratchpad_write", "scratchpad_list", "scratchpad_json_read", "scratchpad_json_write", "presence_read", "presence_write", "read_identity", "load_skill":
 	case "propose_identity_edit":

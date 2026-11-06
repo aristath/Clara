@@ -32,6 +32,12 @@ func toolOptionalNumber(args *Object, field string, fallback float64) (float64, 
 
 func (a *autonomyRequest) conversationTool() (any, error) {
 	args, ctx := obj(a.q.Get("args")), obj(a.q.Get("context"))
+	switch a.q.Get("command") {
+	case "next_chat_message":
+		return a.nextChatMessageTool()
+	case "reader-source":
+		return a.readerSourceTool()
+	}
 	if a.q.Get("command") == "read_chat_messages" {
 		return a.readChatMessagesTool()
 	}
