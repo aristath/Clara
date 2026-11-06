@@ -51,13 +51,19 @@ export function allChatRunRecords(chatsRoot = chatsDirectory()): FileRunRecord[]
 		.sort((a, b) => b.sequenceId - a.sequenceId)
 }
 export function listChatRunRecords(limit = 50): RunViewRecord[] {
+	const visible = new Map<string, boolean>()
 	return allChatRunRecords()
-		.filter(
-			(record) =>
-				!record.refId ||
-				(!isInternalSessionMetadata(chatStore().session(record.refId)?.meta) &&
-					!(chatStore().session(record.refId) && sessionIsLocked(chatStore().session(record.refId)!))),
-		)
+		.filter((record) => {
+			if (!record.refId) return true
+			if (!visible.has(record.refId)) {
+				const session = chatStore().session(record.refId)
+				visible.set(
+					record.refId,
+					!isInternalSessionMetadata(session?.meta) && !(session && sessionIsLocked(session)),
+				)
+			}
+			return visible.get(record.refId)!
+		})
 		.sort((a, b) => b.updatedAt - a.updatedAt || b.sequenceId - a.sequenceId)
 		.slice(0, limit)
 }
