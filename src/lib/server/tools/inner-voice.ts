@@ -1,14 +1,15 @@
 import { persistConversationState } from "$lib/server/chat/state-engine"
-import {
-	startThought,
-	thoughtState,
-	returnThought,
-	thoughtSessions,
-	resumeThought,
-	terminateThought,
-	thoughtSourceContext,
-} from "../inner-voice/store"
 import { currentUserId } from "../core/users"
+import {
+	resumeThought,
+	returnThought,
+	startThought,
+	terminateThought,
+	thoughtSessions,
+	thoughtSourceContext,
+	thoughtState,
+} from "../inner-voice/store"
+import { builtinToolDefinition } from "./native-registry.ts"
 import { requiredStringArg, type BuiltinTool, type ToolContext } from "./types"
 
 function privateSession(ctx?: ToolContext): string {
@@ -19,14 +20,8 @@ function privateSession(ctx?: ToolContext): string {
 export const innerVoiceTools: BuiltinTool[] = [
 	{
 		name: "inner_thought_sessions",
-		definition: {
-			type: "function",
-			function: {
-				name: "inner_thought_sessions",
-				description:
-					"During self-directed time, list my active or technically paused private thought sessions. Supply session_id to resume a paused session. This never copies a transcript or changes an archived session.",
-				parameters: { type: "object", properties: { session_id: { type: "string" } } },
-			},
+		get definition() {
+			return builtinToolDefinition("inner_thought_sessions")
 		},
 		execute: async (args, ctx) => {
 			if (currentUserId() !== "clara" || ctx?.profile !== "inner_autonomy")
@@ -39,17 +34,8 @@ export const innerVoiceTools: BuiltinTool[] = [
 	},
 	{
 		name: "inner_thought_start",
-		definition: {
-			type: "function",
-			function: {
-				name: "inner_thought_start",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { content: { type: "string", description: "" } },
-					required: ["content"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("inner_thought_start")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -68,17 +54,8 @@ export const innerVoiceTools: BuiltinTool[] = [
 	},
 	{
 		name: "inner_thought_return",
-		definition: {
-			type: "function",
-			function: {
-				name: "inner_thought_return",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { content: { type: "string", description: "" } },
-					required: ["content"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("inner_thought_return")
 		},
 		execute: async (args, ctx) => {
 			const text = requiredStringArg(args.content, "content")
@@ -88,14 +65,8 @@ export const innerVoiceTools: BuiltinTool[] = [
 	},
 	{
 		name: "inner_thought_terminate",
-		definition: {
-			type: "function",
-			function: {
-				name: "inner_thought_terminate",
-				description:
-					"End and archive this private thought session without returning an answer. No reason, conclusion or arguments are required. Available only in its private thought-specific session.",
-				parameters: { type: "object", properties: {}, additionalProperties: false },
-			},
+		get definition() {
+			return builtinToolDefinition("inner_thought_terminate")
 		},
 		execute: async (_args, ctx) => {
 			await persistConversationState(() => terminateThought(privateSession(ctx)))
@@ -104,14 +75,8 @@ export const innerVoiceTools: BuiltinTool[] = [
 	},
 	{
 		name: "inner_thought_source",
-		definition: {
-			type: "function",
-			function: {
-				name: "inner_thought_source",
-				description:
-					"Read the originating message and up to two neighboring messages from this thought's bound source conversation. No account or chat selection is accepted.",
-				parameters: { type: "object", properties: {} },
-			},
+		get definition() {
+			return builtinToolDefinition("inner_thought_source")
 		},
 		execute: (_args, ctx) => {
 			return {

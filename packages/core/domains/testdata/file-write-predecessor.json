@@ -1,0 +1,147 @@
+[
+	{
+		"label": "overwrite",
+		"input": {
+			"content": "new"
+		},
+		"predecessor": {
+			"result": "OK - wrote 3 bytes to $ROOT/target",
+			"bytes": "6e6577",
+			"mode": 416
+		}
+	},
+	{
+		"label": "append",
+		"input": {
+			"content": "\u03b1\ud83d\udc36",
+			"append": true
+		},
+		"predecessor": {
+			"result": "OK - wrote 3 bytes to $ROOT/target",
+			"bytes": "6f726967696e616cceb1f09f90b6",
+			"mode": 416
+		}
+	},
+	{
+		"label": "empty",
+		"input": {
+			"content": ""
+		},
+		"predecessor": {
+			"result": "OK - wrote 0 bytes to $ROOT/target",
+			"bytes": "",
+			"mode": 416
+		}
+	},
+	{
+		"label": "numeric-bool",
+		"input": {
+			"content": "n",
+			"append": 1
+		},
+		"predecessor": {
+			"result": "OK - wrote 1 bytes to $ROOT/target",
+			"bytes": "6f726967696e616c6e",
+			"mode": 416
+		}
+	},
+	{
+		"label": "string-bool",
+		"input": {
+			"content": "n",
+			"append": "on"
+		},
+		"predecessor": {
+			"result": "OK - wrote 1 bytes to $ROOT/target",
+			"bytes": "6f726967696e616c6e",
+			"mode": 416
+		}
+	},
+	{
+		"label": "unicode",
+		"input": {
+			"content": "a\ud800\ud83d\udc36"
+		},
+		"predecessor": {
+			"result": "OK - wrote 4 bytes to $ROOT/target",
+			"bytes": "61efbfbdf09f90b6",
+			"mode": 416
+		}
+	},
+	{
+		"label": "symlink",
+		"input": {
+			"content": "linked"
+		},
+		"predecessor": {
+			"result": "OK - wrote 6 bytes to $ROOT/alias",
+			"bytes": "6c696e6b6564",
+			"mode": 416
+		}
+	},
+	{
+		"label": "hardlink",
+		"input": {
+			"content": "linked"
+		},
+		"predecessor": {
+			"result": "OK - wrote 6 bytes to $ROOT/alias",
+			"bytes": "6c696e6b6564",
+			"mode": 416
+		}
+	},
+	{
+		"label": "missing-parent",
+		"input": {
+			"content": "x"
+		},
+		"predecessor": {
+			"code": "ENOENT",
+			"bytes": "6f726967696e616c",
+			"mode": 416
+		}
+	},
+	{
+		"label": "directory",
+		"input": {
+			"content": "x"
+		},
+		"predecessor": {
+			"code": "EISDIR",
+			"bytes": "6f726967696e616c",
+			"mode": 416
+		}
+	},
+	{
+		"label": "missing-content",
+		"input": {},
+		"predecessor": {
+			"error": "content must be a string",
+			"bytes": "6f726967696e616c",
+			"mode": 416
+		}
+	},
+	{
+		"label": "invalid-content",
+		"input": {
+			"content": 3
+		},
+		"predecessor": {
+			"error": "content must be a string",
+			"bytes": "6f726967696e616c",
+			"mode": 416
+		}
+	},
+	{
+		"label": "invalid-append",
+		"input": {
+			"content": "x",
+			"append": "wrong"
+		},
+		"predecessor": {
+			"error": "append must be a boolean",
+			"bytes": "6f726967696e616c",
+			"mode": 416
+		}
+	}
+]

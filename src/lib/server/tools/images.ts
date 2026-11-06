@@ -1,27 +1,14 @@
 import { readFile, stat } from "node:fs/promises"
 import { getAsset, reuseOrSaveImage, sniffMime } from "../chat/assets"
-import { imageToolDefinition } from "../playbooks/image-tool-definition"
 import { llmString } from "../llm/strings"
+import { builtinToolDefinition } from "./native-registry.ts"
 import { optionalStringArg, stringArgOr, type BuiltinTool } from "./types"
 
 export const imageTools: BuiltinTool[] = [
 	{
 		name: "view_image",
-		definition: {
-			type: "function",
-			function: {
-				name: "view_image",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						path: { type: "string", description: "" },
-						asset_id: { type: "string", description: "" },
-					},
-					oneOf: [{ required: ["path"] }, { required: ["asset_id"] }],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("view_image")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -62,7 +49,7 @@ export const imageTools: BuiltinTool[] = [
 	...(["generate_image", "edit_image"] as const).map((name): BuiltinTool => ({
 		name,
 		get definition() {
-			return imageToolDefinition(name)
+			return builtinToolDefinition(name)
 		},
 		execute: async (args, ctx) =>
 			(await import("./playbooks")).executeToolPlaybook(
@@ -74,21 +61,8 @@ export const imageTools: BuiltinTool[] = [
 
 	{
 		name: "attach_image",
-		definition: {
-			type: "function",
-			function: {
-				name: "attach_image",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						path: { type: "string", description: "" },
-						data_url: { type: "string", description: "" },
-						filename: { type: "string", description: "" },
-						alt: { type: "string", description: "" },
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("attach_image")
 		},
 		execute: async ({ path, data_url, filename, alt }, ctx) => {
 			const sourcePath = optionalStringArg(path, "path")

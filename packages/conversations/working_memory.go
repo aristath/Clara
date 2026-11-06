@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"errors"
+	j "github.com/aristath/go-storage/jsonvalue"
 	"regexp"
 )
 
@@ -39,13 +40,24 @@ func (a *autonomyRequest) workingMemory() (any, error) {
 	switch a.q.Get("command") {
 	case "read":
 		return str(chat.Get("note")), nil
-	case "write":
+	case "prepare-write", "write", "write-prepared":
 		if chat == nil {
 			return nil, errors.New("Conversation not found")
 		}
 		content, ok := a.q.Get("content").(string)
 		if !ok {
 			return nil, errors.New("Conversation memory content must be text")
+		}
+		if a.q.Get("command") == "prepare-write" {
+			return a.q.Without("op", "action", "guard").Merge(New("command", "write-prepared", "content", j.UTF8(content), "previousNote", str(chat.Get("note")))), nil
+		}
+		if a.q.Get("command") == "write-prepared" {
+			if a.q.Get("recovering") == true && str(chat.Get("note")) == content {
+				return nil, a.stateConfirm(directory, row)
+			}
+			if str(chat.Get("note")) != str(a.q.Get("previousNote")) {
+				return nil, historyConflict("Conversation memory changed while this update was pending; newer content was preserved")
+			}
 		}
 		chat = obj(clone(chat))
 		chat.Set("note", content)

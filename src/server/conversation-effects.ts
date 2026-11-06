@@ -1,7 +1,7 @@
 import { abortChatRun, getActiveOrRecentChatRun, getChatRun, hasRunningChatRun } from "$lib/server/chat/run-state"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { executionHostIdentity } from "$lib/server/core/domain-client"
-import { chatStore } from "$lib/server/chat/file-store"
+import { chatStore, chatsDirectory, FileChatStore } from "$lib/server/chat/file-store"
 import { publishConversationMutation, type MutationResult } from "$lib/server/chat/mutation-engine"
 import { runsById } from "$lib/server/chat/run-registry"
 import { configureVoiceListener } from "$lib/server/audio/voice-listener"
@@ -15,6 +15,8 @@ export async function conversationEffect(action: string, args: Record<string, un
 		case "conversationContext":
 			chatStore().recoverPending()
 			return {
+				directory: chatStore().directory,
+				notify: chatStore().notificationsEnabled,
 				executionHost: executionHostIdentity,
 				running: [...runsById.values()]
 					.filter((run) => run.userId === currentUserId() && run.status === "running")
@@ -22,13 +24,18 @@ export async function conversationEffect(action: string, args: Record<string, un
 			}
 		case "conversationRunState":
 			return hasRunningChatRun(sessionId)
-		case "conversationChanges":
-			publishConversationMutation(
-				chatStore(),
-				args.fields as Record<string, unknown>,
-				args.result as MutationResult<unknown>,
-			)
+		case "conversationChanges": {
+			const fields = args.fields as Record<string, unknown>
+			// This is a transport/subscription facade; its mutations still use
+			// the same native owner. Keep explicit operator/test store scopes.
+			const files =
+				typeof fields.directory === "string" &&
+				(fields.directory !== chatsDirectory() || fields.updateReadState === false)
+					? new FileChatStore(fields.directory, currentUserId(), fields.updateReadState !== false)
+					: chatStore()
+			publishConversationMutation(files, fields, args.result as MutationResult<unknown>)
 			return null
+		}
 		case "conversationStop":
 			if (args.capture === true) return conversationStopTarget(sessionId)
 			if (args.wait !== true) {

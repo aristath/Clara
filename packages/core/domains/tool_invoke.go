@@ -1,0 +1,318 @@
+package domains
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	conversations "github.com/aristath/go-conversations"
+	j "github.com/aristath/go-storage/jsonvalue"
+)
+
+// InvokeTool is the application boundary used by the execution host. Context
+// contains runtime data, not model arguments or callbacks. The host retains
+// next verbatim under its existing callId; next.effect asks that same host to
+// execute a physical callback. An accepted outcome is {result,error,code,errno}
+// in context.outcome. This method owns no scheduler, handle registry or leases.
+func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolContext *j.Object) *j.Object {
+	user, err := h.userID(user)
+	if err != nil {
+		return fileReply(nil, err)
+	}
+	q := objectValue(toolContext.Get("next"))
+	if id := stringValue(toolContext.Get("callId")); q == nil && id != "" && h.effect != nil {
+		// Read the existing live-host receipt by its original identity. Do not
+		// start a replacement action when its accepted outcome is unavailable.
+		observed, err := h.callback(context.WithoutCancel(ctx), "domainObservations", user, j.New("lookupCall", id))
+		if err != nil {
+			return j.New("error", err.Error(), "retryable", true, "code", "TOOL_RECOVERY_UNAVAILABLE")
+		}
+		for _, value := range values(objectValue(observed).Get("active")) {
+			pending := objectValue(value)
+			if pending.Get("callId") == id && pending.Get("toolInvocation") != nil {
+				q = pending
+				break
+			}
+		}
+	}
+	if q != nil {
+		origin := objectValue(q.Get("toolInvocation"))
+		if origin.Get("user") != user || origin.Get("name") != name {
+			return j.New("error", "Tool continuation belongs to its original invocation")
+		}
+		if id := toolContext.Get("callId"); id != nil && id != q.Get("callId") {
+			return j.New("error", "Tool continuation belongs to its original invocation")
+		}
+		q = j.Clone(q).(*j.Object)
+		if q.Get("stage") == "registered" {
+			if toolContext.Get("acknowledged") == true {
+				if err := h.forgetPublicWrite(context.WithoutCancel(ctx), user, stringValue(q.Get("callId"))); err != nil {
+					return h.retainToolReply(ctx, q, j.New("error", err.Error(), "next", q, "delay", 250))
+				}
+				return j.New("acknowledged", true)
+			}
+			if toolContext.Get("dispatch") != true || toolContext.Get("prepareOnly") == true {
+				// Recovery cannot grant admission to a queued tool. Only the
+				// existing execution host can release this held context.
+				return j.New("next", q, "delay", 250)
+			}
+			frozen := objectValue(q.Get("context")).Copy()
+			frozen.Set("callId", q.Get("callId"))
+			if scope := objectValue(frozen.Get("permissionScope")); scope != nil {
+				current := h.setting(user, "load", nil)
+				if current.Get("error") != nil {
+					return h.retainToolReply(ctx, q, current.Copy().Merge(j.New("next", q, "delay", 250)))
+				}
+				frozen.Set("permissionScope", scope.Copy().Merge(j.New("settings", current.Get("result"))))
+			}
+			return h.beginToolInvocation(ctx, user, name, objectValue(q.Get("args")), frozen)
+		}
+		if completed := objectValue(q.Get("completed")); completed != nil {
+			if toolContext.Get("acknowledged") == true {
+				if err := h.forgetPublicWrite(context.WithoutCancel(ctx), user, stringValue(q.Get("callId"))); err != nil {
+					return h.retainToolReply(ctx, q, j.New("error", err.Error(), "next", q, "delay", 250))
+				}
+				return completed.Copy()
+			}
+			return h.retainToolReply(ctx, q, completed.Copy())
+		}
+		if toolContext.Get("acknowledged") == true {
+			return j.New("error", "Tool outcome is not ready for acknowledgement", "retryable", true)
+		}
+		if effect := objectValue(q.Get("effect")); effect != nil {
+			outcome := objectValue(toolContext.Get("outcome"))
+			if outcome == nil {
+				return j.New("next", q, "delay", 250)
+			}
+			if outcome.Get("error") != nil {
+				return h.retainToolReply(ctx, q, outcome.Copy())
+			}
+			if err := ctx.Err(); err != nil {
+				// Retain a completed provider's output, but do not start an
+				// unaccepted tool mutation after cancellation of that callback.
+				return h.retainToolReply(ctx, q, j.New("error", context.Cause(ctx).Error(), "code", "ABORT_ERR", "result", outcome.Get("result")))
+			}
+			switch effect.Get("kind") {
+			case "playbook-cwd":
+				q.Set("resolved", append(values(q.Get("resolved")), outcome.Get("result")))
+			case "agent":
+				if name != "propose_identity_edit" {
+					return j.New("error", "Unknown tool effect continuation")
+				}
+				objectValue(q.Get("args")).Set("verdict", outcome.Get("result"))
+			default:
+				return j.New("error", "Unknown tool effect continuation")
+			}
+			q.Del("effect")
+		}
+		if q.Get("stage") == "paths" {
+			return h.prepareInvocationPaths(ctx, q)
+		}
+		// Once prepared or accepted, local publication must finish even if its
+		// initiating request disconnects or the execution host starts draining.
+		return h.retainToolReply(ctx, q, h.privateDomainCall(context.WithoutCancel(ctx), q))
+	}
+	if toolContext.Get("acknowledged") == true {
+		// A lost acknowledgement reply cannot turn settlement into another
+		// tool invocation after the existing receipt has already been retired.
+		return j.New("acknowledged", true)
+	}
+	if err := ctx.Err(); err != nil {
+		return fileReply(nil, err)
+	}
+	if toolContext.Get("prepareOnly") == true {
+		id := toolContext.Get("callId")
+		if id == nil {
+			id = rand.Text()
+		}
+		q := j.New("domain", "tool-invoke", "op", name, "user", user, "callId", id, "toolInvocation", j.New("user", user, "name", name), "stage", "registered", "args", j.Clone(args), "context", j.Clone(toolContext.Without("next", "outcome", "prepareOnly", "dispatch", "acknowledged")))
+		return h.retainToolReply(ctx, q, j.New("next", q))
+	}
+	return h.beginToolInvocation(ctx, user, name, args, toolContext)
+}
+
+func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, args, toolContext *j.Object) *j.Object {
+	if err := ctx.Err(); err != nil {
+		return fileReply(nil, err)
+	}
+	directory := stringValue(toolContext.Get("directory"))
+	if directory == "" {
+		directory = filepath.Join(h.root, "users", user, "chats")
+	}
+	h.conversations.Observe(objectValue(toolContext.Get("conversation")))
+	h.conversations.ObserveSummaries(objectValue(toolContext.Get("sessionSummaries")))
+	h.conversations.BindHost(stringValue(toolContext.Get("executionHost")))
+	scope := objectValue(toolContext.Get("permissionScope"))
+	if scope == nil && conversations.IsInnerProfile(stringValue(toolContext.Get("profile"))) {
+		settings := h.setting(user, "load", nil)
+		if settings.Get("error") != nil {
+			return settings
+		}
+		scope = j.New("profile", toolContext.Get("profile"), "sessionId", toolContext.Get("sessionId"), "settings", settings.Get("result"))
+	}
+	if scope != nil {
+		if _, err := h.conversationState("tool-policy", j.New("command", "authorize", "directory", directory, "userId", user, "scope", scope, "name", name)); err != nil {
+			return fileReply(nil, err)
+		}
+	}
+	prepared := h.toolRegistry(j.New("op", "prepare", "user", user, "name", name, "args", args, "context", toolContext, "source", toolContext.Get("source")))
+	if prepared.Get("error") != nil {
+		return prepared
+	}
+	if prepared.Get("registered") != true {
+		return j.New("result", nil)
+	}
+	contextData := toolContext.Without("next", "outcome", "conversation", "sessionSummaries", "source", "agenda", "media", "permissionScope")
+	q := j.New("domain", "tool", "op", name, "user", user, "args", prepared.Get("result"), "context", contextData, "directory", directory, "toolInvocation", j.New("user", user, "name", name))
+	for _, field := range []string{"callId", "invocationId", "now", "executionCwd", "executionTimeZone", "executionHost", "source", "conversation", "sessionSummaries", "notify", "public", "agenda", "media", "scope", "handle", "json"} {
+		if toolContext.Has(field) {
+			q.Set(field, toolContext.Get(field))
+		}
+	}
+	if q.Get("callId") == nil {
+		q.Set("callId", rand.Text())
+	}
+	if q.Get("now") == nil {
+		q.Set("now", float64(time.Now().UnixMilli()))
+	}
+	if q.Get("executionTimeZone") == nil {
+		q.Set("executionTimeZone", time.Local.String())
+	}
+	if name == "scratchpad_json_write" && !q.Has("json") {
+		value := "undefined"
+		if args.Has("value") {
+			value = string(j.Encode(args.Get("value")))
+		}
+		q.Set("json", value)
+	}
+	q.Set("explicitDirectory", toolContext.Has("directory"))
+	q.Set("permissionScope", scope)
+	q.Set("stage", "paths")
+	return h.prepareInvocationPaths(ctx, q)
+}
+
+func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object {
+	name := stringValue(objectValue(q.Get("toolInvocation")).Get("name"))
+	switch name {
+	case "read_chat_messages", "search_previous_chats", "conversation_memory_read", "conversation_memory_write", "chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files", "create_chat":
+		q.Set("domain", "conversation-tool")
+	case "read_file", "write_file", "list_directory", "list_docs", "read_doc", "scratchpad_read", "scratchpad_write", "scratchpad_list", "scratchpad_json_read", "scratchpad_json_write", "presence_read", "presence_write", "read_identity", "load_skill":
+	case "propose_identity_edit":
+		prepared := h.privateDomainCall(ctx, q)
+		if prepared.Get("error") != nil {
+			return prepared
+		}
+		review := objectValue(prepared.Get("result"))
+		if review.Has("result") {
+			return h.retainToolReply(ctx, q, j.New("result", review.Get("result")))
+		}
+		q.Set("op", "finish_identity_edit")
+		q.Set("args", j.New("review", review.Get("review")))
+		q.Set("effect", j.New("kind", "agent", "prompt", review.Get("prompt"), "options", j.New("agent", "magi")))
+		return h.retainToolReply(ctx, q, j.New("next", q))
+	case "event_item_add", "event_item_change", "event_item_remove", "event_item_show", "event_query", "todo_add", "todo_change", "todo_complete", "todo_remove", "todo_show", "todo_query":
+		q.Set("domain", "agenda-tool")
+		if q.Get("explicitDirectory") != true {
+			q.Del("directory")
+		}
+	default:
+		if strings.HasPrefix(name, "cooking_") {
+			return h.retainToolReply(ctx, q, h.cookingTool(ctx, cookingRequest{Operation: strings.TrimPrefix(name, "cooking_"), Args: j.Encode(q.Get("args"))}))
+		}
+		return j.New("error", fmt.Sprintf("Native tool callback is not implemented: %s", name))
+	}
+	return h.retainToolReply(ctx, q, h.privateDomainCall(ctx, q))
+}
+
+func (h *Handler) prepareInvocationPaths(ctx context.Context, q *j.Object) *j.Object {
+	name := stringValue(objectValue(q.Get("toolInvocation")).Get("name"))
+	user := stringValue(objectValue(q.Get("toolInvocation")).Get("user"))
+	data := objectValue(q.Get("context"))
+	paths := h.privateDomainCall(ctx, j.New("domain", "paths", "op", "expandToolArguments", "tool", name, "value", q.Get("args"), "user", user, "context", data, "home", data.Get("home"), "resolver", data.Get("cwdResolver") == true, "resolved", q.Get("resolved"), "verbatimInputs", q.Get("verbatimInputs"), "source", q.Get("source")))
+	for _, field := range []string{"source", "verbatimInputs"} {
+		if paths.Has(field) {
+			q.Set(field, paths.Get(field))
+		}
+	}
+	if paths.Get("error") != nil {
+		return h.retainToolReply(ctx, q, paths)
+	}
+	if paths.Has("cwd") {
+		q.Set("effect", j.New("kind", "playbook-cwd", "playbookId", paths.Get("cwd")))
+		return h.retainToolReply(ctx, q, j.New("next", q))
+	}
+	if scope := objectValue(q.Get("permissionScope")); scope != nil && len(values(q.Get("resolved"))) > 0 {
+		// A cwd callback can yield to a permission edit. Use the same live
+		// settings and native authorization before starting the tool itself.
+		current := h.setting(user, "load", nil)
+		if current.Get("error") != nil {
+			return h.retainToolReply(ctx, q, current)
+		}
+		scope = scope.Copy().Merge(j.New("settings", current.Get("result")))
+		if _, err := h.conversationState("tool-policy", j.New("command", "authorize", "directory", q.Get("directory"), "userId", user, "scope", scope, "name", name)); err != nil {
+			return h.retainToolReply(ctx, q, fileReply(nil, err))
+		}
+	}
+	q.Set("args", paths.Get("result"))
+	q.Del("stage")
+	q.Del("resolved")
+	q.Del("verbatimInputs")
+	q.Del("permissionScope")
+	return h.startToolCallback(ctx, q)
+}
+
+// Reuse the execution host's existing active receipt until canonical job-result
+// settlement is acknowledged. Keeping completed data requires no file, writer,
+// provider handle or new result ledger.
+func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *j.Object {
+	if reply.Get("json") == true || reply.Get("codec") != nil || reply.Get("syntax") != nil {
+		return reply
+	}
+	next := objectValue(reply.Get("next"))
+	if next == nil {
+		next = j.New("domain", "tool-invoke", "op", objectValue(input.Get("toolInvocation")).Get("name"), "user", objectValue(input.Get("toolInvocation")).Get("user"), "callId", input.Get("callId"), "toolInvocation", input.Get("toolInvocation"), "completed", reply.Without("source", "agenda", "media", "conversation", "sessionSummaries", "delay", "numbers"))
+	}
+	if next.Get("completed") != nil {
+		// Completed replay touches no store. Embedding owner checkpoints here
+		// would recursively retain earlier job outcomes inside later outcomes.
+		next = next.Without("conversation", "sessionSummaries", "source", "agenda", "media")
+	} else {
+		next.Set("conversation", h.conversations.Checkpoint())
+		next.Set("sessionSummaries", h.conversations.SummaryCheckpoint())
+		for _, field := range []string{"source", "agenda", "media"} {
+			if reply.Has(field) {
+				next.Set(field, reply.Get(field))
+			} else if input.Has(field) {
+				next.Set(field, input.Get(field))
+			}
+		}
+	}
+	observations := j.New()
+	if input.Get("completed") == nil {
+		// Mirror updated guards globally without nesting them in completed
+		// job outcomes. A replay has no new owner observations to publish.
+		for _, field := range []string{"source", "agenda", "media", "conversation", "sessionSummaries"} {
+			if reply.Has(field) {
+				observations.Set(field, reply.Get(field))
+			}
+		}
+		if !observations.Has("source") && input.Has("source") {
+			observations.Set("source", input.Get("source"))
+		}
+	}
+	if err := h.rememberPublicWrite(context.WithoutCancel(ctx), stringValue(objectValue(input.Get("toolInvocation")).Get("user")), next.Copy(), observations); err != nil {
+		reply.Set("error", err.Error())
+		reply.Set("delay", 250)
+	}
+	reply.Set("next", next)
+	if next.Get("completed") != nil && !reply.Has("delay") {
+		reply.Set("delay", 250)
+	}
+	for _, field := range []string{"conversation", "sessionSummaries", "source", "agenda", "media"} {
+		reply.Del(field)
+	}
+	return reply
+}

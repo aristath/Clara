@@ -1,20 +1,12 @@
 import { requestFollowUp } from "../chat/follow-ups"
+import { builtinToolDefinition } from "./native-registry.ts"
 import type { BuiltinTool } from "./types"
 
 export const followUpTools: BuiltinTool[] = [
 	{
 		name: "chat_follow_up",
-		definition: {
-			type: "function",
-			function: {
-				name: "chat_follow_up",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { seconds: { type: "number", default: 30, description: "" } },
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("chat_follow_up")
 		},
 		execute: (args, ctx) => {
 			if (!ctx?.sessionId || !ctx.messageId || !ctx.invocationId)

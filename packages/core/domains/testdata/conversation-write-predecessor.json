@@ -1,0 +1,819 @@
+{
+	"sourceRevision": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"documents": {
+		"d0": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d1": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"other\",\"name\":\"other\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":2}\n\n<!-- clara:message -->\n{\"id\":5,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\nprivate other text\n<!-- clara:end-message -->\n",
+		"d2": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"3N7zhZZxqW8CezkumJ_KAA\",\"hash\":\"wgUCXHpq_6xpsFId5O8zE9KieAZCHtieFxc3V6MZmcLZxb_KK_bVgqDP-FhKqK9rJpn-24Nlsc3VsLAwa3fxpw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d3": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"archived\",\"name\":\"archived\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":\"1970-01-01T00:00:00Z\",\"meta\":{},\"revision\":2}\n\n",
+		"d4": "5\n",
+		"d5": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"Edited name\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d6": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\nA revised discussion\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d7": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"aec942a76576ebcc10db74cc5faeefcfc08f014e24ed895612b915403a95b04c\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Corrected \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d8": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":\"1970-01-01T00:00:00Z\",\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d9": "1001\n",
+		"d10": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:message -->\n{\"id\":1000,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d11": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d12": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d13": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\nNew note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d14": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d15": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d16": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\na\ufffdb\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d17": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\nfirst\r\nsecond\n\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d18": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\\<!-- clara:note -->\nretained\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n"
+	},
+	"cases": [
+		{
+			"label": "rename",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"Edited name\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation file saved.",
+					"data": {
+						"path": "chat.md"
+					}
+				},
+				"files": {
+					".message-sequence": "d4",
+					"chat.md": "d5",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "body",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\nA revised discussion\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation file saved.",
+					"data": {
+						"path": "chat.md"
+					}
+				},
+				"files": {
+					".message-sequence": "d4",
+					"chat.md": "d6",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "targeted",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Corrected \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce",
+				"message_id": 2
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation file saved.",
+					"data": {
+						"path": "chat.md"
+					}
+				},
+				"files": {
+					".message-sequence": "d4",
+					"chat.md": "d7",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "wrong-target",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce",
+				"message_id": 2
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "A targeted edit must contain exactly the selected message",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "missing-target",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:message -->\n{\"id\":99,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce",
+				"message_id": 99
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Message not found",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "foreign-id",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":5,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Message IDs must be unique across conversations",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "identity",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"another\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Cannot change conversation identity",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "stale",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "old"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Conversation changed; read the current file before editing",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "no-expected",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "expected_sha256 must be a string",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "no-content",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "content must be a string",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "bad-content",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": 3,
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "content must be a string",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "bad-markdown",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "not markdown",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Missing chat metadata header",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "private",
+			"name": "chat_write_file",
+			"args": {
+				"path": "private.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Session is locked",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "fractional-id",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce",
+				"message_id": 1.2
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "A targeted edit must contain exactly the selected message",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "archive",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":\"1970-01-01T00:00:00Z\",\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation file saved.",
+					"data": {
+						"path": "archived/chat.md"
+					}
+				},
+				"files": {
+					".message-sequence": "d4",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3",
+					"archived/chat.md": "d8"
+				}
+			}
+		},
+		{
+			"label": "high-sequence",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1000,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation file saved.",
+					"data": {
+						"path": "chat.md"
+					}
+				},
+				"nextId": 1001,
+				"files": {
+					".message-sequence": "d9",
+					"chat.md": "d10",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "repair",
+			"name": "chat_write_file",
+			"args": {
+				"path": "chat.md",
+				"content": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+				"expected_sha256": "5eb1a8c49a9a02f1c00aab24e58e02858171bd41cb0a7a31117f2def1818c057"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d11",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation file saved.",
+					"data": {
+						"path": "chat.md"
+					}
+				},
+				"files": {
+					".message-sequence": "d4",
+					"chat.md": "d12",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-replace",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": "New note"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation memory saved."
+				},
+				"files": {
+					"chat.md": "d13",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-clear",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": ""
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation memory saved."
+				},
+				"files": {
+					"chat.md": "d14",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-unicode",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": "\u03b1\ud83d\udc36"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation memory saved."
+				},
+				"files": {
+					"chat.md": "d15",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-surrogate",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": "a\ud800b"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation memory saved."
+				},
+				"files": {
+					"chat.md": "d16",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-newline",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": "first\r\nsecond\n"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation memory saved."
+				},
+				"files": {
+					"chat.md": "d17",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-comment",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": "<!-- clara:note -->\nretained"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Conversation memory saved."
+				},
+				"files": {
+					"chat.md": "d18",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-bad-content",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": 3
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "content must be a string",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-missing-content",
+			"name": "conversation_memory_write",
+			"args": {},
+			"context": {
+				"sessionId": "chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "content must be a string",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-missing-session",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": "Saved note"
+			},
+			"context": {},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Conversation memory requires an active chat session",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-wrong-session",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": "Saved note"
+			},
+			"context": {
+				"sessionId": "missing"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Conversation not found",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		},
+		{
+			"label": "memory-invalid-session",
+			"name": "conversation_memory_write",
+			"args": {
+				"content": "Saved note"
+			},
+			"context": {
+				"sessionId": "../chat"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			},
+			"predecessor": {
+				"error": "Invalid conversation ID",
+				"files": {
+					"chat.md": "d0",
+					"other.md": "d1",
+					"private.md": "d2",
+					"archived/archived.md": "d3"
+				}
+			}
+		}
+	]
+}

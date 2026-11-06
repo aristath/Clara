@@ -5,11 +5,29 @@ run-scoped discovery. The [generated tool inventory](tool-catalog.md) lists ever
 current built-in/contextual name and links to its schema/implementation.
 Configured MCP children depend on live server discovery and are not a fixed repo catalog.
 
-The thin [registry](../src/lib/server/tools/registry.ts) composes domain tool
-modules, checks duplicate names, and applies descriptions from
-[data/llm-strings.json](../data/llm-strings.json). Definitions and execution do not
-belong in a separate UI-owned registry. `GET /api/tools` exposes catalog metadata
-and MCP status to administration clients.
+The Go [registry](../packages/core/domains/tool_registry.go) reads canonical
+[tool schemas and categories](../data/tools/registry.json), applies descriptions
+from [data/llm-strings.json](../data/llm-strings.json), and prepares contextual
+and editable media definitions. Remaining TypeScript callers use that owner;
+there is no separate UI registry. Callback migration is in progress under M3.3;
+the existing execution host still owns dispatch, cancellation and resource leases
+until M3.4. `GET /api/tools` exposes catalog metadata and MCP status to
+administration clients.
+
+The native file callbacks reuse shared storage and the workspace owner's retained
+write queue. Ordinary writes preserve links, inodes and permissions, and recover
+interrupted appends without repeating accepted bytes. Identity checks apply to
+the requested path and opened target. Documentation and directory reads remain
+available during unrelated profile-storage outages.
+
+Conversation message/file reads, listings, literal file searches and working-memory
+read paging use the existing conversation owner. Its source observations and
+unlock grants survive Go replacement; missing known storage is not an empty result.
+Conversation-note writes, chat-file edits and assistant-first chat creation use
+that same writer and the existing retained-write receipts. Reply loss and result
+repair preserve accepted outcomes without overwriting newer edits or duplicating
+an opening message. Creation keeps recipient routing and invocation-derived IDs
+in Go; the remaining execution host supplies its live store scope and subscriptions.
 
 The `subconscious-topics` group exposes `subconscious_topics` for listing, reading,
 creating, updating and deleting Clara's plain Markdown autonomy topics. Each file

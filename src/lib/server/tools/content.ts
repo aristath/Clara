@@ -1,26 +1,14 @@
 import { readArticle } from "../content/url-summarizer-client"
 import { loadSettings } from "../core/settings"
 import { llmString } from "../llm/strings"
+import { builtinToolDefinition } from "./native-registry.ts"
 import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export const contentTools: BuiltinTool[] = [
 	{
 		name: "read_url",
-		definition: {
-			type: "function",
-			function: {
-				name: "read_url",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						url: { type: "string", description: "" },
-						include_content: { type: "boolean", description: "" },
-						refresh: { type: "boolean", description: "" },
-					},
-					required: ["url"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("read_url")
 		},
 		execute: async ({ url, include_content, refresh }) => {
 			const includeContent = optionalBooleanArg(include_content, "include_content") === true

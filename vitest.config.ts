@@ -6,8 +6,8 @@ export default mergeConfig(
 	viteConfig,
 	defineConfig({
 		test: {
-			// Native integration fixtures also launch owners and process workers.
-			maxWorkers: Math.min(8, availableParallelism()),
+			// Each integration fixture also launches native owners and nested workers.
+			maxWorkers: Math.min(4, availableParallelism()),
 			setupFiles: ["./vitest.setup.ts"],
 			include: [
 				"src/**/*.{test,spec}.ts",

@@ -31,14 +31,18 @@ type pendingWrite struct {
 
 func retainedWrite(input *j.Object) bool {
 	switch input.Get("domain") {
+	case "tool-invoke":
+		return true
+	case "conversation-tool":
+		return input.Get("op") == "conversation_memory_write" || input.Get("op") == "chat_write_file" || input.Get("op") == "create_chat"
 	case "conversation-write":
 		return true
 	case "identity":
 		return input.Get("op") == "mutate" || input.Get("op") == "publish"
-	case "scratchpad":
+	case "scratchpad", "file-write":
 		return input.Get("op") == "write" || input.Get("op") == "write-json"
 	case "tool":
-		return input.Get("op") == "scratchpad_write" || input.Get("op") == "scratchpad_json_write"
+		return input.Get("op") == "scratchpad_write" || input.Get("op") == "scratchpad_json_write" || input.Get("op") == "write_file" || input.Get("op") == "finish_identity_edit"
 	case "settings":
 		switch input.Get("op") {
 		case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish":
@@ -48,9 +52,9 @@ func retainedWrite(input *j.Object) bool {
 	return false
 }
 
-// privateRequest retains only actual local write continuations. A live caller
-// advances its own plan; if it exits, the surviving owner completes that plan so
-// the native per-file/profile queue cannot remain reserved forever.
+// privateRequest retains local writes and native invocation outcomes in the
+// existing receipt. A live caller advances its plan; if it exits, the surviving
+// owner finishes accepted work so a native file/profile queue cannot stay held.
 func (h *Handler) privateRequest(ctx context.Context, input *j.Object) *j.Object {
 	if err := ctx.Err(); err != nil {
 		return j.New("error", err.Error())

@@ -63,19 +63,30 @@ func (h *Handler) cookingHTTP(w http.ResponseWriter, r *http.Request, tool bool)
 	admission := &cookingAdmission{}
 	defer admission.Close()
 	ctx := context.WithValue(r.Context(), cookingResponseKey{}, admission)
+	if tool {
+		send(h.cookingTool(ctx, request))
+		return
+	}
 	reply := h.calculation(ctx, func(ctx context.Context) (any, error) {
 		result, err := h.queryCooking(ctx, request)
 		if err != nil {
 			return nil, err
 		}
 		value := wireObject(result)
-		if !tool {
-			return value, nil
-		}
-		text, err := h.llmString("tool_results.cooking.completed", nil)
-		return j.New("ok", true, "text", text, "data", value), err
+		return value, nil
 	})
 	send(reply)
+}
+
+func (h *Handler) cookingTool(ctx context.Context, request cookingRequest) *j.Object {
+	return h.calculation(ctx, func(ctx context.Context) (any, error) {
+		result, err := h.queryCooking(ctx, request)
+		if err != nil {
+			return nil, err
+		}
+		text, err := h.llmString("tool_results.cooking.completed", nil)
+		return j.New("ok", true, "text", text, "data", wireObject(result)), err
+	})
 }
 
 // Immutable models are shared in Core; no Node supervisor or second executable.

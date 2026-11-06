@@ -44,6 +44,26 @@ func SearchableText(content *Object, includeArchived bool, role string) string {
 	return strings.Join(pieces, "\n")
 }
 
+// AttachmentReferences is shared by search results and exact-message tools.
+func AttachmentReferences(content *Object) []any {
+	result := []any{}
+	for _, value := range arr(content.Get("parts")) {
+		part := obj(value)
+		kind := part.Get("type")
+		if kind != "image" && kind != "audio" && kind != "video" {
+			continue
+		}
+		ref := New("type", kind)
+		for _, field := range []string{"assetId", "filename", "mimeType"} {
+			if part.Has(field) {
+				ref.Set(field, part.Get(field))
+			}
+		}
+		result = append(result, ref)
+	}
+	return result
+}
+
 var wordsPattern = regexp.MustCompile(`[\p{L}\p{N}_-]+`)
 
 func lower(s string) string { return cases.Lower(language.Und).String(s) }
@@ -139,27 +159,13 @@ func Search(chats []any, query string, options *Object) []any {
 	results := make([]any, 0, len(candidates))
 	for _, match := range candidates {
 		content := obj(match.message.Get("content"))
-		attachments := []any{}
-		for _, v := range arr(content.Get("parts")) {
-			p := obj(v)
-			kind := p.Get("type")
-			if kind == "image" || kind == "audio" || kind == "video" {
-				a := New("type", kind)
-				for _, key := range []string{"assetId", "filename", "mimeType"} {
-					if p.Has(key) {
-						a.Set(key, p.Get(key))
-					}
-				}
-				attachments = append(attachments, a)
-			}
-		}
 		results = append(results, New(
 			"messageId", match.message.Get("id"),
 			"sessionId", match.metadata.Get("id"),
 			"sessionName", match.metadata.Get("name"),
 			"createdAt", match.message.Get("created_at"),
 			"role", match.message.Get("role"),
-			"attachments", attachments,
+			"attachments", AttachmentReferences(content),
 			"score", match.score,
 			"snippet", sliceUTF16(match.text, match.start, match.start+1200),
 		))

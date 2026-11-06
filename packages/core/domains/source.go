@@ -73,7 +73,7 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 						if problem := h.settings.Retain(q); problem != nil {
 							return errors.New(stringValue(problem.Get("error")))
 						}
-					case "scratchpad":
+					case "scratchpad", "file-write":
 						q, err := h.scratchpadRequest(user, call)
 						if err != nil {
 							return err

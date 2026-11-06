@@ -1,21 +1,12 @@
 import { callSubconcious } from "../integrations/subconcious"
+import { builtinToolDefinition } from "./native-registry.ts"
 import { requiredStringArg, type BuiltinTool } from "./types"
 
 export const subconciousTools: BuiltinTool[] = [
 	{
 		name: "select_identity_references",
-		definition: {
-			type: "function",
-			function: {
-				name: "select_identity_references",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { prompt: { type: "string", minLength: 1, description: "" } },
-					required: ["prompt"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("select_identity_references")
 		},
 		execute: async (args, ctx) => {
 			const data = await callSubconcious(

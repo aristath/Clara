@@ -45,6 +45,31 @@ continuations also retain saved results, so notification recovery cannot overwri
 a newer transcript. Live aborts, cancellation and subscriptions remain callbacks
 to the execution host; no native writer lock is held during those callbacks.
 
+During the tool migration, `domains.Handler.InvokeTool` provides the shared native
+application entry point. It reuses registry normalization, path preparation,
+permissions and the existing domain owners. Runtime context carries a stable
+`callId`, plain execution facts and opaque `next` data. A `next.effect` requests
+a typed callback from the current execution host; `outcome` returns its accepted
+result or error. The method creates no dispatcher, provider-handle registry or
+resource leases.
+
+`prepareOnly: true` retains plain queued context and original arguments in that
+same receipt without preparing paths or starting a tool. Only the execution
+host's later `dispatch: true` releases a registered invocation; recovery cannot
+grant admission. Canonical cancellation can acknowledge an undispatched
+registration. Model budgets, skills, reasoning options and selected MCP
+descriptors remain bound to the original context, with live permissions checked
+again at dispatch. The execution host retains actual connection/lease handles.
+
+Accepted outcomes stay in `next.completed` and the existing live-host observation
+receipt until the job owner durably saves its result and calls with
+`acknowledged: true`. Acknowledgement is idempotent. After Go replacement, the
+same call ID can retrieve that receipt without another action. If the surviving
+receipt cannot be read, `TOOL_RECOVERY_UNAVAILABLE` requests admission retry.
+Permission changes during a cwd callback are checked before starting a mutation;
+accepted local publication continues through cancellation. Remaining callbacks
+and production execution-host wiring are still tracked by M3.3/M3.4.
+
 `Server` drains ordinary HTTP and cancels active upgraded tunnels on shutdown.
 That closes transport connections, not the legacy process or its accepted jobs.
 Full application operations coordinate both service units; a Go-only restart

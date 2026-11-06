@@ -1,8 +1,9 @@
-import { runCommand } from "../integrations/shell-exec"
-import { currentUserId } from "../core/users"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
+import { currentUserId } from "../core/users"
+import { runCommand } from "../integrations/shell-exec"
 import { llmString } from "../llm/strings"
+import { builtinToolDefinition } from "./native-registry.ts"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export async function runExec(
@@ -48,21 +49,8 @@ function shellToolTimeoutMs(value: unknown): number | undefined {
 export const shellTools: BuiltinTool[] = [
 	{
 		name: "run_shell",
-		definition: {
-			type: "function",
-			function: {
-				name: "run_shell",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						command: { type: "string", description: "" },
-						cwd: { type: "string", description: "" },
-						timeout: { type: "number", description: "" },
-					},
-					required: ["command"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("run_shell")
 		},
 		execute: async ({ command, cwd, timeout }, ctx) => {
 			const { stdout, stderr, exitCode, cancelled } = await runExec(requiredStringArg(command, "command"), {

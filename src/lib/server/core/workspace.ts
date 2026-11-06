@@ -2,6 +2,7 @@ import { homedir } from "node:os"
 import type { Settings } from "$lib/types/settings"
 import { CLARA_DIR } from "./paths.ts"
 import { domainQuery } from "./domain-client.ts"
+import { restoreUndefined } from "./go-values.ts"
 
 export const CLARA_DATA_DIR = CLARA_DIR
 const HOME_DIR = homedir()
@@ -13,10 +14,17 @@ export interface PathExpansionContext {
 	playbookCwdResolver?: (playbookId: string) => string
 }
 
-function query<T>(op: string, value?: unknown, context?: string | PathExpansionContext, cwd?: string): T {
+function query<T>(
+	op: string,
+	value?: unknown,
+	context?: string | PathExpansionContext,
+	cwd?: string,
+	tool?: string,
+): T {
 	const ctx = typeof context === "string" ? { workspace: context } : context
 	const resolver = ctx?.playbookCwdResolver
 	const resolved: string[] = []
+	let verbatimInputs: string[] | undefined
 	for (;;) {
 		const reply = domainQuery<T>({
 			domain: "paths",
@@ -27,29 +35,17 @@ function query<T>(op: string, value?: unknown, context?: string | PathExpansionC
 			context: ctx && { workspace: ctx.workspace, playbookId: ctx.playbookId, playbookCwd: ctx.playbookCwd },
 			resolver: !!resolver,
 			resolved,
+			tool,
+			verbatimInputs,
 		})
 		if (reply.error !== undefined) throw new Error(reply.error)
+		verbatimInputs ??= reply.verbatimInputs
 		if (reply.cwd !== undefined && resolver) {
 			resolved.push(resolver(reply.cwd))
 			continue
 		}
 		return reply.result
 	}
-}
-
-// JSON omits undefined fields. Reattach those unchanged values after the native
-// string transformation; the execution host never evaluates the path policy.
-function restoreUndefined(before: unknown, after: unknown): unknown {
-	if (typeof before === "function" || typeof before === "symbol") return before
-	if (before === undefined && after == null) return undefined
-	if (Array.isArray(before) && Array.isArray(after))
-		return before.map((entry, index) => restoreUndefined(entry, after[index]))
-	if (before && after && typeof before === "object" && typeof after === "object") {
-		const output = { ...after } as Record<string, unknown>
-		for (const [key, value] of Object.entries(before)) output[key] = restoreUndefined(value, output[key])
-		return output
-	}
-	return after
 }
 
 export function defaultWorkspace(): string {
@@ -66,6 +62,17 @@ export function expandPlaybookCwdPath(value: string, context: string | PathExpan
 }
 export function expandPaths<T>(value: T, context?: string | PathExpansionContext): T {
 	return restoreUndefined(value, query("expandPaths", value, context)) as T
+}
+
+export function expandToolArgumentPaths(
+	name: string,
+	args: Record<string, unknown>,
+	context: string | PathExpansionContext,
+) {
+	return restoreUndefined(args, query("expandToolArguments", args, context, undefined, name)) as Record<
+		string,
+		unknown
+	>
 }
 export function expandSettings(settings: Settings): Settings {
 	return restoreUndefined(settings, query("expandSettings", settings)) as Settings

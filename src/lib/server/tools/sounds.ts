@@ -1,18 +1,14 @@
 import { waitForResponseSoundLoop } from "../integrations/breathing"
 import { availableSounds } from "../integrations/sound-library"
 import { playSoundSequence, stopSoundPlayback } from "../integrations/sound-renderer"
-import { requiredStringArg, optionalStringArg, type BuiltinTool } from "./types"
+import { builtinToolDefinition } from "./native-registry.ts"
+import { optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export const soundTools: BuiltinTool[] = [
 	{
 		name: "sound_catalog",
-		definition: {
-			type: "function",
-			function: {
-				name: "sound_catalog",
-				description: "",
-				parameters: { type: "object", properties: {}, additionalProperties: false },
-			},
+		get definition() {
+			return builtinToolDefinition("sound_catalog")
 		},
 		execute: async () => ({
 			ok: true,
@@ -22,21 +18,8 @@ export const soundTools: BuiltinTool[] = [
 	},
 	{
 		name: "play_sfx",
-		definition: {
-			type: "function",
-			function: {
-				name: "play_sfx",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						sequence: { type: "string", minLength: 1, description: "" },
-						duration: { type: "string", description: "" },
-					},
-					required: ["sequence"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("play_sfx")
 		},
 		execute: async (args, ctx) => {
 			const sequence = requiredStringArg(args.sequence, "sequence")
@@ -57,13 +40,8 @@ export const soundTools: BuiltinTool[] = [
 	},
 	{
 		name: "stop_sfx",
-		definition: {
-			type: "function",
-			function: {
-				name: "stop_sfx",
-				description: "",
-				parameters: { type: "object", properties: {}, additionalProperties: false },
-			},
+		get definition() {
+			return builtinToolDefinition("stop_sfx")
 		},
 		execute: async () => {
 			await stopSoundPlayback()

@@ -21,6 +21,22 @@ import (
 
 type definitions struct{ core, user string }
 
+// ListDefinitionEntries reads the same merged copied/bundled metadata as the
+// playbook host, without constructing another execution or mutation owner.
+func ListDefinitionEntries(core, user string) ([]any, error) {
+	return (definitions{core, user}).entries()
+}
+
+// ReadDefinitionFile uses the same copied-user-before-bundled lookup as the
+// playbook owner, without opening a runtime store or starting a supervisor.
+func ReadDefinitionFile(core, user, id, name string) (*Object, error) {
+	value, err := definitionRequest(j.New("corePlaybookDir", core, "userPlaybookDir", user, "op", "readFile", "args", []any{id, name}))
+	if err != nil {
+		return nil, err
+	}
+	return value.(*Object), nil
+}
+
 var stepFilename = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 var inputName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 

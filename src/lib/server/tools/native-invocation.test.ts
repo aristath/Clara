@@ -1,0 +1,130 @@
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { expect, it } from "vitest"
+import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
+import { testChatFiles } from "../chat/file-test-support"
+import { domainObservations, domainTransport } from "../core/domain-client"
+import { CLARA_DIR } from "../core/paths"
+import { runWithUserContext } from "../core/users"
+
+interface InvocationReply extends Record<string, unknown> {
+	next?: Record<string, unknown>
+}
+
+async function invoke(request: Record<string, unknown>): Promise<InvocationReply> {
+	for (let count = 0; count < 16; count++) {
+		const reply = await domainTransport.async<InvocationReply>(request)
+		if (!reply.next || reply.next.completed || reply.next.effect || reply.next.stage === "registered") return reply
+		expect(reply.error).toBeUndefined()
+		request = reply.next
+	}
+	throw new Error("Native tool did not reach an outcome")
+}
+
+it("retains accepted file output through actual Core loss until canonical job settlement is acknowledged", async () => {
+	await runWithUserContext("native-invoke-file", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const files = testChatFiles()
+		const path = join(files.directory, "result.txt")
+		writeFileSync(path, "Original ")
+		const initial = {
+			domain: "tool-invoke",
+			op: "write_file",
+			user: files.userId,
+			callId: "native-accepted-file",
+			args: { path, content: "accepted", append: "on" },
+		}
+		const accepted = await invoke(initial)
+		expect(accepted.error).toBeUndefined()
+		expect(readFileSync(path, "utf8")).toBe("Original accepted")
+		const retained = domainObservations().active.find((pending) => pending.callId === initial.callId)
+		expect(retained?.completed).toMatchObject({ result: accepted.result })
+		expect(retained).not.toHaveProperty("conversation")
+		expect(retained).not.toHaveProperty("source")
+		expect(domainObservations().source).toMatchObject({ path: CLARA_DIR })
+		writeFileSync(path, "A newer independent edit")
+		const { before, after } = await restartTestCoreOwner()
+		expect(after).not.toBe(before)
+		const recovered = await invoke({ ...initial, args: {}, context: {} })
+		expect(recovered.result).toEqual(accepted.result)
+		expect(recovered.next?.completed).toMatchObject({ result: accepted.result })
+		expect(readFileSync(path, "utf8")).toBe("A newer independent edit")
+		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(true)
+		const settled = await invoke({
+			...initial,
+			args: {},
+			context: { acknowledged: true },
+		})
+		expect(settled.result).toEqual(accepted.result)
+		expect(settled.next).toBeUndefined()
+		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		const repeated = await invoke({ ...initial, context: { acknowledged: true } })
+		expect(repeated.error).toBeUndefined()
+		expect(repeated.next).toBeUndefined()
+		expect(readFileSync(path, "utf8")).toBe("A newer independent edit")
+	})
+})
+
+it("keeps queued context through Core loss without executing a path callback before host admission", async () => {
+	await runWithUserContext("native-invoke-queued", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const files = testChatFiles()
+		const initial = {
+			domain: "tool-invoke",
+			op: "write_file",
+			user: "native-invoke-queued",
+			callId: "held-native-context",
+			args: { path: 'Playbook_CWD("queued")/note.txt', content: "Original queued content" },
+			context: { prepareOnly: true, cwdResolver: true, modelFacing: true, maxResultBytes: 4096 },
+		}
+		const registered = await invoke(initial)
+		expect(registered.next?.stage).toBe("registered")
+		expect(registered.next?.effect).toBeUndefined()
+		await restartTestCoreOwner()
+		const held = await invoke({ ...initial, args: {}, context: { prepareOnly: false } })
+		expect(held.next?.stage).toBe("registered")
+		expect(held.next?.effect).toBeUndefined()
+		expect(held.next?.context).toMatchObject({ modelFacing: true, maxResultBytes: 4096 })
+		const started = await invoke({ ...initial, args: {}, context: { dispatch: true } })
+		expect(started.next?.effect).toMatchObject({ kind: "playbook-cwd", playbookId: "queued" })
+		const result = await invoke({ ...initial, args: {}, context: { outcome: { result: files.directory } } })
+		expect(result.error).toBeUndefined()
+		expect(readFileSync(join(files.directory, "note.txt"), "utf8")).toBe("Original queued content")
+		await invoke({ ...initial, args: {}, context: { acknowledged: true } })
+		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+	})
+})
+
+it("retains an uncertain provider error and its partial output without requesting the physical effect again", async () => {
+	await runWithUserContext("native-invoke-provider", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const initial = {
+			domain: "tool-invoke",
+			op: "propose_identity_edit",
+			user: "native-invoke-provider",
+			callId: "native-provider-error",
+			args: { key: "user", content: "Proposed profile", rationale: "Review this change" },
+			context: { agentRunner: true },
+		}
+		const prepared = await invoke(initial)
+		expect(prepared.next?.effect).toMatchObject({ kind: "agent", options: { agent: "magi" } })
+		await restartTestCoreOwner()
+		const outcome = {
+			error: "The provider outcome needs inspection",
+			code: "PROVIDER_UNKNOWN",
+			outcomeUnknown: true,
+			result: { acceptedHandle: "opaque-provider-handle" },
+		}
+		const accepted = await invoke({ ...initial, context: { outcome } })
+		expect(accepted.next?.completed).toEqual(outcome)
+		const retained = domainObservations().active.find((pending) => pending.callId === initial.callId)
+		expect(retained?.effect).toBeUndefined()
+		await restartTestCoreOwner()
+		const recovered = await invoke({ ...initial, args: {}, context: {} })
+		expect(recovered).toMatchObject(outcome)
+		expect(recovered.next?.completed).toEqual(outcome)
+		expect(recovered.next?.effect).toBeUndefined()
+		expect((await invoke({ ...initial, args: {}, context: { acknowledged: true } })).next).toBeUndefined()
+		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+	})
+})

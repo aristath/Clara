@@ -1,16 +1,11 @@
-import { attention, displayStatus, setDisplay, DISPLAY_EXPRESSIONS } from "../display/client"
+import { attention, displayStatus, setDisplay } from "../display/client"
+import { builtinToolDefinition } from "./native-registry.ts"
 import type { BuiltinTool } from "./types"
-const property = (type: string) => ({ type, description: "" })
 export const displayTools: BuiltinTool[] = [
 	{
 		name: "display_status",
-		definition: {
-			type: "function",
-			function: {
-				name: "display_status",
-				description: "",
-				parameters: { type: "object", properties: {}, additionalProperties: false },
-			},
+		get definition() {
+			return builtinToolDefinition("display_status")
 		},
 		execute: async (_args, ctx) => {
 			const status = await displayStatus(ctx?.signal)
@@ -23,23 +18,8 @@ export const displayTools: BuiltinTool[] = [
 	},
 	{
 		name: "display_set",
-		definition: {
-			type: "function",
-			function: {
-				name: "display_set",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						mode: { type: "string", enum: ["face", "media", "text", "rest", "gallery"], description: "" },
-						expression: { type: "string", enum: [...DISPLAY_EXPRESSIONS], description: "" },
-						text: property("string"),
-						asset_id: property("string"),
-						brightness: { type: "number", minimum: 0, maximum: 1, description: "" },
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("display_set")
 		},
 		execute: async (args, ctx) => ({
 			ok: true,
@@ -49,25 +29,8 @@ export const displayTools: BuiltinTool[] = [
 	},
 	{
 		name: "display_attention",
-		definition: {
-			type: "function",
-			function: {
-				name: "display_attention",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						message: property("string"),
-						light: property("boolean"),
-						vibrate: property("boolean"),
-						sound: property("boolean"),
-						speak: property("boolean"),
-						instructions: property("string"),
-						chat_id: property("string"),
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("display_attention")
 		},
 		execute: async (args, ctx) => {
 			const status = await attention(args, ctx?.signal)

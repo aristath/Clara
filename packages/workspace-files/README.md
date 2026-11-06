@@ -26,6 +26,17 @@ requiring ICU development headers or the Node execution host. The captured
 comparison matrix includes canonical equivalents, Greek, emoji and replacement
 characters; no application collation table is maintained.
 
+## Ordinary file tools
+
+Core's `write_file` callback uses this same owner's alias/inode write queue and
+prepared continuation. It preserves ordinary overwrite/append behavior, including
+permissions and hard links, and does not create missing parent directories.
+Authorization checks the requested path, pinned parent and opened target before
+publishing through shared storage. Interrupted writes retain their original inode,
+intended bytes and append offset; recovery completes matching partial bytes or
+waits for the original storage to return. No second writer or receipt files are
+introduced.
+
 ## Scratchpad
 
 The same application owner supplies scratchpad tools, reads, writes, JSON and

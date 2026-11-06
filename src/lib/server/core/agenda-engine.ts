@@ -2,6 +2,7 @@ import { request as httpRequest } from "node:http"
 import { domainTransport, domainOwnerAddress, domainObservations, type DomainReply } from "./domain-client"
 import { encodeGoValues, decodeGoValues } from "./go-values"
 import { decodeGoReply, GoTransportError } from "./go-engine"
+import { currentUserId } from "./users"
 
 // No process, store, evaluator or uncertain-request replay lives in this adapter.
 function request(input: Record<string, unknown>) {
@@ -18,6 +19,16 @@ interface NativeReply<T> {
 	value: T
 	error?: string
 	errno?: number
+}
+/** The existing transaction host owns retrying staged automation work. A lost
+ * reply must never launch the application callback outside that transaction. */
+export function automationApplicationQuery<T>(input: Record<string, unknown>): DomainReply<T> & { causes?: string[] } {
+	const reply = domainTransport<DomainReply<T> & { causes?: string[] }>(
+		request({ ...input, domain: "automation-application", user: currentUserId() }),
+	)
+	decodeGoValues(reply)
+	domainObservations(reply)
+	return reply
 }
 export function agendaQuery<T>(input: Record<string, unknown>): T {
 	for (;;) {

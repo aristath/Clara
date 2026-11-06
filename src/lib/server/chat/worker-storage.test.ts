@@ -1,3 +1,7 @@
+import { beforeEach } from "vitest"
+import { enableTestCoreEffects } from "../../../server/test-core-owner"
+import { CLARA_DIR } from "../core/paths"
+beforeEach(() => enableTestCoreEffects(CLARA_DIR))
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
@@ -10,9 +14,7 @@ import { ToolJobStore } from "../tools/jobs/store"
 import { readChatFile, writeChatFile } from "../tools/chat-files"
 import { chatToolResultId } from "./tool-result-reference"
 import { readStoredToolResult } from "./tool-result-files"
-
 afterEach(() => closeJobFiles())
-
 function worker(files: FileChatStore, id = "system_worker_test_0") {
 	fixtureSession(files, id)
 	files.update(id, (chat) => {
@@ -23,8 +25,7 @@ function worker(files: FileChatStore, id = "system_worker_test_0") {
 	})
 	return id
 }
-
-it("keeps worker state and file-tool edits in workers across archive changes and reopening", () => {
+it("keeps worker state and file-tool edits in workers across archive changes and reopening", async () => {
 	const files = testChatFiles()
 	fixtureSession(files, "parent")
 	const id = worker(files)
@@ -45,7 +46,7 @@ it("keeps worker state and file-tool edits in workers across archive changes and
 		expect(documentIndex(files.directory).map((chat) => chat.metadata.id)).toContain(id)
 	}
 	const page = readChatFile({ path: "workers/" + id + ".md" }, files)
-	writeChatFile(
+	await writeChatFile(
 		{
 			path: page.data!.path,
 			expected_sha256: page.data!.sha256,
@@ -58,7 +59,6 @@ it("keeps worker state and file-tool edits in workers across archive changes and
 	expect(files.delete(id)).toBe(true)
 	expect(existsSync(path)).toBe(false)
 })
-
 it.each(["", "archived"])("repairs workers in the %s folder by moving the exact same file", (folder) => {
 	const files = testChatFiles()
 	const id = worker(files)
@@ -84,7 +84,6 @@ it.each(["", "archived"])("repairs workers in the %s folder by moving the exact 
 	expect(existsSync(old)).toBe(false)
 	expect(documentFiles(files.directory)).toEqual([{ id, path }])
 })
-
 it("recovers worker actions and exact message results after a cold reopen", async () => {
 	const parent = testChatFiles()
 	const files = new FileChatStore(join(parent.directory, "chats"), parent.userId)
@@ -116,7 +115,6 @@ it("recovers worker actions and exact message results after a cold reopen", asyn
 	).toBe("Original discovery result")
 	expect(existsSync(join(files.directory, id + ".md"))).toBe(false)
 })
-
 it("uses worker metadata rather than treating similarly named ordinary chats as workers", () => {
 	const files = testChatFiles()
 	fixtureSession(files, "system_worker_ordinary")

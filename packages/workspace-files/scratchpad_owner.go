@@ -75,7 +75,7 @@ func (o *Owner) stepScratchpad(q Request, recursive bool) (value any, plan *muta
 	pending.Lock()
 	defer pending.Unlock()
 	initial := pending.request
-	if initial.Root != q.Root || initial.Path != q.Path || initial.Op != q.Op || initial.Content != q.Content || (initial.Mode == "append") != (q.Mode == "append") {
+	if initial.Domain != q.Domain || initial.Root != q.Root || initial.Path != q.Path || initial.Op != q.Op || initial.Content != q.Content || (initial.Mode == "append") != (q.Mode == "append") {
 		return nil, nil, errors.New("Scratchpad invocation already retains a different write")
 	}
 	defer func() {

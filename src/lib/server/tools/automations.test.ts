@@ -1,5 +1,10 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import * as automationEngine from "../automations/engine"
+import * as agendaEngine from "../core/agenda-engine"
+import { AutomationStorageError, PendingAutomationSave, closeAutomationFiles } from "../automations/files"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { callBuiltinTool } from "./registry"
 import { type AutomationStore } from "$lib/server/automations/store"
 import { addAutomation, archiveAutomation, automationHistory, changeAutomation, queryAutomations } from "./automations"
 import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
@@ -129,6 +134,75 @@ describe("automation tools", () => {
 		}
 		for (const item of getBuiltinToolCatalog().filter((item) => names.has(item.name))) {
 			expect(item.category).toBe("Automations")
+		}
+	})
+
+	it("retains a native callback result through a lost publication reply and owner replacement", async () => {
+		const original = automationEngine.automationQuery
+		const calls = vi.spyOn(agendaEngine, "automationApplicationQuery")
+		let lost = false
+		vi.spyOn(automationEngine, "automationQuery").mockImplementation((request, settled) => {
+			if (!lost && request.op === "filesCommitPrepared") {
+				lost = true
+				original(request) // Native publication completed; its reply never reached the host.
+				throw new Error("Publication reply lost")
+			}
+			return original(request, settled)
+		})
+		try {
+			let pending: PendingAutomationSave | undefined
+			try {
+				await callBuiltinTool("automation_add", {
+					name: "Retained result",
+					trigger: { kind: "clara", eventTypes: ["chat.finished"] },
+					action: { kind: "record" },
+					authority: "observation",
+				})
+			} catch (error) {
+				pending = error as PendingAutomationSave
+			}
+			expect(pending).toBeInstanceOf(PendingAutomationSave)
+			await restartTestCoreOwner()
+			const accepted = pending!.retry() as { ok: boolean; text: string; data: { rule: { id: string } } }
+			expect(accepted.ok).toBe(true)
+			expect(accepted.text).toContain("automation")
+			expect(queryAutomations({}, store)).toEqual([expect.objectContaining({ id: accepted.data.rule.id })])
+			expect(calls.mock.calls.filter(([request]) => request.op === "add")).toHaveLength(1)
+		} finally {
+			vi.restoreAllMocks()
+			closeAutomationFiles()
+		}
+	})
+
+	it("does not replay a staged application callback after its reply is lost", async () => {
+		const original = agendaEngine.automationApplicationQuery
+		let calls = 0
+		vi.spyOn(agendaEngine, "automationApplicationQuery").mockImplementation((request) => {
+			const reply = original(request)
+			if (request.op === "add") {
+				calls++
+				expect(store.listRules()).toHaveLength(1) // The native transaction has staged the rule.
+				throw new Error("Staged application reply lost")
+			}
+			return reply
+		})
+		try {
+			await expect(
+				addAutomation(
+					{
+						name: "Unpublished rule",
+						trigger: { kind: "clara", eventTypes: ["chat.finished"] },
+						action: { kind: "record" },
+						authority: "observation",
+					},
+					store,
+				),
+			).rejects.toBeInstanceOf(AutomationStorageError)
+			await new Promise<void>((resolve) => setImmediate(resolve))
+			expect(calls).toBe(1)
+			expect(queryAutomations({}, store)).toEqual([])
+		} finally {
+			vi.restoreAllMocks()
 		}
 	})
 })

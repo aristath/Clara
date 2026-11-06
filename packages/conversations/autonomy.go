@@ -53,6 +53,10 @@ func autonomy(r *Object) any {
 		if errors.As(err, &history) {
 			reply.Set("historyError", history.id)
 		}
+		var argument *toolArgumentError
+		if errors.As(err, &argument) {
+			reply.Set("toolError", New("key", argument.key, "field", argument.field))
+		}
 		var errno syscall.Errno
 		if errors.As(err, &errno) {
 			reply.Set("errno", -int(errno))
@@ -108,6 +112,8 @@ func (a *autonomyRequest) run() (any, error) {
 	}
 
 	switch a.q.Get("action") {
+	case "tool-messages":
+		return a.conversationTool()
 	case "working-memory":
 		return a.workingMemory()
 	case "tool-policy":

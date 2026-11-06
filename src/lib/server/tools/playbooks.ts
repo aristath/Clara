@@ -1,16 +1,18 @@
-import { assertInnerPlaybookAllowed, innerPlaybookAllowed } from "../inner-voice/playbook-policy"
-import { loadSettings } from "../core/settings"
-import type { ToolPermissionScope } from "./permissions"
-import { RuntimeShutdownError } from "../core/shutdown"
-import { setTimeout as delay } from "node:timers/promises"
 import { errorMessage } from "@clara/shared"
 import { isSpeechSettings } from "@clara/shared/speech"
-import { currentUserId } from "../core/users"
+import { setTimeout as delay } from "node:timers/promises"
 import { getAppHandle, type PlaybookRun, type PlaybookRunStatus } from "../core/app-store"
+import { loadSettings } from "../core/settings"
+import { RuntimeShutdownError } from "../core/shutdown"
+import { currentUserId } from "../core/users"
+import { assertInnerPlaybookAllowed, innerPlaybookAllowed } from "../inner-voice/playbook-policy"
 import { llmString } from "../llm/strings"
-import { cancelManualPlaybookRun, startManualPlaybookRun } from "../playbooks/manual-runs"
 import { getPlaybookByName, listPlaybooks } from "../playbooks/definitions"
 import { normalizePlaybookInputs } from "../playbooks/input-values"
+import { cancelManualPlaybookRun, startManualPlaybookRun } from "../playbooks/manual-runs"
+import { decodePlaybookResult } from "../playbooks/result"
+import { builtinToolDefinition } from "./native-registry.ts"
+import type { ToolPermissionScope } from "./permissions"
 import {
 	optionalFiniteNumberArg,
 	requiredStringArg,
@@ -18,7 +20,6 @@ import {
 	type ToolContext,
 	type ToolResult,
 } from "./types"
-import { decodePlaybookResult } from "../playbooks/result"
 
 const PLAYBOOK_RUN_TERMINAL_STATUSES = new Set<PlaybookRunStatus>(["succeeded", "failed", "cancelled", "interrupted"])
 const PLAYBOOK_RUN_WAIT_POLL_MS = 1000
@@ -97,16 +98,8 @@ function formatPlaybookRunResult(run: PlaybookRun, output: PlaybookRunOutput | n
 export const playbookTools: BuiltinTool[] = [
 	{
 		name: "list_playbooks",
-		definition: {
-			type: "function",
-			function: {
-				name: "list_playbooks",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("list_playbooks")
 		},
 		execute: async (_args, ctx) => {
 			const scope: ToolPermissionScope | undefined = ctx?.profile
@@ -136,25 +129,8 @@ export const playbookTools: BuiltinTool[] = [
 	},
 	{
 		name: "run_playbook",
-		definition: {
-			type: "function",
-			function: {
-				name: "run_playbook",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						playbook_id: { type: "string", description: "" },
-						inputs: {
-							type: "object",
-							additionalProperties: {},
-							description: "",
-						},
-						reasoning_effort: { type: "string", description: "" },
-					},
-					required: ["playbook_id"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("run_playbook")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -196,20 +172,8 @@ export const playbookTools: BuiltinTool[] = [
 	},
 	{
 		name: "read_playbook_run",
-		definition: {
-			type: "function",
-			function: {
-				name: "read_playbook_run",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						run_id: { type: "string", description: "" },
-						wait_seconds: { type: "number", description: "" },
-					},
-					required: ["run_id"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("read_playbook_run")
 		},
 		execute: async (args, ctx) => {
 			const runId = requiredStringArg(args.run_id ?? args.runId, "run_id").trim()

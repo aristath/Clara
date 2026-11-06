@@ -1,4 +1,7 @@
-import { beforeEach, expect, it, vi } from "vitest"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { PLAYBOOKS_DIR } from "../core/paths"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { readImageRecipe, imageAvailability, imageCatalogContext } from "./image-recipes"
 import { imageToolDefinition } from "../playbooks/image-tool-definition"
 import { runCommand } from "./shell-exec"
@@ -12,9 +15,16 @@ vi.mock("../playbooks/folder-files", () => ({
 		return { content }
 	},
 }))
-const put = (file: string, value: unknown) => files.set(file, JSON.stringify(value))
+const imageFolder = join(PLAYBOOKS_DIR, "generate-clara-image")
+const putRaw = (file: string, content: string) => {
+	files.set(file, content)
+	writeFileSync(join(imageFolder, file), content)
+}
+const put = (file: string, value: unknown) => putRaw(file, JSON.stringify(value))
+afterEach(() => rmSync(imageFolder, { recursive: true, force: true }))
 beforeEach(() => {
 	files.clear()
+	mkdirSync(imageFolder, { recursive: true })
 	put("recipe.json", {
 		default_model: "sketch",
 		default_subjects: [],
@@ -72,7 +82,7 @@ it("keeps healthy definitions usable when another pipeline is damaged", () => {
 	recipe.models.broken = { name: "Broken", pipeline: "damaged" }
 	recipe.pipelines.damaged = { config: "damaged.json", prepare: "prepare.sh", render: "render.sh", files: [] }
 	put("recipe.json", recipe)
-	files.set("damaged.json", "damaged")
+	putRaw("damaged.json", "damaged")
 	const catalog = readImageRecipe()
 	expect(catalog.models.find((model) => model.id === "sketch")?.fields).toHaveLength(1)
 	expect(catalog.models.find((model) => model.id === "broken")?.available).toBe(false)
@@ -82,7 +92,7 @@ it("keeps healthy definitions usable when another pipeline is damaged", () => {
 	})
 })
 it("retains a damaged model visibly unavailable instead of treating unreadable choices as empty", () => {
-	files.set("brushes.json", "damaged")
+	putRaw("brushes.json", "damaged")
 	const catalog = readImageRecipe()
 	expect(catalog.models).toMatchObject([{ id: "sketch", available: false }])
 	expect(catalog.warnings[0]).toContain("sketch")
@@ -199,7 +209,7 @@ it("keeps healthy choices visible and reports damaged model definitions", () => 
 	recipe.models.broken = { name: "Broken", pipeline: "broken" }
 	recipe.pipelines.broken = { config: "bad.json", prepare: "prepare.sh", render: "render.sh", files: [] }
 	put("recipe.json", recipe)
-	files.set("bad.json", "bad")
+	putRaw("bad.json", "bad")
 	expect(imageCatalogContext()).toContain("soft | Soft brush")
 	expect(imageCatalogContext()).toContain("Image pipeline broken needs repair")
 })

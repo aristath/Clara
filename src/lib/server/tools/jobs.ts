@@ -1,13 +1,14 @@
+import { materializeToolResult } from "../chat/tool-result-files"
+import { cancelToolJob, toolJobStatus, waitForToolJob } from "./jobs/service"
+import { builtinToolDefinition } from "./native-registry.ts"
+import { jobResultId, projectToolResult } from "./result-context"
 import {
 	type BuiltinTool,
 	type ToolContext,
 	type ToolResult,
-	requiredStringArg,
 	optionalFiniteNumberArg,
+	requiredStringArg,
 } from "./types"
-import { toolJobStatus, waitForToolJob, cancelToolJob } from "./jobs/service"
-import { materializeToolResult } from "../chat/tool-result-files"
-import { projectToolResult, jobResultId } from "./result-context"
 
 function completedOutput(result: ToolResult, ctx: ToolContext | undefined, id: string): ToolResult {
 	if (!ctx?.modelFacing) return result
@@ -32,18 +33,8 @@ function completedOutput(result: ToolResult, ctx: ToolContext | undefined, id: s
 export const toolJobTools: BuiltinTool[] = [
 	{
 		name: "tool_job_status",
-		definition: {
-			type: "function",
-			function: {
-				name: "tool_job_status",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { job_id: { type: "string", description: "" } },
-					required: ["job_id"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("tool_job_status")
 		},
 		execute: (args, ctx) => {
 			const job = toolJobStatus(requiredStringArg(args.job_id, "job_id"))
@@ -67,21 +58,8 @@ export const toolJobTools: BuiltinTool[] = [
 	},
 	{
 		name: "tool_job_wait",
-		definition: {
-			type: "function",
-			function: {
-				name: "tool_job_wait",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						job_id: { type: "string", description: "" },
-						timeout_seconds: { type: "number", minimum: 0, description: "" },
-					},
-					required: ["job_id"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("tool_job_wait")
 		},
 		execute: async (args, ctx) => {
 			const seconds = optionalFiniteNumberArg(args.timeout_seconds, "timeout_seconds")
@@ -96,18 +74,8 @@ export const toolJobTools: BuiltinTool[] = [
 	},
 	{
 		name: "tool_job_cancel",
-		definition: {
-			type: "function",
-			function: {
-				name: "tool_job_cancel",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { job_id: { type: "string", description: "" } },
-					required: ["job_id"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("tool_job_cancel")
 		},
 		execute: async (args, ctx) => {
 			const job = await cancelToolJob(requiredStringArg(args.job_id, "job_id"))

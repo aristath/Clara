@@ -40,6 +40,19 @@ func scratchpadParent(path string, before *mutationState) (string, error) {
 	return id, nil
 }
 func prepareScratchpad(q Request, path string) (*j.Object, error) {
+	if q.Domain == "file-write" {
+		file, parent, err := openByteWrite(q, path)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		info, err := file.Stat()
+		if err != nil {
+			return nil, err
+		}
+		state := snapshot(info)
+		return j.New("key", path, "root", parent, "source", j.New("id", state.ID, "version", state.Version, "payload", state.Payload), "offset", info.Size()), nil
+	}
 	if q.Before != nil {
 		if _, err := scratchpadParent(path, q.Before); err != nil {
 			return nil, err
@@ -88,7 +101,7 @@ func writeScratchpad(q Request, display string) (value any, err error) {
 	defer func() {
 		var errno syscall.Errno
 		var pending scratchpadPublished
-		if q.Recovering && errors.As(err, &errno) && !errors.As(err, &pending) {
+		if q.Recovering && err != nil && (q.Domain == "file-write" || errors.As(err, &errno)) && !errors.As(err, &pending) {
 			err = scratchpadPublished{err} // Retain an uncertain mutation until its files are readable again.
 		}
 	}()
@@ -100,11 +113,27 @@ func writeScratchpad(q Request, display string) (value any, err error) {
 		mode = "append"
 	}
 	path, data := j.UTF8(display), []byte(j.UTF8(q.Content))
-	_, err = scratchpadParent(path, q.Before)
-	if err != nil {
-		return nil, err
+	var source *fileState
+	var info os.FileInfo
+	if q.Domain == "file-write" {
+		var file *os.File
+		file, _, err = openByteWrite(q, path)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		// Snapshot, recovery and publication address the same opened inode.
+		path = storage.DescriptorPath(file)
+		info, err = file.Stat()
+		if err == nil {
+			source = snapshot(info)
+		}
+	} else {
+		if _, err = scratchpadParent(path, q.Before); err != nil {
+			return nil, err
+		}
+		source, info, err = scratchpadState(path, mode)
 	}
-	source, info, err := scratchpadState(path, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -138,21 +167,41 @@ func writeScratchpad(q Request, display string) (value any, err error) {
 				}
 			}
 		} else {
+			if q.Domain == "file-write" && !sameFile(source, q.Before.Source) {
+				return nil, mutationChanged()
+			}
 			if source != nil && info.Mode().IsRegular() && info.Size() == int64(len(data)) {
 				current, err := storage.ReadRange(path, 0, int64(len(data)))
 				if err != nil {
 					return nil, err
 				}
 				if bytes.Equal(current, data) {
+					if q.Domain == "file-write" {
+						return scratchpadWritten(result, true, storage.ConfirmFileWrite(path))
+					}
 					return scratchpadWritten(result, true, storage.FlushDirectory(filepath.Dir(path), (*os.File).Sync))
 				}
 			}
 			if !sameState(source, q.Before.Source) {
-				return nil, mutationChanged()
+				// Resume an interrupted in-place truncate/write only when its
+				// prepared inode contains an exact prefix of the intended bytes.
+				if q.Domain != "file-write" || info.Size() > int64(len(data)) {
+					return nil, mutationChanged()
+				}
+				current, err := storage.ReadRange(path, 0, info.Size())
+				if err != nil {
+					return nil, err
+				}
+				if !bytes.Equal(current, data[:len(current)]) {
+					return nil, mutationChanged()
+				}
 			}
 		}
 	}
 	write := storage.ReplaceFile
+	if q.Domain == "file-write" {
+		write = storage.WriteContents
+	}
 	if mode == "append" {
 		write = storage.AppendContents
 	}

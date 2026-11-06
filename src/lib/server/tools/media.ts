@@ -1,9 +1,8 @@
-import { basename } from "node:path"
+import type { MediaLibraryItem, MediaLibraryOptions } from "@clara/shared"
+import { isTemporalVisualMimeType } from "@clara/shared"
 import { access } from "node:fs/promises"
-import { saveAssetFile, validAssetFilename } from "../chat/assets"
-import { getAsset, getAssetLocalPath } from "../chat/assets"
-import { extractVideoFrame, stitchVideos, type VideoFrame } from "../chat/video-frames"
-import { mimeTypeFor } from "../files/workspace"
+import { basename } from "node:path"
+import { getAsset, getAssetLocalPath, saveAssetFile, validAssetFilename } from "../chat/assets"
 import {
 	getAvailableAssetTags,
 	getMedia,
@@ -12,8 +11,9 @@ import {
 	mediaLabels,
 	updateMedia,
 } from "../chat/media-library"
-import type { MediaLibraryItem, MediaLibraryOptions } from "@clara/shared"
-import { isTemporalVisualMimeType } from "@clara/shared"
+import { extractVideoFrame, stitchVideos, type VideoFrame } from "../chat/video-frames"
+import { mimeTypeFor } from "../files/workspace"
+import { builtinToolDefinition } from "./native-registry.ts"
 import {
 	optionalBooleanArg,
 	optionalFiniteNumberArg,
@@ -57,12 +57,6 @@ const mediaFields = [
 ] as const
 const rankingFields = ["matched_keywords", "match_count"] as const
 type MediaField = (typeof mediaFields)[number] | (typeof rankingFields)[number]
-const fieldsSchema = {
-	type: "array",
-	minItems: 1,
-	items: { type: "string", enum: [...mediaFields, "all"] },
-	description: "",
-}
 
 function requestedFields(value: unknown, ranked = false): MediaField[] | undefined {
 	const available = ranked ? [...mediaFields, ...rankingFields] : [...mediaFields]
@@ -100,18 +94,8 @@ async function mediaResult(
 export const mediaTools: BuiltinTool[] = [
 	{
 		name: "view_video",
-		definition: {
-			type: "function",
-			function: {
-				name: "view_video",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					required: ["asset_id"],
-					properties: { asset_id: { type: "string", description: "" } },
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("view_video")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -128,22 +112,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "media_stitch_videos",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_stitch_videos",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					required: ["ids"],
-					properties: {
-						ids: { type: "array", items: { type: "string", minLength: 1 }, minItems: 2, description: "" },
-						include_audio: { type: "boolean", description: "" },
-						filename: { type: "string", description: "" },
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("media_stitch_videos")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -173,28 +143,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "media_extract_frames",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_extract_frames",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					required: ["id"],
-					properties: {
-						id: { type: "string", description: "" },
-						frames: {
-							type: "array",
-							items: { type: "string", enum: ["first", "middle", "last"] },
-							minItems: 1,
-							maxItems: 3,
-							uniqueItems: true,
-							description: "",
-						},
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("media_extract_frames")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -233,30 +183,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "media_list",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_list",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						search: { type: "string", description: "" },
-						tags: { type: "array", items: { type: "string" }, description: "" },
-						people: { type: "array", items: { type: "string" }, description: "" },
-						keywords: { type: "array", items: { type: "string" }, description: "" },
-						fields: {
-							...fieldsSchema,
-							items: { type: "string", enum: [...mediaFields, ...rankingFields, "all"] },
-						},
-						kind: { type: "string", enum: ["all", "image", "audio", "video", "other"], description: "" },
-						source: { type: "string", enum: ["all", "generated", "uploaded"], description: "" },
-						limit: { type: "integer", minimum: 1, maximum: 100, description: "" },
-						offset: { type: "integer", minimum: 0, description: "" },
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("media_list")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -296,18 +224,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "get_available_assets_tags",
-		definition: {
-			type: "function",
-			function: {
-				name: "get_available_assets_tags",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: { existing_tag: { type: "string", description: "" } },
-					required: ["existing_tag"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("get_available_assets_tags")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -318,22 +236,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "media_get",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_get",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						id: { type: "string", description: "" },
-						include_generation: { type: "boolean", description: "" },
-						fields: fieldsSchema,
-					},
-					required: ["id"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("media_get")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -365,23 +269,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "media_update",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_update",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						id: { type: "string", description: "" },
-						description: { type: "string", description: "" },
-						people: { type: "array", items: { type: "string" }, description: "" },
-						tags: { type: "array", items: { type: "string" }, description: "" },
-					},
-					required: ["id"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("media_update")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -407,20 +296,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "save_media",
-		definition: {
-			type: "function",
-			function: {
-				name: "save_media",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						path: { type: "string", description: "" },
-						filename: { type: "string", description: "" },
-					},
-					required: ["path"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("save_media")
 		},
 		execute: async ({ path, filename }, ctx) => {
 			const source = requiredStringArg(path, "path")

@@ -1,0 +1,283 @@
+package domains
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	settings "github.com/aristath/go-settings"
+	storage "github.com/aristath/go-storage"
+	j "github.com/aristath/go-storage/jsonvalue"
+)
+
+func (h *Handler) toolEntries() ([]any, error) {
+	data, err := storage.ReadFile(filepath.Join(h.appRoot, "data/tools/registry.json"))
+	if err != nil {
+		return nil, err
+	}
+	value, err := j.Decode(data)
+	if err != nil {
+		return nil, err
+	}
+	entries, ok := value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("Invalid tool registry")
+	}
+	names := map[string]bool{}
+	for _, value := range entries {
+		entry := objectValue(value)
+		name := stringValue(entry.Get("name"))
+		if name == "" || names[name] {
+			return nil, fmt.Errorf("Duplicate or missing builtin tool registered: %s", name)
+		}
+		names[name] = true
+	}
+	return entries, nil
+}
+
+func toolProperties(definition *j.Object) *j.Object {
+	return objectValue(objectValue(objectValue(definition.Get("function")).Get("parameters")).Get("properties"))
+}
+
+func (h *Handler) toolDefinition(entry, ctx *j.Object, user string) (*j.Object, error) {
+	name := stringValue(entry.Get("name"))
+	if folder := stringValue(entry.Get("playbook")); folder != "" {
+		return h.playbookToolDefinition(folder, name)
+	}
+	definition := objectValue(entry.Get("definition"))
+	if definition.Get("type") != "function" || objectValue(definition.Get("function")).Get("name") != name {
+		return nil, fmt.Errorf("Invalid builtin tool definition: %s", name)
+	}
+	if entry.Get("contextual") != true {
+		return definition, nil
+	}
+	properties := toolProperties(definition)
+	if name == "read_identity" || name == "propose_identity_edit" {
+		keys, modes := []any{"soul", "user"}, []string{"chat"}
+		if toolVoice(user, ctx) == "subconscious" {
+			keys, modes = []any{"soul"}, []string{"subconscious", "autonomy"}
+		}
+		objectValue(properties.Get("key")).Set("enum", keys)
+		if name == "propose_identity_edit" {
+			compositions := j.New()
+			for _, mode := range modes {
+				compositions.Set(mode, j.New("type", "array", "items", j.New("type", "string")))
+			}
+			objectValue(properties.Get("compositions")).Set("properties", compositions)
+		}
+	}
+	if properties.Has("reasoning_effort") {
+		effort := objectValue(properties.Get("reasoning_effort"))
+		if levels, ok := ctx.Get("reasoningLevels").([]any); ok && len(levels) > 0 {
+			effort.Set("enum", levels)
+		} else {
+			effort.Del("enum")
+		}
+	}
+	if name == "load_skill" {
+		names := []any{}
+		for _, value := range arrayValue(ctx.Get("skills")) {
+			names = append(names, objectValue(value).Get("name"))
+		}
+		objectValue(properties.Get("name")).Set("enum", names)
+	}
+	return definition, nil
+}
+
+func (h *Handler) localizeToolDefinition(definition, ctx *j.Object) error {
+	levels := ctx.Get("reasoningLevels")
+	if levels == nil {
+		levels, _ = settings.ReasoningOptions(j.New())
+	}
+	skills := []string{}
+	for _, value := range arrayValue(ctx.Get("skills")) {
+		skill := objectValue(value)
+		skills = append(skills, "- "+stringValue(skill.Get("name"))+": "+stringValue(skill.Get("description")))
+	}
+	vars := map[string]any{"local_datetime_format": "YYYY-MM-DD HH:mm:ss", "available_reasoning_levels": string(j.Encode(levels)), "available_skills": strings.Join(skills, "\n")}
+	function := objectValue(definition.Get("function"))
+	name := stringValue(function.Get("name"))
+	description, err := h.llmString("tools."+name+".description", vars)
+	if err != nil {
+		return err
+	}
+	function.Set("description", description)
+	properties := toolProperties(definition)
+	for _, key := range properties.Keys() {
+		schema := objectValue(properties.Get(key))
+		if !schema.Has("description") {
+			continue
+		}
+		field := key
+		// Preserve the effective TS descriptions: these predecessor properties
+		// shared a schema object and used the last field's localized string.
+		switch name {
+		case "cooking_find_pairings":
+			if key == "ingredients" || key == "include_groups" || key == "exclude_groups" || key == "exclude_ingredients" {
+				field = "candidates"
+			}
+		case "cooking_pairing_score":
+			if key == "ingredient_a" {
+				field = "ingredient_b"
+			}
+		case "cooking_compare_targets":
+			if key == "target_a" {
+				field = "target_b"
+			}
+		}
+		description, err := h.llmString("tools."+name+".parameters."+field+".description", vars)
+		if err != nil {
+			return err
+		}
+		schema.Set("description", description)
+	}
+	if name == "run_playbook" && len(arrayValue(levels)) > 0 {
+		if effort := objectValue(properties.Get("reasoning_effort")); effort != nil {
+			effort.Set("enum", levels)
+		}
+	}
+	return nil
+}
+
+// A never-created user directory can use bundled definitions. Once observed,
+// its absence or replacement must not silently substitute those defaults.
+func (h *Handler) registrySource(input *j.Object) (*j.Object, error) {
+	h.sourceMu.Lock()
+	known := h.source != nil
+	h.sourceMu.Unlock()
+	if !known && input.Get("source") == nil {
+		_, err := storage.Stat(h.root)
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	source, err := h.sourceRoot(objectValue(input.Get("source")))
+	if source == nil {
+		return nil, err
+	}
+	return wireObject(source), err
+}
+
+func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
+	var source *j.Object
+	defer func() {
+		if source != nil {
+			reply.Set("source", source)
+		}
+	}()
+	op := stringValue(input.Get("op"))
+	if op == "normalize" {
+		return j.New("result", normalizeToolArguments(input.Get("args"), input.Get("schema")))
+	}
+	if op == "result-text" {
+		text, err := h.toolResultText(input.Get("result"))
+		return fileReply(text, err)
+	}
+	if op == "limit-result" {
+		return h.limitToolResult(input)
+	}
+	entries, err := h.toolEntries()
+	if err != nil {
+		return j.New("error", err.Error())
+	}
+	ctx := objectValue(input.Get("context"))
+	user, err := h.userID(stringValue(input.Get("user")))
+	if err != nil {
+		return j.New("error", err.Error())
+	}
+	if op == "catalog" {
+		categories := map[string]any{}
+		for _, value := range entries {
+			entry := objectValue(value)
+			categories[stringValue(entry.Get("name"))] = entry.Get("category")
+		}
+		result := []any{}
+		for _, value := range arrayValue(input.Get("definitions")) {
+			definition := objectValue(value)
+			if definition.Get("type") != "function" {
+				continue
+			}
+			function := objectValue(definition.Get("function"))
+			name := stringValue(function.Get("name"))
+			category := categories[name]
+			if category == nil {
+				category = "Other"
+			}
+			result = append(result, j.New("name", name, "description", stringValue(function.Get("description")), "category", category, "source", "builtin"))
+		}
+		sort.SliceStable(result, func(i, k int) bool {
+			a, b := objectValue(result[i]), objectValue(result[k])
+			if a.Get("category") != b.Get("category") {
+				return stringValue(a.Get("category")) < stringValue(b.Get("category"))
+			}
+			return stringValue(a.Get("name")) < stringValue(b.Get("name"))
+		})
+		return j.New("result", result)
+	}
+	definitions := []any{}
+	registered := false
+	var sourceError error
+	checkedSource := false
+	for _, value := range entries {
+		entry := objectValue(value)
+		name := stringValue(entry.Get("name"))
+		if (op == "definition" || op == "prepare") && input.Get("name") != name {
+			continue
+		}
+		registered = true
+		if input.Get("contextualOnly") == true && entry.Get("contextual") != true {
+			continue
+		}
+		if entry.Get("agentRunner") == true && ctx.Get("agentRunner") != true || entry.Get("skills") == true && len(arrayValue(ctx.Get("skills"))) == 0 {
+			continue
+		}
+		var definition *j.Object
+		var err error
+		if entry.Has("playbook") {
+			if !checkedSource {
+				source, sourceError = h.registrySource(input)
+				checkedSource = true
+			}
+			err = sourceError
+		}
+		if err == nil {
+			definition, err = h.toolDefinition(entry, ctx, user)
+		}
+		if err != nil {
+			if entry.Has("playbook") && op == "definitions" {
+				log.Printf("Media tool definition %s unavailable: %v", name, err)
+				continue
+			}
+			return j.New("error", err.Error())
+		}
+		if op == "prepare" {
+			schema := objectValue(definition.Get("function")).Get("parameters")
+			return j.New("result", normalizeToolArguments(input.Get("args"), schema), "registered", true)
+		}
+		if input.Get("localize") != false && op != "definition" && !entry.Has("playbook") {
+			if err := h.localizeToolDefinition(definition, ctx); err != nil {
+				return j.New("error", err.Error())
+			}
+		}
+		if op == "definition" {
+			return j.New("result", definition)
+		}
+		definitions = append(definitions, definition)
+	}
+	if op == "definition" {
+		return j.New("result", nil)
+	}
+	if op == "prepare" {
+		return j.New("result", input.Get("args"), "registered", registered)
+	}
+	if op != "definitions" {
+		return j.New("error", "Unknown tool registry operation: "+op)
+	}
+	return j.New("result", definitions)
+}

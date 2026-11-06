@@ -1,3 +1,4 @@
+import { toolRegistry } from "./native-registry.ts"
 import type OpenAI from "openai"
 import type { ImagePart } from "@clara/shared"
 import type { SpeechSettings } from "@clara/shared/speech"
@@ -68,15 +69,7 @@ export interface BuiltinTool {
 }
 
 export function toolResultToText(result: string | ToolResult): string {
-	if (typeof result === "string") return result
-	const details: string[] = [result.text]
-	if (result.data && Object.keys(result.data).length > 0) {
-		details.push(`${llmString("tool_results.data_header")}\n${JSON.stringify(result.data)}`)
-	}
-	if (result.artifacts?.length) {
-		details.push(`${llmString("tool_results.artifacts_header")}\n${JSON.stringify(result.artifacts)}`)
-	}
-	return details.filter(Boolean).join("\n")
+	return typeof result === "string" ? result : toolRegistry("result-text", { result })
 }
 
 export function requiredStringArg(value: unknown, field: string): string {

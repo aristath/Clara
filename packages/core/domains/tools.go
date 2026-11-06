@@ -37,7 +37,7 @@ func (h *Handler) toolNumber(args *j.Object, field string) (any, error) {
 	if value == nil || value == "" {
 		return nil, nil
 	}
-	value = j.Number(value)
+	value = normalizeToolNumber(value)
 	if number, ok := value.(float64); ok && !math.IsNaN(number) && !math.IsInf(number, 0) {
 		return number, nil
 	}
@@ -54,6 +54,39 @@ func (h *Handler) tool(user string, input *j.Object) *j.Object {
 		args = j.New()
 	}
 	name := stringValue(input.Get("op"))
+	if name == "write_file" {
+		return h.writeFileTool(user, input)
+	}
+	if name == "read_identity" {
+		return h.readIdentityTool(user, input)
+	}
+	if name == "propose_identity_edit" {
+		return h.prepareIdentityTool(user, input)
+	}
+	if name == "finish_identity_edit" {
+		return h.finishIdentityTool(user, input)
+	}
+	if name == "load_skill" {
+		wanted, err := h.toolString(args, "name", true)
+		if err != nil {
+			return j.New("error", err.Error())
+		}
+		for _, value := range arrayValue(objectValue(input.Get("context")).Get("skills")) {
+			skill := objectValue(value)
+			if skill.Get("name") == wanted {
+				text, err := h.llmString("tool_results.contextual.skill_header", map[string]any{"skill_name": skill.Get("name"), "content": skill.Get("content")})
+				return fileReply(text, err)
+			}
+		}
+		text, err := h.llmString("tool_results.contextual.skill_not_found", map[string]any{"skill_name": wanted})
+		if err != nil {
+			return j.New("error", err.Error())
+		}
+		return j.New("result", j.New("ok", false, "text", text))
+	}
+	if name == "list_docs" || name == "read_doc" || name == "read_file" || name == "file-page" || name == "list_directory" {
+		return h.fileTool(user, input)
+	}
 	q, _ := input.Get("pending").(*j.Object)
 	path := ""
 	if strings.HasPrefix(name, "scratchpad_") {
@@ -115,23 +148,9 @@ func (h *Handler) tool(user string, input *j.Object) *j.Object {
 		case "scratchpad_json_read":
 			q.Set("op", "read-json")
 		case "scratchpad_list":
-			recursive := j.Bool(args.Get("recursive"))
-			if text, ok := recursive.(string); ok {
-				switch strings.ToLower(j.Trim(text)) {
-				case "on":
-					recursive = true
-				case "off":
-					recursive = false
-				}
-			}
-			if recursive != nil {
-				if _, ok := recursive.(bool); !ok {
-					message, err := h.llmString("tool_errors.boolean_required", map[string]any{"field": "recursive"})
-					if err != nil {
-						return j.New("error", err.Error())
-					}
-					return j.New("error", message)
-				}
+			recursive, err := h.toolBoolean(args.Get("recursive"), "recursive")
+			if err != nil {
+				return j.New("error", err.Error())
 			}
 			limit, err := h.toolNumber(args, "limit")
 			if err != nil {

@@ -184,12 +184,13 @@ func (o *Owner) Call(input *Object, checkpoint *Object) (reply *Object) {
 	if o.summaries == nil {
 		o.summaries = New()
 	}
-	cacheRead := q.Get("op") == "read" || q.Get("op") == "autonomy" && q.Get("action") == "application"
+	application := q.Get("op") == "autonomy" && (q.Get("action") == "application" || q.Get("action") == "tool-messages")
+	cacheRead := q.Get("op") == "read" || application
 	var before []byte
 	if cacheRead {
 		before = Encode(o.summaries)
 	}
-	if q.Get("op") == "autonomy" && q.Get("action") == "application" {
+	if application {
 		q.Set("sessionSummaries", o.summaries)
 	}
 	value, err := Run(q)

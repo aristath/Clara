@@ -96,6 +96,9 @@ func (e scratchpadSyntax) Error() string { return "Invalid scratchpad JSON" }
 
 func runScratchpad(q Request) (any, error) {
 	path, err := scratchpadPath(q.Root, q.Path)
+	if q.Domain == "file-write" {
+		path, err = filepath.Abs(q.Path)
+	}
 	if err != nil {
 		return nil, err
 	}

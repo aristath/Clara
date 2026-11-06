@@ -1,32 +1,17 @@
-import { readFile, readdir, writeFile } from "node:fs/promises"
-import { llmString } from "../llm/strings"
-import { estimateToolResultTokens, readStoredToolResult } from "../chat/tool-result-files"
+import { executeDomainTool } from "../core/domain-tools.ts"
+import { readStoredToolResult } from "../chat/tool-result-files"
+import { builtinToolDefinition } from "./native-registry.ts"
 import { MODEL_RESULT_BYTES } from "./result-context"
-import { assertIdentityFileAccess } from "../core/identity"
-import { optionalBooleanArg, requiredStringArg, stringArg, type BuiltinTool, type ToolResult } from "./types"
+import { requiredStringArg, type BuiltinTool, type ToolResult } from "./types"
 
 const DEFAULT_READ_CHARACTERS = 16_000
 const MAX_READ_CHARACTERS = 16_000
-const MAX_READ_TOKENS = 4_000
 
 export const filesystemTools: BuiltinTool[] = [
 	{
 		name: "read_tool_result",
-		definition: {
-			type: "function",
-			function: {
-				name: "read_tool_result",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						result_id: { type: "string", description: "" },
-						offset: { type: "number", description: "" },
-						max_chars: { type: "number", description: "" },
-					},
-					required: ["result_id"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("read_tool_result")
 		},
 		execute: async ({ result_id, offset, max_chars }, ctx) => {
 			const sessionId = ctx?.sessionId?.trim()
@@ -44,124 +29,31 @@ export const filesystemTools: BuiltinTool[] = [
 	},
 	{
 		name: "read_file",
-		definition: {
-			type: "function",
-			function: {
-				name: "read_file",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						path: { type: "string", description: "" },
-						offset: { type: "number", description: "" },
-						max_chars: { type: "number", description: "" },
-					},
-					required: ["path"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("read_file")
 		},
-		execute: async ({ path, offset, max_chars }, ctx) => {
-			assertIdentityFileAccess(requiredStringArg(path, "path"), false, ctx?.profile)
-			// Original deterministic playbook calls consume the complete raw file as data.
-			if (ctx?.playbookId && !ctx.modelFacing && offset === undefined && max_chars === undefined)
-				return readFile(requiredStringArg(path, "path"), "utf-8")
-			return readFileChunk(
-				requiredStringArg(path, "path"),
-				pagingInteger(offset, "offset", 0),
-				pagingInteger(max_chars, "max_chars", DEFAULT_READ_CHARACTERS, 1, MAX_READ_CHARACTERS),
-			)
-		},
+		execute: (args, ctx) => executeDomainTool<string | ToolResult>("read_file", args, ctx),
 	},
 
 	{
 		name: "write_file",
-		definition: {
-			type: "function",
-			function: {
-				name: "write_file",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						path: { type: "string", description: "" },
-						content: { type: "string", description: "" },
-						append: { type: "boolean", description: "" },
-					},
-					required: ["path", "content"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("write_file")
 		},
-		execute: async ({ path, content, append }) => {
-			const targetPath = requiredStringArg(path, "path")
-			assertIdentityFileAccess(targetPath, true)
-			const text = stringArg(content, "content")
-			await writeFile(targetPath, text, {
-				encoding: "utf-8",
-				flag: optionalBooleanArg(append, "append") === true ? "a" : "w",
-			})
-			return llmString("tool_results.write_file.ok", { bytes: text.length, path: targetPath })
-		},
+		execute: (args, ctx) => executeDomainTool<string>("write_file", args, ctx),
 	},
 
 	{
 		name: "list_directory",
-		definition: {
-			type: "function",
-			function: {
-				name: "list_directory",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						path: { type: "string", description: "" },
-					},
-					required: ["path"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("list_directory")
 		},
-		execute: async ({ path }) => {
-			const entries = await readdir(requiredStringArg(path, "path"), { withFileTypes: true })
-			return entries
-				.map(
-					(e) =>
-						`${e.isDirectory() ? llmString("tool_results.list_directory.directory") : llmString("tool_results.list_directory.file")} ${e.name}`,
-				)
-				.join("\n")
-		},
+		execute: (args, ctx) => executeDomainTool<string>("list_directory", args, ctx),
 	},
 ]
 
-export async function readFileChunk(
-	path: string,
-	offset = 0,
-	maxCharacters = DEFAULT_READ_CHARACTERS,
-): Promise<ToolResult> {
-	const characters = [...(await readFile(path, "utf-8"))]
-	let endOffset = Math.min(characters.length, offset + maxCharacters)
-	let chunk = characters.slice(offset, endOffset).join("")
-	if (estimateToolResultTokens(chunk) > MAX_READ_TOKENS) {
-		let low = offset
-		let high = endOffset
-		while (low < high) {
-			const candidate = Math.ceil((low + high) / 2)
-			if (estimateToolResultTokens(characters.slice(offset, candidate).join("")) <= MAX_READ_TOKENS)
-				low = candidate
-			else high = candidate - 1
-		}
-		endOffset = low
-		chunk = characters.slice(offset, endOffset).join("")
-	}
-	return {
-		ok: true,
-		text: chunk,
-		data: {
-			path,
-			offset,
-			endOffset,
-			totalCharacters: characters.length,
-			nextOffset: endOffset < characters.length ? endOffset : null,
-		},
-	}
+export function readFileChunk(path: string, offset = 0, maxCharacters = DEFAULT_READ_CHARACTERS): Promise<ToolResult> {
+	return executeDomainTool("file-page", { path, offset, max_chars: maxCharacters })
 }
 
 function pagingInteger(
