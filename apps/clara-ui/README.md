@@ -40,7 +40,9 @@ unconfirmed sends are kept in tab storage; retry keeps the same request ID.
 Opening an accessible chat also queues background compaction; transient failures
 retry without blocking the chat. The document scrolls as chat history grows; the composer stays above the system
 strip. Streaming follows the latest reply only while the reader stays within
-48px of the page bottom. Replies covered by the composer are not marked read. The context counter uses the smaller
+48px of the page bottom. Routine activity uses a reserved single-line strip so memory preparation, processing,
+connection updates, and notices do not shift the conversation. Errors retain their details and retry actions.
+Replies covered by the composer are not marked read. The context counter uses the smaller
 of the configured limit and the model's reported capacity when both are available.
 
 Message presentation reuses the existing UI's framework-independent helpers:

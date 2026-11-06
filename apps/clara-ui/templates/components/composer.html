@@ -175,6 +175,19 @@
 		margin: 0.5rem 0;
 		overflow-wrap: anywhere;
 	}
+	.chat-activity {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		height: 1.75rem;
+	}
+	.chat-activity > .chat-status {
+		min-width: 0;
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.chat-error {
 		color: var(--clara-danger);
 	}
@@ -315,22 +328,31 @@
 		</div>
 	</div>
 	<div class="chat-dock" x-ref="dock">
-		<div
-			class="chat-status"
-			role="status"
-			aria-live="polite"
-			aria-label="Live connection"
-			x-show="profile && liveStatus !== 'live'"
-			x-text="liveStatus === 'connecting' ? 'Connecting…' : 'Live updates disconnected; reconnecting…'"
-		></div>
-		<div class="chat-status" role="status" aria-live="polite" x-show="running" x-text="processingLabel"></div>
-		<div class="chat-status" role="status" x-show="recallBusy || recallError">
-			<span x-text="recallBusy ? 'Preparing memories…' : 'Memories could not be prepared: ' + recallError"></span>
-			<button type="button" x-show="recallError && !recallBusy" @click="prepareRecall(true)">
-				Retry memories
-			</button>
+		<div class="chat-activity">
+			<div
+				class="chat-status"
+				role="status"
+				aria-live="polite"
+				aria-label="Live connection"
+				x-show="profile && liveStatus !== 'live'"
+				x-text="liveStatus === 'connecting' ? 'Connecting…' : 'Live updates disconnected; reconnecting…'"
+				:title="liveStatus === 'connecting' ? 'Connecting…' : 'Live updates disconnected; reconnecting…'"
+			></div>
+			<div
+				class="chat-status"
+				role="status"
+				aria-live="polite"
+				x-show="running"
+				x-text="processingLabel"
+				:title="processingLabel"
+			></div>
+			<div class="chat-status" role="status" x-show="recallBusy" style="display: none">Preparing memories…</div>
+			<p class="chat-status" role="status" x-show="notice" x-text="notice" :title="notice"></p>
 		</div>
-		<p class="chat-status" role="status" x-show="notice" x-text="notice"></p>
+		<div class="chat-status" role="status" x-show="recallError && !recallBusy">
+			<span x-text="'Memories could not be prepared: ' + recallError"></span>
+			<button type="button" @click="prepareRecall(true)">Retry memories</button>
+		</div>
 		<p
 			class="chat-status chat-error"
 			role="alert"

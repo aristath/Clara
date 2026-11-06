@@ -70,6 +70,65 @@ try {
 	await page.clock.fastForward(10000)
 	await refresh()
 	assert.equal(compactions.length, 2, "ordinary refreshes must not requeue accepted preparation")
+	// Routine activity must not resize the dock or move the conversation, even
+	// when several long labels arrive together on a phone or while following.
+	for (const width of [390, 1280]) {
+		await page.setViewportSize({ width, height: 844 })
+		for (const gap of [200, 0]) {
+			const activity = async (status = {}) => {
+				await page.evaluate(async (status) => {
+					const { default: Alpine } = await import("/vendor/alpine.min.js")
+					const state = Alpine.$data(document.querySelector(".chat-workspace"))
+					Object.assign(state, {
+						recallBusy: false,
+						notice: "",
+						liveStatus: "live",
+						activity: null,
+						...status,
+					})
+					state.queue = { ...state.queue, run: status.activity ? { id: "status-only" } : null }
+				}, status)
+				await page.clock.runFor(50)
+			}
+			await activity()
+			await page.locator("html").evaluate((node, gap) => {
+				node.scrollTop = node.scrollHeight - node.clientHeight - gap
+			}, gap)
+			await page.clock.runFor(50)
+			const geometry = () =>
+				page.evaluate(() => {
+					const dock = document.querySelector(".chat-dock").getBoundingClientRect(),
+						message = document.querySelector(".chat-message").getBoundingClientRect(),
+						viewport = document.scrollingElement
+					return {
+						dockY: dock.y,
+						dockHeight: dock.height,
+						messageY: message.y,
+						scrollTop: viewport.scrollTop,
+						height: viewport.scrollHeight,
+					}
+				})
+			const before = await geometry()
+			for (const status of [
+				{ recallBusy: true },
+				{ activity: { label: "Processing…" } },
+				{ liveStatus: "connecting" },
+				{ liveStatus: "disconnected" },
+				{ notice: "Temporary notice. ".repeat(20) },
+				{
+					recallBusy: true,
+					activity: { label: "Long activity label. ".repeat(20) },
+					liveStatus: "disconnected",
+					notice: "Temporary notice. ".repeat(20),
+				},
+				{},
+			]) {
+				await activity(status)
+				assert.deepEqual(await geometry(), before, `activity must not shift chat at ${width}px, gap ${gap}`)
+			}
+		}
+	}
+	await page.setViewportSize({ width: 390, height: 844 })
 	await page.evaluate(async () => {
 		const { default: Alpine } = await import("/vendor/alpine.min.js")
 		const body = new ReadableStream({
