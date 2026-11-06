@@ -432,7 +432,7 @@ try {
 	profile = null
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")))
 	await page.getByRole("button", { name: "Sign in", exact: true }).waitFor()
-	assert.equal(await table.isVisible(), false)
+	await table.waitFor({ state: "hidden" })
 	assert.deepEqual(errors, [])
 	console.log(
 		"PASS: native Go-backed file navigation/sorting/previews/protected editors, draft/save recovery, file/folder/rename/delete/copy, image/raw reads, partial/lost upload recovery without duplicates, read races, profile isolation and 320/390/1280px layouts.",

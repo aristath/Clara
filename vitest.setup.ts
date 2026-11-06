@@ -1,5 +1,3 @@
-import "@testing-library/jest-dom/vitest"
-
 // Node 26's native webstorage leaves window.localStorage undefined in jsdom tests
 // unless the process was started with --localstorage-file. Give the jsdom window a
 // minimal in-memory stand-in so tests that clear/read localStorage keep working.

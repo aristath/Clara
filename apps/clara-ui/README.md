@@ -111,6 +111,11 @@ Memory administration opens Songya on the browser hostname, port 8664, in a new
 tab. Clara retains six recall policy settings; Songya owns embedding/storage
 configuration and records.
 
+The existing theme preference key and mobile authentication protocol identifiers
+are persisted contracts, not frontend dependencies. They are retained so UI
+retirement does not reset preferences or require phones to pair again. Historical
+`/app/*` conversation links remain redirects to native pages.
+
 Core owns authentication, profile and domain API admission. Native API requests
 carry the advisory loaded-profile guard, and stale-profile requests are rejected
 before side effects. Private owner calls remain on mode-0600 Unix sockets. UI

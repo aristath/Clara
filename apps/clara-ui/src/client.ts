@@ -1,7 +1,6 @@
-import { configureLiveClient, live } from "./live-client"
+import { live } from "./live-client"
 import { ClaraApiError, createClaraClient, LIVE_RECEIPT_HEADER, EXPECTED_USER_HEADER } from "@clara/shared"
 
-let apiBaseUrl = ""
 let expectedRequestUser: string | null = null
 /** Native views bind requests to their loaded profile. */
 export function setExpectedRequestUser(userId: string | null) {
@@ -11,11 +10,6 @@ function profileHeaders(headers?: HeadersInit) {
 	const scoped = new Headers(headers)
 	if (expectedRequestUser) scoped.set(EXPECTED_USER_HEADER, expectedRequestUser)
 	return scoped
-}
-
-export function configureClaraClient(config: { apiBaseUrl: string }) {
-	apiBaseUrl = config.apiBaseUrl
-	configureLiveClient(apiBaseUrl)
 }
 
 const http = createClaraClient({
@@ -28,7 +22,7 @@ const http = createClaraClient({
 			/^\/api\/(chat\/(queue|steer|stop)|sessions(\/[^/]+(\/(messages|reactions))?)?)$/.test(path)
 		const deadline = finiteChatRequest ? AbortSignal.timeout(45_000) : undefined
 		const signal = deadline && init?.signal ? AbortSignal.any([deadline, init.signal]) : (init?.signal ?? deadline)
-		return fetch(withApiBase(input), {
+		return fetch(input, {
 			credentials: "same-origin",
 			...init,
 			headers: profileHeaders(init?.headers),
@@ -37,22 +31,13 @@ const http = createClaraClient({
 	},
 })
 
-export function apiUrl(path: string): string {
-	return `${apiBaseUrl}${path}`
-}
-
-function withApiBase(input: RequestInfo | URL): RequestInfo | URL {
-	if (!apiBaseUrl || typeof input !== "string" || !input.startsWith("/")) return input
-	return apiUrl(input)
-}
-
 export const clara = {
 	...http,
 	chat: { ...http.chat, reconnect: live.openChat },
 	playbooks: {
 		...http.playbooks,
 		startRun: async (...[id, options = {}]: Parameters<typeof http.playbooks.startRun>) => {
-			const response = await fetch(withApiBase(`/api/playbooks/${encodeURIComponent(id)}/run`), {
+			const response = await fetch(`/api/playbooks/${encodeURIComponent(id)}/run`, {
 				method: "POST",
 				credentials: "same-origin",
 				headers: profileHeaders({
@@ -82,7 +67,7 @@ export const clara = {
 			}
 		},
 		reconnectRun: async (id: string, signal?: AbortSignal) => {
-			const response = await fetch(withApiBase(`/api/playbooks/${encodeURIComponent(id)}/run`), {
+			const response = await fetch(`/api/playbooks/${encodeURIComponent(id)}/run`, {
 				credentials: "same-origin",
 				headers: profileHeaders({ Accept: "application/json", [LIVE_RECEIPT_HEADER]: "1" }),
 				signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45_000)]) : AbortSignal.timeout(45_000),

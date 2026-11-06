@@ -475,7 +475,7 @@
 			return null
 		}
 	}
-	// Markdown is parsed in an inert fragment. Unlike React, native HTML needs event attributes removed before insertion.
+	// Parse Markdown in an inert fragment and strip executable elements and event attributes before insertion.
 	function markdown(text) {
 		const template = document.createElement("template")
 		template.innerHTML = renderMarkdown(text)

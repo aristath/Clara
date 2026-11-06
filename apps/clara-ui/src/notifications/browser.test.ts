@@ -25,19 +25,11 @@ vi.mock("firebase/messaging", () => ({
 	register: mocks.register,
 	unregister: mocks.unregister,
 }))
-vi.mock("../client", () => ({ apiUrl: (path: string) => path }))
-import {
-	browserPushEnabled,
-	enableBrowserPush,
-	disableBrowserPush,
-	syncBrowserPush,
-	configureBrowserPushWorker,
-} from "./browser"
+import { browserPushEnabled, enableBrowserPush, disableBrowserPush, syncBrowserPush } from "./browser"
 
 let requestPermission: ReturnType<typeof vi.fn>
 let fetcher: ReturnType<typeof vi.fn<(path: string, init?: RequestInit) => Promise<Response>>>
 beforeEach(() => {
-	configureBrowserPushWorker("/app/firebase-messaging-sw.js", "/app/")
 	vi.clearAllMocks()
 	localStorage.clear()
 	requestPermission = vi.fn().mockResolvedValue("granted")
@@ -73,7 +65,6 @@ beforeEach(() => {
 	mocks.show.mockResolvedValue(undefined)
 })
 it("registers the native UI worker with the scope that controls /chat", async () => {
-	configureBrowserPushWorker("/generated/firebase-messaging-sw.min.js", "/")
 	await enableBrowserPush("one")
 	expect(mocks.workerRegister).toHaveBeenCalledWith("/generated/firebase-messaging-sw.min.js", {
 		scope: "/",

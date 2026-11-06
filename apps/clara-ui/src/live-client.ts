@@ -380,12 +380,8 @@ export class LiveClient {
 		}
 	}
 }
-let baseUrl = ""
 export const live = new LiveClient(() => {
-	const url = new URL(`${baseUrl}/api/live/ws`, location.href)
+	const url = new URL("/api/live/ws", location.href)
 	url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
 	return url.href
 })
-export function configureLiveClient(url: string) {
-	baseUrl = url
-}

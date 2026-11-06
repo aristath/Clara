@@ -14,7 +14,7 @@ func TestPagesWithoutCore(t *testing.T) {
 	backend := httptest.NewServer(http.NotFoundHandler())
 	backend.Close()
 	handler := NewHandler(os.DirFS("web"), os.DirFS("templates"), http.NotFoundHandler())
-	for _, path := range []string{"/chat", "/calendar", "/todos", "/overview", "/profile", "/playbooks", "/runs", "/desktop", "/files", "/media", "/memory", "/skills", "/settings", "/connect", "/diagnostics", "/more", "/vendor/alpine.min.js"} {
+	for _, path := range []string{"/chat", "/calendar", "/todos", "/overview", "/profile", "/playbooks", "/runs", "/desktop", "/files", "/media", "/memory", "/skills", "/settings", "/connect", "/diagnostics", "/more", "/vendor/alpine.min.js", "/favicon.ico", "/favicon.svg", "/robots.txt"} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest("GET", path, nil))

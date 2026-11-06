@@ -16,12 +16,10 @@ const (
 	LocalHeader      = "X-Clara-Local-Service-Request"
 )
 
-// NewLegacyHandler is shared by the application entry and future native UI host.
-// Declared M1 legacy contract (all methods): /api/*, /app, /app/*, /,
-// /favicon.ico, /favicon.svg, /robots.txt, and all unmatched paths for Node's
-// cookie-aware not-found response. The latter is an explicit legacy owner, not
-// error fallback. Later native handlers replace routes before this handler runs;
-// an attempted native operation must never dispatch here after failing.
+// NewLegacyHandler forwards remaining execution APIs, explicitly supported wrapper
+// routes, and unmatched paths to the private Node owner. Auth, domain handlers,
+// and native UI pages/assets are resolved before this handler runs. A failed
+// native operation must never dispatch here as a fallback.
 func NewLegacyHandler(upstream *url.URL, credentialPath string) http.Handler {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil

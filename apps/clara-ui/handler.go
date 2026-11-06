@@ -30,6 +30,7 @@ func NewHandler(assets, views fs.FS, next http.Handler) http.Handler {
 	mux.Handle("/vendor/", files)
 	mux.Handle("/generated/", files)
 	mux.Handle("/favicon.svg", files)
+	mux.Handle("/favicon.ico", files)
 	mux.Handle("/robots.txt", files)
 	mux.HandleFunc("/generated/firebase-messaging-sw.min.js", func(w http.ResponseWriter, r *http.Request) {
 		// The native UI lives at /chat, outside the generated asset directory.

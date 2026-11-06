@@ -1,10 +1,9 @@
-# SvelteKit / Vite
+# Dependencies and build output
 node_modules
 .output
 .vercel
 .netlify
 .wrangler
-/.svelte-kit
 /build
 apps/*/dist
 /apps/clara-ui/web/generated/

@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ openPlaybook: vi.fn(), openChat: vi.fn(), configure: vi.fn() }))
+const mocks = vi.hoisted(() => ({ openPlaybook: vi.fn(), openChat: vi.fn() }))
 vi.mock("./live-client", () => ({
 	live: { openPlaybook: mocks.openPlaybook, openChat: mocks.openChat },
-	configureLiveClient: mocks.configure,
 }))
-import { clara, configureClaraClient, setExpectedRequestUser } from "./client"
+import { clara, setExpectedRequestUser } from "./client"
 afterEach(() => {
-	configureClaraClient({ apiBaseUrl: "" })
 	setExpectedRequestUser(null)
 	vi.unstubAllGlobals()
 	vi.clearAllMocks()
@@ -21,10 +19,9 @@ it("keeps playbook execution on finite HTTP and preserves reasoning effort befor
 		},
 	})
 	mocks.openPlaybook.mockResolvedValue(body)
-	configureClaraClient({ apiBaseUrl: "https://clara.example" })
 	expect(await clara.playbooks.startRun("p", { reasoning_effort: "high", inputs: { scene: "story" } })).toBe(body)
 	const [url, options] = fetcher.mock.calls[0]
-	expect(url).toBe("https://clara.example/api/playbooks/p/run")
+	expect(url).toBe("/api/playbooks/p/run")
 	expect(new Headers(options?.headers).get("Accept")).toBe("application/json")
 	expect(new Headers(options?.headers).get("X-Clara-Run-Receipt")).toBe("1")
 	expect(new Headers(options?.headers).get("X-Clara-Expected-User")).toBeNull()

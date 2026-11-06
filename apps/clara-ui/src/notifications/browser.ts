@@ -1,19 +1,10 @@
 import { initializeApp, getApps } from "firebase/app"
 import { getMessaging, isSupported, onMessage, onRegistered, register, unregister } from "firebase/messaging"
-import { apiUrl } from "../client"
 import { clientUuid } from "@clara/shared/client-id"
 
 const enabledKey = (userId: string) => `clara.push.enabled.${userId}`
 const pendingKey = (userId: string) => `clara.push.pending.${userId}`
 const changed = () => window.dispatchEvent(new Event("clara-push-status-changed"))
-let workerUrl = "/app/firebase-messaging-sw.js"
-let workerScope = "/app/"
-
-/** Each UI supplies the worker it serves, while sharing registration and privacy policy. */
-export function configureBrowserPushWorker(url: string, scope: string) {
-	workerUrl = url
-	workerScope = scope
-}
 export const browserPushEnabled = (userId: string) => localStorage.getItem(enabledKey(userId)) === "true"
 function installationId(): string {
 	let id = localStorage.getItem("clara.push.id")
@@ -24,14 +15,14 @@ function installationId(): string {
 	return id
 }
 async function config() {
-	const response = await fetch(apiUrl("/api/push/config"), { credentials: "same-origin", cache: "no-store" })
+	const response = await fetch("/api/push/config", { credentials: "same-origin", cache: "no-store" })
 	if (!response.ok) throw new Error("Could not load notification settings. Try again.")
 	const config = (await response.json()) as { web: Record<string, string>; vapidKey: string; ready: boolean }
 	if (!config.ready || !config.vapidKey) throw new Error("Notifications have not been configured on Clara yet.")
 	return config
 }
 async function subscription(method: "POST" | "DELETE", body: Record<string, unknown>) {
-	const response = await fetch(apiUrl("/api/push/subscriptions"), {
+	const response = await fetch("/api/push/subscriptions", {
 		method,
 		credentials: "same-origin",
 		headers: { "Content-Type": "application/json" },
@@ -53,10 +44,13 @@ export function syncBrowserPush(userId: string): Promise<void> {
 		const settings = await config()
 		const app = getApps().find((app) => app.name === "clara-push") ?? initializeApp(settings.web, "clara-push")
 		const messaging = getMessaging(app)
-		const serviceWorkerRegistration = await navigator.serviceWorker.register(workerUrl, {
-			scope: workerScope,
-			type: "module",
-		})
+		const serviceWorkerRegistration = await navigator.serviceWorker.register(
+			"/generated/firebase-messaging-sw.min.js",
+			{
+				scope: "/",
+				type: "module",
+			},
+		)
 		await navigator.serviceWorker.ready
 		await new Promise<void>((resolve, reject) => {
 			const timer = setTimeout(() => {
@@ -90,9 +84,7 @@ export function syncBrowserPush(userId: string): Promise<void> {
 			if (!data?.id || !data.binding || !browserPushEnabled(userId) || Notification.permission !== "granted")
 				return
 			void fetch(
-				apiUrl(
-					`/api/push/subscriptions?id=${encodeURIComponent(data.id)}&binding=${encodeURIComponent(data.binding)}`,
-				),
+				`/api/push/subscriptions?id=${encodeURIComponent(data.id)}&binding=${encodeURIComponent(data.binding)}`,
 				{ credentials: "same-origin", cache: "no-store" },
 			)
 				.then(async (response) => {

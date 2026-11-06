@@ -1325,11 +1325,12 @@
 			const caret = token.start + item.emoji.length
 			this.emojiMatches = []
 			this.emojiToken = null
-			this.$nextTick(() => {
-				this.inputElement.focus()
-				this.inputElement.setSelectionRange(caret, caret)
-				this.resizeInput()
-			})
+			// Commit the value and caret together. A deferred selection change can
+			// move the caret after the user has already continued typing.
+			this.inputElement.value = this.draft
+			this.inputElement.focus()
+			this.inputElement.setSelectionRange(caret, caret)
+			this.resizeInput()
 		},
 		dismissSuggestions() {
 			this.emojiMatches = []

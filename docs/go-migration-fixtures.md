@@ -207,9 +207,9 @@ Run the following from the checkout root. `npm test` builds the existing native
 executables before the selected unit suites:
 
 ```sh
-npm test -- src/lib/server/core src/lib/server/chat src/lib/server/subconscious src/lib/server/tools/jobs src/lib/server/tools/workflows src/lib/server/automations src/lib/server/playbooks src/lib/server/notifications src/server/go-host.test.ts src/server/local-service-request.test.ts src/server/live.test.ts src/server/routes/api/playbooks apps/clara-web/src/live-client.test.ts
-npm run web:build
-npx vitest run --config vitest.e2e.config.ts src/server/chat-send.e2e.ts src/server/chat-privacy.e2e.ts src/server/subconscious-inspector.e2e.ts src/server/mobile-web.e2e.ts src/server/playbook-pipeline.e2e.ts src/server/notifications.e2e.ts src/server/media-library.e2e.ts
+npm test -- src/lib/server/core src/lib/server/chat src/lib/server/subconscious src/lib/server/tools/jobs src/lib/server/tools/workflows src/lib/server/automations src/lib/server/playbooks src/lib/server/notifications src/server/go-host.test.ts src/server/local-service-request.test.ts src/server/live.test.ts src/server/routes/api/playbooks apps/clara-ui/src/live-client.test.ts
+npm run build
+npx vitest run --config vitest.e2e.config.ts src/server/chat-send.e2e.ts src/server/chat-privacy.e2e.ts src/server/mobile-web.e2e.ts src/server/playbook-pipeline.e2e.ts apps/clara-ui/native.e2e.ts
 ```
 
 From the checkout root, run native fixture/recovery checks:

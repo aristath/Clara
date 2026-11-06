@@ -1,8 +1,7 @@
 import type { CalendarEntry, CalendarAnchor, EventDateParts } from "@clara/shared"
-import { DATE_LOCALE } from "../../format"
-export { DATE_LOCALE } from "../../format"
 import { dateInputParts, dateInputValue } from "./date-input"
 
+export const DATE_LOCALE = "en-GB"
 export const DAY_MS = 24 * 60 * 60 * 1000
 // Dates below encode wall parts already normalized by Go. UTC keeps the
 // browser's own DST rules out of display and editor arithmetic.

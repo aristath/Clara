@@ -36,7 +36,7 @@ try {
 	const action = { type: "tool_call", id: "action", name: "example", args: { value: 1 } }
 	const fixture = page.locator("#message-fixture")
 	const render = (parts) => page.evaluate((parts) => window.messageFixture.render(parts), parts)
-	// The same authored Markdown/action boundaries exercised by MessageProse.test.tsx.
+	// Exercise authored Markdown and message-action boundaries in the native renderer.
 	const parts = [
 		text("# Heading\n\n**Before "),
 		action,

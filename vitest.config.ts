@@ -8,20 +8,15 @@ export default mergeConfig(
 			setupFiles: ["./vitest.setup.ts"],
 			include: [
 				"src/**/*.{test,spec}.ts",
-				"apps/clara-ui/src/**/*.{test,spec}.{ts,tsx}",
+				"apps/clara-ui/src/**/*.{test,spec}.ts",
 				"packages/*/src/**/*.{test,spec}.ts",
 			],
 			environment: "node",
 			coverage: {
 				provider: "v8",
 				reporter: ["text", "lcov"],
-				include: [
-					"src/**/*.ts",
-					"apps/clara-ui/src/**/*.{ts,tsx}",
-					"packages/*/src/**/*.ts",
-					"scripts/**/*.ts",
-				],
-				exclude: ["**/*.{test,spec}.{ts,tsx}", "**/*.d.ts"],
+				include: ["src/**/*.ts", "apps/clara-ui/src/**/*.ts", "packages/*/src/**/*.ts", "scripts/**/*.ts"],
+				exclude: ["**/*.{test,spec}.ts", "**/*.d.ts"],
 			},
 		},
 	}),

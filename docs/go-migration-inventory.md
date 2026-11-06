@@ -4,6 +4,19 @@ This is the M0.2 source inventory for [the Go migration roadmap](go-migration-ro
 It assigns existing responsibilities; it does not add a runtime, remove a capability,
 or complete the later ownership/fixture/implementation milestones.
 
+## Native UI retirement update
+
+The React workspace and its entry points were removed in `97d008e8`. The native
+UI is integrated in the public Go application through
+[its handler](../apps/clara-ui/handler.go). Browser modules, templates and checks
+live under `apps/clara-ui`; the separate prototype Core and frontend servers are
+retired. Existing conversation links redirect to native pages.
+
+The census and old paths below are the historical M0.2 baseline, not retained
+application code or instructions to restore a second UI. Framework-independent
+browser helpers now belong to the native UI. Remaining application TypeScript
+and backend handoffs are still tracked by M6.4–M6.5 and the domain milestones.
+
 ## Baseline and coverage
 
 Baseline: `6c51c7c824b4e72d920668d438e5e0d297f114e1` (merged image adapter details,

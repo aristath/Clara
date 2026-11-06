@@ -358,22 +358,20 @@ provider callback, hardware resource, native-worker supervisor or application st
 
 ### M6 — Finish the native UI and browser boundary, in parallel
 
-Use the UI session's current checklist as the live source for page progress. At
-the M0.1 inspection, its branch includes Chat, Calendar, TODOs, Overview, Profile,
-Playbooks, Runs, Desktop, Files and Media library work; Memory is next. These are reuse candidates,
-not checked-off releases in this roadmap. Keep its preview servers untouched.
+The native page migration and React retirement are integrated on main at
+`97d008e8`. [The migration record](../apps/clara-ui/MIGRATION.md) contains the
+page parity and recovery checks. The Go public application now serves native
+pages and assets. The remaining application TypeScript and backend ownership
+handoffs below are separate work; UI integration does not complete them.
 
-- [ ] **M6.1** Review and integrate completed branch pages, including expected-user
+- [x] **M6.1** Review and integrate completed branch pages, including expected-user
       save guards, private-run filtering and cancellation behavior. Preserve mobile
       chat usability and the agreed compact control surface.
-- [ ] **M6.2** Finish Memory with editor/recall/settings;
-      Skills; all nested Settings editors; Connect; Diagnostics; and More/global
-      shell/navigation, including the full terminal interface.
-- [ ] **M6.3** Remove imports from the old `apps/clara-web` tree. The native UI's
-      `client`, `core`, `editor`, `desktop`, `notifications` and notification-worker
-      entries still include TS/browser dependencies and shared React-era helpers.
-      Replace/extract their chat rendering, reconnect, voice/audio, calendar/todo and
-      playbook behavior before deleting their predecessors.
+- [x] **M6.2** Complete Memory's Songya handoff and recall settings, Skills, nested
+      Settings editors, Connect, Diagnostics, More and the global terminal.
+- [x] **M6.3** Remove old-tree imports. Browser helpers and their tests now live in
+      `apps/clara-ui/src`; editor, desktop and notification entries retain only
+      their actual native browser dependencies. The prototype Node Core is retired.
 - [ ] **M6.4** Retire remaining application TS/TSX and duplicated shared policy in
       `packages/clara-shared`. Keep Go authoritative for permissions and persisted
       contracts. Use minimal browser JavaScript for interaction and, where needed,
@@ -382,9 +380,10 @@ not checked-off releases in this roadmap. Keep its preview servers untouched.
       Preserve browser notifications, Android wrapper behavior, uploads, media,
       editing, accessibility and reconnect. Account explicitly for retained browser
       libraries such as the editor and Guacamole client.
-- [ ] **M6.6** Remove the old React application, old application entry points and
-      the native UI's Node API proxy after callers are gone. Serve pages/assets from
-      the Go application; verify actual served assets on release.
+- [x] **M6.6** Remove the React application, its entry points and the separate
+      native UI prototype proxy. The Go application serves pages/assets and
+      redirects old conversation links. Normal Go and browser gates verify these
+      routes; verify the deployed revision and served assets during release.
 
 Exit: the complete shipped interface uses the Go application. No retained TS
 application helper or old React import is hidden behind the native pages.

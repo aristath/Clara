@@ -218,10 +218,21 @@ try {
 	await page.waitForTimeout(50)
 	assert.equal(await page.locator(".chat-history .chat-pending-send").count(), 0)
 	pending = []
-	await input.fill(":smil")
-	await page.getByRole("listbox", { name: "Emoji suggestions" }).waitFor()
-	await input.press("Enter")
-	assert.ok(!(await input.inputValue()).includes(":smil"))
+	// Hold deferred UI callbacks while typing, then release them before the next
+	// character. Emoji completion must never move a user's newer caret.
+	await page.clock.install()
+	await input.fill("Quick :facep")
+	await page.getByRole("option", { name: /:facepalm:$/ }).waitFor()
+	await page.clock.pauseAt(new Date(Date.now() + 50))
+	try {
+		await input.press("Enter")
+		await input.pressSequentially(" indeed")
+		await page.clock.runFor(100)
+		await input.press("!")
+		assert.equal(await input.inputValue(), "Quick 🤦 indeed!")
+	} finally {
+		await page.clock.resume()
+	}
 	assert.equal(enqueues.length, 1)
 	await input.fill("/he")
 	await page.getByRole("button", { name: "/help Show slash commands." }).click()
