@@ -109,7 +109,10 @@
 		class="chat-media-dialog"
 		aria-label="Media preview"
 		aria-modal="true"
+		:aria-busy="loading || navigating"
+		:aria-keyshortcuts="navigation && mode === 'preview' ? 'ArrowLeft ArrowRight' : null"
 		@cancel.prevent="close()"
+		@keydown="navigate($event)"
 		@click="if ($event.target === $refs.dialog) close()"
 	>
 		<div class="media-head">
@@ -329,6 +332,8 @@
 		previewError: false,
 		truncated: false,
 		returnFocus: null,
+		navigation: null,
+		navigating: false,
 		speechMime: SPEECH_RECIPE_MIME,
 		formatBytes: formatFileSize,
 		get kind() {
@@ -380,12 +385,16 @@
 			}
 			return false
 		},
-		open({ id, action = "preview", profile = null }) {
+		open({ id, action = "preview", profile = null, navigation = null }) {
 			if (this.busy || !id) return
 			this.persist()
+			this.pausePlayback()
+			if (!this.$refs.dialog.open) this.returnFocus = document.activeElement
 			this.generation++
 			this.controller?.abort()
 			this.id = String(id)
+			this.navigation = navigation
+			this.navigating = false
 			this.asset = null
 			this.profile = expectedUserId = null
 			this.mode = "preview"
@@ -395,9 +404,53 @@
 			this.previewError = false
 			this.truncated = false
 			this.draftBlocked = false
-			this.returnFocus = document.activeElement
 			this.$refs.dialog.showModal()
 			void this.load()
+		},
+		async navigate(event) {
+			if (
+				!this.navigation ||
+				this.mode !== "preview" ||
+				this.busy ||
+				this.loading ||
+				this.navigating ||
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.altKey ||
+				event.ctrlKey ||
+				event.metaKey ||
+				event.shiftKey ||
+				!["ArrowLeft", "ArrowRight"].includes(event.key) ||
+				event.target.closest("input,textarea,select,[contenteditable],audio,video,clara-speech")
+			)
+				return
+			event.preventDefault()
+			event.stopPropagation()
+			const navigation = this.navigation,
+				index = navigation.index + (event.key === "ArrowRight" ? 1 : -1),
+				generation = this.generation
+			if (index < 0 || index >= navigation.total) return
+			this.navigating = true
+			this.error = ""
+			this.beginRequest()
+			try {
+				await this.authorized()
+				if (generation !== this.generation) return
+				const result = await clara.media.list({ ...navigation.options, offset: index, limit: 1 })
+				await this.authorized()
+				if (generation !== this.generation) return
+				this.navigation = { ...navigation, total: result.total }
+				if (result.items[0])
+					this.open({
+						id: result.items[0].id,
+						profile: this.profile,
+						navigation: { ...navigation, index, total: result.total },
+					})
+			} catch (error) {
+				if (generation === this.generation && !this.scopeError(error)) this.error = error.message
+			} finally {
+				if (generation === this.generation) this.navigating = false
+			}
 		},
 		pausePlayback() {
 			for (const player of this.$refs.dialog.querySelectorAll("audio,video")) player.pause()
@@ -422,6 +475,8 @@
 			this.$refs.dialog.close()
 			this.asset = null
 			this.id = null
+			this.navigation = null
+			this.navigating = false
 			this.profile = expectedUserId = null
 			this.error = this.previewText = ""
 			this.loading = this.busy = false

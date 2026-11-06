@@ -532,10 +532,25 @@
 			},
 			preview(asset, action = "preview") {
 				if (this.busy) return
+				const id = typeof asset === "string" ? asset : asset.id,
+					index = this.result?.items.findIndex((item) => item.id === id) ?? -1,
+					[search, kind, source, page] = JSON.parse(this.resultQuery || this.querySignature)
 				this.$dispatch("preview-chat-media", {
-					id: typeof asset === "string" ? asset : asset.id,
+					id,
 					action,
 					profile: this.profile,
+					navigation:
+						index < 0
+							? null
+							: {
+									index: (page - 1) * 48 + index,
+									total: this.result.total,
+									options: {
+										search,
+										kind,
+										source,
+									},
+								},
 				})
 			},
 			openActions(asset) {
