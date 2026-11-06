@@ -66,9 +66,19 @@ receipt until the job owner durably saves its result and calls with
 `acknowledged: true`. Acknowledgement is idempotent. After Go replacement, the
 same call ID can retrieve that receipt without another action. If the surviving
 receipt cannot be read, `TOOL_RECOVERY_UNAVAILABLE` requests admission retry.
+`receiptPending: true` identifies a failed receipt mirror, even when the raw
+accepted outcome is already in `next.completed`. Retry that continuation before
+canonical settlement; a publication error must not become an action failure or
+another dispatch.
 Permission changes during a cwd callback are checked before starting a mutation;
 accepted local publication continues through cancellation. Remaining callbacks
 and production execution-host wiring are still tracked by M3.3/M3.4.
+
+Workflow tools return `next.effect` with `kind: "workflow"`, their prepared
+`name`/`args`, and plain `context`. The M3.4 driver must use the current canonical
+job and existing workflow policy; this entry point does not register another job
+or coordinator. The returned outcome uses the same completion and acknowledgement
+receipt as other tools. Production workflow integration remains in progress.
 
 `Server` drains ordinary HTTP and cancels active upgraded tunnels on shutdown.
 That closes transport connections, not the legacy process or its accepted jobs.
@@ -84,6 +94,10 @@ owner, or takes the same claim for an offline edit. It never falls back after an
 uncertain request. `npm run core:build` builds both executables.
 
 Media queries, streamed publication and codec processing share one `media.Owner`.
+The `media_list`, `media_get`, `get_available_assets_tags` and `view_video`
+callbacks also use that owner for validation and result projection. Remaining
+Node callers supply their trusted store scope; archived breathing-preset
+inventory remains a data callback to its M5 owner.
 Remaining Node consumers use private data/stream interfaces; there is no separate
 media writer or telemetry worker. Slow uploads and codecs do not hold the
 catalogue lock. Destination/source observations reach the surviving execution

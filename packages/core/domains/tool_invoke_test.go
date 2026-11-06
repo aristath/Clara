@@ -297,3 +297,40 @@ func TestNativeInvocationRegistrationFreezesContextWithoutGrantingAdmission(t *t
 		t.Fatal(string(j.Encode(ack)))
 	}
 }
+
+func TestNativeInvocationDistinguishesReceiptFailureFromTheAcceptedOutcome(t *testing.T) {
+	app, _ := filepath.Abs("../../..")
+	for _, outcome := range []*j.Object{
+		j.New("result", "Accepted workflow output"),
+		j.New("error", "Same failure", "code", "PROVIDER_UNCERTAIN", "result", "Useful partial output"),
+	} {
+		t.Run(stringValue(outcome.Get("code")), func(t *testing.T) {
+			blocked := true
+			h := New(t.TempDir(), app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
+				if action != "domainObservations" {
+					t.Fatalf("Unexpected effect: %s", action)
+				}
+				pending := objectValue(objectValue(args).Get("pending"))
+				if blocked && pending.Get("completed") != nil {
+					return nil, errors.New("Same failure")
+				}
+				return j.New("active", []any{}), nil
+			})
+			t.Cleanup(h.Close)
+			initial := h.InvokeTool(context.Background(), "user-1", "repeat", j.New("count", float64(1), "body", j.New("prompt", "Original")), j.New("callId", "receipt-failure"))
+			if objectValue(objectValue(initial.Get("next")).Get("effect")).Get("kind") != "workflow" {
+				t.Fatal(string(j.Encode(initial)))
+			}
+			failed := h.InvokeTool(context.Background(), "user-1", "repeat", nil, j.New("next", initial.Get("next"), "outcome", outcome))
+			next := objectValue(failed.Get("next"))
+			if failed.Get("receiptPending") != true || failed.Get("error") != "Same failure" || !j.DeepEqual(next.Get("completed"), outcome) {
+				t.Fatal("Receipt failure replaced the accepted outcome", string(j.Encode(failed)))
+			}
+			blocked = false
+			recovered := h.InvokeTool(context.Background(), "user-1", "repeat", nil, j.New("next", next))
+			if recovered.Has("receiptPending") || !j.DeepEqual(objectValue(recovered.Get("next")).Get("completed"), outcome) || recovered.Get("error") != outcome.Get("error") || recovered.Get("result") != outcome.Get("result") {
+				t.Fatal("Receipt repair changed the action or retained its transport error", string(j.Encode(recovered)))
+			}
+		})
+	}
+}

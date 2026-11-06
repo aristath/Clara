@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it } from "vitest"
 import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
+import { saveAssetBuffer, renameAsset, getAsset } from "../chat/assets"
 import { testChatFiles } from "../chat/file-test-support"
 import { domainObservations, domainTransport } from "../core/domain-client"
 import { CLARA_DIR } from "../core/paths"
@@ -126,5 +127,43 @@ it("retains an uncertain provider error and its partial output without requestin
 		expect(recovered.next?.effect).toBeUndefined()
 		expect((await invoke({ ...initial, args: {}, context: { acknowledged: true } })).next).toBeUndefined()
 		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+	})
+})
+
+it("retains the original media result across actual Core loss and a newer catalog edit", async () => {
+	await runWithUserContext("native-invoke-media", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const asset = await saveAssetBuffer(Buffer.from("image"), {
+			id: "native-media-receipt",
+			filename: "Original.png",
+			mimeType: "image/png",
+			source: "tool",
+		})
+		const initial = {
+			domain: "tool-invoke",
+			op: "media_get",
+			user: "native-invoke-media",
+			callId: "native-accepted-media",
+			args: { id: asset.id },
+		}
+		const accepted = await invoke(initial)
+		expect(accepted.error).toBeUndefined()
+		expect(accepted.result).toMatchObject({ ok: true, data: { id: asset.id, filename: "Original.png" } })
+		expect(accepted.next?.completed).toMatchObject({ result: accepted.result })
+		expect(renameAsset(asset.id, "Newer.png")?.filename).toBe("Newer.png")
+		const { before, after } = await restartTestCoreOwner()
+		expect(after).not.toBe(before)
+		const recovered = await invoke({ ...initial, args: { id: "missing" } })
+		expect(recovered.error).toBeUndefined()
+		expect(recovered.result).toEqual(accepted.result)
+		expect(getAsset(asset.id)?.filename).toBe("Newer.png")
+		const settled = await invoke({ ...initial, args: {}, context: { acknowledged: true } })
+		expect(settled.error).toBeUndefined()
+		expect(settled.result).toEqual(accepted.result)
+		expect(settled.next).toBeUndefined()
+		const repeated = await invoke({ ...initial, args: {}, context: { acknowledged: true } })
+		expect(repeated.error).toBeUndefined()
+		expect(repeated.next).toBeUndefined()
+		expect(getAsset(asset.id)?.filename).toBe("Newer.png")
 	})
 })

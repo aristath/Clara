@@ -29,6 +29,11 @@ repair preserve accepted outcomes without overwriting newer edits or duplicating
 an opening message. Creation keeps recipient routing and invocation-derived IDs
 in Go; the remaining execution host supplies its live store scope and subscriptions.
 
+Media listing, selected-field detail projection, related-tag discovery and video
+inspection use the same native media owner as the application APIs. These tool
+reads preserve their accepted results across Core replacement and later catalog
+edits. Archived breathing-preset inventory remains with its current M5 owner.
+
 The `subconscious-topics` group exposes `subconscious_topics` for listing, reading,
 creating, updating and deleting Clara's plain Markdown autonomy topics. Each file
 has its own persistent conversation and rest schedule. See [Autonomy](autonomy.md#subconscious-topics).

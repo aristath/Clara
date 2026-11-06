@@ -54,6 +54,10 @@ func (h *Handler) tool(user string, input *j.Object) *j.Object {
 		args = j.New()
 	}
 	name := stringValue(input.Get("op"))
+	switch name {
+	case "media_list", "media_get", "get_available_assets_tags", "view_video":
+		return h.mediaTool(h.done, user, input)
+	}
 	if name == "write_file" {
 		return h.writeFileTool(user, input)
 	}

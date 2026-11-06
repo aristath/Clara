@@ -96,6 +96,8 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 				return h.retainToolReply(ctx, q, j.New("error", context.Cause(ctx).Error(), "code", "ABORT_ERR", "result", outcome.Get("result")))
 			}
 			switch effect.Get("kind") {
+			case "workflow":
+				return h.retainToolReply(ctx, q, outcome.Copy())
 			case "playbook-cwd":
 				q.Set("resolved", append(values(q.Get("resolved")), outcome.Get("result")))
 			case "agent":
@@ -197,9 +199,16 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object {
 	name := stringValue(objectValue(q.Get("toolInvocation")).Get("name"))
 	switch name {
+	case "foreach", "repeat", "consult_magi", "spawn_clara_agent":
+		if name == "spawn_clara_agent" && objectValue(q.Get("context")).Get("agentRunner") != true {
+			text, err := h.llmString("tool_results.contextual.agent_unavailable", nil)
+			return h.retainToolReply(ctx, q, fileReply(j.New("ok", false, "text", text), err))
+		}
+		q.Set("effect", j.New("kind", "workflow", "name", name, "args", q.Get("args"), "context", q.Get("context")))
+		return h.retainToolReply(ctx, q, j.New("next", q))
 	case "read_chat_messages", "search_previous_chats", "conversation_memory_read", "conversation_memory_write", "chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files", "create_chat":
 		q.Set("domain", "conversation-tool")
-	case "read_file", "write_file", "list_directory", "list_docs", "read_doc", "scratchpad_read", "scratchpad_write", "scratchpad_list", "scratchpad_json_read", "scratchpad_json_write", "presence_read", "presence_write", "read_identity", "load_skill":
+	case "media_list", "media_get", "get_available_assets_tags", "view_video", "read_file", "write_file", "list_directory", "list_docs", "read_doc", "scratchpad_read", "scratchpad_write", "scratchpad_list", "scratchpad_json_read", "scratchpad_json_write", "presence_read", "presence_write", "read_identity", "load_skill":
 	case "propose_identity_edit":
 		prepared := h.privateDomainCall(ctx, q)
 		if prepared.Get("error") != nil {
@@ -303,8 +312,10 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 			observations.Set("source", input.Get("source"))
 		}
 	}
+	reply.Del("receiptPending")
 	if err := h.rememberPublicWrite(context.WithoutCancel(ctx), stringValue(objectValue(input.Get("toolInvocation")).Get("user")), next.Copy(), observations); err != nil {
 		reply.Set("error", err.Error())
+		reply.Set("receiptPending", true)
 		reply.Set("delay", 250)
 	}
 	reply.Set("next", next)

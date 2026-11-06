@@ -87,9 +87,13 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 				async: async <T>(request: Record<string, unknown>, signal?: AbortSignal) => {
 					if (
 						address &&
-						((request.domain === "chat-context" &&
-							(request.op === "system-context" ||
-								(request.op === "message-project" && !request.planning))) ||
+						((request.domain === "tool" &&
+							["media_list", "media_get", "get_available_assets_tags", "view_video"].includes(
+								String(request.op),
+							)) ||
+							(request.domain === "chat-context" &&
+								(request.op === "system-context" ||
+									(request.op === "message-project" && !request.planning))) ||
 							(request.domain === "media" &&
 								(request.request as { op?: string } | undefined)?.op === "asset-data-url"))
 					) {

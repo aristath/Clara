@@ -10,14 +10,16 @@ export async function executeDomainTool<T = ToolResult>(
 	name: string,
 	args: Record<string, unknown>,
 	ctx?: ToolContext,
+	fields: { scope?: unknown; media?: unknown; context?: Record<string, unknown> } = {},
 ): Promise<T> {
 	const request: Record<string, unknown> = {
+		...fields,
 		domain: "tool",
 		op: name,
 		args,
 		callId: randomUUID(),
 		invocationId: ctx?.invocationId,
-		context: ctx && { ...ctx, signal: undefined, agentRunner: !!ctx.agentRunner },
+		context: { ...fields.context, ...ctx, signal: undefined, agentRunner: !!ctx?.agentRunner },
 		now: Date.now(),
 		executionCwd: process.cwd(),
 	}
