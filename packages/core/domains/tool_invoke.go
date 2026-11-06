@@ -177,7 +177,7 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 		return fileReply(nil, err)
 	}
 	var prepared *j.Object
-	if selected != nil {
+	if strings.HasPrefix(name, "mcp__") {
 		schema := objectValue(objectValue(selected.Get("definition")).Get("function")).Get("parameters")
 		prepared = j.New("result", normalizeToolArguments(args, schema), "registered", true)
 	} else {
@@ -217,8 +217,12 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 	}
 	q.Set("explicitDirectory", toolContext.Has("directory"))
 	q.Set("permissionScope", scope)
-	if selected != nil {
-		q.Set("effect", j.New("kind", "mcp-connect", "selectedMcp", selected))
+	if strings.HasPrefix(name, "mcp__") {
+		effect := j.New("kind", "mcp-connect", "name", name)
+		if selected != nil {
+			effect.Set("selectedMcp", selected)
+		}
+		q.Set("effect", effect)
 		return h.retainMCP(ctx, q, nil)
 	}
 	q.Set("stage", "paths")

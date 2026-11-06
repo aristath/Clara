@@ -197,53 +197,61 @@ func TestMCPInvocationRetainsSelectedIdentityAndExactConnectionAcrossOwnerReplac
 }
 
 func TestMCPConnectionDoesNotGrantPermissionOrEscapeCancellation(t *testing.T) {
-	for _, change := range []string{"deny", "cancel", "settings-outage"} {
-		t.Run(change, func(t *testing.T) {
-			app, _ := filepath.Abs("../../..")
-			root := t.TempDir()
-			h := New(root, app, "user-1", nil)
-			t.Cleanup(h.Close)
-			name, selected, handle := mcpSelection("fixture", "read")
-			if reply := h.setting("user-1", "save-device", j.New("browserSearchBaseUrl", "http://127.0.0.1:8891")); reply.Get("error") != nil {
-				t.Fatal(string(j.Encode(reply)))
-			}
-			first := h.InvokeTool(context.Background(), "user-1", name, j.New(), j.New("callId", "permission-mcp", "selectedMcp", selected, "permissionScope", j.New("profile", "chat", "settings", j.New())))
-			connected := h.InvokeTool(context.Background(), "user-1", name, nil, j.New("next", first.Get("next"), "outcome", j.New("result", handle)))
-			ctx := context.Background()
-			settings := filepath.Join(root, "shared/settings.json")
-			switch change {
-			case "deny":
-				if reply := h.setting("user-1", "save-device", j.New("toolPermissions", j.New("profiles", j.New("chat", j.New("default", "allow", "tools", j.New(name, "deny")))))); reply.Get("error") != nil {
+	for _, mode := range []string{"selected", "discovered"} {
+		for _, change := range []string{"deny", "cancel", "settings-outage"} {
+			t.Run(mode+"-"+change, func(t *testing.T) {
+				app, _ := filepath.Abs("../../..")
+				root := t.TempDir()
+				h := New(root, app, "user-1", nil)
+				t.Cleanup(h.Close)
+				name, selected, handle := mcpSelection("fixture", "read")
+				if reply := h.setting("user-1", "save-device", j.New("browserSearchBaseUrl", "http://127.0.0.1:8891")); reply.Get("error") != nil {
 					t.Fatal(string(j.Encode(reply)))
 				}
-			case "cancel":
-				cancelled, cancel := context.WithCancel(ctx)
-				cancel()
-				ctx = cancelled
-			case "settings-outage":
-				if err := os.Rename(settings, settings+"-original"); err != nil {
-					t.Fatal(err)
+				contextData := j.New("callId", "permission-mcp", "selectedMcp", selected, "permissionScope", j.New("profile", "chat", "settings", j.New()))
+				var acquired any = handle
+				if mode == "discovered" {
+					contextData.Del("selectedMcp")
+					acquired = j.New("handles", []any{handle})
 				}
-			}
-			result := advanceMCP(t, h, ctx, name, j.New("next", connected.Get("next")))
-			if result.Get("error") == nil || objectValue(objectValue(result.Get("next")).Get("effect")) != nil {
-				t.Fatalf("Started MCP call after %s: %s", change, j.Encode(result))
-			}
-			if change == "settings-outage" {
-				if result.Get("storage") != true || objectValue(result.Get("next")).Get("stage") != "mcp-ready" || objectValue(result.Get("next")).Get("completed") != nil {
+				first := h.InvokeTool(context.Background(), "user-1", name, j.New(), contextData)
+				connected := h.InvokeTool(context.Background(), "user-1", name, nil, j.New("next", first.Get("next"), "outcome", j.New("result", acquired)))
+				ctx := context.Background()
+				settings := filepath.Join(root, "shared/settings.json")
+				switch change {
+				case "deny":
+					if reply := h.setting("user-1", "save-device", j.New("toolPermissions", j.New("profiles", j.New("chat", j.New("default", "allow", "tools", j.New(name, "deny")))))); reply.Get("error") != nil {
+						t.Fatal(string(j.Encode(reply)))
+					}
+				case "cancel":
+					cancelled, cancel := context.WithCancel(ctx)
+					cancel()
+					ctx = cancelled
+				case "settings-outage":
+					if err := os.Rename(settings, settings+"-original"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				result := advanceMCP(t, h, ctx, name, j.New("next", connected.Get("next")))
+				if result.Get("error") == nil || objectValue(objectValue(result.Get("next")).Get("effect")) != nil {
+					t.Fatalf("Started MCP call after %s: %s", change, j.Encode(result))
+				}
+				if change == "settings-outage" {
+					if result.Get("storage") != true || objectValue(result.Get("next")).Get("stage") != "mcp-ready" || objectValue(result.Get("next")).Get("completed") != nil {
+						t.Fatal(string(j.Encode(result)))
+					}
+					if err := os.Rename(settings+"-original", settings); err != nil {
+						t.Fatal(err)
+					}
+					repaired := advanceMCP(t, h, context.Background(), name, j.New("next", result.Get("next")))
+					if objectValue(objectValue(repaired.Get("next")).Get("effect")).Get("kind") != "mcp-call" {
+						t.Fatal(string(j.Encode(repaired)))
+					}
+				} else if change == "deny" && !strings.Contains(stringValue(result.Get("error")), "denied") || change == "cancel" && result.Get("code") != "ABORT_ERR" {
 					t.Fatal(string(j.Encode(result)))
 				}
-				if err := os.Rename(settings+"-original", settings); err != nil {
-					t.Fatal(err)
-				}
-				repaired := advanceMCP(t, h, context.Background(), name, j.New("next", result.Get("next")))
-				if objectValue(objectValue(repaired.Get("next")).Get("effect")).Get("kind") != "mcp-call" {
-					t.Fatal(string(j.Encode(repaired)))
-				}
-			} else if change == "deny" && !strings.Contains(stringValue(result.Get("error")), "denied") || change == "cancel" && result.Get("code") != "ABORT_ERR" {
-				t.Fatal(string(j.Encode(result)))
-			}
-		})
+			})
+		}
 	}
 }
 
@@ -289,5 +297,63 @@ func TestMCPImagePublicationRetainsBytesAndIDsThroughReplacementStorageAndCore(t
 	asset, err := replacement.media.Run(media.Record{"op": "asset", "directory": directory, "id": id})
 	if err != nil || objectValue(orderedMedia(asset)).Get("filename") != name+"-1.png" {
 		t.Fatal("Published wrong image", asset, err)
+	}
+}
+
+func TestMCPQueuedInvocationDiscoversItsExactBindingOnceAndRetainsItForRepair(t *testing.T) {
+	application, _ := filepath.Abs("../../..")
+	stringsData, err := os.ReadFile(filepath.Join(application, "data/llm-strings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, root := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(app, "data"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	stringsFile := filepath.Join(app, "data/llm-strings.json")
+	if err := os.WriteFile(stringsFile, stringsData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := New(root, app, "user-1", nil)
+	t.Cleanup(h.Close)
+	name := canonicalMCPToolName("a__b", "c", false)
+	schema := j.New("type", "object", "properties", j.New("n", j.New("type", "number")))
+	chosen := j.New("name", "a__b", "generation", "held-generation", "tools", []any{j.New("name", "c", "inputSchema", schema)})
+	other := j.New("name", "a", "generation", "other-generation", "tools", []any{j.New("name", "b__c", "inputSchema", schema)})
+	first := h.InvokeTool(context.Background(), "user-1", name, j.New("n", "2"), j.New("callId", "queued-exact-binding", "invocationId", "original-job-call"))
+	effect := objectValue(objectValue(first.Get("next")).Get("effect"))
+	if first.Get("error") != nil || effect.Get("kind") != "mcp-connect" || effect.Has("selectedMcp") {
+		t.Fatal(string(j.Encode(first)))
+	}
+	acquired := h.InvokeTool(context.Background(), "user-1", name, nil, j.New("next", first.Get("next"), "outcome", j.New("result", j.New("handles", []any{other, chosen}))))
+	frame := objectValue(acquired.Get("next"))
+	if frame.Get("stage") != "mcp-ready" || len(values(frame.Get("mcpHandles"))) != 2 || frame.Get("effect") != nil {
+		t.Fatal(string(j.Encode(acquired)))
+	}
+	if err := os.Rename(stringsFile, stringsFile+"-original"); err != nil {
+		t.Fatal(err)
+	}
+	replacement := New(root, app, "user-1", nil)
+	t.Cleanup(replacement.Close)
+	waiting := advanceMCP(t, replacement, context.Background(), name, j.New("next", frame))
+	if waiting.Get("retryable") != true || objectValue(waiting.Get("next")).Get("stage") != "mcp-ready" || objectValue(waiting.Get("next")).Get("effect") != nil {
+		t.Fatalf("Lost leased discovery during source repair: %s", j.Encode(waiting))
+	}
+	if err := os.Rename(stringsFile+"-original", stringsFile); err != nil {
+		t.Fatal(err)
+	}
+	call := advanceMCP(t, replacement, context.Background(), name, j.New("next", waiting.Get("next")))
+	selected := objectValue(objectValue(objectValue(call.Get("next")).Get("effect")).Get("selectedMcp"))
+	if selected.Get("serverName") != "a__b" || selected.Get("rawToolName") != "c" || objectValue(selected.Get("handle")).Get("generation") != "held-generation" || objectValue(objectValue(call.Get("next")).Get("args")).Get("n") != float64(2) {
+		t.Fatalf("Discovered job changed binding or arguments: %s", j.Encode(call))
+	}
+	done := advanceMCP(t, replacement, context.Background(), name, j.New("next", call.Get("next"), "outcome", j.New("result", j.New("text", "Original queued result", "isError", false, "images", []any{}))))
+	if done.Get("result") != "Original queued result" {
+		t.Fatal(string(j.Encode(done)))
+	}
+	unknown := h.InvokeTool(context.Background(), "user-1", "mcp__missing__read", j.New(), j.New("callId", "unknown-binding"))
+	unavailable := advanceMCP(t, h, context.Background(), "mcp__missing__read", j.New("next", unknown.Get("next"), "outcome", j.New("result", j.New("handles", []any{other, chosen}))))
+	if unavailable.Get("error") != "MCP tool mcp__missing__read is unavailable" || objectValue(unavailable.Get("next")).Get("completed") == nil {
+		t.Fatal(string(j.Encode(unavailable)))
 	}
 }

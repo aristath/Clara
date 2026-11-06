@@ -18,7 +18,7 @@ func selectedMCP(context *j.Object, name string) (*j.Object, error) {
 	}
 	selected := objectValue(context.Get("selectedMcp"))
 	if selected == nil {
-		return nil, fmt.Errorf("Native MCP invocation requires its selected binding")
+		return nil, nil
 	}
 	definition := objectValue(objectValue(selected.Get("definition")).Get("function"))
 	if definition.Get("name") != name || stringValue(selected.Get("serverName")) == "" || stringValue(selected.Get("rawToolName")) == "" {
@@ -55,7 +55,11 @@ func (h *Handler) mcpEffectOutcome(ctx context.Context, q, effect, outcome *j.Ob
 		if err := ctx.Err(); err != nil {
 			return h.retainToolReply(ctx, q, j.New("error", context.Cause(ctx).Error(), "code", "ABORT_ERR"))
 		}
-		q.Set("mcpHandle", outcome.Get("result"))
+		if objectValue(objectValue(q.Get("context")).Get("selectedMcp")) == nil {
+			q.Set("mcpHandles", objectValue(outcome.Get("result")).Get("handles"))
+		} else {
+			q.Set("mcpHandle", outcome.Get("result"))
+		}
 		q.Set("stage", "mcp-ready")
 	} else {
 		q.Set("mcpResult", outcome.Get("result"))
@@ -78,6 +82,32 @@ func (h *Handler) mcpToolStep(ctx context.Context, q *j.Object) *j.Object {
 	if q.Get("stage") == "mcp-ready" {
 		if err := ctx.Err(); err != nil {
 			return h.retainToolReply(ctx, q, j.New("error", context.Cause(ctx).Error(), "code", "ABORT_ERR"))
+		}
+		if selected == nil {
+			// Canonical queued jobs and workflow children have no captured model
+			// exposure. Resolve their exact name against this one leased discovery;
+			// never guess a raw server prefix or acquire a second pool on repair.
+			bindings, err := h.mcpBindings(values(q.Get("mcpHandles")), false)
+			if err != nil {
+				return h.retainMCP(ctx, q, fileReply(nil, err).Merge(j.New("storage", true, "retryable", true)))
+			}
+			for _, value := range bindings {
+				binding := objectValue(value)
+				if binding.Get("name") != name {
+					continue
+				}
+				handle := objectValue(values(q.Get("mcpHandles"))[int(binding.Get("handleIndex").(float64))])
+				selected = j.New("serverName", handle.Get("name"), "rawToolName", binding.Get("rawToolName"), "handle", handle, "definition", binding.Get("definition"))
+				objectValue(q.Get("context")).Set("selectedMcp", selected)
+				q.Set("mcpHandle", handle)
+				schema := objectValue(objectValue(binding.Get("definition")).Get("function")).Get("parameters")
+				q.Set("args", normalizeToolArguments(q.Get("args"), schema))
+				q.Del("mcpHandles")
+				break
+			}
+			if selected == nil {
+				return h.retainToolReply(ctx, q, j.New("error", fmt.Sprintf("MCP tool %s is unavailable", name)))
+			}
 		}
 		handle := objectValue(q.Get("mcpHandle"))
 		if handle == nil {
