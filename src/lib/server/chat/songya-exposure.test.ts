@@ -29,8 +29,8 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 		) as { instructions: { text: string }[] }
 		expect(userTwo.instructions[0].text).toContain('Clara supplies user "user-2" automatically')
 		expect(userTwo.instructions[0].text).not.toContain('Clara supplies user "user-1" automatically')
-		expect(guide).toContain("Entities briefly identify")
-		expect(guide).toContain("events, experiences, facts and preferences")
+		expect(guide).toContain("description is a short identification")
+		expect(guide).toContain("one event WITH its details, or a standalone fact or preference")
 		const tools = exposure.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function] : []))
 		for (const name of ["save_memory", "save_entity", "save_topic", "save_story", "organize_memory"]) {
 			const tool = tools.find((tool) => tool.name === `mcp__songya__${name}`)!
@@ -39,9 +39,13 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 				expect(JSON.stringify(tool.parameters)).not.toContain(technical)
 		}
 		const saveTool = tools.find((tool) => tool.name === "mcp__songya__save_memory")!
-		expect(saveTool.parameters).toHaveProperty("anyOf")
+		expect(saveTool.parameters).toHaveProperty("properties.text")
 		expect(saveTool.parameters).toHaveProperty("examples")
-		const example = JSON.parse(guide.split("save_memory(")[1].split(")\n")[0]) as Record<string, unknown> & {
+		const entityTool = tools.find((tool) => tool.name === "mcp__songya__save_entity")!
+		expect(entityTool.parameters).toHaveProperty("properties.create")
+		const example = JSON.parse(
+			guide.split("Example: call save_memory with this JSON:\n")[1].split("\n")[0],
+		) as Record<string, unknown> & {
 			text: string
 		}
 		const decode = <T>(result: Parameters<typeof toolResultToText>[0]): T => {
@@ -93,7 +97,7 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 		)
 		expect(unchanged.outcome).toBe("unchanged")
 		expect(unchanged.changed_fields).toEqual([])
-		expect(unchanged.diagnostics.some((item) => item.message.includes("No memory fields changed"))).toBe(true)
+		expect(unchanged.diagnostics.some((item) => item.message.includes("Nothing changed"))).toBe(true)
 		expect(readFileSync(memoryPath, "utf8")).toBe(beforeUnchanged)
 
 		// Retries use Clara's invocation metadata; the model never supplies a key.
