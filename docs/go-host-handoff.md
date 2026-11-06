@@ -363,10 +363,10 @@ documentation and the production build.
 
 ## M2.3 agenda and cooking owner qualification
 
-This candidate transfers events, todos, calendar entry/preview/normalization and
-cooking application policy to Go Core. Its TS application predecessor is
+Runtime release `bc90fe6e47f7d7a40c16ad6883c3b1a1f940dacf` transfers events, todos,
+calendar entry/preview/normalization and cooking application policy to Go Core. Its TS application predecessor is
 `8992fa59`; committed native UI integration through `f1a3e2c2` is included.
-Release verification is still pending, so M2.3 remains unchecked in the roadmap.
+The release is merged, pushed, built and deployed; M2.3 is checked in the roadmap.
 
 One embedded `packages/agenda` composition serves public HTTP, remaining Node
 store handles, tools, context readers, calendar synchronization, automation
@@ -414,3 +414,8 @@ disposable instruction/workspace files. Generic todo bridge/browser fixtures use
 `test-todos`. Both commands are built only by `core:test-build`; installed stores
 and settings writes are rejected by the library fixture. No application worker
 was restored to make tests pass.
+
+A terminal fixture waits for its actual resize frame before inspecting PTY
+size and retains the row-growth assertion. The updated unit starts Go first and
+keeps its stores available through legacy shutdowns. Calendar provider execution
+and reconnection remain Node-owned until M5.
