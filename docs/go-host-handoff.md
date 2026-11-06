@@ -472,3 +472,13 @@ captures, authenticated browser/Android profile and binding cases, real sender
 process loss with a retained accepted outcome, registry/source loss, idempotent
 settlement and independent host/Go lifetimes. Providers are controlled; tests
 send no real user notifications.
+
+For a full application release, notification delivery can first be quiesced
+through the private Go owner while Node's observation listener is still alive:
+POST `/_clara/domains` over `~/.clara/core.sock` with owner provenance and body
+`{"domain":"notification-runtime","command":"stop"}`. Require
+`value.result.done: true` before proceeding. A timeout or recovery reply means
+keep Go and Node alive until accepted sends settle and their checkpoints are
+mirrored. An empty pending checkpoint alone does not prove there is no in-flight
+provider request. Do not send this stop for a Go-only restart; Go shutdown
+preserves the requested sender lifetime so its replacement resumes delivery.

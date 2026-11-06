@@ -233,13 +233,12 @@ See the [agenda handoff](go-host-handoff.md#m23-agenda-and-cooking-owner-qualifi
 - [ ] **M2.5** Move media/file/asset APIs and telemetry/diagnostic reads whose
       dependencies are ready. Retain authenticated references, cleanup guards and
       visibility rules. Schedule effectful generation and live activity with M3–M5.
-- [ ] **M2.6** Rehost notification HTTP registration/status/logout integration
+- [x] **M2.6** Rehost notification HTTP registration/status/logout integration
       around the push session's native owner. Transfer the sender/supervisor exactly
       once. Retain confirmed provider outcomes through local settlement failures;
       preserve the existing retry identity for ambiguous outcomes without promising
       exactly-once delivery from the provider.
-      Native HTTP/logout and supervision now share the conversation/auth owners.
-      Retained checkpoints use the existing execution-host observation channel;
+      Native HTTP/logout and supervision share the conversation/auth owners;
       replaced TS push routes, facades and polling are removed.
       [Notification handoff](go-host-handoff.md#m26-notification-application-ownership).
 
@@ -482,7 +481,7 @@ release record; this document should remain a usable checklist.
 | M0.3                 | Complete: GO migrations - 1; [host handoff](go-host-handoff.md)            | This documentation commit; source baseline `6c51c7c8`      | Clean source/isolation/holistic/simplification cycle; locked docs/format checks                          | Documentation only; one legacy execution owner specified, no runtime/data/config changes    |
 | M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
-| M2 | M2.1-M2.4 complete; M2.5 and M2.6 open | `dc4a8380` (M2.4) | Native race, unit and browser checks | Native conversation, privacy, read state and deletion contracts |
+| M2 | M2.1-M2.4 and M2.6 complete; M2.5 open | `6090a594` (M2.6) | Native race, unit and browser checks | Native notification APIs and owner recovery |
 | M3                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                           |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
