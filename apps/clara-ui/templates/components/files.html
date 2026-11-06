@@ -330,7 +330,7 @@
 				Upload</button
 			><button type="button" :disabled="busy||!selected" @click="copyPath()">Copy path</button
 			><button type="button" :disabled="busy||!selected" @click="openPanel('rename')">Rename</button
-			><button type="button" :disabled="busy||!selected" @click="remove()">Delete</button>
+			><button type="button" class="action-danger" :disabled="busy||!selected" @click="remove()">Delete</button>
 		</div>
 		<form x-show="panel!=='options'" @submit.prevent="panel==='rename'?rename():create()">
 			<label>

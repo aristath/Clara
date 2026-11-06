@@ -109,25 +109,42 @@
 		flex: none;
 	}
 	.chat-session-options > summary {
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		width: 44px;
+		height: 44px;
 		cursor: pointer;
 		list-style: none;
-		padding: 0.6rem 0.4rem;
+		border-radius: 6px;
+		color: var(--clara-muted-strong);
+	}
+	.chat-session-options[open] > summary,
+	.chat-session-options > summary:hover {
+		background: var(--clara-hover);
 	}
 	.chat-session-options > div {
-		position: absolute;
-		right: 0;
+		position: fixed;
+		top: 0;
+		left: 0;
 		z-index: 6;
-		width: 11rem;
+		box-sizing: border-box;
+		width: max-content;
+		min-width: min(11rem, calc(100vw - 2rem));
+		max-width: calc(100vw - 2rem);
+		max-height: calc(100dvh - 2rem);
+		overflow-y: auto;
+		visibility: hidden;
 		padding: 0.25rem;
-		background: var(--clara-input);
-		border: 1px solid var(--clara-border-strong);
-		border-radius: 6px;
+		background: var(--clara-surface);
+		border: 1px solid var(--clara-border);
+		border-radius: 8px;
+		box-shadow: 0 6px 20px #0002;
 	}
-	.chat-session-options button {
-		display: block;
-		width: 100%;
-		border: 0;
-		text-align: left;
+	.chat-session-options button svg {
+		flex: none;
+		width: 16px;
+		height: 16px;
 	}
 	.chat-menu p {
 		color: var(--clara-muted-strong);
@@ -172,6 +189,7 @@
 		background: var(--clara-surface-strong);
 	}
 	.chat-menu a:focus-visible,
+	.chat-session-options > summary:focus-visible,
 	.chat-menu-footer button:focus-visible,
 	.chat-menu-toggle:focus-visible {
 		outline: 1px solid var(--clara-text);
@@ -187,6 +205,7 @@
 	x-data="chatMenu"
 	@clara-navigated.window="syncLocation();menuOpen=false"
 	@clara-navigation-start.window="menuOpen=false"
+	@resize.window="placeSessionMenus()"
 	@keydown.escape.window="if (menuOpen) { menuOpen = false; $refs.menuButton.focus() }"
 >
 	<button
@@ -231,7 +250,7 @@
 			×
 		</button>
 		<nav id="chat-menu" class="chat-menu" aria-label="Clara">
-			<div class="chat-menu-content" :aria-busy="loading">
+			<div class="chat-menu-content" :aria-busy="loading" @scroll="placeSessionMenus()">
 				<div
 					class="app-navigation"
 					style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin-bottom: 1.5rem"
@@ -305,7 +324,12 @@
 										><span x-show="chat.unread" role="img" aria-label="Unread replies"> ●</span
 										><small x-show="chat.latest_message" x-text="chat.latest_message"></small>
 									</a>
-									<details class="chat-session-options">
+									<details
+										class="chat-session-options"
+										@toggle="if ($el.open) $nextTick(() => placeSessionMenu($el)); else $el.querySelector('div').style.visibility = ''"
+										@click.outside="$el.open=false"
+										@keydown.escape.prevent.stop="$el.open=false;$el.querySelector('summary').focus()"
+									>
 										<summary :aria-label="'Actions for ' + chat.name">⋮</summary>
 										<div>
 											<button
@@ -313,27 +337,89 @@
 												:disabled="chat.locked"
 												@click="manage($event,'rename',chat)"
 											>
-												Rename
+												<svg
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.5"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													aria-hidden="true"
+												>
+													<path d="m15 5 4 4M4 20l4-1L20 7a3 3 0 0 0-4-4L4 15Z" />
+												</svg>
+												<span>Rename</span>
+											</button>
+											<button type="button" @click="manage($event,'archive',chat)">
+												<svg
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.5"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													aria-hidden="true"
+												>
+													<path d="M4 8v12h16V8M3 4h18v4H3Zm6 8h6" />
+												</svg>
+												<span x-text="chat.archived_at ? 'Unarchive' : 'Archive'"></span>
 											</button>
 											<button
 												type="button"
-												@click="manage($event,'archive',chat)"
-												x-text="chat.archived_at ? 'Unarchive' : 'Archive'"
-											></button>
-											<button
-												type="button"
 												@click="manage($event,chat.private ? chat.locked ? 'unlock' : 'lock' : 'protect',chat)"
-												x-text="chat.private ? chat.locked ? 'Unlock' : 'Lock' : 'Make private'"
-											></button>
+											>
+												<svg
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.5"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													aria-hidden="true"
+												>
+													<rect x="5" y="10" width="14" height="11" rx="2" />
+													<path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+												</svg>
+												<span
+													x-text="chat.private ? chat.locked ? 'Unlock' : 'Lock' : 'Make private'"
+												></span>
+											</button>
 											<button
 												type="button"
 												x-show="chat.private && !chat.locked"
 												@click="manage($event,'public',chat)"
 											>
-												Remove privacy
+												<svg
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.5"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													aria-hidden="true"
+												>
+													<rect x="5" y="10" width="14" height="11" rx="2" />
+													<path d="M8 10V7a4 4 0 0 1 8 0m-4 8v2" />
+												</svg>
+												<span>Remove privacy</span>
 											</button>
-											<button type="button" @click="manage($event,'delete',chat)">
-												Delete chat
+											<button
+												type="button"
+												class="action-danger"
+												@click="manage($event,'delete',chat)"
+											>
+												<svg
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.5"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													aria-hidden="true"
+												>
+													<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+												</svg>
+												<span>Delete chat</span>
 											</button>
 										</div>
 									</details>
@@ -412,7 +498,11 @@
 		init() {
 			this.$watch("menuOpen", (open) => {
 				if (open) this.$refs.menuDialog.showModal()
-				else this.$refs.menuDialog.close()
+				else {
+					for (const details of this.$refs.menuDialog.querySelectorAll(".chat-session-options[open]"))
+						details.open = false
+					this.$refs.menuDialog.close()
+				}
 				this.$nextTick(() => (open ? this.$refs.menuClose : this.$refs.menuButton).focus())
 			})
 		},
@@ -510,6 +600,29 @@
 		manage(event, action, session) {
 			event.target.closest("details").open = false
 			this.$dispatch("manage-chat", { action, session, openAfter: action === "unlock" })
+		},
+		placeSessionMenus() {
+			for (const details of this.$el.querySelectorAll(".chat-session-options[open]"))
+				this.placeSessionMenu(details)
+		},
+		placeSessionMenu(details) {
+			if (!this.menuOpen || !details.open) return
+			const popup = details.querySelector(":scope > div"),
+				anchor = details.querySelector("summary").getBoundingClientRect(),
+				viewport = window.visualViewport,
+				left = viewport?.offsetLeft ?? 0,
+				top = viewport?.offsetTop ?? 0,
+				width = viewport?.width ?? window.innerWidth,
+				height = viewport?.height ?? window.innerHeight
+			popup.style.minWidth = `min(11rem, ${Math.max(0, width - 16)}px)`
+			popup.style.maxWidth = `${Math.max(0, width - 16)}px`
+			popup.style.maxHeight = `${Math.max(0, height - 16)}px`
+			const bounds = popup.getBoundingClientRect(),
+				below = anchor.bottom + 4,
+				y = below + bounds.height <= top + height - 8 ? below : anchor.top - bounds.height - 4
+			popup.style.left = `${Math.max(left + 8, Math.min(anchor.right - bounds.width, left + width - bounds.width - 8))}px`
+			popup.style.top = `${Math.max(top + 8, Math.min(y, top + height - bounds.height - 8))}px`
+			popup.style.visibility = "visible"
 		},
 		async loadGroup(group, showAll = group.showAll) {
 			if (group.loading) {

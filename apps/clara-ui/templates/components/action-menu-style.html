@@ -1,0 +1,82 @@
+{{define "action-menu-style"}}
+<style>
+	:root
+		:is(
+			.chat-session-options > div,
+			.wb-menu,
+			.calendar-menu,
+			.todo-menu,
+			.pb-menu,
+			.chat-options-menu .destructive-actions
+		) {
+		display: grid;
+		gap: 0.125rem;
+	}
+	:root
+		:is(
+			.chat-session-options > div,
+			.wb-menu,
+			.calendar-menu,
+			.todo-menu,
+			.pb-menu,
+			.chat-options-menu,
+			.chat-options-menu .destructive-actions
+		)
+		> :is(button, a) {
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+		width: 100%;
+		min-width: 0;
+		min-height: 44px;
+		margin: 0;
+		padding: 0.6rem 0.75rem;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: start;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+	:root
+		:is(
+			.chat-session-options > div,
+			.wb-menu,
+			.calendar-menu,
+			.todo-menu,
+			.pb-menu,
+			.chat-options-menu,
+			.chat-options-menu .destructive-actions
+		)
+		> :is(button, a):is(:hover, :focus-visible):not(:disabled):not([aria-disabled="true"]) {
+		background: var(--clara-hover);
+	}
+	:root
+		:is(
+			.chat-session-options > div,
+			.wb-menu,
+			.calendar-menu,
+			.todo-menu,
+			.pb-menu,
+			.chat-options-menu,
+			.chat-options-menu .destructive-actions
+		)
+		> :is(button, a):focus-visible {
+		outline: 1px solid var(--clara-text);
+		outline-offset: -2px;
+	}
+	:root
+		:is(.chat-session-options > div, .wb-menu, .calendar-menu, .todo-menu, .pb-menu)
+		> :is(.action-danger, .todo-error, .calendar-error) {
+		color: var(--clara-danger);
+	}
+	:root .chat-options-menu > button,
+	:root .chat-options-menu .destructive-actions > button {
+		min-height: 48px;
+	}
+</style>
+{{end}}

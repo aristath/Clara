@@ -392,7 +392,7 @@
 			><button type="button" :disabled="loading||busy||running" @click="closePanel();load()">
 				Refresh playbooks</button
 			><button type="button" :disabled="!selected||dirty||busy" @click="validate()">Check references</button
-			><button type="button" :disabled="!selected||busy||running" @click="deletePlaybook()">
+			><button type="button" class="action-danger" :disabled="!selected||busy||running" @click="deletePlaybook()">
 				Delete playbook
 			</button>
 		</div>

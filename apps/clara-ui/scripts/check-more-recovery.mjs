@@ -1,4 +1,4 @@
-/* global window */
+/* global window, document, getComputedStyle */
 import assert from "node:assert/strict"
 import { nativeFixture } from "./native-fixture.mjs"
 
@@ -152,6 +152,59 @@ try {
 		}),
 	)
 	await badge.waitFor({ state: "hidden" })
+	for (const viewport of [
+		{ width: 320, height: 400 },
+		{ width: 390, height: 844 },
+		{ width: 1280, height: 900 },
+	]) {
+		await page.setViewportSize(viewport)
+		for (const theme of ["dark", "light"]) {
+			await page.evaluate(async (theme) => {
+				const { default: Alpine } = await import("/vendor/alpine.min.js")
+				Alpine.store("shell").applyTheme(theme)
+			}, theme)
+			const trigger = page.getByLabel("Actions for Sidebar chat", { exact: true })
+			await trigger.click()
+			const popup = page.locator(".chat-session-options[open] > div")
+			await popup.waitFor({ state: "visible" })
+			const box = await popup.boundingBox()
+			assert.ok(
+				box.x >= 0 &&
+					box.y >= 0 &&
+					box.x + box.width <= viewport.width &&
+					box.y + box.height <= viewport.height,
+			)
+			assert.deepEqual(
+				(await popup.getByRole("button").allTextContents()).map((text) => text.trim()),
+				["Rename", "Archive", "Make private", "Delete chat"],
+			)
+			for (const button of await popup.getByRole("button").all()) {
+				assert.equal(await button.locator("svg").count(), 1)
+				assert.ok(
+					await button.evaluate((button) => {
+						const box = button.getBoundingClientRect(),
+							style = getComputedStyle(button)
+						return (
+							box.height >= 44 &&
+							style.borderTopWidth === "0px" &&
+							button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+						)
+					}),
+				)
+			}
+			const color = await popup
+				.getByRole("button", { name: "Delete chat", exact: true })
+				.evaluate((button) => getComputedStyle(button).color)
+			const [red, green, blue] = color.match(/\d+/g).map(Number)
+			assert.ok(red > green && red > blue)
+			if (viewport.width === 390) await page.screenshot({ path: `/tmp/clara-action-menu-${theme}.png` })
+			await page.keyboard.press("Escape")
+			await popup.waitFor({ state: "hidden" })
+			assert.ok(await trigger.evaluate((element) => document.activeElement === element))
+			assert.ok(await page.getByRole("dialog", { name: "Navigation", exact: true }).isVisible())
+		}
+	}
+	await page.setViewportSize({ width: 390, height: 844 })
 	await page.getByLabel("Actions for Sidebar chat", { exact: true }).click()
 	await page.locator(".chat-session-options[open]").getByRole("button", { name: "Rename", exact: true }).click()
 	const dialog = page.getByRole("dialog", { name: "Rename chat", exact: true })
