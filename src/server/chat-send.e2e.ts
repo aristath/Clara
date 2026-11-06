@@ -103,6 +103,7 @@ beforeAll(async () => {
 		).ok(),
 	).toBe(true)
 	page = await context.newPage()
+	page.on("pageerror", (error) => console.error("Chat browser:", error.message))
 	await page.addInitScript(() => {
 		Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true })
 	})
@@ -129,7 +130,11 @@ async function freshSession() {
 	const created = page.waitForResponse(
 		(response) => new URL(response.url()).pathname === "/api/sessions" && response.request().method() === "POST",
 	)
-	await page.getByRole("button", { name: "New chat", exact: true }).click()
+	await page.getByRole("button", { name: "Chat options", exact: true }).click()
+	await page
+		.getByRole("dialog", { name: "Chat options", exact: true })
+		.getByRole("button", { name: "New chat", exact: true })
+		.click()
 	const session = (await (await created).json()) as { id: string }
 	await expect.poll(() => page.evaluate(() => localStorage.getItem("clara.activeSessionId"))).toBe(session.id)
 	return session.id
@@ -153,7 +158,7 @@ it("completes emoji names at the caret without sending, on desktop and mobile", 
 	const before = runs.length
 	const input = page.getByLabel("Message", { exact: true })
 	await input.fill("That was :facep")
-	await page.getByRole("option", { name: ":facepalm:", exact: true }).waitFor()
+	await page.getByRole("option", { name: /:facepalm:$/ }).waitFor()
 	await input.press("ArrowDown")
 	await input.press("ArrowUp")
 	await input.press("Enter")
@@ -168,7 +173,7 @@ it("completes emoji names at the caret without sending, on desktop and mobile", 
 			element.setSelectionRange("Before :facep".length, "Before :facep".length)
 			document.dispatchEvent(new Event("selectionchange"))
 		})
-		await page.getByRole("option", { name: ":facepalm:", exact: true }).click()
+		await page.getByRole("option", { name: /:facepalm:$/ }).click()
 		expect(await input.inputValue()).toBe("Before 🤦 after")
 		await input.fill(":smile")
 		await page.getByRole("listbox", { name: "Emoji suggestions" }).waitFor()
@@ -184,7 +189,7 @@ it("completes emoji names at the caret without sending, on desktop and mobile", 
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 		await page.screenshot({ path: "/tmp/clara-emoji-mobile.png", fullPage: true })
 		await input.press("Escape")
-		expect(await page.getByRole("listbox", { name: "Emoji suggestions" }).count()).toBe(0)
+		await page.getByRole("listbox", { name: "Emoji suggestions" }).waitFor({ state: "hidden" })
 		expect(await input.inputValue()).toBe(":smile")
 		expect(runs).toHaveLength(before)
 	} finally {
@@ -207,7 +212,7 @@ it("keeps saved reactions visible away from hover and restores the selected reac
 		await page.mouse.move(0, 0)
 	}
 	for (const scheme of ["dark", "light"]) {
-		await page.evaluate((value) => localStorage.setItem("mantine-color-scheme", value), scheme)
+		await page.evaluate((value) => localStorage.setItem("mantine-color-scheme-value", value), scheme)
 		await page.reload()
 		for (const label of ["heart", "thumbs up", "thumbs down"]) {
 			const button = row.getByRole("button", { name: label, exact: true })
@@ -221,7 +226,7 @@ it("keeps saved reactions visible away from hover and restores the selected reac
 			await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
 			expect(await row.locator('[aria-pressed="true"]').count()).toBe(1)
 			await expect.poll(() => row.evaluate((element) => getComputedStyle(element).opacity)).toBe("1")
-			expect(await button.locator("svg").getAttribute("fill")).toBe("currentColor")
+			expect(await button.isVisible()).toBe(true)
 			expect(await button.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(
 				"rgba(0, 0, 0, 0)",
 			)
@@ -238,7 +243,7 @@ it("keeps saved reactions visible away from hover and restores the selected reac
 		await expect.poll(() => row.locator('[aria-pressed="true"]').count()).toBe(0)
 		await expect.poll(() => row.evaluate((element) => getComputedStyle(element).opacity)).toBe("0")
 	}
-	await page.evaluate(() => localStorage.removeItem("mantine-color-scheme"))
+	await page.evaluate(() => localStorage.removeItem("mantine-color-scheme-value"))
 	await page.reload()
 })
 
@@ -249,30 +254,46 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 		await page.clock.install()
 		const before = runs.length
 		await page.addInitScript(() => {
-			const Native = window.WebSocket
+			const originalFetch = window.fetch.bind(window)
 			Reflect.set(window, "droppedLiveFrames", 0)
-			let ownerId: number | null = null,
-				sequence = 0
-			window.WebSocket = class extends Native {
-				constructor(url: string | URL, protocols?: string | string[]) {
-					super(url, protocols)
-					const socketId = ++sequence
-					let blocked = false
-					const add = this.addEventListener.bind(this)
-					// Filter actual incoming frames, preserving the first text chunk then blackholing that socket.
-					add("message", (event) => {
-						const frame = JSON.parse(String(event.data)) as { type: string; data?: string }
-						if (blocked) {
-							;(window as unknown as { droppedLiveFrames: number }).droppedLiveFrames++
-							event.stopImmediatePropagation()
-							return
+			let owner = false
+			window.fetch = async (input, init) => {
+				const response = await originalFetch(input, init)
+				const url = new URL(input instanceof Request ? input.url : String(input), location.href)
+				if (owner || url.pathname !== "/api/chat" || !response.body || !response.ok) return response
+				const reader = response.body.getReader(),
+					decoder = new TextDecoder()
+				let blocked = false
+				const body = new ReadableStream({
+					async start(controller) {
+						try {
+							for (;;) {
+								const { done, value } = await reader.read()
+								if (done) {
+									controller.close()
+									return
+								}
+								if (blocked) {
+									Reflect.set(
+										window,
+										"droppedLiveFrames",
+										Reflect.get(window, "droppedLiveFrames") + 1,
+									)
+									continue
+								}
+								controller.enqueue(value)
+								if (decoder.decode(value, { stream: true }).includes("Partial ")) {
+									blocked = true
+									owner = true
+								}
+							}
+						} catch (error) {
+							controller.error(error)
 						}
-						if (frame.type === "data" && frame.data?.includes('"type":"text"')) {
-							ownerId ??= socketId
-							if (ownerId === socketId) blocked = true
-						}
-					})
-				}
+					},
+					cancel: () => reader.cancel(),
+				})
+				return new Response(body, { status: response.status, headers: response.headers })
 			}
 		})
 		const sessionId = await freshSession()
@@ -293,7 +314,10 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 		await expect
 			.poll(() => page.evaluate(() => (window as unknown as { droppedLiveFrames: number }).droppedLiveFrames))
 			.toBeGreaterThan(0)
-		const resumed = page.waitForEvent("websocket")
+		const resumed = page.waitForRequest(
+			(request) =>
+				new URL(request.url()).pathname === "/api/chat" && new URL(request.url()).searchParams.has("runId"),
+		)
 		await page.clock.fastForward(35_001)
 		await page.clock.runFor(400)
 		await resumed
@@ -340,14 +364,14 @@ it("stores rapid sends while busy and restores the server queue on refresh", asy
 	await page
 		.locator(".chat-message.user")
 		.filter({ hasText: "queue second" })
-		.locator(".chat-message-queued")
-		.getByText("queued", { exact: true })
+		.locator(".chat-send-status .chat-status")
+		.getByText("Queued", { exact: true })
 		.waitFor()
 	await page
 		.locator(".chat-message.user")
 		.filter({ hasText: "queue third" })
-		.locator(".chat-message-queued")
-		.getByText("queued", { exact: true })
+		.locator(".chat-send-status .chat-status")
+		.getByText("Queued", { exact: true })
 		.waitFor()
 	expect((await queued(sessionId)).messages).toHaveLength(3)
 })
@@ -362,11 +386,11 @@ it("shows preparation through queue state while live transport is unavailable", 
 		await send("prepare without transport")
 		await expect.poll(() => runs.length).toBe(before + 1)
 		runs[before].run.phase = "preparing"
-		await page.getByText("Preparing response...", { exact: true }).waitFor()
+		await page.getByText("Preparing response…", { exact: true }).waitFor()
 		await page.reload()
-		await page.getByText("Preparing response...", { exact: true }).waitFor()
+		await page.getByText("Preparing response…", { exact: true }).waitFor()
 		runs[before].run.phase = "responding"
-		await page.getByText("Processing...", { exact: true }).waitFor()
+		await page.getByText("Processing…", { exact: true }).first().waitFor()
 		expect((await queued(sessionId)).messages.length).toBe(1)
 		runs[before].finish()
 	} finally {
@@ -467,7 +491,7 @@ it("shows a sent bubble before the server acknowledges it and keeps it exactly o
 		await page.getByRole("button", { name: "Send", exact: true }).click()
 		const bubble = page.locator(".chat-message.user").filter({ hasText: "visible before acknowledgement" })
 		await bubble.waitFor()
-		expect(await bubble.locator(".chat-message-queued").textContent()).toBe("sending")
+		expect(await bubble.locator(".chat-send-status .chat-status").textContent()).toBe("Sending…")
 		const receipt = page.waitForResponse(
 			(response) => response.url().endsWith("/api/chat/queue") && response.request().method() === "POST",
 		)
@@ -478,7 +502,7 @@ it("shows a sent bubble before the server acknowledges it and keeps it exactly o
 		runs.find((item) => item.sessionId === sessionId)!.finish()
 		await page.getByText("Reply to visible before acknowledgement", { exact: true }).waitFor()
 		expect(await bubble.count()).toBe(1)
-		expect(await bubble.locator(".chat-message-queued").count()).toBe(0)
+		expect(await bubble.locator(".chat-send-status .chat-status").count()).toBe(0)
 	} finally {
 		release()
 		await page.unroute("**/api/chat/queue")
@@ -531,7 +555,7 @@ async function editableHistory() {
 	await page
 		.locator(".chat-message.user")
 		.filter({ hasText: "Selected revert point" })
-		.getByRole("button", { name: "Edit and resend" })
+		.getByRole("button", { name: "Edit" })
 		.click()
 	await expect.poll(() => page.getByLabel("Edit message", { exact: true }).inputValue()).toBe("Selected revert point")
 	return sessionId
@@ -660,7 +684,7 @@ it("keeps sends and incremental replies available with chat, media, settings and
 	const observe = (target: Page) =>
 		target.on("request", (request) => {
 			if (
-				["/api/activity/stream", "/api/audio/level", "/api/audio/input-level", "/api/chat"].includes(
+				["/api/activity/stream", "/api/audio/level", "/api/audio/input-level"].includes(
 					new URL(request.url()).pathname,
 				) &&
 				request.method() === "GET"
@@ -675,14 +699,18 @@ it("keeps sends and incremental replies available with chat, media, settings and
 			observeSockets(extra)
 			observe(extra)
 			await extra.goto(`/app/${route}`)
-			await expect.poll(() => extra.getByLabel("Live connection", { exact: true }).count()).toBe(0)
+			await expect
+				.poll(() => extra.getByLabel("Live connection", { exact: true }).locator("visible=true").count())
+				.toBe(0)
 		}
 		const opened = page.waitForEvent("popup")
 		await page.evaluate(() => window.open("/app/settings", "clara-test-window", "popup,width=800,height=600"))
 		const popup = await opened
 		extras.push(popup)
 		await popup.waitForLoadState()
-		await expect.poll(() => popup.getByLabel("Live connection", { exact: true }).count()).toBe(0)
+		await expect
+			.poll(() => popup.getByLabel("Live connection", { exact: true }).locator("visible=true").count())
+			.toBe(0)
 		await page.bringToFront()
 		await send("many tabs work")
 		await expect.poll(() => runs.length).toBe(before + 1)
@@ -811,7 +839,7 @@ it("recovers accepted input and published partial text after a restart, then acc
 		server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => resolve())
 	})
 	;(await import("$lib/server/chat/message-queue")).startChatMessageQueue()
-	await expect.poll(() => page.getByLabel("Live connection", { exact: true }).count()).toBe(0)
+	await expect.poll(() => page.getByLabel("Live connection", { exact: true }).locator("visible=true").count()).toBe(0)
 	// Other tests may have their own durable work; assertions follow this conversation.
 	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(2)
 	runs.filter((entry) => entry.sessionId === sessionId)
@@ -950,7 +978,9 @@ it("does not resurrect reverted history when a pre-recovery snapshot arrives lat
 		sockets.openTestSockets(server)
 		release()
 		await page.unrouteAll({ behavior: "wait" })
-		await expect.poll(() => page.getByLabel("Live connection", { exact: true }).count()).toBe(0)
+		await expect
+			.poll(() => page.getByLabel("Live connection", { exact: true }).locator("visible=true").count())
+			.toBe(0)
 		await page.getByText("Previous answer", { exact: true }).waitFor()
 		expect(await page.getByText("Selected revert point", { exact: true }).count()).toBe(0)
 		expect(await page.getByText("Later answer", { exact: true }).count()).toBe(0)
@@ -980,6 +1010,27 @@ it("does not reload an unchanged idle transcript on every queue poll", async () 
 		expect(reads).toBe(baseline)
 	} finally {
 		page.off("request", track)
+	}
+})
+
+it("clears a temporary queue-read error after recovery without changing history or sending", async () => {
+	const sessionId = await freshSession(),
+		before = runs.length
+	let fail = true
+	const path = `**/api/chat/queue?sessionId=${sessionId}`
+	await page.route(path, async (route) => {
+		if (fail) {
+			fail = false
+			await route.fulfill({ status: 503, json: { message: "Temporary queue read unavailable" } })
+		} else await route.continue()
+	})
+	try {
+		await page.getByText("Temporary queue read unavailable", { exact: true }).waitFor()
+		await expect.poll(() => page.locator(".chat-error").isVisible()).toBe(false)
+		expect(await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()).toEqual([])
+		expect(runs.length).toBe(before)
+	} finally {
+		await page.unroute(path)
 	}
 })
 
@@ -1074,7 +1125,7 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 	const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
 	await page.reload()
 	const rows = page.locator(".chat-message")
-	const viewport = page.locator(".chat-message-scroll")
+	const viewport = page.locator(".chat-history")
 	const scrollToTop = async () => {
 		await viewport.evaluate((element) => {
 			element.scrollTop = 0
@@ -1094,12 +1145,12 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 		const before = (await anchor.boundingBox())!.y
 		await page.getByRole("button", { name: "Load more", exact: true }).click()
 		await expect.poll(() => rows.count()).toBe(count)
-		expect(Math.abs((await anchor.boundingBox())!.y - before)).toBeLessThan(2)
+		await expect.poll(async () => Math.abs((await anchor.boundingBox())!.y - before)).toBeLessThan(2)
 		expect(await page.getByLabel("Message", { exact: true }).inputValue()).toBe(
 			"Draft while reading older messages",
 		)
 	}
-	expect(await page.getByRole("button", { name: "Load more", exact: true }).count()).toBe(0)
+	expect(await page.getByRole("button", { name: "Load more", exact: true }).locator("visible=true").count()).toBe(0)
 	// Viewing replies changes read metadata, never the canonical transcript.
 	const after = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
 	const canonical = (messages: Message[]) => messages.map(({ read_token: _token, ...message }) => message)
@@ -1129,31 +1180,25 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
 })
 
-it("archives and unarchives from the top bar on mobile without starting inference", async () => {
-	await page.setViewportSize({ width: 1280, height: 800 })
-	const before = runs.length
-	const id = await freshSession()
-	await context.request.put(`/api/sessions/${id}`, { data: { name: "Toolbar archive round trip" } })
+it("archives and unarchives through mobile chat options without starting inference", async () => {
+	await page.setViewportSize({ width: 390, height: 844 })
+	const before = runs.length,
+		id = await freshSession()
+	await context.request.put(`/api/sessions/${id}`, { data: { name: "Options archive round trip" } })
 	await page.reload()
-	const button = page.getByRole("button", { name: "Archive chat", exact: true })
-	await button.waitFor()
-	expect(await page.locator('button[aria-label^="Switch chat brain"]').count()).toBe(0)
-	await page.getByRole("button", { name: "Chat options", exact: true }).click()
-	expect(await page.getByRole("menuitem", { name: "Archive", exact: true }).count()).toBe(0)
-	await page.keyboard.press("Escape")
+	const options = page.getByRole("button", { name: "Chat options", exact: true })
 	for (const width of [390, 360]) {
 		await page.setViewportSize({ width, height: 844 })
-		const bounds = await page.locator(".app-topbar-actions").evaluate((element) => ({
-			left: element.getBoundingClientRect().left,
-			right: element.getBoundingClientRect().right,
-			navigationRight: document.querySelector('button[aria-label="Open navigation"]')!.getBoundingClientRect()
-				.right,
-			viewport: innerWidth,
-		}))
-		expect(bounds.right).toBeLessThanOrEqual(bounds.viewport)
-		expect(bounds.left).toBeGreaterThanOrEqual(bounds.navigationRight)
+		const box = await options.boundingBox()
+		expect(box).not.toBeNull()
+		expect(box!.x).toBeGreaterThanOrEqual(0)
+		expect(box!.x + box!.width).toBeLessThanOrEqual(width)
 	}
-	await button.click()
+	await options.click()
+	await page
+		.getByRole("dialog", { name: "Chat options", exact: true })
+		.getByRole("button", { name: "Archive chat", exact: true })
+		.click()
 	await expect
 		.poll(
 			async () =>
@@ -1161,10 +1206,16 @@ it("archives and unarchives from the top bar on mobile without starting inferenc
 					.archived_at,
 		)
 		.not.toBeNull()
-	await page.getByRole("button", { name: "Open navigation", exact: true }).click()
-	await page.getByRole("button", { name: "Archived", exact: true }).click()
-	await page.getByRole("button", { name: "Toolbar archive round trip", exact: true }).click()
-	await page.getByRole("button", { name: "Unarchive chat", exact: true }).click()
+	await page.getByRole("button", { name: "Open menu", exact: true }).click()
+	await page
+		.getByRole("region", { name: "Archived chats", exact: true })
+		.getByRole("link", { name: "Options archive round trip", exact: true })
+		.click()
+	await options.click()
+	await page
+		.getByRole("dialog", { name: "Chat options", exact: true })
+		.getByRole("button", { name: "Unarchive chat", exact: true })
+		.click()
 	await expect
 		.poll(
 			async () =>
@@ -1172,7 +1223,6 @@ it("archives and unarchives from the top bar on mobile without starting inferenc
 					.archived_at,
 		)
 		.toBeNull()
-	await button.waitFor()
 	await page.screenshot({ path: "/tmp/clara-chat-archive-mobile.png", fullPage: true })
 	expect(runs.length).toBe(before)
 })

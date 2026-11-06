@@ -7,7 +7,13 @@ import { createChatSession, listChatSessions, publicChatSession } from "$lib/ser
 export const GET: RequestHandler = ({ url }) => {
 	try {
 		const archived = url.searchParams.get("archived") === "1" || url.searchParams.get("archived") === "true"
-		return json(listChatSessions(archived))
+		const listeningOnly = ["1", "true"].includes(url.searchParams.get("listening") ?? "")
+		const requestedLimit = Number(url.searchParams.get("limit"))
+		const limit = Number.isFinite(requestedLimit) && requestedLimit >= 1 ? Math.floor(requestedLimit) : undefined
+		const sessions = listChatSessions(archived, limit === undefined ? undefined : limit + 1, listeningOnly)
+		return json(limit === undefined ? sessions : sessions.slice(0, limit), {
+			headers: { "X-Clara-Has-More": String(limit !== undefined && sessions.length > limit) },
+		})
 	} catch (err: unknown) {
 		console.error("Failed to list sessions:", errorMessage(err))
 		throw err

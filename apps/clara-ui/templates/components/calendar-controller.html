@@ -1,0 +1,920 @@
+{{define "calendar-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		createClaraClient,
+		live,
+		calendarWindow,
+		eventMetadataPayload,
+		pad,
+		atToInput,
+		inputToAt,
+		defaultEndInputForStart,
+		dateFromAt,
+		dateKey,
+		formatAgendaTime,
+		groupEventsByStartDay,
+		reminderLabel,
+		metadataString,
+		metadataNumber,
+		instantDateParts,
+		instantInputValue,
+		dateInputValue,
+		dateInputParts,
+		REMINDER_OPTIONS,
+		DATE_LOCALE,
+	} from "/generated/client.min.js"
+	const originalRequests = new WeakMap()
+	const clara = createClaraClient(),
+		clone = (value) => JSON.parse(JSON.stringify(value))
+	const matches = (actual, expected) => {
+		if (expected === null || typeof expected !== "object") return actual === expected
+		if (!actual || typeof actual !== "object") return false
+		if (Array.isArray(expected))
+			return (
+				Array.isArray(actual) &&
+				actual.length === expected.length &&
+				expected.every((value, index) => matches(actual[index], value))
+			)
+		return Object.entries(expected).every(([key, value]) => matches(actual[key], value))
+	}
+	const equal = (actual, expected) => matches(actual, expected) && matches(expected, actual)
+	const scheduleArrays = ["inclusionRules", "additionalDates", "excludedDates", "exclusionRules", "exceptions"]
+	// Check the complete editable schedule, including omitted fields that mean removal.
+	// Server-added envelope fields and provider metadata are allowed outside that schedule.
+	const inputMatches = (event, input) =>
+		Object.entries(input).every(([key, expected]) => {
+			const actual = event[key]
+			if (key === "exceptions")
+				return (
+					(actual || []).length === (expected || []).length &&
+					(expected || []).every((exception, index) => {
+						const saved = actual[index]
+						return (
+							saved.originalStart === exception.originalStart &&
+							!!saved.replacement === !!exception.replacement &&
+							(!exception.replacement ||
+								inputMatches(saved.replacement, {
+									description: "",
+									allDay: false,
+									metadata: {},
+									recurrence: null,
+									...exception.replacement,
+								}))
+						)
+					})
+				)
+			if (key === "metadata")
+				return (
+					matches(actual || {}, expected || {}) &&
+					["location", "reminderMinutesBefore"].every(
+						(field) => Object.hasOwn(actual || {}, field) === Object.hasOwn(expected || {}, field),
+					)
+				)
+			return scheduleArrays.includes(key) ? equal(actual || [], expected || []) : equal(actual, expected)
+		})
+	Alpine.data("calendarPage", () => ({
+		profile: null,
+		authLoading: true,
+		authVersion: 0,
+		generation: 0,
+		pages: [],
+		retained: [],
+		timeZone: null,
+		range: calendarWindow(),
+		shownRange: null,
+		rangeFrom: "",
+		rangeTo: "",
+		loading: false,
+		readController: null,
+		error: "",
+		panelError: "",
+		notice: "",
+		showPast: false,
+		panel: "",
+		busy: false,
+		syncState: null,
+		syncBusy: false,
+		syncError: "",
+		storedEvents: [],
+		manageLoading: false,
+		manageVersion: 0,
+		stopLiveReset: null,
+		stopLiveActivity: null,
+		manageError: "",
+		actionEntry: null,
+		deleteTarget: null,
+		deleteReturn: "actions",
+		form: null,
+		cleanForm: "",
+		pendingWrite: null,
+		editorVersion: 0,
+		get scheduleBusy() {
+			return (this.form?.schedule?.exceptions || []).some(
+				(exception) => exception.originalInput !== undefined && !exception.originalError,
+			)
+		},
+		get scheduleError() {
+			return (this.form?.schedule?.exceptions || [])
+				.map((exception) => exception.originalError)
+				.filter(Boolean)
+				.join(" ")
+		},
+		timer: null,
+		tick: 0,
+		formatAgendaTime,
+		reminderLabel,
+		dateInputValue,
+		instantInputValue,
+		get storageKey() {
+			return "clara-ui-calendar:" + this.profile
+		},
+		get hasDraft() {
+			return !!this.form && (JSON.stringify(this.form) !== this.cleanForm || !!this.pendingWrite)
+		},
+		get nextCursor() {
+			if (!this.shownRange || this.range.from !== this.shownRange.from || this.range.to !== this.shownRange.to)
+				return null
+			return this.pages.at(-1)?.nextCursor || null
+		},
+		get warnings() {
+			return this.pages.flatMap((page) => page.warnings || [])
+		},
+		get entries() {
+			return [
+				...new Map(
+					[...this.retained, ...this.pages.flatMap((page) => page.entries)].map((entry) => [entry.id, entry]),
+				).values(),
+			].sort(
+				(a, b) =>
+					a.startEpochMs - b.startEpochMs ||
+					a.kind.localeCompare(b.kind) ||
+					a.sourceId - b.sourceId ||
+					a.originalStartEpochMs - b.originalStartEpochMs,
+			)
+		},
+		get today() {
+			return instantDateParts(Date.now(), this.timeZone || "UTC")
+		},
+		get dayStart() {
+			return dateInputValue({ ...this.today, hour: 0, minute: 0 })
+		},
+		get upcoming() {
+			return this.entries.filter((entry) => dateInputValue(entry.endAt) > this.dayStart)
+		},
+		get past() {
+			return this.entries.filter((entry) => dateInputValue(entry.endAt) <= this.dayStart)
+		},
+		groups(entries) {
+			return groupEventsByStartDay(entries).map(([key, entries]) => {
+				const day = dateFromAt(entries[0].at),
+					options = { timeZone: "UTC" }
+				return {
+					key,
+					entries,
+					label: day.toLocaleDateString(DATE_LOCALE, {
+						...options,
+						weekday: "long",
+						year: "numeric",
+						month: "long",
+						day: "numeric",
+					}),
+					weekday: day.toLocaleDateString(DATE_LOCALE, { ...options, weekday: "short" }),
+					day: day.getUTCDate(),
+					month: day.toLocaleDateString(DATE_LOCALE, { ...options, month: "short" }),
+					year: day.getUTCFullYear(),
+				}
+			})
+		},
+		get upcomingGroups() {
+			return this.groups(this.upcoming)
+		},
+		get pastGroups() {
+			return this.groups(this.past)
+		},
+		get reminderOptions() {
+			const value = this.form?.reminder || "off"
+			return REMINDER_OPTIONS.some((option) => option.value === value)
+				? REMINDER_OPTIONS
+				: [...REMINDER_OPTIONS, { value, label: reminderLabel(Number(value)) }]
+		},
+		get anchor() {
+			return {
+				...(inputToAt(this.form.atInput, this.form.allDay) || {
+					year: this.today.year,
+					month: Number(this.form.birthdayMonth),
+					day: Number(this.form.birthdayDay),
+				}),
+				timeZone: this.form.timeZone,
+			}
+		},
+		get panelTitle() {
+			if (this.panel === "edit")
+				return this.form?.id === null
+					? "New event"
+					: this.form?.occurrence
+						? "Edit occurrence"
+						: this.form?.recurring
+							? "Edit series"
+							: "Edit event"
+			return (
+				{
+					options: "Calendar options",
+					manage: "Manage events",
+					actions: this.actionEntry?.title || "Event actions",
+					dates: "Show dates",
+					delete: "Delete event",
+				}[this.panel] || "Calendar"
+			)
+		},
+		get syncSummary() {
+			return (
+				(this.syncState?.calendars || []).map((calendar) => calendar.name).join(", ") +
+				(this.syncState?.lastSuccessAt
+					? " · Synced " + new Date(this.syncState.lastSuccessAt).toLocaleString(DATE_LOCALE)
+					: " · Awaiting sync")
+			)
+		},
+		init() {
+			this.rangeFrom = this.range.from
+			this.rangeTo = this.range.to
+			this.$watch("form", () => this.persist())
+			this.wake = () => {
+				if (document.visibilityState === "visible") void this.authenticate()
+			}
+			for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
+			document.addEventListener("visibilitychange", this.wake)
+			this.timer = setInterval(() => {
+				if (!this.profile || document.visibilityState !== "visible") return
+				this.tick++
+				if (this.warnings.length && !this.loading) void this.loadCalendar()
+				if (this.tick % 10 === 0) void this.loadSync()
+			}, 3000)
+			void this.authenticate()
+		},
+		destroy() {
+			this.stopLive()
+			clearInterval(this.timer)
+			this.readController?.abort()
+			this.editorVersion++
+			this.authVersion++
+			for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
+			document.removeEventListener("visibilitychange", this.wake)
+		},
+		stopLive() {
+			this.stopLiveReset?.()
+			this.stopLiveActivity?.()
+			this.stopLiveReset = null
+			this.stopLiveActivity = null
+		},
+		async authenticate() {
+			const version = ++this.authVersion
+			try {
+				const auth = await clara.auth.status()
+				if (version !== this.authVersion) return
+				const profile = auth.authenticated ? auth.activeUserId : null
+				if (profile !== this.profile) {
+					this.stopLive()
+					this.persist()
+					this.generation++
+					this.editorVersion++
+					this.readController?.abort()
+					this.loading = false
+					this.busy = false
+					this.syncBusy = false
+					this.manageLoading = false
+					this.profile = profile
+					this.pages = []
+					this.retained = []
+					this.timeZone = null
+					this.syncState = null
+					this.storedEvents = []
+					this.actionEntry = null
+					this.deleteTarget = null
+					this.notice = ""
+					this.syncError = ""
+					this.manageError = ""
+					this.form = null
+					this.pendingWrite = null
+					this.cleanForm = ""
+					this.panelError = ""
+					this.error = ""
+					this.closePanel(true)
+					if (profile) {
+						try {
+							const saved = JSON.parse(sessionStorage.getItem(this.storageKey) || "null")
+							if (saved) {
+								this.form = saved.form
+								this.cleanForm = saved.cleanForm
+								this.pendingWrite = saved.pendingWrite
+								for (const [index, exception] of (this.form?.schedule?.exceptions || []).entries()) {
+									if (Object.hasOwn(exception, "originalInput"))
+										void this.changeOriginal(index, exception.originalInput)
+								}
+							}
+						} catch {
+							this.error = "The saved event draft could not be read. Existing events are preserved."
+						}
+					}
+				}
+				if (profile) {
+					this.stopLiveReset ||= live.subscribeReset(() => void this.authenticate())
+					// Own an activity subscription so the shared connection delivers resets.
+					this.stopLiveActivity ||= live.subscribeActivity(() => {})
+					await Promise.all([
+						this.loadCalendar(),
+						this.loadSync(),
+						...(this.panel === "manage" ? [this.loadStoredEvents()] : []),
+					])
+					if (this.pendingWrite && !this.busy) void this.checkSave(false)
+				} else this.$dispatch("open-chat-menu")
+			} catch (error) {
+				if (version === this.authVersion) this.error = error.message
+			} finally {
+				if (version === this.authVersion) this.authLoading = false
+			}
+		},
+		async loadCalendar(more = false) {
+			if (!this.profile || (more && (this.loading || !this.nextCursor))) return
+			this.readController?.abort()
+			const controller = new AbortController(),
+				generation = this.generation,
+				range = { ...this.range },
+				old = this.entries
+			this.readController = controller
+			this.loading = true
+			this.error = ""
+			try {
+				const pages = [],
+					count =
+						more || this.range.from !== this.shownRange?.from || this.range.to !== this.shownRange?.to
+							? 1
+							: Math.max(1, this.pages.length)
+				let cursor = more ? this.nextCursor : undefined
+				for (let index = 0; index < count; index++) {
+					const page = await clara.calendar.list({ ...range, cursor, signal: controller.signal })
+					pages.push(page)
+					cursor = page.nextCursor
+					if (!cursor) break
+				}
+				if (generation !== this.generation || controller.signal.aborted) return
+				const next = more ? [...this.pages, ...pages] : pages
+				this.retained = next.some((page) => page.warnings?.length)
+					? old.filter(
+							(entry) =>
+								dateKey(dateFromAt(entry.at)) <= range.to &&
+								dateKey(dateFromAt(entry.endAt)) >= range.from,
+						)
+					: []
+				this.pages = next
+				this.timeZone = pages[0].timeZone
+				this.shownRange = range
+			} catch (error) {
+				if (!controller.signal.aborted && generation === this.generation) this.fail(error)
+			} finally {
+				if (this.readController === controller) this.loading = false
+			}
+		},
+		async loadSync() {
+			const generation = this.generation
+			if (!this.profile) return
+			try {
+				const status = await clara.calendar.syncStatus()
+				if (generation === this.generation) {
+					this.syncState = status
+					this.syncError = ""
+				}
+			} catch (error) {
+				if (generation === this.generation) this.syncError = error.message
+			}
+		},
+		async syncCalendars() {
+			if (this.syncBusy) return
+			this.syncBusy = true
+			this.syncError = ""
+			const generation = this.generation
+			try {
+				const status = await clara.calendar.sync()
+				if (generation !== this.generation) return
+				this.syncState = status
+				await this.loadCalendar()
+				if (this.panel === "manage") await this.openManage()
+			} catch (error) {
+				if (generation === this.generation) this.syncError = error.message
+			} finally {
+				if (generation === this.generation) this.syncBusy = false
+			}
+		},
+		refreshAll() {
+			if (!this.profile) return this.authenticate()
+			return Promise.all([this.loadCalendar(), this.loadSync()])
+		},
+		fail(error) {
+			this.error = error.message || String(error)
+			if (error.status === 401) void this.authenticate()
+		},
+		openPanel(panel) {
+			this.editorVersion++
+			this.panelError = ""
+			this.panel = panel
+			if (!this.$refs.sheet.open) this.$refs.sheet.showModal()
+		},
+		closePanel(force = false) {
+			if (this.busy && !force) return
+			this.editorVersion++
+			this.$refs.sheet.close()
+			this.panel = ""
+			this.panelError = ""
+			if (!force) this.persist()
+		},
+		dismissBackdrop(event) {
+			const box = event.target.getBoundingClientRect()
+			if (
+				event.clientX < box.left ||
+				event.clientX > box.right ||
+				event.clientY < box.top ||
+				event.clientY > box.bottom
+			)
+				this.closePanel()
+		},
+		showDates() {
+			const from = Date.parse(this.rangeFrom + "T00:00:00Z"),
+				to = Date.parse(this.rangeTo + "T00:00:00Z")
+			if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) {
+				this.panelError = "Choose a valid date range."
+				return
+			}
+			this.range = { from: this.rangeFrom, to: this.rangeTo }
+			this.closePanel()
+			void this.loadCalendar()
+		},
+		persist() {
+			if (!this.profile) return
+			try {
+				if (this.hasDraft || this.pendingWrite)
+					sessionStorage.setItem(
+						this.storageKey,
+						JSON.stringify({ form: this.form, cleanForm: this.cleanForm, pendingWrite: this.pendingWrite }),
+					)
+				else sessionStorage.removeItem(this.storageKey)
+			} catch {
+				this.notice = "Browser could not save this event draft. Keep this tab open until it is saved."
+			}
+		},
+		mayReplaceDraft() {
+			return !this.pendingWrite && (!this.hasDraft || window.confirm("Discard the unsaved event draft?"))
+		},
+		discardDraft() {
+			if (this.pendingWrite) return
+			this.form = null
+			this.cleanForm = ""
+			this.persist()
+			this.closePanel()
+		},
+		startNew() {
+			if (!this.timeZone || this.busy) return
+			if (this.hasDraft || this.pendingWrite) {
+				this.openPanel("edit")
+				return
+			}
+			const now = this.today,
+				start = now.year + "-" + pad(now.month) + "-" + pad(now.day) + "T09:00"
+			this.form = {
+				id: null,
+				title: "",
+				description: "",
+				location: "",
+				metadata: {},
+				allDay: false,
+				timeZone: this.timeZone,
+				atInput: start,
+				endInput: defaultEndInputForStart(start, false),
+				reminder: "off",
+				recurrence: null,
+				schedule: {},
+				occurrence: null,
+				recurring: false,
+				yearUnknown: false,
+				birthdayMonth: "1",
+				birthdayDay: "1",
+				duration: "",
+			}
+			this.cleanForm = JSON.stringify(this.form)
+			this.openPanel("edit")
+		},
+		async startEdit(id, occurrence = null) {
+			if (this.busy || !this.mayReplaceDraft()) return
+			const version = ++this.editorVersion,
+				generation = this.generation
+			this.panelError = ""
+			try {
+				const source = await clara.events.get(id)
+				const item = occurrence || source,
+					anchor = item.at,
+					zone = anchor.timeZone || this.timeZone
+				let end = atToInput(anchor, item.allDay)
+				if (anchor.year !== undefined) {
+					const preview = await clara.calendar.preview({
+						at: anchor,
+						duration: item.duration,
+						allDay: item.allDay,
+					})
+					const endAt =
+						!item.allDay && anchor.timeZone && anchor.timeZone !== this.timeZone
+							? instantDateParts(preview.endEpochMs, anchor.timeZone)
+							: item.allDay
+								? preview.displayEndAt
+								: preview.endAt
+					end = atToInput(endAt, item.allDay)
+				}
+				if (version !== this.editorVersion || generation !== this.generation) return
+				const reminder = metadataNumber(item.metadata, "reminderMinutesBefore")
+				this.form = clone({
+					id,
+					title: item.title,
+					description: item.description,
+					allDay: item.allDay,
+					timeZone: zone,
+					atInput: anchor.year === undefined ? "" : atToInput(anchor, item.allDay),
+					endInput: end,
+					yearUnknown: anchor.year === undefined,
+					birthdayMonth: String(anchor.month),
+					birthdayDay: String(anchor.day),
+					metadata: item.metadata,
+					location: metadataString(item.metadata, "location"),
+					reminder: reminder === null ? "off" : String(reminder),
+					recurrence: occurrence ? null : source.recurrence,
+					schedule: {
+						inclusionRules: source.inclusionRules,
+						additionalDates: source.additionalDates,
+						excludedDates: source.excludedDates,
+						exclusionRules: source.exclusionRules,
+						exceptions: source.exceptions,
+					},
+					occurrence: occurrence ? { source, originalStart: occurrence.originalStartEpochMs } : null,
+					duration: item.duration,
+					recurring:
+						source.recurrence !== null ||
+						!!source.inclusionRules?.length ||
+						!!source.additionalDates?.length ||
+						!!source.exceptions?.length,
+				})
+				this.cleanForm = JSON.stringify(this.form)
+				this.openPanel("edit")
+			} catch (error) {
+				if (version === this.editorVersion && generation === this.generation) {
+					this.panelError = error.message
+					this.error = error.message
+				}
+			}
+		},
+		updateAllDay(checked) {
+			this.form.allDay = checked
+			this.form.duration = ""
+			if (this.form.atInput)
+				this.form.atInput = checked
+					? this.form.atInput.slice(0, 10)
+					: this.form.atInput.includes("T")
+						? this.form.atInput
+						: this.form.atInput + "T09:00"
+			const end = this.form.endInput || this.form.atInput
+			if (end) this.form.endInput = checked ? end.slice(0, 10) : end.includes("T") ? end : end + "T17:00"
+		},
+		updateStart(value) {
+			this.form.atInput = value
+			this.form.endInput ||= defaultEndInputForStart(value, this.form.allDay)
+		},
+		changeDate(field, index, value) {
+			const at = dateInputParts(value, this.form.schedule[field][index].timeZone)
+			if (at) this.form.schedule[field][index] = at
+		},
+		setRule(field, index, value) {
+			this.form.schedule[field] = value
+				? this.form.schedule[field].map((rule, i) => (i === index ? value : rule))
+				: this.form.schedule[field].filter((_, i) => i !== index)
+		},
+		changeReplacement(index, value) {
+			const current = this.form.schedule.exceptions[index].replacement
+			const at = dateInputParts(value, current.at.timeZone)
+			if (at) current.at = at
+		},
+		changeOriginal(index, value) {
+			const form = this.form,
+				exception = form.schedule.exceptions[index],
+				generation = this.generation,
+				request = { value }
+			exception.originalInput = value
+			delete exception.originalError
+			originalRequests.set(exception, request)
+			const current = () =>
+				this.form === form &&
+				generation === this.generation &&
+				originalRequests.get(exception) === request &&
+				form.schedule.exceptions.includes(exception)
+			request.promise = (async () => {
+				try {
+					const at = dateInputParts(value, form.timeZone)
+					if (!at) throw Error("Pick a valid original occurrence date and time.")
+					const preview = await clara.calendar.preview({ at })
+					if (current()) {
+						exception.originalStart = preview.startEpochMs
+						delete exception.originalInput
+						delete exception.originalError
+					}
+				} catch (error) {
+					if (current()) exception.originalError = error.message
+				}
+			})()
+			return request.promise
+		},
+		addException() {
+			if (this.scheduleBusy) return
+			const value = dateInputValue(this.anchor)
+			this.form.schedule.exceptions = [...(this.form.schedule.exceptions || []), { originalInput: value }]
+			return this.changeOriginal(this.form.schedule.exceptions.length - 1, value)
+		},
+		async settleSchedule(form, generation) {
+			while (this.form === form && generation === this.generation) {
+				const pending = (form.schedule.exceptions || []).filter((exception) =>
+					Object.hasOwn(exception, "originalInput"),
+				)
+				if (!pending.length) return
+				await Promise.all(
+					pending.map((exception) => {
+						const request = originalRequests.get(exception)
+						return request?.value === exception.originalInput && !exception.originalError
+							? request.promise
+							: this.changeOriginal(form.schedule.exceptions.indexOf(exception), exception.originalInput)
+					}),
+				)
+				if (this.form !== form || generation !== this.generation) return
+				if (this.scheduleError) throw Error(this.scheduleError)
+			}
+		},
+		async save() {
+			if (this.busy || this.pendingWrite) return
+			this.busy = true
+			this.panelError = ""
+			const generation = this.generation,
+				editing = this.form
+			try {
+				await this.settleSchedule(editing, generation)
+				if (this.form !== editing || generation !== this.generation) return
+				const form = clone(editing)
+				const at = form.yearUnknown
+					? { month: Number(form.birthdayMonth), day: Number(form.birthdayDay) }
+					: inputToAt(form.atInput, form.allDay)
+				if (!form.title.trim()) throw Error("Title is required")
+				if (!at) throw Error(form.allDay ? "Pick a valid start date" : "Pick a valid start date and time")
+				at.timeZone = form.timeZone || this.timeZone
+				let duration = form.duration || "PT0S"
+				if (!form.yearUnknown) {
+					const end = inputToAt(form.endInput, form.allDay)
+					if (!form.duration && !end) throw Error("Pick a valid end date and time")
+					const preview = await clara.calendar.preview({
+						at,
+						allDay: form.allDay,
+						...(form.duration ? { duration: form.duration } : { endAt: { ...end, timeZone: at.timeZone } }),
+					})
+					duration = preview.duration
+				}
+				const input = {
+					title: form.title.trim(),
+					description: form.description.trim(),
+					allDay: form.allDay,
+					at,
+					duration,
+					metadata: eventMetadataPayload(form.metadata, form.location, form.reminder),
+					recurrence: form.recurrence,
+					...form.schedule,
+				}
+				let operation
+				if (form.occurrence) {
+					const source = await clara.events.get(form.id)
+					const {
+						recurrence,
+						inclusionRules,
+						additionalDates,
+						excludedDates,
+						exclusionRules,
+						exceptions,
+						...replacement
+					} = input
+					operation = {
+						kind: "update",
+						id: form.id,
+						input: {
+							exceptions: [
+								...(source.exceptions || []).filter(
+									(e) => e.originalStart !== form.occurrence.originalStart,
+								),
+								{ originalStart: form.occurrence.originalStart, replacement },
+							],
+						},
+					}
+				} else if (form.id === null) {
+					const snapshot = await clara.events.list()
+					operation = { kind: "create", input, before: snapshot.events.map((event) => event.id) }
+				} else operation = { kind: "update", id: form.id, input }
+				if (generation !== this.generation) return
+				operation.editorDraft = JSON.stringify(form)
+				await this.write(operation)
+			} catch (error) {
+				if (generation === this.generation) this.panelError = error.message
+			} finally {
+				if (generation === this.generation) this.busy = false
+			}
+		},
+		async canonicalInput(operation, event = {}) {
+			const normalized = await clara.calendar.normalize({ ...event, ...operation.input })
+			// Keep patches partial, including explicit removals omitted by Go's JSON output.
+			return Object.fromEntries(
+				Object.entries(operation.input)
+					.filter(([, value]) => value !== undefined)
+					.map(([key]) => [key, normalized[key] ?? (scheduleArrays.includes(key) ? [] : null)]),
+			)
+		},
+		async write(operation) {
+			operation = { editorDraft: null, ...operation }
+			const generation = this.generation
+			this.notice = ""
+			let dispatched = false
+			try {
+				if (["create", "update"].includes(operation.kind)) {
+					const event = operation.kind === "update" ? await clara.events.get(operation.id) : {}
+					const input = await this.canonicalInput(operation, event)
+					if (generation !== this.generation) return
+					operation = { ...operation, input }
+				}
+				this.pendingWrite = clone(operation)
+				this.persist()
+				dispatched = true
+				if (operation.kind === "create") await clara.events.create(operation.input)
+				if (operation.kind === "update") await clara.events.update(operation.id, operation.input)
+				if (operation.kind === "delete") await clara.events.remove(operation.id)
+				if (operation.kind === "todo") await clara.todos.update(operation.id, operation.input)
+				if (generation === this.generation) await this.saved(operation)
+			} catch (error) {
+				if (generation !== this.generation) return
+				if (!dispatched) {
+					this.panelError = error.message
+					if (!this.panel) this.error = error.message
+					return
+				}
+				if (operation.kind === "delete" && error.status === 404) {
+					await this.saved(operation)
+					return
+				}
+				if (error.status >= 400 && error.status < 500 && error.status !== 408) this.pendingWrite = null
+				else await this.checkSave(false)
+				if (this.pendingWrite || error.status < 500) {
+					this.panelError = error.message
+					if (!this.panel) this.error = error.message
+				}
+				this.persist()
+			}
+		},
+		async saved(operation) {
+			this.pendingWrite = null
+			if (
+				// Legacy creates and whole-event editor writes are unambiguous; retain other drafts.
+				(operation.editorDraft !== undefined
+					? operation.editorDraft === JSON.stringify(this.form)
+					: operation.kind === "create" ||
+						(operation.kind === "update" &&
+							this.form?.id === operation.id &&
+							Object.hasOwn(operation.input, "title"))) ||
+				(operation.kind === "delete" && this.form?.id === operation.id)
+			) {
+				this.form = null
+				this.cleanForm = ""
+			}
+			this.busy = false
+			this.closePanel()
+			this.notice = "Saved."
+			this.persist()
+			await this.loadCalendar()
+		},
+		async checkSave(explicit = true) {
+			if (!this.pendingWrite) return
+			const pending = this.pendingWrite,
+				operation = clone(pending),
+				generation = this.generation
+			if (explicit) this.busy = true
+			try {
+				let accepted = false
+				if (operation.kind === "create") {
+					const input = await this.canonicalInput(operation)
+					const snapshot = await clara.events.list()
+					const found = snapshot.events.filter(
+						(event) => !operation.before.includes(event.id) && inputMatches(event, input),
+					)
+					if (!found.length && snapshot.warnings?.length)
+						throw Error("Some stored events are unavailable. Your draft is retained; retry when connected.")
+					accepted = found.length > 0
+				} else if (operation.kind === "todo") {
+					let cursor
+					do {
+						const page = await clara.todos.list({ archived: "all", cursor })
+						if (page.warnings?.length) throw Error("Todos are temporarily unavailable.")
+						const todo = page.todos.find((todo) => todo.id === operation.id)
+						if (todo) {
+							accepted = matches(todo, operation.input)
+							break
+						}
+						cursor = page.nextCursor
+					} while (cursor)
+				} else {
+					try {
+						const event = await clara.events.get(operation.id)
+						accepted =
+							operation.kind === "update" &&
+							inputMatches(event, await this.canonicalInput(operation, event))
+					} catch (error) {
+						if (error.status === 404 && operation.kind === "delete") accepted = true
+						else throw error
+					}
+				}
+				if (generation !== this.generation || this.pendingWrite !== pending) return
+				if (accepted) await this.saved(operation)
+				else if (explicit) {
+					this.pendingWrite = null
+					this.panelError =
+						"No matching saved change was found. Your draft is retained; you can try saving again."
+					this.persist()
+				}
+			} catch (error) {
+				if (generation === this.generation) this.panelError = error.message
+			} finally {
+				if (explicit && generation === this.generation) this.busy = false
+			}
+		},
+		openManage() {
+			this.openPanel("manage")
+			return this.loadStoredEvents()
+		},
+		async loadStoredEvents() {
+			if (!this.profile) return
+			this.manageLoading = true
+			this.manageError = ""
+			const generation = this.generation,
+				version = ++this.manageVersion
+			const current = () => generation === this.generation && version === this.manageVersion
+			try {
+				const snapshot = await clara.events.list()
+				if (!current()) return
+				this.storedEvents = snapshot.warnings?.length
+					? [
+							...new Map(
+								[...this.storedEvents, ...snapshot.events].map((event) => [event.id, event]),
+							).values(),
+						]
+					: snapshot.events
+				if (snapshot.warnings?.length)
+					this.manageError = "Some events are unavailable. Existing events are preserved; retry to refresh."
+			} catch (error) {
+				if (current()) this.manageError = error.message
+			} finally {
+				if (current()) this.manageLoading = false
+			}
+		},
+		askDelete(entry) {
+			this.deleteTarget = entry
+			this.deleteReturn = this.panel
+			this.openPanel("delete")
+		},
+		async deleteEvent() {
+			if (this.busy || this.pendingWrite) return
+			const generation = this.generation
+			this.busy = true
+			await this.write({ kind: "delete", id: this.deleteTarget.sourceId })
+			if (generation === this.generation) this.busy = false
+		},
+		async changeOccurrence(entry, restore = false) {
+			if (this.busy || this.pendingWrite) return
+			this.busy = true
+			const generation = this.generation
+			try {
+				const source = await clara.events.get(entry.sourceId)
+				if (generation !== this.generation) return
+				const exceptions = (source.exceptions || []).filter(
+					(e) => e.originalStart !== entry.originalStartEpochMs,
+				)
+				if (!restore) exceptions.push({ originalStart: entry.originalStartEpochMs })
+				await this.write({ kind: "update", id: source.id, input: { exceptions } })
+			} catch (error) {
+				if (generation === this.generation) this.panelError = error.message
+			} finally {
+				if (generation === this.generation) this.busy = false
+			}
+		},
+		async toggleTodo(entry) {
+			if (entry.blocked || this.busy || this.pendingWrite) return
+			const generation = this.generation
+			this.busy = true
+			await this.write({ kind: "todo", id: entry.sourceId, input: { done: !entry.done } })
+			if (generation === this.generation) this.busy = false
+		},
+	}))
+</script>
+{{end}}

@@ -141,3 +141,20 @@ it("preserves SFX replay duration, cancellation and scoped stop identifiers", as
 	await client.audio.stopSounds(playbackId)
 	expect(vi.mocked(fetcher).mock.calls[1][0]).toBe(`/api/audio/sounds/playback/${playbackId}`)
 })
+
+it("keeps the recent-session limit separate from archived selection", async () => {
+	const fetcher = vi
+		.fn<typeof fetch>()
+		.mockImplementation(() =>
+			Promise.resolve(new Response("[]", { headers: { "Content-Type": "application/json" } })),
+		)
+	const client = createClaraClient({ fetcher })
+	await client.sessions.list(false, 1)
+	await client.sessions.list(true, 10)
+	await client.sessions.list()
+	expect(fetcher.mock.calls.map(([url]) => (url instanceof Request ? url.url : String(url)))).toEqual([
+		"/api/sessions?limit=1",
+		"/api/sessions?archived=1&limit=10",
+		"/api/sessions",
+	])
+})

@@ -7,6 +7,7 @@ node_modules
 /.svelte-kit
 /build
 apps/*/dist
+/apps/clara-ui/web/generated/
 target
 apps/*/target
 
@@ -50,3 +51,5 @@ coverage/
 
 # Local opt-in model and browser qualification settings
 .test-config.json
+
+data/playbooks/visual-identity/.work/

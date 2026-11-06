@@ -169,7 +169,7 @@ func (s *store) event(item Object, kind string, now float64, context Object) (Ob
 	}
 	return newEvent(event, now)
 }
-func (s *store) commit(writes, deletes, events []any) error {
+func (s *store) commit(writes, deletes, events []any, receipt ...Object) error {
 	changed := map[float64]Object{}
 	order := []float64{}
 	for _, v := range writes {
@@ -245,7 +245,7 @@ func (s *store) commit(writes, deletes, events []any) error {
 	for _, id := range order {
 		records = append(records, changed[id])
 	}
-	return s.files.commit(records, deletes, events)
+	return s.files.commit(records, deletes, events, receipt...)
 }
 func (s *store) successor(item Object, now float64, context Object) (Object, []any, error) {
 	if item["successorId"] != nil {
@@ -296,6 +296,10 @@ func (s *store) successor(item Object, now float64, context Object) (Object, []a
 	return r, []any{event}, nil
 }
 func (s *store) create(input, context Object) (Object, error) {
+	requestID, inputHash := trim(text(input["requestId"])), createInputHash(input)
+	if saved, err := s.files.created(requestID, inputHash); err != nil || saved != nil {
+		return publicCreated(saved), err
+	}
 	if err := s.files.prepare(); err != nil {
 		return nil, err
 	}
@@ -305,6 +309,11 @@ func (s *store) create(input, context Object) (Object, error) {
 		return nil, err
 	}
 	done := input["done"] == true
+	// Calendar work yields to other creates. Recheck the receipt after every yield,
+	// immediately before the non-yielding commit, so only one request can win.
+	if saved, err := s.files.created(requestID, inputHash); err != nil || saved != nil {
+		return publicCreated(saved), err
+	}
 	if err = s.validateDependencies(nil, array(stored["dependencyIds"]), done); err != nil {
 		return nil, err
 	}
@@ -351,6 +360,11 @@ func (s *store) create(input, context Object) (Object, error) {
 			return nil, err
 		}
 	}
+	// Calendar work yields to other creates. Recheck the receipt after every yield,
+	// immediately before the non-yielding commit, so only one request can win.
+	if saved, err := s.files.created(requestID, inputHash); err != nil || saved != nil {
+		return publicCreated(saved), err
+	}
 	if err = s.validateDependencies(nil, array(stored["dependencyIds"]), done); err != nil {
 		return nil, err
 	}
@@ -363,7 +377,11 @@ func (s *store) create(input, context Object) (Object, error) {
 		writes = append(writes, next)
 	}
 	events = append([]any{created}, events...)
-	if err = s.commit(writes, []any{}, events); err != nil {
+	var receipt Object
+	if requestID != "" {
+		receipt = Object{"requestId": requestID, "inputHash": inputHash, "todoId": item["id"]}
+	}
+	if err = s.commit(writes, []any{}, events, receipt); err != nil {
 		return nil, err
 	}
 	return publicItem(item), nil

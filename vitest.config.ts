@@ -8,7 +8,7 @@ export default mergeConfig(
 			setupFiles: ["./vitest.setup.ts"],
 			include: [
 				"src/**/*.{test,spec}.ts",
-				"apps/clara-web/src/**/*.{test,spec}.{ts,tsx}",
+				"apps/clara-ui/src/**/*.{test,spec}.{ts,tsx}",
 				"packages/*/src/**/*.{test,spec}.ts",
 			],
 			environment: "node",
@@ -17,7 +17,7 @@ export default mergeConfig(
 				reporter: ["text", "lcov"],
 				include: [
 					"src/**/*.ts",
-					"apps/clara-web/src/**/*.{ts,tsx}",
+					"apps/clara-ui/src/**/*.{ts,tsx}",
 					"packages/*/src/**/*.ts",
 					"scripts/**/*.ts",
 				],

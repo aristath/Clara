@@ -1,0 +1,282 @@
+{{define "calendar-recurrence"}}
+<fieldset class="calendar-fields">
+	<label
+		><span x-text="label"></span
+		><select :aria-label="label" :value="rule?.frequency || 'none'" @change="frequency($event.target.value)">
+			<option value="none">Does not repeat</option>
+			<template x-for="frequency in frequencies" :key="frequency"
+				><option :value="frequency" x-text="frequency[0].toUpperCase() + frequency.slice(1)"></option
+			></template></select
+	></label>
+	<template x-if="rule"
+		><div class="calendar-fields">
+			<div class="calendar-form-row">
+				<label
+					>Every<input
+						type="number"
+						required
+						:value="rule.interval ?? 1"
+						@input="update('interval', $event.target.value === '' ? undefined : Number($event.target.value))"
+				/></label>
+				<label
+					>Repeat ends<select aria-label="Repeat ends" :value="ending" @change="end($event.target.value)">
+						<option value="forever">Never</option>
+						<option value="count">After occurrences</option>
+						<option value="until">On date</option>
+					</select></label
+				>
+			</div>
+			<template x-if="ending === 'count'"
+				><label
+					>Occurrences<input
+						type="number"
+						required
+						:value="rule.count"
+						@input="update('count', Number($event.target.value))" /></label
+			></template>
+			<template x-if="ending === 'until'"
+				><label
+					>Repeat through<input
+						type="datetime-local"
+						required
+						:value="rule.until || ''"
+						@input="update('until', $event.target.value)" /></label
+			></template>
+			<details :open="advanced">
+				<summary>Advanced recurrence</summary>
+				<div class="calendar-fields">
+					<label
+						>Week starts on<select
+							aria-label="Week starts on"
+							:value="rule.firstDayOfWeek || 'mo'"
+							@change="update('firstDayOfWeek', $event.target.value)"
+						>
+							<template x-for="day in days" :key="day.value"
+								><option :value="day.value" x-text="day.label"></option
+							></template></select
+					></label>
+					<template x-for="(day,index) in rule.byDay || []" :key="index"
+						><div class="calendar-subsection">
+							<div class="calendar-form-row">
+								<label
+									>Weekday<select
+										aria-label="Weekday"
+										:value="day.day"
+										@change="weekday(index, { ...day, day: $event.target.value })"
+									>
+										<template x-for="option in days" :key="option.value"
+											><option :value="option.value" x-text="option.label"></option
+										></template></select
+								></label>
+								<label
+									>Nth weekday (optional)<input
+										type="number"
+										placeholder="Any; 2 for second; -1 for last"
+										:value="day.nthOfPeriod ?? ''"
+										@input="weekday(index, { '@type': 'NDay', day: day.day, ...($event.target.value ? {nthOfPeriod: Number($event.target.value)} : {}) })"
+								/></label>
+							</div>
+							<button type="button" @click="update('byDay', rule.byDay.filter((_, i) => i !== index))">
+								Remove weekday
+							</button>
+						</div></template
+					>
+					<button type="button" @click="update('byDay', [...(rule.byDay || []), {'@type':'NDay',day:'mo'}])">
+						Add weekday
+					</button>
+					<template x-for="field in filters" :key="field[0]"
+						><label
+							><span x-text="field[1]"></span
+							><input
+								:aria-label="field[1]"
+								:placeholder="field[2] + '; comma separated'"
+								:value="listText(field[0])"
+								@input="setList(field[0], $event.target.value)" /></label
+					></template>
+					<p class="calendar-muted">
+						Dates use the Gregorian calendar. Invalid generated dates and times are skipped.
+					</p>
+				</div>
+			</details>
+		</div></template
+	>
+</fieldset>
+{{end}} {{define "calendar-schedule"}}
+<details>
+	<summary>Occurrence additions and exceptions</summary>
+	<div class="calendar-fields">
+		<template x-for="field in ['additionalDates','excludedDates']" :key="field"
+			><section class="calendar-fields">
+				<template x-for="(at,index) in form.schedule[field] || []" :key="index"
+					><div class="calendar-subsection">
+						<label
+							><span
+								x-text="field === 'additionalDates' ? 'Additional occurrence' : 'Excluded occurrence'"
+							></span
+							><input
+								type="datetime-local"
+								step="any"
+								required
+								:value="dateInputValue(at)"
+								@input="changeDate(field,index,$event.target.value)"
+						/></label>
+						<button
+							type="button"
+							@click="form.schedule[field] = form.schedule[field].filter((_,i) => i !== index)"
+						>
+							Remove date
+						</button>
+					</div></template
+				>
+				<button
+					type="button"
+					@click="form.schedule[field] = [...(form.schedule[field] || []), {...anchor}]"
+					x-text="field === 'additionalDates' ? 'Add occurrence' : 'Exclude occurrence'"
+				></button></section
+		></template>
+		<template x-for="field in ['inclusionRules','exclusionRules']" :key="field"
+			><section class="calendar-fields">
+				<template x-for="(_,index) in form.schedule[field] || []" :key="index"
+					><div class="calendar-subsection">
+						<div
+							x-data="calendarRule(() => form.schedule[field][index], (value) => setRule(field,index,value), field === 'inclusionRules' ? 'Additional recurrence rule' : 'Exclude matching occurrences')"
+						>
+							{{template "calendar-recurrence" .}}
+						</div>
+						<button
+							type="button"
+							@click="setRule(field,index,null)"
+							x-text="'Remove ' + (field === 'inclusionRules' ? 'inclusion' : 'exclusion') + ' rule'"
+						></button></div
+				></template>
+				<button
+					type="button"
+					@click="form.schedule[field] = [...(form.schedule[field] || []), {'@type':'RecurrenceRule',frequency:'weekly'}]"
+					x-text="'Add ' + (field === 'inclusionRules' ? 'inclusion' : 'exclusion') + ' rule'"
+				></button></section
+		></template>
+		<template x-for="(exception,index) in form.schedule.exceptions || []" :key="index"
+			><section class="calendar-subsection calendar-fields">
+				<label
+					>Original occurrence<input
+						type="datetime-local"
+						step="any"
+						required
+						:value="exception.originalInput ?? instantInputValue(exception.originalStart, form.timeZone)"
+						@change="changeOriginal(index,$event.target.value)"
+				/></label>
+				<label class="calendar-checkbox"
+					><input
+						type="checkbox"
+						:checked="!exception.replacement"
+						@change="exception.replacement = $event.target.checked ? null : {title: 'Moved occurrence', at: {...anchor}, duration:'PT0S'}"
+					/>
+					Cancel this occurrence</label
+				>
+				<template x-if="exception.replacement"
+					><div class="calendar-fields">
+						<label>Occurrence title<input required x-model="exception.replacement.title" /></label>
+						<label
+							>Occurrence description<input
+								:value="exception.replacement.description || ''"
+								@input="exception.replacement.description = $event.target.value"
+						/></label>
+						<label
+							>Replacement date and time<input
+								type="datetime-local"
+								step="any"
+								required
+								:value="dateInputValue(exception.replacement.at)"
+								@input="changeReplacement(index,$event.target.value)"
+						/></label>
+						<label class="calendar-checkbox"
+							><input
+								type="checkbox"
+								:checked="exception.replacement.allDay || false"
+								@change="exception.replacement.allDay = $event.target.checked"
+							/>
+							Occurrence is all day</label
+						>
+						<label
+							>Occurrence duration<input
+								:value="exception.replacement.duration || 'PT0S'"
+								@input="exception.replacement.duration = $event.target.value"
+								placeholder="PT1H or P1D"
+						/></label></div
+				></template>
+				<button
+					type="button"
+					@click="form.schedule.exceptions = form.schedule.exceptions.filter((_,i) => i !== index)"
+				>
+					Restore original occurrence
+				</button>
+			</section></template
+		>
+		<button type="button" :disabled="scheduleBusy" @click="addException()">Add occurrence change</button>
+		<p role="status" x-show="scheduleBusy">Checking occurrence dates…</p>
+		<p class="calendar-error" role="alert" x-show="scheduleError" x-text="scheduleError"></p>
+	</div>
+</details>
+{{end}} {{define "calendar-editor-script"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import { recurrenceListValues, frequencies, days, filters } from "/generated/client.min.js"
+	Alpine.data("calendarRule", (read, write, label = "Repeat") => ({
+		label,
+		frequencies,
+		days,
+		filters,
+		lists: {},
+		get rule() {
+			return read()
+		},
+		get ending() {
+			return this.rule?.count !== undefined
+				? "count"
+				: this.rule && Object.hasOwn(this.rule, "until")
+					? "until"
+					: "forever"
+		},
+		get advanced() {
+			return Object.keys(this.rule || {}).some((key) => key.startsWith("by") || key === "firstDayOfWeek")
+		},
+		frequency(value) {
+			write(value === "none" ? null : { ...this.rule, "@type": "RecurrenceRule", frequency: value })
+		},
+		update(key, value) {
+			const rule = { ...this.rule }
+			if (value === undefined || (Array.isArray(value) && !value.length) || (value === "" && key !== "until"))
+				delete rule[key]
+			else rule[key] = value
+			write(rule)
+		},
+		end(value) {
+			const rule = { ...this.rule }
+			delete rule.count
+			delete rule.until
+			if (value === "count") rule.count = 1
+			if (value === "until") rule.until = ""
+			write(rule)
+		},
+		weekday(index, value) {
+			this.update(
+				"byDay",
+				this.rule.byDay.map((day, i) => (i === index ? value : day)),
+			)
+		},
+		listText(key) {
+			const value = this.rule?.[key]
+			return this.lists[key] && this.lists[key].signature === JSON.stringify(value)
+				? this.lists[key].text
+				: Array.isArray(value)
+					? value.join(", ")
+					: ""
+		},
+		setList(key, text) {
+			const value = recurrenceListValues(text, key === "byMonth")
+			this.lists[key] = { signature: JSON.stringify(value), text }
+			this.update(key, value)
+		},
+	}))
+</script>
+{{end}}

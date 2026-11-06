@@ -115,6 +115,8 @@ export interface BootstrapState {
 	sessions: SessionRow[]
 }
 
+export const EXPECTED_USER_HEADER = "X-Clara-Expected-User"
+
 export class ClaraApiError extends Error {
 	readonly status: number
 	readonly body: string
@@ -297,7 +299,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			setActive: (userId: string, pin: string) =>
 				request<{ ok: true; userId: string }>("/api/users/active", jsonInit("POST", { userId, pin })),
 			me: () => request<UserProfileDetails>("/api/users/me"),
-			updateMe: (input: { label: string; pin?: string }) =>
+			updateMe: (input: { label: string; pin?: string; expectedUserId?: string }) =>
 				request<UserProfileDetails>("/api/users/me", jsonInit("PUT", input)),
 		},
 
@@ -311,6 +313,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		calendar: {
+			normalize: (input: CalendarEventInput, signal?: AbortSignal) =>
+				request<Omit<CalendarEvent, "id">>("/api/calendar/normalize", { ...jsonInit("POST", input), signal }),
 			syncStatus: () => request<import("./types").CalendarSyncStatus>("/api/calendar/sync"),
 			sync: () => request<import("./types").CalendarSyncStatus>("/api/calendar/sync", { method: "POST" }),
 			preview: (
@@ -514,7 +518,12 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					`/api/sessions/${encodeURIComponent(id)}/context?source=${source}${temperature === undefined ? "" : `&temperature=${temperature}`}`,
 					{ signal },
 				),
-			list: (archived = false) => request<SessionRow[]>(`/api/sessions${archived ? "?archived=1" : ""}`),
+			list: (archived = false, limit?: number) => {
+				const query = new URLSearchParams()
+				if (archived) query.set("archived", "1")
+				if (limit !== undefined) query.set("limit", String(limit))
+				return request<SessionRow[]>("/api/sessions" + (query.size ? "?" + query.toString() : ""))
+			},
 			create: (name?: string) => request<SessionRow>("/api/sessions", jsonInit("POST", { name })),
 			get: (id: string) => request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`),
 			update: (
@@ -714,7 +723,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				if (!response.ok) throw await errorFromResponse(response)
 				return response.body
 			},
-			stopRun: (id: string) => requestEmpty(`/api/playbooks/${encodeURIComponent(id)}/run`, { method: "DELETE" }),
+			stopRun: (id: string, runId?: string) =>
+				requestEmpty(
+					`/api/playbooks/${encodeURIComponent(id)}/run${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`,
+					{ method: "DELETE" },
+				),
 		},
 
 		playbookQueue: {

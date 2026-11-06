@@ -1,0 +1,1639 @@
+{{define "composer"}}
+<style>
+	.chat-workspace {
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+		box-sizing: border-box;
+		padding: 0 1rem;
+		max-width: 62rem;
+		margin: auto;
+		color: var(--clara-text-secondary);
+		font-size: 14px;
+		line-height: 1.5;
+	}
+	.chat-history {
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		overflow-x: hidden;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		overflow-wrap: anywhere;
+	}
+	.chat-message-stack {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+		padding: 0.25rem 0.1rem 0.75rem;
+		min-width: 0;
+	}
+	.chat-history .chat-message {
+		min-width: 0;
+		max-width: 100%;
+		padding: 0;
+		border: 0;
+		background: transparent;
+	}
+	.chat-history .chat-message.user {
+		align-self: flex-end;
+		box-sizing: border-box;
+		width: 90%;
+		padding: 0.5rem 0.8rem;
+		border-radius: 16px;
+		background: var(--clara-hover-strong);
+	}
+	.chat-history .chat-message.assistant {
+		align-self: stretch;
+	}
+	.chat-history .chat-load-more {
+		align-self: center;
+	}
+	.chat-pending img {
+		max-width: 100%;
+		max-height: 12rem;
+		object-fit: contain;
+	}
+	.chat-workspace button,
+	.chat-workspace textarea {
+		font: inherit;
+		color: inherit;
+	}
+	.chat-workspace button {
+		cursor: pointer;
+		background: transparent;
+		border: 1px solid var(--clara-border-strong);
+		padding: 0.5rem 0.75rem;
+	}
+	.chat-workspace button:hover {
+		background: var(--clara-input);
+	}
+	.chat-workspace button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+	.chat-workspace :focus-visible {
+		outline: 1px solid var(--clara-text);
+		outline-offset: 2px;
+	}
+	.chat-composer {
+		position: relative;
+		border: 1px solid var(--clara-selected);
+		border-radius: 1.6rem;
+		background: var(--clara-input);
+		padding: 0.3rem;
+	}
+	.chat-composer textarea {
+		display: block;
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 2.4rem;
+		flex: 1;
+		min-width: 0;
+		resize: none;
+		border: none;
+		outline: none;
+		background: transparent;
+		line-height: 1.5rem;
+		padding: 0.5rem;
+	}
+	.chat-composer:focus-within {
+		border-color: var(--clara-muted);
+	}
+	.chat-composer-actions {
+		display: flex;
+		align-items: flex-end;
+		gap: 0.3rem;
+	}
+	.chat-composer-actions button {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.4rem;
+		height: 2.4rem;
+		border: 0;
+		border-radius: 50%;
+		padding: 0;
+	}
+	.chat-composer-actions button[type="submit"]:disabled {
+		background: transparent;
+	}
+	.chat-attachments {
+		position: relative;
+	}
+	.chat-attachment-menu {
+		position: absolute;
+		bottom: calc(100% + 0.5rem);
+		left: 0;
+		display: grid;
+		min-width: 10rem;
+		background: var(--clara-surface);
+		border: 1px solid var(--clara-border-strong);
+		padding: 0.25rem;
+		z-index: 3;
+	}
+	.chat-attachment-menu label {
+		padding: 0.6rem;
+		cursor: pointer;
+	}
+	.chat-attachment-menu label:hover {
+		background: var(--clara-hover);
+	}
+	.chat-file-input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.chat-pending {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-bottom: 0.5rem;
+	}
+	.chat-pending > div {
+		border: 1px solid var(--clara-border);
+		padding: 0.4rem;
+		max-width: 12rem;
+		overflow-wrap: anywhere;
+	}
+	.chat-status {
+		font-size: 0.8rem;
+		color: var(--clara-text-subtle);
+		margin: 0.5rem 0;
+		overflow-wrap: anywhere;
+	}
+	.chat-error {
+		color: var(--clara-danger);
+	}
+	.chat-outbox {
+		display: contents;
+	}
+	.chat-send-text {
+		display: block;
+		white-space: pre-wrap;
+		font-size: 1rem;
+		line-height: 1.58;
+	}
+	.chat-send-status {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 0.35rem;
+		font-size: 0.75rem;
+		color: var(--clara-muted-strong);
+	}
+	.chat-send-status p {
+		margin: 0;
+	}
+	.chat-send-status button {
+		border: 0;
+		border-radius: 4px;
+		padding: 0.2rem 0.4rem;
+		font-size: inherit;
+	}
+	.chat-composer textarea:focus-visible {
+		outline: none;
+	}
+	.chat-suggestions {
+		position: absolute;
+		bottom: calc(100% + 0.5rem);
+		left: 0;
+		right: 0;
+		max-height: 35dvh;
+		overflow-y: auto;
+		border: 1px solid var(--clara-border-strong);
+		background: var(--clara-surface-soft);
+		padding: 0.5rem;
+		z-index: 3;
+	}
+	.chat-suggestions button {
+		display: block;
+		width: 100%;
+		text-align: left;
+		border: 0;
+	}
+	.chat-suggestions [aria-selected="true"] {
+		background: var(--clara-hover-strong);
+	}
+	.chat-suggestions small {
+		display: block;
+		color: var(--clara-muted-strong);
+	}
+	.chat-suggestions .panel-close {
+		width: auto;
+		margin-left: auto;
+	}
+</style>
+<div
+	class="chat-workspace"
+	x-data="chatComposer"
+	@clara-authenticated.window="authenticate()"
+	@system-sheet-closed.window="syncReadReceipts()"
+	@chat-message-action="messageAction($event.detail)"
+	@chat-message-edit="editContent = $event.detail"
+	@paste="pasteFiles($event)"
+	@dragover.prevent
+	@drop.prevent="addFiles([...$event.dataTransfer.files])"
+>
+	<div style="flex: none; min-height: 44px" aria-hidden="true"></div>
+	<div
+		class="chat-history"
+		x-show="!session?.locked && !session?.history_error"
+		x-ref="history"
+		role="log"
+		aria-label="Messages"
+		@scroll.passive="followLatest = isChatViewportNearBottom($event.target)"
+	>
+		<div class="chat-message-stack">
+			<button class="chat-load-more" type="button" x-show="hasEarlier" @click="loadEarlier()">Load more</button>
+			<template x-for="row in projectedMessages" :key="row.message.clientKey || row.message.id">
+				<article
+					class="chat-message"
+					:class="row.message.role"
+					x-effect="$el.querySelector('clara-message').update(row, isStreaming(row.message), messageOptions(row))"
+				>
+					<clara-message x-ignore></clara-message>
+					<span
+						x-show="!row.activityOnly && !isStreaming(row.message) && editingId === null && !historyBusy && row.message.read_token"
+						:data-read-message-id="row.message.id"
+						:data-read-token="row.message.read_token"
+						aria-hidden="true"
+					></span>
+				</article>
+			</template>
+			<div class="chat-outbox" aria-label="Queued sends">
+				<template x-for="item in outbox" :key="item.requestId"
+					><div class="chat-message user chat-pending-send">
+						<div class="chat-message-content markdown-content">
+							<span class="chat-send-text" x-text="item.text || 'Attachments'"></span>
+						</div>
+						<div class="chat-send-status">
+							<p class="chat-status" x-text="item.error || 'Sending…'"></p>
+							<button
+								type="button"
+								x-show="item.error && !item.missingFiles?.length"
+								@click="item.error = ''; drain()"
+							>
+								Retry
+							</button>
+							<button type="button" x-show="item.missingFiles?.length" @click="restoreDraft(item)">
+								Restore draft
+							</button>
+						</div>
+					</div></template
+				>
+				<template x-for="item in pendingQueue" :key="item.id"
+					><div class="chat-message user chat-pending-send">
+						<div class="chat-message-content markdown-content">
+							<span class="chat-send-text" x-text="displayText(item.content) || 'Attachments'"></span>
+						</div>
+						<div class="chat-send-status">
+							<p
+								class="chat-status"
+								x-text="item.error || (item.status === 'running' ? 'Processing…' : 'Queued')"
+							></p>
+							<button type="button" x-show="item.status === 'failed'" @click="retryQueued(item.id)">
+								Retry
+							</button>
+						</div>
+					</div></template
+				>
+			</div>
+		</div>
+	</div>
+	<div
+		class="chat-status"
+		role="status"
+		aria-live="polite"
+		aria-label="Live connection"
+		x-show="profile && liveStatus !== 'live'"
+		x-text="liveStatus === 'connecting' ? 'Connecting…' : 'Live updates disconnected; reconnecting…'"
+	></div>
+	<div class="chat-status" role="status" aria-live="polite" x-show="running" x-text="processingLabel"></div>
+	<div class="chat-status" role="status" x-show="recallBusy || recallError">
+		<span x-text="recallBusy ? 'Preparing memories…' : 'Memories could not be prepared: ' + recallError"></span>
+		<button type="button" x-show="recallError && !recallBusy" @click="prepareRecall(true)">Retry memories</button>
+	</div>
+	<p class="chat-status" role="status" x-show="notice" x-text="notice"></p>
+	<p class="chat-status chat-error" role="alert" x-show="error || historyError" x-text="error || historyError"></p>
+	<button
+		type="button"
+		x-show="historyError && selectedId"
+		style="align-self: flex-start; margin-bottom: 0.5rem"
+		@click="refresh()"
+	>
+		Retry loading chat
+	</button>
+
+	<form
+		class="chat-composer"
+		@submit.prevent="send()"
+		:aria-busy="draining"
+		@keydown.escape="dismissSuggestions(); attachmentMenu = false"
+	>
+		<div
+			class="chat-suggestions"
+			x-show="emojiMatches.length"
+			style="display: none"
+			role="listbox"
+			id="emoji-suggestions"
+			aria-label="Emoji suggestions"
+		>
+			<template x-for="(item, index) in emojiMatches" :key="item.name"
+				><button
+					type="button"
+					role="option"
+					:id="'emoji-' + index"
+					:aria-selected="emojiIndex === index"
+					@mousedown.prevent
+					@click="chooseEmoji(item)"
+				>
+					<span x-text="item.emoji + ' :' + item.name + ':'"></span></button
+			></template>
+		</div>
+		<div
+			class="chat-suggestions"
+			x-show="!emojiMatches.length && (panel || slashMatches.length)"
+			style="display: none"
+			aria-label="Commands"
+		>
+			<button type="button" class="panel-close" @click="dismissSuggestions()" aria-label="Close commands">
+				×
+			</button>
+			<template x-for="item in panelItems" :key="item.name"
+				><button type="button" @click="chooseCommand(item)">
+					<span x-text="item.usage || item.name"></span
+					><small x-text="item.description || ''"></small></button
+			></template>
+		</div>
+		<div class="chat-pending" x-show="attachments.length">
+			<template x-for="file in attachments" :key="file.key"
+				><div>
+					<template x-if="file.part?.type === 'image'"
+						><img :src="file.part.url || clara.assets.url(file.part.assetId)" :alt="file.name"
+					/></template>
+					<span x-text="file.name"></span
+					><small
+						x-text="file.error || (file.part ? file.part.type === 'external_context' ? attachmentDetail(file.part.mimeType, file.part.sizeBytes) : '' : ' Uploading…')"
+					></small>
+					<button
+						type="button"
+						:aria-label="'Remove ' + file.name"
+						@click="attachments = attachments.filter(entry => entry !== file)"
+					>
+						×
+					</button>
+				</div></template
+			>
+		</div>
+		<div class="chat-composer-actions">
+			<div class="chat-attachments" @click.outside="attachmentMenu = false">
+				<button
+					type="button"
+					aria-label="Add attachment"
+					:aria-expanded="attachmentMenu"
+					:disabled="blocked"
+					@click="attachmentMenu = !attachmentMenu"
+				>
+					+
+				</button>
+				<div class="chat-attachment-menu" x-show="attachmentMenu" style="display: none">
+					<label for="chat-camera">Camera</label><label for="chat-photos">Photos</label
+					><label for="chat-files">Files</label>
+				</div>
+				<input
+					class="chat-file-input"
+					id="chat-camera"
+					type="file"
+					accept="image/*"
+					capture="environment"
+					@change="addFiles([...$event.target.files]); $event.target.value = ''"
+				/>
+				<input
+					class="chat-file-input"
+					id="chat-photos"
+					type="file"
+					accept="image/*"
+					multiple
+					@change="addFiles([...$event.target.files]); $event.target.value = ''"
+				/>
+				<input
+					class="chat-file-input"
+					id="chat-files"
+					type="file"
+					multiple
+					@change="addFiles([...$event.target.files]); $event.target.value = ''"
+				/>
+			</div>
+			<div class="chat-input">
+				{{template "voice-composer" .}}
+				<textarea
+					x-ref="input"
+					x-model="draft"
+					aria-label="Message"
+					:placeholder="session?.archived_at ? 'Unarchive this chat to continue' : session?.locked ? 'Unlock this chat to continue' : running ? 'Write another message — it will be queued' : 'Message Clara…'"
+					rows="1"
+					:disabled="blocked"
+					@input="inputChanged()"
+					@click="updateEmoji()"
+					@select="updateEmoji()"
+					@keydown="keyDown($event)"
+					:aria-controls="emojiMatches.length ? 'emoji-suggestions' : null"
+					:aria-activedescendant="emojiMatches.length ? 'emoji-' + emojiIndex : null"
+				></textarea>
+			</div>
+			<button
+				type="button"
+				aria-label="New thought"
+				title="New thought"
+				:disabled="!canThink"
+				@click="newThought()"
+			>
+				<svg
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"
+					aria-hidden="true"
+				>
+					<path d="M12 4c-4-4-9 1-6 4-4 1-4 7 0 8-1 4 4 6 6 3 2 3 7 1 6-3 4-1 4-7 0-8 3-3-2-8-6-4Zm0 0v15" />
+				</svg>
+			</button>
+			<button
+				type="submit"
+				class="send"
+				aria-label="Send"
+				:disabled="blocked || (!draft.trim() && !attachments.length)"
+			>
+				<svg
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"
+					aria-hidden="true"
+				>
+					<path d="m5 12 7-7 7 7M12 5v14" />
+				</svg>
+			</button>
+			<button type="button" aria-label="Stop" x-show="running" style="display: none" @click="stop()">
+				<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+					<rect x="5" y="5" width="14" height="14" rx="2" />
+				</svg>
+			</button>
+		</div>
+	</form>
+</div>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		createClaraClient,
+		clientUuid,
+		displayText,
+		normalizeContent,
+		messageContentFromTextAndAttachments,
+		setTextPart,
+		SLASH_COMMANDS,
+		parseSlashCommand,
+		deviceSettingsFromSettings,
+		emojiQuery,
+		findEmojis,
+		messageFromRow,
+		mergeStreamContent,
+		mergeTranscript,
+		hasMessageBody,
+		steerSplitRows,
+		isMessageStreaming,
+		groupMessageActivities,
+		reconnectChatStream,
+		waitForChatReconnect,
+		isChatViewportNearBottom,
+		observeReadReceipts,
+		live,
+		chatActivityLabel,
+		attachmentDetail,
+	} from "/generated/client.min.js"
+	const clara = createClaraClient()
+	Alpine.data("chatComposer", () => ({
+		clara,
+		displayText,
+		attachmentDetail,
+		selectedId:
+			new URLSearchParams(location.search).get("session") || localStorage.getItem("clara.activeSessionId"),
+		profile: null,
+		session: null,
+		messages: [],
+		reactions: {},
+		reactionBusy: {},
+		reactionVersion: 0,
+		selectedMessageId: null,
+		editingId: null,
+		editContent: "",
+		historyBusy: false,
+		sessionBusy: false,
+		transcriptGeneration: 0,
+		draft: "",
+		attachments: [],
+		outbox: [],
+		queue: { messages: [], run: null },
+		error: "",
+		notice: "",
+		commandBusy: false,
+		historyError: "",
+		draining: false,
+		refreshing: false,
+		historyLoading: false,
+		historyReloadPending: false,
+		attachmentMenu: false,
+		panel: null,
+		skills: [],
+		models: [],
+		defaultModel: "",
+		settings: {},
+		modelContexts: {},
+		temperature: (() => {
+			const value = localStorage.getItem("clara.chatTemperature.v2")
+			return value !== null && Number.isFinite(Number(value)) ? Math.min(2, Math.max(0, Number(value))) : 0.7
+		})(),
+		contextUsage: null,
+		activity: null,
+		liveStatus: "connecting",
+		recallBusy: false,
+		recallError: "",
+		recallRevision: null,
+		recallController: null,
+		compactionKey: null,
+		compactionController: null,
+		compactionRetryAt: 0,
+		commandsDismissed: false,
+		emojiMatches: [],
+		emojiIndex: 0,
+		emojiToken: null,
+		streaming: null,
+		assistantId: null,
+		timer: null,
+		visibleCount: 10,
+		followLatest: true,
+		isChatViewportNearBottom,
+		liveIds: new Set(),
+		historyRevision: null,
+		historyLoaded: false,
+		async loadChatSettings() {
+			try {
+				const [settings, health] = await Promise.all([clara.settings.get(), clara.health.get()])
+				this.settings = settings
+				this.defaultModel = settings.defaultModel
+				this.models = [...new Set([settings.defaultModel, ...(health.llm?.models || [])].filter(Boolean))]
+				this.modelContexts = health.llm?.modelContexts || {}
+			} catch (error) {
+				this.fail(error)
+			}
+		},
+		applySessionMutation(updated, generation = this.transcriptGeneration) {
+			if (updated.id === this.selectedId) {
+				if (generation !== this.transcriptGeneration) {
+					void this.refresh()
+					this.$dispatch("chat-sessions-changed")
+					return
+				}
+				this.transcriptGeneration++
+				this.session = updated
+				this.historyRevision = null
+				this.recallRevision = null
+				this.recallController?.abort()
+				if (updated.locked) {
+					this.streaming?.abort()
+					this.messages = []
+					this.reactions = {}
+					this.queue = { messages: [], run: null }
+					this.historyLoaded = false
+					this.cancelEdit()
+					this.$dispatch("chat-access-revoked", { id: updated.id })
+				}
+				void this.refresh()
+			}
+			this.$dispatch("chat-sessions-changed")
+		},
+		prepareCompaction() {
+			const session = this.session,
+				key =
+					this.profile && session && !session.locked && !session.history_error
+						? this.profile + ":" + session.id
+						: null
+			if (key !== this.compactionKey) {
+				this.compactionController?.abort()
+				this.compactionController = null
+				this.compactionKey = key
+				this.compactionRetryAt = 0
+			}
+			if (!key || this.compactionController || Date.now() < this.compactionRetryAt) return
+			const controller = new AbortController()
+			this.compactionController = controller
+			this.compactionRetryAt = Infinity
+			void clara.sessions
+				.queueCompaction(session.id, controller.signal)
+				.catch(() => {
+					// This preparation is optional. Keep the chat usable and retry on a later refresh.
+					if (this.compactionController === controller) this.compactionRetryAt = Date.now() + 5000
+				})
+				.finally(() => {
+					if (this.compactionController === controller) this.compactionController = null
+				})
+		},
+		async prepareRecall(force = false) {
+			if (
+				!this.selectedId ||
+				!this.historyLoaded ||
+				this.running ||
+				this.historyBusy ||
+				this.session?.locked ||
+				this.session?.history_error
+			)
+				return
+			const revision = this.selectedId + ":" + this.historyRevision
+			if (this.recallBusy || (!force && this.recallRevision === revision)) return
+			this.recallRevision = revision
+			const controller = new AbortController(),
+				generation = this.transcriptGeneration
+			this.recallController?.abort()
+			this.recallController = controller
+			this.recallBusy = true
+			this.recallError = ""
+			try {
+				await clara.sessions.prepareRecall(this.selectedId, controller.signal)
+			} catch (error) {
+				if (!controller.signal.aborted && generation === this.transcriptGeneration)
+					this.recallError = error.message
+			} finally {
+				if (this.recallController === controller) this.recallBusy = false
+			}
+		},
+		handleActivity(envelope) {
+			const event = envelope.event
+			if (envelope.type === "chat.read-state.updated") {
+				this.$dispatch("chat-sessions-changed")
+				if (event?.sessionId === this.selectedId) void this.refresh()
+				return
+			}
+			if (!event?.sessionId) return
+			if (
+				["chat.started", "chat.message.updated", "chat.finished", "chat.failed", "chat.cancelled"].includes(
+					envelope.type,
+				)
+			) {
+				this.$dispatch("chat-sessions-changed")
+				if (event.sessionId === this.selectedId) void this.refresh()
+			}
+			if (event.sessionId === this.selectedId) {
+				const label = chatActivityLabel(envelope)
+				if (label !== null) this.activity = { runId: event.runId, label }
+			}
+		},
+		notifyCompletion(title, body) {
+			if (
+				document.visibilityState === "visible" ||
+				typeof Notification === "undefined" ||
+				Notification.permission !== "granted"
+			)
+				return
+			try {
+				new Notification(title, {
+					body:
+						body
+							.replace(/<think>[\s\S]*?(<\/think>|$)/g, "")
+							.trim()
+							.slice(0, 120) || "Reply completed.",
+					tag: "clara-chat-" + this.selectedId,
+				})
+			} catch {
+				/* Notifications must not interrupt the saved reply. */
+			}
+		},
+		get processingLabel() {
+			if (this.queue.run?.phase === "preparing") return "Preparing response…"
+			return this.activity?.label || "Processing…"
+		},
+		get pendingQueue() {
+			return this.queue.messages.filter(
+				(item) =>
+					!this.outbox.some((local) => local.requestId === item.requestId) &&
+					(item.status === "failed" ||
+						!this.messages.some(
+							(message) =>
+								message.id === item.messageId ||
+								(item.requestId && message.clientKey === item.requestId),
+						)),
+			)
+		},
+		get visibleMessages() {
+			return this.messages
+				.map((message, index) => ({ message, index }))
+				.filter(({ message }) => isMessageStreaming(message, this.assistantId) || hasMessageBody(message))
+		},
+		get hasEarlier() {
+			return this.visibleMessages.length > this.visibleCount
+		},
+		get projectedMessages() {
+			const rows = this.visibleMessages.slice(-this.visibleCount)
+			return groupMessageActivities(rows, {
+				isRunning: this.running,
+				activeIndex: rows.find((row) => this.isStreaming(row.message))?.index ?? null,
+			}).filter((row) => row.message.role !== "assistant" || row.parts.length)
+		},
+		isStreaming(message) {
+			return Boolean(this.streaming) && isMessageStreaming(message, this.assistantId)
+		},
+		messageOptions(row) {
+			return {
+				messages: this.messages,
+				sessionId: this.selectedId,
+				activeAssistantId: this.assistantId ?? this.queue.run?.assistantMessageId ?? null,
+				activityOnlyIds: this.projectedMessages.filter((r) => r.activityOnly).map((r) => r.message.id),
+				selectable: !this.running && !this.historyBusy && this.editingId === null,
+				selectedId: this.selectedMessageId,
+				editingId: this.editingId,
+				editContent: this.editContent,
+				busy: this.running || this.historyBusy,
+				reactions: this.reactions,
+				reactionBusy: this.reactionBusy,
+				queued: this.queue.pendingSteerIds?.includes(row.message.id),
+			}
+		},
+		cancelEdit() {
+			this.editingId = null
+			this.editContent = ""
+			this.selectedMessageId = null
+			this.$nextTick(() => this.syncReadReceipts())
+		},
+		async messageAction({ action, id }) {
+			const message = this.messages.find((row) => row.id === id)
+			if (!message) return
+			if (action.startsWith("react:")) return this.react(id, action.slice(6))
+			if (this.running || this.historyBusy) return
+			if (action === "select") {
+				if (this.editingId === null) this.selectedMessageId = id
+			} else if (action === "cancel") this.cancelEdit()
+			else if (action === "edit" && message.role === "user") {
+				this.selectedMessageId = null
+				this.editingId = id
+				this.editContent = displayText(normalizeContent(message.content))
+				this.$nextTick(() => this.historyElement.querySelector('textarea[aria-label="Edit message"]')?.focus())
+			} else if (["save", "resend", "revert"].includes(action)) {
+				if (this.blocked || this.draining || this.outbox.length || this.queue.messages.length) {
+					this.error = "Wait for pending sends before changing chat history."
+					return
+				}
+				let target = message,
+					content = null
+				if (action !== "revert" && message.role === "user") {
+					const text = (
+						action === "save" ? this.editContent : displayText(normalizeContent(message.content))
+					).trim()
+					content = setTextPart(normalizeContent(message.content), text)
+					if (!text && !content.parts.some((part) => part.type !== "text")) return
+				} else if (action === "resend") {
+					const index = this.messages.indexOf(message)
+					const userIndex = this.messages.slice(0, index).findLastIndex((row) => row.role === "user")
+					if (userIndex < 0) return
+					target = this.messages[userIndex + 1]
+				}
+				this.historyBusy = true
+				this.transcriptGeneration++
+				this.stopReadReceipts?.()
+				try {
+					await this.replaceHistoryPrefix(target.id)
+					if (content) {
+						this.outbox.push({
+							requestId: clientUuid(),
+							sessionId: this.selectedId,
+							text: displayText(content),
+							content,
+							files: [],
+							error: "",
+							agentId: this.session?.agent_id ?? null,
+							temperature: this.temperature,
+							interpretCommand: false,
+						})
+						this.persist()
+						void this.drain()
+					} else if (action === "resend") {
+						const stream = await clara.chat.start({
+							sessionId: this.selectedId,
+							messages: [],
+							agentId: this.session?.agent_id,
+							temperature: this.temperature,
+						})
+						void this.follow(stream)
+					}
+				} catch (error) {
+					this.fail(error)
+				} finally {
+					this.historyBusy = false
+					this.$nextTick(() => this.syncReadReceipts())
+				}
+			}
+		},
+		async replaceHistoryPrefix(id) {
+			const index = this.messages.findIndex((message) => message.id === id)
+			if (index < 0) throw new Error("The selected message no longer exists in this conversation.")
+			const saved = await clara.sessions.replaceMessages(
+				this.selectedId,
+				this.messages
+					.slice(0, index)
+					.map(({ id, role, content }) => ({ id, role, content: normalizeContent(content) })),
+				this.messages.at(-1)?.id ?? null,
+			)
+			// The canonical write response commits this history change; a later read cannot undo it.
+			this.messages = saved.messages.map(messageFromRow)
+			this.reactions = saved.reactions
+			this.queue = { messages: [], run: null, pendingSteerIds: [] }
+			this.historyRevision = null
+			this.liveIds.clear()
+			this.cancelEdit()
+		},
+		async react(id, type) {
+			if (this.reactionBusy[id]) return
+			this.reactionBusy[id] = true
+			this.reactionVersion++
+			try {
+				if (this.reactions[id] === type) {
+					await clara.messages.clearReaction(id)
+					delete this.reactions[id]
+				} else {
+					await clara.messages.setReaction(id, type)
+					this.reactions[id] = type
+				}
+			} catch (error) {
+				this.fail(error)
+			} finally {
+				delete this.reactionBusy[id]
+				this.reactionVersion++
+			}
+		},
+		loadEarlier() {
+			const viewport = this.historyElement,
+				height = viewport.scrollHeight,
+				top = viewport.scrollTop
+			this.visibleCount += 10
+			this.$nextTick(() => {
+				viewport.scrollTop = top + viewport.scrollHeight - height
+				this.syncReadReceipts()
+			})
+		},
+		get running() {
+			return Boolean(this.queue.run || this.streaming)
+		},
+		get blocked() {
+			return Boolean(
+				(this.selectedId && !this.session) ||
+				this.session?.archived_at ||
+				this.session?.locked ||
+				this.session?.history_error ||
+				this.historyBusy ||
+				this.sessionBusy ||
+				this.commandBusy,
+			)
+		},
+		get canThink() {
+			return (
+				!this.blocked &&
+				!this.running &&
+				!this.queue.messages.length &&
+				this.messages.at(-1)?.role === "assistant"
+			)
+		},
+		get slashItems() {
+			return [
+				...SLASH_COMMANDS,
+				...this.skills
+					.filter((s) => !s.disabled)
+					.map((s) => ({
+						name: s.id,
+						usage: "/" + s.id + " <request>",
+						description: s.description || s.name,
+						skill: true,
+					})),
+			]
+		},
+		get slashMatches() {
+			return this.running || this.panel || this.commandsDismissed || !this.draft.trimStart().startsWith("/")
+				? []
+				: this.slashItems.filter((item) =>
+						item.name
+							.toLowerCase()
+							.startsWith(this.draft.trimStart().slice(1).split(/\s/)[0].toLowerCase()),
+					)
+		},
+		get panelItems() {
+			return this.panel === "models"
+				? this.models.map((name) => ({ name, description: name === this.defaultModel ? "Active model" : "" }))
+				: this.panel === "help"
+					? this.slashItems
+					: this.slashMatches
+		},
+		get storageKey() {
+			return "clara-ui-draft:" + this.profile + ":" + (this.selectedId || "new")
+		},
+		disposed: false,
+		async init() {
+			this.$store.chatView.element = this.$el
+			this.$store.chatView.current = this
+			this.sessionBusy = this.$store.chatView.busy
+			this.inputElement = this.$refs.input
+			this.historyElement = this.$refs.history
+			if (typeof ResizeObserver !== "undefined") {
+				this.viewportResize = new ResizeObserver(() => {
+					if (this.followLatest) this.historyElement.scrollTop = this.historyElement.scrollHeight
+				})
+				this.viewportResize.observe(this.historyElement)
+			}
+			this.$watch("session", (session) => {
+				this.$store.voice.observe(session, this.profile)
+				this.prepareCompaction()
+			})
+			this.$watch("selectedId", () => {
+				this.followLatest = true
+			})
+			this.$watch("draft", () => this.persist())
+			this.$watch("attachments", () => this.persist())
+			this.$watch("temperature", (value) => localStorage.setItem("clara.chatTemperature.v2", String(value)))
+			this.wakeHandler = () => {
+				if (document.visibilityState === "visible") {
+					this.historyRevision = null
+					void this.refresh()
+					this.$dispatch("chat-sessions-changed")
+				}
+			}
+			window.addEventListener("focus", this.wakeHandler)
+			window.addEventListener("online", this.wakeHandler)
+			document.addEventListener("visibilitychange", this.wakeHandler)
+			await this.authenticate()
+			if (this.disposed) return
+			this.timer = setInterval(() => {
+				if (this.selectedId && document.visibilityState === "visible") void this.refresh()
+			}, 1000)
+		},
+		destroy() {
+			this.disposed = true
+			if (this.$store.chatView.element === this.$el) {
+				this.$store.chatView.current = null
+				this.$store.chatView.element = null
+			}
+			this.transcriptGeneration++
+			this.viewportResize?.disconnect()
+			this.stopReadReceipts?.()
+			clearInterval(this.timer)
+			this.streaming?.abort()
+			this.recallController?.abort()
+			this.compactionController?.abort()
+			this.stopActivity?.()
+			this.stopLiveStatus?.()
+			this.stopLiveReset?.()
+			window.removeEventListener("focus", this.wakeHandler)
+			window.removeEventListener("online", this.wakeHandler)
+			document.removeEventListener("visibilitychange", this.wakeHandler)
+		},
+		async authenticate() {
+			try {
+				const auth = await clara.auth.status()
+				if (this.disposed) return
+				this.profile = auth.activeUserId
+				if (!this.profile) return
+				this.stopActivity ||= live.subscribeActivity((event) => this.handleActivity(event))
+				this.stopLiveStatus ||= live.subscribeStatus(() => {
+					this.liveStatus = live.getStatus()
+				})
+				this.liveStatus = live.getStatus()
+				this.stopLiveReset ||= live.subscribeReset(() => {
+					void this.refresh()
+					this.$dispatch("chat-sessions-changed")
+				})
+				void this.loadChatSettings()
+				const saved = JSON.parse(sessionStorage.getItem(this.storageKey) || "null")
+				if (saved && !this.draft && !this.attachments.length) {
+					this.draft = saved.draft
+					this.attachments = saved.attachments.map((part) => ({
+						key: clientUuid(),
+						name: part.filename || part.label,
+						part,
+					}))
+					this.outbox = saved.outbox.map((item) => ({
+						...item,
+						files: [],
+						error: item.error || "Send not confirmed. Retry to check delivery.",
+					}))
+				}
+				if (!this.selectedId && !this.draft && !this.attachments.length && !this.outbox.length) {
+					const profile = this.profile
+					const sessions = await clara.sessions.list(false, 1)
+					const current = await clara.auth.status()
+					if (
+						this.disposed ||
+						this.profile !== profile ||
+						!current.authenticated ||
+						current.activeUserId !== profile
+					)
+						return
+					this.selectedId = sessions[0]?.id ?? null
+				}
+				await this.refresh()
+				this.$nextTick(() => this.resizeInput())
+			} catch (error) {
+				this.fail(error)
+			}
+		},
+		persist() {
+			if (!this.profile) return
+			try {
+				sessionStorage.setItem(
+					this.storageKey,
+					JSON.stringify({
+						draft: this.draft,
+						attachments: this.attachments.filter((f) => f.part).map((f) => f.part),
+						outbox: this.outbox.map(({ files, ...item }) => ({
+							...item,
+							content:
+								item.content ||
+								messageContentFromTextAndAttachments(
+									item.text,
+									files.filter((f) => f.part).map((f) => f.part),
+								),
+							missingFiles: item.missingFiles || files.filter((f) => !f.part).map((f) => f.name),
+							error: files.some((f) => !f.part)
+								? "Upload was interrupted. Reattach the file before sending."
+								: item.error,
+						})),
+					}),
+				)
+			} catch {
+				this.error = "Browser could not save this draft. Keep this tab open until it is sent."
+			}
+		},
+		fail(error) {
+			this.error = error.message || String(error)
+			if (error.status === 401) this.$dispatch("open-chat-menu")
+		},
+
+		async refresh() {
+			if (!this.selectedId || this.refreshing || this.historyBusy || !this.profile) return
+			this.refreshing = true
+			const generation = this.transcriptGeneration
+			try {
+				const session = await clara.sessions.get(this.selectedId)
+				if (generation !== this.transcriptGeneration) return
+				const accessLost =
+					(!this.session?.locked && session.locked) || (!this.session?.history_error && session.history_error)
+				this.session = session
+				this.prepareCompaction()
+				localStorage.setItem("clara.activeSessionId", session.id)
+				if (session.locked || session.history_error) {
+					this.transcriptGeneration++
+					this.streaming?.abort()
+					this.recallController?.abort()
+					this.messages = []
+					this.reactions = {}
+					this.historyLoaded = false
+					this.historyRevision = null
+					this.queue = { messages: [], run: null }
+					this.cancelEdit()
+					if (accessLost) this.$dispatch("chat-access-revoked", { id: session.id })
+					this.historyError = session.history_error || "This chat is locked."
+					return
+				}
+				const queue = await clara.chat.queue(this.selectedId)
+				if (generation !== this.transcriptGeneration) return
+				this.queue = queue
+				if (this.running) this.selectedMessageId = null
+				if (queue.run && !this.streaming) void this.follow()
+				else if (!this.running) void this.prepareRecall()
+				if (!this.historyLoaded || queue.historyRevision !== this.historyRevision || this.historyError)
+					void this.reconcileHistory(queue, generation)
+				// A reaction read can fail without hiding an otherwise healthy transcript.
+				try {
+					const version = this.reactionVersion
+					const reactions = await clara.sessions.reactions(this.selectedId)
+					if (generation === this.transcriptGeneration && version === this.reactionVersion) {
+						for (const id of Object.keys(this.reactionBusy)) reactions[id] = this.reactions[id]
+						this.reactions = reactions
+					}
+				} catch {
+					/* Keep existing reactions until the next refresh. */
+				}
+				if (generation !== this.transcriptGeneration) return
+			} catch (error) {
+				if (generation !== this.transcriptGeneration) return
+				this.historyError = error.message
+				if (error.status === 401) this.$dispatch("open-chat-menu")
+			} finally {
+				this.refreshing = false
+			}
+		},
+		async reconcileHistory(queue, generation) {
+			// Queue discovery and live replies must continue while a history read stalls.
+			if (this.historyLoading) {
+				this.historyReloadPending = true
+				return
+			}
+			this.historyLoading = true
+			const firstLoad = !this.historyLoaded,
+				baseline = this.messages.slice(),
+				sessionId = this.selectedId
+			try {
+				const messages = (await clara.sessions.messages(sessionId)).map(messageFromRow)
+				if (generation !== this.transcriptGeneration) return
+				this.messages = mergeTranscript(this.messages, messages, baseline, this.liveIds)
+				this.historyRevision = queue.historyRevision
+				this.historyLoaded = true
+				this.historyError = ""
+				this.$nextTick(() => {
+					if (firstLoad || this.followLatest) this.historyElement.scrollTop = this.historyElement.scrollHeight
+					this.syncReadReceipts()
+				})
+			} catch (error) {
+				if (generation === this.transcriptGeneration) this.historyError = error.message
+			} finally {
+				this.historyLoading = false
+				if (this.historyReloadPending) {
+					this.historyReloadPending = false
+					if (!this.disposed) void this.refresh()
+				}
+			}
+		},
+
+		syncReadReceipts() {
+			this.stopReadReceipts?.()
+			if (!this.selectedId || !this.historyElement) return
+			this.stopReadReceipts = observeReadReceipts(
+				this.selectedId,
+				this.messages,
+				this.historyElement,
+				clara.sessions.markRead,
+				() => this.$dispatch("chat-read"),
+				() =>
+					this.editingId !== null ||
+					this.historyBusy ||
+					Boolean(document.getElementById("chat-menu")?.getClientRects().length) ||
+					Boolean(document.querySelector('dialog[open]:not([aria-modal="false"])')),
+			)
+		},
+		async follow(start = null) {
+			if (this.streaming) return
+			const controller = new AbortController()
+			this.streaming = controller
+			let targetId = null,
+				targetKey = "",
+				streamed = normalizeContent(""),
+				lastEventIndex = -1
+			const update = (content, replace = false) => {
+				if (controller.signal.aborted || this.session?.locked || this.session?.history_error) return
+				streamed = content
+				this.liveIds.add(targetId)
+				const existing = this.messages.find((message) => message.id === targetId)
+				const row = {
+					...(existing || { id: targetId, role: "assistant", clientKey: targetKey }),
+					content: replace ? content : mergeStreamContent(existing?.content || normalizeContent(""), content),
+					...(replace ? { streamRevision: (existing?.streamRevision || 0) + 1 } : {}),
+				}
+				this.messages = existing
+					? this.messages.map((message) => (message === existing ? row : message))
+					: [...this.messages, row]
+				this.$nextTick(() => {
+					const viewport = this.historyElement
+					if (this.followLatest) viewport.scrollTop = viewport.scrollHeight
+				})
+			}
+			try {
+				let stream = start || (await reconnectChatStream(clara, this.selectedId, null, -1, controller.signal))
+				if (!stream) return
+				targetId = stream.originalAssistantMessageId ?? stream.assistantMessageId
+				targetKey = "reconnect-" + (stream.runId || targetId)
+				this.assistantId = stream.assistantMessageId
+				this.liveIds.add(targetId)
+				this.liveIds.add(this.assistantId)
+				let delay = 250
+				for (;;) {
+					try {
+						const result = await clara.chat.readStream(stream.body, {
+							signal: controller.signal,
+							requireEndEvent: stream.requiresEndEvent,
+							initialContent: streamed,
+							afterEventIndex: lastEventIndex,
+							onEventIndex: (index) => {
+								lastEventIndex = Math.max(lastEventIndex, index)
+							},
+							onContent: (content) => update(content),
+							onContextUsage: (usage) => {
+								this.contextUsage = usage
+								localStorage.setItem("clara-ui-context:" + this.selectedId, String(usage.totalTokens))
+							},
+							onRetry: (attempt) => {
+								update(streamed, true)
+								this.notice = "↻ Retrying · attempt " + (attempt + 1)
+							},
+							onNotice: (text) => {
+								this.notice = text
+							},
+							onSteer: (event) => {
+								this.messages = steerSplitRows(this.messages, {
+									previousAssistantId: targetId,
+									previousClientKey: targetKey,
+									newAssistantId: event.assistantMessageId,
+									deliveredIds: event.deliveredIds,
+								})
+								targetId = event.assistantMessageId
+								targetKey = "steer-" + targetId
+								streamed = normalizeContent("")
+								this.liveIds.add(targetId)
+								this.assistantId = Math.max(stream.assistantMessageId || 0, targetId)
+								void this.refresh()
+							},
+						})
+						if (result.type === "error") this.error = result.error
+						if (result.type !== "empty")
+							this.notifyCompletion(
+								result.type === "error" ? "Clara failed" : "Clara replied",
+								result.type === "error" ? result.error : displayText(streamed),
+							)
+						break
+					} catch (error) {
+						if (controller.signal.aborted) return
+						await waitForChatReconnect(delay, controller.signal)
+						delay = Math.min(5000, delay * 2)
+						const resumed = await reconnectChatStream(
+							clara,
+							this.selectedId,
+							stream.runId,
+							lastEventIndex,
+							controller.signal,
+						)
+						if (!resumed) return
+						stream = resumed
+					}
+				}
+			} catch (error) {
+				if (!controller.signal.aborted) this.fail(error)
+			} finally {
+				this.streaming = null
+				if (!controller.signal.aborted) {
+					this.historyRevision = null
+					await this.refresh()
+				}
+				this.liveIds.clear()
+				this.assistantId = null
+				this.$nextTick(() => this.syncReadReceipts())
+			}
+		},
+
+		resizeInput() {
+			this.$nextTick(() => {
+				const input = this.inputElement
+				input.style.height = "auto"
+				input.style.height = Math.min(input.scrollHeight, 8 * 24 + 16) + "px"
+			})
+		},
+		inputChanged() {
+			this.commandsDismissed = false
+			this.panel = null
+			this.resizeInput()
+			this.updateEmoji()
+			if (this.draft.trimStart().startsWith("/") && !this.skills.length)
+				void clara.skills
+					.list()
+					.then((skills) => {
+						this.skills = skills
+					})
+					.catch((error) => this.fail(error))
+		},
+		updateEmoji() {
+			const input = this.inputElement
+			this.emojiToken = emojiQuery(this.draft, input.selectionStart, input.selectionEnd)
+			this.emojiMatches = this.emojiToken ? findEmojis(this.emojiToken.query) : []
+			this.emojiIndex = 0
+		},
+		chooseEmoji(item) {
+			const token = this.emojiToken
+			if (!token) return
+			this.draft = this.draft.slice(0, token.start) + item.emoji + this.draft.slice(token.end)
+			const caret = token.start + item.emoji.length
+			this.emojiMatches = []
+			this.emojiToken = null
+			this.$nextTick(() => {
+				this.inputElement.focus()
+				this.inputElement.setSelectionRange(caret, caret)
+				this.resizeInput()
+			})
+		},
+		dismissSuggestions() {
+			this.emojiMatches = []
+			this.panel = null
+			this.commandsDismissed = true
+			this.inputElement.focus()
+		},
+		keyDown(event) {
+			if (event.isComposing) return
+			if (this.emojiMatches.length && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+				if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+					event.preventDefault()
+					this.emojiIndex =
+						(this.emojiIndex + (event.key === "ArrowDown" ? 1 : -1) + this.emojiMatches.length) %
+						this.emojiMatches.length
+					return
+				}
+				if (["Enter", "Tab"].includes(event.key)) {
+					event.preventDefault()
+					this.chooseEmoji(this.emojiMatches[this.emojiIndex])
+					return
+				}
+			}
+			if (event.key === "Enter" && !event.shiftKey) {
+				event.preventDefault()
+				void this.send()
+			}
+		},
+		pasteFiles(event) {
+			const files = [...(event.clipboardData?.files || [])]
+			if (files.length) {
+				event.preventDefault()
+				this.addFiles(files)
+			}
+		},
+		addFiles(files) {
+			if (this.blocked) return
+			this.attachmentMenu = false
+			for (const file of files) {
+				const entry = { key: clientUuid(), name: file.name, file, part: null, error: "", promise: null }
+				this.attachments.push(entry)
+				this.upload(this.attachments.at(-1)).catch(() => {})
+			}
+		},
+		upload(entry) {
+			if (entry.part) return Promise.resolve(entry.part)
+			if (entry.promise) return entry.promise
+			entry.promise = clara.attachments
+				.upload(entry.file)
+				.then((part) => {
+					entry.part = part
+					entry.error = ""
+					this.persist()
+					return part
+				})
+				.catch((error) => {
+					entry.error = error.message
+					this.fail(error)
+					throw error
+				})
+				.finally(() => {
+					entry.promise = null
+				})
+			return entry.promise
+		},
+		async send() {
+			this.error = ""
+			const text = this.draft.trim()
+			if (this.blocked || (!text && !this.attachments.length)) return
+			if (!this.profile) {
+				this.$dispatch("open-chat-menu")
+				return
+			}
+			const parsed = parseSlashCommand(text)
+			if (
+				!this.running &&
+				!this.attachments.length &&
+				SLASH_COMMANDS.some((item) => item.name === parsed?.name)
+			) {
+				this.commandBusy = true
+				try {
+					await this.command(parsed)
+					this.draft = ""
+					this.resizeInput()
+				} catch (error) {
+					this.fail(error)
+				} finally {
+					this.commandBusy = false
+				}
+				return
+			}
+			this.outbox.push({
+				requestId: clientUuid(),
+				sessionId: this.selectedId,
+				text,
+				files: [...this.attachments],
+				agentId: this.session?.agent_id ?? null,
+				temperature: this.temperature,
+				content: null,
+				error: "",
+			})
+			this.draft = ""
+			this.attachments = []
+			this.dismissSuggestions()
+			this.resizeInput()
+			this.persist()
+			this.$nextTick(() => {
+				this.historyElement.scrollTop = this.historyElement.scrollHeight
+			})
+			void this.drain()
+		},
+		async drain() {
+			if (this.draining) return
+			this.draining = true
+			try {
+				for (const item of this.outbox.filter((item) => !item.error)) {
+					try {
+						item.content ||= messageContentFromTextAndAttachments(
+							item.text,
+							await Promise.all(item.files.map((file) => this.upload(file))),
+						)
+						this.persist()
+						let sessionId = item.sessionId,
+							steered = false
+						if (this.running && sessionId && !item.content.parts.some((p) => p.type !== "text")) {
+							try {
+								await clara.chat.steer(sessionId, item.content, undefined, item.requestId)
+								steered = true
+							} catch (error) {
+								if (error.status !== 404) throw error
+							}
+						}
+						if (!steered) {
+							const parsed = parseSlashCommand(item.text)
+							const skill =
+								item.interpretCommand === false
+									? null
+									: this.skills.find((skill) => skill.id === parsed?.name && !skill.disabled)
+							const result = await clara.chat.enqueue({
+								requestId: item.requestId,
+								sessionId,
+								content: item.content,
+								agentId: item.agentId === undefined ? (this.session?.agent_id ?? null) : item.agentId,
+								temperature: item.temperature ?? this.temperature,
+								...(skill ? { skillId: skill.id } : {}),
+							})
+							sessionId = result.message.sessionId
+						}
+						if (!this.selectedId) {
+							const previous = this.storageKey
+							this.selectedId = sessionId
+							for (const queued of this.outbox) queued.sessionId ||= sessionId
+							history.replaceState(history.state, "", "/chat?session=" + encodeURIComponent(sessionId))
+							window.dispatchEvent(new Event("clara-location-updated"))
+							sessionStorage.removeItem(previous)
+						}
+						this.outbox = this.outbox.filter((entry) => entry !== item)
+						this.persist()
+						await this.refresh()
+						this.$nextTick(() => {
+							this.historyElement.scrollTop = this.historyElement.scrollHeight
+						})
+					} catch (error) {
+						item.error = error.message
+						this.persist()
+						this.fail(error)
+					}
+				}
+			} finally {
+				this.draining = false
+				if (this.outbox.some((item) => !item.error)) void this.drain()
+			}
+		},
+		restoreDraft(item) {
+			this.draft = [this.draft, item.text].filter(Boolean).join("\n")
+			this.attachments.push(
+				...normalizeContent(item.content)
+					.parts.filter((p) => p.type !== "text")
+					.map((part) => ({ key: clientUuid(), name: part.filename || part.label, part })),
+			)
+			this.outbox = this.outbox.filter((entry) => entry !== item)
+			this.notice = "Please reattach: " + item.missingFiles.join(", ")
+			this.persist()
+			this.resizeInput()
+			this.inputElement.focus()
+		},
+		async retryQueued(id) {
+			try {
+				await clara.chat.retryQueued(this.selectedId, id)
+				await this.refresh()
+			} catch (error) {
+				this.fail(error)
+			}
+		},
+		async stop() {
+			try {
+				await clara.chat.stop(this.selectedId, this.queue.run?.id)
+				await this.refresh()
+			} catch (error) {
+				this.fail(error)
+			}
+		},
+		async newThought() {
+			if (!this.canThink) return
+			this.commandBusy = true
+			try {
+				const stream = await clara.chat.start({
+					sessionId: this.selectedId,
+					messages: [],
+					newThoughtMessageId: this.messages.at(-1).id,
+					agentId: this.session?.agent_id,
+					temperature: this.temperature,
+				})
+				void this.follow(stream)
+				await this.refresh()
+			} catch (error) {
+				this.fail(error)
+			} finally {
+				this.commandBusy = false
+			}
+		},
+		async command(parsed) {
+			switch (parsed.name) {
+				case "new": {
+					const created = await clara.sessions.create()
+					const previous = this.storageKey
+					this.transcriptGeneration++
+					this.historyRevision = null
+					this.visibleCount = 10
+					this.followLatest = true
+					this.selectedId = created.id
+					this.historyLoaded = false
+					this.messages = []
+					this.session = created
+					history.replaceState(history.state, "", "/chat?session=" + encodeURIComponent(created.id))
+					window.dispatchEvent(new Event("clara-location-updated"))
+					sessionStorage.removeItem(previous)
+					this.queue = { messages: [], run: null }
+					this.reactions = {}
+					this.recallRevision = null
+					this.contextUsage = null
+					localStorage.setItem("clara.activeSessionId", created.id)
+					this.$dispatch("chat-sessions-changed")
+					this.notice = "New chat created."
+					break
+				}
+				case "sessions":
+					this.$dispatch("open-chat-menu")
+					break
+				case "help":
+					this.panel = "help"
+					break
+				case "clear":
+					if (this.selectedId) {
+						await clara.sessions.clearMessages(this.selectedId)
+						this.transcriptGeneration++
+						this.messages = []
+						this.reactions = {}
+						this.contextUsage = null
+						this.recallRevision = null
+						this.historyRevision = null
+						this.cancelEdit()
+						this.$dispatch("chat-sessions-changed")
+						this.notice = "Chat cleared."
+					}
+					break
+				case "model": {
+					const [settings, health] = await Promise.all([clara.settings.get(), clara.health.get()])
+					this.models = health.llm?.models || []
+					this.defaultModel = settings.defaultModel
+					if (parsed.args.length) await this.selectModel(parsed.args.join(" "))
+					else this.panel = "models"
+				}
+			}
+		},
+		async selectModel(name) {
+			try {
+				const model = this.models.find((item) => item.toLowerCase() === name.trim().toLowerCase())
+				if (!model) throw new Error("Model not found: " + name)
+				const settings = await clara.settings.get()
+				await clara.settings.saveDevice(deviceSettingsFromSettings(settings, { defaultModel: model }))
+				if (this.session?.chat_brain === "subconscious")
+					await clara.sessions.update(this.selectedId, { chat_brain: "normal" })
+				this.defaultModel = model
+				this.panel = null
+				this.notice = "Model: " + model
+			} catch (error) {
+				this.fail(error)
+				throw error
+			}
+		},
+		chooseCommand(item) {
+			if (this.panel === "models") {
+				void this.selectModel(item.name).catch(() => {})
+				return
+			}
+			this.panel = null
+			this.commandsDismissed = true
+			this.draft = "/" + item.name + (item.skill || item.name === "model" ? " " : "")
+			this.$nextTick(() => {
+				this.inputElement.focus()
+				this.resizeInput()
+			})
+		},
+	}))
+</script>
+{{end}}

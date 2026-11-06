@@ -30,6 +30,8 @@ export function attachAuthenticatedWebSockets(server: ServerType, routes: Record
 			if (closing) return reject(socket, 503)
 			const userId = identity?.authenticatedUserId
 			if (!userId) return reject(socket, 401)
+			const expectedUser = url.searchParams.get("expectedUser")
+			if (expectedUser && expectedUser !== userId) return reject(socket, 409)
 			if (closing || socket.destroyed) return reject(socket, 503)
 			wss.handleUpgrade(request, socket, head, (ws) => {
 				Promise.resolve()

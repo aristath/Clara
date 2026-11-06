@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process"
 import { once } from "node:events"
-import { cpSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, symlinkSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { networkInterfaces, tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { appRoot } from "$lib/server/core/app-root"
@@ -14,6 +14,8 @@ export async function startTestGoHost(
 	if (basename(claraDirectory) !== ".clara") throw new Error("Go fixture needs a real HOME/.clara directory")
 	const home = dirname(claraDirectory)
 	mkdirSync(join(directory, "data"))
+	mkdirSync(join(directory, "apps"))
+	symlinkSync(join(appRoot(), "apps/clara-ui"), join(directory, "apps/clara-ui"), "dir")
 	for (const name of ["agents", "skills", "audio.json", "llm-strings.json", "soul-seed.md"]) {
 		const source = join(appRoot(), "data", name)
 		if (existsSync(source)) cpSync(source, join(directory, "data", name), { recursive: true })

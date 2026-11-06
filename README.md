@@ -2,7 +2,7 @@
 
 Clara is a self-hosted personal assistant with streaming chat, tools, semantic memory,
 calendar events, todos, governed automations, voice, images, email, and a thin Android web wrapper.
-One TypeScript runtime serves the Hono API and background services. A React web
+The Go application serves the native HTML/Alpine UI and owns public APIs. The private TypeScript runtime retains execution and background services. The web
 interface provides chat and administration; the Kotlin Android shell displays the same server-hosted UI through the existing tunnel.
 
 ## Start locally
@@ -61,7 +61,7 @@ Ogg Opus and their filenames simplified; the recorded performances are intact.
 npm run docs:check
 npm run check
 npm run shared:check
-npm run web:check
+npm run check
 npm run lint
 npm test
 npm run build

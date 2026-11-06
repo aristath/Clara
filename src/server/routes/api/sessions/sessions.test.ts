@@ -48,6 +48,32 @@ describe("sessions list route", () => {
 		}[]
 		expect(rows.map((row) => row.id)).toEqual(["archived-1", "system_notifications"])
 	})
+	it.each([
+		["?limit=1", ["system_notifications"], "true"],
+		["?archived=1&limit=1", ["archived-1"], "false"],
+		["?limit=10", ["system_notifications", "active-1"], "false"],
+		["?limit=1.9", ["system_notifications"], "true"],
+		["?limit=invalid", ["system_notifications", "active-1"], "false"],
+	])("limits session results and reports remaining chats for %s", async (query, ids, hasMore) => {
+		const response = await GET(makeEvent("http://test/api/sessions" + query))
+		const rows = (await response.json()) as { id: string }[]
+		expect(rows.map((row) => row.id)).toEqual(ids)
+		expect(response.headers.get("X-Clara-Has-More")).toBe(hasMore)
+	})
+	it("finds the enabled listening chat before applying the limit without loading the sidebar", async () => {
+		fixtureSessionChange(files, "active-1", { meta: { listening_mode: "always-on" } })
+		fixtureSessionChange(files, "archived-1", { meta: { listening_mode: "wake" } })
+		const response = await GET(makeEvent("http://test/api/sessions?listening=1&limit=1"))
+		expect(((await response.json()) as { id: string }[]).map((row) => row.id)).toEqual(["active-1"])
+		expect(response.headers.get("X-Clara-Has-More")).toBe("false")
+		const archived = await GET(makeEvent("http://test/api/sessions?archived=1&listening=1&limit=1"))
+		expect(await archived.json()).toEqual([])
+		fixtureSessionChange(files, "active-1", { meta: { listening_mode: "always-on", privacy: { private: true } } })
+		expect(await (await GET(makeEvent("http://test/api/sessions?listening=1&limit=1"))).json()).toEqual([])
+
+		fixtureSessionChange(files, "active-1", { meta: { listening_mode: "disabled" } })
+		expect(await (await GET(makeEvent("http://test/api/sessions?listening=1&limit=1"))).json()).toEqual([])
+	})
 	it("creates an unnamed session ready to be titled from its opening conversation", async () => {
 		const res = await POST(makeCreateEvent({}))
 		const session = (await res.json()) as {

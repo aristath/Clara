@@ -122,6 +122,10 @@ it("recovers background dispatch without replaying a foreground model callback s
 		todos = testTodoStore(),
 		calendar = createEventStore(":memory:"),
 		stopping = new AbortController()
+	// Establish the disposable store before injecting a crash into dispatch.
+	// Otherwise the kill can interrupt its unrelated first-use initialization.
+	todos.queryItems()
+
 	await store.createRule({
 		id: "11111111-1111-4111-8111-111111111111",
 		name: "Ask",

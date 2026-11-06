@@ -147,12 +147,12 @@ not replace the calculation dependency.
   [automation scheduling](../packages/agenda/schedule_predecessor_test.go) verify
   their respective consumers. [Context](../src/lib/server/events/context.ts)
   requests bounded previous/next pages from the same engine.
-- [Shared recurrence editor](../apps/clara-web/src/components/RecurrenceEditor.tsx)
+- [Shared recurrence editor](../apps/clara-ui/templates/components/calendar-editors.html)
   serves calendar, todo and automation forms;
-  [interaction tests](../apps/clara-web/src/components/RecurrenceEditor.test.tsx)
+  [interaction tests](../apps/clara-ui/scripts/check-calendar.mjs)
   verify advanced settings survive edits.
-- [Calendar browser tests](../src/server/calendar.e2e.ts) exercise real HTTP/UI
+- [Calendar browser tests](../apps/clara-ui/scripts/check-calendar.mjs) exercise real HTTP/UI
   creation, series editing, yearless birthdays, native date lists, moved,
   restored and cancelled occurrences with a browser zone different from the
-  server's. [Todo browser tests](../src/server/todos.e2e.ts) cover the native task
+  server's. [Todo browser tests](../apps/clara-ui/scripts/check-todos.mjs) cover the native task
   editor and recurrence workflow.

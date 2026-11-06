@@ -1,0 +1,818 @@
+{{define "settings-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
+		createSettingsAccess,
+		settingsDraftFromJournal,
+		identityVersionsFromJournal,
+		settingsEqual as equal,
+		draftFromSettings,
+		payloadFromDraft,
+		reasoningOptions,
+		parseReasoningLevels,
+		groupTools,
+		cloneServer,
+		serverLabel,
+		mcpServerTitle,
+		mcpChildToolName,
+		parseHeaders,
+		formatHeaders,
+		parseMcpArgs,
+		humanMcpTitle,
+		TOOL_PERMISSION_PROFILES,
+		normalizeToolPermissions,
+		defaultToolPermissionProfile,
+		toolPermissionFor,
+		SOUL_CORE,
+		SOUL_SUBCONSCIOUS_CORE,
+		SOUL_MODULE_NAME,
+		SOUL_MODES,
+		isSubconsciousModule,
+		composeSoul,
+		autonomyMinutesFromMilliseconds,
+		autonomyMillisecondsFromMinutes,
+		formatDateTime,
+		MCP_SERVER_TITLE_MAX_LENGTH,
+		MCP_SERVER_DESCRIPTION_MAX_LENGTH,
+	} from "/generated/client.min.js"
+	const clone = (value) => JSON.parse(JSON.stringify(value))
+	const secretKeys = ["llmApiKey", "embeddingApiKey"]
+	function publicDraft(draft) {
+		const value = clone(draft)
+		for (const key of secretKeys) delete value[key]
+		for (const server of value.mcpServers ?? []) {
+			delete server.env
+			delete server.headers
+		}
+		return value
+	}
+	function secretDraft(draft) {
+		return {
+			llmApiKey: draft?.llmApiKey,
+			embeddingApiKey: draft?.embeddingApiKey,
+			mcp: (draft?.mcpServers ?? []).map((server) => ({
+				name: server.name,
+				headers: server.headers,
+				env: server.env,
+			})),
+		}
+	}
+	Alpine.data("settingsPage", () => {
+		const access = createSettingsAccess(),
+			clara = access.client
+		return {
+			profile: null,
+			version: 0,
+			reads: 0,
+			busy: false,
+			loading: true,
+			reloading: false,
+			source: null,
+			identity: null,
+			identityBaseline: null,
+			draft: null,
+			baseline: null,
+			error: "",
+			notice: "",
+			noticeError: false,
+			journalError: "",
+			journalBlocked: false,
+			secretNotice: "",
+			audioReads: 0,
+			voiceReads: 0,
+			modelReads: 0,
+			changedElsewhere: false,
+			tab: "runtime",
+			opened: ["runtime"],
+			sections: [
+				["runtime", "Runtime"],
+				["sounds", "Sound library"],
+				["model-templates", "Model templates"],
+				["identity", "Identity"],
+				["automation", "Automation"],
+				["memory", "Memory"],
+				["compaction", "Compaction"],
+				["tools", "Tools"],
+				["raw", "Raw"],
+			],
+			health: null,
+			tools: [],
+			toolsError: "",
+			outputs: [],
+			inputs: [],
+			inputInstances: 1,
+			devicesError: "",
+			outputsWarning: "",
+			breathing: null,
+			voice: null,
+			compactionModels: [],
+			modelsError: "",
+			soundCatalog: null,
+			auxReads: 0,
+			audioNotice: "",
+			audioError: "",
+			audioBusy: false,
+			microphoneBusy: false,
+			microphoneResult: null,
+			reveal: false,
+			panel: "",
+			returnFocus: null,
+			module: SOUL_CORE,
+			newModule: "",
+			history: {},
+			historyErrors: {},
+			historyReads: {},
+			historyBusy: false,
+			serverEditor: null,
+			serverIndex: null,
+			serverError: "",
+			toolProfiles: TOOL_PERMISSION_PROFILES,
+			soulModes: SOUL_MODES,
+			modeLabels: { chat: "Normal chats", subconscious: "Private thoughts", autonomy: "Self-directed time" },
+			reasoningOptions,
+			parseReasoningLevels,
+			composeSoul,
+			formatDateTime,
+			serverLabel,
+			mcpServerTitle,
+			mcpChildToolName,
+			minutes: autonomyMinutesFromMilliseconds,
+			get dirty() {
+				return !!this.draft && !equal(this.draft, this.baseline)
+			},
+			get modelOptions() {
+				return [...new Set([this.draft?.defaultModel, ...(this.health?.llm?.models ?? [])].filter(Boolean))]
+			},
+			get reasoningLevels() {
+				return parseReasoningLevels(this.draft?.reasoningLevels ?? "")
+			},
+			get compactionOptions() {
+				const items = [...this.compactionModels]
+				const model = this.draft?.chatCompaction.model
+				if (model && !items.some((item) => item.id === model)) items.push({ id: model, name: model })
+				return items
+			},
+			get builtinGroups() {
+				return groupTools(this.tools.filter((item) => item.source === "builtin"))
+			},
+			get currentModule() {
+				return Object.hasOwn(this.draft?.soulDefinition.modules ?? {}, this.module) ? this.module : SOUL_CORE
+			},
+			get canAddModule() {
+				return (
+					SOUL_MODULE_NAME.test(this.newModule) &&
+					!Object.hasOwn(this.draft?.soulDefinition.modules ?? {}, this.newModule)
+				)
+			},
+			get protectedModule() {
+				return [SOUL_CORE, SOUL_SUBCONSCIOUS_CORE].includes(this.currentModule)
+			},
+			get key() {
+				return "clara-ui-settings:" + this.profile
+			},
+			init() {
+				this.$watch("draft", () => this.persist())
+				this.wake = () => {
+					if (document.visibilityState === "visible" && !this.reloading && !this.busy) void this.load()
+				}
+				for (const event of ["focus", "online", "clara-authenticated"])
+					window.addEventListener(event, this.wake)
+				this.unload = (event) => {
+					if (this.dirty) {
+						this.persist()
+						event.preventDefault()
+					}
+				}
+				window.addEventListener("beforeunload", this.unload)
+				this.authTimer = setInterval(() => {
+					if (this.profile && document.visibilityState === "visible")
+						void access.authorize().catch((error) => {
+							if (!access.scopeError(error)) this.error = error.message
+						})
+				}, 5000)
+				this.deviceTimer = setInterval(() => {
+					if (this.profile && document.visibilityState === "visible" && this.tab === "runtime")
+						void this.loadAudio()
+				}, 5000)
+				this.voiceTimer = setInterval(() => {
+					if (this.profile && document.visibilityState === "visible" && this.tab === "runtime")
+						void this.loadVoice()
+				}, 1000)
+				void this.load()
+			},
+			destroy() {
+				this.persist()
+				this.version++
+				clearInterval(this.authTimer)
+				clearInterval(this.deviceTimer)
+				clearInterval(this.voiceTimer)
+				for (const event of ["focus", "online", "clara-authenticated"])
+					window.removeEventListener(event, this.wake)
+				window.removeEventListener("beforeunload", this.unload)
+			},
+			revoke() {
+				if (this.reloading) return
+				this.persist()
+				this.reloading = true
+				this.version++
+				this.profile = null
+				this.draft = this.baseline = this.source = this.identity = this.identityBaseline = null
+				this.tools = []
+				this.history = {}
+				this.serverEditor = null
+				this.microphoneResult = null
+				for (const dialog of this.$el.querySelectorAll("dialog[open]")) dialog.close()
+				location.reload()
+			},
+			section(next) {
+				this.tab = next
+				if (!this.opened.includes(next)) this.opened.push(next)
+				this.$dispatch("settings-section-changed", { section: next })
+				if (next === "identity") for (const target of ["soul", "user"]) void this.loadHistory(target)
+				if (next === "compaction") void this.loadModels()
+			},
+			async load(discard = false, confirmed = false) {
+				if (this.busy || this.reloading) return
+				if (discard && this.dirty && !confirmed && !confirm("Discard unsaved settings changes?")) return
+				const version = this.version,
+					request = ++this.reads
+				this.loading = true
+				try {
+					const auth = await clara.auth.status()
+					if (version !== this.version || request !== this.reads) return
+					if (!auth.authenticated || !auth.activeUserId) {
+						if (this.profile) this.revoke()
+						return
+					}
+					const profile = await access.authorize()
+					if (version !== this.version || request !== this.reads) return
+					this.profile = profile
+					const [source, identity] = await Promise.all([clara.settings.get(), clara.identity.get()])
+					await access.authorize()
+					if (version !== this.version || request !== this.reads) return
+					const next = draftFromSettings(source, identity),
+						wasLoaded = !!this.draft
+					this.source = source
+					this.identity = identity
+					this.error = ""
+					if (!this.dirty || discard) {
+						this.identityBaseline = clone(identity)
+						this.draft = clone(next)
+						this.baseline = clone(next)
+						this.changedElsewhere = false
+						if (discard) this.discard()
+						else if (!wasLoaded) this.restore()
+					} else this.changedElsewhere = !equal(publicDraft(next), publicDraft(this.baseline))
+					void this.loadAuxiliary()
+					void this.loadAudio()
+					void this.loadVoice()
+				} catch (error) {
+					if (version === this.version && request === this.reads && !access.scopeError(error))
+						this.error = error.message
+				} finally {
+					if (version === this.version && request === this.reads) this.loading = false
+				}
+			},
+			persist() {
+				if (this.profile && this.journalBlocked) this.journalBlocked = !recoverBrowserRecord(this.key)
+				if (!this.profile || !this.draft || this.journalBlocked) return
+				try {
+					if (this.dirty)
+						sessionStorage.setItem(
+							this.key,
+							JSON.stringify({
+								draft: publicDraft(this.draft),
+								baseline: publicDraft(this.baseline),
+								versions: this.identityBaseline?.versions,
+								secretsChanged: !equal(secretDraft(this.draft), secretDraft(this.baseline)),
+							}),
+						)
+					else sessionStorage.removeItem(this.key)
+					this.journalError = ""
+				} catch {
+					this.journalError =
+						"Browser draft storage is unavailable. Keep this page open or save before leaving."
+				}
+			},
+			restore() {
+				let raw
+				try {
+					raw = sessionStorage.getItem(this.key)
+					if (!raw) return
+					const saved = JSON.parse(raw)
+					const restoredDraft = settingsDraftFromJournal(saved.draft, this.draft),
+						restoredBaseline = settingsDraftFromJournal(saved.baseline, this.draft),
+						versions =
+							saved.versions === undefined ? undefined : identityVersionsFromJournal(saved.versions)
+					// Secrets remain memory-only; retain fresh server credentials and hidden MCP environment/header values.
+					const merge = (value) => {
+						const result = { ...clone(this.draft), ...value }
+						result.mcpServers = (value.mcpServers ?? []).map((server) => ({
+							...server,
+							...Object.fromEntries(
+								["headers", "env"]
+									.filter(
+										(key) => this.draft.mcpServers.find((item) => item.name === server.name)?.[key],
+									)
+									.map((key) => [
+										key,
+										this.draft.mcpServers.find((item) => item.name === server.name)[key],
+									]),
+							),
+						}))
+						return result
+					}
+					if (saved.secretsChanged)
+						this.secretNotice =
+							"API keys and MCP credentials were kept only in memory. Re-enter credential edits before saving."
+					const current = clone(this.draft),
+						baseline = merge(restoredBaseline),
+						draft = merge(restoredDraft)
+					for (const key of Object.keys(current)) {
+						if (equal(draft[key], baseline[key])) draft[key] = clone(current[key])
+						if (equal(draft[key], current[key])) baseline[key] = clone(current[key])
+					}
+					this.baseline = baseline
+					this.draft = draft
+					if (
+						versions &&
+						(!equal(draft.user, current.user) || !equal(draft.soulDefinition, current.soulDefinition))
+					)
+						this.identityBaseline.versions = versions
+				} catch {
+					this.journalBlocked = !preserveBrowserRecord(this.key, raw)
+					this.journalError =
+						"Saved settings draft could not be read. Its original is retained; healthy settings are available."
+				}
+			},
+			discard() {
+				if (!this.journalBlocked)
+					try {
+						sessionStorage.removeItem(this.key)
+					} catch {}
+			},
+			reset() {
+				if (this.busy || !this.source || !this.identity) return
+				this.discard()
+				this.identityBaseline = clone(this.identity)
+				this.draft = draftFromSettings(clone(this.source), clone(this.identity))
+				this.baseline = clone(this.draft)
+				this.changedElsewhere = false
+				this.secretNotice = ""
+				this.notice = ""
+			},
+			async save() {
+				if (this.busy || !this.dirty) return
+				const version = this.version,
+					input = clone(this.draft),
+					baseline = clone(this.baseline),
+					identityBase = clone(this.identityBaseline)
+				this.busy = true
+				this.audioReads++
+				this.voiceReads++
+				this.auxReads++
+				this.reads++
+				this.loading = false
+				this.notice = ""
+				this.noticeError = false
+				try {
+					await access.authorize()
+					if (version !== this.version) return
+					const source = await clara.settings.get()
+					await access.authorize()
+					if (version !== this.version) return
+					const current = payloadFromDraft(input),
+						before = payloadFromDraft(baseline)
+					const changed = (value, base) =>
+						Object.fromEntries(Object.entries(value).filter(([key, item]) => !equal(item, base[key])))
+					const device = changed(current.device, before.device),
+						preferences = changed(current.preferences, before.preferences),
+						identity = {}
+					if (current.identity.user !== before.identity.user) identity.user = current.identity.user
+					if (!equal(current.identity.soulDefinition, before.identity.soulDefinition))
+						identity.soul = current.identity.soulDefinition
+					const results = await Promise.allSettled([
+						Object.keys(device).length
+							? clara.settings.saveDevice({
+									...payloadFromDraft(draftFromSettings(source, clone(this.identity))).device,
+									...device,
+								})
+							: Promise.resolve(),
+						Object.keys(preferences).length
+							? clara.settings.saveUserPreferences({
+									workspace: source.workspace,
+									defaultBreathingPreset: source.defaultBreathingPreset,
+									...preferences,
+								})
+							: Promise.resolve(),
+						Object.keys(identity).length
+							? clara.identity.save({ ...identity, expectedVersions: identityBase.versions ?? {} })
+							: Promise.resolve(),
+					])
+					await access.authorize()
+					if (version !== this.version) return
+					// A reply may be lost after publication. Verify the canonical values before offering a retry.
+					const [saved, savedIdentity] = await Promise.all([clara.settings.get(), clara.identity.get()])
+					await access.authorize()
+					if (version !== this.version) return
+					const canonical = draftFromSettings(saved, savedIdentity),
+						actual = payloadFromDraft(canonical),
+						failures = []
+					for (const [index, [target, expected]] of [
+						[actual.device, device],
+						[actual.preferences, preferences],
+						[{ user: actual.identity.user, soul: actual.identity.soulDefinition }, identity],
+					].entries()) {
+						if (Object.entries(expected).some(([key, value]) => !equal(value, target[key])))
+							failures.push(
+								results[index].status === "rejected"
+									? results[index].reason.message
+									: "Some settings were not saved",
+							)
+					}
+					this.source = saved
+					this.identity = savedIdentity
+					if (
+						Object.entries(identity).every(([key, value]) =>
+							equal(value, key === "soul" ? actual.identity.soulDefinition : actual.identity.user),
+						)
+					)
+						this.identityBaseline = clone(savedIdentity)
+					// Rebase acknowledged fields independently so a retry never overwrites unrelated settings.
+					for (const key of Object.keys(input))
+						if (equal(input[key], canonical[key])) this.baseline[key] = clone(canonical[key])
+					if (failures.length) throw Error([...new Set(failures)].join(". "))
+					this.baseline = clone(canonical)
+					this.draft = clone(canonical)
+					this.discard()
+					this.changedElsewhere = false
+					this.secretNotice = ""
+					this.notice = "Saved"
+					void this.loadAuxiliary()
+					void this.loadAudio()
+				} catch (error) {
+					if (version === this.version && !access.scopeError(error)) {
+						this.notice = error.message
+						this.noticeError = true
+						this.persist()
+					}
+				} finally {
+					if (version === this.version) this.busy = false
+				}
+			},
+			async loadAuxiliary() {
+				const version = this.version,
+					request = ++this.auxReads
+				const results = await Promise.allSettled([
+					clara.health.get(),
+					clara.tools.catalog(),
+					clara.audio.sounds(),
+				])
+				if (version !== this.version || request !== this.auxReads) return
+				for (const [index, key] of ["health", "tools", "soundCatalog"].entries()) {
+					const result = results[index]
+					if (result.status === "fulfilled") {
+						if (key === "tools") {
+							this.tools = result.value.tools
+							this.toolsError = result.value.mcp?.error ?? ""
+						} else this[key] = result.value
+					} else if (!access.scopeError(result.reason) && key === "tools")
+						this.toolsError = result.reason.message
+				}
+			},
+			async loadAudio() {
+				const version = this.version,
+					request = ++this.audioReads
+				const results = await Promise.allSettled([
+					clara.audio.outputs(),
+					clara.audio.inputs(),
+					clara.audio.breathing(),
+				])
+				if (version !== this.version || request !== this.audioReads) return
+				this.devicesError = ""
+				for (const [index, key] of ["outputs", "inputs", "breathing"].entries()) {
+					const result = results[index]
+					if (result.status === "fulfilled") {
+						if (key === "outputs") {
+							this.outputs = result.value.outputs
+							this.outputsWarning = result.value.warning ?? ""
+						} else if (key === "inputs") {
+							this.inputs = result.value.inputs
+							this.inputInstances = result.value.transcriptionInstances ?? 1
+						} else this.breathing = result.value.status
+					} else if (!access.scopeError(result.reason)) this.devicesError += " " + result.reason.message
+				}
+			},
+			async loadVoice() {
+				const version = this.version,
+					request = ++this.voiceReads
+				try {
+					const voice = await clara.audio.voiceStatus()
+					if (version === this.version && request === this.voiceReads) this.voice = voice
+				} catch (error) {
+					if (!access.scopeError(error) && version === this.version && request === this.voiceReads)
+						this.audioError = error.message
+				}
+			},
+			toggleDevice(kind, id, checked) {
+				const key = kind === "inputs" ? "audioInputDevices" : "audioOutputDevices"
+				this.draft[key] = checked
+					? [...new Set([...this.draft[key], id])]
+					: this.draft[key].filter((value) => value !== id)
+			},
+			devices(kind) {
+				const values = this[kind],
+					selected = this.draft?.[kind === "inputs" ? "audioInputDevices" : "audioOutputDevices"] ?? []
+				return [
+					...values,
+					...selected
+						.filter((id) => !values.some((value) => value.id === id))
+						.map((id) => ({ id, label: id, disconnected: true, available: false })),
+				]
+			},
+			async audioAction(action, device = "") {
+				const version = this.version,
+					microphone = action === "microphone"
+				if (microphone ? this.microphoneBusy : this.audioBusy) return
+				if (microphone) this.microphoneBusy = true
+				else this.audioBusy = true
+				this.audioReads++
+				this.voiceReads++
+				this.audioError = this.audioNotice = ""
+				try {
+					await access.authorize()
+					if (version !== this.version) return
+					let result
+					if (microphone) result = await clara.audio.testMicrophone(device)
+					else if (action === "output") result = await clara.audio.test([...this.draft.audioOutputDevices])
+					else if (action === "stop-recording") result = await clara.audio.stopRecording()
+					else if (action === "stop-voice") result = await clara.audio.stopVoice()
+					else result = await clara.audio.stop()
+					await access.authorize()
+					if (version !== this.version) return
+					if (microphone) {
+						this.microphoneResult = result
+						this.audioNotice = result.ok ? result.transcript || "No speech detected." : result.error
+					} else {
+						this.audioNotice =
+							action === "output" ? "Test tone played on the selected speakers." : "Stopped"
+						if (action === "stop-voice") {
+							this.draft.wakeEnabled = false
+							void this.loadVoice()
+						}
+					}
+				} catch (error) {
+					if (version === this.version && !access.scopeError(error)) this.audioError = error.message
+				} finally {
+					if (version === this.version) {
+						if (microphone) this.microphoneBusy = false
+						else this.audioBusy = false
+					}
+				}
+			},
+			async loadModels() {
+				const version = this.version,
+					request = ++this.modelReads
+				try {
+					const result = await clara.settings.compactionModels()
+					if (version === this.version && request === this.modelReads) {
+						this.compactionModels = result.models
+						this.modelsError = ""
+					}
+				} catch (error) {
+					if (version === this.version && request === this.modelReads && !access.scopeError(error))
+						this.modelsError = error.message
+				}
+			},
+			setMinutes(key, value) {
+				this.draft[key] = autonomyMillisecondsFromMinutes(value, this.draft[key])
+			},
+			addModule() {
+				if (!this.canAddModule) return
+				this.draft.soulDefinition.modules[this.newModule] = ""
+				this.module = this.newModule
+				this.newModule = ""
+			},
+			removeModule() {
+				if (this.protectedModule) return
+				const name = this.currentModule
+				delete this.draft.soulDefinition.modules[name]
+				for (const mode of SOUL_MODES)
+					this.draft.soulDefinition.compositions[mode] = this.draft.soulDefinition.compositions[mode].filter(
+						(value) => value !== name,
+					)
+				this.module = SOUL_CORE
+			},
+			moduleOptions(mode) {
+				return Object.keys(this.draft?.soulDefinition.modules ?? {}).filter(
+					(name) =>
+						isSubconsciousModule(name) === (mode !== "chat") &&
+						!this.draft.soulDefinition.compositions[mode].includes(name),
+				)
+			},
+			moveModule(mode, index, direction) {
+				const names = this.draft.soulDefinition.compositions[mode],
+					to = index + direction
+				if (to < 0 || to >= names.length) return
+				;[names[index], names[to]] = [names[to], names[index]]
+			},
+			excludeModule(mode, name) {
+				if ([SOUL_CORE, SOUL_SUBCONSCIOUS_CORE].includes(name)) return
+				this.draft.soulDefinition.compositions[mode] = this.draft.soulDefinition.compositions[mode].filter(
+					(value) => value !== name,
+				)
+			},
+			isCoreModule(name) {
+				return [SOUL_CORE, SOUL_SUBCONSCIOUS_CORE].includes(name)
+			},
+			async loadHistory(target) {
+				const version = this.version,
+					request = (this.historyReads[target] ?? 0) + 1
+				this.historyReads[target] = request
+				try {
+					const result = await clara.identity.versions(target)
+					await access.authorize()
+					if (version === this.version && this.historyReads[target] === request) {
+						this.history[target] = result.versions
+						this.historyErrors[target] = ""
+					}
+				} catch (error) {
+					if (version === this.version && !access.scopeError(error))
+						this.historyErrors[target] = error.message
+				}
+			},
+			async restoreIdentity(target, entry) {
+				if (this.historyBusy || this.busy) return
+				if (this.dirty && !confirm("Discard unsaved settings changes and restore this identity version?"))
+					return
+				const version = this.version,
+					expected = this.history[target]?.[0]?.version ?? 0
+				this.historyBusy = true
+				this.noticeError = false
+				try {
+					await access.authorize()
+					if (version !== this.version) return
+					const matches = (value) =>
+						target === "user"
+							? value.user === entry.content
+							: entry.soulDefinition
+								? equal(value.soulDefinition, entry.soulDefinition)
+								: value.soul === entry.content
+					const current = await clara.identity.get()
+					await access.authorize()
+					if (version !== this.version) return
+					if (!matches(current)) {
+						try {
+							await clara.identity.restore(target, entry.version, expected)
+						} catch (error) {
+							if (access.scopeError(error)) return
+							const canonical = await clara.identity.get()
+							if (!matches(canonical)) throw error
+						}
+					}
+					await access.authorize()
+					if (version !== this.version) return
+					await this.load(true, true)
+					await this.loadHistory(target)
+					this.notice = "Identity version restored"
+				} catch (error) {
+					if (version === this.version && !access.scopeError(error)) {
+						this.notice = error.message
+						this.noticeError = true
+					}
+				} finally {
+					if (version === this.version) this.historyBusy = false
+				}
+			},
+			serverTools(name) {
+				return this.tools
+					.filter((item) => item.source === "mcp" && item.serverName === name)
+					.sort((a, b) => a.name.localeCompare(b.name))
+			},
+			allowed(profile, name) {
+				return toolPermissionFor({ toolPermissions: this.draft.toolPermissions }, profile, name) === "allow"
+			},
+			permission(profile, name, allowed) {
+				const values = normalizeToolPermissions(this.draft.toolPermissions),
+					current = values.profiles[profile] ?? defaultToolPermissionProfile(profile)
+				current.tools = { ...current.tools, [name]: allowed ? "allow" : "deny" }
+				values.profiles[profile] = current
+				this.draft.toolPermissions = values
+			},
+			permissionDefault(profile) {
+				return (
+					normalizeToolPermissions(this.draft.toolPermissions).profiles[profile]?.default ??
+					defaultToolPermissionProfile(profile).default
+				)
+			},
+			setDefault(profile, value) {
+				if (!["allow", "deny"].includes(value)) return
+				const values = normalizeToolPermissions(this.draft.toolPermissions)
+				values.profiles[profile] = {
+					...(values.profiles[profile] ?? defaultToolPermissionProfile(profile)),
+					default: value,
+				}
+				this.draft.toolPermissions = values
+			},
+			openServer(index = null) {
+				this.serverIndex = index
+				const server = index === null ? {} : this.draft.mcpServers[index]
+				this.serverEditor = {
+					name: server.name ?? "",
+					title: server.title ?? humanMcpTitle(server.name ?? ""),
+					description: server.description ?? "",
+					transport: server.transport ?? (server.url ? "http" : "stdio"),
+					command: server.command ?? "",
+					args: server.args?.join("\n") ?? "",
+					url: server.url ?? "",
+					headers: formatHeaders(server.headers),
+				}
+				this.serverError = ""
+				this.$refs.server.showModal()
+			},
+			get canSaveServer() {
+				const value = this.serverEditor
+				if (!value) return false
+				return !!(
+					value.name.trim() &&
+					!this.draft.mcpServers.some(
+						(item, index) => index !== this.serverIndex && item.name === value.name.trim(),
+					) &&
+					value.title.trim().length <= MCP_SERVER_TITLE_MAX_LENGTH &&
+					value.description.trim().length <= MCP_SERVER_DESCRIPTION_MAX_LENGTH &&
+					(value.transport === "stdio" ? value.command.trim() : value.url.trim())
+				)
+			},
+			get serverValidationError() {
+				const value = this.serverEditor
+				if (!value) return ""
+				if (value.title.trim().length > MCP_SERVER_TITLE_MAX_LENGTH)
+					return "Title must be at most " + MCP_SERVER_TITLE_MAX_LENGTH + " characters"
+				if (value.description.trim().length > MCP_SERVER_DESCRIPTION_MAX_LENGTH)
+					return "Description must be at most " + MCP_SERVER_DESCRIPTION_MAX_LENGTH + " characters"
+				if (
+					value.name.trim() &&
+					this.draft.mcpServers.some(
+						(item, index) => index !== this.serverIndex && item.name === value.name.trim(),
+					)
+				)
+					return "A server already uses this name."
+				return ""
+			},
+			saveServer() {
+				if (!this.canSaveServer) {
+					this.serverError = "Provide a unique name, valid title/description length, and command or URL."
+					return
+				}
+				const value = this.serverEditor,
+					original = this.serverIndex === null ? {} : this.draft.mcpServers[this.serverIndex],
+					next = {
+						name: value.name.trim(),
+						title: value.title.trim(),
+						description: value.description.trim(),
+						transport: value.transport,
+						...(value.transport === "stdio"
+							? {
+									command: value.command.trim(),
+									args: parseMcpArgs(value.args),
+									...(original.env ? { env: original.env } : {}),
+								}
+							: { url: value.url.trim(), headers: parseHeaders(value.headers) }),
+						...(original.group ? { group: original.group } : {}),
+					}
+				if (this.serverIndex === null) this.draft.mcpServers.push(next)
+				else this.draft.mcpServers[this.serverIndex] = next
+				this.closeServer()
+			},
+			closeServer() {
+				this.$refs.server.close()
+				this.serverEditor = null
+			},
+			removeServer(index) {
+				this.draft.mcpServers = this.draft.mcpServers.filter((_, value) => value !== index)
+			},
+			openOptions() {
+				this.returnFocus = document.activeElement
+				this.$refs.options.showModal()
+			},
+			closeOptions() {
+				this.$refs.options.close()
+				this.returnFocus?.focus?.()
+			},
+			backdrop(event, dialog) {
+				const rect = dialog.getBoundingClientRect()
+				if (
+					event.target === dialog &&
+					(event.clientX < rect.left ||
+						event.clientX > rect.right ||
+						event.clientY < rect.top ||
+						event.clientY > rect.bottom)
+				)
+					dialog.close()
+			},
+		}
+	})
+</script>
+{{end}}

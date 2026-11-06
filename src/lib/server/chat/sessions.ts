@@ -47,13 +47,19 @@ export interface StoredChatMessage {
 	created_at: number
 }
 
-export function listChatSessions(archived: boolean): SessionRow[] {
+export function listChatSessions(archived: boolean, limit?: number, listeningOnly = false): SessionRow[] {
 	const store = chatStore()
 	repairPendingChatTitles(store)
 	return store
 		.sessions()
-		.filter((row) => !isInternalSessionMetadata(row.meta) && Boolean(row.archived_at) === archived)
+		.filter(
+			(row) =>
+				!isInternalSessionMetadata(row.meta) &&
+				Boolean(row.archived_at) === archived &&
+				(!listeningOnly || chatVoiceSettings(row).listening_mode !== "disabled"),
+		)
 		.sort((a, b) => b.updated_at - a.updated_at || a.id.localeCompare(b.id))
+		.slice(0, limit)
 		.map(publicChatSession)
 }
 export function publicChatSession(session: SessionRow): SessionRow {

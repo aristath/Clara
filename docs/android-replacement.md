@@ -6,7 +6,7 @@ and persisted personal data are outside the activation scope of this branch.
 
 ## Keep and simplify
 
-- Keep Core's React UI, HTTP APIs, authenticated WebSockets, chat streams, files,
+- Keep Core's native web UI, HTTP APIs, authenticated WebSockets, chat streams, files,
   events, todos, general automation engine, and server-side inference.
 - Keep QR scanning, expiring single-use pairing authorization, proof of possession,
   secure native device credentials, profile binding, and device revocation.

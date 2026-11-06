@@ -1,0 +1,275 @@
+{{define "settings-model-templates"}}
+<article
+	x-data="settingsTemplates"
+	aria-label="Model templates"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+>
+	<h2>Model chat templates</h2>
+	<p class="muted">
+		Edit how each model receives messages, reasoning and tools. Copies live in Clara’s model-templates folder; model
+		files stay untouched. Templates have their own Save button.
+	</p>
+	<label
+		>Template model<select
+			aria-label="Template model"
+			:disabled="busy"
+			:value="model??''"
+			@change="const requested=$event.target.value;$event.target.value=model??'';choose(requested)"
+		>
+			<option value="">Choose a model</option>
+			<template x-for="item in models" :key="item.id"
+				><option :value="item.id" :disabled="!item.supported" x-text="item.name"></option
+			></template></select
+	></label>
+	<p role="status" x-show="loading">Loading template…</p>
+	<p role="alert" x-show="error" x-text="error"></p>
+	<button type="button" x-show="error" :disabled="loading||busy" @click="load()">Retry templates</button>
+	<p role="alert" x-show="journalError" x-text="journalError"></p>
+	<template x-if="document"
+		><div>
+			<p class="muted" x-text="document.path"></p>
+			<fieldset :disabled="busy">
+				<label class="check-label"
+					><input type="checkbox" x-model="enabled" />Use this template for this model</label
+				><button type="button" :disabled="!document.original" @click="template=document.original??'';prompt=''">
+					Copy model template</button
+				><clara-code-editor
+					x-effect="$el.setDocument({id:document.model,value:template,filename:'chat_template.jinja',language:'jinja2',disabled:busy,label:'Model chat template'})"
+					@document-change="if($event.detail.id===document.model&&!busy)template=$event.detail.value"
+				></clara-code-editor>
+				<div class="settings-line">
+					<button type="button" :disabled="!dirty||!template.trim()" @click="act(true)">Save template</button
+					><button type="button" :disabled="!template.trim()" @click="act(false)">
+						Validate and preview
+					</button>
+				</div>
+				<label
+					>Preview request (JSON)<span class="muted"
+						>Preview tokenizes only; it may load the selected model.</span
+					><textarea aria-label="Preview request (JSON)" rows="6" x-model="request"></textarea>
+				</label>
+			</fieldset>
+			<label x-show="!!prompt"
+				>Rendered model prompt<textarea
+					aria-label="Rendered model prompt"
+					readonly
+					rows="8"
+					:value="prompt"
+				></textarea>
+			</label></div
+	></template>
+	<p :role="failed?'alert':'status'" x-show="notice" x-text="notice"></p>
+</article>
+{{end}} {{define "settings-model-templates-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
+		createSettingsAccess,
+		templateDraftFromJournal,
+		initialTemplateRequest,
+	} from "/generated/client.min.js"
+	Alpine.data("settingsTemplates", () => {
+		const access = createSettingsAccess(),
+			clara = access.client
+		return {
+			profile: null,
+			version: 0,
+			reads: 0,
+			models: [],
+			model: null,
+			document: null,
+			template: "",
+			enabled: false,
+			request: initialTemplateRequest,
+			prompt: "",
+			busy: false,
+			loading: false,
+			error: "",
+			notice: "",
+			failed: false,
+			journalError: "",
+			blocked: false,
+			get dirty() {
+				return (
+					!!this.document &&
+					(this.template !== this.document.template || this.enabled !== this.document.enabled)
+				)
+			},
+			get key() {
+				return "clara-ui-model-template:" + this.profile + ":" + this.model
+			},
+			init() {
+				for (const key of ["template", "enabled", "request"]) this.$watch(key, () => this.persist())
+				this.unload = (event) => {
+					if (this.dirty) {
+						this.persist()
+						event.preventDefault()
+					}
+				}
+				window.addEventListener("beforeunload", this.unload)
+				void this.load()
+			},
+			destroy() {
+				this.persist()
+				this.version++
+				window.removeEventListener("beforeunload", this.unload)
+			},
+			revoke() {
+				this.persist()
+				this.version++
+				this.profile = null
+				this.template = this.request = this.prompt = ""
+				this.document = null
+				this.models = []
+			},
+			async choose(model) {
+				if (this.busy || model === this.model) return
+				if (this.dirty && !confirm("Discard unsaved template changes?")) return
+				if (this.dirty) {
+					if (!this.blocked)
+						try {
+							sessionStorage.removeItem(this.key)
+						} catch {}
+				} else this.persist()
+				this.model = model || null
+				this.document = null
+				this.template = ""
+				this.enabled = false
+				this.prompt = this.notice = ""
+				this.blocked = false
+				await this.load()
+			},
+			async load() {
+				if (this.busy) return
+				const version = this.version,
+					request = ++this.reads,
+					model = this.model
+				this.loading = true
+				try {
+					const profile = await access.authorize()
+					const value = await clara.settings.modelTemplates(model ?? undefined)
+					await access.authorize()
+					if (version !== this.version || request !== this.reads || model !== this.model) return
+					this.profile = profile
+					this.models = value.models
+					this.error = ""
+					if (value.document && !this.dirty) {
+						this.document = value.document
+						this.model = value.document.model
+						this.template = value.document.template
+						this.enabled = value.document.enabled
+						this.restore()
+					} else if (!value.document && !this.document) this.document = null
+				} catch (error) {
+					if (version === this.version && request === this.reads && !access.scopeError(error))
+						this.error = error.message
+				} finally {
+					if (version === this.version && request === this.reads) this.loading = false
+				}
+			},
+			persist() {
+				if (this.profile && this.blocked) this.blocked = !recoverBrowserRecord(this.key)
+				if (!this.profile || !this.document || this.blocked) return
+				try {
+					if (this.dirty || this.request !== initialTemplateRequest)
+						sessionStorage.setItem(
+							this.key,
+							JSON.stringify({
+								template: this.template,
+								enabled: this.enabled,
+								request: this.request,
+								document: this.document,
+							}),
+						)
+					else sessionStorage.removeItem(this.key)
+					this.journalError = ""
+				} catch {
+					this.journalError =
+						"Browser draft storage is unavailable. Keep this page open or save the template before leaving."
+				}
+			},
+			restore() {
+				let raw
+				try {
+					raw = sessionStorage.getItem(this.key)
+					if (!raw) return
+					const value = JSON.parse(raw)
+					const restored = templateDraftFromJournal(value, this.model)
+					this.template = restored.template
+					this.enabled = restored.enabled
+					this.request = restored.request
+					this.document = restored.document
+				} catch {
+					this.blocked = !preserveBrowserRecord(this.key, raw)
+					this.journalError = "Saved template draft could not be read. Its original is retained."
+				}
+			},
+			async act(save) {
+				if (this.busy || !this.document || !this.template.trim()) return
+				const version = this.version,
+					model = this.document.model,
+					template = this.template,
+					enabled = this.enabled,
+					revision = this.document.revision
+				this.busy = true
+				this.reads++
+				this.loading = false
+				this.notice = ""
+				this.failed = false
+				try {
+					await access.authorize()
+					if (version !== this.version) return
+					if (save) {
+						let saved
+						try {
+							saved = await clara.settings.saveModelTemplate({ model, template, enabled, revision })
+						} catch (error) {
+							if (access.scopeError(error)) return
+							let canonical
+							try {
+								canonical = (await clara.settings.modelTemplates(model)).document
+							} catch (readError) {
+								if (access.scopeError(readError)) return
+							}
+							if (!canonical || canonical.template !== template || canonical.enabled !== enabled)
+								throw error
+							saved = canonical
+						}
+						await access.authorize()
+						if (version !== this.version) return
+						this.document = saved
+						this.template = saved.template
+						this.enabled = saved.enabled
+						this.persist()
+						this.notice = enabled
+							? "Override saved. Applies on the next request."
+							: "Override disabled. The model's template will be used."
+					} else {
+						const parsed = JSON.parse(this.request)
+						if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+							throw Error("Preview request must be a JSON object")
+						const result = await clara.settings.previewModelTemplate({ model, template, request: parsed })
+						await access.authorize()
+						if (version !== this.version) return
+						this.prompt = result.prompt
+						this.notice =
+							"Valid template · " +
+							result.count.toLocaleString() +
+							" prompt tokens. No generation was run."
+					}
+				} catch (error) {
+					if (version === this.version && !access.scopeError(error)) {
+						this.notice = error.message
+						this.failed = true
+						this.persist()
+					}
+				} finally {
+					if (version === this.version) this.busy = false
+				}
+			},
+		}
+	})
+</script>
+{{end}}

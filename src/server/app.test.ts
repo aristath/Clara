@@ -20,29 +20,11 @@ function admitted(url: string) {
 }
 
 describe("Hono app", () => {
-	it("redirects root requests to the React app", async () => {
-		const response = await createApp().request(admitted("http://localhost/"))
-		expect(response.status).toBe(307)
-		expect(response.headers.get("location")).toBe("/app/overview")
-	})
-
-	it("redirects the app root to a concrete React route", async () => {
-		const response = await createApp().request(admitted("http://localhost/app"))
-		expect(response.status).toBe(307)
-		expect(response.headers.get("location")).toBe("/app/overview")
-	})
-
-	it("redirects the slash-terminated app root too", async () => {
-		const response = await createApp().request(admitted("http://localhost/app/"))
-		expect(response.status).toBe(307)
-		expect(response.headers.get("location")).toBe("/app/overview")
-	})
-
-	it("serves root static files", async () => {
-		const response = await createApp().request(admitted("http://localhost/robots.txt"))
-		expect(response.status).toBe(200)
-		expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8")
-		await expect(response.text()).resolves.toContain("User-agent")
+	it("leaves pages and static assets to the Go native host", async () => {
+		for (const path of ["/", "/app", "/app/", "/robots.txt"]) {
+			const response = await createApp().request(admitted("http://localhost" + path))
+			expect(response.status).toBe(404)
+		}
 	})
 
 	it("rejects direct requests that bypass the Go application host", async () => {

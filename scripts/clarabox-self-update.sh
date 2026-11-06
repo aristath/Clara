@@ -96,7 +96,7 @@ component() {
 
 # Historical builds left some generated Clara web assets owned by root. Normalize
 # generated output ownership before the user-owned build tries to clean it.
-cexec_root 'chown -R aristath:aristath /var/home/aristath/clara/apps/clara-web/dist /var/home/aristath/clara/build 2>/dev/null || true'
+cexec_root 'chown -R aristath:aristath /var/home/aristath/clara/apps/clara-ui/web/generated /var/home/aristath/clara/build 2>/dev/null || true'
 
 # Clara only: land on main before the update so a reboot ends on main and
 # leaves any feature branch untouched. Best-effort: if the checkout can't

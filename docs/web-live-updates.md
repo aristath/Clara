@@ -62,7 +62,7 @@ needs reconciliation; `error` reports a subscription failure.
 
 The full frame types are in [the shared live protocol](../packages/clara-shared/src/live.ts).
 Server handling is in [live.ts](../src/server/live.ts), and the web client owns
-reconnect/acknowledgements in [live-client.ts](../apps/clara-web/src/live-client.ts).
+reconnect/acknowledgements in [live-client.ts](../apps/clara-ui/src/live-client.ts).
 
 ## Delivery and recovery
 

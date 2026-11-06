@@ -1,0 +1,765 @@
+{{define "media-library-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
+		createClaraClient,
+		EXPECTED_USER_HEADER,
+		mediaKind,
+		downloadUrl,
+		mediaOriginLabel,
+		mediaMarkdown,
+		formatFileSize,
+		generationActive,
+		generationStatuses,
+		live,
+		findUploadedMedia,
+		deleteMediaSelection,
+		mediaDeleteTargets,
+	} from "/generated/client.min.js"
+	Alpine.data("mediaLibrary", () => {
+		let scope = null
+		const scopedFetch = (input, init = {}) => {
+				const headers = new Headers(init.headers)
+				if (scope) headers.set(EXPECTED_USER_HEADER, scope)
+				return fetch(input, {
+					...init,
+					headers,
+					signal: AbortSignal.any([AbortSignal.timeout(45000), ...(init.signal ? [init.signal] : [])]),
+				})
+			},
+			clara = createClaraClient({ fetcher: scopedFetch })
+		return {
+			profile: null,
+			version: 0,
+			readVersion: 0,
+			writeVersion: 0,
+			reloading: false,
+			loading: false,
+			busy: false,
+			error: "",
+			notice: "",
+			noticeError: false,
+			search: "",
+			kind: "all",
+			source: "all",
+			page: 1,
+			result: null,
+			refreshPending: false,
+			copiedId: null,
+			panel: "",
+			actionAsset: null,
+			jobs: [],
+			jobsLoading: false,
+			jobsRead: 0,
+			jobsError: "",
+			jobCancelError: "",
+			optionsFocus: null,
+			jobsExpanded: null,
+			shownJobs: 5,
+			jobNotice: null,
+			cancelling: {},
+			uploads: [],
+			uploadJournal: [],
+			uploadJournalBlocked: false,
+			unsub: [],
+			timer: null,
+			jobsTimer: null,
+			authTimer: null,
+			mediaKind,
+			downloadUrl,
+			mediaOriginLabel,
+			formatFileSize,
+			generationActive,
+			generationStatuses,
+			selection: {},
+			resultQuery: "",
+			searchPending: false,
+			searchTimer: null,
+			bulkBusy: false,
+			bulkRecovering: false,
+			bulkPending: [],
+			bulkTargets: [],
+			bulkProgress: 0,
+			bulkError: "",
+			bulkJournalError: "",
+			bulkJournalBlocked: false,
+			bulkJournalDamaged: false,
+			bulkController: null,
+			bulkReturnFocus: null,
+			get bulkKey() {
+				return "clara-ui-media-delete:" + this.profile
+			},
+			get querySignature() {
+				return JSON.stringify([this.search, this.kind, this.source, this.page])
+			},
+			get selectionBusy() {
+				return (
+					this.loading ||
+					this.searchPending ||
+					this.bulkBusy ||
+					this.bulkRecovering ||
+					this.resultQuery !== this.querySignature
+				)
+			},
+			get selectedCount() {
+				return Object.keys(this.selection).length
+			},
+			get pageSelected() {
+				return (
+					!!this.result?.items.length &&
+					this.result.items.every((asset) => Object.hasOwn(this.selection, asset.id))
+				)
+			},
+			get pagePartialSelected() {
+				return (
+					!this.pageSelected && !!this.result?.items.some((asset) => Object.hasOwn(this.selection, asset.id))
+				)
+			},
+			toggleSelection(asset) {
+				if (this.selectionBusy) return
+				const next = { ...this.selection }
+				if (Object.hasOwn(next, asset.id)) delete next[asset.id]
+				else
+					Object.defineProperty(next, asset.id, {
+						value: asset.filename,
+						enumerable: true,
+						configurable: true,
+						writable: true,
+					})
+				this.selection = next
+			},
+			togglePage() {
+				if (this.selectionBusy) return
+				const next = { ...this.selection },
+					remove = this.pageSelected
+				for (const asset of this.result?.items ?? []) {
+					if (remove) delete next[asset.id]
+					else
+						Object.defineProperty(next, asset.id, {
+							value: asset.filename,
+							enumerable: true,
+							configurable: true,
+							writable: true,
+						})
+				}
+				this.selection = next
+			},
+			clearSelection() {
+				this.selection = {}
+			},
+			searchChanged(value) {
+				clearTimeout(this.searchTimer)
+				this.search = value
+				this.page = 1
+				this.clearSelection()
+				this.searchPending = true
+				this.readVersion++
+				this.loading = false
+				this.searchTimer = setTimeout(() => {
+					this.searchPending = false
+					void this.load()
+				}, 200)
+			},
+			persistBulk() {
+				if (this.profile && this.bulkJournalBlocked)
+					this.bulkJournalBlocked = !recoverBrowserRecord(this.bulkKey)
+				if (!this.profile || this.bulkJournalBlocked) return
+				try {
+					if (this.bulkPending.length) sessionStorage.setItem(this.bulkKey, JSON.stringify(this.bulkPending))
+					else if (!this.bulkJournalDamaged) sessionStorage.removeItem(this.bulkKey)
+				} catch {
+					this.bulkJournalError =
+						"Deletion progress could not be saved. Keep this tab open until it finishes."
+				}
+			},
+			restoreBulk() {
+				let raw
+				try {
+					raw = sessionStorage.getItem(this.bulkKey)
+					if (!raw) return
+					const parsed = mediaDeleteTargets(JSON.parse(raw))
+					this.bulkPending = parsed.targets
+					if (parsed.damaged) throw Error("Unreadable deletion entries")
+				} catch {
+					this.bulkJournalDamaged = true
+					this.bulkJournalBlocked = !preserveBrowserRecord(this.bulkKey, raw)
+					this.bulkJournalError =
+						"Earlier deletion data could not be fully read. Its original is retained; other files remain available."
+				}
+				this.selection = Object.fromEntries(this.bulkPending)
+				if (this.bulkPending.length) void this.reconcileBulk()
+			},
+			confirmedRemoval(id) {
+				const before = this.bulkPending.length
+				const next = { ...this.selection }
+				delete next[id]
+				this.selection = next
+				this.bulkPending = this.bulkPending.filter((item) => item[0] !== id)
+				this.persistBulk()
+				if (before && !this.bulkPending.length && !this.bulkBusy) {
+					this.notice = "Earlier deleted files are confirmed unavailable."
+					this.noticeError = false
+				}
+			},
+			async reconcileBulk() {
+				if (this.bulkBusy || this.bulkRecovering || !this.profile || !this.bulkPending.length) return
+				const version = this.version
+				let changed = false
+				this.bulkRecovering = true
+				this.bulkError = ""
+				try {
+					for (const [id] of [...this.bulkPending]) {
+						if (version !== this.version) return
+						await this.authorized()
+						if (version !== this.version) return
+						try {
+							await clara.media.details(id)
+						} catch (error) {
+							if (version !== this.version) return
+							if (Number(error.status) === 404) {
+								this.confirmedRemoval(id)
+								changed = true
+							} else if (this.scopeError(error)) return
+							else
+								this.bulkError =
+									"Some earlier deletions could not be checked. Their original targets are retained."
+						}
+					}
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error)) this.bulkError = error.message
+				} finally {
+					if (version === this.version) {
+						this.bulkRecovering = false
+						if (changed) {
+							this.writeVersion++
+							this.refresh()
+						}
+					}
+				}
+			},
+			askBulkDelete(pending = false) {
+				if (this.bulkBusy || this.bulkRecovering || !this.profile) return
+				const targets = pending ? this.bulkPending : Object.entries(this.selection)
+				if (!targets.length) return
+				this.bulkTargets = targets.map(([id, name]) => [id, name])
+				this.bulkReturnFocus = document.activeElement
+				this.bulkError = ""
+				this.bulkProgress = 0
+				this.$refs.bulkDialog.showModal()
+			},
+			closeBulk() {
+				if (this.bulkBusy) return
+				this.$refs.bulkDialog.close()
+				this.bulkReturnFocus?.focus?.()
+			},
+			async deleteSelected() {
+				if (this.bulkBusy || !this.bulkTargets.length) return
+				const version = this.version,
+					controller = new AbortController(),
+					files = this.bulkTargets.map(([id, name]) => [id, name])
+				this.bulkController = controller
+				this.bulkBusy = true
+				this.writeVersion++
+				this.bulkPending = mediaDeleteTargets([...this.bulkPending, ...files]).targets
+				this.persistBulk()
+				try {
+					const result = await deleteMediaSelection(
+						files,
+						async (id) => {
+							try {
+								controller.signal.throwIfAborted()
+								await this.authorized()
+								controller.signal.throwIfAborted()
+								// Canonical absence prevents replay after an accepted delete lost its response.
+								await clara.media.details(id)
+								controller.signal.throwIfAborted()
+								return await clara.media.delete(id)
+							} catch (error) {
+								if (version === this.version && this.scopeError(error)) controller.abort()
+								throw error
+							}
+						},
+						(completed, id, removed) => {
+							if (version !== this.version) return
+							this.bulkProgress = completed
+							if (removed) this.confirmedRemoval(id)
+						},
+						controller.signal,
+					)
+					if (version !== this.version) return
+					this.notice = result.failures.length
+						? `Deleted ${result.deleted} of ${result.total} files. Failed: ${result.failures.map((file) => file.name + ": " + file.error).join("; ")}`
+						: `Deleted ${result.deleted} files.`
+					this.noticeError = !!result.failures.length
+					if (result.deleted) this.page = 1
+					this.bulkBusy = false
+					this.closeBulk()
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error)) this.bulkError = error.message
+				} finally {
+					if (version === this.version) {
+						this.bulkBusy = false
+						this.bulkController = null
+						this.writeVersion++
+						this.persistBulk()
+						this.refresh()
+						void this.reconcileBulk()
+					}
+				}
+			},
+			get pageCount() {
+				return Math.max(1, Math.ceil((this.result?.total ?? 0) / 48))
+			},
+			get filtered() {
+				return !!this.search || this.kind !== "all" || this.source !== "all"
+			},
+			get activeCount() {
+				return this.jobs.filter(generationActive).length
+			},
+			get uploadKey() {
+				return "clara-ui-media-uploads:" + this.profile
+			},
+			init() {
+				this.wake = async () => {
+					if (document.visibilityState !== "visible" || this.reloading) return
+					try {
+						if (this.profile) await this.authorized()
+						this.refresh()
+						void this.reconcileBulk()
+						this.refreshJobs()
+					} catch (error) {
+						if (!this.scopeError(error)) this.error = error.message
+					}
+				}
+				this.unsub.push(
+					live.subscribeReset(this.wake),
+					live.subscribeActivity((event) => {
+						if (event.type !== "media.creation.completed" || !this.profile) return
+						this.jobNotice = {
+							error: event.event.status !== "succeeded",
+							text: typeof event.event.message === "string" ? event.event.message : "Creation finished.",
+							assets: Array.isArray(event.event.assetIds)
+								? event.event.assetIds.filter((id) => typeof id === "string")
+								: [],
+						}
+						this.refresh()
+						this.refreshJobs()
+					}),
+				)
+				for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
+				document.addEventListener("visibilitychange", this.wake)
+				this.timer = setInterval(() => {
+					if (document.visibilityState === "visible") this.refresh()
+				}, 30000)
+				this.jobsTimer = setInterval(() => {
+					if (document.visibilityState === "visible" && this.activeCount) void this.loadJobs()
+				}, 1500)
+				this.authTimer = setInterval(async () => {
+					if (this.profile && document.visibilityState === "visible")
+						try {
+							await this.authorized()
+						} catch (error) {
+							if (!this.scopeError(error)) this.error = error.message
+						}
+				}, 5000)
+				void this.load()
+			},
+			destroy() {
+				clearTimeout(this.searchTimer)
+				this.bulkController?.abort()
+				this.version++
+				for (const timer of [this.timer, this.jobsTimer, this.authTimer]) clearInterval(timer)
+				for (const off of this.unsub) off()
+				for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
+				document.removeEventListener("visibilitychange", this.wake)
+			},
+			async authorized() {
+				const auth = await clara.auth.status()
+				if (!auth.authenticated || auth.activeUserId !== this.profile)
+					throw Object.assign(Error("Profile changed. Refresh the library before continuing."), {
+						status: 409,
+					})
+			},
+			scopeError(error) {
+				if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+					this.reloadProfile()
+					return true
+				}
+				return false
+			},
+			reloadProfile() {
+				if (this.reloading) return
+				this.reloading = true
+				this.version++
+				this.result = null
+				this.actionAsset = null
+				this.jobs = []
+				this.uploads = []
+				this.uploadJournal = []
+				this.profile = scope = null
+				this.$dispatch("chat-access-revoked")
+				location.reload()
+			},
+			refresh() {
+				if (this.loading) this.refreshPending = true
+				else void this.load()
+			},
+			filters() {
+				clearTimeout(this.searchTimer)
+				this.searchPending = false
+				this.clearSelection()
+				this.refreshPending = false
+				this.page = 1
+				this.readVersion++
+				this.loading = false
+				void this.load()
+			},
+			changePage(page) {
+				if (page < 1 || page > this.pageCount) return
+				this.page = page
+				this.readVersion++
+				this.loading = false
+				void this.load()
+			},
+			async load() {
+				if (this.bulkBusy || this.searchPending) {
+					this.refreshPending = true
+					return
+				}
+				if (this.loading || this.reloading) return
+				const signature = this.querySignature
+				const version = this.version,
+					request = ++this.readVersion,
+					epoch = this.writeVersion,
+					options = {
+						search: this.search,
+						kind: this.kind,
+						source: this.source,
+						limit: 48,
+						offset: (this.page - 1) * 48,
+					}
+				this.loading = true
+				try {
+					const auth = await clara.auth.status()
+					if (version !== this.version || request !== this.readVersion) return
+					const profile = auth.authenticated ? auth.activeUserId : null
+					if (this.profile && profile !== this.profile) {
+						this.reloadProfile()
+						return
+					}
+					if (!profile) {
+						this.error = ""
+						return
+					}
+					if (this.profile !== profile) {
+						this.profile = scope = profile
+						this.restoreUploads()
+						this.restoreBulk()
+						void this.loadJobs()
+					}
+					const result = await clara.media.list(options)
+					await this.authorized()
+					if (version !== this.version || request !== this.readVersion || epoch !== this.writeVersion) return
+					this.result = result
+					this.resultQuery = signature
+					this.error = ""
+					const maximum = Math.max(1, Math.ceil(result.total / 48))
+					if (this.page > maximum) {
+						this.page = maximum
+						this.refreshPending = true
+					}
+				} catch (error) {
+					if (version === this.version && request === this.readVersion && !this.scopeError(error))
+						this.error = error.message
+				} finally {
+					if (version === this.version && request === this.readVersion) {
+						this.loading = false
+						if (this.refreshPending) {
+							this.refreshPending = false
+							queueMicrotask(() => this.refresh())
+						}
+					}
+				}
+			},
+			refreshJobs() {
+				this.jobsRead++
+				this.jobsLoading = false
+				void this.loadJobs()
+			},
+			async loadJobs() {
+				if (!this.profile || this.jobsLoading || this.reloading) return
+				const version = this.version,
+					request = ++this.jobsRead
+				this.jobsLoading = true
+				try {
+					const { jobs } = await clara.media.generations()
+					await this.authorized()
+					if (version !== this.version || request !== this.jobsRead) return
+					const previous = this.jobs.map((job) => job.id)
+					this.jobs = jobs
+					this.jobsError = ""
+					if (previous.some((id) => !jobs.some((job) => job.id === id))) this.refresh()
+				} catch (error) {
+					if (version === this.version && request === this.jobsRead && !this.scopeError(error))
+						this.jobsError = error.message
+				} finally {
+					if (version === this.version && request === this.jobsRead) this.jobsLoading = false
+				}
+			},
+			created({ job }) {
+				if (!job || !this.profile) return
+				this.jobs = [job, ...this.jobs.filter((item) => item.id !== job.id)]
+				this.notice = job.status === "succeeded" ? "Media created." : "Creation queued. You can keep browsing."
+				this.noticeError = false
+				if (job.status === "succeeded") this.refresh()
+				this.refreshJobs()
+			},
+			updated(detail) {
+				this.writeVersion++
+				this.readVersion++
+				this.loading = false
+				if (detail.action === "deleted") {
+					this.confirmedRemoval(detail.id ?? detail.asset?.id)
+					if (this.result?.items.length === 1 && this.page > 1) this.page--
+					this.notice = detail.recovered
+						? "File no longer available."
+						: "Deleted " + (detail.asset?.filename ?? "file")
+				} else if (detail.asset) this.notice = "Saved " + detail.asset.filename
+				this.noticeError = false
+				this.refresh()
+			},
+			preview(asset, action = "preview") {
+				if (this.busy) return
+				this.$dispatch("preview-chat-media", {
+					id: typeof asset === "string" ? asset : asset.id,
+					action,
+					profile: this.profile,
+				})
+			},
+			openActions(asset) {
+				if (this.busy) return
+				this.optionsFocus = document.activeElement
+				this.actionAsset = asset
+				this.panel = "asset"
+				this.$refs.options.showModal()
+			},
+			openOptions() {
+				this.optionsFocus = document.activeElement
+				this.actionAsset = null
+				this.panel = "options"
+				this.$refs.options.showModal()
+			},
+			closeOptions() {
+				this.$refs.options.close()
+				this.panel = ""
+				const target = this.optionsFocus ?? this.$refs.optionsButton
+				target.focus?.()
+			},
+			assetAction(action) {
+				const asset = this.actionAsset
+				this.closeOptions()
+				if (asset) this.preview(asset, action)
+			},
+			create(reference = null) {
+				this.closeOptions()
+				this.$dispatch("create-media", { reference, profile: this.profile })
+			},
+			async copy(asset) {
+				try {
+					await this.authorized()
+					await navigator.clipboard.writeText(mediaMarkdown(asset))
+					this.copiedId = asset.id
+					this.notice = "Copied"
+					this.closeOptions()
+					const id = asset.id
+					setTimeout(() => {
+						if (this.copiedId === id) this.copiedId = null
+					}, 1500)
+				} catch (error) {
+					if (!this.scopeError(error)) {
+						this.notice = error.message
+						this.noticeError = true
+					}
+				}
+			},
+			async cancelJob(job) {
+				if (this.cancelling[job.id]) return
+				const version = this.version
+				this.cancelling[job.id] = true
+				this.jobCancelError = ""
+				try {
+					await this.authorized()
+					await clara.media.cancelGeneration(job.id)
+					if (version === this.version) this.refreshJobs()
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error))
+						this.jobCancelError = "Could not cancel creation. " + error.message
+				} finally {
+					if (version === this.version) delete this.cancelling[job.id]
+				}
+			},
+			restoreUploads() {
+				let raw
+				try {
+					raw = sessionStorage.getItem(this.uploadKey)
+					const saved = JSON.parse(raw || "[]")
+					if (!Array.isArray(saved)) throw Error("Unreadable uploads")
+					this.uploadJournal = saved
+						.filter(
+							(item) =>
+								item &&
+								typeof item.name === "string" &&
+								Number.isFinite(Number(item.size)) &&
+								Number(item.size) >= 0,
+						)
+						.map((item) => ({
+							name: item.name,
+							size: Number(item.size),
+							status: ["pending", "failed", "unknown"].includes(item.status) ? item.status : "unknown",
+						}))
+					if (this.uploadJournal.length !== saved.length) throw Error("Damaged upload record")
+				} catch {
+					this.uploadJournalBlocked = !preserveBrowserRecord(this.uploadKey, raw)
+					this.notice =
+						"Saved upload progress needs recovery. Its original record is retained; other media remains available."
+					this.noticeError = true
+				}
+			},
+			journalUploads() {
+				if (this.profile && this.uploadJournalBlocked)
+					this.uploadJournalBlocked = !recoverBrowserRecord(this.uploadKey)
+				this.uploadJournal = this.uploads
+					.filter((item) => item.status !== "saved")
+					.map((item) => ({
+						name: item.file?.name ?? item.name,
+						size: item.file?.size ?? item.size,
+						status: item.status,
+					}))
+				if (this.uploadJournalBlocked) return
+				try {
+					if (this.uploadJournal.length)
+						sessionStorage.setItem(this.uploadKey, JSON.stringify(this.uploadJournal))
+					else sessionStorage.removeItem(this.uploadKey)
+				} catch {}
+			},
+			chooseUploads(files) {
+				if (!files?.length || this.busy) return
+				const pending = this.uploads.length
+					? this.uploads.filter((item) => item.status !== "saved")
+					: this.uploadJournal.map((item) => ({ ...item, file: null, error: "" }))
+				for (const file of Array.from(files)) {
+					const index = pending.findIndex(
+							(item) =>
+								(item.file?.name ?? item.name) === file.name &&
+								(item.file?.size ?? item.size) === file.size,
+						),
+						previous = index >= 0 ? pending[index] : null,
+						item = { file, status: previous?.status ?? "pending", error: "" }
+					if (index >= 0) pending[index] = item
+					else pending.push(item)
+				}
+				this.uploads = pending
+				this.journalUploads()
+				void this.upload()
+			},
+			findUploaded(file) {
+				return findUploadedMedia(clara, scopedFetch, file)
+			},
+			async upload() {
+				if (this.busy || !this.uploads.some((item) => item.file && item.status !== "saved")) return
+				const version = this.version
+				this.busy = true
+				this.writeVersion++
+				this.noticeError = false
+				const total = this.uploads.filter((item) => item.file && item.status !== "saved").length
+				let saved = 0,
+					attempted = 0
+				try {
+					await this.authorized()
+					if (version !== this.version) return
+					for (const item of this.uploads) {
+						if (!item.file || item.status === "saved") continue
+						attempted++
+						this.notice = "Uploading " + attempted + " of " + total + ": " + item.file.name
+						try {
+							let asset = null
+							if (item.status === "unknown") {
+								asset = await this.findUploaded(item.file)
+								if (version !== this.version) return
+								if (
+									!asset &&
+									!confirm(
+										"The earlier upload of " +
+											item.file.name +
+											" was not confirmed. Check the library first. Upload it again?",
+									)
+								)
+									continue
+							}
+							item.status = "unknown"
+							this.journalUploads()
+							if (!asset) asset = await clara.assets.upload(item.file)
+							if (version !== this.version) return
+							item.status = "saved"
+							item.error = ""
+							saved++
+						} catch (error) {
+							if (this.scopeError(error)) return
+							const asset = await this.findUploaded(item.file)
+							if (version !== this.version) return
+							if (asset) {
+								item.status = "saved"
+								item.error = ""
+								saved++
+							} else {
+								item.status = error.status >= 400 && error.status < 500 ? "failed" : "unknown"
+								item.error = error.message
+							}
+						}
+						this.journalUploads()
+					}
+					if (version === this.version) {
+						const remaining = this.uploads.filter((item) => item.status !== "saved")
+						this.notice = remaining.length
+							? "Uploaded " +
+								saved +
+								" files. Some uploads need attention; selected files are kept for recovery."
+							: saved === 1
+								? "Uploaded 1 file."
+								: "Uploaded " + saved + " files."
+						this.noticeError = !!remaining.length
+						this.uploads = remaining
+						this.journalUploads()
+						this.$refs.upload.value = ""
+						if (saved) {
+							this.clearSelection()
+							this.search = ""
+							this.kind = this.source = "all"
+							this.page = 1
+							this.refresh()
+						}
+					}
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error)) {
+						this.notice = error.message
+						this.noticeError = true
+					}
+				} finally {
+					if (version === this.version) this.busy = false
+				}
+			},
+			clearUploads() {
+				if (this.busy) return
+				this.uploads = this.uploadJournal = []
+				if (!this.uploadJournalBlocked)
+					try {
+						sessionStorage.removeItem(this.uploadKey)
+					} catch {}
+				this.$refs.upload.value = ""
+			},
+		}
+	})
+</script>
+{{end}}

@@ -1,0 +1,263 @@
+{{define "diagnostics-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		createClaraClient,
+		EXPECTED_USER_HEADER,
+		live,
+		diagnosticMetrics,
+		activityDetail,
+		stringField,
+		mergeActivityEvents,
+		formatDateTime,
+		formatElapsedDuration,
+		formatTimeOfDay,
+		firstNonEmpty,
+	} from "/generated/client.min.js"
+	Alpine.data("diagnosticsPage", () => {
+		let scope = null
+		const clara = createClaraClient({
+			fetcher: (input, init = {}) => {
+				const headers = new Headers(init.headers)
+				if (scope) headers.set(EXPECTED_USER_HEADER, scope)
+				return fetch(input, {
+					...init,
+					headers,
+					signal: AbortSignal.any([AbortSignal.timeout(45000), ...(init.signal ? [init.signal] : [])]),
+				})
+			},
+		})
+		return {
+			profile: null,
+			version: 0,
+			reloading: false,
+			read: 0,
+			loading: false,
+			data: null,
+			error: "",
+			activityStatus: "offline",
+			events: [],
+			heartbeat: null,
+			activityError: "",
+			activityEpoch: 0,
+			pendingEvents: [],
+			pendingHeartbeat: null,
+			activityChecking: false,
+			subscriptions: [],
+			notificationPermission: "unsupported",
+			permissionBusy: false,
+			notice: "",
+			returnFocus: null,
+			formatDateTime,
+			formatElapsedDuration,
+			formatTimeOfDay,
+			firstNonEmpty,
+			activityDetail,
+			stringField,
+			get metrics() {
+				return this.data ? diagnosticMetrics(this.data) : []
+			},
+			init() {
+				this.readPermission()
+				this.wake = () => {
+					if (document.visibilityState === "visible" && !this.reloading) {
+						this.readPermission()
+						void this.load()
+					}
+				}
+				for (const event of ["focus", "online", "clara-authenticated"])
+					window.addEventListener(event, this.wake)
+				document.addEventListener("visibilitychange", this.wake)
+				this.timer = setInterval(this.wake, 30000)
+				this.authTimer = setInterval(async () => {
+					if (!this.profile || document.visibilityState !== "visible" || this.reloading) return
+					const version = this.version
+					try {
+						await this.authorized()
+						if (version !== this.version) return
+						this.activityError = ""
+						void this.flushActivity()
+					} catch (error) {
+						if (version === this.version && !this.scopeError(error)) this.activityError = error.message
+					}
+				}, 5000)
+				void this.load()
+			},
+			destroy() {
+				this.version++
+				this.stopActivity()
+				clearInterval(this.timer)
+				clearInterval(this.authTimer)
+				for (const event of ["focus", "online", "clara-authenticated"])
+					window.removeEventListener(event, this.wake)
+				document.removeEventListener("visibilitychange", this.wake)
+			},
+			async authorized() {
+				const auth = await clara.auth.status()
+				if (!auth.authenticated || !auth.activeUserId || (this.profile && this.profile !== auth.activeUserId))
+					throw Object.assign(Error("Profile changed. Refresh Diagnostics before continuing."), {
+						status: 409,
+					})
+				return auth.activeUserId
+			},
+			scopeError(error) {
+				if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+					this.revoke()
+					return true
+				}
+				return false
+			},
+			revoke() {
+				if (this.reloading) return
+				this.reloading = true
+				this.version++
+				this.stopActivity()
+				this.profile = scope = null
+				this.data = null
+				this.$refs.options.close()
+				this.$dispatch("chat-access-revoked")
+				location.reload()
+			},
+			async load() {
+				if (this.reloading) return
+				const version = this.version,
+					request = ++this.read
+				this.loading = true
+				try {
+					const auth = await clara.auth.status()
+					if (version !== this.version || request !== this.read) return
+					if (!auth.authenticated || !auth.activeUserId) {
+						if (this.profile) this.revoke()
+						this.error = ""
+						return
+					}
+					if (this.profile && this.profile !== auth.activeUserId) {
+						this.revoke()
+						return
+					}
+					if (!this.profile) {
+						this.profile = scope = auth.activeUserId
+						this.startActivity()
+					}
+					const data = await clara.diagnostics.get()
+					await this.authorized()
+					if (version !== this.version || request !== this.read) return
+					this.data = data
+					this.error = ""
+					this.activityError = ""
+					this.notice = ""
+					void this.flushActivity()
+				} catch (error) {
+					if (version === this.version && request === this.read && !this.scopeError(error))
+						this.error = error.message
+				} finally {
+					if (version === this.version && request === this.read) this.loading = false
+				}
+			},
+			startActivity() {
+				if (this.subscriptions.length) return
+				this.subscriptions.push(
+					live.subscribeStatus(() => {
+						this.activityStatus = live.getStatus()
+					}),
+					live.subscribeReset((reason) => {
+						if (reason !== "reconnect") {
+							this.activityEpoch++
+							this.events = []
+							this.heartbeat = null
+							this.pendingEvents = []
+							this.pendingHeartbeat = null
+						}
+						const version = this.version
+						void this.authorized().catch((error) => {
+							if (version === this.version && !this.scopeError(error)) this.activityError = error.message
+						})
+					}),
+					live.subscribeActivity((event) => {
+						if (!this.profile || this.reloading) return
+						if (event.type === "system.heartbeat") this.pendingHeartbeat = event
+						else this.pendingEvents = mergeActivityEvents(this.pendingEvents, [event])
+						void this.flushActivity()
+					}),
+				)
+				this.activityStatus = live.getStatus()
+			},
+			stopActivity() {
+				this.activityEpoch++
+				for (const stop of this.subscriptions.splice(0)) stop()
+				this.events = []
+				this.heartbeat = null
+				this.pendingEvents = []
+				this.pendingHeartbeat = null
+				this.activityStatus = "offline"
+			},
+			async flushActivity() {
+				if (this.activityChecking || !this.profile || (!this.pendingEvents.length && !this.pendingHeartbeat))
+					return
+				const version = this.version,
+					epoch = this.activityEpoch,
+					batch = [...this.pendingEvents],
+					heartbeat = this.pendingHeartbeat
+				this.activityChecking = true
+				let healthy = false
+				try {
+					await this.authorized()
+					if (version !== this.version || epoch !== this.activityEpoch) return
+					this.events = mergeActivityEvents(this.events, batch)
+					if (heartbeat && (!this.heartbeat || heartbeat.seq > this.heartbeat.seq)) this.heartbeat = heartbeat
+					const accepted = new Set(batch.map((event) => event.seq))
+					this.pendingEvents = this.pendingEvents.filter((event) => !accepted.has(event.seq))
+					if (this.pendingHeartbeat?.seq === heartbeat?.seq) this.pendingHeartbeat = null
+					this.activityError = ""
+					healthy = true
+				} catch (error) {
+					if (version === this.version && epoch === this.activityEpoch && !this.scopeError(error))
+						this.activityError = error.message
+				} finally {
+					this.activityChecking = false
+					if (version === this.version && (healthy || epoch !== this.activityEpoch)) void this.flushActivity()
+				}
+			},
+			readPermission() {
+				this.notificationPermission =
+					typeof Notification === "undefined" ? "unsupported" : Notification.permission
+			},
+			async requestNotifications() {
+				if (this.permissionBusy || this.notificationPermission !== "default" || !this.profile) return
+				const version = this.version
+				this.permissionBusy = true
+				this.notice = ""
+				try {
+					const permission = await Notification.requestPermission()
+					await this.authorized()
+					if (version === this.version) this.notificationPermission = permission
+				} catch (error) {
+					if (version === this.version && !this.scopeError(error)) this.notice = error.message
+				} finally {
+					if (version === this.version) this.permissionBusy = false
+				}
+			},
+			openOptions() {
+				this.returnFocus = document.activeElement
+				this.$refs.options.showModal()
+			},
+			closeOptions() {
+				this.$refs.options.close()
+				this.returnFocus?.focus?.()
+			},
+			backdrop(event) {
+				const dialog = this.$refs.options,
+					rect = dialog.getBoundingClientRect()
+				if (
+					event.target === dialog &&
+					(event.clientX < rect.left ||
+						event.clientX > rect.right ||
+						event.clientY < rect.top ||
+						event.clientY > rect.bottom)
+				)
+					this.closeOptions()
+			},
+		}
+	})
+</script>
+{{end}}

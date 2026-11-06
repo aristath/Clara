@@ -1,0 +1,184 @@
+{{define "runs"}} {{template "workbench-style" .}}
+<style>
+	.runs-page .run-layout {
+		display: grid;
+		gap: 1.5rem;
+	}
+	.runs-page .run-list {
+		display: grid;
+		gap: 0.5rem;
+		align-content: start;
+		grid-auto-rows: max-content;
+		max-height: 25rem;
+		overflow: auto;
+	}
+	.runs-page .run-row {
+		width: 100%;
+		text-align: left;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0.5rem;
+	}
+	.runs-page .run-row [data-field] {
+		grid-column: 1/-1;
+	}
+	.runs-page .run-row[aria-current="true"] {
+		border-color: var(--clara-text);
+	}
+	.runs-page .run-row span {
+		overflow-wrap: anywhere;
+		min-width: 0;
+	}
+	.runs-page .run-heading {
+		display: flex;
+		justify-content: space-between;
+		align-items: start;
+		gap: 1rem;
+	}
+	.runs-page .run-events {
+		max-height: 34rem;
+		overflow: auto;
+	}
+	.runs-page .run-event {
+		border-top: 1px solid var(--clara-border);
+		padding-top: 0.75rem;
+	}
+	.runs-page .run-event header {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+	@media (min-width: 900px) {
+		.runs-page .run-layout {
+			grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.5fr);
+		}
+		.runs-page .run-list {
+			max-height: calc(100dvh - 15rem);
+		}
+	}
+</style>
+<main class="workbench-page runs-page" x-data="runsPage">
+	<h1>Runs</h1>
+	{{template "live-status" .}}
+	<button
+		class="wb-options"
+		type="button"
+		aria-label="Run options"
+		aria-haspopup="dialog"
+		x-ref="optionsButton"
+		@click="openOptions()"
+	>
+		⋮
+	</button>
+	<p role="status" x-show="loading&&!runs.length">Loading runs…</p>
+	<div x-show="!loading&&!profile&&!error">
+		<p>Sign in to view runs.</p>
+		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
+	</div>
+	<div x-show="error">
+		<p role="alert" x-text="error"></p>
+		<p x-show="runs.length" class="muted">Showing the last loaded history.</p>
+		<button type="button" :disabled="loading||busy" @click="load()">Retry runs</button>
+	</div>
+	<p role="status" x-show="notice" x-text="notice"></p>
+	<p role="alert" x-show="journalError" x-text="journalError"></p>
+	<p role="status" x-show="pending">An earlier retry was not confirmed. Check recent runs before starting another.</p>
+	<p class="muted" x-show="profile" x-text="runs.length+' recent runs'"></p>
+	<p x-show="profile&&!loading&&!error&&!runs.length">No runs recorded yet.</p>
+	<div class="run-layout" x-show="runs.length">
+		<nav aria-label="Recent runs" class="run-list">
+			<template x-for="run in runs" :key="run.id"
+				><button
+					type="button"
+					class="run-row"
+					:aria-current="selectedId===run.id?'true':null"
+					:disabled="busy"
+					@click="select(run.id)"
+				>
+					<span x-text="run.title"></span
+					><span class="wb-status" :data-color="runStatusColor(run.status)" x-text="run.status"></span>
+					<span class="muted" data-field x-text="run.refId??run.id"></span
+					><span
+						class="muted"
+						data-field
+						x-text="formatDateTime(run.updatedAt??run.finishedAt??run.startedAt??run.createdAt,'unknown')"
+					></span>
+					<span data-field role="alert" x-show="run.error" x-text="run.error"></span></button
+			></template>
+		</nav>
+		<section aria-label="Run details">
+			<p role="status" x-show="detailLoading&&!detail">Loading run…</p>
+			<div x-show="detailError">
+				<p role="alert" x-text="detailError"></p>
+				<p class="muted" x-show="detail">Showing the last loaded details.</p>
+				<button type="button" :disabled="detailLoading||busy" @click="loadDetail()">Retry details</button>
+			</div>
+			<div x-show="selected">
+				<header class="run-heading">
+					<div>
+						<h2 x-text="selected?.title"></h2>
+						<p
+							class="muted"
+							x-text="selected ? selected.kind+(selected.refId?' · '+selected.refId:'') : ''"
+						></p>
+					</div>
+					<span
+						class="wb-status"
+						:data-color="runStatusColor(selected?.status||'')"
+						x-text="selected?.status"
+					></span>
+				</header>
+				<p role="alert" x-show="selected?.error" x-text="selected?.error"></p>
+				<pre aria-label="Run summary" x-show="selected?.summary" x-text="selected?.summary"></pre>
+				<pre
+					aria-label="Run inputs"
+					x-show="detail?.inputs&&Object.keys(detail.inputs).length"
+					x-text="JSON.stringify(detail?.inputs,null,2)"
+				></pre>
+				<div class="run-events" aria-label="Run events">
+					<template x-for="event in detail?.events??[]" :key="event.id"
+						><article class="run-event">
+							<header>
+								<strong x-text="event.eventType"></strong
+								><span class="muted" x-text="formatDateTime(event.createdAt,'unknown')"></span>
+							</header>
+							<pre x-text="runEventText(event)"></pre></article
+					></template>
+					<p x-show="detail&&!detail.events.length">No events recorded.</p>
+				</div>
+			</div>
+			<p x-show="!selected&&!detailLoading">Select a run.</p>
+		</section>
+	</div>
+	<dialog class="workbench-dialog" aria-label="Run options" x-ref="options" @cancel.prevent="closeOptions()">
+		<header>
+			<h2>Run options</h2>
+			<button type="button" aria-label="Close run options" @click="closeOptions()">Close</button>
+		</header>
+		<p role="status" x-show="notice" x-text="notice"></p>
+		<div class="wb-menu">
+			<button type="button" :disabled="loading||busy" @click="closeOptions();load()">Refresh runs</button>
+			<button
+				type="button"
+				x-show="pending"
+				:disabled="busy"
+				@click="notePending(null);notice='Retry notice cleared';closeOptions()"
+			>
+				Clear retry notice
+			</button>
+			<button type="button" x-show="selected?.status==='running'" :disabled="busy" @click="stop()">
+				Stop run
+			</button>
+			<button
+				type="button"
+				x-show="selected&&selected.status!=='running'&&selected.kind==='playbook'&&selected.refId"
+				:disabled="busy||!detail"
+				@click="retry()"
+			>
+				Retry run
+			</button>
+		</div>
+	</dialog>
+</main>
+{{template "runs-controller" .}} {{end}}

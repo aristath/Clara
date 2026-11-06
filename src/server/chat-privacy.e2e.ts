@@ -63,12 +63,15 @@ for (const viewport of [
 			await page.getByText(message, { exact: true }).waitFor()
 			const option = async (name: string) => {
 				await page.getByRole("button", { name: "Chat options", exact: true }).click()
-				await page.getByRole("menuitem", { name, exact: true }).click()
+				await page
+					.getByRole("dialog", { name: "Chat options", exact: true })
+					.getByRole("button", { name, exact: true })
+					.click()
 			}
 			await option("Make private")
 			let dialog = page.getByRole("dialog", { name: "Make chat private", exact: true })
-			await dialog.getByLabel("Password", { exact: true }).fill(password)
-			await dialog.getByLabel("Confirm password", { exact: true }).fill(password)
+			await dialog.getByLabel("Chat password", { exact: true }).fill(password)
+			await dialog.getByLabel("Confirm chat password", { exact: true }).fill(password)
 			await dialog.getByRole("button", { name: "Make private", exact: true }).click()
 			await dialog.waitFor({ state: "hidden" })
 			await expect.poll(() => page.getByText(message, { exact: true }).count()).toBe(0)
@@ -82,10 +85,10 @@ for (const viewport of [
 			await page.reload()
 			await option("Unlock")
 			dialog = page.getByRole("dialog", { name: "Unlock private chat", exact: true })
-			await dialog.getByLabel("Password", { exact: true }).fill("wrong")
+			await dialog.getByLabel("Chat password", { exact: true }).fill("wrong")
 			await dialog.getByRole("button", { name: "Unlock", exact: true }).click()
 			await dialog.getByText("Incorrect password", { exact: true }).waitFor()
-			await dialog.getByLabel("Password", { exact: true }).fill(password)
+			await dialog.getByLabel("Chat password", { exact: true }).fill(password)
 			await dialog.getByRole("button", { name: "Unlock", exact: true }).click()
 			await page.getByText(message, { exact: true }).waitFor()
 			await page.reload()
@@ -99,6 +102,10 @@ for (const viewport of [
 			await page.reload()
 			await page.getByText(message, { exact: true }).waitFor()
 			await option("Remove privacy")
+			await page
+				.getByRole("dialog", { name: "Remove privacy", exact: true })
+				.getByRole("button", { name: "Remove privacy", exact: true })
+				.click()
 			await expect
 				.poll(async () => (await (await context.request.get(`/api/sessions/${sessionId}`)).json()) as unknown)
 				.toMatchObject({ name: title, private: false, locked: false })

@@ -11,6 +11,8 @@ vi.mock("$lib/server/observability/chat-run-history", () => ({
 	listChatRunRecords: listChatRunRecordsMock,
 }))
 
+vi.mock("$lib/server/core/users", () => ({ currentUserId: () => "user-1" }))
+
 beforeEach(() => {
 	listPlaybookRunsMock.mockReset()
 	listChatRunRecordsMock.mockReset()
@@ -22,6 +24,7 @@ describe("/api/runs", () => {
 			{
 				id: "task-run",
 				playbookId: "daily-research",
+				runAsUserId: "clara",
 				title: "Daily research",
 				status: "succeeded",
 				currentStepId: null,
@@ -65,4 +68,30 @@ describe("/api/runs", () => {
 		).toThrow(expect.objectContaining({ status: 400 }))
 		expect(listPlaybookRunsMock).not.toHaveBeenCalled()
 	})
+})
+
+it("keeps caller-scoped runs private while retaining shared and initiated work", async () => {
+	listPlaybookRunsMock.mockReturnValue([
+		{
+			id: "foreign",
+			playbookId: "private",
+			runAsUserId: "user-2",
+			triggeringUserId: "user-2",
+			status: "running",
+			updatedAt: 4000,
+		},
+		{ id: "shared", playbookId: "public", runAsUserId: "clara", status: "succeeded", updatedAt: 3000 },
+		{
+			id: "initiated",
+			playbookId: "delegated",
+			runAsUserId: "user-2",
+			triggeringUserId: "user-1",
+			status: "succeeded",
+			updatedAt: 2000,
+		},
+	])
+	listChatRunRecordsMock.mockReturnValue([])
+	const { GET } = await import("./route")
+	const response = GET({ url: new URL("http://test/api/runs?limit=80") } as unknown as Parameters<typeof GET>[0])
+	expect(((await response.json()) as { id: string }[]).map((run) => run.id)).toEqual(["shared", "initiated"])
 })

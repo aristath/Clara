@@ -120,8 +120,7 @@ export function createGoQuery(executable: () => string, script: () => string) {
 			}
 		}
 		const message = receiveMessageOnPort(current.port)?.message as
-			| { output?: string; error?: string; fatal?: boolean }
-			| undefined
+			{ output?: string; error?: string; fatal?: boolean } | undefined
 		const failure = message
 			? undefined
 			: (receiveMessageOnPort(current.errors)?.message as { error: string; fatal?: boolean } | undefined)

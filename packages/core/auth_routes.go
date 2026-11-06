@@ -154,6 +154,10 @@ func (a *AuthApplication) serveAuth(w http.ResponseWriter, r *http.Request, iden
 		if !ok {
 			return
 		}
+		if body.Has("expectedUserId") && body.Get("expectedUserId") != identity.UserID {
+			authError(w, 409, "Profile changed. Reload the profile before saving.")
+			return
+		}
 		fields := j.New()
 		for _, key := range []string{"label", "pin"} {
 			if body.Has(key) {

@@ -1,0 +1,331 @@
+{{define "profile"}}
+<style>
+	.profile-page {
+		color: var(--clara-text);
+		max-width: 54rem;
+		margin: auto;
+		padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom));
+		font-size: 14px;
+		line-height: 1.5;
+		box-sizing: border-box;
+	}
+	.profile-page h1 {
+		min-height: 44px;
+		margin: 0 0 2rem;
+		padding-inline: 3.75rem;
+		display: flex;
+		align-items: center;
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	.profile-page label {
+		display: block;
+		margin: 1rem 0;
+	}
+	.profile-page input,
+	.profile-page button {
+		box-sizing: border-box;
+		min-height: 44px;
+		color: inherit;
+		background: var(--clara-surface-raised);
+		border: 1px solid var(--clara-border-strong);
+		font: inherit;
+		padding: 0.6rem;
+	}
+	.profile-page input {
+		width: 100%;
+		display: block;
+		margin-top: 0.5rem;
+		min-width: 0;
+	}
+	.profile-page button {
+		cursor: pointer;
+	}
+	.profile-page form > fieldset > button {
+		margin-top: 1rem;
+	}
+	.profile-page button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.profile-page :focus-visible {
+		outline: 1px solid var(--clara-text);
+		outline-offset: 2px;
+	}
+	.profile-page fieldset {
+		border: 0;
+		padding: 0;
+		min-width: 0;
+	}
+	.profile-page .profile-fields {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 2rem;
+	}
+	.profile-page .pin-field {
+		display: flex;
+		align-items: end;
+		gap: 0.5rem;
+	}
+	.profile-page .pin-field label {
+		flex: 1;
+		min-width: 0;
+		margin: 1rem 0 0;
+	}
+	.profile-page h2 {
+		font-size: 1rem;
+		font-weight: 500;
+		margin-top: 2rem;
+	}
+	.profile-page [role="alert"] {
+		color: var(--clara-error);
+	}
+	.profile-page .profile-id {
+		color: var(--clara-muted-strong);
+		overflow-wrap: anywhere;
+	}
+	@media (min-width: 768px) {
+		.profile-page .profile-fields {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+</style>
+<main class="profile-page" x-data="profilePage">
+	<h1>Profile</h1>
+	{{template "live-status" .}}
+	<p role="status" x-show="loading && !record">Loading profile…</p>
+	<div x-show="error">
+		<p role="alert" x-text="error"></p>
+		<button type="button" @click="load()" :disabled="busy || loading">Retry profile</button>
+	</div>
+	<div x-show="!loading && !profile && !error">
+		<p>Sign in to edit your profile.</p>
+		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
+	</div>
+	<p role="alert" x-show="journalError" x-text="journalError"></p>
+	<form x-show="record" @submit.prevent="save()">
+		<p class="profile-id" x-text="record?.id"></p>
+		<p x-text="record?.pinConfigured ? 'PIN set' : 'default PIN'"></p>
+		<p role="status" x-show="notice" x-text="notice"></p>
+		<fieldset :disabled="busy">
+			<div class="profile-fields">
+				<section>
+					<h2>Name</h2>
+					<label
+						>Display name<input
+							aria-label="Display name"
+							x-model="label"
+							@input="label=$event.target.value; notice='';persist()"
+							autocomplete="nickname"
+							required
+					/></label>
+				</section>
+				<section>
+					<h2>PIN</h2>
+					<div class="pin-field">
+						<label
+							>New PIN<input
+								aria-label="New PIN"
+								:type="showPin ? 'text' : 'password'"
+								:value="pin"
+								@input="pin=$event.target.value.replace(/\D/g,'').slice(0,4); $event.target.value=pin; notice=''"
+								inputmode="numeric"
+								maxlength="4"
+								autocomplete="new-password" /></label
+						><button
+							type="button"
+							:aria-label="showPin ? 'Hide new PIN' : 'Show new PIN'"
+							@click="showPin=!showPin"
+							x-text="showPin ? 'Hide' : 'Show'"
+						></button>
+					</div>
+					<div class="pin-field">
+						<label
+							>Confirm PIN<input
+								aria-label="Confirm PIN"
+								:type="showConfirm ? 'text' : 'password'"
+								:value="confirm"
+								@input="confirm=$event.target.value.replace(/\D/g,'').slice(0,4); $event.target.value=confirm; notice=''"
+								inputmode="numeric"
+								maxlength="4"
+								autocomplete="new-password" /></label
+						><button
+							type="button"
+							:aria-label="showConfirm ? 'Hide confirmed PIN' : 'Show confirmed PIN'"
+							@click="showConfirm=!showConfirm"
+							x-text="showConfirm ? 'Hide' : 'Show'"
+						></button>
+					</div>
+					<p role="alert" x-show="(pin || confirm) && !pinValid">PINs must match and use 4 digits.</p>
+				</section>
+			</div>
+			<p role="alert" x-show="saveError" x-text="saveError"></p>
+			<button
+				type="submit"
+				:disabled="!dirty || !label.trim() || !pinValid"
+				x-text="busy ? 'Saving…' : 'Save'"
+			></button>
+		</fieldset>
+	</form>
+</main>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import { createClaraClient, recoverBrowserRecord } from "/generated/client.min.js"
+	const clara = createClaraClient()
+	Alpine.data("profilePage", () => ({
+		profile: null,
+		record: null,
+		label: "",
+		pin: "",
+		confirm: "",
+		showPin: false,
+		showConfirm: false,
+		loading: false,
+		busy: false,
+		error: "",
+		saveError: "",
+		notice: "",
+		journalError: "",
+		draftBlocked: false,
+		version: 0,
+		get pinValid() {
+			return (!this.pin && !this.confirm) || (/^\d{4}$/.test(this.pin) && this.pin === this.confirm)
+		},
+		get dirty() {
+			return !!this.record && (this.label.trim() !== this.record.label || !!this.pin || !!this.confirm)
+		},
+		get key() {
+			return "clara-ui-profile-label:" + this.profile
+		},
+		init() {
+			this.wake = () => {
+				if (document.visibilityState === "visible" && !this.busy) void this.load()
+			}
+			window.addEventListener("focus", this.wake)
+			window.addEventListener("online", this.wake)
+			document.addEventListener("visibilitychange", this.wake)
+			void this.load()
+		},
+		destroy() {
+			this.version++
+			window.removeEventListener("focus", this.wake)
+			window.removeEventListener("online", this.wake)
+			document.removeEventListener("visibilitychange", this.wake)
+		},
+		persist() {
+			if (!this.profile) return
+			if (this.draftBlocked) this.draftBlocked = !recoverBrowserRecord(this.key)
+			if (this.draftBlocked) return
+			try {
+				if (this.label !== this.record?.label) sessionStorage.setItem(this.key, this.label)
+				else sessionStorage.removeItem(this.key)
+			} catch {}
+		},
+		clear() {
+			this.draftBlocked = false
+			this.journalError = ""
+			this.record = null
+			this.label = ""
+			this.pin = ""
+			this.confirm = ""
+			this.showPin = false
+			this.showConfirm = false
+			this.saveError = ""
+			this.notice = ""
+		},
+		async load() {
+			if (this.loading || this.busy) return
+			const version = ++this.version
+			this.loading = true
+			try {
+				const auth = await clara.auth.status()
+				if (version !== this.version) return
+				const profile = auth.authenticated ? auth.activeUserId : null
+				if (profile !== this.profile) {
+					this.persist()
+					this.clear()
+					this.profile = profile
+				}
+				if (!profile) {
+					this.error = ""
+					return
+				}
+				const record = await clara.users.me(),
+					current = await clara.auth.status()
+				if (version !== this.version) return
+				if (!current.authenticated || current.activeUserId !== profile || record.id !== profile) {
+					this.persist()
+					this.clear()
+					this.profile = null
+					this.error = "Profile changed. Retry to refresh your profile."
+					return
+				}
+				const editing = this.dirty
+				this.record = record
+				if (!editing) {
+					try {
+						this.label = sessionStorage.getItem(this.key) ?? record.label
+						this.draftBlocked = false
+						this.journalError = ""
+					} catch {
+						this.draftBlocked = true
+						this.journalError =
+							"Saved name could not be read. Its original is retained; keep this tab open or save your current edits."
+						this.label = record.label
+					}
+				}
+				this.error = ""
+			} catch (error) {
+				if (version === this.version) {
+					if (error.status === 401) {
+						this.persist()
+						this.clear()
+						this.profile = null
+					}
+					this.error = error.message
+				}
+			} finally {
+				if (version === this.version) this.loading = false
+			}
+		},
+		async save() {
+			if (this.busy || !this.dirty || !this.label.trim() || !this.pinValid) return
+			this.busy = true
+			this.saveError = ""
+			this.notice = ""
+			const version = this.version,
+				id = this.record.id,
+				input = {
+					label: this.label.trim(),
+					expectedUserId: this.record.id,
+					...(this.pin ? { pin: this.pin } : {}),
+				}
+			try {
+				const record = await clara.users.updateMe(input)
+				if (version !== this.version) return
+				const current = await clara.auth.status()
+				if (record.id !== id || !current.authenticated || current.activeUserId !== id) {
+					this.persist()
+					this.clear()
+					this.profile = null
+					this.error = "Profile changed. Retry to refresh your profile."
+					return
+				}
+				this.record = record
+				this.label = record.label
+				this.pin = ""
+				this.confirm = ""
+				this.showPin = false
+				this.showConfirm = false
+				this.persist()
+				this.notice = "Saved"
+				window.dispatchEvent(new CustomEvent("chat-sessions-changed"))
+			} catch (error) {
+				if (version === this.version) this.saveError = error.message
+			} finally {
+				if (version === this.version) this.busy = false
+			}
+		},
+	}))
+</script>
+{{end}}

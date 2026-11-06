@@ -569,3 +569,41 @@ func TestRejectedSocketOriginDoesNotInitializeCredentials(t *testing.T) {
 		}
 	}
 }
+
+func TestExpectedProfileGuardsDoNotGrantIdentityOrWriteAnotherProfile(t *testing.T) {
+	app, handler := authFixture(t)
+	login := nativeRequest(handler, "POST", "/api/auth/login", `{"userId":"user-1","pin":"0000"}`, "")
+	cookie := responseCookie(login)
+	writes := 0
+	protected := app.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writes++
+		w.WriteHeader(http.StatusCreated)
+	}))
+	for _, entry := range []struct {
+		cookie, expected string
+		status, writes   int
+	}{{"", "user-1", 401, 0}, {cookie, "user-2", 409, 0}, {cookie, "user-1", 201, 1}, {cookie, "", 201, 2}} {
+		request := httptest.NewRequest("POST", "http://public.example/api/playbooks", strings.NewReader(`{"name":"Fixture"}`))
+		request.Header.Set("Cookie", entry.cookie)
+		request.Header.Set("X-Clara-Expected-User", entry.expected)
+		response := httptest.NewRecorder()
+		protected.ServeHTTP(response, request)
+		if response.Code != entry.status || writes != entry.writes {
+			t.Fatalf("expected profile admission: %d, writes %d, %s", response.Code, writes, response.Body.String())
+		}
+	}
+	stale := nativeRequest(handler, "PUT", "/api/users/me", `{"expectedUserId":"user-2","label":"Wrong","pin":"1234"}`, cookie)
+	if stale.Code != 409 {
+		t.Fatal(stale.Code, stale.Body.String())
+	}
+	current := nativeRequest(handler, "GET", "/api/users/me", "", cookie)
+	if !strings.Contains(current.Body.String(), `"label":"John"`) {
+		t.Fatal("stale write changed profile", current.Body.String())
+	}
+	for _, body := range []string{`{"expectedUserId":"user-1","label":"John"}`, `{"label":"John"}`} {
+		saved := nativeRequest(handler, "PUT", "/api/users/me", body, cookie)
+		if saved.Code != 200 {
+			t.Fatal(saved.Code, saved.Body.String())
+		}
+	}
+}

@@ -18,15 +18,15 @@ separately supervised legacy unit rather than having the Go proxy spawn or adopt
 execution processes. A Go-host crash must not create or terminate another Core.
 This is one evolving Go application, not a permanent gateway product.
 
-| Responsibility                                                                                         | TS predecessor owner                                        | During coexistence and at M1 completion                                                        |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Public HTTP listener, connection forwarding, process readiness                                         | Node `clara.service`                                        | Go `clara.service`, same public address/port; explicit forwarding to private Node              |
-| HTTP route semantics, cookies, profile context, authorization, body limits, React/static responses     | Node Hono                                                   | Same Node owner behind Go; direct Go handlers arrive with later domain/UI handoffs             |
-| Live channel producer, subscriptions, replay/ack and cancellation semantics                            | Node, backed by existing native owners                      | Same Node owner; Go tunnels existing HTTP streams and three WebSockets                         |
-| Native storage/query workers and retained observations                                                 | Node supervisor plus existing Go domain processes           | Unchanged; Go front door opens no second store-backed owner                                    |
-| Chat/agents, tool callbacks, resource leases, playbooks, provider execution and background supervision | Node application host plus its existing native capabilities | Unchanged; no second scheduler, dispatcher, sender or hardware owner                           |
-| Legacy process lifetime and restart                                                                    | Existing user unit/Podman commands                          | Temporary `clara-legacy-core.service`; one Node Core, same home/cwd/state                      |
-| Future native UI templates/assets                                                                      | Separate UI branch/prototype                                | Reuse its Go handler structure when integrated; M1 preserves the shipped `/app/*` UI meanwhile |
+| Responsibility                                                                                         | TS predecessor owner                                        | During coexistence and at M1 completion                                            |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Public HTTP listener, connection forwarding, process readiness                                         | Node `clara.service`                                        | Go `clara.service`, same public address/port; explicit forwarding to private Node  |
+| HTTP route semantics, cookies, profile context, authorization, body limits, native UI/static responses | Node Hono                                                   | Same Node owner behind Go; direct Go handlers arrive with later domain/UI handoffs |
+| Live channel producer, subscriptions, replay/ack and cancellation semantics                            | Node, backed by existing native owners                      | Same Node owner; Go tunnels existing HTTP streams and three WebSockets             |
+| Native storage/query workers and retained observations                                                 | Node supervisor plus existing Go domain processes           | Unchanged; Go front door opens no second store-backed owner                        |
+| Chat/agents, tool callbacks, resource leases, playbooks, provider execution and background supervision | Node application host plus its existing native capabilities | Unchanged; no second scheduler, dispatcher, sender or hardware owner               |
+| Legacy process lifetime and restart                                                                    | Existing user unit/Podman commands                          | Temporary `clara-legacy-core.service`; one Node Core, same home/cwd/state          |
+| Native UI templates/assets                                                                             | Go UI handler                                               | Integrated in Core; `/app/*` links redirect to native pages                        |
 
 The temporary unit and proxy protocol disappear in M7, after their last real
 caller is removed. They do not become another domain service or durable registry.
@@ -61,7 +61,7 @@ not reimplement it or move the TS chat/agent loops.
 
 | Caller / ingress                | Current path and evidence                                                                                                                                            | M1 requirement                                                                                                                                                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser, current React UI       | [shared client](../packages/clara-shared/src/client.ts), [web client](../apps/clara-web/src/client.ts), [live client](../apps/clara-web/src/live-client.ts)          | Same-origin APIs and `/app/*`; preserve URLs, cookies, redirects and response shapes                                                                                |
+| Browser, native UI              | [shared client](../packages/clara-shared/src/client.ts), [web client](../apps/clara-ui/src/client.ts), [live client](../apps/clara-ui/src/live-client.ts)            | Same-origin APIs and native pages; legacy `/app/*` links redirect; preserve URLs, cookies, redirects and response shapes                                            |
 | Android wrapper and push links  | [MainActivity](../apps/clara-app/app/src/main/kotlin/clara/app/MainActivity.kt), [Authentication](../apps/clara-app/app/src/main/kotlin/clara/app/Authentication.kt) | Preserve paired origin, challenge/session/logout, uploads/downloads and `/app/chat?session=…`; no re-pairing                                                        |
 | Cloudflare/mobile ingress       | [mobile lifecycle](../src/lib/server/mobile/index.ts), [proxy](../src/lib/server/mobile/proxy.ts)                                                                    | Existing paired-device gate, origin/Host checks, revocation timer and port 44444 remain Node-owned; its upstream becomes the public Go port                         |
 | Model/provider media retrieval  | [messages.ts](../src/lib/server/chat/messages.ts), `/api/chat/media`                                                                                                 | Keep `internalMediaBaseUrl` pointing to the public Go address; preserve path/user query and genuine loopback trust                                                  |
@@ -70,6 +70,13 @@ not reimplement it or move the TS chat/agent loops.
 | Operator CLI entries            | `configure-songya`, `configure-calendar-sync`, `configured-users`, `soul-reactions`, `run-soul-update` under `scripts/`                                              | Existing explicit commands remain operator entries; never run them as a second Go-host bootstrap/scheduler. They can load TS/native owners outside the server graph |
 | Folder playbooks/custom recipes | [orchestrator runner](../src/lib/server/playbooks/orchestrator-runner.ts), bundled/copied JS helpers                                                                 | Node `vm`, `require`, globals and effect callbacks remain with Node; no script/helper rewrite or copied-recipe replacement in M1                                    |
 | Development and boot            | [application launcher](../scripts/run.mjs), [service](../systemd/clara.service), [updater](../scripts/clarabox-self-update.sh)                                       | Update both public/legacy launch and process matching deliberately; preserve independent backend services. Never run the hard-reset updater as an inspection tool   |
+
+The completed native UI is now integrated through
+[the UI handler](../apps/clara-ui/handler.go) in the authenticated Go application.
+It serves templates and assets from the production build and redirects existing
+`/app/*` links. React and the separate prototype Core entry point are retired.
+Node retains its existing execution owners; UI integration adds no schedulers,
+stores or public listener. Browser checks use a test-only disposable fixture.
 
 ## Stores, effects and live resources: no M1 writer transfer
 

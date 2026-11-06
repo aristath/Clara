@@ -1,7 +1,7 @@
 # Development and verification
 
 Run root npm commands from the Clara checkout. The project uses npm workspaces:
-`apps/clara-web`, `packages/clara-shared`. Android and
+`apps/clara-ui`, `packages/clara-shared`. Android and
 Rust have their own build systems.
 
 ## Requirements
@@ -53,23 +53,22 @@ entry keeps background services enabled after its owner handshake.
 command. Settings, identity, instructions and workspace files are linked into
 Core; their package check commands run native race tests and vet.
 
-`npm run build` builds the native packages and Go host, type-checks/builds React,
+`npm run build` builds the native packages and Go host, builds the native browser modules,
 bundles the legacy Node entry and copies its assets. `npm start` and
 `npm run server:start` launch the complete pair without watchers. The public
 address stays in `server.hostname`/`port`; private Node uses
-`~/.clara/legacy-core.sock` and owner clients use `~/.clara/core.sock`. `npm run web:preview` serves port 4174 and still needs the
-application pair on its configured ports.
+`~/.clara/legacy-core.sock` and owner clients use `~/.clara/core.sock`. The public Go application serves the native pages and assets directly.
 
 ## Verification commands
 
 - `npm run docs:check`: local links/anchors, fences, navigation, generated API/tool inventories.
 - `npm run check` / `check:strict`: Core TypeScript; strict also rejects unused locals/parameters.
-- `npm run shared:check`, `web:check`: workspace type checks.
+- `npm run shared:check`: shared workspace types; `npm run check` includes native browser sources.
 - `npm run lint`: ESLint. `npm run format:check`: repository Prettier check.
 - `npm test`: TypeScript/web/workspace Vitest unit tests.
 - `npm run test:coverage`: V8 coverage. `test:changed-coverage` also checks changed executable TS lines.
 - `npm run build`: production build and web type check.
-- `npm run test:e2e`: web build followed by real-browser tests using
+- `npm run test:e2e`: native asset build followed by real-browser tests using
   [vitest.e2e.config.ts](../vitest.e2e.config.ts).
 - `npm run core:check`: Go host race tests and vet, including provenance, lost replies, streams and upgrade shutdown.
 - `npm run url-summarizer:check`: Rust tests for the summarizer.

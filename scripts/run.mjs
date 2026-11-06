@@ -17,7 +17,7 @@ let shuttingDown = false
 if (!development && !existsSync(serverEntry)) throw new Error("Build Clara before starting it")
 if (development) {
 	start("vite", ["build", "--watch"], "server-build")
-	start("npm", ["run", "web:dev"], "web")
+	start("npm", ["run", "ui:assets", "--", "--watch"], "ui-assets")
 	for (const [name, path] of [
 		["legacy", serverEntry],
 		["core", coreEntry],

@@ -325,6 +325,8 @@ export interface TodoItem {
 	recurrenceIndex: number
 }
 export interface TodoItemInput {
+	/** Stable identity for retrying an interrupted create. */
+	requestId?: string
 	title: string
 	description?: string
 	done?: boolean

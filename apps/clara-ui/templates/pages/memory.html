@@ -1,0 +1,11 @@
+{{define "content"}} {{template "workbench-style" .}}
+<main class="workbench-page" x-data="{}">
+	<h1>Memories</h1>
+	{{template "live-status" .}}
+	<p>Manage memories, stories, entities and topics in Songya.</p>
+	<a :href="$store.shell.destination('/memory')" target="_blank" rel="noopener noreferrer"
+		>Open Songya memory administration</a
+	>
+	<p>Automatic recall settings are available in <a href="/settings">Settings</a>.</p>
+</main>
+{{end}}

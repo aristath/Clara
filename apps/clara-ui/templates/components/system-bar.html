@@ -1,0 +1,625 @@
+{{define "system-bar"}}
+<style>
+	:root:has(.clara-systembar[data-authenticated="true"]) {
+		--clara-systembar-height: calc(44px + env(safe-area-inset-bottom, 0px));
+	}
+	.chat-workspace {
+		height: calc(var(--clara-page-height, 100dvh) - var(--clara-systembar-height, 0px));
+	}
+	.clara-systembar {
+		position: fixed;
+		inset: auto 0 0;
+		z-index: 3;
+		box-sizing: border-box;
+		height: var(--clara-systembar-height, 44px);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+		border-top: 1px solid var(--clara-hover);
+		background: var(--clara-background);
+		color: var(--clara-text-secondary);
+		font:
+			12px/1.5 "IBM Plex Mono",
+			ui-monospace,
+			monospace;
+	}
+	.clara-systembar .system-summary {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: clamp(0.4rem, 2vw, 1rem);
+		box-sizing: border-box;
+		width: 100%;
+		max-width: 62rem;
+		margin: auto;
+		height: 43px;
+		padding: 0 0.65rem;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+	.system-summary .summary-reading {
+		display: inline-flex;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+	.system-summary .summary-caption {
+		color: var(--clara-muted-strong);
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.system-summary .reading-value {
+		flex: none;
+	}
+	.system-summary .summary-brain {
+		flex: none;
+	}
+	.system-summary .summary-more {
+		font-size: 11px;
+	}
+	.clara-systembar :focus-visible {
+		outline: 1px solid var(--clara-text);
+		outline-offset: -2px;
+	}
+	.system-sheet {
+		box-sizing: border-box;
+		position: fixed;
+		inset: auto 0 0;
+		margin: auto auto 0;
+		width: min(46rem, 100%);
+		max-width: 100%;
+		max-height: 85dvh;
+		overflow: auto;
+		overscroll-behavior: contain;
+		background: var(--clara-surface);
+		color: var(--clara-text-secondary);
+		border: 1px solid var(--clara-border-strong);
+		border-bottom: 0;
+		border-radius: 18px 18px 0 0;
+		padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
+		font:
+			14px/1.5 "IBM Plex Mono",
+			ui-monospace,
+			monospace;
+	}
+	.system-sheet::backdrop {
+		background: #0009;
+	}
+	.system-sheet .sheet-head,
+	.system-sheet .system-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.system-sheet .sheet-head {
+		position: sticky;
+		top: -1rem;
+		z-index: 1;
+		background: var(--clara-surface);
+		padding: 0.25rem 0;
+	}
+	.system-sheet h2 {
+		font-size: 1rem;
+		margin: 0;
+	}
+	.system-sheet h3 {
+		font-size: 0.9rem;
+		margin: 0.5rem 0;
+		overflow-wrap: anywhere;
+	}
+	.system-sheet button {
+		min-height: 44px;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--clara-border-strong);
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.system-sheet button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.system-sheet button[aria-pressed="true"] {
+		border-color: var(--clara-danger);
+		color: var(--clara-danger);
+	}
+	.system-sheet .system-device {
+		border-top: 1px solid var(--clara-border);
+		margin-top: 1rem;
+		padding-top: 0.75rem;
+	}
+	.system-readings {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.5rem;
+	}
+	.system-reading {
+		display: flex;
+		flex-direction: column;
+		font-variant-numeric: tabular-nums;
+	}
+	.system-reading small,
+	.system-sheet .muted {
+		color: var(--clara-muted-strong);
+	}
+	.system-sheet .memory-detail {
+		font-size: 12px;
+		overflow-wrap: anywhere;
+	}
+	.clara-systembar [data-level="low"] .reading-value {
+		color: var(--clara-level-low);
+	}
+	.clara-systembar [data-level="mid"] .reading-value {
+		color: var(--clara-level-mid);
+	}
+	.clara-systembar [data-level="high"] .reading-value {
+		color: var(--clara-level-high);
+	}
+	.clara-systembar [data-level="critical"] .reading-value,
+	.system-sheet .error {
+		color: var(--clara-level-critical);
+	}
+	.clara-systembar [data-status="stale"] .reading-value {
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
+		opacity: 0.75;
+	}
+	.system-sheet .system-alerts {
+		color: var(--clara-danger);
+		padding-left: 1.25rem;
+	}
+	.system-announcement {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	@media (max-width: 360px) {
+		.clara-systembar .system-summary {
+			font-size: 11px;
+			gap: 0.35rem;
+		}
+	}
+</style>
+<footer
+	class="clara-systembar"
+	aria-label="Clara system status"
+	x-data="systemBar"
+	:data-authenticated="!!profile"
+	x-show="profile"
+	style="display: none"
+	@clara-authenticated.window="authenticate()"
+	@system-inspector-error.window="inspectorError = $event.detail; open()"
+>
+	<button
+		type="button"
+		class="system-summary"
+		aria-haspopup="dialog"
+		aria-controls="system-details"
+		:aria-expanded="opened"
+		:aria-label="summaryLabel"
+		@click="open()"
+	>
+		<span class="summary-brain" :title="brainLabel" x-text="'🧠 ' + brainText"></span>
+		<template x-for="reading in summaryReadings" :key="reading.id">
+			<span
+				class="summary-reading"
+				:data-level="level(reading)"
+				:data-status="status(reading)"
+				:title="reading.label + ': ' + formatted(reading)"
+			>
+				<span class="summary-caption" x-text="reading.summary || reading.label"></span
+				><span class="reading-value" x-text="formatted(reading)"></span>
+			</span>
+		</template>
+		<span class="summary-more" x-show="extraAlerts" x-text="'+' + extraAlerts" :title="alertText"></span>
+		<span aria-hidden="true">⌃</span>
+	</button>
+	<span class="system-announcement" role="status" aria-live="polite" x-text="announcement"></span>
+	<dialog
+		class="system-sheet"
+		id="system-details"
+		x-ref="sheet"
+		aria-labelledby="system-details-title"
+		aria-modal="true"
+		@cancel.prevent="close()"
+		@click="dismiss($event)"
+	>
+		<div class="sheet-head">
+			<h2 id="system-details-title">Clara’s system</h2>
+			<button type="button" aria-label="Close system details" @click="close()">Close</button>
+		</div>
+		<p x-text="brainLabel"></p>
+		<p
+			class="muted"
+			x-text="online ? 'Updated ' + time(sampledAt) : 'Live readings unavailable. Last known values are marked ~; retrying automatically.'"
+		></p>
+		<p class="muted">~ marks a last-known value; — means a reading is unavailable.</p>
+		<p class="error" role="alert" x-show="inspectorError" x-text="inspectorError"></p>
+		<button type="button" :disabled="refreshing" @click="refresh()">Refresh readings</button>
+		<ul class="system-alerts" x-show="alerts.length">
+			<template x-for="reading in alerts" :key="reading.id"
+				><li x-text="reading.label + ': ' + formatted(reading) + ' · critical'"></li
+			></template>
+		</ul>
+		<template x-for="group in groups" :key="group.id">
+			<section class="system-device" :aria-label="group.name">
+				<h3 x-text="group.name"></h3>
+				<div class="system-readings">
+					<template x-for="reading in group.readings" :key="reading.id">
+						<span
+							class="system-reading"
+							role="meter"
+							:aria-label="reading.label"
+							aria-valuemin="0"
+							:aria-valuemax="reading.kind === 'percent' ? 100 : 150"
+							:aria-valuenow="reading.value ?? null"
+							:aria-valuetext="formatted(reading) + (status(reading) === 'live' ? '' : ' · ' + status(reading))"
+							:data-level="level(reading)"
+							:data-status="status(reading)"
+						>
+							<small x-text="reading.caption"></small
+							><span class="reading-value" x-text="formatted(reading)"></span>
+						</span>
+					</template>
+				</div>
+				<p class="memory-detail muted" x-show="group.detail" x-text="group.detail"></p>
+				<p class="memory-detail muted" x-show="group.loadDetail" x-text="group.loadDetail"></p>
+			</section>
+		</template>
+		<section class="system-device" x-show="power">
+			<h3>GPU power</h3>
+			<p x-text="power ? power.gpuId + ' · ' + power.powerLimitWatts + ' W' : ''"></p>
+			<button
+				type="button"
+				aria-label="GPU Turbo"
+				:aria-pressed="powerAvailable ? power?.powerLimitWatts === power?.turboPowerLimitWatts : 'mixed'"
+				:disabled="!online || !powerAvailable || changingPower"
+				@click="toggleTurbo()"
+				x-text="changingPower ? 'Applying…' : power?.powerLimitWatts === power?.turboPowerLimitWatts ? 'Turn Turbo off' : 'Turn Turbo on'"
+			></button>
+			<p class="muted" x-show="!powerAvailable">Power control unavailable; retrying automatically.</p>
+			<p class="error" role="alert" x-show="powerError" x-text="powerError"></p>
+		</section>
+		<div class="system-actions system-device">
+			<button
+				type="button"
+				x-show="canInspect"
+				@click="inspectorError = ''; close(); $dispatch('open-subconscious-inspector')"
+			>
+				Inspect subconscious
+			</button>
+		</div>
+	</dialog>
+</footer>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import { createClaraClient, resourceValue, resourceSeverity } from "/generated/client.min.js"
+	const clara = createClaraClient()
+	Alpine.data("systemBar", () => ({
+		profile: null,
+		canInspect: false,
+		opened: false,
+		online: false,
+		sampledAt: null,
+		subconsciousActive: false,
+		ramDetail: "",
+		readings: {},
+		devices: [],
+		power: null,
+		powerAvailable: false,
+		changingPower: false,
+		powerError: "",
+		inspectorError: "",
+		powerRevision: 0,
+		refreshing: false,
+		timer: null,
+		controller: null,
+		generation: 0,
+		init() {
+			this.wake = () => {
+				if (document.visibilityState === "visible" && this.profile) void this.refresh()
+			}
+			window.addEventListener("focus", this.wake)
+			window.addEventListener("online", this.wake)
+			document.addEventListener("visibilitychange", this.wake)
+			void this.authenticate()
+		},
+		async authenticate() {
+			try {
+				const auth = await clara.auth.status()
+				if (this.profile !== auth.activeUserId) {
+					this.generation++
+					this.controller?.abort()
+					clearTimeout(this.timer)
+					this.refreshing = false
+					this.ramDetail = ""
+					this.readings = {}
+					this.devices = []
+					this.power = null
+					this.online = false
+					this.$dispatch("system-auth-changed", { canInspect: auth.canInspectSubconscious === true })
+				}
+				this.profile = auth.authenticated ? auth.activeUserId : null
+				this.canInspect = auth.canInspectSubconscious === true
+				if (this.profile) void this.refresh()
+			} catch {
+				/* A later sign-in or wake can recover without changing healthy readings. */
+			}
+		},
+		get brainText() {
+			return !this.online ? "?" : this.subconsciousActive ? "Active" : "Idle"
+		},
+		get brainLabel() {
+			return !this.online
+				? "Subconscious status unavailable"
+				: this.subconsciousActive
+					? "Subconscious working"
+					: "Subconscious idle"
+		},
+		time(value) {
+			return value == null ? "unavailable" : new Date(value).toLocaleTimeString()
+		},
+		status(reading) {
+			return reading.value == null ? "unavailable" : reading.live && this.online ? "live" : "stale"
+		},
+		level(reading) {
+			return resourceSeverity(reading.value, reading.kind)
+		},
+		formatted(reading) {
+			return reading.value == null
+				? "—"
+				: (this.status(reading) === "stale" ? "~" : "") +
+						Math.round(reading.value) +
+						(reading.kind === "percent" ? "%" : "°C")
+		},
+		get alerts() {
+			return Object.values(this.readings).filter(
+				(r) => (r.kind !== "percent" || r.id.endsWith(":memory")) && this.level(r) === "critical",
+			)
+		},
+		get alertText() {
+			return this.alerts.map((r) => r.label + " " + this.formatted(r)).join(", ")
+		},
+		get announcement() {
+			return this.profile
+				? (!this.online ? "System readings unavailable; retrying automatically. " : "") + this.alertText
+				: ""
+		},
+		get summaryReadings() {
+			const candidates = this.devices.filter((d) => !d.integrated),
+				gpus = candidates.length ? candidates : this.devices
+			const hottest = gpus
+				.map((d) => this.readings[d.id + ":temperature"])
+				.filter(Boolean)
+				.sort((a, b) => (b.value ?? -1) - (a.value ?? -1))[0]
+			const defaults = [
+				hottest || { id: "gpu-missing", label: "GPU temperature", summary: "GPU", kind: "gpu", value: null },
+				this.readings["cpu:temperature"] || {
+					id: "cpu-missing",
+					label: "CPU temperature",
+					summary: "CPU",
+					kind: "cpu",
+					value: null,
+				},
+				this.readings["ram:memory"] || {
+					id: "ram-missing",
+					label: "RAM load",
+					summary: "RAM",
+					kind: "percent",
+					value: null,
+				},
+			]
+			return [...new Map([...this.alerts, ...defaults].map((r) => [r.id, r])).values()].slice(0, 3)
+		},
+		get extraAlerts() {
+			return this.alerts.filter((r) => !this.summaryReadings.some((s) => s.id === r.id)).length
+		},
+		get summaryLabel() {
+			return (
+				"Open Clara system details. " +
+				this.brainLabel +
+				". " +
+				this.summaryReadings.map((r) => r.label + " " + this.formatted(r)).join(", ") +
+				(this.alertText ? ". Critical: " + this.alertText : "")
+			)
+		},
+		get groups() {
+			return [
+				...this.devices.map((d) => ({
+					id: d.id,
+					name: d.label + " · " + d.name,
+					detail: d.detail,
+					loadDetail: d.loadDetail,
+					readings: ["load", "memory", "temperature"].map((key) => this.readings[d.id + ":" + key]),
+				})),
+				{ id: "cpu", name: "CPU", readings: ["cpu:load", "cpu:temperature"].map((id) => this.readings[id]) },
+				{
+					id: "ram",
+					name: "RAM",
+					detail: this.ramDetail,
+					readings: ["ram:memory", "ram:temperature"].map((id) => this.readings[id]),
+				},
+			].map((g) => ({ ...g, readings: g.readings.filter(Boolean) }))
+		},
+		memoryDetail(memory) {
+			return memory?.usedBytes != null && memory?.totalBytes != null
+				? (memory.usedBytes / 1024 ** 3).toFixed(1) +
+						" / " +
+						(memory.totalBytes / 1024 ** 3).toFixed(1) +
+						" GiB"
+				: null
+		},
+		record(id, label, caption, kind, value, summary = caption) {
+			const current = resourceValue(value ?? null, kind),
+				previous = this.readings[id]
+			this.readings[id] = {
+				id,
+				label,
+				caption,
+				kind,
+				summary,
+				value: current ?? previous?.value ?? null,
+				live: current !== null,
+				at: current !== null ? this.sampledAt : previous?.at,
+			}
+		},
+		async refresh() {
+			if (this.refreshing || !this.profile || document.visibilityState === "hidden") return
+			clearTimeout(this.timer)
+			this.refreshing = true
+			const controller = new AbortController(),
+				generation = this.generation,
+				revision = this.powerRevision
+			this.controller = controller
+			try {
+				const result = await clara.system.metrics(
+					AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+				)
+				if (controller.signal.aborted || generation !== this.generation) return
+				this.sampledAt = result.sampledAt
+				this.subconsciousActive = result.subconsciousActive
+				this.online = true
+				for (const reading of Object.values(this.readings)) reading.live = false
+				let discrete = 0,
+					integrated = 0
+				const devices = new Map(this.devices.map((d) => [d.id, d]))
+				for (const gpu of [...result.gpus].sort(
+					(a, b) => Number(a.integrated) - Number(b.integrated) || a.id.localeCompare(b.id),
+				)) {
+					const label = gpu.integrated ? "iGPU" + (++integrated > 1 ? integrated : "") : "GPU" + ++discrete
+					const old = devices.get(gpu.id)
+					devices.set(gpu.id, {
+						id: gpu.id,
+						name: gpu.name + " (" + gpu.id + ")",
+						loadDetail: [
+							gpu.loadSource === "visible-processes"
+								? "Load estimates activity of readable GPU processes"
+								: "",
+							gpu.loadError || "",
+						]
+							.filter(Boolean)
+							.join(" · "),
+						integrated: gpu.integrated,
+						label,
+						detail: this.memoryDetail(gpu.memory) || old?.detail || "Memory unavailable",
+					})
+					this.record(gpu.id + ":load", label + " load", "Load", "percent", gpu.loadPercent, label)
+					this.record(
+						gpu.id + ":memory",
+						label + " " + (gpu.memoryKind === "shared" ? "shared RAM" : "VRAM"),
+						gpu.memoryKind === "shared" ? "Shared RAM" : "VRAM",
+						"percent",
+						gpu.memory.loadPercent,
+						label + " " + (gpu.memoryKind === "shared" ? "RAM" : "VRAM"),
+					)
+					this.record(
+						gpu.id + ":temperature",
+						label + " temperature",
+						"Temp",
+						"gpu",
+						gpu.temperatureCelsius,
+						"GPU",
+					)
+				}
+				this.devices = [...devices.values()].sort(
+					(a, b) => Number(a.integrated) - Number(b.integrated) || a.id.localeCompare(b.id),
+				)
+				discrete = 0
+				integrated = 0
+				for (const device of this.devices) {
+					device.label = device.integrated
+						? "iGPU" + (++integrated > 1 ? integrated : "")
+						: "GPU" + ++discrete
+					for (const key of ["load", "memory", "temperature"]) {
+						const reading = this.readings[device.id + ":" + key]
+						if (reading) {
+							reading.label = reading.label.replace(/^(?:iGPU\d*|GPU\d+)/, device.label)
+							reading.summary = reading.summary.replace(/^(?:iGPU\d*|GPU\d+)/, device.label)
+						}
+					}
+				}
+				this.record("cpu:load", "CPU load", "Load", "percent", result.cpuLoadPercent, "CPU")
+				this.record("cpu:temperature", "CPU temperature", "Temp", "cpu", result.cpuTemperatureCelsius, "CPU")
+				this.record("ram:memory", "RAM load", "Used", "percent", result.ram.loadPercent, "RAM")
+				this.record("ram:temperature", "RAM temperature", "Temp", "ram", result.ramTemperatureCelsius, "RAM")
+				this.ramDetail = this.memoryDetail(result.ram) || this.ramDetail || "Memory unavailable"
+				if (revision === this.powerRevision && revision % 2 === 0) {
+					this.powerAvailable = !!result.gpuPower
+					this.power = result.gpuPower || this.power
+				}
+			} catch (error) {
+				if (!controller.signal.aborted && generation === this.generation) {
+					this.online = false
+					this.powerAvailable = false
+					if (error.status === 401) {
+						this.profile = null
+						this.canInspect = false
+						this.close()
+						this.$dispatch("system-auth-changed", { canInspect: false })
+					}
+				}
+			} finally {
+				if (this.controller === controller) {
+					this.refreshing = false
+					if (!controller.signal.aborted && this.profile)
+						this.timer = setTimeout(() => void this.refresh(), 2000)
+				}
+			}
+		},
+		async toggleTurbo() {
+			if (!this.online || !this.powerAvailable || !this.power || this.changingPower) return
+			this.changingPower = true
+			this.powerRevision++
+			this.powerError = ""
+			const generation = this.generation
+			try {
+				const applied = await clara.system.setGpuTurbo(
+					this.power.powerLimitWatts !== this.power.turboPowerLimitWatts,
+				)
+				if (generation === this.generation) this.power = applied
+			} catch (error) {
+				if (generation === this.generation)
+					this.powerError = error.message || "GPU power limit could not be changed. Please retry."
+			} finally {
+				this.powerRevision++
+				this.changingPower = false
+			}
+		},
+		open() {
+			this.opened = true
+			this.$refs.sheet.showModal()
+			this.$refs.sheet.scrollTop = 0
+			void this.refresh()
+		},
+		close() {
+			this.opened = false
+			this.$refs.sheet.close()
+			window.dispatchEvent(new Event("system-sheet-closed"))
+		},
+		dismiss(event) {
+			if (event.target !== this.$refs.sheet) return
+			const b = event.target.getBoundingClientRect()
+			if (event.clientX < b.left || event.clientX > b.right || event.clientY < b.top || event.clientY > b.bottom)
+				this.close()
+		},
+		destroy() {
+			this.generation++
+			this.controller?.abort()
+			clearTimeout(this.timer)
+			window.removeEventListener("focus", this.wake)
+			window.removeEventListener("online", this.wake)
+			document.removeEventListener("visibilitychange", this.wake)
+		},
+	}))
+</script>
+{{end}}

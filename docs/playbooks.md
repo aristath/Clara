@@ -748,4 +748,4 @@ Implementation:
   [run store](../src/lib/server/playbooks/runtime-files/store.ts).
 - [Model-facing tools](../src/lib/server/tools/playbooks.ts),
   [shared client](../packages/clara-shared/src/client.ts), and
-  [Playbooks UI](../apps/clara-web/src/routes/Playbooks.tsx).
+  [Playbooks UI](../apps/clara-ui/templates/components/playbooks.html).

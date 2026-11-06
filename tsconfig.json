@@ -2,7 +2,7 @@
 	"compilerOptions": {
 		"target": "ES2023",
 		"useDefineForClassFields": true,
-		"lib": ["ES2023", "DOM", "DOM.Iterable"],
+		"lib": ["ES2024", "DOM", "DOM.Iterable"],
 		"allowJs": true,
 		"checkJs": true,
 		"esModuleInterop": true,
@@ -21,6 +21,7 @@
 		"ignoreDeprecations": "6.0",
 		"baseUrl": ".",
 		"paths": {
+			"@/*": ["apps/clara-ui/src/*"],
 			"$lib": ["src/lib"],
 			"$lib/*": ["src/lib/*"],
 			"@clara/shared": ["packages/clara-shared/src/index.ts"],
@@ -28,12 +29,22 @@
 		}
 	},
 	"include": [
+		"apps/clara-ui/navigation.ts",
+		"apps/clara-ui/terminal.ts",
+		"apps/clara-ui/shell.ts",
+		"apps/clara-ui/client.ts",
+		"apps/clara-ui/editor.ts",
+		"apps/clara-ui/desktop.ts",
+		"apps/clara-ui/notifications.ts",
+		"apps/clara-ui/notification-worker.ts",
 		"src/**/*.ts",
 		"src/**/*.js",
 		"vite.config.ts",
 		"vitest.config.ts",
 		"vitest.e2e.config.ts",
-		"vitest.setup.ts"
+		"vitest.setup.ts",
+		"apps/clara-ui/src/**/*.ts",
+		"apps/clara-ui/native.e2e.ts"
 	],
-	"exclude": ["node_modules", "build", "apps/clara-web/dist"]
+	"exclude": ["node_modules", "build", "apps/clara-ui/web/generated"]
 }

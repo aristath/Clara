@@ -85,7 +85,7 @@ cross-origin and cross-profile live checks in
 [chat-send.e2e.ts](../src/server/chat-send.e2e.ts) cover transport exposure as well
 as stored HTTP history. Do not substitute a correct storage filter for the live
 application checks.
-[subconscious-inspector.e2e.ts](../src/server/subconscious-inspector.e2e.ts)
+[subconscious-inspector.e2e.ts](../apps/clara-ui/scripts/check-system-bar.mjs)
 also checks primary-account authorization and excludes private sessions from
 ordinary listings, search, context and message APIs.
 
@@ -122,7 +122,7 @@ boundary. It checks shared derivatives, pending work, backend failure, retained
 cleanup intent and idempotent repair. The real UI's message deletion and media
 bulk/filter behavior are exercised by
 [chat-send.e2e.ts](../src/server/chat-send.e2e.ts) and
-[media-library.e2e.ts](../src/server/media-library.e2e.ts), respectively.
+[media-library.e2e.ts](../apps/clara-ui/scripts/check-media.mjs), respectively.
 
 ### Playbooks
 
@@ -165,7 +165,7 @@ numeric-string normalization. The existing
 and [provider](../packages/conversations/testdata/firebase-provider-predecessor.json)
 captures supply the predecessor records/provider behavior.
 
-[notifications.e2e.ts](../src/server/notifications.e2e.ts) loads the built Firebase
+[notifications.e2e.ts](../apps/clara-ui/scripts/check-notifications-live.mjs) loads the built Firebase
 worker and injects a browser push through Chromium's test interface. It records
 showNotification at the OS boundary, then proves logout suppresses another alert.
 It does not send a real FCM notification or prove physical-phone display.
@@ -175,7 +175,7 @@ It does not send a real FCM notification or prove physical-phone display.
 [live.test.ts](../src/server/live.test.ts) exercises the real server WebSocket
 protocol with controlled runs: replay cursors, ordering, acknowledged windows,
 reset behavior, profile filtering and unsubscribe without aborting generation.
-[live-client.test.ts](../apps/clara-web/src/live-client.test.ts) supplies controlled
+[live-client.test.ts](../apps/clara-ui/src/live-client.test.ts) supplies controlled
 browser sockets and clocks for wake/reconnect, acknowledgement, missing-replay
 reconciliation and playbook replay without another execution request.
 

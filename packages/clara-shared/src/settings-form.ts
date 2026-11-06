@@ -70,6 +70,8 @@ export function deviceSettingsFromSettings(
 	if (settings.autonomy !== undefined) {
 		deviceSettings.autonomy = settings.autonomy
 	}
+	if (settings.soulUpdate !== undefined) deviceSettings.soulUpdate = settings.soulUpdate
+	if (settings.subconsciousEnabled !== undefined) deviceSettings.subconsciousEnabled = settings.subconsciousEnabled
 	if (settings.chatCompaction !== undefined) deviceSettings.chatCompaction = settings.chatCompaction
 	if (settings.presenceContextMessages !== undefined)
 		deviceSettings.presenceContextMessages = settings.presenceContextMessages

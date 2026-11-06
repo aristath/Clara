@@ -165,6 +165,12 @@ func (a *AuthApplication) Handler(next http.Handler) http.Handler {
 			authError(w, 401, "Login required")
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/api/") && !publicAPI(r.URL.Path) {
+			if expected := requestHeader(r, "X-Clara-Expected-User"); expected != "" && expected != identity.UserID {
+				authError(w, 409, "Profile changed. Refresh this page before continuing.")
+				return
+			}
+		}
 		if identity.AuthenticatedUserID != "" && !upgrade {
 			w.Header().Add("Set-Cookie", auth.UserSelectionCookie(identity.UserID))
 		}

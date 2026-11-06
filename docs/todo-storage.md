@@ -17,6 +17,14 @@ The [Go todos package](../packages/todos/README.md) owns
 - `outbox/<sha256-event-id>.json`: todo automation delivery/retry state and
   deduplication receipts, using the existing dispatcher's 30-day delivered
   receipt retention. Pending events are never removed by retention.
+- `creates/<sha256-request-id>.json`: durable task IDs and input hashes for
+  idempotent API creates. These receipts survive task deletion so a delayed
+  retry cannot recreate a deleted task. Creates without `requestId` retain
+  their existing behavior. `creates/initialized` and the allocation state's
+  `createReceiptsInitialized` flag distinguish established storage from first
+  setup. Existing stores are adopted on the first idempotent create. A missing
+  established directory or guard retains the request until storage returns;
+  ordinary reads and edits remain available.
 - `initialized`: the completed initialization guard.
 
 Each task retains the public `TodoItem` fields plus an internal revision,
@@ -41,7 +49,13 @@ recurrence neighbors, including archived neighbors where necessary.
 File mutations are serialized by the owning Go engine; date calculations yield
 so Core stays responsive and other reads/edits can continue. It reserves IDs
 before publishing a redo record; failed, unpublished operations may leave gaps.
-Publishing the operation commits the logical change. Interrupted materialization
+Publishing the operation commits the logical change, including any create receipt.
+Create retries check that receipt again after date work yields; the same identity
+and input return the existing task without another task or automation event.
+Receipts retain no task text. If the task was deleted, retry reports the completed
+creation and deletion instead of recreating it.
+A reused identity with different input is rejected. Missing receipts are read
+directly by their hashed path; creating a task does not scan archived tasks. Interrupted materialization
 remains visible through the operation, then retries on subsequent access and
 dispatcher polls, with a three-second recovery cooldown. Completed operation
 records and old archive/active locations are retired durably. A completed deletion

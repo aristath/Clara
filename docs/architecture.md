@@ -32,7 +32,7 @@ services keep their separate process lifecycles.
   before the dispatcher stops; later outbox entries remain pending. Speech cleanup waits
   for the playback child to close and escalates an unresponsive child to SIGKILL after two seconds.
 - [app.ts](../src/server/app.ts) applies authentication/user context, mounts exported
-  HTTP handlers, and serves React under `/app/`.
+  HTTP handlers, and retains application execution behind the private Unix socket. The public Go host serves the native UI.
 
 `npm start` and `npm run server:start` use the same [launcher](../scripts/run.mjs)
 for Go and private Node, recovering each child independently. Production uses
@@ -121,7 +121,7 @@ in the conversation file. See [chat](chat.md).
 
 ## Clients and shared contracts
 
-- [apps/clara-web](../apps/clara-web): React, Mantine, React Query, React Router.
+- [apps/clara-ui](../apps/clara-ui): native Go pages, Alpine controllers and shared browser modules.
 - [apps/clara-app](../apps/clara-app): a Kotlin shell for the server-hosted web UI.
 - [packages/clara-shared](../packages/clara-shared): TypeScript content, client,
   stream, settings, formatting, and permission contracts.

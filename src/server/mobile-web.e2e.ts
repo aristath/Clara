@@ -119,7 +119,7 @@ beforeAll(async () => {
 		)
 	})
 	const service = (user: string) => ({ "x-clara-service-token": "frontdoor-fixture", "x-clara-service-user": user })
-	const qr = createRequire(join(process.cwd(), "apps/clara-web/package.json"))("qrcode") as {
+	const qr = createRequire(join(process.cwd(), "apps/clara-ui/package.json"))("qrcode") as {
 		toBuffer: (text: string, opts: { width: number; margin: number }) => Promise<Buffer>
 	}
 	const certificate = join(process.cwd(), "apps/clara-app/fixtures/tls")
@@ -140,7 +140,7 @@ beforeAll(async () => {
 						).json()) as { payload: string }
 						if (!payload) throw new Error("Local mobile pairing is unavailable")
 						const encoded = await qr.toBuffer(payload, { width: 200, margin: 4 })
-						const { PNG } = createRequire(join(process.cwd(), "apps/clara-web/package.json"))("pngjs") as {
+						const { PNG } = createRequire(join(process.cwd(), "apps/clara-ui/package.json"))("pngjs") as {
 							PNG: {
 								new (opts: { width: number; height: number }): {
 									width: number
@@ -391,8 +391,17 @@ it("loads the actual website for the QR profile, isolates users and preserves na
 			.map((line) => JSON.parse(line) as unknown),
 	).toEqual([{ type: "text", text: "Local fixture reply", eventIndex: 0 }, { type: "stream_end" }])
 	expect(stream.chunks).toBeGreaterThan(0)
+	// The profile guard must survive the paired-phone proxy without becoming authority.
+	expect(
+		(
+			await context.request.get(`${origin}/api/settings`, { headers: { "X-Clara-Expected-User": "user-2" } })
+		).status(),
+	).toBe(200)
+	expect(
+		(await context.request.get(`${origin}/api/settings`, { headers: { "X-Clara-Expected-User": "user-1" } })).status(),
+	).toBe(409)
 	await page.goto(`${origin}/app/settings`, { waitUntil: "domcontentloaded" })
-	await page.getByRole("tab", { name: "Automation", exact: true }).click()
+	await page.getByRole("combobox", { name: "Settings section", exact: true }).selectOption("automation")
 	await page.getByRole("button", { name: /new rule|add rule|create rule/i }).waitFor()
 	const cookie = await context.cookies()
 	expect(cookie.find((c) => c.name === "__Host-clara_device")).toMatchObject({

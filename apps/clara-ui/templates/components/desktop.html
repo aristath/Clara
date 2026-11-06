@@ -1,0 +1,132 @@
+{{define "desktop"}} {{template "workbench-style" .}}
+<style>
+	.desktop-page:fullscreen {
+		background: var(--clara-background);
+		max-width: none;
+		height: 100dvh;
+		padding: 0.75rem;
+		display: flex;
+		flex-direction: column;
+	}
+	.desktop-page:fullscreen h1 {
+		margin-bottom: 0;
+	}
+	.desktop-page:fullscreen .desktop-surface {
+		flex: 1;
+		height: auto;
+		min-height: 0;
+	}
+	.desktop-page:fullscreen .wb-options {
+		top: 0.75rem;
+		right: 0.75rem;
+	}
+	.desktop-page .desktop-status {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.desktop-page .desktop-surface {
+		height: calc(var(--clara-page-height, 100dvh) - 14rem);
+		min-height: 280px;
+		overflow: auto;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: var(--clara-surface-subtle);
+		border: 1px solid var(--clara-border-strong);
+		touch-action: none;
+		position: relative;
+	}
+	.desktop-page .desktop-placeholder {
+		text-align: center;
+		padding: 1rem;
+	}
+	.desktop-page .desktop-surface > div {
+		flex: none;
+	}
+	.desktop-page .desktop-surface:focus-visible {
+		outline: 1px solid var(--clara-text);
+		outline-offset: 2px;
+	}
+	.desktop-page .desktop-surface:has(canvas) .desktop-placeholder {
+		display: none;
+	}
+	.desktop-clipboard {
+		width: 100%;
+		min-height: 10rem;
+		background: var(--clara-surface-raised);
+		color: var(--clara-text);
+		font: inherit;
+		border: 1px solid var(--clara-border-strong);
+		padding: 0.6rem;
+	}
+	.workbench-dialog .desktop-clipboard + button {
+		margin-top: 0.75rem;
+	}
+</style>
+<main class="workbench-page desktop-page" x-data="desktopPage">
+	<h1>Desktop</h1>
+	{{template "live-status" .}}
+	<button
+		type="button"
+		class="wb-options"
+		aria-label="Desktop options"
+		aria-haspopup="dialog"
+		x-ref="optionsButton"
+		@click="openPanel()"
+	>
+		⋮
+	</button>
+	<div class="desktop-status">
+		<p
+			role="status"
+			x-text="connection==='connected'?'Connected':connection==='connecting'?'Connecting…':'Disconnected'"
+		></p>
+		<button type="button" x-show="connection==='disconnected'" @click="connect()">Connect</button>
+	</div>
+	<p role="alert" x-show="error" x-text="error"></p>
+	<div class="desktop-surface" x-ref="surface" tabindex="0" role="region" aria-label="Clara desktop">
+		<div class="desktop-placeholder" x-show="connection==='disconnected'">
+			<p>Clara’s desktop</p>
+			<p class="muted">Connect to view and control the running desktop.</p>
+		</div>
+	</div>
+	<dialog
+		class="workbench-dialog"
+		:aria-label="panel==='clipboard'?'Desktop clipboard':'Desktop options'"
+		x-ref="options"
+		@cancel.prevent="closePanel()"
+	>
+		<header>
+			<h2 x-text="panel==='clipboard'?'Desktop clipboard':'Desktop options'"></h2>
+			<button type="button" aria-label="Close desktop options" @click="closePanel()">Close</button>
+		</header>
+		<p role="alert" x-show="error" x-text="error"></p>
+		<div class="wb-menu" x-show="panel==='options'">
+			<button type="button" :disabled="connection!=='connected'" @click="panel='clipboard'">Clipboard</button
+			><button type="button" @click="fullscreen()">Fullscreen</button
+			><button type="button" x-show="connection!=='disconnected'" @click="disconnect()">Disconnect</button>
+		</div>
+		<form x-show="panel==='clipboard'" @submit.prevent="sendClipboard()">
+			<p>Copy text received from the desktop, or paste text here to send it.</p>
+			<textarea
+				class="desktop-clipboard"
+				aria-label="Clipboard text"
+				:value="clipboard"
+				@input="clipboard=$event.target.value;clipboardDirty=true"
+			></textarea>
+			<p x-show="clipboardDirty&&remoteClipboard!==clipboard">
+				Your clipboard draft is kept while the desktop clipboard changes.
+			</p>
+			<button
+				type="button"
+				x-show="clipboardDirty&&remoteClipboard!==clipboard"
+				@click="clipboard=remoteClipboard;clipboardDirty=false"
+			>
+				Use desktop clipboard</button
+			><button type="submit" :disabled="connection!=='connected'">Send to desktop</button>
+		</form>
+	</dialog>
+</main>
+{{template "desktop-controller" .}} {{end}}

@@ -244,6 +244,7 @@ describe("/api/playbooks/[id]/run", () => {
 
 		try {
 			const response = route.DELETE({
+				url: new URL("http://test/api/playbooks/daily-research/run"),
 				params: { id: "daily-research" },
 			} as unknown as Parameters<typeof route.DELETE>[0])
 
@@ -263,6 +264,7 @@ describe("/api/playbooks/[id]/run", () => {
 		})
 
 		const response = route.DELETE({
+			url: new URL("http://test/api/playbooks/daily-research/run"),
 			params: { id: "daily-research" },
 		} as unknown as Parameters<typeof route.DELETE>[0])
 

@@ -1,0 +1,141 @@
+{{define "memory-editor-style"}}
+<style>
+	.memory-editor-dialog {
+		box-sizing: border-box;
+		font-family: inherit;
+		font-size: 14px;
+		line-height: 1.5;
+		padding: 0;
+		width: min(54rem, calc(100% - 2rem));
+		height: min(52rem, calc(100dvh - 4rem));
+		max-height: var(--memory-height, 92dvh);
+		max-width: 100%;
+		overflow: hidden;
+	}
+	.memory-editor-dialog[open] {
+		display: flex;
+		flex-direction: column;
+	}
+	.memory-editor-dialog header,
+	.memory-editor-dialog footer {
+		flex: none;
+		padding: 1rem;
+		border-bottom: 1px solid var(--clara-border);
+	}
+	.memory-editor-dialog header h2 {
+		margin: 0;
+	}
+	.memory-editor-dialog form {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.memory-editor-dialog .memory-editor-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+		padding: 1rem;
+	}
+	.memory-editor-dialog fieldset {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+	.memory-editor-dialog label {
+		display: block;
+		margin: 0.75rem 0;
+	}
+	.memory-editor-dialog button {
+		min-width: 44px;
+	}
+	.memory-editor-dialog textarea,
+	.memory-editor-dialog select,
+	.memory-editor-dialog input {
+		box-sizing: border-box;
+		font: inherit;
+		background: var(--clara-surface-raised);
+		color: inherit;
+		border: 1px solid var(--clara-border-strong);
+		min-height: 44px;
+		padding: 0.6rem;
+		display: block;
+		width: 100%;
+		margin-top: 0.3rem;
+	}
+	.memory-editor-dialog textarea {
+		line-height: 1.6;
+		resize: vertical;
+	}
+	.memory-editor-dialog details {
+		border-top: 1px solid var(--clara-border);
+		margin: 1rem 0;
+		padding-top: 1rem;
+	}
+	.memory-editor-dialog summary {
+		cursor: pointer;
+		min-height: 44px;
+	}
+	.memory-editor-dialog footer {
+		border-top: 1px solid var(--clara-border);
+		border-bottom: 0;
+		padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+	}
+	.memory-editor-dialog .editor-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
+	.memory-editor-dialog .editor-navigation {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.memory-editor-dialog footer p {
+		margin: 0.4rem 0 0;
+	}
+	.memory-editor-dialog .memory-conflict {
+		border: 1px solid var(--clara-warning-soft);
+		padding: 0.75rem;
+		overflow-wrap: anywhere;
+	}
+	.memory-editor-dialog pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		font: inherit;
+	}
+	.memory-editor-dialog [role="alert"] {
+		overflow-wrap: anywhere;
+	}
+	.memory-editor-dialog .receipt {
+		border: 1px solid var(--clara-border-focus);
+		padding: 0.75rem;
+		margin: 0.75rem 0;
+	}
+	.memory-editor-dialog .receipt button {
+		margin: 0.25rem;
+	}
+	@media (max-width: 48em) {
+		.memory-editor-dialog {
+			width: 100%;
+			height: var(--memory-height, 100dvh);
+			max-height: var(--memory-height, 100dvh);
+			margin: 0;
+			border: 0;
+		}
+		.memory-editor-dialog header,
+		.memory-editor-dialog footer {
+			padding: 0.75rem;
+		}
+		.memory-editor-dialog footer {
+			padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+		}
+		.memory-editor-dialog .memory-editor-scroll {
+			padding: 0.75rem;
+		}
+	}
+</style>
+{{end}}

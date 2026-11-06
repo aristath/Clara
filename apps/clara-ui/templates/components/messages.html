@@ -1,0 +1,1278 @@
+{{define "messages"}}
+<style>
+	clara-message {
+		display: block;
+		min-width: 0;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+		color-scheme: dark;
+	}
+	clara-message button.chat-media-preview:hover {
+		background: transparent;
+	}
+	clara-message .chat-message-content {
+		min-width: 0;
+		max-width: 100%;
+	}
+	clara-message .chat-message-content[role="button"] {
+		cursor: pointer;
+		border-radius: 6px;
+	}
+	clara-message .chat-message-content[role="button"]:hover {
+		background: var(--clara-hover-faint);
+	}
+	clara-message [data-select-message]:focus-visible {
+		outline: 2px solid var(--clara-text-soft);
+		outline-offset: 3px;
+		border-radius: 6px;
+	}
+	clara-message button.sfx-play-button {
+		appearance: none;
+		display: inline;
+		vertical-align: baseline;
+		font: inherit;
+		line-height: inherit;
+		color: var(--clara-warning-bright);
+		background: none;
+		border: 0;
+		padding: 0;
+		margin: 0 0.15em;
+		cursor: pointer;
+	}
+	clara-message .sfx-status {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	clara-message img,
+	clara-message video {
+		max-width: 100%;
+		max-height: 30rem;
+		vertical-align: middle;
+	}
+	clara-message .external-context-details {
+		color: var(--clara-muted-soft);
+		margin: 0.25rem 0;
+	}
+	clara-message .external-context-details pre {
+		max-height: 16rem;
+		overflow: auto;
+		white-space: pre-wrap;
+		font-size: 0.78rem;
+	}
+	clara-message table {
+		display: block;
+		max-width: 100%;
+		overflow-x: auto;
+		border-collapse: collapse;
+	}
+	clara-message th,
+	clara-message td {
+		border: 1px solid var(--clara-border-strong);
+		padding: 0.4rem;
+	}
+	clara-message button.tool-details {
+		appearance: none;
+		display: inline;
+		vertical-align: baseline;
+		font: inherit;
+		line-height: inherit;
+		color: var(--clara-muted-soft);
+		padding: 0;
+		margin: 0 0.15em;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+	clara-message button.tool-details:hover {
+		background: none;
+		color: var(--clara-text-soft);
+	}
+	clara-message button.tool-details.error {
+		color: var(--clara-error-bright);
+	}
+	clara-message .chat-message-edit-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		margin-top: 0.4rem;
+	}
+	clara-message .chat-message-edit-actions button {
+		font-size: 0.75rem;
+		padding: 0.25rem 0.5rem;
+		border: 0;
+		border-radius: 4px;
+		background: transparent;
+	}
+	clara-message textarea {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 5rem;
+		resize: vertical;
+		font: inherit;
+		line-height: 1.5;
+		background: var(--clara-input);
+		border: 1px solid var(--clara-border-focus);
+		border-radius: 4px;
+		padding: 0.5rem;
+		color: inherit;
+	}
+	clara-message .reaction-row {
+		display: flex;
+		gap: 0.25rem;
+	}
+	clara-message .reaction-row button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		padding: 0;
+		border: 0;
+		border-radius: 4px;
+		color: var(--clara-muted-soft);
+		background: transparent;
+	}
+	clara-message .reaction-row button[aria-pressed="true"] {
+		color: var(--clara-text);
+		background: var(--clara-hover-light);
+	}
+	clara-message .chat-message-meta {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin-bottom: 0.3rem;
+	}
+	clara-message .chat-message-queued {
+		display: inline-block;
+		padding: 0.05rem 0.45rem;
+		border: 1px solid var(--clara-selection-border);
+		border-radius: 999px;
+		font-size: 0.7rem;
+		font-weight: 600;
+		background: var(--clara-selection-hover);
+	}
+	clara-message .chat-message-streaming::before {
+		content: "";
+		width: 0.65rem;
+		height: 0.65rem;
+		border: 2px solid var(--clara-border-focus);
+		border-top-color: var(--clara-text-soft);
+		border-radius: 50%;
+		animation: chat-spin 0.8s linear infinite;
+	}
+	@keyframes chat-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		clara-message .chat-message-streaming::before {
+			animation: none;
+		}
+	}
+	[data-read-token] {
+		display: block;
+		height: 1px;
+	}
+	clara-message .markdown-content {
+		font-size: 1rem;
+		line-height: 1.58;
+		word-break: break-word;
+	}
+
+	clara-message .markdown-content p {
+		margin: 0 0 0.65em;
+	}
+
+	clara-message .markdown-content p:last-child {
+		margin-bottom: 0;
+	}
+
+	clara-message .markdown-content h1,
+	clara-message .markdown-content h2,
+	clara-message .markdown-content h3 {
+		margin: 0.85em 0 0.4em;
+		line-height: 1.2;
+	}
+
+	clara-message .markdown-content h1 {
+		font-size: 1.35rem;
+	}
+
+	clara-message .markdown-content h2 {
+		font-size: 1.15rem;
+	}
+
+	clara-message .markdown-content h3 {
+		font-size: 1rem;
+	}
+
+	clara-message .markdown-content ul,
+	clara-message .markdown-content ol {
+		margin: 0.45em 0;
+		padding-left: 1.4em;
+	}
+
+	clara-message .markdown-content li {
+		margin: 0.22em 0;
+	}
+
+	clara-message .markdown-content code {
+		padding: 0.1em 0.34em;
+		border: 1px solid light-dark(rgba(22, 22, 22, 0.12), rgba(225, 225, 225, 0.1));
+		border-radius: 4px;
+		background: light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.05));
+		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+		font-size: 0.9em;
+	}
+
+	clara-message .markdown-content pre {
+		min-width: 0;
+		max-width: 100%;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		margin: 0.65em 0;
+		padding: 0.8em 0.95em;
+		overflow-x: auto;
+		border: 1px solid light-dark(rgba(22, 22, 22, 0.12), rgba(225, 225, 225, 0.1));
+		border-radius: 7px;
+		background: light-dark(rgba(255, 255, 255, 0.55), rgba(0, 0, 0, 0.16));
+	}
+
+	clara-message .markdown-content pre code {
+		white-space: inherit;
+		overflow-wrap: inherit;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font-size: 1em;
+	}
+
+	clara-message .markdown-content blockquote {
+		margin: 0.55em 0;
+		padding: 0.25em 0.8em;
+		border-left: 3px solid light-dark(rgba(22, 22, 22, 0.22), rgba(225, 225, 225, 0.18));
+		color: var(--clara-muted-soft);
+	}
+
+	clara-message .markdown-content a {
+		color: var(--clara-text-soft);
+		text-decoration: underline;
+		text-underline-offset: 0.15em;
+	}
+
+	clara-message .markdown-content a:hover {
+		text-decoration: underline;
+	}
+
+	clara-message .markdown-content details {
+		margin: 0.5rem 0;
+	}
+
+	clara-message .markdown-content summary {
+		color: var(--clara-muted-soft);
+		cursor: pointer;
+		font-weight: 800;
+	}
+
+	clara-message .markdown-content .think {
+		color: var(--clara-muted-soft);
+		font-size: 0.88rem;
+	}
+
+	clara-message .markdown-content .activity-group {
+		margin-block: 0.55rem;
+	}
+
+	clara-message .markdown-content .activity-group > summary {
+		font-size: 0.9rem;
+		font-weight: 500;
+	}
+
+	clara-message .activity-group[data-processing="true"] > summary .activity-label {
+		animation: activity-pulse 1.5s ease-in-out infinite;
+	}
+
+	@keyframes activity-pulse {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.45;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.activity-group[data-processing="true"] > summary .activity-label {
+			animation: none;
+		}
+	}
+
+	clara-message .markdown-content .activity-steps {
+		margin-block: 0.6rem;
+		padding-left: 1.25rem;
+	}
+
+	clara-message .activity-steps > li {
+		margin-block: 0.6rem;
+	}
+
+	clara-message .activity-step-label {
+		color: var(--clara-muted-soft);
+		font-size: 0.88rem;
+	}
+
+	clara-message .activity-tools,
+	clara-message .activity-message-actions {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+
+	clara-message .activity-tools .tool-details {
+		text-align: start;
+	}
+
+	clara-message .activity-message-actions .reaction-row {
+		margin: 0;
+	}
+
+	clara-message .chat-message-audio {
+		display: grid;
+		gap: 0.5rem;
+		width: min(100%, 32rem);
+		margin-block: 0.75rem;
+	}
+
+	clara-message .chat-message-audio audio {
+		width: 100%;
+	}
+
+	clara-message .chat-message-audio p {
+		white-space: pre-wrap;
+	}
+
+	clara-message .message-images {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(8rem, 14rem));
+		gap: 0.6rem;
+		margin-top: 0.65rem;
+	}
+
+	clara-message button.chat-media-preview {
+		display: inline-block;
+		max-width: 100%;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		line-height: 0;
+		cursor: zoom-in;
+		vertical-align: middle;
+	}
+	clara-message button.chat-media-preview:focus-visible {
+		outline: 2px solid var(--clara-text-soft);
+		outline-offset: 3px;
+		border-radius: 7px;
+	}
+	clara-message .chat-media-preview video {
+		pointer-events: none;
+	}
+
+	clara-message .message-images img {
+		width: 100%;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+		border-radius: 7px;
+		border: 1px solid light-dark(rgba(22, 22, 22, 0.14), rgba(225, 225, 225, 0.12));
+	}
+
+	clara-message .reaction-row {
+		margin-top: 0.5rem;
+		opacity: 0;
+		transition: opacity 120ms ease;
+	}
+
+	.chat-message:hover clara-message .reaction-row,
+	clara-message .reaction-row:has([aria-pressed="true"]),
+	clara-message .reaction-row:focus-within {
+		opacity: 1;
+	}
+
+	@media (hover: none) {
+		clara-message .reaction-row {
+			opacity: 1;
+		}
+	}
+
+	.chat-message-dialog {
+		background: var(--clara-surface);
+		color: var(--clara-text);
+		border: 1px solid var(--clara-border-focus);
+		font: inherit;
+		max-width: min(54rem, 90vw);
+		max-height: 85dvh;
+		overflow: auto;
+	}
+	.chat-message-dialog::backdrop {
+		background: #000b;
+	}
+	.chat-message-dialog button {
+		font: inherit;
+		color: inherit;
+		background: transparent;
+		border: 1px solid var(--clara-border-focus);
+		padding: 0.5rem;
+		cursor: pointer;
+	}
+	.chat-message-dialog pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		font: inherit;
+	}
+	.chat-message-dialog img,
+	.chat-message-dialog video {
+		display: block;
+		max-width: 100%;
+		max-height: 70dvh;
+		margin-top: 1rem;
+	}
+</style>
+{{template "speech" .}}
+<script type="module">
+	import {
+		createClaraClient,
+		clientUuid,
+		normalizeContent,
+		reasoningSegments,
+		toolCallStatus,
+		isMessageStreaming,
+		sfxSource,
+		renderMarkdown,
+		SPEECH_RECIPE_MIME,
+		registerPlaybackAudio,
+		attachmentDetail,
+	} from "/generated/client.min.js"
+	const clara = createClaraClient()
+	const element = (tag, text) => {
+		const node = document.createElement(tag)
+		if (text !== undefined) node.textContent = text
+		return node
+	}
+	const mediaURL = (part) => part.url || clara.assets.url(part.assetId)
+	const localMediaId = (value) => {
+		try {
+			const url = new URL(value, location.origin)
+			const match = url.origin === location.origin && /^\/api\/(?:assets|media)\/([^/]+)$/.exec(url.pathname)
+			return match ? decodeURIComponent(match[1]) : null
+		} catch {
+			return null
+		}
+	}
+	// Markdown is parsed in an inert fragment. Unlike React, native HTML needs event attributes removed before insertion.
+	function markdown(text) {
+		const template = document.createElement("template")
+		template.innerHTML = renderMarkdown(text)
+		for (const node of template.content.querySelectorAll("*")) {
+			if (
+				node.namespaceURI !== "http://www.w3.org/1999/xhtml" ||
+				node.localName.includes("-") ||
+				[
+					"SCRIPT",
+					"STYLE",
+					"IFRAME",
+					"OBJECT",
+					"EMBED",
+					"LINK",
+					"META",
+					"BASE",
+					"FORM",
+					"INPUT",
+					"BUTTON",
+					"TEMPLATE",
+				].includes(node.tagName)
+			) {
+				node.remove()
+				continue
+			}
+			for (const attr of [...node.attributes]) {
+				if (
+					/^(on|x-|@|:)/i.test(attr.name) ||
+					[
+						"srcdoc",
+						"data-receipt",
+						"data-preview",
+						"data-message-action",
+						"data-message-id",
+						"data-select-message",
+					].includes(attr.name)
+				)
+					node.removeAttribute(attr.name)
+				if (["href", "src", "action", "formaction", "xlink:href"].includes(attr.name)) {
+					try {
+						if (
+							!["http:", "https:", "mailto:", "tel:"].includes(
+								new URL(attr.value, location.href).protocol,
+							)
+						)
+							node.removeAttribute(attr.name)
+					} catch {
+						node.removeAttribute(attr.name)
+					}
+				}
+			}
+		}
+		return template.content
+	}
+	// Keep disclosures, inline controls, and media DOM nodes alive while streamed prose changes around them.
+	function patch(parent, fresh) {
+		let current = parent.firstChild
+		for (const wanted of [...fresh.childNodes]) {
+			const key = wanted.nodeType === 1 ? wanted.getAttribute("data-key") : null
+			const matches = (node) =>
+				node &&
+				node.nodeType === wanted.nodeType &&
+				node.nodeName === wanted.nodeName &&
+				(node.nodeType !== 1 || node.getAttribute("data-key") === key)
+			if (!matches(current)) {
+				const existing = key ? [...parent.childNodes].find((node) => matches(node)) : null
+				if (existing) {
+					parent.insertBefore(existing, current)
+					current = existing
+				} else {
+					parent.insertBefore(wanted, current)
+					continue
+				}
+			}
+			if (current.nodeType === 3) {
+				if (current.textContent !== wanted.textContent) current.textContent = wanted.textContent
+			} else if (current.nodeType === 1) {
+				for (const attr of [...current.attributes])
+					if (!wanted.hasAttribute(attr.name) && attr.name !== "open") current.removeAttribute(attr.name)
+				for (const attr of [...wanted.attributes])
+					if (attr.name !== "open" && current.getAttribute(attr.name) !== attr.value)
+						current.setAttribute(attr.name, attr.value)
+				if (!["CLARA-SPEECH", "CLARA-SFX", "CLARA-HOST-AUDIO", "CLARA-AUDIO"].includes(current.tagName))
+					patch(current, wanted)
+			}
+			current = current.nextSibling
+		}
+		while (current) {
+			const next = current.nextSibling
+			current.remove()
+			current = next
+		}
+	}
+	class ClaraMessage extends HTMLElement {
+		connectedCallback() {
+			if (this._ready) return
+			this._ready = true
+			this.classList.add("message-prose")
+			this.slotPrefix = clientUuid()
+			this.payloads = new Map()
+			this.dialog = null
+			this.addEventListener("click", (event) => {
+				const action = event.target.closest("[data-message-action]")
+				if (action && this.contains(action)) {
+					this.action(action.dataset.messageAction, Number(action.dataset.messageId))
+					return
+				}
+				const receipt = event.target.closest("[data-receipt]")
+				if (receipt && this.contains(receipt)) {
+					event.preventDefault()
+					this.openReceipt(receipt)
+					return
+				}
+				const preview = event.target.closest("[data-preview]")
+				if (preview && this.contains(preview)) {
+					event.preventDefault()
+					this.openMedia(preview)
+					return
+				}
+				if (
+					event.target.closest("a,button,input,textarea,select,summary,audio,video,[contenteditable=true]") ||
+					window.getSelection()?.toString()
+				)
+					return
+				const source = event.target.closest("[data-select-message]")
+				if (source && this.contains(source)) this.action("select", Number(source.dataset.selectMessage))
+			})
+			this.addEventListener("input", (event) => {
+				if (event.target.matches('textarea[aria-label="Edit message"]'))
+					this.dispatchEvent(
+						new CustomEvent("chat-message-edit", { bubbles: true, detail: event.target.value }),
+					)
+			})
+			this.addEventListener("keydown", (event) => {
+				if (event.target.matches('textarea[aria-label="Edit message"]')) {
+					if (event.key === "Escape") this.action("cancel", this.row.message.id)
+					if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+						event.preventDefault()
+						this.action("save", this.row.message.id)
+					}
+				} else if (event.target.hasAttribute("data-select-message") && ["Enter", " "].includes(event.key)) {
+					event.preventDefault()
+					this.action("select", Number(event.target.dataset.selectMessage))
+				}
+			})
+		}
+		disconnectedCallback() {
+			queueMicrotask(() => {
+				if (!this.isConnected) this.dialog?.close()
+			})
+		}
+		action(action, id) {
+			this.dispatchEvent(new CustomEvent("chat-message-action", { bubbles: true, detail: { action, id } }))
+		}
+		selection(node, message) {
+			if (!this.controls.selectable || message?.id === undefined) return
+			node.dataset.selectMessage = message.id
+			node.setAttribute("role", "button")
+			node.tabIndex = 0
+		}
+		actions(message, reactions = false) {
+			const root = element("div")
+			root.dataset.key = "actions:" + message.id
+			const button = (label, action, disabled = this.controls.busy) => {
+				const node = element("button", label)
+				node.type = "button"
+				node.dataset.messageAction = action
+				node.dataset.messageId = message.id
+				node.disabled = Boolean(disabled)
+				return node
+			}
+			if (this.controls.selectedId === message.id) {
+				const toolbar = element("div")
+				toolbar.className = "chat-message-edit-actions"
+				toolbar.setAttribute("role", "group")
+				toolbar.setAttribute("aria-label", "Message actions")
+				if (message.role === "user") {
+					const edit = button("Edit", "edit")
+					edit.setAttribute("aria-label", "Edit and resend")
+					toolbar.append(edit)
+				}
+				const index = this.controls.messages.findIndex((row) => row.id === message.id)
+				toolbar.append(
+					button(
+						"Resend",
+						"resend",
+						this.controls.busy ||
+							(message.role !== "user" &&
+								!this.controls.messages.slice(0, index).some((row) => row.role === "user")),
+					),
+					button("Revert", "revert"),
+					button("Cancel", "cancel"),
+				)
+				root.append(toolbar)
+			}
+			if (
+				reactions &&
+				message.id !== undefined &&
+				!isMessageStreaming(message, this.controls.activeAssistantId ?? null)
+			) {
+				const row = element("div")
+				row.className = "reaction-row"
+				const paths = {
+					heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z",
+					thumbs_up: "M7 10v12H3V10h4Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h6a3 3 0 0 1 3 3l-2 7a3 3 0 0 1-3 2H7",
+					thumbs_down: "M7 14V2H3v12h4Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h6a3 3 0 0 0 3-3l-2-7a3 3 0 0 0-3-2H7",
+				}
+				for (const [type, path] of Object.entries(paths)) {
+					const node = button("", "react:" + type, this.controls.reactionBusy?.[message.id])
+					node.setAttribute("aria-label", type.replace("_", " "))
+					const active = this.controls.reactions?.[message.id] === type
+					node.setAttribute("aria-pressed", String(active))
+					node.innerHTML =
+						'<svg width="15" height="15" viewBox="0 0 24 24" fill="' +
+						(active ? "currentColor" : "none") +
+						'" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="' +
+						path +
+						'"></path></svg>'
+					row.append(node)
+				}
+				root.append(row)
+			}
+			return root
+		}
+		update(row, streaming, controls = {}) {
+			this.connectedCallback()
+			this.row = row
+			this.streaming = streaming
+			this.controls = controls
+			this.payloads.clear()
+			const body = element("div")
+			const content = element("div")
+			content.className = "chat-message-content markdown-content"
+			content.dataset.key = "content"
+			const editing = controls.editingId === row.message.id
+			if (editing) {
+				const input = element("textarea")
+				input.setAttribute("aria-label", "Edit message")
+				input.rows = 3
+				input.disabled = Boolean(controls.busy)
+				input.value = controls.editContent
+				body.append(input)
+			} else this.selection(content, row.message)
+			if (!row.activityOnly && (streaming || controls.queued)) {
+				const status = element("div", streaming ? "" : "queued")
+				status.className = streaming
+					? "chat-message-meta chat-message-streaming"
+					: "chat-message-meta chat-message-queued"
+				status.setAttribute("role", "status")
+				status.setAttribute("aria-label", streaming ? "Responding" : "Queued")
+				body.append(status)
+			}
+			const parts = editing
+				? row.parts.filter((part) => ["image", "external_context"].includes(part.type))
+				: row.parts
+			content.append(this.prose(parts, normalizeContent(row.message.content).parts, streaming))
+			body.append(content)
+			if (editing) {
+				const toolbar = element("div")
+				toolbar.className = "chat-message-edit-actions"
+				for (const [label, action] of [
+					["Resend", "save"],
+					["Revert", "revert"],
+					["Cancel", "cancel"],
+				]) {
+					const button = element("button", label)
+					button.type = "button"
+					button.dataset.messageAction = action
+					button.dataset.messageId = row.message.id
+					button.disabled = Boolean(controls.busy)
+					toolbar.append(button)
+				}
+				body.append(toolbar)
+			} else if (!row.activityOnly && controls.messages)
+				body.append(this.actions(row.message, row.message.role === "assistant"))
+			patch(this, body)
+			const input = this.querySelector('textarea[aria-label="Edit message"]')
+			if (input && input.value !== controls.editContent) input.value = controls.editContent
+			if (this.dialog?.dataset.receipt) {
+				const payload = this.payloads.get(this.dialog.dataset.receipt)
+				if (payload !== undefined) this.dialog.querySelector("code").textContent = payload
+				else this.dialog.close()
+			}
+		}
+		prose(parts, context, streaming) {
+			const slots = new Map()
+			const slot = (node, key, inline = false) => {
+				node.dataset.key = key
+				const id = this.slotPrefix + "-" + slots.size
+				slots.set(id, node)
+				return inline
+					? '<span data-clara-part="' + id + '"></span>'
+					: '\n\n<div data-clara-part="' + id + '"></div>\n\n'
+			}
+			const source = parts
+				.map((part, index) => {
+					if (part.type === "activity_group")
+						return slot(this.activity(part.group), "activity:" + part.group.key)
+					if (part.type === "text") {
+						if (part.source === "speech" && part.transcriptions?.length > 1) {
+							const alternatives = part.text.startsWith("Alternative microphone transcriptions")
+							const details = element("details")
+							details.append(
+								element("summary", alternatives ? "Microphone alternatives" : "Microphone transcripts"),
+							)
+							for (const record of part.transcriptions) {
+								const p = element("p")
+								p.append(
+									element("strong", record.label + ": "),
+									document.createTextNode(
+										record.error
+											? "Unavailable: " + record.error
+											: record.text || "No speech recognized",
+									),
+								)
+								details.append(p)
+							}
+							return (alternatives ? "" : part.text) + slot(details, "microphones:" + index)
+						}
+						return part.text
+					}
+					const node = this.part(part, context, streaming)
+					return node
+						? slot(
+								node,
+								part.type + ":" + (part.id || part.assetId || part.uri || index),
+								["tool_call", "tool_result"].includes(part.type),
+							)
+						: ""
+				})
+				.join("")
+			const prose = reasoningSegments(source)
+				.map((segment, index) => {
+					if (segment.type === "MESSAGE") return segment.body
+					const details = element("details")
+					details.open = streaming
+					details.append(element("summary", "Thinking"))
+					const think = element("div")
+					think.className = "think"
+					think.append(markdown(segment.body))
+					details.append(think)
+					return slot(details, "think:" + index)
+				})
+				.join("")
+			const result = markdown(prose)
+			for (const placeholder of result.querySelectorAll("[data-clara-part]")) {
+				const node = slots.get(placeholder.dataset.claraPart)
+				if (node) placeholder.replaceWith(node)
+			}
+			for (const image of result.querySelectorAll("img")) {
+				if (image.closest("[data-preview]")) continue
+				const id = localMediaId(image.getAttribute("src"))
+				if (!id) continue
+				const target =
+					image.parentElement?.tagName === "A" && image.parentElement.childNodes.length === 1
+						? image.parentElement
+						: image
+				const button = this.previewButton(id, image.alt || "image", image.getAttribute("src"), "image")
+				target.replaceWith(button)
+				button.append(image)
+			}
+			return result
+		}
+		receipt(key, label, payload, failed = false) {
+			this.payloads.set(key, typeof payload === "string" ? payload : JSON.stringify(payload, null, 2))
+			const button = element("button", label)
+			button.type = "button"
+			button.className = "tool-details" + (failed ? " error" : "")
+			button.dataset.receipt = key
+			button.setAttribute("aria-expanded", String(this.dialog?.dataset.receipt === key))
+			return button
+		}
+		part(part, context, streaming) {
+			const results = context.filter((p) => p.type === "tool_result")
+			if (part.type === "tool_call" || part.type === "tool_result") {
+				const status =
+					part.type === "tool_call"
+						? toolCallStatus(part, new Map(results.map((r) => [r.id, r])), streaming)
+						: null
+				const source = part.type === "tool_call" ? sfxSource(part) : null
+				if (source) {
+					const sound = element("clara-sfx")
+					sound.setAttribute("source", JSON.stringify(source))
+					sound.setAttribute("receipt", "play_sfx · " + status)
+					sound.toggleAttribute("pending", !["completed", "failed", "cancelled"].includes(status))
+					return sound
+				}
+				let payload = part.type === "tool_call" ? part.args : part.result
+				if (typeof payload === "string") {
+					try {
+						payload = JSON.parse(payload)
+					} catch {
+						/* Plain tool output stays plain text. */
+					}
+				}
+				return this.receipt(
+					part.id + ":" + part.type,
+					(part.type === "tool_call" ? "Tool call: " : "Tool result: ") +
+						part.name +
+						(status ? " · " + status : ""),
+					payload,
+					part.isError,
+				)
+			}
+			if (part.type === "external_context") {
+				const details = element("details")
+				details.className = "external-context-details"
+				details.append(
+					element("summary", (part.source === "web_upload" ? "Attachment · " : "Context · ") + part.label),
+				)
+				if (part.uri) details.append(element("div", part.uri))
+				if (part.mimeType) details.append(element("div", attachmentDetail(part.mimeType, part.sizeBytes)))
+				details.append(element(part.text ? "pre" : "p", part.text || "No readable context was provided."))
+				return details
+			}
+			if (part.type === "image" || part.type === "video") {
+				const button = this.previewButton(
+					part.assetId,
+					part.filename || part.alt || part.type,
+					mediaURL(part),
+					part.type,
+				)
+				const media = element(part.type === "image" ? "img" : "video")
+				media.src = mediaURL(part)
+				if (part.type === "image") {
+					media.alt = part.filename || part.alt || "Image"
+					media.loading = "lazy"
+				} else {
+					media.muted = true
+					media.playsInline = true
+					media.preload = "metadata"
+					media.setAttribute("aria-label", part.alt || part.filename || "Animation")
+				}
+				button.append(media)
+				if (part.type === "image") {
+					const grid = element("div")
+					grid.className = "message-images"
+					grid.append(button)
+					return grid
+				}
+				return button
+			}
+			if (part.type === "audio") {
+				const container = element("div")
+				container.className = "chat-message-audio"
+				const audio = element("clara-audio")
+				audio.setAttribute("src", mediaURL(part))
+				audio.setAttribute("filename", part.filename)
+				if (part.mimeType === SPEECH_RECIPE_MIME) {
+					const speech = element("clara-speech")
+					speech.setAttribute("asset-id", part.assetId)
+					if (part.speech)
+						speech.setAttribute(
+							"session-id",
+							this.controls.sessionId || new URLSearchParams(location.search).get("session") || "",
+						)
+					container.append(speech)
+				} else {
+					container.append(audio)
+					const download = element("a", part.filename)
+					download.href = mediaURL(part)
+					download.download = part.filename
+					container.append(download)
+				}
+				const host = element("clara-host-audio")
+				host.setAttribute("asset-id", part.assetId)
+				if (part.speech)
+					host.setAttribute(
+						"session-id",
+						this.controls.sessionId || new URLSearchParams(location.search).get("session") || "",
+					)
+				container.append(host)
+				if (part.transcript) {
+					const details = element("details")
+					details.append(element("summary", "Transcript"), element("p", part.transcript))
+					container.append(details)
+				}
+				return container
+			}
+			return null
+		}
+		activity(group) {
+			const contexts = new Map(group.entries.map((entry) => [entry.owner, entry.context]))
+			const parts = [...contexts.values()].flat()
+			const results = new Map(parts.filter((p) => p.type === "tool_result").map((p) => [p.id, p]))
+			const calls = group.entries.flatMap((entry) =>
+				entry.kind === "action" ? entry.parts.filter((p) => p.type === "tool_call") : [],
+			)
+			const pending = calls.findLast((call) =>
+				["running", "background pending"].includes(toolCallStatus(call, results, group.processing)),
+			)
+			const processing = group.processing || Boolean(pending)
+			const steps = group.entries.flatMap((entry) =>
+				entry.kind === "thinking"
+					? ["Thinking"]
+					: entry.parts.flatMap((part) => (part.type === "tool_call" ? [part.name] : [])),
+			)
+			const label =
+				steps.filter((step, index) => step !== "Thinking" || steps[index - 1] !== "Thinking").join(" • ") ||
+				group.entries.find((entry) => entry.kind === "action")?.parts[0]?.name ||
+				"Thinking"
+			const details = element("details")
+			details.className = "activity-group"
+			details.setAttribute("aria-busy", String(processing))
+			details.dataset.processing = String(processing)
+			const summary = element("summary"),
+				activityLabel = element("span", label + (processing ? "…" : ""))
+			activityLabel.className = "activity-label"
+			activityLabel.setAttribute("aria-live", "polite")
+			summary.append(activityLabel)
+			details.append(summary)
+			const list = element("ul")
+			list.className = "activity-steps"
+			for (const entry of group.entries) {
+				const li = element("li")
+				li.dataset.key = entry.key
+				const source = this.controls.messages?.[entry.owner]
+				this.selection(li, source)
+				if (entry.kind === "thinking") {
+					const label = element("span", "Thinking")
+					label.className = "activity-step-label"
+					li.append(label)
+					const think = element("div")
+					think.className = "think"
+					think.append(markdown(entry.text))
+					li.append(think)
+				} else {
+					const tools = element("div")
+					tools.className = "activity-tools"
+					for (const part of entry.parts) {
+						const node = this.part(part, parts, group.processing)
+						if (node) tools.append(node)
+					}
+					li.append(tools)
+				}
+				if (
+					source &&
+					this.controls.activityOnlyIds?.includes(source.id) &&
+					group.entries.findLast((item) => item.owner === entry.owner) === entry
+				) {
+					const actions = this.actions(source, true)
+					actions.className = "activity-message-actions"
+					li.append(actions)
+				}
+				list.append(li)
+			}
+			details.append(list)
+			return details
+		}
+		previewButton(id, label, url, type) {
+			const button = element("button")
+			button.type = "button"
+			button.className = "chat-media-preview"
+			button.dataset.preview = id
+			button.dataset.url = url
+			button.dataset.mediaType = type
+			button.setAttribute("aria-label", "Preview " + label)
+			return button
+		}
+		panel(label, opener, modal = true) {
+			this.dialog?.close()
+			const dialog = element("dialog")
+			dialog.className = "chat-message-dialog"
+			dialog.setAttribute("aria-label", label)
+			dialog.setAttribute("role", "dialog")
+			dialog.setAttribute("aria-modal", String(modal))
+			const close = element("button", "Close")
+			close.type = "button"
+			close.addEventListener("click", () => dialog.close())
+			dialog.append(close)
+			dialog.addEventListener("click", (event) => {
+				if (event.target === dialog) dialog.close()
+			})
+			const dismiss = (event) => {
+				if (
+					(event.type === "keydown" && event.key === "Escape") ||
+					(event.type === "pointerdown" && !dialog.contains(event.target) && !opener.contains(event.target))
+				)
+					dialog.close()
+			}
+			if (!modal) {
+				document.addEventListener("pointerdown", dismiss)
+				document.addEventListener("keydown", dismiss)
+			}
+			dialog.addEventListener("close", () => {
+				document.removeEventListener("pointerdown", dismiss)
+				document.removeEventListener("keydown", dismiss)
+				opener.setAttribute("aria-expanded", "false")
+				dialog.remove()
+				if (this.dialog === dialog) {
+					this.dialog = null
+					if (opener.isConnected) opener.focus({ preventScroll: true })
+				}
+			})
+			document.body.append(dialog)
+			this.dialog = dialog
+			opener.setAttribute("aria-expanded", "true")
+			return dialog
+		}
+		openReceipt(button) {
+			const payload = this.payloads.get(button.dataset.receipt)
+			if (payload === undefined) return
+			const dialog = this.panel(button.textContent, button, false)
+			dialog.classList.add("tool-receipt-panel")
+			dialog.dataset.receipt = button.dataset.receipt
+			const pre = element("pre")
+			pre.append(element("code", payload))
+			dialog.append(pre)
+			dialog.show()
+			const anchor = button.getBoundingClientRect(),
+				bounds = dialog.getBoundingClientRect()
+			dialog.style.cssText =
+				"position:fixed;margin:0;max-height:60dvh;left:" +
+				Math.max(16, Math.min(anchor.left, innerWidth - bounds.width - 16)) +
+				"px;top:" +
+				Math.max(16, Math.min(anchor.bottom + 6, innerHeight - bounds.height - 16)) +
+				"px"
+			dialog.querySelector("button").focus()
+		}
+		openMedia(button) {
+			this.dispatchEvent(
+				new CustomEvent("preview-chat-media", { bubbles: true, detail: { id: button.dataset.preview } }),
+			)
+		}
+	}
+	class ClaraSfx extends HTMLElement {
+		static observedAttributes = ["receipt", "pending"]
+		connectedCallback() {
+			if (this.button) return
+			this.button = element("button")
+			this.button.type = "button"
+			this.button.className = "sfx-play-button"
+			this.status = element("span")
+			this.status.className = "sfx-status"
+			this.status.setAttribute("aria-live", "polite")
+			this.errorOutput = element("span")
+			this.errorOutput.className = "sfx-status"
+			this.errorOutput.setAttribute("role", "alert")
+			this.button.addEventListener("click", () => {
+				if (this.playback) void this.stop()
+				else void this.play()
+			})
+			this.append(this.button, this.status, this.errorOutput)
+			this.render()
+		}
+		attributeChangedCallback() {
+			if (this.button) this.render()
+		}
+		render() {
+			const source = JSON.parse(this.getAttribute("source")),
+				playing = Boolean(this.playback)
+			this.button.textContent = playing ? "■" : "▶"
+			this.button.setAttribute(
+				"aria-label",
+				(playing ? "Stop" : "Replay") + " sound on Clara: " + source.sequence,
+			)
+			this.button.setAttribute("aria-pressed", String(playing))
+			this.button.disabled = this.stopping || (this.hasAttribute("pending") && !playing)
+			this.button.title = source.sequence + "\n" + this.getAttribute("receipt")
+			this.status.textContent = this.getAttribute("receipt") + (playing ? " · Playing on Clara" : "")
+		}
+		async play() {
+			const source = JSON.parse(this.getAttribute("source"))
+			const playback = { id: "sfx-" + clientUuid(), controller: new AbortController() }
+			this.playback = playback
+			this.errorOutput.textContent = ""
+			this.render()
+			try {
+				const result = await clara.audio.playSounds(source.sequence, undefined, {
+					duration: source.duration,
+					playbackId: playback.id,
+					signal: playback.controller.signal,
+				})
+				if (this.playback !== playback || playback.controller.signal.aborted) return
+				if (result.looping && result.playbackId === playback.id) {
+					this.poll(playback)
+					return
+				}
+			} catch (error) {
+				if (!playback.controller.signal.aborted) this.errorOutput.textContent = error.message
+			}
+			if (this.playback === playback) {
+				this.playback = null
+				this.render()
+			}
+		}
+		async poll(playback) {
+			if (this.playback !== playback || this.stopping) return
+			try {
+				const { status } = await clara.audio.breathing(playback.controller.signal)
+				if (this.playback !== playback || this.stopping) return
+				if (!status.playing || status.playbackId !== playback.id) {
+					this.playback = null
+					this.render()
+					return
+				}
+			} catch {
+				/* Keep Stop available during a transient connection failure. */
+			}
+			if (this.playback === playback && !this.stopping) this.timer = setTimeout(() => this.poll(playback), 750)
+		}
+		async stop() {
+			const playback = this.playback
+			if (!playback || this.stopping) return
+			this.stopping = true
+			clearTimeout(this.timer)
+			this.render()
+			try {
+				await clara.audio.stopSounds(playback.id)
+			} catch (error) {
+				this.errorOutput.textContent = error.message
+			} finally {
+				playback.controller.abort()
+				if (this.playback === playback) this.playback = null
+				this.stopping = false
+				this.render()
+			}
+		}
+		disconnectedCallback() {
+			queueMicrotask(() => {
+				if (this.isConnected) return
+				clearTimeout(this.timer)
+				const playback = this.playback
+				this.playback = null
+				if (playback) {
+					playback.controller.abort()
+					void clara.audio.stopSounds(playback.id).catch(() => {})
+				}
+			})
+		}
+	}
+	customElements.define("clara-sfx", ClaraSfx)
+	class ClaraAudio extends HTMLElement {
+		static get observedAttributes() {
+			return ["src", "filename"]
+		}
+		attributeChangedCallback(name, _previous, value) {
+			if (!this.player) return
+			if (name === "src") this.player.src = value || ""
+			if (name === "filename") this.player.setAttribute("aria-label", "Play " + (value || "audio"))
+		}
+		connectedCallback() {
+			if (!this.player) {
+				this.player = element("audio")
+				this.player.controls = true
+				this.player.preload = "metadata"
+				this.player.src = this.getAttribute("src")
+				this.player.setAttribute("aria-label", "Play " + this.getAttribute("filename"))
+				this.append(this.player)
+			}
+			this.stopLevel ||= registerPlaybackAudio(this.player)
+		}
+		disconnectedCallback() {
+			queueMicrotask(() => {
+				if (!this.isConnected) {
+					this.stopLevel?.()
+					this.stopLevel = null
+				}
+			})
+		}
+	}
+	customElements.define("clara-audio", ClaraAudio)
+	class ClaraHostAudio extends HTMLElement {
+		connectedCallback() {
+			if (this.button) return
+			this.button = element("button", "Play on Clara")
+			this.button.type = "button"
+			this.button.setAttribute("aria-label", "Play on Clara")
+			this.errorOutput = element("span")
+			this.errorOutput.setAttribute("role", "alert")
+			this.button.addEventListener("click", () => void this.toggle())
+			this.append(this.button, this.errorOutput)
+		}
+		async toggle() {
+			const sequence = (this.sequence = (this.sequence || 0) + 1)
+			const playing = this.playing
+			this.errorOutput.textContent = ""
+			if (!playing) {
+				this.playing = true
+				this.button.textContent = "Stop on Clara"
+				this.button.setAttribute("aria-label", "Stop on Clara")
+			}
+			try {
+				if (playing) await clara.audio.stop()
+				else await clara.audio.play(this.getAttribute("asset-id"), this.getAttribute("session-id") || undefined)
+			} catch (error) {
+				if (sequence === this.sequence) this.errorOutput.textContent = error.message
+			} finally {
+				if (sequence !== this.sequence) return
+				this.playing = false
+				this.button.textContent = "Play on Clara"
+				this.button.setAttribute("aria-label", "Play on Clara")
+			}
+		}
+	}
+	customElements.define("clara-host-audio", ClaraHostAudio)
+
+	customElements.define("clara-message", ClaraMessage)
+</script>
+{{end}}

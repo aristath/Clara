@@ -95,7 +95,7 @@ No session recordings are created.
 
 The [server bridge](../src/server/desktop.ts) connects directly to Apache `guacd`;
 there is no separate Guacamole web login, database or Java application.
-The [viewer](../apps/clara-web/src/routes/Desktop.tsx) uses the pinned upstream
+The [viewer](../apps/clara-ui/templates/components/desktop.html) uses the pinned upstream
 Apache browser library bundled in the web build. Development and preview proxy
 the desktop WebSocket to Core alongside the existing terminal socket.
 

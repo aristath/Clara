@@ -1,0 +1,613 @@
+{{define "files-controller"}}
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import "/generated/editor.min.js"
+	import {
+		preserveBrowserRecord,
+		recoverBrowserRecord,
+		live,
+		createClaraClient,
+		EXPECTED_USER_HEADER,
+		sortFileEntries,
+		pathCrumbs,
+		joinPath,
+		parentPath,
+		formatFileDate,
+		formatFileSize,
+		sameBytes,
+		editorLanguageForPath,
+		editorLanguageLabel,
+	} from "/generated/client.min.js"
+	Alpine.data("filesPage", () => {
+		let scope = null
+		const scopedFetch = (input, init = {}) => {
+				const headers = new Headers(init.headers)
+				if (scope) headers.set(EXPECTED_USER_HEADER, scope)
+				return fetch(input, {
+					...init,
+					headers,
+					signal: init.signal
+						? AbortSignal.any([init.signal, AbortSignal.timeout(45000)])
+						: AbortSignal.timeout(45000),
+				})
+			},
+			clara = createClaraClient({ fetcher: scopedFetch })
+
+		return {
+			profile: null,
+			version: 0,
+			readVersion: 0,
+			selectionVersion: 0,
+			previewVersion: 0,
+			imageVersion: 0,
+			recover: null,
+			writeVersion: 0,
+			reloading: false,
+			loading: false,
+			busy: false,
+			previewLoading: false,
+			error: "",
+			previewError: "",
+			notice: "",
+			path: "",
+			requestedPath: "",
+			listing: null,
+			selected: null,
+			preview: null,
+			draft: "",
+			baseline: null,
+			draftBlocked: false,
+			sort: { field: "name", direction: "ascending" },
+			panel: "",
+			name: "",
+			uploads: [],
+			uploadJournal: [],
+			uploadJournalBlocked: false,
+			authPoll: null,
+			formatFileDate,
+			formatFileSize,
+			editorLanguageForPath,
+			editorLanguageLabel,
+			joinPath,
+			get dirty() {
+				return this.baseline !== null && this.draft !== this.baseline
+			},
+			get entries() {
+				return sortFileEntries(this.listing?.entries ?? [], this.sort)
+			},
+			get directories() {
+				return (this.listing?.entries ?? []).filter((entry) => entry.type === "dir")
+			},
+			get crumbs() {
+				return pathCrumbs(this.path)
+			},
+			get editable() {
+				return (
+					this.selected?.type === "file" &&
+					this.preview?.textLike &&
+					!this.preview.truncated &&
+					!this.preview.readOnly
+				)
+			},
+			get draftKey() {
+				return "clara-ui-files:" + this.profile + ":" + this.selected?.path
+			},
+			get uploadKey() {
+				return "clara-ui-files-upload:" + this.profile
+			},
+			get rawUrl() {
+				return this.selected
+					? clara.files.rawUrl(this.selected.path) +
+							"&expectedUserId=" +
+							encodeURIComponent(this.profile) +
+							"&view=" +
+							this.imageVersion
+					: ""
+			},
+			init() {
+				this.wake = async () => {
+					if (document.visibilityState !== "visible" || this.reloading) return
+					try {
+						if (this.profile) await this.authorized()
+						if (!this.busy) void this.load(this.path)
+					} catch (error) {
+						if (!this.scopeError(error)) this.error = error.message
+					}
+				}
+				for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
+				document.addEventListener("visibilitychange", this.wake)
+				this.authPoll = setInterval(async () => {
+					if (this.profile && document.visibilityState === "visible")
+						try {
+							await this.authorized()
+						} catch (error) {
+							if (!this.scopeError(error)) this.error = error.message
+						}
+				}, 5000)
+				this.recover = live.subscribeReset(this.wake)
+				void this.load("")
+			},
+			destroy() {
+				this.persist()
+				this.recover?.()
+				this.version++
+				this.selectionVersion++
+				clearInterval(this.authPoll)
+				for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
+				document.removeEventListener("visibilitychange", this.wake)
+			},
+			scopeError(error) {
+				if (error.status === 401 || (error.status === 409 && error.message.includes("Profile changed"))) {
+					this.reloadProfile()
+					return true
+				}
+				return false
+			},
+			async authorized() {
+				const auth = await clara.auth.status()
+				if (!auth.authenticated || auth.activeUserId !== this.profile)
+					throw Object.assign(Error("Profile changed. Refresh Files before continuing."), { status: 409 })
+			},
+			reloadProfile() {
+				if (this.reloading) return
+				this.persist()
+				this.version++
+				this.selectionVersion++
+				this.listing = this.selected = this.preview = null
+				this.draft = ""
+				this.baseline = null
+				this.uploads = []
+				this.uploadJournal = []
+				this.profile = scope = null
+				this.reloading = true
+				location.reload()
+			},
+			persist() {
+				if (this.profile && this.draftBlocked) this.draftBlocked = !recoverBrowserRecord(this.draftKey)
+				if (!this.profile || !this.selected || this.draftBlocked) return
+				try {
+					if (this.dirty)
+						sessionStorage.setItem(
+							this.draftKey,
+							JSON.stringify({ draft: this.draft, baseline: this.baseline }),
+						)
+					else if (this.baseline !== null) sessionStorage.removeItem(this.draftKey)
+				} catch {}
+			},
+			restore() {
+				let raw
+				try {
+					raw = sessionStorage.getItem(this.draftKey)
+					const saved = JSON.parse(raw || "null")
+					if (saved) {
+						if (typeof saved.draft !== "string" || typeof saved.baseline !== "string")
+							throw Error("Unreadable draft")
+						this.draft = saved.draft
+						this.baseline = saved.baseline
+					}
+				} catch {
+					this.draftBlocked = !preserveBrowserRecord(this.draftKey, raw)
+					this.notice =
+						"Saved draft could not be read. Its original record is retained; other files remain available."
+				}
+			},
+			clearSelection(discard = false) {
+				if (discard && !this.draftBlocked) {
+					try {
+						sessionStorage.removeItem(this.draftKey)
+					} catch {}
+				} else this.persist()
+				this.selectionVersion++
+				this.selected = this.preview = null
+				this.previewError = ""
+				this.previewLoading = false
+				this.draft = ""
+				this.baseline = null
+				this.draftBlocked = false
+			},
+			async load(target = this.path) {
+				if (this.busy || this.loading || this.reloading) return
+				const version = this.version,
+					request = ++this.readVersion,
+					epoch = this.writeVersion
+				this.requestedPath = target
+				this.loading = true
+				try {
+					const auth = await clara.auth.status()
+					if (version !== this.version || epoch !== this.writeVersion) return
+					const profile = auth.authenticated ? auth.activeUserId : null
+					if (this.profile && profile !== this.profile) {
+						this.reloadProfile()
+						return
+					}
+					if (!profile) {
+						this.error = ""
+						return
+					}
+					if (profile !== this.profile) {
+						this.profile = scope = profile
+						this.restoreUploads()
+					}
+					const listing = await clara.files.list(target),
+						current = await clara.auth.status()
+					if (version !== this.version || request !== this.readVersion || epoch !== this.writeVersion) return
+					if (!current.authenticated || current.activeUserId !== profile) {
+						this.reloadProfile()
+						return
+					}
+					if (listing.path !== this.path) this.clearSelection(true)
+					this.path = listing.path
+					this.listing = listing
+					this.error = ""
+					if (this.selected) {
+						const entry = listing.entries.find((entry) => entry.path === this.selected.path)
+						if (entry) {
+							this.selected = entry
+							if (entry.type === "file") await this.loadPreview()
+						} else if (!this.dirty) this.clearSelection()
+						else
+							this.notice =
+								"The selected file is no longer listed. Your draft is kept until you save or discard it."
+					}
+				} catch (error) {
+					if (this.scopeError(error)) return
+					if (version === this.version && request === this.readVersion) this.error = error.message
+				} finally {
+					if (version === this.version && request === this.readVersion) this.loading = false
+				}
+			},
+			async openPath(path) {
+				if (this.busy) return
+				if (this.dirty && !confirm("Discard unsaved file changes?")) return
+				this.readVersion++
+				this.loading = false
+				await this.load(path)
+			},
+			async select(entry) {
+				if (
+					this.busy ||
+					(this.loading && this.requestedPath !== this.path) ||
+					entry.path === this.selected?.path
+				)
+					return
+				if (this.dirty && !confirm("Discard unsaved file changes?")) return
+				this.clearSelection(this.dirty)
+				this.selected = entry
+				this.notice = ""
+				this.restore()
+				if (entry.type === "file") await this.loadPreview()
+			},
+			async openEntry(entry) {
+				if (entry.type === "dir") await this.openPath(entry.path)
+				else await this.select(entry)
+			},
+			async loadPreview() {
+				if (this.selected?.type !== "file") return
+				const path = this.selected.path,
+					selection = this.selectionVersion,
+					version = this.version,
+					epoch = this.writeVersion,
+					request = ++this.previewVersion
+				const current = () =>
+					selection === this.selectionVersion &&
+					version === this.version &&
+					epoch === this.writeVersion &&
+					request === this.previewVersion
+				this.previewLoading = true
+				try {
+					const preview = await clara.files.read(path),
+						auth = await clara.auth.status()
+					if (!current()) return
+					if (!auth.authenticated || auth.activeUserId !== this.profile) {
+						this.reloadProfile()
+						return
+					}
+					const wasDirty = this.dirty
+					this.preview = preview
+					this.previewError = ""
+					if (preview.textLike) {
+						if (!wasDirty) this.draft = preview.content
+						this.baseline = preview.content
+						this.persist()
+					}
+				} catch (error) {
+					if (this.scopeError(error)) return
+					if (current()) this.previewError = error.message
+				} finally {
+					if (current()) this.previewLoading = false
+				}
+			},
+			edit(change) {
+				if (change?.id !== this.selected?.path || !this.editable || this.busy) return
+				this.draft = change.value
+				this.notice = ""
+				this.persist()
+			},
+			changeSort(field) {
+				this.sort = {
+					field,
+					direction:
+						this.sort.field === field
+							? this.sort.direction === "ascending"
+								? "descending"
+								: "ascending"
+							: field === "name"
+								? "ascending"
+								: "descending",
+				}
+			},
+			async action(work) {
+				if (this.busy) return
+				const version = this.version,
+					selection = this.selectionVersion
+				this.busy = true
+				this.writeVersion++
+				this.readVersion++
+				this.loading = false
+				this.notice = ""
+				try {
+					await this.authorized()
+					await work(() => version === this.version && selection === this.selectionVersion)
+				} catch (error) {
+					if (!this.scopeError(error) && version === this.version) this.notice = error.message
+				} finally {
+					if (version === this.version) {
+						this.busy = false
+						this.persist()
+					}
+				}
+			},
+			async save() {
+				if (!this.editable || !this.dirty) return
+				const path = this.selected.path,
+					content = this.draft
+				await this.action(async (current) => {
+					try {
+						await clara.files.write(path, content)
+					} catch (error) {
+						if (this.scopeError(error)) return
+						const saved = await clara.files.read(path).catch(() => null)
+						if (!saved?.textLike || saved.truncated || saved.content !== content) throw error
+					}
+					if (!current()) return
+					this.baseline = content
+					this.notice = "Saved"
+					await this.loadPreview()
+				})
+				await this.load()
+			},
+			openPanel(panel = "options") {
+				this.panel = panel
+				if (panel === "rename") this.name = this.selected?.name ?? ""
+				else if (panel === "file" || panel === "mkdir") this.name = ""
+				this.$refs.options.showModal()
+			},
+			closePanel() {
+				this.$refs.options.close()
+				this.panel = ""
+				this.$refs.optionsButton.focus()
+			},
+			async create() {
+				const name = this.name.trim(),
+					kind = this.panel,
+					path = joinPath(this.path, name)
+				if (!name || !["file", "mkdir"].includes(kind)) return
+				await this.action(async (current) => {
+					let recovered = false
+					try {
+						await clara.files.action({ action: kind, path, ...(kind === "file" ? { content: "" } : {}) })
+					} catch (error) {
+						if (this.scopeError(error)) return
+						const listing = await clara.files.list(this.path).catch(() => null),
+							entry = listing?.entries.find((entry) => entry.path === path)
+						if (kind === "mkdir" ? entry?.type !== "dir" : entry?.type !== "file") throw error
+						if (kind === "file") {
+							const saved = await clara.files.read(path).catch(() => null)
+							if (!saved?.textLike || saved.content !== "" || saved.truncated) throw error
+						}
+						recovered = true
+					}
+					if (current()) {
+						this.name = ""
+						this.closePanel()
+						this.notice = recovered ? "Item available." : "Created"
+					}
+				})
+				await this.load()
+			},
+			async rename() {
+				if (!this.selected || !this.name.trim() || this.name.trim() === this.selected.name) return
+				if (this.dirty && !confirm("Rename this file and discard unsaved file changes?")) return
+				const entry = { ...this.selected },
+					nextPath = joinPath(parentPath(entry.path), this.name.trim())
+				await this.action(async (current) => {
+					try {
+						await clara.files.action({ action: "rename", path: entry.path, nextPath })
+					} catch (error) {
+						if (this.scopeError(error)) return
+						const listing = await clara.files.list(this.path).catch(() => null),
+							next = listing?.entries.find((item) => item.path === nextPath)
+						if (
+							!listing ||
+							listing.entries.some((item) => item.path === entry.path) ||
+							next?.type !== entry.type
+						)
+							throw error
+					}
+					if (current()) {
+						this.clearSelection(true)
+						this.closePanel()
+						this.notice = "Renamed"
+					}
+				})
+				await this.load()
+			},
+			async remove() {
+				const entry = this.selected
+				if (
+					!entry ||
+					!confirm(
+						"Delete " +
+							(entry.type === "dir" ? "folder and everything inside" : "file") +
+							" @/" +
+							entry.path +
+							(this.dirty ? " and discard unsaved changes" : "") +
+							"?",
+					)
+				)
+					return
+				await this.action(async (current) => {
+					try {
+						await clara.files.action({ action: "delete", path: entry.path })
+					} catch (error) {
+						if (this.scopeError(error)) return
+						const listing = await clara.files.list(this.path).catch(() => null)
+						if (!listing || listing.entries.some((item) => item.path === entry.path)) throw error
+					}
+					if (current()) {
+						this.clearSelection(true)
+						this.closePanel()
+						this.notice = "Deleted"
+					}
+				})
+				await this.load()
+			},
+			async copyPath() {
+				if (!this.selected) return
+				try {
+					await this.authorized()
+					await navigator.clipboard.writeText("@/" + this.selected.path)
+					this.notice = "Copied"
+					this.closePanel()
+				} catch (error) {
+					if (!this.scopeError(error)) this.notice = "Could not copy path. " + error.message
+				}
+			},
+			retainUploadJournal(raw) {
+				this.uploadJournalBlocked = !preserveBrowserRecord(this.uploadKey, raw)
+				this.notice =
+					"Some saved upload progress could not be read. Its original record is retained; healthy files remain available."
+			},
+			restoreUploads() {
+				let raw
+				try {
+					raw = sessionStorage.getItem(this.uploadKey)
+					const saved = JSON.parse(raw || "[]")
+					if (!Array.isArray(saved)) throw Error("Unreadable progress")
+					this.uploadJournal = saved
+						.filter((item) => item && typeof item.path === "string" && item.path)
+						.map((item) => ({
+							path: item.path,
+							name: typeof item.name === "string" ? item.name : item.path.split("/").at(-1),
+							status: typeof item.status === "string" ? item.status : "unconfirmed",
+						}))
+					if (this.uploadJournal.length !== saved.length) this.retainUploadJournal(raw)
+				} catch {
+					this.uploadJournal = []
+					this.retainUploadJournal(raw)
+				}
+			},
+			journalUploads() {
+				if (this.profile && this.uploadJournalBlocked)
+					this.uploadJournalBlocked = !recoverBrowserRecord(this.uploadKey)
+				this.uploadJournal = this.uploads
+					.filter((item) => item.status !== "available")
+					.map((item) => ({ name: item.file?.name ?? item.name, path: item.path, status: item.status }))
+				if (this.uploadJournalBlocked) return
+				try {
+					if (this.uploadJournal.length)
+						sessionStorage.setItem(this.uploadKey, JSON.stringify(this.uploadJournal))
+					else sessionStorage.removeItem(this.uploadKey)
+				} catch {}
+			},
+			chooseUploads(files) {
+				if (!files?.length || this.busy) return
+				const pending = this.uploads.length
+					? this.uploads.filter((item) => item.status !== "available")
+					: this.uploadJournal.map((item) => ({ ...item, file: null, error: "" }))
+				for (const file of Array.from(files)) {
+					const matches = pending.filter((item) => (item.file?.name ?? item.name) === file.name),
+						inFolder = matches.find((item) => parentPath(item.path) === this.path)
+					if (matches.length > 1 && !inFolder) {
+						this.notice =
+							"Open the original folder before reselecting " +
+							file.name +
+							"; several uploads use this name."
+						return
+					}
+					const path = (inFolder ?? matches[0])?.path ?? joinPath(this.path, file.name),
+						index = pending.findIndex((item) => item.path === path),
+						item = { file, path, status: "pending", error: "" }
+					if (index >= 0) pending[index] = item
+					else pending.push(item)
+				}
+				this.uploads = pending
+				this.journalUploads()
+				void this.resumeUploads()
+			},
+			async uploadedAlready(item) {
+				try {
+					const folder = parentPath(item.path),
+						listing = await clara.files.list(folder),
+						entry = listing.entries.find((entry) => entry.path === item.path)
+					if (entry?.type !== "file" || entry.sizeBytes !== item.file.size) return false
+					const response = await scopedFetch(clara.files.rawUrl(item.path))
+					return response.ok && (await sameBytes(item.file.stream(), response.body))
+				} catch {
+					return false
+				}
+			},
+			async resumeUploads() {
+				if (!this.uploads.some((item) => item.file && item.status !== "available")) return
+				await this.action(async (current) => {
+					for (const item of this.uploads) {
+						if (!item.file || item.status === "available") continue
+						item.status = "checking"
+						this.journalUploads()
+						try {
+							if (!(await this.uploadedAlready(item)))
+								await clara.files.upload(parentPath(item.path), [item.file])
+							if (!current()) return
+							item.status = "available"
+							item.error = ""
+						} catch (error) {
+							if (this.scopeError(error)) return
+							if (await this.uploadedAlready(item)) {
+								item.status = "available"
+								item.error = ""
+							} else {
+								item.status = "unconfirmed"
+								item.error = error.message
+								this.notice =
+									"Upload not confirmed. The selected files are kept; resume to verify completed files before sending remaining ones."
+								this.journalUploads()
+								return
+							}
+						}
+						this.journalUploads()
+					}
+					if (current()) {
+						this.notice = this.uploadJournal.length
+							? "Selected files are available. Reselect remaining files to finish the upload."
+							: "Uploaded"
+						this.uploads = this.uploads.filter((item) => item.status !== "available")
+						this.$refs.upload.value = ""
+						this.closePanel()
+					}
+				})
+				await this.load()
+			},
+			clearUploads() {
+				if (this.busy) return
+				this.uploads = []
+				this.uploadJournal = []
+				try {
+					sessionStorage.removeItem(this.uploadKey)
+					this.uploadJournalBlocked = false
+				} catch {}
+				this.$refs.upload.value = ""
+			},
+		}
+	})
+</script>
+{{end}}

@@ -2,8 +2,11 @@ package core
 
 import (
 	"context"
+	ui "github.com/aristath/Clara/apps/clara-ui"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 
 	"github.com/aristath/Clara/packages/core/domains"
 )
@@ -21,7 +24,7 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy *url.U
 	domain := domains.New(root, appRoot, defaultUser, func(ctx context.Context, action, user string, args any) (any, error) {
 		return CallLegacyEffect(ctx, legacy, credential, action, user, args)
 	})
-	remaining := NewLegacyHandler(legacy, credential)
+	remaining := ui.NewHandler(os.DirFS(filepath.Join(appRoot, "apps/clara-ui/web")), os.DirFS(filepath.Join(appRoot, "apps/clara-ui/templates")), NewLegacyHandler(legacy, credential))
 	handler := authentication.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, _ := IdentityFrom(r)
 		r = r.WithContext(domains.WithConsumer(r.Context(), OwnerProcess(r)))

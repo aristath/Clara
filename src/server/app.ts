@@ -1,6 +1,5 @@
 import { Hono } from "hono"
 import { runWithUserContext } from "$lib/server/core/users"
-import { serveReactAppPath, serveRootStaticPath } from "$lib/server/web/react-app"
 import { createRequestCookies } from "./cookies"
 import { trustedIdentity } from "./local-service-request"
 import {
@@ -33,14 +32,6 @@ export function createApp(): Hono<AppBindings> {
 			c.res = withCookieHeaders(c.res, cookies)
 		})
 	})
-
-	hono.get("/", (c) => c.redirect("/app/overview", 307))
-	hono.get("/favicon.ico", () => serveRootStaticPath("favicon.ico"))
-	hono.get("/favicon.svg", () => serveRootStaticPath("favicon.svg"))
-	hono.get("/robots.txt", () => serveRootStaticPath("robots.txt"))
-	hono.get("/app", (c) => c.redirect("/app/overview", 307))
-	hono.get("/app/", (c) => c.redirect("/app/overview", 307))
-	hono.get("/app/*", async (c) => serveReactAppPath(c.req.path.slice("/app/".length)))
 
 	registerApiRoutes(hono)
 

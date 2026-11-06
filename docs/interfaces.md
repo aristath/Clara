@@ -11,12 +11,14 @@ assets without a graphical session or interactive stdin. `npm run server:start`
 uses the same entry point. The [Core service](../systemd/clara.service) runs it
 inside the `clara` toolbox independently of either client. See [operations](operations.md).
 
-## React web interface
+## Native web interface
 
-The production web interface is mounted at `/app/`. Development port 5174 proxies
-API traffic to 3000; preview uses 4174. The
-[application routes](../apps/clara-web/src/App.tsx) cover chat, overview, files,
-media library, profile, settings, memory, calendar, todos, skills, connect, desktop, and diagnostics.
+The production interface is served by the Go application, with Chat at `/chat`
+and the remaining destinations under the vertical More menu. Existing `/app/*`
+links redirect to their native destinations. The [native router](../apps/clara-ui/handler.go)
+covers chat, overview, files, media, profile, settings, calendar, todos, skills,
+connect, desktop and diagnostics. Memories opens Songya on the browser hostname,
+port 8664, in a separate tab.
 [Desktop access](desktop.md) opens the existing GNOME desktop through an authenticated
 Guacamole browser connection, reached under More.
 The [media library](media-library.md) manages saved images, audio, video, breathing
@@ -43,9 +45,10 @@ or unfinished reasoning block rather than splitting it into public prose.
 Clear removes user content. Context rollover changes only the model request;
 the saved conversation remains intact.
 
-The [web entry](../apps/clara-web/src/main.tsx) owns authentication gating,
-React Query, Mantine, and router configuration. Its runtime configuration
-selects the API/router origin. Host microphone listening uses an authenticated
+The [native shell](../apps/clara-ui/shell.ts) owns document navigation, theme,
+account transitions and the terminal. Locally built browser modules reuse
+framework-independent client and formatting helpers. Core owns authentication
+and domain API admission. Host microphone listening uses an authenticated
 foreground lease; browser/Android audio playback is independent of host output.
 
 ## Shared packages

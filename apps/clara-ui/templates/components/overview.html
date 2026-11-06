@@ -1,0 +1,184 @@
+{{define "overview"}}
+<style>
+	.overview-page {
+		color: var(--clara-text);
+		max-width: 54rem;
+		margin: auto;
+		padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom));
+		font-size: 14px;
+		line-height: 1.5;
+		box-sizing: border-box;
+	}
+	.overview-page h1 {
+		min-height: 44px;
+		margin: 0 0 2rem;
+		padding-inline: 3.75rem;
+		display: flex;
+		align-items: center;
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	.overview-page .runtime-status {
+		color: var(--clara-muted-strong);
+	}
+	.overview-page dl {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 1rem;
+		margin-top: 2rem;
+	}
+	.overview-page dl > div {
+		padding: 1rem 0;
+		border-top: 1px solid var(--clara-border);
+		min-width: 0;
+	}
+	.overview-page dt {
+		color: var(--clara-muted-strong);
+	}
+	.overview-page dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	.overview-page .metric-value {
+		font-size: 1.5rem;
+		margin: 0.5rem 0;
+	}
+	.overview-page .healthy {
+		color: var(--clara-success);
+	}
+	.overview-page .offline,
+	.overview-page [role="alert"] {
+		color: var(--clara-error);
+	}
+	.overview-page button {
+		min-height: 44px;
+		padding: 0.5rem 0.75rem;
+		background: var(--clara-surface-raised);
+		border: 1px solid var(--clara-border-strong);
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.overview-page button:focus-visible {
+		outline: 1px solid var(--clara-text);
+		outline-offset: 3px;
+	}
+	@media (min-width: 640px) {
+		.overview-page dl {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+</style>
+<main class="overview-page" x-data="overviewPage">
+	<h1>Overview</h1>
+	{{template "live-status" .}}
+	<p class="runtime-status">Current server state from Clara API.</p>
+	<p role="status" x-show="loading && !data">Reading Clara runtime…</p>
+	<div x-show="!loading && !profile && !error">
+		<p>Sign in to see Clara’s runtime.</p>
+		<button type="button" @click="$dispatch('open-chat-menu')">Sign in</button>
+	</div>
+	<div x-show="error">
+		<p role="alert" x-text="error"></p>
+		<button type="button" :disabled="loading" @click="load()">Retry</button>
+	</div>
+	<section x-show="data" aria-label="Runtime overview" :aria-busy="loading">
+		<p role="status" x-text="error ? 'Connection interrupted · showing last loaded state' : 'api connected'"></p>
+		<dl>
+			<div>
+				<dt>LLM</dt>
+				<dd
+					class="metric-value"
+					:class="llmOk ? 'healthy' : 'offline'"
+					x-text="llmOk ? 'Healthy' : 'Offline'"
+				></dd>
+				<dd x-text="data?.settings.defaultModel || 'no model selected'"></dd>
+			</div>
+			<div>
+				<dt>User</dt>
+				<dd class="metric-value" x-text="data?.activeUserId"></dd>
+				<dd x-text="data ? data.users.length + ' profile' + (data.users.length === 1 ? '' : 's') : ''"></dd>
+			</div>
+		</dl>
+	</section>
+</main>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import { createClaraClient } from "/generated/client.min.js"
+	const clara = createClaraClient()
+	Alpine.data("overviewPage", () => ({
+		profile: null,
+		data: null,
+		error: "",
+		loading: false,
+		version: 0,
+		again: false,
+		timer: null,
+		get llmOk() {
+			return this.data?.health.llm?.ok !== false
+		},
+		init() {
+			this.wake = () => {
+				if (document.visibilityState === "visible") void this.load()
+			}
+			for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
+			document.addEventListener("visibilitychange", this.wake)
+			this.timer = setInterval(this.wake, 15000)
+			void this.load()
+		},
+		destroy() {
+			this.version++
+			clearInterval(this.timer)
+			for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
+			document.removeEventListener("visibilitychange", this.wake)
+		},
+		async load() {
+			if (this.loading) {
+				this.again = true
+				return
+			}
+			const version = ++this.version
+			this.loading = true
+			try {
+				const auth = await clara.auth.status()
+				if (version !== this.version) return
+				const profile = auth.authenticated ? auth.activeUserId : null
+				if (profile !== this.profile) {
+					this.data = null
+					this.profile = profile
+				}
+				if (!profile) {
+					this.error = ""
+					return
+				}
+				const data = await clara.bootstrap()
+				const current = await clara.auth.status()
+				if (version !== this.version) return
+				if (!current.authenticated || current.activeUserId !== profile || data.activeUserId !== profile) {
+					this.data = null
+					this.profile = null
+					this.error = "Profile changed. Retry to refresh Overview."
+					return
+				}
+				this.data = data
+				this.error = ""
+			} catch (error) {
+				if (version !== this.version) return
+				if (error.status === 401) {
+					this.data = null
+					this.profile = null
+				}
+				this.error = error.message
+			} finally {
+				if (version === this.version) {
+					this.loading = false
+					if (this.again) {
+						this.again = false
+						void this.load()
+					}
+				}
+			}
+		},
+	}))
+</script>
+{{end}}

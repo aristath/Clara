@@ -353,7 +353,7 @@ Core retains generation jobs, playback and HTTP/UI integration.
 Implementation: [library](../src/lib/server/chat/media-library.ts),
 [asset storage](../src/lib/server/chat/assets.ts),
 [streaming](../src/lib/server/chat/media-response.ts),
-[web view](../apps/clara-web/src/routes/MediaLibrary.tsx), and
+[web view](../apps/clara-ui/templates/components/media-library.html), and
 [media tools](../src/lib/server/tools/media.ts).
 
 Library cards omit filenames; filenames remain available in previews, edit forms

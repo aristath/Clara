@@ -1,0 +1,872 @@
+{{define "chat-controls"}}
+<style>
+	.chat-controls {
+		flex: none;
+	}
+	.chat-controls .chat-options-toggle {
+		position: fixed;
+		top: max(1rem, env(safe-area-inset-top));
+		right: max(1rem, env(safe-area-inset-right));
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: transparent;
+		color: var(--clara-text);
+	}
+	.chat-options-menu {
+		position: fixed;
+		inset: 4.25rem 1rem auto auto;
+		margin: 0;
+		box-sizing: border-box;
+		width: 18rem;
+		max-width: calc(100vw - 2rem);
+		max-height: calc(100dvh - 5.25rem);
+		overflow: auto;
+		overscroll-behavior: contain;
+		padding: 0.5rem;
+		background: var(--clara-surface);
+		color: var(--clara-text-secondary);
+		border: 1px solid var(--clara-border-strong);
+		border-radius: 12px;
+		font: inherit;
+	}
+	.chat-options-menu::backdrop {
+		background: transparent;
+	}
+	.chat-options-menu .options-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding-left: 0.75rem;
+	}
+	.chat-options-menu h2 {
+		font-size: 0.875rem;
+		font-weight: normal;
+		color: var(--clara-muted-strong);
+		margin: 0;
+	}
+	.chat-options-menu button {
+		display: block;
+		width: 100%;
+		min-height: 44px;
+		text-align: left;
+		border: 0;
+		border-radius: 6px;
+		touch-action: manipulation;
+	}
+	.chat-options-menu .options-head button {
+		width: 44px;
+		padding: 0;
+		text-align: center;
+		font-size: 1.25rem;
+	}
+	.chat-options-menu .destructive-actions {
+		border-top: 1px solid var(--clara-border);
+		margin-top: 0.5rem;
+		padding-top: 0.5rem;
+		color: var(--clara-danger);
+	}
+	@media (max-width: 640px) {
+		.chat-options-menu {
+			inset: auto 0 0;
+			width: 100%;
+			max-width: none;
+			max-height: 85dvh;
+			border-radius: 18px 18px 0 0;
+			border-bottom: 0;
+			padding: 0.5rem max(0.5rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom))
+				max(0.5rem, env(safe-area-inset-left));
+		}
+		.chat-options-menu::backdrop {
+			background: #0009;
+		}
+		.chat-options-menu button {
+			min-height: 48px;
+		}
+	}
+	.chat-control-dialog {
+		box-sizing: border-box;
+		width: min(42rem, calc(100vw - 2rem));
+		max-width: calc(100vw - 2rem);
+		max-height: 85dvh;
+		border: 1px solid var(--clara-border-strong);
+		border-radius: 12px;
+		background: var(--clara-surface);
+		color: var(--clara-text-secondary);
+		font:
+			14px/1.5 "IBM Plex Mono",
+			ui-monospace,
+			monospace;
+		padding: 1rem;
+		overflow: auto;
+	}
+	.chat-control-dialog::backdrop {
+		background: #000a;
+	}
+	.chat-control-dialog.context-inspector {
+		width: calc(100vw - 2rem);
+		max-height: calc(100dvh - 2rem);
+	}
+	.chat-control-dialog .dialog-head,
+	.chat-control-dialog .dialog-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.chat-control-dialog h2 {
+		font-size: 1rem;
+		margin: 0;
+	}
+	.chat-control-dialog h3 {
+		font-size: 0.9rem;
+	}
+	.chat-control-dialog section,
+	.chat-control-dialog form > label {
+		display: block;
+		margin: 1rem 0;
+	}
+	.chat-control-dialog input:not([type="range"]),
+	.chat-control-dialog textarea,
+	.chat-control-dialog select {
+		box-sizing: border-box;
+		width: 100%;
+		background: var(--clara-input);
+		border: 1px solid var(--clara-border-focus);
+		border-radius: 5px;
+		padding: 0.5rem;
+		color: inherit;
+		font: inherit;
+	}
+	.chat-control-dialog input[type="range"] {
+		width: 100%;
+		accent-color: var(--clara-text-subtle);
+	}
+	.chat-control-dialog button {
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+		background: var(--clara-button);
+		border: 1px solid var(--clara-border-strong);
+		border-radius: 5px;
+		padding: 0.4rem 0.65rem;
+	}
+	.chat-control-dialog button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+	.chat-control-dialog .danger {
+		color: var(--clara-danger);
+	}
+	.chat-control-dialog .model-list {
+		max-height: 30dvh;
+		overflow: auto;
+		display: grid;
+		gap: 0.25rem;
+	}
+	.chat-control-dialog .model-list button {
+		text-align: left;
+	}
+	.chat-control-dialog .model-list [aria-pressed="true"] {
+		border-color: var(--clara-text-subtle);
+	}
+	.chat-control-dialog pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		max-width: 100%;
+		font: inherit;
+	}
+	.context-inspector section {
+		border: 1px solid var(--clara-border);
+		padding: 0.75rem;
+		border-radius: 6px;
+	}
+</style>
+<div
+	class="chat-controls"
+	x-data="chatControls()"
+	@manage-chat.window="openAction($event.detail.action, $event.detail.session, $event.detail.openAfter)"
+	@chat-access-revoked.window="if (!$event.detail.id || target?.id === $event.detail.id || chat.selectedId === $event.detail.id) close(true)"
+	@clara-navigation-start.window="navigationVersion++; close(true)"
+>
+	<div class="native-shell-notices" x-show="notice || actionError" style="display: none">
+		<div>
+			<p :role="actionError ? 'alert' : 'status'" x-text="actionError || notice"></p>
+			<a x-show="createdId" :href="'/chat?session='+encodeURIComponent(createdId)">Open new chat</a>
+			<button type="button" @click="notice='';actionError='';createdId=''">Dismiss</button>
+		</div>
+	</div>
+	<button
+		type="button"
+		class="chat-options-toggle"
+		x-show="$store.chatView.current"
+		style="display: none"
+		aria-label="Chat options"
+		title="Chat options"
+		aria-haspopup="dialog"
+		aria-controls="chat-options"
+		:aria-expanded="options"
+		@click="openOptions()"
+	>
+		<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+			<circle cx="12" cy="5" r="1.5" />
+			<circle cx="12" cy="12" r="1.5" />
+			<circle cx="12" cy="19" r="1.5" />
+		</svg>
+	</button>
+	<dialog
+		id="chat-options"
+		class="chat-options-menu"
+		x-ref="optionsDialog"
+		aria-labelledby="chat-options-title"
+		aria-modal="true"
+		@cancel.prevent="closeOptions()"
+		@click="dismissOptions($event)"
+	>
+		<div class="options-head">
+			<h2 id="chat-options-title">Chat options</h2>
+			<button type="button" aria-label="Close chat options" @click="closeOptions()">×</button>
+		</div>
+		<button type="button" :disabled="!chat.profile || busy" @click="openAction('new')">New chat</button>
+		<button
+			type="button"
+			:disabled="!chat.session || chat.running || chat.historyBusy || busy"
+			@click="openAction('archive')"
+			x-text="chat.session?.archived_at ? 'Unarchive chat' : 'Archive chat'"
+		></button>
+		<button
+			type="button"
+			:disabled="!chat.session || chat.blocked || chat.running || busy"
+			@click="openAction('rename')"
+		>
+			Rename
+		</button>
+		{{template "voice-options" .}}
+		<button type="button" :disabled="busy" @click="openAction('settings')">Chat settings</button>
+		<button type="button" :disabled="!chat.session || chat.session?.locked || busy" @click="openAction('context')">
+			Inspect context
+		</button>
+		<button
+			type="button"
+			:disabled="!chat.session || chat.running || busy"
+			@click="openAction(chat.session?.private ? chat.session?.locked ? 'unlock' : 'lock' : 'protect')"
+			x-text="chat.session?.private ? chat.session?.locked ? 'Unlock' : 'Lock' : 'Make private'"
+		></button>
+		<button
+			type="button"
+			x-show="chat.session?.private && !chat.session?.locked"
+			:disabled="chat.running || busy"
+			@click="openAction('public')"
+		>
+			Remove privacy
+		</button>
+		<div class="destructive-actions">
+			<button
+				type="button"
+				:disabled="!chat.session || chat.blocked || chat.running || busy"
+				@click="openAction('clear')"
+			>
+				Clear messages
+			</button>
+			<button type="button" :disabled="!chat.session || chat.running || busy" @click="openAction('delete')">
+				Delete chat
+			</button>
+		</div>
+	</dialog>
+	<dialog
+		class="chat-control-dialog"
+		:class="mode === 'context' ? 'context-inspector' : ''"
+		x-ref="dialog"
+		:aria-label="title"
+		aria-modal="true"
+		@cancel.prevent="close()"
+		@click="if ($event.target === $refs.dialog) close()"
+	>
+		<div class="dialog-head">
+			<h2 x-text="title"></h2>
+			<button type="button" aria-label="Close chat dialog" :disabled="busy" @click="close()">Close</button>
+		</div>
+		<p role="alert" class="danger" x-show="error" x-text="error"></p>
+		<form
+			x-show="['rename','protect','unlock','delete','clear','public'].includes(mode)"
+			@submit.prevent="submit()"
+		>
+			<p
+				x-show="['delete','clear'].includes(mode)"
+				x-text="mode === 'delete' ? 'Delete this chat and its messages?' : 'Clear all messages in this chat?' "
+			></p>
+			<label x-show="mode === 'rename'"
+				>Chat name<input aria-label="Chat name" x-model="name" :disabled="busy"
+			/></label>
+			<p x-show="mode === 'protect'">The chat name and messages stay hidden until it is unlocked.</p>
+			<label x-show="mode === 'protect' || mode === 'unlock'"
+				>Password<input
+					type="password"
+					autocomplete="off"
+					aria-label="Chat password"
+					x-model="password"
+					:disabled="busy"
+			/></label>
+			<label x-show="mode === 'protect'"
+				>Confirm password<input
+					type="password"
+					autocomplete="off"
+					aria-label="Confirm chat password"
+					x-model="confirmation"
+					:disabled="busy"
+			/></label>
+			<p x-show="mode === 'public'">Remove password protection from this chat?</p>
+			<div class="dialog-actions">
+				<button type="button" :disabled="busy" @click="close()">Cancel</button
+				><button
+					type="submit"
+					:disabled="busy || (mode === 'rename' && !name.trim()) || (['protect','unlock'].includes(mode) && !password) || (mode === 'protect' && password !== confirmation)"
+					x-text="busy ? 'Saving…' : mode === 'rename' ? 'Save name' : mode === 'protect' ? 'Make private' : mode === 'unlock' ? 'Unlock' : mode === 'delete' ? 'Delete chat' : mode === 'clear' ? 'Clear messages' : 'Remove privacy'"
+				></button>
+			</div>
+		</form>
+		<div x-show="mode === 'settings'">
+			{{template "voice-settings" .}}
+			<section x-show="levels.length">
+				<label for="chat-reasoning">Reasoning</label>
+				<select
+					id="chat-reasoning"
+					aria-label="Reasoning level"
+					:disabled="!chat.session || chat.blocked || chat.running || busy"
+					:value="effort"
+					@change="mutate('reasoning', chat.session, $event.target.value)"
+				>
+					<template x-for="level in levels" :key="level"
+						><option :value="level" x-text="level"></option
+					></template>
+				</select>
+			</section>
+			<section>
+				<button
+					type="button"
+					:aria-label="chat.session?.advanced_tools_enabled ? 'Disable file writes and shell' : 'Enable file writes and shell'"
+					:aria-pressed="!!chat.session?.advanced_tools_enabled"
+					:disabled="!chat.session || chat.blocked || chat.running || busy"
+					@click="mutate('tools', chat.session)"
+					x-text="'File writes and shell: ' + (chat.session?.advanced_tools_enabled ? 'on' : 'off')"
+				></button>
+			</section>
+			<section>
+				<label for="chat-temperature"
+					>Temperature · <span x-text="Number(chat.temperature).toFixed(2)"></span></label
+				><input
+					id="chat-temperature"
+					aria-label="Temperature"
+					type="range"
+					min="0"
+					max="2"
+					step="0.05"
+					x-model.number="chat.temperature"
+					:disabled="chat.blocked"
+				/>
+			</section>
+			<section>
+				<h3>Context</h3>
+				<p x-text="contextDetail"></p>
+			</section>
+			<section>
+				<h3>Model</h3>
+				<p x-show="!chat.models.length">No models reported by the configured endpoint.</p>
+				<div class="model-list">
+					<template x-for="model in chat.models" :key="model"
+						><button
+							type="button"
+							:aria-pressed="model === chat.defaultModel"
+							:disabled="busy || chat.running || chat.session?.locked"
+							@click="modelChange(model)"
+							x-text="model + (model === chat.defaultModel ? ' · active' : '')"
+						></button
+					></template>
+				</div>
+			</section>
+			<section>
+				<h3>Notifications on this device</h3>
+				<p x-text="$store.deviceNotifications.label"></p>
+				<p
+					class="danger"
+					role="alert"
+					x-show="$store.deviceNotifications.error"
+					x-text="$store.deviceNotifications.error"
+				></p>
+				<button
+					type="button"
+					:disabled="!chat.profile || $store.deviceNotifications.busy"
+					@click="$store.deviceNotifications.change()"
+					x-text="$store.deviceNotifications.busy ? 'Connecting…' : $store.deviceNotifications.state === 'disabled' ? 'Enable notifications' : 'Disable notifications'"
+				></button>
+				<button
+					type="button"
+					x-show="$store.deviceNotifications.error && $store.deviceNotifications.state === 'pending'"
+					:disabled="$store.deviceNotifications.busy"
+					@click="$store.deviceNotifications.sync()"
+				>
+					Retry notification registration
+				</button>
+			</section>
+		</div>
+		<div x-show="mode === 'context'">
+			<div class="dialog-actions">
+				<label
+					>Context source
+					<select aria-label="Context source" x-model="source" @change="loadContext()">
+						<option value="sent">Last sent request</option>
+						<option value="preview">Current preview</option>
+					</select></label
+				><button type="button" :disabled="contextLoading" @click="loadContext()">Refresh context</button
+				><button type="button" :disabled="!snapshot || contextLoading || !!error" @click="downloadContext()">
+					Download JSON
+				</button>
+			</div>
+			<p role="status" x-show="contextLoading">Loading context…</p>
+			<p x-show="!contextLoading && !snapshot && !error">
+				No saved request is available. Choose Current preview to build one.
+			</p>
+			<template x-if="snapshot"
+				><div>
+					<p
+						x-text="snapshot.request.model + ' · ' + new Date(snapshot.capturedAt).toLocaleString() + ' · ' + snapshot.request.messages.length + ' messages' + (snapshot.runId ? ' · Run ' + snapshot.runId : '') + (snapshot.requestIndex !== undefined ? ' · request ' + snapshot.requestIndex : '')"
+					></p>
+					<p
+						x-show="snapshot.template"
+						x-text="snapshot.template ? 'Template: ' + snapshot.template.kind + ' · ' + snapshot.template.path + ' · SHA-256 ' + snapshot.template.sha256 : ''"
+					></p>
+					<section x-show="snapshot.memoryOmissions?.length">
+						<h3>Omitted memories</h3>
+						<pre x-text="json(snapshot.memoryOmissions)"></pre>
+					</section>
+					<template x-for="(message,index) in contextMessages" :key="index"
+						><section>
+							<h3 x-text="(index + 1) + ' · ' + message.role"></h3>
+							<template x-for="(part,partIndex) in message.parts" :key="partIndex">
+								<pre x-text="part"></pre>
+							</template>
+							<pre
+								x-show="message.other && Object.keys(message.other).length"
+								x-text="json(message.other)"
+							></pre></section
+					></template>
+					<section>
+						<h3>Tool definitions</h3>
+						<pre x-text="json(snapshot.request.tools || [])"></pre>
+					</section>
+					<section>
+						<h3>Request controls</h3>
+						<pre
+							x-text="json(Object.fromEntries(Object.entries(snapshot.request).filter(([key]) => !['messages','tools'].includes(key))))"
+						></pre>
+					</section></div
+			></template>
+		</div>
+	</dialog>
+</div>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	import {
+		createClaraClient,
+		chatReasoningOptions,
+		resolveChatReasoningEffort,
+		contextMessageView,
+		chatContextWindow,
+	} from "/generated/client.min.js"
+	const clara = createClaraClient({
+		fetcher: (input, init = {}) =>
+			fetch(input, {
+				...init,
+				signal: AbortSignal.any([AbortSignal.timeout(45000), ...(init.signal ? [init.signal] : [])]),
+			}),
+	})
+	Alpine.store("chatView", { current: null, element: null, busy: false })
+	Alpine.data("chatControls", () => ({
+		get chat() {
+			return (
+				this.$store.chatView.current || {
+					profile: this.$store.shell.profile,
+					session: null,
+					selectedId: null,
+					running: false,
+					historyBusy: false,
+					blocked: false,
+					settings: {},
+					models: [],
+					modelContexts: {},
+					defaultModel: null,
+					temperature: 0.7,
+					contextUsage: null,
+				}
+			)
+		},
+		navigationVersion: 0,
+		notice: "",
+		actionError: "",
+		createdId: "",
+		init() {
+			this.$watch("busy", (value) => {
+				this.$store.chatView.busy = value
+				if (this.$store.chatView.current) this.$store.chatView.current.sessionBusy = value
+			})
+		},
+		applySessionMutation(updated, generation, view) {
+			if (this.$store.voice.target?.id === updated.id) this.$store.voice.observe(updated, this.chat.profile)
+			if (view && view === this.$store.chatView.current) view.applySessionMutation(updated, generation)
+			else {
+				if (updated.locked) this.$dispatch("chat-access-revoked", { id: updated.id })
+				this.$dispatch("chat-sessions-changed")
+			}
+		},
+		fail(error) {
+			this.$dispatch("close-chat-menu")
+			this.actionError = error.message || String(error)
+		},
+		options: false,
+		mode: "",
+		target: null,
+		openAfter: false,
+		name: "",
+		password: "",
+		confirmation: "",
+		error: "",
+		busy: false,
+		source: "sent",
+		snapshot: null,
+		contextLoading: false,
+		contextController: null,
+		json: (value) => JSON.stringify(value, null, 2),
+		get contextMessages() {
+			return this.snapshot?.request.messages.map(contextMessageView) || []
+		},
+		get levels() {
+			return chatReasoningOptions(this.chat.settings).levels
+		},
+		get effort() {
+			return resolveChatReasoningEffort(this.chat.settings, this.chat.session?.reasoning_effort)
+		},
+		get title() {
+			return (
+				{
+					settings: "Chat settings",
+					context: "Clara’s context",
+					rename: "Rename chat",
+					protect: "Make chat private",
+					unlock: "Unlock private chat",
+					delete: "Delete chat",
+					clear: "Clear messages",
+					public: "Remove privacy",
+				}[this.mode] || "Chat"
+			)
+		},
+		get contextDetail() {
+			let cached = null
+			try {
+				cached = localStorage.getItem("clara-ui-context:" + this.chat.selectedId)
+			} catch {
+				/* Live context remains available without storage. */
+			}
+			const used =
+				this.chat.contextUsage?.totalTokens ??
+				(cached !== null && cached.trim() !== "" && Number.isFinite(Number(cached)) && Number(cached) >= 0
+					? Number(cached)
+					: null)
+			const limit = chatContextWindow(
+				this.chat.settings.contextSize,
+				this.chat.modelContexts[
+					this.chat.session?.chat_brain === "subconscious"
+						? (this.chat.settings.innerVoiceModel ?? "subconcious")
+						: this.chat.defaultModel
+				],
+			)
+			return used === null
+				? "No context usage reported yet"
+				: used.toLocaleString() + (limit ? " of " + limit.toLocaleString() : "") + " tokens"
+		},
+
+		openOptions() {
+			if (this.options) return
+			this.options = true
+			this.$refs.optionsDialog.showModal()
+		},
+		closeOptions() {
+			this.options = false
+			this.$refs.optionsDialog.close()
+			this.$nextTick(() => this.$store.chatView.current?.syncReadReceipts())
+		},
+		dismissOptions(event) {
+			if (event.target !== this.$refs.optionsDialog) return
+			const bounds = event.target.getBoundingClientRect()
+			if (
+				event.clientX < bounds.left ||
+				event.clientX > bounds.right ||
+				event.clientY < bounds.top ||
+				event.clientY > bounds.bottom
+			)
+				this.closeOptions()
+		},
+		close(force = false) {
+			if (this.busy && !force) return
+			this.closeOptions()
+			this.contextController?.abort()
+			this.$refs.dialog.close()
+			this.mode = ""
+			this.password = ""
+			this.confirmation = ""
+			this.snapshot = null
+			this.target = null
+			this.name = ""
+			this.error = ""
+			this.$nextTick(() => this.$store.chatView.current?.syncReadReceipts())
+		},
+		async create() {
+			if (this.busy) return
+			this.busy = true
+			this.actionError = ""
+			const navigation = this.navigationVersion
+			try {
+				const session = await clara.sessions.create()
+				this.$store.chatView.current?.persist()
+				this.$dispatch("chat-sessions-changed")
+				if (navigation === this.navigationVersion)
+					this.$dispatch("clara-navigate", { url: "/chat?session=" + encodeURIComponent(session.id) })
+				else {
+					this.notice = "New chat created."
+					this.createdId = session.id
+				}
+			} catch (error) {
+				this.fail(
+					new Error(
+						error.message + " Check recent chats before creating another; delivery could not be confirmed.",
+					),
+				)
+			} finally {
+				this.busy = false
+			}
+		},
+		openAction(action, session = this.chat.session, openAfter = false) {
+			if (this.busy) return
+			this.actionError = ""
+			this.closeOptions()
+			if (action === "new") {
+				void this.create()
+				return
+			}
+			if (action === "archive" || action === "lock") {
+				void this.mutate(action, session)
+				return
+			}
+			if (!session && !["settings"].includes(action)) return
+			if (session?.locked && !["unlock", "delete", "settings"].includes(action)) return
+			this.contextController?.abort()
+			this.target = session
+			this.openAfter = openAfter
+			this.mode = action
+			this.name = session?.name || ""
+			this.password = ""
+			this.confirmation = ""
+			this.error = ""
+			this.snapshot = null
+			this.$refs.dialog.showModal()
+			this.$nextTick(() => {
+				if (action === "rename") this.$refs.dialog.querySelector('[aria-label="Chat name"]').focus()
+				if (["protect", "unlock"].includes(action))
+					this.$refs.dialog.querySelector('[aria-label="Chat password"]').focus()
+			})
+			if (action === "settings") void this.chat.loadChatSettings()
+			if (action === "context") void this.loadContext()
+		},
+		async settled(action, target, value, write) {
+			try {
+				return await write()
+			} catch (error) {
+				if (error.status === 401 || error.status === 409) throw error
+				try {
+					if (action === "clear") {
+						const messages = await clara.sessions.messages(target.id)
+						if (Array.isArray(messages) && !messages.length) return
+					} else {
+						const saved = await clara.sessions.get(target.id)
+						if (
+							(action === "archive" && !!saved.archived_at === value) ||
+							(action === "rename" && saved.name === value) ||
+							(action === "tools" && !!saved.advanced_tools_enabled === value) ||
+							(action === "reasoning" && saved.reasoning_effort === value) ||
+							(action === "lock" && saved.locked === true) ||
+							(action === "unlock" && saved.locked === false) ||
+							(action === "protect" && saved.private === true) ||
+							(action === "public" && saved.private === false)
+						)
+							return saved
+					}
+				} catch (readError) {
+					if (action === "delete" && readError.status === 404) return
+				}
+				throw error
+			}
+		},
+		async mutate(action, target, value) {
+			if (!target || this.busy || this.chat.historyBusy || this.chat.running) return
+			const view = this.$store.chatView.current,
+				generation = view?.transcriptGeneration
+			this.busy = true
+			if (this.$store.chatView.current) this.$store.chatView.current.sessionBusy = true
+			this.error = ""
+			try {
+				let updated
+				if (action === "archive")
+					updated = await this.settled(action, target, !target.archived_at, () =>
+						clara.sessions.update(target.id, { archived: !target.archived_at }),
+					)
+				if (action === "reasoning")
+					updated = await this.settled(action, target, value, () =>
+						clara.sessions.update(target.id, { reasoning_effort: value }),
+					)
+				if (action === "tools")
+					updated = await this.settled(action, target, !target.advanced_tools_enabled, () =>
+						clara.sessions.update(target.id, {
+							advanced_tools_enabled: !target.advanced_tools_enabled,
+						}),
+					)
+				if (action === "lock")
+					updated = await this.settled(action, target, null, () => clara.sessions.lock(target.id))
+				if (updated) this.applySessionMutation(updated, generation, view)
+			} catch (error) {
+				if (this.mode === "settings" && error.status !== 401) this.error = error.message
+				else this.fail(error)
+			} finally {
+				this.busy = false
+				if (this.$store.chatView.current) this.$store.chatView.current.sessionBusy = false
+			}
+		},
+		async submit() {
+			if (this.busy || !this.target) return
+			const target = this.target,
+				mode = this.mode,
+				view = this.$store.chatView.current,
+				generation = view?.transcriptGeneration,
+				navigation = this.navigationVersion
+			if (this.chat.running || this.chat.historyBusy) {
+				this.error = "Wait for the active chat operation to finish."
+				return
+			}
+			this.busy = true
+			if (this.$store.chatView.current) this.$store.chatView.current.sessionBusy = true
+			this.error = ""
+			try {
+				let updated
+				if (mode === "rename")
+					updated = await this.settled(mode, target, this.name.trim(), () =>
+						clara.sessions.update(target.id, { name: this.name.trim() }),
+					)
+				if (mode === "protect") {
+					if (!this.password || this.password !== this.confirmation)
+						throw new Error("Passwords do not match.")
+					updated = await this.settled(mode, target, null, () =>
+						clara.sessions.markPrivate(target.id, this.password),
+					)
+				}
+				if (mode === "unlock")
+					updated = await this.settled(mode, target, null, () =>
+						clara.sessions.unlock(target.id, this.password),
+					)
+				if (mode === "public")
+					updated = await this.settled(mode, target, null, () => clara.sessions.makePublic(target.id))
+				if (mode === "clear") {
+					await this.settled(mode, target, null, () => clara.sessions.clearMessages(target.id))
+					if (view && view === this.$store.chatView.current && target.id === view.selectedId) {
+						this.chat.transcriptGeneration++
+						this.chat.messages = []
+						this.chat.reactions = {}
+						this.chat.historyRevision = null
+						this.chat.contextUsage = null
+						this.chat.cancelEdit()
+					}
+				}
+				if (mode === "delete") {
+					await this.settled(mode, target, null, () => clara.sessions.delete(target.id))
+					if (this.$store.voice.target?.id === target.id)
+						this.$store.voice.observe({ ...target, listening_mode: "disabled" }, this.chat.profile)
+					this.$dispatch("chat-sessions-changed")
+					try {
+						if (localStorage.getItem("clara.activeSessionId") === target.id)
+							localStorage.removeItem("clara.activeSessionId")
+					} catch {
+						/* Server deletion is already confirmed. */
+					}
+					if (view && view === this.$store.chatView.current && target.id === view.selectedId) {
+						this.chat.persist()
+						this.$dispatch("clara-navigate", { url: "/chat" })
+						return
+					}
+				}
+				if (updated) this.applySessionMutation(updated, generation, view)
+				else this.$dispatch("chat-sessions-changed")
+				const navigate =
+					mode === "unlock" && this.mode === mode && this.openAfter && navigation === this.navigationVersion
+				this.busy = false
+				this.close()
+				if (navigate)
+					this.$dispatch("clara-navigate", { url: "/chat?session=" + encodeURIComponent(target.id) })
+			} catch (error) {
+				if (this.mode === mode) this.error = error.message
+				else this.fail(error)
+			} finally {
+				this.busy = false
+				if (this.$store.chatView.current) this.$store.chatView.current.sessionBusy = false
+			}
+		},
+		async modelChange(model) {
+			if (this.busy) return
+			this.busy = true
+			try {
+				await this.chat.selectModel(model)
+				await this.chat.loadChatSettings()
+			} catch (error) {
+				this.error = error.message
+			} finally {
+				this.busy = false
+			}
+		},
+		async loadContext() {
+			this.contextController?.abort()
+			const controller = new AbortController()
+			this.contextController = controller
+			this.contextLoading = true
+			this.error = ""
+			this.snapshot = null
+			try {
+				const result = await clara.sessions.context(
+					this.target.id,
+					this.source,
+					this.chat.temperature,
+					controller.signal,
+				)
+				if (!controller.signal.aborted) this.snapshot = result.snapshot
+			} catch (error) {
+				if (!controller.signal.aborted) this.error = error.message
+			} finally {
+				if (this.contextController === controller) this.contextLoading = false
+			}
+		},
+		downloadContext() {
+			if (!this.snapshot) return
+			const url = URL.createObjectURL(new Blob([this.json(this.snapshot.request)], { type: "application/json" }))
+			const link = document.createElement("a")
+			link.href = url
+			link.download = "clara-context-" + this.target.id + "-" + this.source + ".json"
+			link.click()
+			setTimeout(() => URL.revokeObjectURL(url), 0)
+		},
+		destroy() {
+			this.contextController?.abort()
+		},
+	}))
+</script>
+{{end}}

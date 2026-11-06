@@ -1,0 +1,442 @@
+{{define "settings-sounds"}}
+<article
+	x-data="settingsSounds"
+	aria-label="Sound library"
+	@chat-access-revoked.window="if (!$event.detail?.id) revoke()"
+	@settings-section-changed.window="if($event.detail.section!=='sounds')stopPreview()"
+>
+	<h2>Sound library</h2>
+	<p class="muted">Give whole recordings names, then compose performances with sounds and pauses.</p>
+	<div class="settings-line">
+		<button type="button" :disabled="busy||loading" @click="load(true)">Reload library</button
+		><button type="button" :disabled="busy||!dirty" @click="save()">Save sound library</button>
+	</div>
+	<p role="status" x-show="loading">Loading sound library…</p>
+	<p role="alert" x-show="error" x-text="error"></p>
+	<button type="button" x-show="error" :disabled="loading||busy" @click="load()">Retry sound library</button>
+	<p role="alert" x-show="journalError" x-text="journalError"></p>
+	<p :role="failed?'alert':'status'" x-show="notice" x-text="notice"></p>
+	<template x-if="draft"
+		><div>
+			<p
+				class="muted"
+				x-text="draft.recordings.length+' recordings · '+draft.recordings.filter(item=>item.enabled).length+' available to Clara · '+draft.presets.length+(draft.presets.length===1?' preset':' presets')"
+			></p>
+			<label
+				>Sound library section<select
+					aria-label="Sound library section"
+					:value="tab"
+					@change="setTab($event.target.value)"
+				>
+					<option value="library">Recordings</option>
+					<option value="presets">Presets</option>
+				</select></label
+			>
+			<fieldset :disabled="busy">
+				<div class="settings-grid" x-show="tab==='library'">
+					<section>
+						<label
+							>Search recordings<input
+								aria-label="Search recordings"
+								placeholder="Filename, callable name or description"
+								x-model="search" /></label
+						><label
+							>Folder<select aria-label="Folder" x-model="folder">
+								<option value="">All folders</option>
+								<template x-for="folder in folders" :key="folder"
+									><option :value="folder" x-text="folder"></option
+								></template></select></label
+						><label
+							>Performer filter<select aria-label="Performer filter" x-model="performer">
+								<option value="">All performers</option>
+								<template x-for="performer in performers" :key="performer"
+									><option :value="performer" x-text="performer"></option
+								></template></select></label
+						><label class="check-label"
+							><input type="checkbox" x-model="onlyUnavailable" />Only unavailable to Clara</label
+						><label class="check-label"
+							><input type="checkbox" x-model="onlyUnused" />Only unused in presets</label
+						>
+						<p class="muted">
+							Unused includes references in nested presets, random choices and unsaved edits.
+						</p>
+						<p aria-live="polite" x-text="visible.length+' of '+draft.recordings.length+' recordings'"></p>
+						<div class="settings-sound-list" aria-label="Recordings">
+							<template x-for="item in visible" :key="item.id"
+								><button
+									type="button"
+									:aria-pressed="selection===item.id"
+									@click="selectRecording(item.id)"
+								>
+									<strong x-text="item.name"></strong
+									><span x-show="item.enabled" class="wb-status">Available</span
+									><small x-text="item.folder+'/'+item.file"></small
+									><span x-text="item.description"></span></button
+							></template>
+							<p class="muted" x-show="!visible.length">No recordings match these filters.</p>
+						</div>
+					</section>
+					<template x-if="selected"
+						><section class="settings-card">
+							<h3 x-text="selected.file"></h3>
+							<p class="muted" x-text="selected.folder"></p>
+							<label
+								>Callable name<input aria-label="Callable name" x-model="selected.name" /><small
+									>Matching names form alternative takes.</small
+								></label
+							><label
+								>Sound description<textarea
+									aria-label="Sound description"
+									rows="3"
+									x-model="selected.description"
+								></textarea></label
+							><label>Performer<input aria-label="Performer" x-model="selected.performer" /></label
+							><label class="check-label"
+								><input type="checkbox" x-model="selected.enabled" />Available to Clara</label
+							>
+							<p class="muted">
+								The complete recording plays as supplied. Labels and presets have their own Save sound
+								library button.
+							</p>
+						</section></template
+					>
+				</div>
+				<div class="settings-grid" x-show="tab==='presets'">
+					<section>
+						<h3>Saved presets</h3>
+						<button type="button" @click="newPreset()">New preset</button>
+						<div class="settings-sound-list" aria-label="Sound presets">
+							<template x-for="(item,index) in draft.presets" :key="index"
+								><div class="settings-line">
+									<button
+										type="button"
+										:aria-label="'Edit preset '+item.name"
+										:aria-pressed="presetIndex===index"
+										@click="selectPreset(index)"
+									>
+										<strong x-text="item.name"></strong
+										><span x-text="item.description||'Add a description'"></span
+										><small x-text="item.sequence||'Empty sequence'"></small></button
+									><button
+										type="button"
+										:aria-label="'Play preset '+item.name"
+										:disabled="rendering||!item.sequence.trim()"
+										@click="selectPreset(index);playPreview({sequence:item.sequence,catalog:draft})"
+									>
+										Play
+									</button>
+								</div></template
+							>
+							<p x-show="!draft.presets.length" class="muted">
+								Create a preset from recordings and pauses. A recording can already contain a complete
+								sequence.
+							</p>
+						</div>
+					</section>
+					<template x-if="preset"
+						><section class="settings-card">
+							<label>Preset name<input aria-label="Preset name" x-model="preset.name" /></label
+							><label
+								>Preset description<textarea
+									aria-label="Preset description"
+									rows="2"
+									x-model="preset.description"
+								></textarea></label
+							><label
+								>Playback mode<select
+									aria-label="Playback mode"
+									:value="preset.loop?'loop':'once'"
+									@change="clearPreview();preset.loop=$event.target.value==='loop'"
+								>
+									<option value="once">One-shot</option>
+									<option value="loop">Loop until replaced</option>
+								</select></label
+							>
+							<p class="muted">
+								Temporary host loops last 30s by default. A preset selected as default breathing keeps
+								looping.
+							</p>
+							<label for="settings-sequence-search">Sound sequence</label>
+							<p class="muted">
+								Search sounds by name, filename or description. Select to add a step; repeats play in
+								order. For a custom pause, type pause-500ms or pause-2s.
+							</p>
+							<div role="list" aria-label="Sequence steps" class="settings-sequence">
+								<template x-for="(token,index) in stepTokens" :key="index"
+									><div role="listitem" :data-token="token" class="settings-line">
+										<button
+											type="button"
+											x-show="token.startsWith('oneOf(')"
+											:aria-label="'Edit oneOf at step '+(index+1)"
+											@click="openChoice(index)"
+											x-text="'One of: '+token.slice(6,-1).split(',').join(' / ')"
+										></button
+										><span
+											x-show="!token.startsWith('oneOf(')"
+											x-text="token.startsWith('pause-')?token.slice(6)+' pause':token"
+										></span
+										><button
+											type="button"
+											:aria-label="'Remove '+token+' at step '+(index+1)"
+											@click="removeStep(index)"
+										>
+											Remove
+										</button>
+									</div></template
+								>
+							</div>
+							<input
+								id="settings-sequence-search"
+								aria-label="Search sounds and presets"
+								role="combobox"
+								:aria-expanded="matchesOpen"
+								aria-controls="settings-sound-matches"
+								:aria-activedescendant="matchIndex>=0?'settings-sound-match-'+matchIndex:null"
+								autocomplete="off"
+								spellcheck="false"
+								x-ref="sequence"
+								x-model="sequenceSearch"
+								@input="matchesOpen=true;matchIndex=-1"
+								@focus="if(sequenceSearch.trim())matchesOpen=true"
+								@click="matchesOpen=true"
+								@keydown="sequenceKey($event)"
+								@blur="if(!$event.relatedTarget?.closest('#settings-sound-matches'))matchesOpen=false"
+							/>
+							<div
+								x-show="matchesOpen"
+								id="settings-sound-matches"
+								role="listbox"
+								aria-label="Matching sounds and presets"
+							>
+								<template x-for="(item,index) in matches" :key="item.name"
+									><button
+										type="button"
+										role="option"
+										:id="'settings-sound-match-'+index"
+										:aria-selected="index===matchIndex"
+										@click="addStep(item.name)"
+									>
+										<strong x-text="item.name"></strong
+										><small x-text="item.description"></small></button
+								></template>
+								<p x-show="!matches.length">No matching sounds or presets.</p>
+							</div>
+							<div class="settings-line">
+								<button type="button" @click="openChoice()">Add random choice</button
+								><button type="button" @click="setSequence([...stepTokens,'pause-1s'].join(' '))">
+									Insert 1s pause
+								</button>
+							</div>
+							<label class="check-label"
+								><input type="checkbox" x-model="preset.enabled" />Available to Clara</label
+							>
+							<p class="muted">Other presets can use it either way.</p>
+							<pre x-text="'play_sfx('+JSON.stringify({sequence:preset.name})+')'"></pre>
+							<button type="button" @click="removePreset()">Remove preset</button>
+						</section></template
+					>
+				</div>
+				<section aria-label="Sound preview" class="settings-card" x-show="tab==='library'?!!selected:!!preset">
+					<div class="settings-line">
+						<h3 x-text="tab==='presets'?'Preview preset':'Listen'"></h3>
+						<label class="check-label"
+							><input
+								type="checkbox"
+								:checked="repeat"
+								@change="repeatChoice={key:repeatKey,value:$event.target.checked}"
+							/>Repeat preview</label
+						>
+					</div>
+					<p class="muted" x-show="!sequence.trim()">Add sounds or presets to hear this composition.</p>
+					<p role="alert" x-show="sequenceError" x-text="sequenceError"></p>
+					<div x-show="tab==='presets'" class="settings-line" aria-label="Parsed sequence steps">
+						<template x-for="(step,index) in tokens" :key="index"
+							><span
+								class="wb-status"
+								x-text="step.type==='sound'?step.name:step.type==='oneOf'?'One of: '+step.names.join(' / '):step.milliseconds/1000+'s pause'"
+							></span
+						></template>
+					</div>
+					<div class="settings-line">
+						<button
+							type="button"
+							:disabled="rendering||!sequence.trim()||!!sequenceError"
+							@click="playPreview()"
+							x-text="rendering?'Rendering…':tab==='presets'?'Play preset':'Play preview'"
+						></button
+						><button type="button" @click="stopPreview()">Stop preview</button
+						><button
+							type="button"
+							:disabled="hostBusy||!sequence.trim()||!!sequenceError"
+							@click="playHost()"
+						>
+							Test on Clara's speakers</button
+						><button type="button" x-show="hostBusy||hostLoop" @click="stopHost()">
+							Stop host playback
+						</button>
+					</div>
+					<p class="muted" x-show="dirty">
+						Playback includes your unsaved edits. Your changes are saved only with Save sound library.
+					</p>
+					<template x-if="audioSource"
+						><audio
+							aria-label="Sound preview"
+							x-ref="audio"
+							:src="audioSource"
+							:loop="tab==='library'&&repeat"
+							controls
+							preload="metadata"
+							@loadedmetadata="playReady()"
+							@play="playbackWanted=true"
+							@ended="ended()"
+							@timeupdate="position=$event.target.currentTime"
+							@error="tell('This recording could not be played.',true)"
+						></audio
+					></template>
+					<div x-show="!!preview">
+						<p
+							class="muted"
+							x-text="position.toFixed(2)+' / '+(preview?.duration??0).toFixed(2)+' seconds'"
+						></p>
+						<div class="settings-line" aria-label="Playback steps">
+							<template x-for="(step,index) in preview?.steps??[]" :key="index"
+								><button
+									type="button"
+									:aria-current="position>=step.startSeconds&&position<step.endSeconds?'step':null"
+									:title="step.recordingId"
+									@click="seek(step)"
+									x-text="tab==='library'&&step.recordingId===selected?.id?selected?.name:step.name"
+								></button
+							></template>
+						</div>
+					</div>
+					<pre x-show="tab==='presets'" x-text="'play_sfx('+JSON.stringify({sequence})+')'"></pre>
+				</section>
+			</fieldset></div
+	></template>
+	<dialog
+		class="workbench-dialog"
+		aria-label="Choose one of these sounds"
+		x-ref="choices"
+		@cancel.prevent="closeChoice()"
+		@click="const rect=$el.getBoundingClientRect();if($event.target===$el&&($event.clientX<rect.left||$event.clientX>rect.right||$event.clientY<rect.top||$event.clientY>rect.bottom))closeChoice()"
+	>
+		<header>
+			<h2>Choose one of these sounds</h2>
+			<button type="button" @click="closeChoice()">Close</button>
+		</header>
+		<p>One alternative is picked at random each time this step plays. Alternatives can be recordings or presets.</p>
+		<label
+			>Sounds or presets<input
+				aria-label="Search random alternatives"
+				placeholder="Names, filenames or descriptions"
+				x-model="choiceSearch"
+		/></label>
+		<div role="list" aria-label="Selected random alternatives">
+			<template x-for="name in choices" :key="name"
+				><div role="listitem" class="settings-line">
+					<span x-text="name"></span
+					><button type="button" :aria-label="'Remove alternative '+name" @click="choice(name,false)">
+						Remove
+					</button>
+				</div></template
+			>
+		</div>
+		<div class="settings-sound-list">
+			<template x-for="item in choiceOptions" :key="item.name"
+				><label class="check-label"
+					><input
+						type="checkbox"
+						:aria-label="'Alternative '+item.name"
+						:checked="choices.includes(item.name)"
+						@change="choice(item.name,$event.target.checked)" /><span
+						><strong x-text="item.name"></strong><small x-text="item.description"></small></span></label
+			></template>
+			<p x-show="!choiceOptions.length">No matching sounds or presets.</p>
+		</div>
+		<p class="muted">Select at least two alternatives. Each has an equal chance of being picked.</p>
+		<div class="settings-line">
+			<button type="button" @click="closeChoice()">Cancel</button
+			><button
+				type="button"
+				:disabled="choices.length<2"
+				@click="saveChoice()"
+				x-text="choiceIndex===null?'Add oneOf':'Update oneOf'"
+			></button>
+		</div>
+	</dialog>
+</article>
+<style>
+	.settings-sound-list {
+		max-height: 28rem;
+		overflow: auto;
+	}
+	.settings-sound-list > button,
+	.settings-sound-list > .settings-line {
+		width: 100%;
+		margin: 0.5rem 0;
+		text-align: left;
+	}
+	.settings-sound-list .settings-line > button:first-child {
+		flex: 1;
+	}
+	.settings-sound-list button strong,
+	.settings-sound-list button span,
+	.settings-sound-list button small,
+	#settings-sound-matches button strong,
+	#settings-sound-matches button small {
+		display: block;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+	.settings-sequence > div {
+		border: 1px solid var(--clara-border-strong);
+		padding: 0.3rem;
+		margin: 0.5rem 0;
+	}
+	.settings-sequence > div > span {
+		flex: 1;
+		overflow-wrap: anywhere;
+	}
+	#settings-sound-matches {
+		max-height: 15rem;
+		overflow: auto;
+		border: 1px solid var(--clara-border-strong);
+	}
+	#settings-sound-matches button {
+		display: block;
+		width: 100%;
+		text-align: left;
+	}
+	#settings-sound-matches [aria-selected="true"] {
+		border-color: var(--clara-text);
+	}
+	.settings-rule-dialog {
+		width: min(48rem, calc(100% - 2rem));
+	}
+	.settings-rule-dialog label {
+		display: block;
+		margin: 0.75rem 0;
+	}
+	.settings-rule-dialog input,
+	.settings-rule-dialog textarea,
+	.settings-rule-dialog select {
+		display: block;
+		width: 100%;
+	}
+	.settings-rule-dialog input[type="checkbox"] {
+		width: 24px;
+		display: inline;
+	}
+	.settings-rule-dialog fieldset {
+		border: 0;
+		min-width: 0;
+		padding: 0;
+	}
+	.settings-rule-dialog .check-label {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+	}
+</style>
+{{template "settings-sounds-controller" .}} {{end}}
