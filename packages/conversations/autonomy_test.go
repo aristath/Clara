@@ -17,7 +17,7 @@ func (c *autonomyClient) call(action string, fields *Object) *Object {
 	c.t.Helper()
 	q := New("op", "autonomy", "action", action, "guard", c.guard).Merge(fields)
 	// Match JSON transport number representations, including timestamps.
-	reply, err := Decode(Request(Encode(q)))
+	reply, err := Decode(requestTestReply(Encode(q)))
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestAutonomyConcurrentRestInvocationsRemainDistinctAndDeduplicated(t *testi
 			defer wg.Done()
 			for attempt := 0; attempt < 2; attempt++ {
 				q := New("op", "autonomy", "action", "schedule", "directory", root, "scope", scope, "guard", guard, "command", "request", "runId", "cycle", "id", fmt.Sprint(i), "minutes", i+attempt)
-				reply, err := Decode(Request(Encode(q)))
+				reply, err := Decode(requestTestReply(Encode(q)))
 				if err != nil {
 					t.Error(err)
 					return

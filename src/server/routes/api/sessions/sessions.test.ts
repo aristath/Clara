@@ -1,3 +1,4 @@
+import { conversationRoutes } from "../../../test-conversation-api"
 import { fixtureSession, fixtureSessionChange } from "../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
@@ -5,7 +6,7 @@ let files: ReturnType<typeof chatStore>
 beforeAll(() => {
 	files = chatStore()
 })
-const { GET, POST } = await import("./route")
+const { GET, POST } = conversationRoutes("/api/sessions")
 beforeEach(() => {
 	files.delete("active-1")
 	files.delete("archived-1")

@@ -1,3 +1,4 @@
+import { registerExecutionHost } from "../lib/server/core/domain-client"
 import runtime from "../lib/server/core/runtime-config.ts"
 import { createAdaptorServer, type ServerType, type HttpBindings, type Http2Bindings } from "@hono/node-server"
 import { app } from "./app"
@@ -35,6 +36,7 @@ export interface StartClaraServerOptions {
 }
 
 export async function startClaraServer(options: StartClaraServerOptions = {}): Promise<ClaraServerHandle> {
+	registerExecutionHost()
 	const socketPath = options.socketPath ?? join(CLARA_DIR, "legacy-core.sock")
 	let shuttingDown = false
 

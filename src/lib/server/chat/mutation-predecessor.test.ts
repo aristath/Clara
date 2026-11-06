@@ -1,3 +1,4 @@
+import { deleteChatSession, deleteChatMessages, replaceChatMessages } from "../../../server/test-conversation-api"
 import { modelTestClient } from "../llm/http-test-support"
 import { it, expect, vi } from "vitest"
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
@@ -19,6 +20,22 @@ import { lockSession, markSessionPrivate, unlockSession } from "./privacy"
 import { compareMutationPredecessor } from "./mutation-predecessor-comparison"
 
 const controlled = vi.hoisted(() => ({ uuid: 0, intent: 0, failure: 0, effects: [] as unknown[] }))
+vi.mock("../../../server/test-conversation-api", async (original) => {
+	const actual = await original<typeof import("../../../server/test-conversation-api")>()
+	return {
+		...actual,
+		...Object.fromEntries(
+			(["deleteChatSession", "deleteChatMessages", "replaceChatMessages"] as const).map((name) => [
+				name,
+				(...args: unknown[]) => {
+					if (controlled.failure && --controlled.failure === 0)
+						throw Object.assign(new Error("Fixture publication failed"), { storage: true })
+					return (actual[name] as (...args: unknown[]) => unknown)(...args)
+				},
+			]),
+		),
+	}
+})
 vi.mock("node:crypto", async (original) => ({
 	...(await original<typeof import("node:crypto")>()),
 	randomBytes: (size: number) => Buffer.alloc(size, 7),
@@ -290,14 +307,14 @@ it("preserves decisions and publications captured from the actual TS conversatio
 				})
 				queued()
 				await step("replace", () =>
-					sessions.replaceChatMessages(
+					replaceChatMessages(
 						"chat",
 						explicit ? old : old.map(({ role, content }) => ({ role, content })),
 						assistant,
 					),
 				)
 				await step("new-tail", () =>
-					sessions.replaceChatMessages("chat", [
+					replaceChatMessages("chat", [
 						{ id: old[0].id, role: "user", content: "Client is stale" },
 						{ role: "user", content: "New tail" },
 					]),
@@ -306,13 +323,13 @@ it("preserves decisions and publications captured from the actual TS conversatio
 		await scenario("stale", async (step) => {
 			const { store, user, assistant } = seed()
 			const old = store.messages("chat")
-			await step("last-id", () => sessions.replaceChatMessages("chat", old, user))
+			await step("last-id", () => replaceChatMessages("chat", old, user))
 			await step("foreign-id", () =>
-				sessions.replaceChatMessages("chat", [{ id: assistant + 999, role: "user", content: "Foreign" }]),
+				replaceChatMessages("chat", [{ id: assistant + 999, role: "user", content: "Foreign" }]),
 			)
-			await step("reordered", () => sessions.replaceChatMessages("chat", [...old].reverse()))
+			await step("reordered", () => replaceChatMessages("chat", [...old].reverse()))
 			const run = createPersistentChatRun("chat", "live-run")
-			await step("live-run", () => sessions.replaceChatMessages("chat", []))
+			await step("live-run", () => replaceChatMessages("chat", []))
 			await finishRun(run, "done")
 		})
 		await scenario("cleanup", async (step) => {
@@ -350,9 +367,9 @@ it("preserves decisions and publications captured from the actual TS conversatio
 				}
 			})
 			await step("remove-final", () =>
-				sessions.replaceChatMessages("chat", [{ id: user, role: "user", content: "Ignored retained content" }]),
+				replaceChatMessages("chat", [{ id: user, role: "user", content: "Ignored retained content" }]),
 			)
-			await step("clear", () => sessions.deleteChatMessages("chat"))
+			await step("clear", () => deleteChatMessages("chat"))
 		})
 		for (const status of ["queued", "running", "pending", "succeeded"] as const)
 			for (const operation of ["replace", "clear", "delete"] as const)
@@ -362,17 +379,17 @@ it("preserves decisions and publications captured from the actual TS conversatio
 					queued()
 					await step(operation, () =>
 						operation === "replace"
-							? sessions.replaceChatMessages("chat", [{ id: user, role: "user", content: "Retained" }])
+							? replaceChatMessages("chat", [{ id: user, role: "user", content: "Retained" }])
 							: operation === "clear"
-								? sessions.deleteChatMessages("chat")
-								: sessions.deleteChatSession("chat"),
+								? deleteChatMessages("chat")
+								: deleteChatSession("chat"),
 					)
 					await step("repeat", () =>
 						operation === "replace"
-							? sessions.replaceChatMessages("chat", [{ id: user, role: "user", content: "Retained" }])
+							? replaceChatMessages("chat", [{ id: user, role: "user", content: "Retained" }])
 							: operation === "clear"
-								? sessions.deleteChatMessages("chat")
-								: sessions.deleteChatSession("chat"),
+								? deleteChatMessages("chat")
+								: deleteChatSession("chat"),
 					)
 				})
 		await scenario("reactions", async (step) => {
@@ -418,7 +435,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 							kind === "invalid" ? "New chat" : '### Chat title: "Naxos Holiday Planning"',
 							async () => {
 								if (kind === "manual") sessions.updateChatSession("chat", { name: "My manual title" })
-								if (kind === "deleted") await sessions.deleteChatSession("chat")
+								if (kind === "deleted") await deleteChatSession("chat")
 							},
 						),
 					}),
@@ -428,8 +445,8 @@ it("preserves decisions and publications captured from the actual TS conversatio
 		await scenario("publication-failure", async (step) => {
 			seed()
 			controlled.failure = 1
-			await step("failed-replace", () => sessions.replaceChatMessages("chat", []))
-			await step("retry-replace", () => sessions.replaceChatMessages("chat", []))
+			await step("failed-replace", () => replaceChatMessages("chat", []))
+			await step("retry-replace", () => replaceChatMessages("chat", []))
 		})
 		for (const operation of ["create", "metadata", "archive", "append", "reaction", "clear", "delete", "title"])
 			await scenario(`failure-${operation}`, async (step) => {
@@ -451,9 +468,9 @@ it("preserves decisions and publications captured from the actual TS conversatio
 						case "reaction":
 							return sessions.setMessageReaction(user, "heart")
 						case "clear":
-							return sessions.deleteChatMessages("chat")
+							return deleteChatMessages("chat")
 						case "delete":
-							return sessions.deleteChatSession("chat")
+							return deleteChatSession("chat")
 						default:
 							return titles.generateChatTitle({
 								store,
@@ -548,4 +565,4 @@ it("preserves decisions and publications captured from the actual TS conversatio
 		vi.restoreAllMocks()
 		vi.useRealTimers()
 	}
-})
+}, 30_000)

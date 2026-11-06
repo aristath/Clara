@@ -1,6 +1,5 @@
 import { conversationStateQuery } from "./state-engine.ts"
 import { chatStore, ChatFileError } from "./file-store.ts"
-import { unlockedSessionIds } from "./privacy.ts"
 import { currentUserId } from "../core/users.ts"
 import type { ToolPermissionScope } from "../tools/permissions"
 
@@ -11,7 +10,6 @@ export function toolPolicy<T>(command: string, scope?: ToolPermissionScope, fiel
 		return conversationStateQuery("tool-policy", {
 			command,
 			userId,
-			unlocked: unlockedSessionIds(userId),
 			...(scope
 				? {
 						scope: {

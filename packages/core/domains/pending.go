@@ -31,6 +31,8 @@ type pendingWrite struct {
 
 func retainedWrite(input *j.Object) bool {
 	switch input.Get("domain") {
+	case "conversation-write":
+		return true
 	case "identity":
 		return input.Get("op") == "mutate" || input.Get("op") == "publish"
 	case "scratchpad":

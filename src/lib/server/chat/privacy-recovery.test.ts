@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { execFileSync } from "node:child_process"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { readFileSync, writeFileSync, renameSync, mkdirSync, rmSync, existsSync } from "node:fs"
-import { resolve } from "node:path"
-const fault = vi.hoisted(() => ({ mode: "", remaining: 0, plans: [] as string[] }))
+const fault = vi.hoisted(() => ({ mode: "", remaining: 0, plans: [] as string[], blocked: false, confirmed: 0 }))
 vi.mock("./conversation-engine.ts", async (original) => {
 	const actual = await original<typeof import("./conversation-engine.ts")>()
 	const wrapped = <T>(input: Record<string, unknown>): T => {
 		if (input.action === "mutation" && input.command === "privacy") {
 			fault.plans.push(JSON.stringify(input.plan))
+			if (fault.blocked) return { error: "fixture owner unavailable", storage: true } as T
 			if (fault.remaining > 0) {
 				fault.remaining--
 				if (fault.mode === "pre") return { error: "fixture storage unavailable", storage: true } as T
@@ -20,19 +20,21 @@ vi.mock("./conversation-engine.ts", async (original) => {
 					return actual.conversationQuery<T>(input)
 				}
 				if (fault.mode === "before") {
-					killWorker()
-					return actual.conversationQuery<T>(input)
+					fault.blocked = true
+					return { error: "fixture owner unavailable", storage: true } as T
 				}
 				const result = actual.conversationQuery<T>(input)
 				if (fault.mode === "lost") {
-					killWorker()
-					actual.conversationQuery<T>(input)
-					throw new Error("Killed worker returned a reply")
+					fault.blocked = true
+					return { ...result, error: "fixture publication reply lost", storage: true }
 				}
 				return { ...result, error: "fixture flush unavailable", storage: true, retry: fault.mode === "flush" }
 			}
 		}
-		return actual.conversationQuery<T>(input)
+		const result = actual.conversationQuery<T>(input)
+		if (input.action === "mutation" && input.command === "privacy" && !(result as { error?: string }).error)
+			fault.confirmed++
+		return result
 	}
 	return { ...actual, conversationQuery: Object.assign(wrapped, { async: actual.conversationQuery.async }) }
 })
@@ -51,16 +53,10 @@ let files: FileChatStore
 const row = () => files.session("chat")!
 const locked = () => publicSessionPrivacy(row()).locked
 const revision = () => files.read("chat")!.metadata.revision!
-function killWorker() {
-	const executable = resolve(".bin/conversations")
-	const child = execFileSync("ps", ["--ppid", String(process.pid), "-o", "pid=,args="], { encoding: "utf8" })
-		.split("\n")
-		.find((line) => line.trim().endsWith(executable))
-	expect(child, "actual conversation worker must exist").toBeDefined()
-	process.kill(Number(child!.trim().split(/\s+/)[0]), "SIGKILL")
-}
 beforeEach(() => {
 	fault.mode = ""
+	fault.blocked = false
+	fault.confirmed = 0
 	fault.remaining = 0
 	fault.plans = []
 	files = testChatFiles()
@@ -72,34 +68,49 @@ afterEach(() => {
 	vi.restoreAllMocks()
 	lockSession("chat", files, false)
 })
-it("retains per-user unlocks through actual native worker replacement and explicit locks", () => {
+it("retains per-user unlocks through actual Go owner replacement and explicit locks", async () => {
 	markSessionPrivate("chat", "known", files)
 	expect(locked()).toBe(true)
 	expect(unlockSession("chat", "known", files)).toBe("ok")
 	const snapshot = row()
-	killWorker()
+	await restartTestCoreOwner()
 	expect(publicSessionPrivacy(snapshot).locked).toBe(false)
 	expect(sessionIsLocked(row(), "another-user", files)).toBe(true)
 	lockSession("chat", files)
-	killWorker()
+	await restartTestCoreOwner()
 	expect(publicSessionPrivacy(snapshot).locked).toBe(true)
 	expect(unlockSession("chat", "known", files)).toBe("ok")
 	expect(makeSessionPublic("chat", files)).toBe(true)
 })
 for (const mode of ["before", "lost", "flush"]) {
-	it(`reconciles ${mode} publication loss with one fixed verifier and revision`, () => {
+	it(`reconciles ${mode} publication loss with one fixed verifier and revision`, async () => {
 		const initial = revision()
 		fault.mode = mode
 		fault.remaining = 1
-		expect(markSessionPrivate("chat", "known", files)).toBe(true)
+		if (mode === "flush") expect(markSessionPrivate("chat", "known", files)).toBe(true)
+		else {
+			expect(() => markSessionPrivate("chat", "known", files)).toThrow()
+			await restartTestCoreOwner()
+			fault.blocked = false
+			await vi.waitFor(() => expect(fault.confirmed).toBeGreaterThan(0))
+			expect(publicSessionPrivacy(row()).private).toBe(true)
+		}
 		expect(revision()).toBe(initial + 1)
 		expect(fault.plans.length).toBeGreaterThanOrEqual(2)
 		expect(new Set(fault.plans).size).toBe(1)
 		expect(unlockSession("chat", "known", files)).toBe("ok")
-		const before = revision()
+		const before = revision(),
+			confirmed = fault.confirmed
 		fault.mode = mode
 		fault.remaining = 1
-		expect(makeSessionPublic("chat", files)).toBe(true)
+		if (mode === "flush") expect(makeSessionPublic("chat", files)).toBe(true)
+		else {
+			expect(() => makeSessionPublic("chat", files)).toThrow()
+			await restartTestCoreOwner()
+			fault.blocked = false
+			await vi.waitFor(() => expect(fault.confirmed).toBeGreaterThan(confirmed))
+			expect(publicSessionPrivacy(row()).private).toBe(false)
+		}
 		expect(revision()).toBe(before + 1)
 	})
 }

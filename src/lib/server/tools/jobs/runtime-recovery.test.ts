@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { execFileSync } from "node:child_process"
-import { resolve } from "node:path"
+import { restartTestCoreOwner } from "../../../../server/test-core-owner"
+import { GoTransportError } from "../../core/go-engine"
 import { renameSync } from "node:fs"
 const fault = vi.hoisted(() => ({ command: "", remaining: 0 }))
 vi.mock("../../chat/conversation-engine.ts", async (original) => {
@@ -8,13 +8,7 @@ vi.mock("../../chat/conversation-engine.ts", async (original) => {
 	const query = <T>(request: Record<string, unknown>): T => {
 		const value = actual.conversationQuery<T>(request)
 		if ((request.method === fault.command || request.command === fault.command) && fault.remaining-- > 0) {
-			const row = execFileSync("ps", ["--ppid", String(process.pid), "-o", "pid=,args="], { encoding: "utf8" })
-				.split("\n")
-				.find((line) => line.trim().endsWith(resolve(".bin/conversations")))
-			expect(row).toBeDefined()
-			process.kill(Number(row!.trim().split(/\s+/)[0]), "SIGKILL")
-			actual.conversationQuery(request)
-			throw new Error("Killed worker returned a reply")
+			throw new GoTransportError("Job lifecycle reply lost after publication", true)
 		}
 		return value
 	}
@@ -44,7 +38,7 @@ function create(store: ToolJobStore, callId: string, extra: Partial<ToolJob> = {
 		...extra,
 	})
 }
-it("retains an active execution and resource lease after a genuinely lost planning reply", async () => {
+it("retains an active execution and resource lease after a lost planning reply", async () => {
 	let complete!: () => void
 	const held = new Promise<{ ok: boolean; text: string }>((done) => {
 		complete = () => done({ ok: true, text: "first" })
@@ -62,6 +56,7 @@ it("retains an active execution and resource lease after a genuinely lost planni
 	fault.command = "runtimePlan"
 	fault.remaining = 1
 	await executor.tick()
+	await restartTestCoreOwner()
 	expect(execute).toHaveBeenCalledOnce()
 	expect(store.getMetadata(second.id)?.status).toBe("queued")
 	complete()
@@ -69,7 +64,7 @@ it("retains an active execution and resource lease after a genuinely lost planni
 	expect((await executor.wait(second.id, undefined, 2000)).status).toBe("succeeded")
 	expect(execute).toHaveBeenCalledTimes(2)
 })
-it("recovers a genuinely lost admission reply before invoking its callback once", async () => {
+it("recovers a lost admission reply before invoking its callback once", async () => {
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "controlled" }))
 	const store = testJobStore(),
 		executor = new ToolJobExecutor(store, { execute })
@@ -85,7 +80,7 @@ it("recovers a genuinely lost admission reply before invoking its callback once"
 	expect(execute).toHaveBeenCalledOnce()
 })
 
-it("releases a completed job's resource after repeated calculation-worker loss during release", async () => {
+it("releases a completed job's resource after repeated reply loss during release", async () => {
 	const execute = vi.fn((job: ToolJob) => {
 		if (job.callId === "first") {
 			fault.command = "release"
@@ -148,7 +143,7 @@ it("retains a returned outcome through shutdown until its original storage is re
 	expect(execute).toHaveBeenCalledOnce()
 })
 
-it("retries outcome classification after repeated worker loss without repeating the action", async () => {
+it("retries outcome classification after repeated reply loss without repeating the action", async () => {
 	vi.useFakeTimers()
 	const warning = vi.spyOn(console, "error").mockImplementation(() => undefined)
 	const execute = vi.fn((job: ToolJob) => {
@@ -207,7 +202,7 @@ it("retries a failed local delivery acknowledgement without delivering an accept
 	expect(store.undelivered()).toEqual([])
 })
 
-it("preserves cancellation while reconciling a genuinely lost admission reply", async () => {
+it("preserves cancellation while reconciling a lost admission reply", async () => {
 	vi.useFakeTimers()
 	vi.spyOn(console, "error").mockImplementation(() => undefined)
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "must not execute" }))
@@ -224,7 +219,7 @@ it("preserves cancellation while reconciling a genuinely lost admission reply", 
 	expect(execute).not.toHaveBeenCalled()
 })
 
-it("does not redeliver after the actual worker exits with a published acknowledgement", async () => {
+it("does not redeliver after a lost published acknowledgement and actual owner replacement", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => undefined)
 	const store = testJobStore()
 	const deliver = vi.fn(() => {
@@ -242,12 +237,13 @@ it("does not redeliver after the actual worker exits with a published acknowledg
 	store.finish(job.id, "succeeded", { ok: true, text: "executed once" })
 	await executor.tick()
 	expect(fault.remaining).toBe(0)
+	await restartTestCoreOwner()
 	await executor.tick()
 	expect(deliver).toHaveBeenCalledOnce()
 	expect(store.undelivered()).toEqual([])
 })
 
-it("reconciles a genuinely lost completion reply without executing the action again", async () => {
+it("reconciles a lost completion reply without executing the action again", async () => {
 	vi.useFakeTimers()
 	vi.spyOn(console, "error").mockImplementation(() => undefined)
 	const execute = vi.fn(() => {

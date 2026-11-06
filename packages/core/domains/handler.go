@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	agenda "github.com/aristath/go-agenda"
+	conversations "github.com/aristath/go-conversations"
 	identity "github.com/aristath/go-identity"
 	instructions "github.com/aristath/go-instructions"
 	settings "github.com/aristath/go-settings"
@@ -49,6 +50,7 @@ type Handler struct {
 	deviceEdits                sync.Mutex
 	root, appRoot, defaultUser string
 	effect                     func(context.Context, string, string, any) (any, error)
+	conversations              conversations.Owner
 	settings                   settings.Owner
 	identity                   identity.Owner
 	instructions               instructions.Owner
@@ -69,6 +71,14 @@ type failure struct {
 func (e failure) Error() string { return e.message }
 
 func jsonResponse(w http.ResponseWriter, status int, value any) {
+	if page, ok := value.(sessionListResponse); ok {
+		more := "false"
+		if page.more {
+			more = "true"
+		}
+		w.Header().Set("X-Clara-Has-More", more)
+		value = page.rows
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		status, data = 500, []byte(`{"message":"Internal Server Error"}`)
@@ -136,7 +146,7 @@ func nativeError(replyError string, status int) error {
 // separators until a dynamic segment is decoded below.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, ownerRequest bool) bool {
 	path := r.URL.Path
-	owned := path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 	if !owned {
 		return false
 	}
@@ -166,7 +176,8 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 			jsonResponse(w, 400, j.New("error", err.Error()))
 			return true
 		}
-		if input.Get("domain") == "tool" || retainedWrite(input) {
+		conversation, _ := input.Get("request").(*j.Object)
+		if input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" {
 			if err := h.restoreObservations(r.Context()); err != nil {
 				jsonResponse(w, 503, j.New("error", err.Error()))
 				return true
@@ -252,6 +263,9 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 }
 
 func (h *Handler) route(r *http.Request, user string) (int, any, error) {
+	if conversationRoutePath(r.URL.Path) {
+		return h.conversationRoute(r, user)
+	}
 	path := r.URL.Path
 	if segment, found := strings.CutPrefix(path, "/api/skills/"); found && segment != "" && !strings.Contains(segment, "/") {
 		path = "/api/skills/[id]"

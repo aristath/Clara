@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { spawnSync } from "node:child_process"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { conversationProcessSource, runConversationProcess } from "../../../server/test-conversation-process"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { build } from "vite"
@@ -21,36 +22,15 @@ beforeAll(async () => {
 	for (const name of ["scripts", ".bin", "home"]) mkdirSync(join(root, name))
 	for (const name of ["data", "node_modules"]) symlinkSync(resolve(name), join(root, name), "dir")
 	copyFileSync(resolve("package.json"), join(root, "package.json"))
-	symlinkSync(resolve(".bin/conversations"), join(root, ".bin/conversations"))
-	const control = JSON.stringify(join(root, "fault.json")),
-		marker = JSON.stringify(join(root, "fault-fired.json"))
-	const worker =
-		'import {existsSync,readFileSync,writeFileSync} from "node:fs"\n' +
-		readFileSync(resolve("scripts/go-engine-worker.mjs"), "utf8")
-			.replace(
-				'else child.stdin.write(request.input + "\\n")',
-				`else {
- const frame=JSON.parse(request.input),fault=existsSync(${control})?JSON.parse(readFileSync(${control},"utf8")):null
- if(frame.action==="inspect"&&frame.command==="detail"&&fault?.stage==="before"&&!existsSync(${marker})){
-  writeFileSync(${marker},JSON.stringify({pid:child.pid,stage:"before"}));child.kill("SIGKILL")
- }else child.stdin.write(request.input+"\\n")
-}`,
-			)
-			.replace(
-				'finish({ output: chunks.join("") })',
-				`const output=chunks.join("")
- const frame=JSON.parse(pending[0].input),fault=existsSync(${control})?JSON.parse(readFileSync(${control},"utf8")):null
- if(frame.action==="inspect"&&frame.command==="detail"&&fault?.stage==="after"&&!existsSync(${marker})){
-  writeFileSync(${marker},JSON.stringify({pid:child.pid,stage:"after",output}));child.kill("SIGKILL")
- }else finish({output})`,
-			)
-	writeFileSync(join(root, "scripts/go-engine-worker.mjs"), worker)
+
 	const entry = join(root, "entry.mjs")
 	writeFileSync(
 		entry,
 		`
  import assert from "node:assert/strict"
  import {readFileSync,writeFileSync} from "node:fs"
+ import {registerExecutionHost} from ${JSON.stringify(resolve("src/lib/server/core/domain-client.ts"))}
+ registerExecutionHost()
  import {inspectorDetail,inspectorContext} from ${JSON.stringify(resolve("src/lib/server/subconscious/inspector.ts"))}
  import {unlockSession} from ${JSON.stringify(resolve("src/lib/server/chat/privacy.ts"))}
  import {FileChatStore,chatsDirectory} from ${JSON.stringify(resolve("src/lib/server/chat/file-store.ts"))}
@@ -99,7 +79,7 @@ beforeAll(async () => {
 	})
 }, 15000)
 afterAll(() => rmSync(root, { recursive: true, force: true }))
-function seed(state: string) {
+async function seed(state: string) {
 	const users = join(root, "home/.clara/users")
 	rmSync(users, { recursive: true, force: true })
 	const files = fixture.states[state]
@@ -108,18 +88,22 @@ function seed(state: string) {
 		mkdirSync(resolve(file, ".."), { recursive: true })
 		writeFileSync(file, Buffer.from(body, "base64"))
 	}
+	// Each oracle state is an independent installation. Keep the owner alive
+	// across child restarts within the case, not across destructive fixture resets.
+	await conversationProcessSource(root)
+	await restartTestCoreOwner()
 	return () => {
 		for (const [path, body] of Object.entries(files))
 			expect(readFileSync(join(users, path)).toString("base64")).toBe(body)
 	}
 }
-function run(phase = "inspect") {
-	const result = spawnSync(
-		process.execPath,
+async function run(phase = "inspect") {
+	await conversationProcessSource(root)
+	const result = await runConversationProcess(
+		root,
 		["--import", join(root, "loader.mjs"), join(root, ".bin/probe/probe.js"), phase],
-		{ encoding: "utf8", timeout: 15000, cwd: root },
+		root,
 	)
-	expect(result.error).toBeUndefined()
 	if (phase.endsWith("crash")) expect(result.signal, result.stderr).toBe("SIGKILL")
 	else {
 		expect(result.status, result.stderr).toBe(0)
@@ -128,14 +112,14 @@ function run(phase = "inspect") {
 }
 it.each(["before", "after"])(
 	"retries only the read after actual native worker loss %s its reply",
-	(stage) => {
+	async (stage) => {
 		const row = fixture.cases.find((row) => row.name === "detail" && row.value?.jobs?.length)!
-		const unchanged = seed(row.state)
-		rmSync(join(root, "fault-fired.json"), { force: true })
-		writeFileSync(join(root, "fault.json"), JSON.stringify({ stage }))
-		run()
+		const unchanged = await seed(row.state)
+		rmSync(join(root, "published.json"), { force: true })
+		writeFileSync(join(root, "fault.json"), JSON.stringify({ phase: stage, action: "inspect", command: "detail" }))
+		await run()
 		unchanged()
-		const marker = JSON.parse(readFileSync(join(root, "fault-fired.json"), "utf8")) as {
+		const marker = JSON.parse(readFileSync(join(root, "published.json"), "utf8")) as {
 			stage: string
 			pid: number
 			output?: string
@@ -145,30 +129,30 @@ it.each(["before", "after"])(
 		if (stage === "after") expect((JSON.parse(marker.output!) as { error?: unknown }).error).toBeUndefined()
 		expect(JSON.parse(readFileSync(join(root, "output.json"), "utf8"))).toEqual(row.value)
 		rmSync(join(root, "fault.json"))
-		rmSync(join(root, "fault-fired.json"))
+		rmSync(join(root, "published.json"))
 	},
 	20000,
 )
-it("a new owning process inspects accepted streaming history without recovering or rewriting it", () => {
+it("a new owning process inspects accepted streaming history without recovering or rewriting it", async () => {
 	const row = fixture.cases.find(
 		(row) => row.name === "detail" && row.value?.messages?.some((message) => message.state === "streaming"),
 	)!
-	const unchanged = seed(row.state)
-	run("crash")
+	const unchanged = await seed(row.state)
+	await run("crash")
 	unchanged()
-	run()
+	await run()
 	unchanged()
 	expect(JSON.parse(readFileSync(join(root, "output.json"), "utf8"))).toEqual(row.value)
 }, 20000)
 
-it("owning-process restart clears unlock grants while preserving private history", () => {
+it("owning-process restart clears unlock grants while preserving private history", async () => {
 	const row = fixture.cases.find(
 		(row) => row.name === "detail" && row.value && row.unlocked.clara?.includes("thought"),
 	)!
-	seed(row.state)
-	run("unlock-crash")
+	await seed(row.state)
+	await run("unlock-crash")
 	const paths = Object.keys(fixture.states[row.state]).map((path) => join(root, "home/.clara/users", path))
 	const bytes = paths.map((path) => readFileSync(path).toString("base64"))
-	run("locked")
+	await run("locked")
 	expect(paths.map((path) => readFileSync(path).toString("base64"))).toEqual(bytes)
 }, 20000)

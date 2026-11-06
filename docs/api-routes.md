@@ -133,7 +133,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## messages
 
-- **GET, PUT, DELETE** `/api/messages/[id]/reaction` — [handler](../src/server/routes/api/messages/[id]/reaction/route.ts)
+- **GET, PUT, DELETE** `/api/messages/[id]/reaction` — [handler](../packages/core/domains/conversations.go)
 
 ## mobile
 
@@ -171,17 +171,17 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## sessions
 
-- **GET, POST** `/api/sessions` — [handler](../src/server/routes/api/sessions/route.ts)
-- **GET, PUT, DELETE** `/api/sessions/[id]` — [handler](../src/server/routes/api/sessions/[id]/route.ts)
-- **POST** `/api/sessions/[id]/compact` — [handler](../src/server/routes/api/sessions/[id]/compact/route.ts)
+- **GET, POST** `/api/sessions` — [handler](../packages/core/domains/conversations.go)
+- **GET, PUT, DELETE** `/api/sessions/[id]` — [handler](../packages/core/domains/conversations.go)
+- **POST** `/api/sessions/[id]/compact` — [handler](../packages/core/domains/conversations.go)
 - **POST** `/api/sessions/[id]/compaction` — [handler](../src/server/routes/api/sessions/[id]/compaction/route.ts)
 - **GET, POST** `/api/sessions/[id]/context` — [handler](../src/server/routes/api/sessions/[id]/context/route.ts)
-- **GET** `/api/sessions/[id]/context-summaries` — [handler](../src/server/routes/api/sessions/[id]/context-summaries/route.ts)
-- **GET, POST, PUT, DELETE** `/api/sessions/[id]/messages` — [handler](../src/server/routes/api/sessions/[id]/messages/route.ts)
-- **POST, DELETE** `/api/sessions/[id]/privacy` — [handler](../src/server/routes/api/sessions/[id]/privacy/route.ts)
-- **GET** `/api/sessions/[id]/reactions` — [handler](../src/server/routes/api/sessions/[id]/reactions/route.ts)
-- **POST** `/api/sessions/[id]/read` — [handler](../src/server/routes/api/sessions/[id]/read/route.ts)
-- **POST, DELETE** `/api/sessions/[id]/unlock` — [handler](../src/server/routes/api/sessions/[id]/unlock/route.ts)
+- **GET** `/api/sessions/[id]/context-summaries` — [handler](../packages/core/domains/conversations.go)
+- **GET, POST, PUT, DELETE** `/api/sessions/[id]/messages` — [handler](../packages/core/domains/conversations.go)
+- **POST, DELETE** `/api/sessions/[id]/privacy` — [handler](../packages/core/domains/conversations.go)
+- **GET** `/api/sessions/[id]/reactions` — [handler](../packages/core/domains/conversations.go)
+- **POST** `/api/sessions/[id]/read` — [handler](../packages/core/domains/conversations.go)
+- **POST, DELETE** `/api/sessions/[id]/unlock` — [handler](../packages/core/domains/conversations.go)
 
 ## settings
 

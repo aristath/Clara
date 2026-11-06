@@ -12,7 +12,8 @@ owner. Its main PID is the public Go listener. It wants/orders the temporary
 [clara-legacy-core.service](../systemd/clara-legacy-core.service), which runs one
 Node Core inside the toolbox on private `~/.clara/legacy-core.sock`. Go owner
 queries use `~/.clara/core.sock`; both sockets have mode 0600. Go composes the
-auth/profile, settings, identity, instructions and workspace owners. Node retains
+auth/profile, settings, identity, instructions, workspace, agenda, cooking and
+conversation owners. Node retains
 background execution, other native workers, subscriptions and host-wide resource leases.
 A Go-only restart never runs Node's explicit pre-start/stop/post-stop commands.
 The legacy unit is static and is pulled in by Go, rather than independently enabled.
@@ -195,7 +196,7 @@ same home, checkout, public address, credential and canonical data. Prove the
 public listener is the new Go process and exactly one private Node owner remains.
 
 For an ordinary full application release, the two-unit restart command above
-stops Go before Node and starts Node before Go. This also ensures a changed TS
+stops Node before Go and starts Go before Node. This also ensures a changed TS
 build is actually loaded. `systemctl --user restart clara.service` is a Go-only
 operation: accepted legacy jobs keep running and clients reconnect. Do not use
 that operation as a substitute for activating a changed legacy build.

@@ -14,6 +14,21 @@ func (a *autonomyRequest) mutationMetadata(directory string, row, chat *Object) 
 	if parseAutonomyMetadata(string(Encode(meta))) != nil {
 		return mutationResult(nil, []any{}), nil
 	}
+	if q.Get("foreground") == true {
+		guarded := false
+		for _, key := range []string{"name", "listening_mode", "advanced_tools_enabled", "reasoning_effort", "chat_brain"} {
+			guarded = guarded || changes.Has(key)
+		}
+		if guarded {
+			locked, err := a.privacyLocked(metadata, str(q.Get("userId")), directory, arr(q.Get("unlocked")))
+			if err != nil {
+				return nil, err
+			}
+			if locked {
+				return nil, fmt.Errorf("Session is locked")
+			}
+		}
+	}
 	if truth(changes.Get("listening_mode")) && changes.Get("listening_mode") != "disabled" && (changes.Get("archived") == true || truth(metadata.Get("archived_at")) && changes.Get("archived") != false) {
 		return nil, fmt.Errorf("Unarchive this chat before enabling listening")
 	}
@@ -52,7 +67,7 @@ func (a *autonomyRequest) mutationMetadata(directory string, row, chat *Object) 
 	if changes.Get("archived") == true {
 		meta.Set("listening_mode", "disabled")
 	}
-	if observed := str(q.Get("observed")); observed != "" && observed != row.Get("fingerprint") {
+	if mutationSourceChanged(q, row) {
 		before := obj(obj(row.Get("chat")).Get("metadata"))
 		if !truth(q.Get("recovering")) || !j.DeepEqual(before.Without("updated_at"), metadata.Without("updated_at")) {
 			return nil, errConversationChanged

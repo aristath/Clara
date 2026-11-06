@@ -1,5 +1,5 @@
 import { persistConversationState } from "$lib/server/chat/state-engine"
-import { execFileSync } from "node:child_process"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
@@ -242,24 +242,7 @@ it("reconciles repeated lost create replies and a real worker restart without du
 	})
 	const id = await persistConversationState(input.start)
 	expect(chatStore("clara").messages(id)).toHaveLength(1)
-	const [pid] = execFileSync("pgrep", ["-P", String(process.pid), "-x", "conversations"], { encoding: "utf8" })
-		.trim()
-		.split(/\s+/)
-		.map(Number)
-	expect(pid).toBeGreaterThan(0)
-	process.kill(pid, "SIGKILL")
-	await vi.waitFor(() => {
-		let pids: number[] = []
-		try {
-			pids = execFileSync("pgrep", ["-P", String(process.pid), "-x", "conversations"], { encoding: "utf8" })
-				.trim()
-				.split(/\s+/)
-				.map(Number)
-		} catch {
-			/* No worker remains until the next native operation. */
-		}
-		expect(pids).not.toContain(pid)
-	})
+	await restartTestCoreOwner()
 	expect(await persistConversationState(input.start)).toBe(id)
 	expect(chatStore("clara").messages(id)).toHaveLength(1)
 })

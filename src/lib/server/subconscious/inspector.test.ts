@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { createHash } from "node:crypto"
 import {
 	existsSync,
+	mkdtempSync,
 	readFileSync,
 	readdirSync,
 	rmSync,
@@ -11,6 +12,8 @@ import {
 	copyFileSync,
 } from "node:fs"
 import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { conversationQuery } from "../chat/conversation-engine"
 import { FileChatStore, chatsDirectory } from "../chat/file-store"
 import { fixtureSession, fixtureSessionChange, fixtureMessage, fixtureRunRecord } from "../chat/file-test-support"
 import { writeChatRecord } from "../chat/file-records"
@@ -36,25 +39,24 @@ import {
 	inspectorResult,
 } from "./inspector"
 
-// Each fixture recreates its profiles, equivalent to a fresh Core process.
-// Keep the real native transport while separating its retained observations.
-const fixtureNative = vi.hoisted<{ guard: unknown }>(() => ({ guard: undefined }))
-vi.mock("../chat/conversation-engine", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../chat/conversation-engine")>()
+// Each independent installation uses a new directory. Never bypass the
+// authoritative owner's observations to reuse a deleted source in a fixture.
+const fixtureNative = vi.hoisted(() => ({ root: "" }))
+vi.mock("../core/users", async (original) => {
+	const actual = await original<typeof import("../core/users")>()
 	return {
 		...actual,
-		conversationQuery: <T>(request: Record<string, unknown>): T => {
-			if (request.op !== "autonomy" || !("guard" in request)) return actual.conversationQuery<T>(request)
-			const reply = actual.conversationQuery<{ guard: unknown }>({ ...request, guard: fixtureNative.guard })
-			fixtureNative.guard = reply.guard
-			return reply as T
-		},
+		userDataDir: (user = actual.currentUserId()) =>
+			fixtureNative.root ? join(fixtureNative.root, user) : actual.userDataDir(user),
 	}
 })
 
 let inner: FileChatStore, outer: FileChatStore, jobStore: ToolJobStore
 beforeEach(async () => {
-	fixtureNative.guard = undefined
+	fixtureNative.root = mkdtempSync(join(tmpdir(), "clara-inspector-fixture-"))
+	for (const user of ["clara", DEFAULT_USER_ID, "other"])
+		for (const id of conversationQuery<string[]>({ op: "access", command: "list", userId: user }))
+			conversationQuery({ op: "access", command: "forget", userId: user, sessionId: id })
 	inner = new FileChatStore(chatsDirectory("clara"), "clara")
 	outer = new FileChatStore(chatsDirectory(DEFAULT_USER_ID), DEFAULT_USER_ID)
 	await saveProfiles([
@@ -106,7 +108,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
 	closeJobFiles(jobStore.root)
-	for (const user of ["clara", DEFAULT_USER_ID, "other"]) rmSync(userDataDir(user), { recursive: true, force: true })
+	rmSync(fixtureNative.root, { recursive: true, force: true })
 	vi.restoreAllMocks()
 	vi.useRealTimers()
 	resetActivityForTests()

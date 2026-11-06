@@ -1,8 +1,35 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { expect, it } from "vitest"
 import { createGoQuery, GoTransportError } from "./go-engine"
+
+it.each(["missing", "process.exit(7)", 'throw new Error("I/O worker crashed")'])(
+	"recovers after repairing a transport script: %s",
+	(fault) => {
+		const root = mkdtempSync(join(tmpdir(), "clara-go-script-"))
+		const script = join(root, "worker.mjs")
+		const executable = workingWorker(root)
+		if (fault !== "missing")
+			writeFileSync(
+				script,
+				`import {workerData} from "node:worker_threads";workerData.port.on("message",()=>{${fault}})`,
+			)
+		const query = createGoQuery(
+			() => executable,
+			() => script,
+		)
+		try {
+			expect(() => query({ value: "original" })).toThrow(/Cannot find module|exited \(7\)|I\/O worker crashed/)
+			// A repaired transport starts fresh; it does not replay the failed request.
+			const worker = readFileSync(resolve("scripts/go-store-worker.mjs"), "utf8")
+			writeFileSync(script, worker)
+			expect(query({ value: "next" })).toEqual({ value: "next" })
+		} finally {
+			rmSync(root, { recursive: true, force: true })
+		}
+	},
+)
 
 function workingWorker(root: string) {
 	const path = join(root, "working")

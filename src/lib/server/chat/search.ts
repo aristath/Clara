@@ -1,3 +1,4 @@
+import { conversationApplication } from "./application-engine.ts"
 import { conversationQuery } from "./conversation-engine.ts"
 import type { Settings } from "$lib/types/settings"
 import { chatStore, type FileChatStore } from "./file-store"
@@ -30,9 +31,8 @@ export async function searchPreviousChats(
 ): Promise<PreviousChatSearchResult[]> {
 	if (!conversationQuery<boolean>({ op: "search-has-words", query })) return []
 	const limit = options.limit
-	return conversationQuery({
-		op: "search",
-		chats: (options.files ?? chatStore()).list(),
+	return conversationApplication("search", {
+		directory: (options.files ?? chatStore()).directory,
 		query,
 		options: {
 			limit: typeof limit === "number" && !Number.isFinite(limit) ? String(limit) : limit,

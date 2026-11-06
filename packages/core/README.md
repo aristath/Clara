@@ -2,8 +2,9 @@
 
 The Go application owns public HTTP/WebSocket admission and the authentication
 and profile lifecycle, settings, identity, instructions, workspace files,
-scratchpad and presence application APIs. It composes the existing native domain
-owners, reuses shared storage, and
+scratchpad, presence, agenda/calendar/todo/event and cooking adapters, and
+conversation/session/message/read-state application APIs. It composes the existing
+native domain owners, reuses shared storage, and
 reads the existing `data/runtime.json`. `server.hostname` and `server.port` remain
 the public address.
 
@@ -32,11 +33,14 @@ unmigrated domain owners. Identity initialization uses the same Go identity owne
 as editors and tools; push cleanup remains with its current owner. Settings
 reconciliation callbacks remain with the Node resource executor.
 
-Public identity and settings editors hand their prepared write to that same
+Public identity, settings and conversation editors hand their prepared write to that same
 opaque checkpoint before publication. A replacement Go owner restores the native
 queue, confirms existing revision/record receipts, and completes pending live
 settings reconciliation before admitting another device editor. The checkpoint
-adds no files and gives Node no publication or recovery policy.
+adds no files and gives Node no publication or recovery policy. Conversation
+continuations also retain saved results, so notification recovery cannot overwrite
+a newer transcript. Live aborts, cancellation and subscriptions remain callbacks
+to the execution host; no native writer lock is held during those callbacks.
 
 `Server` drains ordinary HTTP and cancels active upgraded tunnels on shutdown.
 That closes transport connections, not the legacy process or its accepted jobs.

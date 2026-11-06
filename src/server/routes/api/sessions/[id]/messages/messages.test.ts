@@ -1,3 +1,4 @@
+import { conversationRoutes } from "../../../../../test-conversation-api"
 import {
 	fixtureSession,
 	fixtureRows,
@@ -11,7 +12,7 @@ let files: ReturnType<typeof chatStore>
 beforeAll(() => {
 	files = chatStore()
 })
-const { DELETE, GET, POST, PUT } = await import("./route")
+const { DELETE, GET, POST, PUT } = conversationRoutes("/api/sessions/[id]/messages")
 it("returns the send receipt even after a queued turn finishes", async () => {
 	const response = await POST(makeEvent({ role: "user", content: "receipt request" }))
 	const message = (await response.json()) as {

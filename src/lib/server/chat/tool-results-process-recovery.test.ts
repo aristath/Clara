@@ -1,61 +1,21 @@
 import { expect, it } from "vitest"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { spawnSync } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
+import { conversationProcessSource, runConversationProcess } from "../../../server/test-conversation-process"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
 const moduleURL = (path: string) => pathToFileURL(resolve(path)).href
 
-function runtime(root: string, dropReply: boolean | "before" = false) {
-	mkdirSync(join(root, "scripts"))
-	mkdirSync(join(root, ".bin"))
-	symlinkSync(resolve(".bin/conversations"), join(root, ".bin/conversations"))
-	let worker = readFileSync(resolve("scripts/go-engine-worker.mjs"), "utf8")
-	if (dropReply === "before")
-		worker =
-			'import {existsSync,readFileSync,writeFileSync} from "node:fs"\n' +
-			worker.replace(
-				'else child.stdin.write(request.input + "\\n")',
-				`else {
- const input=JSON.parse(request.input)
- const frame=input.method==="toolContext"?input.args[0]:input.action==="toolResults"?input:null
- const control=${JSON.stringify(join(root, "fault.json"))},marker=${JSON.stringify(join(root, "published.json"))}
- const fault=existsSync(control)?JSON.parse(readFileSync(control,"utf8")):null
- if(frame&&fault&&frame.command===fault.command&&!existsSync(marker)){
-  writeFileSync(marker,readFileSync(${JSON.stringify(join(root, "chats/chat.md"))},"utf8"))
-  child.kill("SIGKILL")
- }else child.stdin.write(request.input+"\\n")
-}`,
-			)
-	if (dropReply === true)
-		worker =
-			'import {existsSync,readFileSync,writeFileSync} from "node:fs"\n' +
-			worker.replace(
-				'finish({ output: chunks.join("") })',
-				`
-const output=chunks.join("")
-const request=JSON.parse(pending[0].input)
-const frame=request.method==="toolContext"?request.args[0]:request.action==="toolResults"?request:null
-const control=${JSON.stringify(join(root, "fault.json"))},marker=${JSON.stringify(join(root, "published.json"))}
-const fault=existsSync(control)?JSON.parse(readFileSync(control,"utf8")):null
-const reply=JSON.parse(output)
-if(frame&&fault&&frame.command===fault.command&&!existsSync(marker)&&!reply.error&&!reply.value?.error&&!reply.value?.restore){
- const active=${JSON.stringify(join(root, "chats/chat.md"))},archived=${JSON.stringify(join(root, "chats/archived/chat.md"))}
- const text=readFileSync(existsSync(active)?active:archived,"utf8")
- writeFileSync(marker,JSON.stringify({output,text,published:text!==fault.before}))
- child.kill("SIGKILL")
-}else finish({output})`,
-			)
-	writeFileSync(join(root, "scripts/go-engine-worker.mjs"), worker)
-	return `
+async function runtime(root: string, dropReply: boolean | "before" = false) {
+	const prelude = await conversationProcessSource(root)
+
+	return (
+		prelude +
+		`
 import assert from "node:assert/strict"
-import {registerHooks} from "node:module"
 import {existsSync,readFileSync,writeFileSync,rmSync} from "node:fs"
-registerHooks({resolve(specifier,context,next){
- if(context.parentURL===${JSON.stringify(moduleURL("src/lib/server/chat/conversation-engine.ts"))}&&specifier.endsWith("core/app-root.ts"))return {url:"data:text/javascript,"+encodeURIComponent(${JSON.stringify(`export const appRoot=()=>${JSON.stringify(root)}`)}),shortCircuit:true}
- return next(specifier,context)
-}})
+const faultPhase=${JSON.stringify(dropReply === "before" ? "before" : "after")}
 const {FileChatStore}=await import(${JSON.stringify(moduleURL("src/lib/server/chat/file-store.ts"))})
 const {ToolJobStore}=await import(${JSON.stringify(moduleURL("src/lib/server/tools/jobs/store.ts"))})
 const {toolResultQuery}=await import(${JSON.stringify(moduleURL("src/lib/server/chat/tool-results-engine.ts"))})
@@ -73,22 +33,23 @@ const initialize=()=>{
  return job
 }
 `
+	)
 }
 
-it("retries the same intent after actual worker loss before publication", () => {
+it("retries the same intent after actual worker loss before publication", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-results-before-loss-"))
 	try {
 		const source =
-			runtime(root, "before") +
+			(await runtime(root, "before")) +
 			`
 const job=initialize()
 const control=${JSON.stringify(join(root, "fault.json"))},marker=${JSON.stringify(join(root, "published.json"))}
 function interrupted(command,fields={}){
  rmSync(marker,{force:true})
  const before=readFileSync(files.path("chat"),"utf8")
- writeFileSync(control,JSON.stringify({command}))
+ writeFileSync(control,JSON.stringify({command,phase:faultPhase}))
  const value=query(command,fields)
- assert.equal(readFileSync(marker,"utf8"),before,"Fault must precede publication")
+ assert.equal(JSON.parse(readFileSync(marker,"utf8")).text,before,"Fault must precede publication")
  assert.notEqual(readFileSync(files.path("chat"),"utf8"),before,"Retry did not publish")
  rmSync(control)
  return value
@@ -102,11 +63,7 @@ assert.equal(jobs.create(input).id,job.id)
 assert.equal(jobs.listMetadata().length,1)
 console.log("original-intent;exact-result;acknowledged-manifest;accepted-once")
 `
-		const result = spawnSync(process.execPath, ["--input-type=module", "--eval", source], {
-			encoding: "utf8",
-			timeout: 20000,
-		})
-		expect(result.error).toBeUndefined()
+		const result = await runConversationProcess(root, source)
 		expect(result.status, result.stderr).toBe(0)
 		expect(result.stdout.trim()).toBe("original-intent;exact-result;acknowledged-manifest;accepted-once")
 	} finally {
@@ -114,17 +71,17 @@ console.log("original-intent;exact-result;acknowledged-manifest;accepted-once")
 	}
 })
 
-it("reconciles actual worker loss after result/checkpoint publication and before Core receives the reply", () => {
+it("reconciles actual worker loss after result/checkpoint publication and before Core receives the reply", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-results-worker-loss-"))
 	try {
 		const source =
-			runtime(root, true) +
+			(await runtime(root, true)) +
 			`
 const job=initialize()
 const control=${JSON.stringify(join(root, "fault.json"))},marker=${JSON.stringify(join(root, "published.json"))}
 function interrupted(command,fields={},owner=jobs){
  rmSync(marker,{force:true})
- writeFileSync(control,JSON.stringify({command,before:readFileSync(files.path("chat"),"utf8")}))
+ writeFileSync(control,JSON.stringify({command,phase:faultPhase,before:readFileSync(files.path("chat"),"utf8")}))
  const value=query(command,fields,owner)
  const saved=JSON.parse(readFileSync(marker,"utf8"))
  assert.equal(saved.published,true,"Fault must follow an actual publication")
@@ -158,11 +115,7 @@ assert.equal(jobs.getResult(job.id).text,"Accepted exactly once")
 assert.equal(jobs.create(input).id,job.id)
 assert.equal(jobs.listMetadata().length,2)
 `
-		const result = spawnSync(process.execPath, ["--input-type=module", "--eval", source], {
-			encoding: "utf8",
-			timeout: 20000,
-		})
-		expect(result.error).toBeUndefined()
+		const result = await runConversationProcess(root, source)
 		expect(result.status, result.stderr).toBe(0)
 		expect(result.stdout.trim().split("\n")).toEqual([
 			"materialize",
@@ -179,17 +132,14 @@ assert.equal(jobs.listMetadata().length,2)
 	}
 })
 
-it("recovers exact results and acknowledged manifests after the owning Core process is killed", () => {
+it("recovers exact results and acknowledged manifests after the owning Core process is killed", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-results-core-loss-"))
 	try {
-		const imports = runtime(root)
-		const started = spawnSync(
-			process.execPath,
-			[
-				"--input-type=module",
-				"--eval",
-				imports +
-					`
+		const imports = await runtime(root)
+		const started = await runConversationProcess(
+			root,
+			imports +
+				`
 const job=initialize()
 const checkpoint=query("checkpoint-create",{ids:[job.id]})
 query("checkpoint-ack",{contents:[query("checkpoint-message",{id:checkpoint,budget:4000})]})
@@ -198,18 +148,12 @@ const stored=query("materialize",{input:{sessionId:"chat",messageId:1,toolCallId
 writeFileSync(${JSON.stringify(join(root, "receipt.json"))},JSON.stringify({jobId:job.id,checkpoint,resultId:stored.record.id,content,saved:readFileSync(files.path("chat"),"utf8")}))
 process.kill(process.pid,"SIGKILL")
 `,
-			],
-			{ encoding: "utf8", timeout: 10000 },
 		)
-		expect(started.error).toBeUndefined()
 		expect(started.signal, started.stderr).toBe("SIGKILL")
-		const recovered = spawnSync(
-			process.execPath,
-			[
-				"--input-type=module",
-				"--eval",
-				imports +
-					`
+		const recovered = await runConversationProcess(
+			root,
+			imports +
+				`
 const receipt=JSON.parse(readFileSync(${JSON.stringify(join(root, "receipt.json"))},"utf8"))
 const {recoverFileChats}=await import(${JSON.stringify(moduleURL("src/lib/server/chat/recovery.ts"))})
 recoverFileChats(files,1700000010000)
@@ -221,10 +165,7 @@ assert.equal(jobs.listMetadata().length,1)
 assert.equal(readFileSync(files.path("chat"),"utf8"),receipt.saved)
 console.log("exact-result;acknowledged-manifest;accepted-once;unchanged-canonical")
 `,
-			],
-			{ encoding: "utf8", timeout: 10000 },
 		)
-		expect(recovered.error).toBeUndefined()
 		expect(recovered.status, recovered.stderr).toBe(0)
 		expect(recovered.stdout.trim()).toBe("exact-result;acknowledged-manifest;accepted-once;unchanged-canonical")
 	} finally {

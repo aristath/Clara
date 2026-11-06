@@ -53,7 +53,6 @@ function acknowledge(files: FileChatStore, ...rows: FileChatMessage[]) {
 	return acknowledgeReplies(
 		files.directory,
 		"chat",
-		files.messages("chat"),
 		rows.map((row) => ({ id: row.id, token: publicReplyToken(row)! })),
 		files.userId,
 	)

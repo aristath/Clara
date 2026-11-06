@@ -37,6 +37,13 @@ func (h *Handler) userID(raw string) (string, error) {
 
 func (h *Handler) privateCall(input *j.Object) *j.Object { return h.privateCallContext(h.done, input) }
 func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "conversations" {
+		summaries, _ := input.Get("sessionSummaries").(*j.Object)
+		h.conversations.ObserveSummaries(summaries)
+		request, _ := input.Get("request").(*j.Object)
+		checkpoint, _ := input.Get("checkpoint").(*j.Object)
+		return h.conversations.Call(request, checkpoint)
+	}
 	if numbers, ok := input.Get("numbers").([]any); ok {
 		if _, err := j.DecodeSpecialNumbers(input, numbers); err != nil {
 			return j.New("error", err.Error())
@@ -99,6 +106,8 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 		return h.agendaCall(ctx, input)
 	case "calendar":
 		return h.calendarCall(ctx, input)
+	case "conversation-write":
+		return h.conversationWrite(input)
 	case "tool":
 		return h.tool(user, input)
 	case "settings":

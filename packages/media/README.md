@@ -30,10 +30,8 @@ integrations are callers of the media package, not duplicate storage engines.
 
 Build with `npm run media:build`; run Go race tests and vet with
 `npm run media:check`. `.bin/media` accepts LF-delimited JSON requests over stdin
-and emits one JSON reply per request. The same supervised synchronous transport
-serves the conversation engine, preserving existing synchronous callers and
-mutation ordering. It uses pipes and memory, without transport files or a network
-service. A separate `--stream` upload process accepts framed binary input with an
+and emits one JSON reply per request. Its supervised synchronous transport preserves caller mutation ordering
+and uses pipes and memory without transport files or a network service. A separate `--stream` upload process accepts framed binary input with an
 explicit completion marker; truncated or cancelled transfers cannot publish.
 The child opens the destination before requesting input, and failures stop transfer
 while preserving the original input or filesystem error.

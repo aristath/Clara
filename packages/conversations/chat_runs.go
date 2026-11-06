@@ -114,6 +114,9 @@ func (a *autonomyRequest) chatRun() (any, error) {
 		if root != nil {
 			return nil, stateStorage(fmt.Errorf("Chat run registration is unavailable; restore its saved run record"))
 		}
+		if err := deletionAdmission(a.guard, directory, session); err != nil {
+			return nil, err
+		}
 		root, err = a.chatRunNewMessage(directory, chat, "run:"+id, num(now))
 		if err != nil {
 			return nil, err

@@ -1,8 +1,9 @@
+import { deleteChatSession } from "../../../server/test-conversation-api"
 import { afterEach, expect, it, vi } from "vitest"
 import { existsSync } from "node:fs"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { chatStore } from "./file-store"
-import { appendChatMessage, createChatSession, deleteChatSession, updateChatSession } from "./sessions"
+import { appendChatMessage, createChatSession, updateChatSession } from "./sessions"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { ToolJobExecutor } from "../tools/jobs/executor"
 
@@ -24,13 +25,16 @@ it.each([false, true])("removes the complete archived=%s file after an active ac
 		const released = new Promise<void>((resolve) => {
 			release = resolve
 		})
-		let aborted = false
+		let acknowledgeAbort!: () => void
+		const abortObserved = new Promise<void>((resolve) => {
+			acknowledgeAbort = resolve
+		})
 		const execute = vi.fn(async (_job, signal: AbortSignal) => {
 			await new Promise<void>((resolve) =>
 				signal.addEventListener(
 					"abort",
 					() => {
-						aborted = true
+						acknowledgeAbort()
 						resolve()
 					},
 					{ once: true },
@@ -58,7 +62,7 @@ it.each([false, true])("removes the complete archived=%s file after an active ac
 		await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
 		const removed = deleteChatSession(session.id)
 		try {
-			await vi.waitFor(() => expect(aborted).toBe(true))
+			await abortObserved
 			expect(existsSync(path)).toBe(true)
 		} finally {
 			release()
@@ -101,16 +105,16 @@ it("shares an in-flight external cancellation and preserves the file until cance
 		})
 		state.executor.store.claim(job.id)
 		state.executor.store.pending(job.id, [{ kind: "video", id: "accepted-handle" }], { ok: true, text: "Accepted" })
-		await expect(deleteChatSession(session.id)).rejects.toThrow("Provider unavailable")
+		await expect(deleteChatSession(session.id)).rejects.toMatchObject({ status: 503 })
 		expect(existsSync(path)).toBe(true)
+		const failedAttempts = cancelExternal.mock.calls.length
 		fail = false
-		const removed = deleteChatSession(session.id)
-		await vi.waitFor(() => expect(cancelExternal).toHaveBeenCalledTimes(2))
+		await vi.waitFor(() => expect(cancelExternal.mock.calls.length).toBeGreaterThan(failedAttempts))
+		const acceptedAttempt = cancelExternal.mock.calls.length
 		const first = state.executor.cancel(job.id)
 		expect(state.executor.cancel(job.id)).toBe(first)
-		expect(cancelExternal).toHaveBeenCalledTimes(2)
+		expect(cancelExternal).toHaveBeenCalledTimes(acceptedAttempt)
 		release()
-		expect(await removed).toBe(true)
-		expect(existsSync(path)).toBe(false)
+		await vi.waitFor(() => expect(existsSync(path)).toBe(false))
 	})
 })

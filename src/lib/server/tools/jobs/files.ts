@@ -1,6 +1,5 @@
 import { dirname, join, resolve } from "node:path"
 import { getSystemErrorName } from "node:util"
-import { conversationGuardedQuery } from "../../chat/state-engine.ts"
 import { conversationQuery } from "../../chat/conversation-engine.ts"
 import { JobStorageError } from "./records.ts"
 import { GoTransportError } from "../../core/go-engine.ts"
@@ -69,8 +68,7 @@ export class JobFiles {
 		let reply: JobReply<T>
 		try {
 			const request = { op: "job", root: this.root, method, args, now: Date.now() }
-			const query =
-				method === "workflowPlan" || method === "toolContext" ? conversationGuardedQuery : conversationQuery
+			const query = conversationQuery
 			const read = () => {
 				const response = query<JobReply<T>>(request)
 				return response.restore

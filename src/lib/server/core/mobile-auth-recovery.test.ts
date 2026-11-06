@@ -87,13 +87,18 @@ function proof(publicKey?: string, keys = generateKeyPairSync("ec", { namedCurve
 const finish = (response: ReturnType<typeof proof>["response"]) => mobile<{ handoff: string }>("finish", response)
 const redeem = (handoff: string) =>
 	mobile<{ cookie: string; device: { id: number; user: string } }>("redeem", { handoff })
-async function replaceTransport() {
+async function replaceTransport(reconnect = true) {
 	const worker = fixture.worker
 	expect(worker, "the actual IO supervisor must exist").toBeDefined()
 	const exited = once(worker!, "exit")
 	worker!.postMessage("stop")
 	await exited
-	await new Promise<void>((resolve) => setImmediate(resolve))
+	if (reconnect)
+		await vi.waitFor(() => {
+			// Observe replacement with a pure read, without replaying a proof.
+			call("secret")
+			expect(fixture.worker).not.toBe(worker)
+		})
 }
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "mobile-recovery-"))
@@ -106,7 +111,7 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true })
 })
 afterAll(async () => {
-	if (fixture.worker && fixture.worker.threadId !== -1) await replaceTransport()
+	if (fixture.worker && fixture.worker.threadId !== -1) await replaceTransport(false)
 	await fixture.owner?.close()
 })
 

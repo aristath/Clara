@@ -1,8 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { existsSync, readFileSync, writeFileSync, readdirSync, chmodSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { execFileSync } from "node:child_process"
-import { appRoot } from "../../core/app-root"
+import { restartTestCoreOwner } from "../../../../server/test-core-owner"
 import { ToolJobStore } from "./store"
 import { testJobStore } from "./test-support"
 import { closeJobFiles, jobResourceStateAvailable } from "./files"
@@ -22,14 +21,7 @@ const input = (callId = "call", resources: string[] = []) => ({
 	dependencies: [],
 })
 async function restartWorker(ready: () => void): Promise<void> {
-	const executable = join(appRoot(), ".bin", "conversations")
-	const children = execFileSync("ps", ["-o", "pid=,args=", "--ppid", String(process.pid)], { encoding: "utf8" })
-	const child = children
-		.split("\n")
-		.map((line) => /^\s*(\d+)\s+(.*)$/.exec(line))
-		.find((row) => row?.[2] === executable)
-	expect(child).toBeDefined()
-	process.kill(Number(child![1]), "SIGKILL")
+	await restartTestCoreOwner()
 	await vi.waitFor(ready, { timeout: 5000 })
 }
 function editStandalonePayload(store: ToolJobStore, id: string, path: string, value: unknown): void {

@@ -317,6 +317,9 @@ func (s *jobStore) create(input *Object) (*Object, error) {
 		}
 		return s.get(id)
 	}
+	if err := deletionAdmission(s.queueGuard, s.files.chats, str(owner.Get("sessionId"))); err != nil {
+		return nil, err
+	}
 	for _, v := range arr(input.Get("dependencies")) {
 		dependency, err := s.metadata(str(v))
 		if err != nil {

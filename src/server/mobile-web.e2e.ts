@@ -77,12 +77,6 @@ beforeAll(async () => {
 		{ id: "user-1", label: "John" },
 		{ id: "user-2", label: "Mary" },
 	])
-	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
-	for (const user of ["user-1", "user-2"])
-		users.runWithUserContext(user, () => {
-			const chat = createChatSession(`Fixture ${user} chat`)
-			appendChatMessage(chat.id, "assistant", `Private fixture message for ${user}`)
-		})
 	const { createApp } = await import("./app")
 
 	const { serve, advanceTestClock } = await import("./test-server")
@@ -118,6 +112,13 @@ beforeAll(async () => {
 			true,
 		)
 	})
+	// Seed conversations only after their authoritative Core socket is ready.
+	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
+	for (const user of ["user-1", "user-2"])
+		users.runWithUserContext(user, () => {
+			const chat = createChatSession(`Fixture ${user} chat`)
+			appendChatMessage(chat.id, "assistant", `Private fixture message for ${user}`)
+		})
 	const service = (user: string) => ({ "x-clara-service-token": "frontdoor-fixture", "x-clara-service-user": user })
 	const qr = createRequire(join(process.cwd(), "apps/clara-ui/package.json"))("qrcode") as {
 		toBuffer: (text: string, opts: { width: number; margin: number }) => Promise<Buffer>

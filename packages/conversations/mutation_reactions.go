@@ -39,7 +39,7 @@ func (a *autonomyRequest) mutationReaction(directory string) (any, error) {
 			continue
 		}
 		if q.Get("command") == "reaction-target" {
-			return mutationResult(New("sessionId", id, "observed", row.Get("fingerprint")), []any{}), nil
+			return mutationResult(mutationObservation(row).Merge(New("sessionId", id)), []any{}), nil
 		}
 		if q.Get("command") == "reaction-read" {
 			var result any
@@ -54,7 +54,7 @@ func (a *autonomyRequest) mutationReaction(directory string) (any, error) {
 		if !followUpFinite(now) {
 			return nil, fmt.Errorf("Invalid conversation time")
 		}
-		if observed := str(q.Get("observed")); observed != "" && observed != row.Get("fingerprint") {
+		if mutationSourceChanged(q, row) {
 			matched := truth(q.Get("remove")) && !message.Has("reaction") || !truth(q.Get("remove")) && message.Get("reaction") == q.Get("type") && message.Get("reaction_created_at") == float64(int64(num(now)/1000)*1000)
 			if !truth(q.Get("recovering")) || !matched {
 				return nil, errConversationChanged

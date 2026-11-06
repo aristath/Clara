@@ -113,7 +113,13 @@ func (a *autonomyRequest) mutationHistory(directory string, row, chat *Object) (
 	if command == "replace" && truth(q.Get("running")) {
 		return nil, historyConflict("Stop the active reply before editing this conversation")
 	}
-	if observed := str(q.Get("observed")); observed != "" && observed != row.Get("fingerprint") {
+	if reservation := str(q.Get("reservation")); command == "delete" && reservation != "" {
+		if obj(a.guard.Get("deleting")).Get(deletionKey(directory, id)) != reservation {
+			return nil, historyConflict("Conversation deletion reservation is unavailable; retry its retained operation")
+		}
+		q.Set("observed", row.Get("fingerprint"))
+	}
+	if mutationSourceChanged(q, row) {
 		if command != "delete" && truth(q.Get("recovering")) && mutationReplacementMatches(chat, q) {
 			if err := a.stateConfirm(directory, row); err != nil {
 				return nil, err

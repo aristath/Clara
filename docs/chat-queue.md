@@ -8,13 +8,13 @@ The browser labels requests **Sending** until the server acknowledges them, and
 loads acknowledged **Queued** messages from the server.
 
 Go owns receipt operations, deduplication, FIFO admission, dispatch claims, retries,
-and completion/recovery decisions through the existing conversations worker. The
+and completion/recovery decisions through the embedded conversations owner. The
 canonical writer applies history cutoffs and queue invalidation atomically.
 TypeScript retains live observations, timers, steering delivery, and the normal
 persistent chat runner. The existing files, identifiers, API shapes, and job
 recovery remain authoritative; no additional queue service or execution ledger exists.
 
-An unregistered dispatch claim keeps its run ID after a lost reply or worker restart.
+An unregistered dispatch claim keeps its run ID after a lost reply or Go owner replacement.
 Already registered attempts use normal chat and job recovery. Completion applies
 only to its own current claim, so an old callback cannot finish a newer retry.
 Damaged or unavailable state defers its own work without replacing accepted input;

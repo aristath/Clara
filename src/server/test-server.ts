@@ -3,6 +3,7 @@ import { createAdaptorServer, serve as serveHttp, type ServerType } from "@hono/
 import { attachAppWebSockets } from "./app-websockets"
 import { join } from "node:path"
 import { CLARA_DIR } from "$lib/server/core/paths"
+import { registerExecutionHost } from "$lib/server/core/domain-client"
 import runtime from "$lib/server/core/runtime-config"
 import { listenPrivate } from "./private-listener"
 import { isPrivateServer } from "./local-service-request"
@@ -25,6 +26,7 @@ export function serve(
 	controlledClock = false,
 ): ServerType {
 	if (!options?.fetch) throw new Error("Browser fixture requires its application fetch handler")
+	registerExecutionHost()
 	const application = options.fetch
 	const server = createAdaptorServer({
 		...options,

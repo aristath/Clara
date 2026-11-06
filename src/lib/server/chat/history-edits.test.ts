@@ -1,7 +1,8 @@
+import { replaceChatMessages } from "../../../server/test-conversation-api"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { afterEach, expect, it } from "vitest"
 import { chatStore } from "./file-store"
-import { createChatSession, appendChatMessage, replaceChatMessages, listChatSessions } from "./sessions"
+import { createChatSession, appendChatMessage, listChatSessions } from "./sessions"
 import {
 	createPersistentChatRun,
 	emitRunText,
@@ -38,7 +39,7 @@ it("preserves retained message identity, chronology, reactions, receipts and lat
 			m.content.parts.push({ type: "text", text: "A newer result" })
 		})
 		const last = chatStore().messages(session.id).at(-1)!.id
-		replaceChatMessages(session.id, retained, last)
+		await replaceChatMessages(session.id, retained, last)
 		const saved = chatStore().messages(session.id)
 		expect(saved[0]).toEqual(retained[0])
 		expect(saved[1].id).toBe(assistant.id)
@@ -58,12 +59,12 @@ it("preserves retained message identity, chronology, reactions, receipts and lat
 	})
 })
 it("retains the matching prefix for older clients without message IDs", () =>
-	runWithUserContext("history-legacy", () => {
+	runWithUserContext("history-legacy", async () => {
 		const session = createChatSession("History")
 		appendChatMessage(session.id, "user", "First")
 		appendChatMessage(session.id, "assistant", "Answer")
 		const previous = chatStore().messages(session.id)
-		replaceChatMessages(session.id, [
+		await replaceChatMessages(session.id, [
 			{ role: "user", content: "First" },
 			{ role: "user", content: "Changed" },
 		])
@@ -82,26 +83,26 @@ it("rejects edits during a reply and keeps the streamed reply durable", () =>
 		})
 		emitRunText(run, "Before edit")
 		emitRunParts(run, [])
-		expect(() => replaceChatMessages(session.id, [])).toThrow(/Stop the active reply/)
+		await expect(replaceChatMessages(session.id, [])).rejects.toThrow(/Stop the active reply/)
 		emitRunText(run, " After rejected edit")
 		await finishRun(run, "done")
 		expect(chatStore().messages(session.id)[1].content.parts[0]).toEqual({ type: "text", text: seen.join("") })
 	}))
 it("rejects stale and foreign retained IDs without changing saved history", () =>
-	runWithUserContext("history-conflict", () => {
+	runWithUserContext("history-conflict", async () => {
 		const session = createChatSession("History")
 		appendChatMessage(session.id, "user", "First")
 		const before = chatStore().messages(session.id)
 		appendChatMessage(session.id, "user", "From another client")
 		const current = chatStore().read(session.id)
-		expect(() => replaceChatMessages(session.id, before, before.at(-1)!.id)).toThrow(/Conversation changed/)
-		expect(() => replaceChatMessages(session.id, [{ id: 9999, role: "user", content: "Foreign" }])).toThrow(
+		await expect(replaceChatMessages(session.id, before, before.at(-1)!.id)).rejects.toThrow(/Conversation changed/)
+		await expect(replaceChatMessages(session.id, [{ id: 9999, role: "user", content: "Foreign" }])).rejects.toThrow(
 			/Retained messages changed/,
 		)
 		expect(chatStore().read(session.id)).toEqual(current)
 	}))
 it("invalidates pending sends while preserving unrelated metadata, retry receipts and a recovery cutoff", () =>
-	runWithUserContext("history-queue", () => {
+	runWithUserContext("history-queue", async () => {
 		const session = createChatSession("History")
 		appendChatMessage(session.id, "user", "First")
 		const row = fixtureQueueRecord({
@@ -118,7 +119,7 @@ it("invalidates pending sends while preserving unrelated metadata, retry receipt
 		chatStore().update(session.id, (chat) => {
 			chat.metadata.meta.custom_note = "preserved"
 		})
-		replaceChatMessages(session.id, [])
+		await replaceChatMessages(session.id, [])
 		expect(queuedRecords().find((r) => r.id === row.id)).toMatchObject({ status: "done", request_id: "old-send" })
 		expect(chatStore().read(session.id)?.metadata.meta).toEqual({
 			custom_note: "preserved",

@@ -3,6 +3,7 @@ module github.com/aristath/Clara/packages/core
 go 1.27.0
 
 require (
+	cloud.google.com/go/compute/metadata v0.3.0 // indirect
 	github.com/aristath/go-automation-events v0.0.0 // indirect
 	github.com/aristath/go-automations v0.0.0 // indirect
 	github.com/aristath/go-media v0.0.0 // indirect
@@ -10,7 +11,9 @@ require (
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/emersion/go-ical v0.0.0-20250609112844-439c63cef608 // indirect
 	github.com/teambition/rrule-go v1.8.2 // indirect
-	golang.org/x/sys v0.45.0 // indirect
+	golang.org/x/crypto v0.58.0 // indirect
+	golang.org/x/oauth2 v0.37.0 // indirect
+	golang.org/x/sys v0.49.0 // indirect
 )
 
 replace github.com/aristath/go-storage => ../storage
@@ -34,6 +37,7 @@ require (
 	github.com/aristath/go-agenda v0.0.0
 	github.com/aristath/go-auth v0.0.0
 	github.com/aristath/go-calendar v0.0.0
+	github.com/aristath/go-conversations v0.0.0
 	github.com/aristath/go-epicure v0.0.0
 	github.com/aristath/go-identity v0.0.0
 	github.com/aristath/go-instructions v0.0.0
@@ -57,3 +61,5 @@ replace github.com/aristath/go-automations => ../automations
 replace github.com/aristath/go-automation-events => ../automation-events
 
 replace github.com/aristath/Clara/apps/clara-ui => ../../apps/clara-ui
+
+replace github.com/aristath/go-conversations => ../conversations

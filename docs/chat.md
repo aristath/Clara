@@ -13,15 +13,16 @@ stream contracts. The HTTP API offers structured and plain-text stream formats.
 
 ## Conversation privacy
 
-The [Go conversations owner](../packages/conversations/README.md#conversation-privacy)
+The [Go conversations owner](../packages/conversations/README.md#sessions-messages-and-privacy)
 creates and verifies existing scrypt password records, changes privacy metadata,
 masks locked names, and checks inherited worker locks. Password verifiers and unrelated
 conversation metadata retain their existing format. Private parents also protect
 their worker histories; missing parents, ownership mismatches and cycles remain
 locked. Public summaries retain their own direct-session visibility rules.
 
-Unlocks remain scoped to the current user and Core process. Replacing a native
-worker retains them; restarting Core clears them. Failed writes retain prepared
+Unlock grants live in the native owner and remain scoped to the user and
+execution host. Go-only replacement retains them; replacing the execution host
+clears them. Failed writes retain prepared
 changes for recovery without granting access or overwriting newer privacy edits.
 
 ## Thinking and action groups
@@ -346,7 +347,7 @@ allowed. Each choice runs once, and Clara may deliberately schedule another.
 
 Pending schedules survive restart in `state.followUp` inside each account's
 canonical conversation Markdown. Go owns validation, completion checks, deadlines,
-claims, and cancellation through the existing conversations worker. TypeScript
+claims, and cancellation through the embedded conversations owner. TypeScript
 supplies live observations, manages the timer, and starts the normal chat runner.
 All canonical writes apply source invalidation, including native mutations.
 Durable run IDs and assistant request receipts prevent a claimed run from being

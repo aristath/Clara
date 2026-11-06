@@ -1,3 +1,4 @@
+import { conversationRoutes } from "../../../../../test-conversation-api"
 import { fixtureSession, fixtureMessage } from "../../../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
 import { beforeAll, beforeEach, describe, expect, it } from "vitest"
@@ -11,9 +12,9 @@ beforeEach(() => {
 	fixtureSession(files, SESSION_ID, "Private route test", 1, 1, null)
 	fixtureMessage(files, SESSION_ID, "user", "hidden message", 2)
 })
-const { POST: protect, DELETE: makePublic } = await import("./route")
-const { POST: unlock, DELETE: lock } = await import("../unlock/route")
-const { GET: messages } = await import("../messages/route")
+const { POST: protect, DELETE: makePublic } = conversationRoutes("/api/sessions/[id]/privacy")
+const { POST: unlock, DELETE: lock } = conversationRoutes("/api/sessions/[id]/unlock")
+const { GET: messages } = conversationRoutes("/api/sessions/[id]/messages")
 function event(method: string, body?: unknown) {
 	return {
 		params: { id: SESSION_ID },
@@ -41,14 +42,14 @@ describe("session privacy routes", () => {
 				}
 			).meta,
 		).not.toContain("route password")
-		expect(() => messages(event("GET"))).toThrow(expect.objectContaining({ status: 423 }))
+		await expect(messages(event("GET"))).rejects.toMatchObject({ status: 423 })
 		await expect(unlock(event("POST", { password: "wrong" }))).rejects.toMatchObject({ status: 401 })
 		const unlockedResponse = await unlock(event("POST", { password: "route password" }))
 		await expect(unlockedResponse.json()).resolves.toMatchObject({ name: "Private route test", locked: false })
-		expect(messages(event("GET"))).toBeInstanceOf(Response)
+		expect(await messages(event("GET"))).toBeInstanceOf(Response)
 		const lockedResponse = await lock(event("DELETE"))
 		await expect(lockedResponse.json()).resolves.toMatchObject({ private: true, locked: true })
-		expect(() => makePublic(event("DELETE"))).toThrow(expect.objectContaining({ status: 423 }))
+		await expect(makePublic(event("DELETE"))).rejects.toMatchObject({ status: 423 })
 		await unlock(event("POST", { password: "route password" }))
 		const publicResponse = await makePublic(event("DELETE"))
 		await expect(publicResponse.json()).resolves.toMatchObject({ private: false, locked: false })

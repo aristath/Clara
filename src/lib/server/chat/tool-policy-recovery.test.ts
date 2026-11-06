@@ -1,9 +1,9 @@
 import { requestFollowUp } from "./follow-ups"
 import corrections from "../../../../packages/conversations/testdata/tool-policy-corrections.json"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
-import { execFileSync } from "node:child_process"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { GoTransportError } from "../core/go-engine"
 import { readFileSync, writeFileSync, renameSync } from "node:fs"
-import { resolve } from "node:path"
 const fault = vi.hoisted(() => ({ command: "", remaining: 0, calls: 0 }))
 vi.mock("./conversation-engine.ts", async (original) => {
 	const actual = await original<typeof import("./conversation-engine.ts")>()
@@ -12,9 +12,7 @@ vi.mock("./conversation-engine.ts", async (original) => {
 		if (request.action === "tool-policy" && request.command === fault.command) {
 			fault.calls++
 			if (fault.remaining-- > 0) {
-				killWorker()
-				actual.conversationQuery<T>(request)
-				throw new Error("Killed worker returned a reply")
+				throw new GoTransportError("Policy reply lost after evaluation", true)
 			}
 		}
 		return value
@@ -47,14 +45,6 @@ const exposure = (scope?: ToolPermissionScope, lease = emptyLease()) =>
 	createRunToolExposure({ permissionScope: scope, mcpLease: lease, mcpServers: [] })
 const names = (e: ReturnType<typeof exposure>) =>
 	e.visibleTools().flatMap((t) => (t.type === "function" ? [t.function.name] : []))
-function killWorker() {
-	const binary = resolve(".bin/conversations")
-	const row = execFileSync("ps", ["--ppid", String(process.pid), "-o", "pid=,args="], { encoding: "utf8" })
-		.split("\n")
-		.find((line) => line.trim().endsWith(binary))
-	expect(row).toBeDefined()
-	process.kill(Number(row!.trim().split(/\s+/)[0]), "SIGKILL")
-}
 beforeEach(() => {
 	fault.command = ""
 	fault.remaining = 0
@@ -75,7 +65,7 @@ it("retains used and discovered schemas across a real policy worker kill, while 
 	const before = names(e)
 	expect(before).toContain("list_docs")
 	expect(before).toContain("read_file")
-	killWorker()
+	await restartTestCoreOwner()
 	expect(names(e)).toEqual(before)
 	expect(names(exposure())).not.toContain("list_docs")
 })
@@ -90,7 +80,7 @@ it("retries a lost completion reply without repeating effects or losing retained
 	expect(names(e)).toContain("list_docs")
 	expect(names(e).filter((n) => n === "list_docs")).toHaveLength(1)
 })
-it("uses live parent preferences and private grants without leaking across users or worker replacement", () => {
+it("uses live parent preferences and private grants without leaking across users or worker replacement", async () => {
 	fixtureSession(files, "worker")
 	files.update("parent", (c) => {
 		c.metadata.meta.advanced_tools_enabled = true
@@ -108,7 +98,7 @@ it("uses live parent preferences and private grants without leaking across users
 	expect(sessionAdvancedToolsEnabled("worker")).toBe(false)
 	unlockSession("parent", "synthetic", files)
 	expect(sessionAdvancedToolsEnabled("worker")).toBe(true)
-	killWorker()
+	await restartTestCoreOwner()
 	expect(sessionAdvancedToolsEnabled("worker")).toBe(true)
 	expect(runWithUserContext("other-user", () => sessionAdvancedToolsEnabled("worker"))).toBe(false)
 	expect(() =>
@@ -370,7 +360,7 @@ it("rechecks a recovered builtin job after loading skills before invoking it", a
 	await expect(executeDetachedTool(job, new AbortController().signal)).rejects.toThrow("denied")
 	expect(invoked).not.toHaveBeenCalled()
 })
-it("retries a genuinely lost authorization reply before executing a controlled MCP callback once", async () => {
+it("retries a lost authorization reply before executing a controlled MCP callback once", async () => {
 	const handle: mcp.MCPClientHandle = { name: "fixture", tools: [{ name: "read", inputSchema: { type: "object" } }] }
 	const lease: MCPPoolLease = { ...emptyLease(), handles: () => [handle] },
 		e = exposure(undefined, lease)

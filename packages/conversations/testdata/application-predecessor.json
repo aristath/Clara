@@ -1,0 +1,380 @@
+{
+	"source": "8992fa592f763a139fd49c5e99ce9e73aae0b2a0",
+	"chats": [
+		{
+			"id": "archived",
+			"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"archived\",\"name\":\"Old\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:01Z\",\"updated_at\":\"1970-01-01T00:00:06Z\",\"agent_id\":null,\"archived_at\":\"1970-01-01T00:00:06Z\",\"meta\":{},\"revision\":2}\n\n"
+		},
+		{
+			"id": "autonomy",
+			"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"autonomy\",\"name\":\"Private autonomy\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:01Z\",\"updated_at\":\"1970-01-01T00:00:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"system\":{\"kind\":\"autonomy\",\"autonomyKind\":\"generic\",\"ownerUserId\":\"clara\"}},\"revision\":2}\n\n"
+		},
+		{
+			"id": "normal",
+			"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"normal\",\"name\":\"Cooking Ω\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:01Z\",\"updated_at\":\"1970-01-01T00:00:04Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"listening_mode\":\"wake\",\"advanced_tools_enabled\":true,\"reasoning_effort\":\"high\",\"chat_brain\":\"subconscious\",\"custom\":\"retain\"},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"cf502a705ca339e36e024c80d0460cd109ae576d93dd531caed8ab18d994ddba\"}\n\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:02Z\",\"finalized_at\":2000}\ntomatoes basil\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:03Z\",\"finalized_at\":3000,\"reaction\":\"heart\"}\n<think>private reasoning</think>Try pasta\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:04Z\",\"finalized_at\":4000}\n   \n<!-- clara:end-message -->\n"
+		},
+		{
+			"id": "private",
+			"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"Secret\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:01Z\",\"updated_at\":\"1970-01-01T00:00:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true},\"listening_mode\":\"always-on\",\"advanced_tools_enabled\":true},\"revision\":3}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"4\",\"token\":\"a30e638c4089c8ca47bc31f84de1bed1d37aa30694de1fa8ab6358b37a8c8d40\"}\n\n<!-- clara:message -->\n{\"id\":4,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:07Z\",\"finalized_at\":7000}\nprivate reply\n<!-- clara:end-message -->\n"
+		},
+		{
+			"id": "thought",
+			"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"thought\",\"name\":\"Thought\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:01Z\",\"updated_at\":\"1970-01-01T00:00:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"system\":{\"kind\":\"inner_thought\",\"ownerUserId\":\"clara\"}},\"revision\":2}\n\n"
+		},
+		{
+			"id": "worker",
+			"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"worker\",\"name\":\"Worker\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:01Z\",\"updated_at\":\"1970-01-01T00:00:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"system\":{\"kind\":\"worker\",\"jobId\":\"job\",\"ownerUserId\":\"user-1\",\"parentSessionId\":\"normal\"},\"listening_mode\":\"wake\"},\"revision\":2}\n\n"
+		}
+	],
+	"cases": [
+		{
+			"request": {
+				"command": "list",
+				"archived": false
+			},
+			"expected": [
+				{
+					"id": "private",
+					"name": "0013f9456c384294e830badfd6970239f0668077baccfc6996ca6ef27abb495f",
+					"created_at": 1000,
+					"updated_at": 7000,
+					"agent_id": null,
+					"archived_at": null,
+					"name_source": "manual",
+					"latest_message": null,
+					"listening_mode": "disabled",
+					"advanced_tools_enabled": false,
+					"reasoning_effort": null,
+					"chat_brain": "normal",
+					"private": true,
+					"locked": true,
+					"unread": false
+				},
+				{
+					"id": "normal",
+					"name": "Cooking Ω",
+					"created_at": 1000,
+					"updated_at": 4000,
+					"agent_id": null,
+					"archived_at": null,
+					"name_source": "manual",
+					"latest_message": "",
+					"listening_mode": "wake",
+					"advanced_tools_enabled": true,
+					"reasoning_effort": "high",
+					"chat_brain": "subconscious",
+					"private": false,
+					"locked": false,
+					"unread": true
+				}
+			]
+		},
+		{
+			"request": {
+				"command": "list",
+				"archived": true
+			},
+			"expected": [
+				{
+					"id": "archived",
+					"name": "Old",
+					"created_at": 1000,
+					"updated_at": 6000,
+					"agent_id": null,
+					"archived_at": 6000,
+					"name_source": "manual",
+					"latest_message": null,
+					"listening_mode": "disabled",
+					"advanced_tools_enabled": false,
+					"reasoning_effort": null,
+					"chat_brain": "normal",
+					"private": false,
+					"locked": false,
+					"unread": false
+				}
+			]
+		},
+		{
+			"request": {
+				"command": "session",
+				"sessionId": "normal"
+			},
+			"expected": {
+				"format": 2,
+				"id": "normal",
+				"name": "Cooking Ω",
+				"name_source": "manual",
+				"created_at": 1000,
+				"updated_at": 4000,
+				"agent_id": null,
+				"archived_at": null,
+				"meta": "{\"listening_mode\":\"wake\",\"advanced_tools_enabled\":true,\"reasoning_effort\":\"high\",\"chat_brain\":\"subconscious\",\"custom\":\"retain\"}",
+				"revision": 6,
+				"latest_message": "{\"version\":1,\"parts\":[{\"type\":\"text\",\"text\":\"   \"}]}"
+			}
+		},
+		{
+			"request": {
+				"command": "get-public",
+				"sessionId": "normal"
+			},
+			"expected": {
+				"id": "normal",
+				"name": "Cooking Ω",
+				"created_at": 1000,
+				"updated_at": 4000,
+				"agent_id": null,
+				"archived_at": null,
+				"name_source": "manual",
+				"latest_message": "",
+				"listening_mode": "wake",
+				"advanced_tools_enabled": true,
+				"reasoning_effort": "high",
+				"chat_brain": "subconscious",
+				"private": false,
+				"locked": false,
+				"unread": true
+			}
+		},
+		{
+			"request": {
+				"command": "messages",
+				"sessionId": "normal"
+			},
+			"expected": [
+				{
+					"id": 1,
+					"role": "user",
+					"created_at": 2000,
+					"finalized_at": 2000,
+					"state": "final",
+					"session_id": "normal",
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "tomatoes basil"
+							}
+						]
+					}
+				},
+				{
+					"id": 2,
+					"role": "assistant",
+					"created_at": 3000,
+					"finalized_at": 3000,
+					"reaction": "heart",
+					"state": "final",
+					"session_id": "normal",
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "<think>private reasoning</think>Try pasta"
+							}
+						]
+					},
+					"read_token": "cf502a705ca339e36e024c80d0460cd109ae576d93dd531caed8ab18d994ddba"
+				}
+			]
+		},
+		{
+			"request": {
+				"command": "reactions",
+				"sessionId": "normal"
+			},
+			"expected": {
+				"2": "heart"
+			}
+		},
+		{
+			"request": {
+				"command": "session",
+				"sessionId": "archived"
+			},
+			"expected": {
+				"format": 2,
+				"id": "archived",
+				"name": "Old",
+				"name_source": "manual",
+				"created_at": 1000,
+				"updated_at": 6000,
+				"agent_id": null,
+				"archived_at": 6000,
+				"meta": "{}",
+				"revision": 2,
+				"latest_message": null
+			}
+		},
+		{
+			"request": {
+				"command": "get-public",
+				"sessionId": "archived"
+			},
+			"expected": {
+				"id": "archived",
+				"name": "Old",
+				"created_at": 1000,
+				"updated_at": 6000,
+				"agent_id": null,
+				"archived_at": 6000,
+				"name_source": "manual",
+				"latest_message": null,
+				"listening_mode": "disabled",
+				"advanced_tools_enabled": false,
+				"reasoning_effort": null,
+				"chat_brain": "normal",
+				"private": false,
+				"locked": false,
+				"unread": false
+			}
+		},
+		{
+			"request": {
+				"command": "messages",
+				"sessionId": "archived"
+			},
+			"expected": []
+		},
+		{
+			"request": {
+				"command": "reactions",
+				"sessionId": "archived"
+			},
+			"expected": {}
+		},
+		{
+			"request": {
+				"command": "session",
+				"sessionId": "private"
+			},
+			"expected": {
+				"format": 2,
+				"id": "private",
+				"name": "Secret",
+				"name_source": "manual",
+				"created_at": 1000,
+				"updated_at": 7000,
+				"agent_id": null,
+				"archived_at": null,
+				"meta": "{\"privacy\":{\"private\":true},\"listening_mode\":\"always-on\",\"advanced_tools_enabled\":true}",
+				"revision": 3,
+				"latest_message": "{\"version\":1,\"parts\":[{\"type\":\"text\",\"text\":\"private reply\"}]}"
+			}
+		},
+		{
+			"request": {
+				"command": "get-public",
+				"sessionId": "private"
+			},
+			"expected": {
+				"id": "private",
+				"name": "0013f9456c384294e830badfd6970239f0668077baccfc6996ca6ef27abb495f",
+				"created_at": 1000,
+				"updated_at": 7000,
+				"agent_id": null,
+				"archived_at": null,
+				"name_source": "manual",
+				"latest_message": null,
+				"listening_mode": "disabled",
+				"advanced_tools_enabled": false,
+				"reasoning_effort": null,
+				"chat_brain": "normal",
+				"private": true,
+				"locked": true,
+				"unread": false
+			}
+		},
+		{
+			"request": {
+				"command": "messages",
+				"sessionId": "private"
+			},
+			"expected": [
+				{
+					"id": 4,
+					"role": "assistant",
+					"created_at": 7000,
+					"finalized_at": 7000,
+					"state": "final",
+					"session_id": "private",
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "private reply"
+							}
+						]
+					},
+					"read_token": "a30e638c4089c8ca47bc31f84de1bed1d37aa30694de1fa8ab6358b37a8c8d40"
+				}
+			]
+		},
+		{
+			"request": {
+				"command": "reactions",
+				"sessionId": "private"
+			},
+			"expected": {}
+		},
+		{
+			"request": {
+				"command": "session",
+				"sessionId": "worker"
+			},
+			"expected": {
+				"format": 2,
+				"id": "worker",
+				"name": "Worker",
+				"name_source": "manual",
+				"created_at": 1000,
+				"updated_at": 9000,
+				"agent_id": null,
+				"archived_at": null,
+				"meta": "{\"system\":{\"kind\":\"worker\",\"jobId\":\"job\",\"ownerUserId\":\"user-1\",\"parentSessionId\":\"normal\"},\"listening_mode\":\"wake\"}",
+				"revision": 2,
+				"latest_message": null
+			}
+		},
+		{
+			"request": {
+				"command": "get-public",
+				"sessionId": "worker"
+			},
+			"expected": {
+				"id": "worker",
+				"name": "Worker",
+				"created_at": 1000,
+				"updated_at": 9000,
+				"agent_id": null,
+				"archived_at": null,
+				"name_source": "manual",
+				"latest_message": null,
+				"listening_mode": "wake",
+				"advanced_tools_enabled": true,
+				"reasoning_effort": null,
+				"chat_brain": "normal",
+				"private": false,
+				"locked": false,
+				"unread": false
+			}
+		},
+		{
+			"request": {
+				"command": "messages",
+				"sessionId": "worker"
+			},
+			"expected": []
+		},
+		{
+			"request": {
+				"command": "reactions",
+				"sessionId": "worker"
+			},
+			"expected": {}
+		}
+	]
+}

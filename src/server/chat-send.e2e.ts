@@ -748,6 +748,12 @@ it("discovers a new reply while an idle history reconciliation is stalled", asyn
 		await route.continue()
 	})
 	try {
+		// Focus reloads changed history, so advance its canonical revision first.
+		expect(
+			(
+				await context.request.put(`/api/sessions/${sessionId}`, { data: { name: "Stalled reconciliation" } })
+			).ok(),
+		).toBe(true)
 		await page.evaluate(() => window.dispatchEvent(new Event("focus")))
 		await expect.poll(() => intercepted).toBe(true)
 		const before = runs.length
@@ -1121,7 +1127,7 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 				),
 			},
 		})
-		expect(response.ok()).toBe(true)
+		expect(response.ok(), await response.text()).toBe(true)
 	}
 	const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
 	await page.reload()

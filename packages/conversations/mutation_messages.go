@@ -40,7 +40,10 @@ func (a *autonomyRequest) mutationAppend(directory string, row, chat *Object) (a
 		}
 		return result, nil
 	}
-	if observed := str(q.Get("observed")); observed != "" && observed != row.Get("fingerprint") {
+	if err := deletionAdmission(a.guard, directory, str(obj(chat.Get("metadata")).Get("id"))); err != nil {
+		return nil, err
+	}
+	if mutationSourceChanged(q, row) {
 		return nil, errConversationChanged
 	}
 	now := j.Number(q.Get("now"))

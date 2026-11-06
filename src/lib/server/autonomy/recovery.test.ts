@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import {
-	chmodSync,
 	existsSync,
 	mkdtempSync,
 	mkdirSync,
@@ -11,7 +10,9 @@ import {
 	writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
+import { GoTransportError } from "../core/go-engine"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { AutonomyScheduleStore } from "./schedule"
 import { deleteTopic, readTopic, writeTopic } from "./topics"
 import { ensureAutonomySession } from "./sessions"
@@ -55,47 +56,47 @@ vi.mock("../chat/runner", async () => {
 	}
 })
 
-const native = vi.hoisted(() => ({ root: "", executable: "", fault: "" }))
-vi.mock("../chat/conversation-engine.ts", async () => {
-	const { createGoQuery } = await import("../core/go-engine.ts")
-	return {
-		conversationQuery: createGoQuery(
-			() => native.executable,
-			() => resolve("scripts/go-engine-worker.mjs"),
-		),
+const native = vi.hoisted(() => ({ root: "", fault: "" }))
+vi.mock("../chat/conversation-engine.ts", async (original) => {
+	const actual = await original<typeof import("../chat/conversation-engine.ts")>()
+	const query = <T>(q: Record<string, unknown>): T => {
+		const f = existsSync(native.fault)
+			? (JSON.parse(readFileSync(native.fault, "utf8")) as {
+					action: string
+					command: string
+					phase: string
+					change?: string
+					skip: number
+				})
+			: undefined
+		let selected =
+			!!f &&
+			((q.op === "autonomy" && q.action === f.action && q.command === f.command) ||
+				(q.op === "job" && f.action === "job" && q.method === f.command) ||
+				(q.op === f.action && f.command === ""))
+		if (selected && f) {
+			if (f.skip > 0) {
+				f.skip--
+				writeFileSync(native.fault, JSON.stringify(f))
+				selected = false
+			} else rmSync(native.fault)
+			if (selected && f.phase === "before")
+				throw new GoTransportError("Native transition interrupted before publication", true)
+		}
+		const value = actual.conversationQuery<T>(q)
+		if (selected && f) {
+			if (f.change) writeFileSync(f.change, "Concurrent edit")
+			throw new GoTransportError("Native transition reply lost after publication", true)
+		}
+		return value
 	}
+	return { ...actual, conversationQuery: Object.assign(query, { async: actual.conversationQuery.async }) }
 })
 beforeAll(() => {
 	native.root = mkdtempSync(join(tmpdir(), "autonomy-recovery-"))
-	native.executable = join(native.root, "relay")
 	native.fault = join(native.root, "fault.json")
-	writeFileSync(
-		native.executable,
-		`#!${process.execPath}
-const {spawn}=require('node:child_process'),fs=require('node:fs'),{createInterface}=require('node:readline');
-const child=spawn(${JSON.stringify(resolve(".bin/conversations"))},[],{stdio:['pipe','pipe','inherit']});
-let withheld;
-function die(){child.kill('SIGKILL');process.kill(process.pid,'SIGKILL')}
-createInterface({input:process.stdin}).on('line',line=>{
- const q=JSON.parse(line);let f;try{f=JSON.parse(fs.readFileSync(${JSON.stringify(native.fault)},'utf8'))}catch{}
- if(f&&((q.op==='autonomy'&&q.action===f.action&&q.command===f.command)||(q.op==='job'&&f.action==='job'&&q.method===f.command)||(q.op===f.action&&f.command===''))){
-  if(f.skip>0){f.skip--;fs.writeFileSync(${JSON.stringify(native.fault)},JSON.stringify(f));child.stdin.write(line+'\\n');return}
-  fs.unlinkSync(${JSON.stringify(native.fault)});
-  if(f.phase==='before')return die();
-  withheld=f;
- }
- child.stdin.write(line+'\\n');
-});
-createInterface({input:child.stdout}).on('line',line=>{
- if(withheld){if(withheld.change)fs.writeFileSync(withheld.change,'Concurrent edit');return die()}
- process.stdout.write(line+'\\n');
-});
-process.stdin.on('end',()=>child.kill());
-child.on('exit',code=>process.exit(code??1));
-`,
-	)
-	chmodSync(native.executable, 0o755)
 })
+
 afterAll(() => rmSync(native.root, { recursive: true, force: true }))
 function fault(action: string, command: string, phase: string, change?: string, skip = 0) {
 	writeFileSync(native.fault, JSON.stringify({ action, command, phase, change, skip }))
@@ -332,6 +333,7 @@ for (const phase of ["before", "after"]) {
 				expect(followUpRunner.calls).toHaveLength(0)
 				const interrupted = queueReceipt("once")!
 				expect(interrupted.status).toBe(phase === "after" ? "running" : "queued")
+				await restartTestCoreOwner()
 				await processChatMessageQueue()
 				await new Promise<void>((resolve) => setImmediate(resolve))
 				expect(followUpRunner.calls).toHaveLength(1)
@@ -477,7 +479,7 @@ for (const phase of ["before", "after"]) {
 }
 
 for (const phase of ["before", "after"]) {
-	it(`repeats only the pure workflow calculation ${phase} native-worker replacement`, () => {
+	it(`repeats only the pure workflow calculation ${phase} reply loss`, () => {
 		fault("workflow", "", phase)
 		expect(parseWorkflow("foreach", { items: [1], body: { tool: "fixture" } })).toMatchObject({
 			kind: "foreach",

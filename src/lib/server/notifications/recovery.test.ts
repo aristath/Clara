@@ -1,53 +1,34 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
-import { chmodSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import { FileChatStore } from "../chat/file-store"
 import { postUserNotification } from "./system-channel"
 import { PushStore, type PushSubscription } from "./push-store"
-const native = vi.hoisted(() => ({ root: "", executable: "", fault: "" }))
-vi.mock("../chat/conversation-engine.ts", async () => {
-	const { createGoQuery } = await import("../core/go-engine.ts")
-	return {
-		conversationQuery: createGoQuery(
-			() => native.executable,
-			() => resolve("scripts/go-engine-worker.mjs"),
-		),
+import { GoTransportError } from "../core/go-engine"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+const native = vi.hoisted(() => ({ root: "", command: "", phase: "" }))
+vi.mock("../chat/conversation-engine.ts", async (original) => {
+	const actual = await original<typeof import("../chat/conversation-engine.ts")>()
+	const query = <T>(input: Record<string, unknown>): T => {
+		const selected = input.action === "notification" && input.command === native.command
+		if (selected) native.command = ""
+		if (selected && native.phase === "before")
+			throw new GoTransportError("Notification publication interrupted", true)
+		const value = actual.conversationQuery<T>(input)
+		if (selected) throw new GoTransportError("Notification publication reply lost", true)
+		return value
 	}
+	return { ...actual, conversationQuery: Object.assign(query, { async: actual.conversationQuery.async }) }
 })
 beforeAll(() => {
 	native.root = mkdtempSync(join(tmpdir(), "notification-recovery-"))
-	native.executable = join(native.root, "relay")
-	native.fault = join(native.root, "fault.json")
-	writeFileSync(
-		native.executable,
-		`#!${process.execPath}
-const {spawn}=require('node:child_process'),fs=require('node:fs'),{createInterface}=require('node:readline');
-const child=spawn(${JSON.stringify(resolve(".bin/conversations"))},[],{stdio:['pipe','pipe','inherit']});
-let withheld=false;
-function die(){child.kill('SIGKILL');process.kill(process.pid,'SIGKILL')}
-createInterface({input:process.stdin}).on('line',line=>{
- const q=JSON.parse(line);let f;try{f=JSON.parse(fs.readFileSync(${JSON.stringify(native.fault)},'utf8'))}catch{}
- if(f&&q.op==='autonomy'&&q.action==='notification'&&q.command===f.command){
-  fs.unlinkSync(${JSON.stringify(native.fault)});
-  if(f.phase==='before')return die();
-  withheld=true;
- }
- child.stdin.write(line+'\\n');
-});
-createInterface({input:child.stdout}).on('line',line=>{
- if(withheld)return die();
- process.stdout.write(line+'\\n');
-});
-process.stdin.on('end',()=>child.kill());child.on('exit',code=>process.exit(code??1));
-`,
-	)
-	chmodSync(native.executable, 0o755)
 })
 afterAll(() => rmSync(native.root, { recursive: true, force: true }))
 function fault(command: string, phase: string) {
-	writeFileSync(native.fault, JSON.stringify({ command, phase }))
+	Object.assign(native, { command, phase })
 }
+
 function files() {
 	const root = mkdtempSync(join(native.root, "profile-"))
 	return { store: new PushStore(root), files: new FileChatStore(join(root, "chats"), "notification-test", false) }
@@ -62,10 +43,11 @@ const row = (): PushSubscription => ({
 	retryAt: 0,
 })
 for (const phase of ["before", "after"]) {
-	it(`retains one notification and its unread receipt after worker loss ${phase} publication`, () => {
+	it(`retains one notification and its unread receipt after publication interruption ${phase} its reply`, async () => {
 		const context = files()
 		fault("post", phase)
 		const receipt = postUserNotification({ message: "A durable notice" }, context.files)
+		await restartTestCoreOwner()
 		expect(context.files.messages("system_notifications").map((m) => m.id)).toEqual([receipt.messageId])
 		expect(readFileSync(context.files.path("system_notifications"), "utf8")).toContain("clara:read-pending")
 	})
@@ -114,11 +96,13 @@ it("does not modify a replacement registration or increment a replayed failure t
 	store.query("settle", { ...settlement, code: undefined })
 	expect(store.read()).toEqual([replacement])
 })
-it("retains an unavailable registry and rejects replacement of its observed directory", () => {
+it("retains an unavailable registry and rejects replacement of its observed directory", async () => {
 	const { store } = files()
 	writeFileSync(store.path, JSON.stringify([row()]))
 	store.read()
 	renameSync(store.path, store.path + ".retained")
+	expect(() => store.read()).toThrow()
+	await restartTestCoreOwner()
 	expect(() => store.read()).toThrow()
 	expect(readFileSync(store.path + ".retained", "utf8")).toContain("endpoint")
 	renameSync(store.path + ".retained", store.path)

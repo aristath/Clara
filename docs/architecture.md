@@ -52,11 +52,13 @@ Go starts before legacy and remains available until legacy finishes draining.
   profile-owned file identities, and agent busy state.
   [Go identity](../packages/identity) owns SOUL/USER revision rules and delegates
   filesystem operations to the shared [storage package](../packages/storage).
-- [chat](../src/lib/server/chat): sessions, durable messages/queue, orchestration,
-  streams, steering, assets, search, rolling context, and recovery.
+- [Go conversations](../packages/conversations): one embedded storage and policy owner
+  for sessions, messages, queues, read state, privacy, search and durable recovery.
+  [Chat execution](../src/lib/server/chat) retains orchestration, streams, steering,
+  assets and rolling context; its remaining storage callers use the Go owner.
 - [subconscious inspection](../src/lib/server/subconscious): authenticated read-only views
-  of private sessions. Go conversations selects stored data; Core retains unlock grants,
-  live activity and transient request snapshots.
+  of private sessions. Go conversations selects stored data and owns unlock grants; the execution host
+  adds live activity and transient request snapshots.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
 - [instructions](../src/lib/server/instructions): Node callers of the Go application.
   [Go instructions](../packages/instructions) owns agents, skills, frontmatter,

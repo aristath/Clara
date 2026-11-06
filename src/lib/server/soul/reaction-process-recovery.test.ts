@@ -1,50 +1,22 @@
 import { expect, it } from "vitest"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { spawnSync } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
+import { conversationProcessSource, runConversationProcess } from "../../../server/test-conversation-process"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
 const url = (path: string) => pathToFileURL(resolve(path)).href
 
-function runtime(root: string) {
-	mkdirSync(join(root, "scripts"))
-	mkdirSync(join(root, ".bin"))
-	mkdirSync(join(root, "home"))
-	symlinkSync(resolve(".bin/conversations"), join(root, ".bin/conversations"))
-	let worker = readFileSync(resolve("scripts/go-engine-worker.mjs"), "utf8")
+async function runtime(root: string) {
+	const prelude = await conversationProcessSource(root)
 	const control = JSON.stringify(join(root, "fault.json")),
-		marker = JSON.stringify(join(root, "fault-fired.json"))
-	worker =
-		'import {existsSync,readFileSync,writeFileSync} from "node:fs"\n' +
-		worker
-			.replace(
-				'else child.stdin.write(request.input + "\\n")',
-				`else {
- const frame=JSON.parse(request.input),fault=existsSync(${control})?JSON.parse(readFileSync(${control},"utf8")):null
- if(frame.command==="reaction-review"&&frame.operation==="ack"&&fault?.stage==="before"&&!existsSync(${marker})){
-  writeFileSync(${marker},readFileSync(fault.path,"utf8"));child.kill("SIGKILL")
- } else if(frame.command==="reaction-review"&&frame.operation==="prepare"&&fault?.stage==="delay")setTimeout(()=>child.stdin.write(request.input+"\\n"),50)
- else child.stdin.write(request.input+"\\n")
-}`,
-			)
-			.replace(
-				'finish({ output: chunks.join("") })',
-				`const output=chunks.join("")
-const frame=JSON.parse(pending[0].input),fault=existsSync(${control})?JSON.parse(readFileSync(${control},"utf8")):null
-if(frame.command==="reaction-review"&&frame.operation==="ack"&&fault?.stage==="after"&&!existsSync(${marker})){
- writeFileSync(${marker},readFileSync(fault.path,"utf8"));child.kill("SIGKILL")
-}else finish({output})`,
-			)
-	writeFileSync(join(root, "scripts/go-engine-worker.mjs"), worker)
-	return `
+		marker = JSON.stringify(join(root, "published.json"))
+
+	return (
+		prelude +
+		`
 import assert from "node:assert/strict"
-import {registerHooks} from "node:module"
 import {readFileSync,writeFileSync,rmSync} from "node:fs"
-registerHooks({resolve(specifier,context,next){
- if(context.parentURL===${JSON.stringify(url("src/lib/server/chat/conversation-engine.ts"))}&&specifier.endsWith("core/app-root.ts"))return {url:"data:text/javascript,"+encodeURIComponent(${JSON.stringify(`export const appRoot=()=>${JSON.stringify(root)}`)}),shortCircuit:true}
- return next(specifier,context)
-}})
 const {chatStore}=await import(${JSON.stringify(url("src/lib/server/chat/file-store.ts"))})
 const {conversationQuery}=await import(${JSON.stringify(url("src/lib/server/chat/conversation-engine.ts"))})
 const {prepareReactionReview,acknowledgeReactionReview}=await import(${JSON.stringify(url("src/lib/server/soul/reactions.ts"))})
@@ -60,34 +32,30 @@ await runWithUserContext("process-review",async()=>{
  files.write(chat)
  }
 `
+	)
 }
-function run(root: string, source: string) {
-	const result = spawnSync(process.execPath, ["--input-type=module", "--eval", source + "\n})"], {
-		env: { ...process.env, HOME: join(root, "home") },
-		encoding: "utf8",
-		timeout: 20000,
-	})
-	expect(result.error).toBeUndefined()
+async function run(root: string, source: string) {
+	const result = await runConversationProcess(root, source + "\n})")
 	expect(result.status, result.stderr).toBe(0)
 	return result.stdout.trim()
 }
 
 it.each(["before", "after"])(
 	"recovers an acknowledgement after actual native loss %s publication",
-	(stage) => {
+	async (stage) => {
 		const root = mkdtempSync(join(tmpdir(), "clara-reaction-worker-"))
 		try {
-			const source = runtime(root)
+			const source = await runtime(root)
 			expect(
-				run(
+				await run(
 					root,
 					source +
 						`
  initialize()
  const review=await prepareReactionReview(),before=readFileSync(files.path("chat"),"utf8")
- writeFileSync(control,JSON.stringify({stage:${JSON.stringify(stage)},path:files.path("chat")}))
+ writeFileSync(control,JSON.stringify({command:"reaction-review",operation:"ack",phase:${JSON.stringify(stage)},path:files.path("chat")}))
  await acknowledgeReactionReview(review)
- const fault=readFileSync(marker,"utf8"),after=readFileSync(files.path("chat"),"utf8")
+ const fault=JSON.parse(readFileSync(marker,"utf8")).text,after=readFileSync(files.path("chat"),"utf8")
  assert.equal(${JSON.stringify(stage)}==="before"?fault===before:fault===after,true,"Fault missed publication boundary or retry repeated a write")
  assert.equal(files.messages("chat").filter(m=>m.reaction_processed).length,100)
  await acknowledgeReactionReview(review)
@@ -103,13 +71,13 @@ it.each(["before", "after"])(
 	30000,
 )
 
-it("preserves the reviewed cohort through an owning-process restart", () => {
+it("preserves the reviewed cohort through an owning-process restart", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-reaction-core-restart-"))
 	try {
-		const source = runtime(root)
-		run(root, source + `initialize();writeFileSync(retained,JSON.stringify(await prepareReactionReview()))`)
+		const source = await runtime(root)
+		await run(root, source + `initialize();writeFileSync(retained,JSON.stringify(await prepareReactionReview()))`)
 		expect(
-			run(
+			await run(
 				root,
 				source +
 					`
@@ -130,15 +98,15 @@ it("preserves the reviewed cohort through an owning-process restart", () => {
 	}
 }, 30000)
 
-it("keeps Core responsive and routes simultaneous async and sync replies to their callers", () => {
+it("keeps Core responsive and routes simultaneous async and sync replies to their callers", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-reaction-async-"))
 	try {
 		expect(
-			run(
+			await run(
 				root,
-				runtime(root) +
+				(await runtime(root)) +
 					`
- initialize();writeFileSync(control,JSON.stringify({stage:"delay"}))
+ initialize();writeFileSync(control,JSON.stringify({command:"reaction-review",operation:"prepare",phase:"delay"}))
  let tick=false
  const pending=prepareReactionReview()
  await new Promise(resolve=>setTimeout(()=>{tick=true;resolve()},10))

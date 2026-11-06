@@ -129,7 +129,7 @@ Declarative playbook tool and shell steps remain subject to the inner tool polic
 
 ## Recovery and guidance
 
-The existing Go conversations worker owns private-thought lifecycle decisions,
+The embedded Go conversations owner owns private-thought lifecycle decisions,
 source validation, contribution receipts, and continuation bookkeeping. Core
 retains timers, live streaming content, model execution, permissions and context
 presentation. Both use the existing conversation files and shared storage;

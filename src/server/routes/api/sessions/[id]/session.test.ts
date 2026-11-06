@@ -1,6 +1,7 @@
+import { conversationRoutes } from "../../../../test-conversation-api"
 import { fixtureSession, fixtureSessionChange, fixtureMessage } from "../../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
-import * as bridge from "$lib/server/chat/conversation-engine"
+import { renameSync, mkdirSync, rmdirSync } from "node:fs"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { createRunToolExposure } from "$lib/server/chat/tool-exposure"
 import { toolResultToText } from "$lib/server/tools/types"
@@ -28,7 +29,7 @@ let files: ReturnType<typeof chatStore>
 beforeAll(() => {
 	files = chatStore()
 })
-const { DELETE, GET, PUT } = await import("./route")
+const { DELETE, GET, PUT } = conversationRoutes("/api/sessions/[id]")
 const SESSION_ID = "sess-1"
 beforeEach(() => {
 	voice.settings.wakeWord = {
@@ -399,25 +400,19 @@ it("requires unlocking before changing voice controls and hides private chat voi
 it("keeps saved listening focus when the native transfer fails before publication", async () => {
 	fixtureSession(files, "switch-failure", "Second", 1000, 1000, null)
 	await PUT(makeEvent({ listening_mode: "wake" }))
-	const query = bridge.conversationQuery
-	const reject = vi.spyOn(bridge, "conversationQuery").mockImplementation((request) => {
-		if (
-			request.op === "autonomy" &&
-			request.action === "mutation" &&
-			request.command === "session-update" &&
-			request.sessionId === "switch-failure"
-		)
-			throw new Error("fixture write failure")
-		return query(request)
-	})
+	const path = files.path("switch-failure")
+	renameSync(path, path + ".held")
+	mkdirSync(path)
+
 	try {
-		await expect(PUT(makeEvent({ listening_mode: "always-on" }, "switch-failure"))).rejects.toThrow(
-			"fixture write failure",
-		)
+		await expect(PUT(makeEvent({ listening_mode: "always-on" }, "switch-failure"))).rejects.toMatchObject({
+			status: 503,
+		})
+		rmdirSync(path)
+		renameSync(path + ".held", path)
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "wake" })
 		expect(await (await GET(makeEvent({}, "switch-failure"))).json()).toMatchObject({ listening_mode: "disabled" })
 	} finally {
-		reject.mockRestore()
 		files.delete("switch-failure")
 	}
 })

@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { userDataDir } from "../core/users"
+import { conversationQuery } from "../chat/conversation-engine"
 import { inspectorSessions, inspectorDetail, inspectorContext, inspectorJob, inspectorResult } from "./inspector"
 
 interface Case {
@@ -22,17 +24,13 @@ const fixture = JSON.parse(
 		"utf8",
 	),
 ) as { states: Record<string, Record<string, string>>; cases: Case[] }
-const current = vi.hoisted<{ case: Case | undefined; guard: unknown }>(() => ({ case: undefined, guard: undefined }))
-vi.mock("../chat/conversation-engine", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../chat/conversation-engine")>()
+const current = vi.hoisted<{ case: Case | undefined; root: string }>(() => ({ case: undefined, root: "" }))
+vi.mock("../core/users", async (original) => {
+	const actual = await original<typeof import("../core/users")>()
 	return {
 		...actual,
-		conversationQuery: <T>(request: Record<string, unknown>): T => {
-			if (request.op !== "autonomy" || !("guard" in request)) return actual.conversationQuery<T>(request)
-			const reply = actual.conversationQuery<{ guard: unknown }>({ ...request, guard: current.guard })
-			current.guard = reply.guard
-			return reply as T
-		},
+		userDataDir: (user = actual.currentUserId()) =>
+			current.root ? join(current.root, user) : actual.userDataDir(user),
 	}
 })
 vi.mock("../chat/run-state", async (importOriginal) => {
@@ -41,10 +39,6 @@ vi.mock("../chat/run-state", async (importOriginal) => {
 		...actual,
 		getChatRun: (_runId: string | null, id: string | null) => (id ? (current.case?.live[id] ?? null) : null),
 	}
-})
-vi.mock("../chat/privacy", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../chat/privacy")>()
-	return { ...actual, unlockedSessionIds: (user: string) => current.case?.unlocked[user] ?? [] }
 })
 vi.mock("../chat/context-snapshot", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("../chat/context-snapshot")>()
@@ -72,12 +66,12 @@ function snapshot() {
 	return out
 }
 afterEach(() => {
-	for (const user of users) rmSync(userDataDir(user), { recursive: true, force: true })
+	if (current.root) rmSync(current.root, { recursive: true, force: true })
 })
 it.each(fixture.cases.map((row, index) => ({ row, label: `${index}: ${row.name} ${row.args.join(" ")}` })))(
 	"matches the actual TS predecessor $label",
 	({ row }) => {
-		for (const user of users) rmSync(userDataDir(user), { recursive: true, force: true })
+		current.root = mkdtempSync(join(tmpdir(), "clara-inspector-oracle-"))
 		for (const [path, body] of Object.entries(fixture.states[row.state])) {
 			const [user, ...parts] = path.split("/"),
 				file = join(userDataDir(user), ...parts)
@@ -85,7 +79,27 @@ it.each(fixture.cases.map((row, index) => ({ row, label: `${index}: ${row.name} 
 			writeFileSync(file, Buffer.from(body, "base64"), { mode: 0o600 })
 		}
 		current.case = row
-		current.guard = undefined
+		for (const user of users) {
+			for (const id of conversationQuery<string[]>({ op: "access", command: "list", userId: user }))
+				conversationQuery({ op: "access", command: "forget", userId: user, sessionId: id })
+			for (const id of row.unlocked[user] ?? []) {
+				const { slot } = conversationQuery<{ slot: string }>({
+					op: "access",
+					command: "begin",
+					change: "unlock",
+					userId: user,
+					sessionId: id,
+				})
+				conversationQuery({
+					op: "access",
+					command: "finish",
+					userId: user,
+					sessionId: id,
+					slot,
+					result: { grant: true },
+				})
+			}
+		}
 		const before = snapshot()
 		const call = () => {
 			const [id, key] = row.args

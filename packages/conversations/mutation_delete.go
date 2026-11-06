@@ -19,6 +19,19 @@ func (a *autonomyRequest) deletedConversation(directory, id string) string {
 	return ""
 }
 
+func deletionKey(directory, id string) string {
+	if absolute, err := filepath.Abs(directory); err == nil {
+		directory = absolute
+	}
+	return directory + "\x00" + id
+}
+func deletionAdmission(guard *Object, directory, id string) error {
+	if truth(obj(guard.Get("deleting")).Get(deletionKey(directory, id))) {
+		return errors.New("Conversation is being deleted")
+	}
+	return nil
+}
+
 func (a *autonomyRequest) rememberDeletedQueue(directory string, chat *Object) {
 	rows, _ := queueRows(chat) // The history target already validated these rows.
 	for _, row := range rows {
@@ -75,6 +88,7 @@ func (a *autonomyRequest) deleteConversation(directory, id string) (any, error) 
 			obj(a.guard.Get("queues")).Del(key)
 		}
 	}
+	a.guard.Ensure("deleting").Del(deletionKey(directory, id))
 	result := mutationResult(true, []any{id})
 	result.Set("clearCaches", true)
 	return result, nil

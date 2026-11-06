@@ -7,15 +7,12 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
-	"sync"
 	"syscall"
 )
 
-var jobMutex sync.Mutex
-
 func runJobRequest(request *Object) (any, error) {
-	jobMutex.Lock()
-	defer jobMutex.Unlock()
+	autonomyMutex.Lock()
+	defer autonomyMutex.Unlock()
 	method := str(request.Get("method"))
 
 	if method == "available" {

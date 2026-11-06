@@ -83,5 +83,5 @@ it("opens healthy history even when another file is damaged, and notices its rep
 		recovered.messages("healthy", { includeStreaming: true }).find((message) => message.id === live)?.state,
 	).toBe("streaming")
 	expect(recovered.sessions().find((s) => s.id === "damaged")?.history_error).toBeUndefined()
-	expect(recovered.hasUnreadableChats()).toBe(false)
+	expect(recovered.sessions().some((session) => session.history_error)).toBe(false)
 })

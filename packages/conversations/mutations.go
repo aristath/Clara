@@ -46,6 +46,27 @@ func (a *autonomyRequest) mutation() (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if command == "delete-begin" {
+		if row == nil {
+			return mutationResult(nil, []any{}), nil
+		}
+		key := deletionKey(directory, id)
+		deleting := a.guard.Ensure("deleting")
+		reservation := str(deleting.Get(key))
+		if reservation == "" {
+			reservation = str(q.Get("reservation"))
+			if reservation == "" {
+				return nil, fmt.Errorf("Deletion identity is required")
+			}
+			deleting.Set(key, reservation)
+		}
+		return mutationResult(reservation, []any{}), nil
+	}
+	if command == "session-update" || command == "replace" || command == "clear" || command == "privacy" || command == "title-generated" {
+		if err := deletionAdmission(a.guard, directory, id); err != nil {
+			return nil, err
+		}
+	}
 	if command == "create" {
 		if a.deletedConversation(directory, id) != "" {
 			return nil, fmt.Errorf("Conversation was deleted")
@@ -122,7 +143,7 @@ func (a *autonomyRequest) mutation() (any, error) {
 		if err != nil {
 			return nil, stateStorage(err)
 		}
-		target := New("observed", row.Get("fingerprint"), "cutoff", cutoff)
+		target := mutationObservation(row).Merge(New("cutoff", cutoff))
 		if truth(q.Get("deleting")) {
 			path, err := Path(directory, id)
 			if err != nil {

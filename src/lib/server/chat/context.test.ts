@@ -1,6 +1,6 @@
 import { writeDocument } from "./document"
 import { normalizeContent } from "@clara/shared"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { resolveChatCompaction } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
 import { textContent } from "$lib/types/chat"
@@ -102,6 +102,16 @@ const settings: Settings = {
 	workspace: "/tmp/assistant/users/user-1",
 }
 
+let fixtureDirectory = ""
+beforeEach(() => {
+	mocks.identity = { soul: "", user: "" }
+	mocks.sessionMeta = null
+	mocks.storedMessages = undefined
+	fixtureDirectory = mkdtempSync(join(tmpdir(), "clara-context-fixture-"))
+	mocks.directory = fixtureDirectory
+})
+afterEach(() => rmSync(fixtureDirectory, { recursive: true, force: true }))
+
 function seedArchive(id: string) {
 	writeDocument(
 		mocks.directory,
@@ -149,11 +159,6 @@ describe("chat context", () => {
 			expect(prompt).toContain("Use read_chat_messages with session_id and message_ids")
 		},
 	)
-	beforeEach(() => {
-		mocks.identity = { soul: "", user: "" }
-		mocks.sessionMeta = null
-		mocks.storedMessages = undefined
-	})
 	it("counts trailing state before choosing which messages need memory retrieval", async () => {
 		const frames = await import("./system-context")
 		const { fetchModelContextWindow } = await import("../integrations/llm")

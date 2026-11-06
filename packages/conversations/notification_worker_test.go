@@ -58,7 +58,7 @@ func TestPushNativeWorker(t *testing.T) {
 			}
 			autonomyMutex.Unlock()
 		}
-		output := Request(input)
+		output := requestTestReply(input)
 		if start != nil {
 			go start.run()
 		}

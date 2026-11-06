@@ -5,6 +5,15 @@ import { resolve } from "node:path"
 const loss = vi.hoisted(() => ({ before: 0, after: 0, fatal: false, calls: 0 }))
 vi.mock("../core/go-engine.ts", async (original) => {
 	const actual = await original<typeof import("../core/go-engine.ts")>()
+	// This test replaces the transport factory, so open its disposable Core
+	// socket explicitly while faulting only the separate calculation worker.
+	const { startCoreTestOwner } = await import("../../../server/test-core-owner")
+	const { CLARA_DIR } = await import("../core/paths")
+	const { appRoot } = await import("../core/app-root")
+	const { afterAll } = await import("vitest")
+	const owner = await startCoreTestOwner()
+	await owner.openRoot(CLARA_DIR, appRoot())
+	afterAll(() => owner.close())
 	return {
 		...actual,
 		createGoQuery: (...args: Parameters<typeof actual.createGoQuery>) => {

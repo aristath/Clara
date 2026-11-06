@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { spawnSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
 import { afterEach } from "vitest"
@@ -19,6 +19,9 @@ interface JobStoreSnapshot {
 export function readJobStoreInFreshProcess(root: string): JobStoreSnapshot {
 	const module = pathToFileURL(join(process.cwd(), "src/lib/server/tools/jobs/store.ts")).href
 	const source = `
+import os from "node:os"
+import {syncBuiltinESMExports} from "node:module"
+os.homedir=()=>${JSON.stringify(homedir())};syncBuiltinESMExports()
 const { ToolJobStore } = await import(${JSON.stringify(module)})
 const store = new ToolJobStore(process.argv[1])
 const jobs = store.list()

@@ -5,7 +5,6 @@ import { CLARA_SCOPE_ID } from "../core/paths"
 import { error, type RequestEvent } from "../http-kit"
 import { chatsDirectory, ChatFileError } from "../chat/file-store"
 import { conversationStateQuery } from "../chat/state-engine.ts"
-import { unlockedSessionIds } from "../chat/privacy"
 import { readContextSnapshot } from "../chat/context-snapshot"
 import { recentActivity } from "../observability/activity"
 import { getChatRun } from "../chat/run-state"
@@ -27,10 +26,6 @@ function query<T>(command: string, id?: string, key?: string): T {
 			sourceDirectory: chatsDirectory(DEFAULT_USER_ID),
 			scheduleDirectory: userDataDir(CLARA_SCOPE_ID),
 			primaryUserId: DEFAULT_USER_ID,
-			unlocked: {
-				[CLARA_SCOPE_ID]: unlockedSessionIds(CLARA_SCOPE_ID),
-				[DEFAULT_USER_ID]: unlockedSessionIds(DEFAULT_USER_ID),
-			},
 		})
 	} catch (cause) {
 		if (cause instanceof Error && (cause as Error & { historyError?: string }).historyError)

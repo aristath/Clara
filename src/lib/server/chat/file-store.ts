@@ -1,3 +1,4 @@
+import { conversationStateQuery } from "./state-engine.ts"
 import { mutateConversation } from "./mutation-engine.ts"
 import { emitActivity } from "../observability/activity.ts"
 import { recoverFileChats } from "./recovery.ts"
@@ -56,7 +57,6 @@ export class FileChatStore {
 	readonly notificationsEnabled: boolean
 	private recovery: { now: number; ids?: string[] } | null = { now: Date.now() }
 	private readonly cache = new Map<string, { fingerprint: string; chat: MarkdownChat }>()
-	private readonly summaries = new Map<string, { fingerprint: string; session: FileSessionRecord }>()
 	private readonly failures = new Map<string, { fingerprint: string; error: ChatFileError }>()
 
 	constructor(directory = chatsDirectory(), userId = currentUserId(), notificationsEnabled = true) {
@@ -116,7 +116,6 @@ export class FileChatStore {
 			if (!chat) return null
 			this.cache.delete(id)
 			this.cache.set(id, { fingerprint, chat })
-			this.summaries.set(id, { fingerprint, session: fileSessionRecord(chat) })
 			this.failures.delete(id)
 			if (this.cache.size > 4) this.cache.delete(this.cache.keys().next().value!)
 			return chat
@@ -132,8 +131,7 @@ export class FileChatStore {
 		if (!this.root()) return []
 		const entries = documentFiles(this.directory).map(({ id }) => ({ id, fingerprint: this.historyRevision(id)! }))
 		const ids = new Set(entries.map((entry) => entry.id))
-		for (const map of [this.cache, this.summaries, this.failures])
-			for (const id of map.keys()) if (!ids.has(id)) map.delete(id)
+		for (const map of [this.cache, this.failures]) for (const id of map.keys()) if (!ids.has(id)) map.delete(id)
 		return entries
 	}
 
@@ -158,34 +156,7 @@ export class FileChatStore {
 
 	/** Damaged files stay visible in listings without blocking other conversations. */
 	sessions(): FileSessionRecord[] {
-		return this.archiveEntries()
-			.map(({ id, fingerprint }) => {
-				try {
-					return this.session(id)!
-				} catch (cause) {
-					const error = cause instanceof ChatFileError ? cause : new ChatFileError(id, cause)
-					this.failures.set(id, { fingerprint, error })
-					return {
-						...(this.summaries.get(id)?.session ?? {
-							id,
-							name: "Conversation needs repair",
-							name_source: "manual",
-							created_at: 0,
-							updated_at: 0,
-							agent_id: null,
-							archived_at: null,
-							meta: "{}",
-						}),
-						latest_message: null,
-						history_error: error.message,
-					}
-				}
-			})
-			.filter((session): session is FileSessionRecord => session !== null)
-	}
-
-	hasUnreadableChats(): boolean {
-		return this.failures.size > 0
+		return conversationStateQuery("application", { command: "store-sessions", directory: this.directory })
 	}
 
 	/** Atomic replacement leaves the old transcript intact if serialization or writing fails. */
@@ -228,7 +199,6 @@ export class FileChatStore {
 			else delete message.compact
 		}
 		this.cache.delete(chat.metadata.id)
-		this.summaries.delete(chat.metadata.id)
 		this.failures.delete(chat.metadata.id)
 		if (this.notificationsEnabled) {
 			if (readChanged)
@@ -259,27 +229,19 @@ export class FileChatStore {
 		}
 	}
 	session(id: string): FileSessionRecord | null {
-		const fingerprint = this.historyRevision(id)
-		if (fingerprint === null) return null
-		const cached = this.summaries.get(id)
-		if (cached?.fingerprint === fingerprint)
-			return (JSON.parse(cached.session.meta) as { deleted?: boolean }).deleted
-				? null
-				: structuredClone(cached.session)
 		try {
-			const chat = this.readCached(id)
-			return chat && !chat.metadata.meta.deleted ? fileSessionRecord(chat) : null
-		} catch (error) {
-			const metadata = conversationQuery<FileChatMetadata>({ op: "read-metadata", directory: this.directory, id })
-			if (metadata.id !== id || metadata.meta.deleted) throw error
-			const session = {
-				...fileSessionRecord({ metadata, messages: [] }),
-				history_error: error instanceof Error ? error.message : "Conversation needs repair",
-			}
-			this.summaries.set(id, { fingerprint, session })
-			return session
+			return conversationStateQuery("application", {
+				command: "store-session",
+				directory: this.directory,
+				sessionId: id,
+			})
+		} catch (cause) {
+			if (cause instanceof Error && typeof (cause as Error & { historyError?: string }).historyError === "string")
+				throw new ChatFileError(id, cause)
+			throw cause
 		}
 	}
+
 	nextMessageId(): number {
 		return conversationQuery({ op: "next-id", directory: this.directory })
 	}

@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -48,6 +49,7 @@ func main() {
 	var mu sync.Mutex
 	owners := map[string]*auth.Owner{}
 	applications := map[string]*domains.Handler{}
+	effectSockets := map[string]string{}
 	servers := []*core.Server{}
 	listeners := []net.Listener{}
 	var handler http.Handler
@@ -93,7 +95,18 @@ func main() {
 					http.Error(w, err.Error(), 500)
 					return
 				}
-				domain := domains.New(root, appRoot, "user-1", nil)
+				domain := domains.New(root, appRoot, "user-1", func(ctx context.Context, action, user string, args any) (any, error) {
+					mu.Lock()
+					socket := effectSockets[root]
+					mu.Unlock()
+					if socket == "" {
+						if action == "domainObservations" {
+							return nil, nil
+						}
+						return nil, fmt.Errorf("Fixture execution effects are not enabled")
+					}
+					return core.CallLegacyEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", action, user, args)
+				})
 				listener, err := core.ListenOwnerSocket(filepath.Join(root, core.OwnerSocketName))
 				if err != nil {
 					mu.Unlock()
@@ -119,6 +132,19 @@ func main() {
 			}
 			mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(j.Encode(j.New("value", j.New("result", nil))))
+			return
+		}
+		if q.Get("op") == "_test_enable_effects" {
+			socket, _ := q.Get("effectSocket").(string)
+			relative, err := filepath.Rel(base, socket)
+			if err != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				http.Error(w, "Only disposable callbacks allowed", 403)
+				return
+			}
+			mu.Lock()
+			effectSockets[root] = socket
+			mu.Unlock()
 			_, _ = w.Write(j.Encode(j.New("value", j.New("result", nil))))
 			return
 		}
@@ -231,7 +257,11 @@ func serveTestRoute(w http.ResponseWriter, r *http.Request, domain *domains.Hand
 	if raw, ok := input.Get("raw").(string); ok {
 		data = []byte(raw)
 	}
-	request, err := http.NewRequestWithContext(r.Context(), method, "http://fixture"+path, bytes.NewReader(data))
+	ctx := r.Context()
+	if now, ok := input.Get("now").(float64); ok {
+		ctx = domains.WithConversationTime(ctx, time.UnixMilli(int64(now)))
+	}
+	request, err := http.NewRequestWithContext(ctx, method, "http://fixture"+path, bytes.NewReader(data))
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 		return
@@ -247,7 +277,11 @@ func serveTestRoute(w http.ResponseWriter, r *http.Request, domain *domains.Hand
 		response.WriteHeader(404)
 	}
 	value, err := j.Decode(response.Body.Bytes())
-	reply := j.New("result", value, "status", response.Code)
+	headers := j.New()
+	for name, values := range response.Header() {
+		headers.Set(name, strings.Join(values, ", "))
+	}
+	reply := j.New("result", value, "status", response.Code, "headers", headers)
 	if response.Code >= 400 {
 		reply.Set("error", object(value).Get("message"))
 		reply.Set("status", response.Code)

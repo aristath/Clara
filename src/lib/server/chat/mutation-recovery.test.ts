@@ -1,20 +1,18 @@
+import { deleteChatSession, deleteChatMessages } from "../../../server/test-conversation-api"
 import { afterEach, expect, it, vi } from "vitest"
 import { runWithUserContext } from "../core/users"
 import { chatStore, onChatMessageFinalized, FileChatStore } from "./file-store"
 import { mutateConversation } from "./mutation-engine"
 import { subscribeActivity } from "../observability/activity"
 import { subscribeSessionChanges } from "../audio/session-changes"
-import {
-	createChatSession,
-	appendChatMessage,
-	deleteChatMessages,
-	deleteChatSession,
-	updateChatSession,
-} from "./sessions"
+import { createChatSession, appendChatMessage, updateChatSession } from "./sessions"
 import { readFileSync, writeFileSync } from "node:fs"
 import { createPersistentChatRun, emitRunText, finishRun, hasRunningChatRun, subscribeChatRun } from "./run-state"
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+	vi.useRealTimers()
+	vi.restoreAllMocks()
+})
 
 it("keeps publication recovery silent for a store with notifications disabled", async () => {
 	await runWithUserContext("mutation-silent-recovery", async () => {
@@ -93,10 +91,13 @@ it.each([
 			const run = createPersistentChatRun(session.id)
 			const listener = vi.fn()
 			subscribeChatRun(run, listener)
+			// Keep the batch pending while the public request crosses the owner
+			// transport. Cancellation must discard unflushed output.
+			vi.useFakeTimers()
 			emitRunText(run, "Unpublished pending text")
-			expect(command === "clear" ? deleteChatMessages(session.id) : await deleteChatSession(session.id)).toBe(
-				true,
-			)
+			expect(
+				command === "clear" ? await deleteChatMessages(session.id) : await deleteChatSession(session.id),
+			).toBe(true)
 			expect(run.abort.signal.aborted).toBe(true)
 			await finishRun(run, "cancelled")
 			expect(run.status).toBe("cancelled")

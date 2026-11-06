@@ -1,7 +1,5 @@
 package conversations
 
-import "fmt"
-
 // Run is the synchronous request boundary used by Clara's existing synchronous
 // storage interfaces. No format conversion or new storage artifacts are needed.
 func Run(request *Object) (any, error) {
@@ -49,25 +47,10 @@ func Run(request *Object) (any, error) {
 	case "file-search":
 		return FileSearch(str(request.Get("text")), str(request.Get("query")), int(num(request.Get("limit")))), nil
 	default:
+		// Raw storage shares the transition lock used by background settlement.
+		// Pure codec and policy calculations do not hold that writer lock.
+		autonomyMutex.Lock()
+		defer autonomyMutex.Unlock()
 		return runStore(request)
 	}
-}
-func Request(input []byte) (output []byte) {
-	defer func() {
-		if r := recover(); r != nil {
-			output = Encode(New("error", fmt.Sprint(r)))
-		}
-	}()
-	value, e := Decode(input)
-	if e != nil {
-		return Encode(New("error", e.Error()))
-	}
-	if obj(value) == nil {
-		return Encode(New("error", "Expected conversation request"))
-	}
-	result, e := Run(obj(value))
-	if e != nil {
-		return Encode(New("error", e.Error()))
-	}
-	return Encode(New("value", result))
 }

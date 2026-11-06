@@ -39,6 +39,8 @@ export interface ChatRun {
 	// the assistant message, assistantMessageId moves on but this stays at the root
 	// row so stream replays can anchor on it.
 	rootAssistantMessageId: number
+	/** A committed user clear removed this run's destination; settle it as cancelled. */
+	historyCleared?: boolean
 	abort: AbortController
 	streamEvents: ChatStreamEvent[]
 	/** First run event owned by the current assistant row (moves after a steer split). */
@@ -349,8 +351,8 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 		if (run.sessionId)
 			reply = transitionRun(run, "finish", {
 				events: [...run.streamEvents.slice(run.messageEventStart), ...pending],
-				status,
-				error: errorMessage ?? null,
+				status: run.historyCleared ? "cancelled" : status,
+				error: run.historyCleared ? null : (errorMessage ?? null),
 				now: finishedAt,
 			})
 		else finishChatRunRecord(run.id, status, errorMessage ?? null, run.userId)

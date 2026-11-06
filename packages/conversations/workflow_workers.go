@@ -11,8 +11,6 @@ import (
 )
 
 func (s *jobStore) workflowAdmitAgent(job, body, row, context *Object) error {
-	autonomyMutex.Lock()
-	defer autonomyMutex.Unlock()
 	session := "system_worker_" + str(job.Get("id"))
 	if job.Get("name") != "repeat" {
 		session += "_" + string(Encode(row.Get("index")))

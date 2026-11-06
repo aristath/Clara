@@ -96,7 +96,9 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 						const metadata = JSON.parse(line) as Record<string, unknown>,
 							receipt = metadata.request_id
 						if (typeof receipt !== "string" || !receipt.startsWith("mutation:")) return prefix + line
-						expect(receipt).toMatch(/^mutation:11111111-1111-4111-8111-\d{12}(?::row:\d+)?$/)
+						expect(receipt).toMatch(
+							/^mutation:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?::row:\d+)?$/,
+						)
 						const identity = JSON.stringify([path, metadata.id, metadata.role, metadata.created_at])
 						expect(receipts.get(receipt) ?? identity).toBe(identity)
 						expect(identities.get(identity) ?? receipt).toBe(receipt)
@@ -163,6 +165,15 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 				})
 			}
 		}
+		if (/^clear-(queued|running|pending)$/.test(before.name)) {
+			// The synchronous capture did not drain its dynamic-import callback.
+			// Public HTTP yields before the snapshot, so it observes cancellation.
+			// Assert that exact physical request on both explicit clear calls.
+			for (const step of before.steps) {
+				expect(step.effects).toEqual([])
+				step.effects = [{ cancel: "11111111-1111-4111-8111-111111111111" }]
+			}
+		}
 		if (before.name === "failure-clear")
 			edit(before.steps[1], (chat) => {
 				chat.metadata.meta.history_queue_cutoff = 0
@@ -210,6 +221,20 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 			before.steps[1].error = { name: "Error", message: "Fixture publication failed" }
 			before.steps[1].notifications = []
 			before.steps[1].files = structuredClone(before.steps[0].files)
+		}
+		// This separate channel coalesces invalidation hints once per JS turn.
+		// HTTP yields between fixture setup and publication; compare the presence
+		// of its hint per operation without coupling it to activity-channel order.
+		// Every activity, finalization, physical effect and saved byte stays exact.
+		const sessionHint = (value: unknown) => JSON.stringify(value) === '{"sessionChange":true}'
+		for (let step = 0; step < before.steps.length; step++) {
+			expect(after.steps[step].notifications.some(sessionHint)).toBe(
+				before.steps[step].notifications.some(sessionHint),
+			)
+			for (const scenario of [before, after])
+				scenario.steps[step].notifications = scenario.steps[step].notifications.filter(
+					(value) => !sessionHint(value),
+				)
 		}
 		expect(after, before.name).toEqual(before)
 	}

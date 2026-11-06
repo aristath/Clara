@@ -1,3 +1,4 @@
+import { conversationRoutes } from "../../../../../test-conversation-api"
 import { afterEach, expect, it } from "vitest"
 import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession, fixtureMessage } from "$lib/server/chat/file-test-support"
@@ -5,7 +6,7 @@ import { markSessionPrivate } from "$lib/server/chat/privacy"
 import { runWithUserContext } from "$lib/server/core/users"
 import { publicReplyToken, pendingReadTokens } from "$lib/server/chat/read-state"
 import { getPublicChatSession, loadChatMessages } from "$lib/server/chat/sessions"
-import { POST } from "./route"
+const { POST } = conversationRoutes("/api/sessions/[id]/read")
 
 const id = "read-receipt-route"
 function event(body: unknown, sessionId = id) {

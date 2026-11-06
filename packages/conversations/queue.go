@@ -369,6 +369,9 @@ func (a *autonomyRequest) queue() (any, error) {
 		}
 		if row == nil {
 			session := str(q.Get("sessionId"))
+			if err := deletionAdmission(a.guard, root, session); err != nil {
+				return nil, err
+			}
 			document, err := Read(root, session)
 			if session != "" && (err != nil || document == nil) {
 				if err != nil {

@@ -16,22 +16,14 @@ interface Reply<T> {
 	historyError?: string
 	numbers?: SpecialNumber[]
 }
-let guard: unknown
-/** Job-owned admissions share the queue owner's retained observations. */
-export function conversationGuardedQuery<T extends { guard?: unknown }>(request: Record<string, unknown>): T {
-	const reply = conversationQuery<T>({ ...request, guard })
-	if (reply.guard !== undefined) guard = reply.guard
-	return reply
-}
 /** The conversation owner authors and validates its own retained observations. */
 export function conversationStateQuery<T>(
 	action: string,
 	fields: Record<string, unknown> = {},
 	changed?: () => void,
 ): T {
-	const filesystem = fields.directory !== undefined || ["observe", "plan", "settle", "push-runtime"].includes(action)
 	const request = { op: "autonomy", action, ...fields }
-	const query = filesystem ? conversationGuardedQuery : conversationQuery
+	const query = conversationQuery
 	let reply: Reply<T>
 	let reconnected = false
 	try {

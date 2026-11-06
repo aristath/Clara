@@ -13,8 +13,8 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// Core retains these native observations through replacement of the existing
-// conversation worker. No additional records or execution ledger are created.
+// Core retains these native observations through replacement of the Go
+// application owner. No additional records or execution ledger are created.
 type autonomyRequest struct {
 	q, guard       *Object
 	changed, retry bool
@@ -92,6 +92,24 @@ func (a *autonomyRequest) directory(path string) error {
 }
 
 func (a *autonomyRequest) run() (any, error) {
+	if a.q.Get("requireUnlocked") == true {
+		row, _, err := a.privacyRead(str(a.q.Get("directory")), str(a.q.Get("sessionId")))
+		if err != nil {
+			return nil, err
+		}
+		if row == nil {
+			return nil, errors.New("Session not found")
+		}
+		metadata := obj(obj(row.Get("chat")).Get("metadata"))
+		locked, err := a.privacyLocked(metadata, str(a.q.Get("userId")), str(a.q.Get("directory")), arr(a.q.Get("unlocked")))
+		if err != nil {
+			return nil, err
+		}
+		if locked {
+			return nil, errors.New("Session is locked")
+		}
+	}
+
 	switch a.q.Get("action") {
 	case "tool-policy":
 		return a.toolPolicy()
@@ -122,6 +140,12 @@ func (a *autonomyRequest) run() (any, error) {
 		return a.session()
 	case "chatRun":
 		return a.chatRun()
+	case "application":
+		return a.application()
+	case "read-state":
+		return a.readState()
+	case "prepare-mutation":
+		return a.prepareMutation()
 	case "mutation":
 		return a.mutation()
 	case "toolResults":

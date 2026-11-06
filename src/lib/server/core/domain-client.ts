@@ -7,12 +7,26 @@ import { encodeGoValues, decodeGoValues, type SpecialNumber } from "./go-values.
 import { CLARA_DIR } from "./paths.ts"
 import { currentUserId } from "./users.ts"
 
+export let executionHostIdentity = ""
+/** Only the long-lived execution server binds the lifetime of unlock grants. */
+export function registerExecutionHost(): void {
+	executionHostIdentity ||= randomUUID()
+}
+
+export interface ConversationObservation {
+	version: number
+	guard: unknown
+	host?: string
+	grants?: unknown
+}
+
 interface Observation {
 	owner: string
 	version: number
 	states: unknown[]
 }
 export interface DomainReply<T> {
+	headers?: Record<string, string>
 	result: T
 	error?: string
 	code?: string
@@ -51,6 +65,8 @@ interface AgendaObservation {
 	todos: Record<string, unknown>
 }
 let agenda: AgendaObservation | undefined
+let sessionSummaries: { version: number; records: unknown } | undefined
+let conversation: ConversationObservation | undefined
 let source: unknown
 let observation: Observation | undefined
 const active = new Map<string, Record<string, unknown>>()
@@ -83,6 +99,8 @@ function settingsAdmission(request: Record<string, unknown>) {
 // These are opaque Go-authored observations, not another evaluator or writer.
 export function domainObservations(
 	state?: Pick<DomainReply<unknown>, "source" | "observation" | "agenda"> & {
+		sessionSummaries?: { version: number; records: unknown }
+		conversation?: ConversationObservation
 		pending?: Record<string, unknown>
 		settled?: string
 	},
@@ -91,7 +109,11 @@ export function domainObservations(
 		remember({ result: undefined, source: state.source, observation: state.observation, agenda: state.agenda })
 	if (state?.pending && typeof state.pending.callId === "string") active.set(state.pending.callId, state.pending)
 	if (state?.settled) active.delete(state.settled)
-	return { source, observation, agenda, active: [...active.values()] }
+	if (state?.sessionSummaries && (!sessionSummaries || state.sessionSummaries.version >= sessionSummaries.version))
+		sessionSummaries = state.sessionSummaries
+	if (state?.conversation && (!conversation || state.conversation.version >= conversation.version))
+		conversation = state.conversation
+	return { source, observation, agenda, conversation, sessionSummaries, active: [...active.values()] }
 }
 
 function remember<T>(reply: DomainReply<T>): DomainReply<T> {

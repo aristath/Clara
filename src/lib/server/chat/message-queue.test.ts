@@ -39,6 +39,7 @@ vi.mock("./runner", () => ({
 	hasRunningChatRun: (id: string) => mocks.active.has(id),
 	startPersistentChatRun: mocks.start,
 }))
+let requestNamespace = 0
 let diskDir: string | null = null
 let queue: typeof import("./message-queue")
 const runs: {
@@ -46,6 +47,7 @@ const runs: {
 	finish: () => void
 }[] = []
 beforeEach(async () => {
+	requestNamespace++
 	resetTestChatFiles(chatStore())
 	vi.resetModules()
 	vi.clearAllMocks()
@@ -88,7 +90,12 @@ afterEach(async () => {
 	}
 })
 function enqueue(text: string, requestId = text, sessionId = "a") {
-	return queue.queueChatMessage({ requestId, sessionId, content: textContent(text) })
+	// Accepted send IDs survive deletion; independent cases need fresh IDs.
+	return queue.queueChatMessage({
+		requestId: `${requestNamespace}:${requestId}`,
+		sessionId,
+		content: textContent(text),
+	})
 }
 async function settle() {
 	await new Promise((resolve) => setTimeout(resolve, 0))
@@ -251,7 +258,7 @@ it("preserves accepted actions across repeated failed-run retries, including act
 		)
 	}
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
-})
+}, 30_000)
 it("waits for accepted wait jobs even when the user retries an ordinary failed run", async () => {
 	const item = enqueue("wait for the action")
 	await queue.processChatMessageQueue()

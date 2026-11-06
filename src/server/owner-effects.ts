@@ -1,3 +1,4 @@
+import { conversationEffect } from "./conversation-effects"
 import { seedSoul } from "$lib/server/core/identity"
 import { requireUserId, runWithUserContext } from "$lib/server/core/users"
 import { mobileAccessState } from "$lib/server/mobile"
@@ -18,6 +19,13 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
+				case "conversationContext":
+				case "conversationRunState":
+				case "conversationChanges":
+				case "conversationStop":
+				case "conversationVoice":
+				case "conversationReadChanged":
+					return Response.json({ value: await conversationEffect(body.action, args) })
 				case "domainObservations":
 					return Response.json({ value: domainEffects.domainObservations(body.args) })
 				case "agendaChanged":

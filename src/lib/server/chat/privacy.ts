@@ -1,3 +1,4 @@
+import { conversationQuery } from "./conversation-engine.ts"
 import { chatStore, chatsDirectory, ChatFileError, type FileChatStore } from "./file-store.ts"
 import { currentUserId } from "../core/users.ts"
 import { conversationStateQuery, persistConversationState } from "./state-engine.ts"
@@ -12,7 +13,6 @@ export interface PrivacySessionRow {
 	meta?: string | null
 }
 
-const unlockedSessions = new Map<string, Map<string, { unlocked: boolean }>>()
 export class SessionLockedError extends Error {
 	constructor() {
 		super("Session is locked")
@@ -29,13 +29,9 @@ export function parseSessionMetadata(value: unknown): SessionMetadata {
 	}
 }
 
-/** Core retains process-local grants, not passwords or privacy policy. */
-export function unlockedSessionIds(userId: string): string[] {
-	return [...(unlockedSessions.get(userId) ?? [])].filter(([, grant]) => grant.unlocked).map(([id]) => id)
-}
 function privacyQuery<T>(command: string, fields: Record<string, unknown> = {}, userId = currentUserId()): T {
 	try {
-		return conversationStateQuery("privacy", { command, userId, unlocked: unlockedSessionIds(userId), ...fields })
+		return conversationStateQuery("privacy", { command, userId, ...fields })
 	} catch (cause) {
 		if (cause instanceof Error && cause.message === "Session is locked") throw new SessionLockedError()
 		if (
@@ -74,33 +70,22 @@ function changePrivacy(
 	password?: string,
 	signalChange = true,
 ): PrivacyResult["value"] {
-	const userId = currentUserId(),
-		unlocked = unlockedSessionIds(userId)
-	const grants = unlockedSessions.get(userId) ?? new Map<string, { unlocked: boolean }>()
-	unlockedSessions.set(userId, grants)
-	let slot = grants.get(sessionId) ?? { unlocked: false }
-	// Explicit locks revoke before storage I/O, including when a damaged chat cannot be touched.
-	if (command === "lock") {
-		slot = { unlocked: false }
-		grants.delete(sessionId)
-	}
-	const applyGrant = (result: PrivacyResult) => {
-		if (grants.get(sessionId) !== slot) return
-		if (result.grant !== undefined) slot.unlocked = result.grant
-		if (!slot.unlocked) grants.delete(sessionId)
-	}
-	const prepared = privacyQuery<{ plan?: Record<string, unknown>; result: PrivacyResult }>("prepare", {
-		change: command,
-		sessionId,
-		password,
-		signalChange,
-		directory: files.directory,
-		unlocked,
-		now: Date.now(),
-	})
-	if (command !== "lock" && (prepared.plan || prepared.result.grant !== undefined)) {
-		slot = { unlocked: slot.unlocked }
-		grants.set(sessionId, slot)
+	const access = beginSessionGrant(sessionId, command)
+	const applyGrant = (result: PrivacyResult) => finishSessionGrant(sessionId, access.slot, result)
+	let prepared: { plan?: Record<string, unknown>; result: PrivacyResult }
+	try {
+		prepared = privacyQuery("prepare", {
+			change: command,
+			sessionId,
+			password,
+			signalChange,
+			directory: files.directory,
+			unlocked: access.unlocked,
+			now: Date.now(),
+		})
+	} catch (cause) {
+		finishSessionGrant(sessionId, access.slot, undefined, true)
+		throw cause
 	}
 	if (!prepared.plan) {
 		applyGrant(prepared.result)
@@ -117,7 +102,7 @@ function changePrivacy(
 	try {
 		return apply(false, applyGrant).value
 	} catch (cause) {
-		if (!slot.unlocked && grants.get(sessionId) === slot) grants.delete(sessionId)
+		finishSessionGrant(sessionId, access.slot, undefined, true)
 		if (
 			(cause instanceof GoTransportError && cause.recoverable) ||
 			(cause instanceof Error && (cause as Error & { storage?: boolean }).storage)
@@ -126,7 +111,7 @@ function changePrivacy(
 			// never grants access or revokes a newer foreground unlock.
 			void persistConversationState(() =>
 				apply(true, (result) => {
-					if (result.grant === false) applyGrant(result)
+					if (result.grant === false) finishSessionGrant(sessionId, access.slot, result, false, true)
 				}),
 			).catch((error) =>
 				console.warn("Privacy update could not complete; current conversation was preserved.", error),
@@ -150,4 +135,27 @@ export function unlockSession(
 }
 export function lockSession(sessionId: string, handle: FileChatStore = chatStore(), signalChange = true): void {
 	changePrivacy("lock", sessionId, handle, undefined, signalChange)
+}
+
+/** The native owner retains process-lifetime capabilities in its opaque checkpoint. */
+function beginSessionGrant(sessionId: string, change: string): { unlocked: string[]; slot: string } {
+	return conversationQuery({ op: "access", command: "begin", sessionId, change, userId: currentUserId() })
+}
+function finishSessionGrant(
+	sessionId: string,
+	slot: string,
+	result?: { grant?: boolean },
+	failed = false,
+	background = false,
+): void {
+	conversationQuery({
+		op: "access",
+		command: "finish",
+		sessionId,
+		slot,
+		result,
+		failed,
+		background,
+		userId: currentUserId(),
+	})
 }
