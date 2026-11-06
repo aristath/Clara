@@ -70,6 +70,11 @@ receipt cannot be read, `TOOL_RECOVERY_UNAVAILABLE` requests admission retry.
 accepted outcome is already in `next.completed`. Retry that continuation before
 canonical settlement; a publication error must not become an action failure or
 another dispatch.
+Unavailable or damaged authorization metadata retains the queued/path continuation
+for repair, with native `storage`/`retryable` classification. Permission denials
+and intentional conversation deletion remain definitive. Restoring opaque source
+observations performs no filesystem access; each operation validates its source
+when needed, keeping independent documentation reads usable after replacement.
 Permission changes during a cwd callback are checked before starting a mutation;
 accepted local publication continues through cancellation. Remaining callbacks
 and production execution-host wiring are still tracked by M3.3/M3.4.
@@ -79,6 +84,15 @@ Workflow tools return `next.effect` with `kind: "workflow"`, their prepared
 job and existing workflow policy; this entry point does not register another job
 or coordinator. The returned outcome uses the same completion and acknowledgement
 receipt as other tools. Production workflow integration remains in progress.
+
+Automation tools use the existing `agenda.Automations` owner and runtime file
+handle. One native `ruleStage` returns its public value and existing prepared
+envelope together; the invocation receipt retains both before publication. Lost
+replies resume that frame rather than allocating a second rule. Directory and
+known-record observations travel in the existing agenda checkpoint. The Node
+adapter supplies only its established runtime scope and an idempotent refresh
+nudge for the existing M5 scheduler. API consumers retain their current
+transaction adapter until those callers move.
 
 `Server` drains ordinary HTTP and cancels active upgraded tunnels on shutdown.
 That closes transport connections, not the legacy process or its accepted jobs.

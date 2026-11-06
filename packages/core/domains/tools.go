@@ -55,6 +55,8 @@ func (h *Handler) tool(user string, input *j.Object) *j.Object {
 	}
 	name := stringValue(input.Get("op"))
 	switch name {
+	case "automation_add", "automation_change", "automation_archive", "automation_query", "automation_history":
+		return h.automationToolStep(h.done, user, input)
 	case "media_list", "media_get", "get_available_assets_tags", "view_video":
 		return h.mediaTool(h.done, user, input)
 	}

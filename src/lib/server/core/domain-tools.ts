@@ -10,7 +10,7 @@ export async function executeDomainTool<T = ToolResult>(
 	name: string,
 	args: Record<string, unknown>,
 	ctx?: ToolContext,
-	fields: { scope?: unknown; media?: unknown; context?: Record<string, unknown> } = {},
+	fields: { scope?: unknown; agenda?: unknown; media?: unknown; context?: Record<string, unknown> } = {},
 ): Promise<T> {
 	const request: Record<string, unknown> = {
 		...fields,

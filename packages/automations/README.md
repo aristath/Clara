@@ -24,6 +24,12 @@ checksummed metadata/payload envelopes, allocation state, writer ownership, and
 pending publications. Shared filesystem and ordered JSON record handling come
 from `packages/storage`; transactions and recovery belong to this package.
 
+Tool invocations stage a rule mutation and its result together through `ruleStage`,
+then retain the existing prepared envelope before publication. The Core invocation
+receipt owns those tool continuations. Other callback transactions still use their
+existing adapter. Directory identities and known record observations cross owner
+replacement in the existing agenda checkpoint, without adding stored records.
+
 For callback transactions, Go prepares fixed record envelopes and the adapter
 retains them with the callback's result before publication. Commit retries reuse
 those envelopes. A replacement worker adopts retained unpublished writes before

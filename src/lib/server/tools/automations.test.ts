@@ -1,8 +1,9 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import * as automationEngine from "../automations/engine"
 import * as agendaEngine from "../core/agenda-engine"
-import { AutomationStorageError, PendingAutomationSave, closeAutomationFiles } from "../automations/files"
+import { AutomationStorageError, closeAutomationFiles } from "../automations/files"
+import { domainTransport } from "../core/domain-client"
+import { GoTransportError } from "../core/go-engine"
 import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { callBuiltinTool } from "./registry"
 import { type AutomationStore } from "$lib/server/automations/store"
@@ -137,42 +138,65 @@ describe("automation tools", () => {
 		}
 	})
 
-	it("retains a native callback result through a lost publication reply and owner replacement", async () => {
-		const original = automationEngine.automationQuery
-		const calls = vi.spyOn(agendaEngine, "automationApplicationQuery")
-		let lost = false
-		vi.spyOn(automationEngine, "automationQuery").mockImplementation((request, settled) => {
-			if (!lost && request.op === "filesCommitPrepared") {
-				lost = true
-				original(request) // Native publication completed; its reply never reached the host.
-				throw new Error("Publication reply lost")
-			}
-			return original(request, settled)
-		})
-		try {
-			let pending: PendingAutomationSave | undefined
+	it.each(["prepared", "published"])(
+		"retains a %s native rule through lost replies and actual Core replacement",
+		async (phase) => {
+			const original = domainTransport.async
+			const applicationCalls = vi.spyOn(agendaEngine, "automationApplicationQuery")
+			let lost = false
+			let originalId: string | undefined
+			const spy = vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
+				const reply = await original<Record<string, unknown>>(request, signal)
+				const next = reply.next as { savedValue?: { id: string } } | undefined
+				const result = reply.result as { data?: { rule?: { id: string } } } | undefined
+				if (
+					!lost &&
+					request.op === "automation_add" &&
+					(phase === "prepared"
+						? !!next?.savedValue
+						: request.domain === "automation-tool" && !next && !reply.error)
+				) {
+					originalId = next?.savedValue?.id ?? result?.data?.rule?.id
+					expect(originalId).toEqual(expect.any(String))
+					lost = true
+					if (phase === "published") {
+						await changeAutomation(
+							{ id: originalId, expected_revision: 1, name: "A newer independent edit" },
+							store,
+						)
+					}
+					await restartTestCoreOwner()
+					throw new GoTransportError("Accepted automation reply lost")
+				}
+				return reply
+			})
 			try {
-				await callBuiltinTool("automation_add", {
+				const accepted = await callBuiltinTool("automation_add", {
 					name: "Retained result",
 					trigger: { kind: "clara", eventTypes: ["chat.finished"] },
 					action: { kind: "record" },
 					authority: "observation",
 				})
-			} catch (error) {
-				pending = error as PendingAutomationSave
+				expect(lost).toBe(true)
+				expect(accepted).toMatchObject({
+					ok: true,
+					data: { rule: { id: originalId, name: "Retained result", revision: 1 } },
+				})
+				expect(queryAutomations({}, store)).toEqual([
+					expect.objectContaining({
+						id: originalId,
+						name: phase === "published" ? "A newer independent edit" : "Retained result",
+					}),
+				])
+				// The actual tool no longer invokes the old TS transaction callback.
+				expect(applicationCalls.mock.calls.filter(([request]) => request.op === "add")).toHaveLength(0)
+			} finally {
+				spy.mockRestore()
+				vi.restoreAllMocks()
+				closeAutomationFiles()
 			}
-			expect(pending).toBeInstanceOf(PendingAutomationSave)
-			await restartTestCoreOwner()
-			const accepted = pending!.retry() as { ok: boolean; text: string; data: { rule: { id: string } } }
-			expect(accepted.ok).toBe(true)
-			expect(accepted.text).toContain("automation")
-			expect(queryAutomations({}, store)).toEqual([expect.objectContaining({ id: accepted.data.rule.id })])
-			expect(calls.mock.calls.filter(([request]) => request.op === "add")).toHaveLength(1)
-		} finally {
-			vi.restoreAllMocks()
-			closeAutomationFiles()
-		}
-	})
+		},
+	)
 
 	it("does not replay a staged application callback after its reply is lost", async () => {
 		const original = agendaEngine.automationApplicationQuery

@@ -37,7 +37,7 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 				h.conversations.Observe(conversation)
 			}
 			if source, ok := observed.Get("source").(*j.Object); ok {
-				if _, err := h.sourceRoot(source); err != nil {
+				if err := h.observeSource(source); err != nil {
 					return err
 				}
 			}
@@ -65,6 +65,13 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 						return err
 					}
 					switch call.Get("domain") {
+					case "automation-tool":
+						if scope := objectValue(call.Get("scope")); scope != nil && call.Get("prepared") != nil {
+							// Restore the existing prepared envelope before new
+							// admissions. Failure leaves the original frame in
+							// the host receipt for recovery, not a fresh mutation.
+							_, _ = h.automationNative(scope.Copy().Merge(j.New("op", "filesRecover")))
+						}
 					case "settings":
 						q, err := h.settingInput(user, call)
 						if err != nil {
@@ -141,23 +148,33 @@ func (h *Handler) rememberObservations(ctx context.Context) error {
 	return nil
 }
 
+// Restore trusted native observations without opening their sources. Each
+// actual operation checks the identity it needs; unrelated reads remain usable.
+func (h *Handler) observeSource(observed *j.Object) error {
+	var original storage.DirectoryIdentity
+	if err := decode(observed, &original); err != nil {
+		return err
+	}
+	path, err := filepath.Abs(h.root)
+	if err != nil {
+		return err
+	}
+	if original.Path != path || original.ID == "" {
+		return errors.New("Original application storage identity is required")
+	}
+	h.sourceMu.Lock()
+	h.source = &original
+	h.sourceMu.Unlock()
+	return nil
+}
 func (h *Handler) sourceRoot(observed *j.Object) (*storage.DirectoryIdentity, error) {
+	if observed != nil {
+		if err := h.observeSource(observed); err != nil {
+			return nil, err
+		}
+	}
 	h.sourceMu.Lock()
 	defer h.sourceMu.Unlock()
-	if observed != nil {
-		var original storage.DirectoryIdentity
-		if err := decode(observed, &original); err != nil {
-			return nil, err
-		}
-		path, err := filepath.Abs(h.root)
-		if err != nil {
-			return nil, err
-		}
-		if original.Path != path || original.ID == "" {
-			return nil, errors.New("Original application storage identity is required")
-		}
-		h.source = &original
-	}
 	if h.source == nil {
 		identity, err := storage.SnapshotDirectory(h.root)
 		if err != nil {

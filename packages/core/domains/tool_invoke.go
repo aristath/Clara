@@ -57,7 +57,7 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if toolContext.Get("dispatch") != true || toolContext.Get("prepareOnly") == true {
 				// Recovery cannot grant admission to a queued tool. Only the
 				// existing execution host can release this held context.
-				return j.New("next", q, "delay", 250)
+				return h.retainToolReply(ctx, q, j.New("next", q, "delay", 250))
 			}
 			frozen := objectValue(q.Get("context")).Copy()
 			frozen.Set("callId", q.Get("callId"))
@@ -68,7 +68,13 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 				}
 				frozen.Set("permissionScope", scope.Copy().Merge(j.New("settings", current.Get("result"))))
 			}
-			return h.beginToolInvocation(ctx, user, name, objectValue(q.Get("args")), frozen)
+			reply := h.beginToolInvocation(ctx, user, name, objectValue(q.Get("args")), frozen)
+			if reply.Get("retryable") == true && reply.Get("next") == nil {
+				reply.Set("next", q)
+				reply.Set("delay", 250)
+				return h.retainToolReply(ctx, q, reply)
+			}
+			return reply
 		}
 		if completed := objectValue(q.Get("completed")); completed != nil {
 			if toolContext.Get("acknowledged") == true {
@@ -85,7 +91,7 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		if effect := objectValue(q.Get("effect")); effect != nil {
 			outcome := objectValue(toolContext.Get("outcome"))
 			if outcome == nil {
-				return j.New("next", q, "delay", 250)
+				return h.retainToolReply(ctx, q, j.New("next", q, "delay", 250))
 			}
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
@@ -151,13 +157,13 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 	if scope == nil && conversations.IsInnerProfile(stringValue(toolContext.Get("profile"))) {
 		settings := h.setting(user, "load", nil)
 		if settings.Get("error") != nil {
-			return settings
+			return settings.Copy().Merge(j.New("storage", true, "retryable", true))
 		}
 		scope = j.New("profile", toolContext.Get("profile"), "sessionId", toolContext.Get("sessionId"), "settings", settings.Get("result"))
 	}
 	if scope != nil {
-		if _, err := h.conversationState("tool-policy", j.New("command", "authorize", "directory", directory, "userId", user, "scope", scope, "name", name)); err != nil {
-			return fileReply(nil, err)
+		if failure := h.authorizeNativeTool(j.New("directory", directory, "userId", user, "scope", scope, "name", name)); failure != nil {
+			return failure
 		}
 	}
 	prepared := h.toolRegistry(j.New("op", "prepare", "user", user, "name", name, "args", args, "context", toolContext, "source", toolContext.Get("source")))
@@ -199,6 +205,8 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object {
 	name := stringValue(objectValue(q.Get("toolInvocation")).Get("name"))
 	switch name {
+	case "automation_add", "automation_change", "automation_archive", "automation_query", "automation_history":
+		q.Set("domain", "automation-tool")
 	case "foreach", "repeat", "consult_magi", "spawn_clara_agent":
 		if name == "spawn_clara_agent" && objectValue(q.Get("context")).Get("agentRunner") != true {
 			text, err := h.llmString("tool_results.contextual.agent_unavailable", nil)
@@ -258,11 +266,15 @@ func (h *Handler) prepareInvocationPaths(ctx context.Context, q *j.Object) *j.Ob
 		// settings and native authorization before starting the tool itself.
 		current := h.setting(user, "load", nil)
 		if current.Get("error") != nil {
-			return h.retainToolReply(ctx, q, current)
+			return h.retainToolReply(ctx, q, current.Copy().Merge(j.New("next", q, "delay", 250, "storage", true, "retryable", true)))
 		}
 		scope = scope.Copy().Merge(j.New("settings", current.Get("result")))
-		if _, err := h.conversationState("tool-policy", j.New("command", "authorize", "directory", q.Get("directory"), "userId", user, "scope", scope, "name", name)); err != nil {
-			return h.retainToolReply(ctx, q, fileReply(nil, err))
+		if failure := h.authorizeNativeTool(j.New("directory", q.Get("directory"), "userId", user, "scope", scope, "name", name)); failure != nil {
+			if failure.Get("retryable") == true {
+				failure.Set("next", q)
+				failure.Set("delay", 250)
+			}
+			return h.retainToolReply(ctx, q, failure)
 		}
 	}
 	q.Set("args", paths.Get("result"))
@@ -326,4 +338,30 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 		reply.Del(field)
 	}
 	return reply
+}
+
+// Keep the native source classification before conversationFailure formats its
+// public message. Permission denials are final; unavailable authorization rows
+// must remain repairable and cannot become a completed tool error.
+func (h *Handler) authorizeNativeTool(fields *j.Object) *j.Object {
+	reply := h.conversations.Call(j.New("op", "autonomy", "action", "tool-policy", "command", "authorize").Merge(fields), nil)
+	if reply.Get("error") != nil {
+		return j.New("error", reply.Get("error"))
+	}
+	transition := objectValue(reply.Get("value"))
+	err := conversationFailure(transition)
+	if err == nil {
+		return nil
+	}
+	failure := fileReply(nil, err)
+	if transition.Get("storage") == true || stringValue(transition.Get("historyError")) != "" {
+		failure.Set("storage", true)
+		failure.Set("retryable", true)
+		for _, field := range []string{"historyError", "errno"} {
+			if transition.Has(field) {
+				failure.Set(field, transition.Get(field))
+			}
+		}
+	}
+	return failure
 }

@@ -34,6 +34,12 @@ inspection use the same native media owner as the application APIs. These tool
 reads preserve their accepted results across Core replacement and later catalog
 edits. Archived breathing-preset inventory remains with its current M5 owner.
 
+Automation tool validation, rule staging, publication and result formatting use
+the existing native automation owner. Prepared results survive lost replies and
+Core replacement without allocating another rule or overwriting newer edits.
+The execution host supplies its existing runtime scope and scheduler refresh;
+source observations prevent a missing or replaced store becoming empty rules.
+
 The `subconscious-topics` group exposes `subconscious_topics` for listing, reading,
 creating, updating and deleting Clara's plain Markdown autonomy topics. Each file
 has its own persistent conversation and rest schedule. See [Autonomy](autonomy.md#subconscious-topics).

@@ -15,18 +15,20 @@ import (
 )
 
 type agendaObservation struct {
-	Owner        string                                 `json:"owner"`
-	Version      uint64                                 `json:"version"`
-	EventRecords map[string][]float64                   `json:"eventRecords"`
-	TodoRecords  map[string]map[string]bool             `json:"todoRecords"`
-	Events       map[string][]storage.DirectoryIdentity `json:"events"`
-	Todos        map[string][]storage.DirectoryIdentity `json:"todos"`
+	Automations       storage.DirectoryObservations          `json:"automations"`
+	AutomationRecords map[string]map[string]bool             `json:"automationRecords"`
+	Owner             string                                 `json:"owner"`
+	Version           uint64                                 `json:"version"`
+	EventRecords      map[string][]float64                   `json:"eventRecords"`
+	TodoRecords       map[string]map[string]bool             `json:"todoRecords"`
+	Events            map[string][]storage.DirectoryIdentity `json:"events"`
+	Todos             map[string][]storage.DirectoryIdentity `json:"todos"`
 }
 
 func (h *Handler) agendaCheckpoint() *j.Object {
 	h.agendaStateMu.Lock()
 	defer h.agendaStateMu.Unlock()
-	state := wireObject(agendaObservation{Events: h.agenda.Events.Checkpoint(), Todos: h.agenda.Todos.Checkpoint(), EventRecords: h.agenda.Events.KnownRecords(), TodoRecords: h.agenda.Todos.KnownRecords()})
+	state := wireObject(agendaObservation{Automations: h.agenda.Automations.Checkpoint(), AutomationRecords: h.agenda.Automations.KnownRecords(), Events: h.agenda.Events.Checkpoint(), Todos: h.agenda.Todos.Checkpoint(), EventRecords: h.agenda.Events.KnownRecords(), TodoRecords: h.agenda.Todos.KnownRecords()})
 	encoded := string(j.Encode(state))
 	if encoded != h.agendaStateJSON {
 		h.agendaVersion++
@@ -44,6 +46,8 @@ func (h *Handler) observeAgenda(value any) error {
 	if err := decode(value, &observation); err != nil {
 		return err
 	}
+	h.agenda.Automations.Observe(observation.Automations)
+	h.agenda.Automations.ObserveRecords(observation.AutomationRecords)
 	h.agenda.Events.Observe(observation.Events)
 	h.agenda.Todos.Observe(observation.Todos)
 	h.agenda.Events.ObserveRecords(observation.EventRecords)

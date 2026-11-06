@@ -1,10 +1,11 @@
 import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { AutomationStorageError } from "../automations/files"
 import { getAutomationStore, type AutomationRule, type AutomationRun, type AutomationStore } from "../automations/store"
-import { domainQuery } from "../core/domain-client.ts"
+import { executeDomainTool } from "../core/domain-tools.ts"
+import { domainObservations, domainQuery } from "../core/domain-client.ts"
 import { automationApplicationQuery } from "../core/agenda-engine"
 import { builtinToolDefinition } from "./native-registry.ts"
-import type { BuiltinTool, ToolResult } from "./types"
+import type { BuiltinTool } from "./types"
 
 type PublicRule = Pick<AutomationRule, "id" | "name" | "enabled" | "trigger" | "action" | "authority" | "revision"> & {
 	cooldown_minutes: number
@@ -25,13 +26,13 @@ type PublicRun = Pick<AutomationRun, "id" | "authority" | "status" | "result" | 
 	completed_at: number | null
 }
 
-function application<T>(op: string, args: object, store = getAutomationStore(), toolResult = false): T {
+function application<T>(op: string, args: object, store = getAutomationStore()): T {
 	const scope = store.files.runtimeContext()
 	const change = ["add", "change", "archive"].includes(op)
 	const invoke = () => {
 		let reply
 		try {
-			reply = automationApplicationQuery<T>({ op, args, scope, toolResult, now: Date.now() })
+			reply = automationApplicationQuery<T>({ op, args, scope, now: Date.now() })
 		} catch (error) {
 			throw new AutomationStorageError(error instanceof Error ? error.message : String(error), { cause: error })
 		}
@@ -79,5 +80,10 @@ export const automationTools: BuiltinTool[] = ["add", "change", "archive", "quer
 	get definition() {
 		return builtinToolDefinition(this.name)
 	},
-	execute: (args) => application<ToolResult>(op, args, undefined, true),
+	async execute(args, ctx) {
+		return await executeDomainTool(`automation_${op}`, args, ctx, {
+			scope: getAutomationStore().files.runtimeContext(),
+			agenda: domainObservations().agenda,
+		})
+	},
 }))

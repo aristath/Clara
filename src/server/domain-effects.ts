@@ -13,7 +13,16 @@ import { domainObservations } from "$lib/server/core/domain-client"
 // These effects stay with the existing execution/resource owner. Persistence and
 // ordering belong to Go; callbacks run only after its record lock is released.
 export const domainEffects = {
-	async agendaChanged() {
+	async automationContext() {
+		const { getAutomationStore } = await import("$lib/server/automations/store")
+		return getAutomationStore().files.runtimeContext()
+	},
+	async agendaChanged(args?: { automationOnly?: unknown }) {
+		if (args?.automationOnly === true) {
+			const { requestAutomationScheduleRefresh } = await import("$lib/server/automations/reschedule-signal")
+			requestAutomationScheduleRefresh()
+			return null
+		}
 		const { notifyEventChange } = await import("$lib/server/events/store")
 		notifyEventChange()
 		return null

@@ -3,6 +3,7 @@ package automations
 import (
 	"context"
 	"errors"
+	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	records "github.com/aristath/go-storage/records"
 	"os"
@@ -18,6 +19,8 @@ type Engine struct {
 	stop        context.CancelFunc
 	mu          sync.Mutex
 	stores      map[string]*fileStore
+	guards      storage.DirectoryObservations
+	known       map[string]map[string]bool
 	Todos       func(string) ([]any, error)
 	Occurrences func(context.Context, *Object) (*Object, error)
 	executor    *executor
@@ -29,7 +32,7 @@ type Engine struct {
 
 func NewEngine() *Engine {
 	ctx, stop := context.WithCancel(context.Background())
-	e := &Engine{ctx: ctx, stop: stop, stores: map[string]*fileStore{}, callbacks: newCallbacks(ctx)}
+	e := &Engine{ctx: ctx, stop: stop, stores: map[string]*fileStore{}, guards: storage.DirectoryObservations{}, known: map[string]map[string]bool{}, callbacks: newCallbacks(ctx)}
 	e.executor = &executor{engine: e, active: map[string]*executionResult{}}
 	return e
 }
@@ -195,8 +198,12 @@ func (e *Engine) run(q *Object) (any, error) {
 	if boolean(q.Get("established")) {
 		f.established = true
 	}
-	if err := f.adoptRetained(arr(q.Get("retained"))); err != nil {
-		return nil, err
+	// Closing releases this handle; its caller retains unpublished envelopes.
+	// Do not require unavailable child collections merely to release the writer.
+	if op != "close" {
+		if err := f.adoptRetained(arr(q.Get("retained"))); err != nil {
+			return nil, err
+		}
 	}
 	s := &store{files: f, config: text(q.Get("calendarConfig"))}
 	var value any
@@ -248,6 +255,40 @@ func (e *Engine) run(q *Object) (any, error) {
 				value = true
 			}
 		}
+	case "ruleStage":
+		request := obj(q.Get("request"))
+		action := text(request.Get("op"))
+		if action != "ruleCreate" && action != "ruleUpdate" && action != "ruleArchive" && action != "ruleRestore" {
+			return nil, errors.New("Expected an automation rule mutation")
+		}
+		if f.stage != nil || f.prepared {
+			return nil, unavailable("Automation transaction is busy; publication will retry", nil)
+		}
+		if err = f.ensure(); err != nil {
+			return nil, err
+		}
+		// Return the existing transaction frame and its result in one owner call.
+		// Application callers can retain both before admitting publication, without
+		// exposing an open staging transaction between separate requests.
+		inner := q.Copy().Without("request")
+		inner.Set("op", action)
+		for _, field := range []string{"input", "patch", "normalized", "id", "expectedRevision"} {
+			if request.Has(field) {
+				inner.Set(field, request.Get(field))
+			}
+		}
+		f.stage = newObject()
+		value, err = e.run(inner)
+		writes := f.stage
+		f.stage = nil
+		if err != nil {
+			return nil, err
+		}
+		prepared, err := f.prepare(writes)
+		if err != nil {
+			return nil, err
+		}
+		return newObject("value", value, "prepared", prepared), nil
 	case "filesAbort":
 		f.stage = nil
 		f.prepared = false

@@ -31,6 +31,8 @@ type pendingWrite struct {
 
 func retainedWrite(input *j.Object) bool {
 	switch input.Get("domain") {
+	case "automation-tool":
+		return true
 	case "tool-invoke":
 		return true
 	case "conversation-tool":
@@ -42,6 +44,9 @@ func retainedWrite(input *j.Object) bool {
 	case "scratchpad", "file-write":
 		return input.Get("op") == "write" || input.Get("op") == "write-json"
 	case "tool":
+		if automationToolRequest(input) {
+			return true
+		}
 		return input.Get("op") == "scratchpad_write" || input.Get("op") == "scratchpad_json_write" || input.Get("op") == "write_file" || input.Get("op") == "finish_identity_edit"
 	case "settings":
 		switch input.Get("op") {
@@ -101,7 +106,10 @@ func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *
 	}
 	// Orphan recovery uses the latest Go-authored continuation. A live caller
 	// may still be obtaining a lost preparation reply before it can retain it.
-	if input == nil {
+	if input == nil || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
+		// Automation frames have no caller-authored outcomes or codecs. A
+		// lost preparation reply must resume the retained publication, even
+		// when the still-live caller only knows its earlier request.
 		input = call.input
 	}
 	reply := h.privateCall(input)

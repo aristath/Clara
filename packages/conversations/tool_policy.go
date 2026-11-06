@@ -9,6 +9,7 @@ import (
 	"golang.org/x/text/cases"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -60,6 +61,14 @@ func (p *toolAccess) read(id string) (*Object, error) {
 	}
 	row, _, err := p.a.privacyRead(str(p.a.q.Get("directory")), id)
 	meta := obj(obj(row.Get("chat")).Get("metadata"))
+	path := filepath.Join(str(p.a.q.Get("directory")), id+".md")
+	known := p.a.guard.Ensure("files")
+	if err == nil && meta != nil && !known.Has(path) {
+		known.Set(path, true)
+	}
+	if err == nil && meta == nil && p.a.q.Get("command") == "authorize" && known.Has(path) && !strings.HasPrefix(str(known.Get(path)), "deleted:") {
+		err = stateStorage(errors.New("Conversation metadata is unavailable; restore the record before authorizing tools"))
+	}
 	p.reads[id] = inspectedRead{chat: meta, err: err}
 	return meta, err
 }

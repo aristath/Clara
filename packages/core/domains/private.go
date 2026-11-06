@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 
 	auth "github.com/aristath/go-auth"
 	identity "github.com/aristath/go-identity"
@@ -159,7 +160,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 	defer func() {
 		identity := wireObject(source)
 		reply.Set("source", identity)
-		if input.Get("domain") == "agenda" || input.Get("domain") == "agenda-tool" {
+		if input.Get("domain") == "agenda" || input.Get("domain") == "agenda-tool" || input.Get("domain") == "automation-application" || input.Get("domain") == "automation-tool" || input.Get("domain") == "tool" && strings.HasPrefix(stringValue(input.Get("op")), "automation_") {
 			reply.Set("agenda", h.agendaCheckpoint())
 		}
 		if input.Get("domain") == "media" {
@@ -192,7 +193,12 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		h.conversations.Observe(objectValue(input.Get("conversation")))
 		h.conversations.BindHost(stringValue(input.Get("executionHost")))
 		return h.contextCall(ctx, user, input)
+	case "automation-tool":
+		return h.automationToolStep(ctx, user, input)
 	case "automation-application":
+		if err := h.observeAgenda(input.Get("agenda")); err != nil {
+			return fileReply(nil, err)
+		}
 		return h.automationApplication(user, input)
 	case "media":
 		return h.mediaCall(ctx, input)

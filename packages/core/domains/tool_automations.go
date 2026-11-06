@@ -2,7 +2,6 @@ package domains
 
 import (
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -21,11 +20,12 @@ func (e automationApplicationError) Error() string { return stringValue(e.detail
 func (h *Handler) automationApplication(user string, input *j.Object) *j.Object {
 	value, err := h.automationApplicationValue(user, input)
 	if err != nil {
-		if failure, ok := err.(automationApplicationError); ok {
-			return j.New("error", failure.Error(), "code", failure.detail.Get("code"), "causes", failure.detail.Get("causes"))
-		}
-		return j.New("error", err.Error(), "code", "automation_domain")
+		return automationFailure(err)
 	}
+	return h.automationApplicationResult(input, value)
+}
+
+func (h *Handler) automationApplicationResult(input *j.Object, value any) *j.Object {
 	if input.Get("toolResult") != true {
 		return j.New("result", value)
 	}
@@ -101,23 +101,26 @@ func (h *Handler) automationApplicationValue(user string, input *j.Object) (any,
 	}
 	run := func(op string, fields *j.Object) (any, error) {
 		q := scope.Copy().Merge(fields)
-		q.Set("domain", "automations")
 		q.Set("op", op)
-		q.Set("calendarConfig", filepath.Join(h.appRoot, "data/calendar.json"))
 		q.Set("now", input.Get("now"))
 		if q.Get("now") == nil {
 			q.Set("now", time.Now().UnixMilli())
 		}
-		data := <-h.agenda.Dispatch(j.Encode(q))
-		value, err := j.Decode(data)
+		staged := input.Get("prepareMutation") == true && slices.Contains([]string{"ruleCreate", "ruleUpdate", "ruleArchive", "ruleRestore"}, op)
+		if staged {
+			q.Set("op", "ruleStage")
+			q.Set("request", fields.Copy().Merge(j.New("op", op)))
+		}
+		value, err := h.automationNative(q)
 		if err != nil {
 			return nil, err
 		}
-		reply := objectValue(objectValue(value).Get("value"))
-		if failure := objectValue(reply.Get("error")); failure != nil {
-			return nil, automationApplicationError{failure}
+		if staged {
+			stage := objectValue(value)
+			input.Set("prepared", stage.Get("prepared"))
+			return stage.Get("value"), nil
 		}
-		return reply.Get("value"), nil
+		return value, nil
 	}
 	integer := func(field string) (float64, error) {
 		value, err := h.toolNumber(args, field)

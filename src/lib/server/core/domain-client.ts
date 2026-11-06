@@ -61,6 +61,8 @@ export const domainTransport = createGoQuery(
 	() => join(appRoot(), "scripts/core-owner-client.mjs"),
 )
 interface AgendaObservation {
+	automations?: Record<string, unknown>
+	automationRecords?: Record<string, Record<string, boolean>>
 	owner: string
 	version: number
 	eventRecords: Record<string, number[]>
@@ -159,6 +161,8 @@ function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 		if (newerObservation(incoming, agenda)) {
 			agenda = {
 				...incoming,
+				automations: { ...incoming.automations, ...agenda?.automations },
+				automationRecords: { ...agenda?.automationRecords, ...incoming.automationRecords },
 				events: { ...incoming.events, ...agenda?.events },
 				todos: { ...incoming.todos, ...agenda?.todos },
 			}
