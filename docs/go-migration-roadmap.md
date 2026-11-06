@@ -225,10 +225,11 @@ See the [agenda handoff](go-host-handoff.md#m23-agenda-and-cooking-owner-qualifi
 - [x] **M2.3** Move events, todos, agenda, calendar entry APIs and Epicure/cooking
       application adapters. Keep calendar provider synchronization single-owned until
       its M5 handoff. Do not duplicate recurrence or date policy in handlers.
-- [ ] **M2.4** Move native-backed conversation/session/message/read-state APIs
+- [x] **M2.4** Move native-backed conversation/session/message/read-state APIs
       with history, privacy, search, naming and mutation side effects. Coordinate
       live aborts, queued input and cache invalidation with the still-active execution
       host. Use the new hard-delete semantics and prevent late callback resurrection.
+      [Conversation handoff](go-host-handoff.md#m24-conversation-owner-qualification).
 - [ ] **M2.5** Move media/file/asset APIs and telemetry/diagnostic reads whose
       dependencies are ready. Retain authenticated references, cleanup guards and
       visibility rules. Schedule effectful generation and live activity with M3–M5.
@@ -477,7 +478,7 @@ release record; this document should remain a usable checklist.
 | M0.3                 | Complete: GO migrations - 1; [host handoff](go-host-handoff.md)            | This documentation commit; source baseline `6c51c7c8`      | Clean source/isolation/holistic/simplification cycle; locked docs/format checks                          | Documentation only; one legacy execution owner specified, no runtime/data/config changes    |
 | M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
-| M2                   | M2.1 and M2.2 complete; remaining groups open                              | `27e39571` (M2.2)                                          | Four clean reviews; normal gate 3,996 unit / 263 browser plus native/types/lint/docs/build               | Native domain APIs and recovery verified |
+| M2 | M2.1-M2.4 complete; M2.5 and M2.6 open | `dc4a8380` (M2.4) | Native race, unit and browser checks | Native conversation, privacy, read state and deletion contracts |
 | M3                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                           |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |

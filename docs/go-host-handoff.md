@@ -419,3 +419,25 @@ A terminal fixture waits for its actual resize frame before inspecting PTY
 size and retains the row-growth assertion. The updated unit starts Go first and
 keeps its stores available through legacy shutdowns. Calendar provider execution
 and reconnection remain Node-owned until M5.
+
+## M2.4 conversation owner qualification
+
+Go Core embeds the single conversation owner for application projections and
+storage. Native HTTP and remaining execution-host callers share its privacy,
+read state, mutation preparation, canonical writer and recovery observations.
+The conversation executable, ten replaced TS route modules and duplicated
+clear/replace/delete orchestration are removed. Conversations retain one Markdown
+file and the existing allocator, IDs, receipts and revisions; search remains
+lexical. Model/tool execution, live handles, timers, leases and subscriptions
+remain with Node until their M3–M5 handoffs.
+
+Recovery proofs include actual Core loss before and after public publication,
+current unlock grants, damaged or missing storage, stale read receipts, newer
+queued input and accepted outcomes across history edits. Clear cancellation stays
+bound to its original run/jobs, and late completion settles without restoring a
+removed reply. Native deletion blocks new admissions while accepted work settles.
+An actual browser failure exposed read acknowledgement racing prepared publication;
+prepared content observations now permit receipt-only changes while rejecting
+changed transcripts, metadata and other accepted state. Five acknowledgement
+interleavings and five real-change guards pass native race checks. Browser
+fixtures use the real Core owner; provider/model effects are controlled.
