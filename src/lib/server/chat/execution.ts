@@ -10,14 +10,7 @@ import type { IncomingChatMessage } from "./messages"
 import { toWireMessages } from "./messages"
 import { withMessageReference, sourceObservation, tagMessageReference } from "./message-projection"
 import { beginAgentWork } from "../core/agent-busy"
-import {
-	classifyToolIntent,
-	normalizeToolIntentGuard,
-	toolIntentNotice,
-	errorMessage,
-	isAbortError,
-	isInnerProfile,
-} from "@clara/shared"
+import { errorMessage, isAbortError, isInnerProfile } from "@clara/shared"
 import {
 	drainSteeringQueue,
 	emitChatActivity,
@@ -28,10 +21,11 @@ import {
 	splitAssistantMessage,
 	type ChatRun,
 } from "./run-state"
-import { contextSafetyMargin, isContextSizeError, resolvePlanningContextWindow } from "./context-budget"
+import { contextSafetyMargin, resolvePlanningContextWindow } from "./context-budget"
 import { prepareChatExecutionContext, type ChatExecutionContext } from "./context"
-import { streamAssistantTurn } from "./assistant-turn"
-import { visibleAssistantContent } from "./assistant-content"
+import { assistantTurnHost, publishTurnEvent } from "./turn-host"
+import { nativeChat } from "../llm/native-request"
+import { xmlToolCallIds } from "../llm/tool-calls"
 import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent } from "$lib/types/chat"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -47,9 +41,6 @@ import { acknowledgeToolCheckpoints, checkpointMessage, combineToolCheckpoints }
 import { currentUserId } from "../core/users"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
-
-const MAX_TOOL_ITERATIONS = 100
-const MAX_TOOL_INTENT_CORRECTIONS = 2
 
 export interface ChatRequestBody {
 	messages: IncomingChatMessage[]
@@ -125,7 +116,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		const systemHeader = systemMessages.find((message) => message.role === "system")!
 		let contextFrame = context.contextFrame
 		let omittedContextEntries = 0
-		const refreshWorkingContext = async () => {
+		const refreshWorkingContext = async (newThought: boolean) => {
 			contextFrame = await context.systemContext(omittedContextEntries, newThought)
 			systemHeader.content = contextFrame.render()
 			if (run.sessionId)
@@ -187,358 +178,322 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				)
 				.slice(-1)
 		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
-		let terminalError: string | null = null
-		let tokenSeq = 0
-		let toolIntentCorrections = 0
-		let finalResponseRecovery = false
-		let hasVisibleResponse = false
-		let executedToolCalls = false
-		const toolIntentGuard = normalizeToolIntentGuard(settings.toolIntentGuard)
-		if (toolIntentGuard.enabled && userMessageText) {
-			const preTurnIntent = classifyToolIntent(userMessageText, toolIntentGuard.preTurnPhrases)
-			if (preTurnIntent.matched) {
-				const notice = {
-					role: "user",
-					content: toolIntentNotice(toolIntentGuard.preTurnNotice, preTurnIntent.matches),
-				} as const
-				currentMessages.push(notice)
-				pendingTransientMessages.push(notice)
-				emitChatActivity(run, "tool_intent_guard.pre_turn", {
-					matches: preTurnIntent.matches,
-				})
-			}
-		}
-
-		let activeContextWindow = effectiveContextWindow
-
-		let newThought = body.newThoughtMessageId !== undefined
-		let iterations = 0
 		let pendingFailureIds: number[] = []
-		while (true) {
-			if (isInnerThoughtMetadata(metadata) && thoughtState(run.sessionId)?.status !== "active") break
-			if (signal.aborted) {
-				emitChatActivity(run, "chat.cancelled")
-				await finishRun(run, "cancelled")
-				return
-			}
-			if (iterations++ >= MAX_TOOL_ITERATIONS) {
-				terminalError = `tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`
-				emitRunError(run, terminalError)
-				break
-			}
-			// Steer messages queued while the previous turn was in flight are injected
-			// here, at the step boundary, so the next LLM call sees them. Splitting the
-			// assistant message keeps transcript order: pre-steer text stays on the old
-			// row, the steer's user message lands between, and the continuation streams
-			// into the fresh row. The iteration cap is checked first so a steer queued on
-			// the final allowed iteration stays queued (deferred) instead of being
-			// "delivered" into a run that then errors out.
-			const steered = drainSteeringQueue(run)
-			// A model/tool exchange is complete even while the user-visible run continues.
-			if (
-				iterations > 1 &&
-				!steered.length &&
-				run.sessionId &&
-				(run.assistantContent.trim() ||
-					run.toolParts.length ||
-					run.pendingMessageEvents?.length ||
-					run.streamEvents
-						.slice(run.messageEventStart)
-						.some((event) => event.type === "image" || event.type === "audio" || event.type === "video"))
-			) {
-				const nextId = splitAssistantMessage(run)
-				emitRunSteer(run, [], nextId)
-			}
-			const failures = takeToolJobFailures(run, body.toolFailureIds, resultBudget)
-			for (const id of failures.jobIds ?? []) acceptedJobIds.add(id)
-			persistCheckpoints(failures.messages)
-			currentMessages.push(...failures.messages)
-			pendingTransientMessages.push(...failures.messages)
-			pendingFailureIds.push(...failures.ids)
-			if (steered.length > 0) {
-				newThought = false
-				finalResponseRecovery = false
-				hasVisibleResponse = false
-				const steeredWireMessages = (
-					await Promise.all(
-						steered.map((entry) =>
-							toWireMessages(
-								{
-									id: entry.messageId,
-									created_at: entry.createdAt,
-									role: "user",
-									content: entry.content,
-								},
-								{ model: settings.defaultModel, sessionId: run.sessionId },
-							),
-						),
-					)
-				).flat()
-				currentMessages.push(...steeredWireMessages)
-				activeInputMessages.push(
-					...steeredWireMessages.filter(
-						(message) => message.role === "user" && !isRuntimeObservation(message),
-					),
-				)
-				const newAssistantMessageId = splitAssistantMessage(run)
-				emitRunSteer(
-					run,
-					steered.map((entry) => entry.messageId),
-					newAssistantMessageId,
-				)
-				emitChatActivity(run, "chat.steer", {
-					deliveredIds: steered.map((entry) => entry.messageId),
-					requestIndex: iterations,
-				})
-			}
-			const requestIndex = iterations
-			tools = toolExposure?.visibleTools() ?? tools
-			await refreshWorkingContext()
-			const reserved = responseReserve(activeContextWindow, maxTokens)
-			const checkpoints = pendingTransientMessages.filter(
-				(message) =>
-					typeof message.content === "string" && message.content.startsWith("Runtime tool checkpoint "),
-			)
-			if (checkpoints.length) {
-				const db = getToolJobStore()
-				const ids = checkpoints.map((message) =>
-					(message.content as string).split("\n", 1)[0].slice("Runtime tool checkpoint ".length),
-				)
-				const id = ids.length === 1 ? ids[0] : combineToolCheckpoints(db, ids, run.sessionId, currentUserId())
-				const combined = {
-					...checkpoints[0],
-					content: checkpointMessage(db, id, run.sessionId, resultContextBudget(activeContextWindow)),
-				}
-				const checkpointSet = new Set(checkpoints)
-				const replace = (messages: typeof currentMessages) =>
-					messages.flatMap((message) =>
-						checkpointSet.has(message) ? (message === checkpoints[0] ? [combined] : []) : [message],
-					)
-				currentMessages = replace(currentMessages)
-				pendingTransientMessages = replace(pendingTransientMessages)
-				if (ids.length > 1) persistCheckpoints([combined])
-			}
-			currentMessages = boundModelToolMessages(
-				currentMessages,
-				run.sessionId ? getToolJobStore() : undefined,
-				run.sessionId,
-				resultContextBudget(activeContextWindow),
-			)
-			assertRequestBudget(
-				[...systemMessages, ...activeInputMessages, ...pendingTransientMessages],
-				tools,
-				activeContextWindow,
-				reserved,
-			)
-			const selectionOptions = {
-				tools,
-				tokenLimit: activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved,
-				protectedMessages: [
-					...activeInputMessages,
-					...pendingTransientMessages,
-					...currentMessages.filter((message) => {
-						const anchor = newThought ? body.newThoughtMessageId : undefined
-						const id = messageReference(message)?.messageId
-						return id !== undefined && (id === anchor || !!context.requestMessageIds?.includes(id))
-					}),
-				],
-			}
-			const preliminary = projectSystemContext(contextFrame, currentMessages, selectionOptions)
-			const recollectionIds = new Set(
-				preliminary.sourceMessages.flatMap((message) => {
-					const reference = messageReference(message)
-					return reference ? [reference.messageId] : []
-				}),
-			)
-			const recollections = run.sessionId
-				? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds, { signal })
-				: context.recollections
-			const projected = projectSystemContext(contextFrame, currentMessages, {
-				...selectionOptions,
-				recollections,
-			})
-			currentMessages = projected.sourceMessages
-			omittedContextEntries += projected.omittedMessages
-			if (projected.omittedMessages)
-				emitChatActivity(run, "chat.context.window_changed", {
-					requestIndex,
-					omittedMessages: projected.omittedMessages,
-					safetyTokens: projected.safetyTokens,
-				})
-			const refreshedTools = toolExposure?.visibleTools() ?? tools
-			if (JSON.stringify(refreshedTools) !== JSON.stringify(tools)) {
-				tools = refreshedTools
-				continue
-			}
-			const streamEventStart = run.streamEvents.length
-			assertRequestBudget(projected.messages, tools, activeContextWindow, reserved)
-			let turn
-			try {
-				run.phase = "responding"
-				turn = await streamAssistantTurn({
-					subconsciousModel: context.subconsciousModel,
-					innerVoice: isInnerProfile(context.toolPermissionScope.profile),
-					template: contextFrame.template,
-					run,
-					client,
-					requestIndex,
-					newThought,
-					model: settings.defaultModel,
-					messages: projected.messages,
-					memoryOmissions: projected.memoryOmissions,
-					tools,
-					temperature: effectiveTemperature,
-					reasoningEffort: finalResponseRecovery ? "off" : effectiveReasoningEffort,
-					maxTokens,
-					contextWindow: activeContextWindow,
-					signal,
-					tokenSeq,
-				})
-			} catch (error) {
-				const emittedText = run.streamEvents.slice(streamEventStart).some((event) => event.type === "text")
-				if (!emittedText && isContextSizeError(error)) {
-					const smallerWindow = Math.max(512, Math.floor(activeContextWindow / 2))
-					if (smallerWindow < activeContextWindow) {
-						activeContextWindow = smallerWindow
-						continue
-					}
-				}
-				throw error
-			}
-			toolExposure?.completeStep?.([
-				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
-			])
-			hasVisibleResponse ||= visibleAssistantContent(turn.emittedContent ?? turn.assistantContent).length > 0
-			acknowledgeToolJobFailures(pendingFailureIds, run.id)
-			const observations = currentMessages.flatMap((message) =>
-				(message.role === "tool" ||
-					isRuntimeObservation(message) ||
-					pendingTransientMessages.includes(message)) &&
-				typeof message.content === "string"
-					? [message.content]
-					: [],
-			)
-			if (
-				run.sessionId &&
-				observations.some(
-					(content) =>
-						content.startsWith("Runtime tool checkpoint ") || /job:[^\s"\\:]+:result/u.test(content),
-				)
-			)
-				acknowledgeToolCheckpoints(getToolJobStore(), run.sessionId, observations)
-			pendingFailureIds = []
-			pendingTransientMessages = []
-			tokenSeq = turn.tokenSeq
-			if (turn.toolCalls.length === 0) {
-				// A steer that arrived while this final turn was streaming is honored in the
-				// same run: loop back so the top-of-loop drain injects it before the next call.
-				// Keep this turn's text in the LLM context — the continuation call must see
-				// what Clara just wrote, not just the steer.
-				if (run.steeringQueue.length > 0 || hasToolJobFailures(run.sessionId)) {
-					appendAssistantTurn({
-						role: "assistant",
-						content: turn.assistantContent || null,
-					})
-					continue
-				}
-				if (toolIntentGuard.enabled && !executedToolCalls) {
-					const postTurnIntent = classifyToolIntent(
-						visibleAssistantContent(turn.assistantContent),
-						toolIntentGuard.postTurnPhrases,
-					)
-					if (postTurnIntent.matched) {
-						if (toolIntentCorrections >= MAX_TOOL_INTENT_CORRECTIONS) {
-							terminalError = `tool-intent guard could not resolve missing tool call after ${MAX_TOOL_INTENT_CORRECTIONS} correction attempts`
-							emitRunError(run, terminalError)
-							break
-						}
-						toolIntentCorrections++
-						appendAssistantTurn({
-							role: "assistant",
-							content: turn.assistantContent || null,
-						})
-						const notice = {
-							role: "user",
-							content: toolIntentNotice(toolIntentGuard.postTurnNotice, postTurnIntent.matches),
-						} as const
-						currentMessages.push(notice)
-						pendingTransientMessages.push(notice)
-						emitChatActivity(run, "tool_intent_guard.post_turn", {
-							requestIndex,
-							matches: postTurnIntent.matches,
-							correction: toolIntentCorrections,
-						})
-						continue
-					}
-				}
-				// A provider can stop after emitting only reasoning. Keep that private
-				// and recover the missing answer instead of accepting a silent chat turn.
-				// Own thoughts and background work may be silent.
-				if (
-					!inner &&
-					context.toolPermissionScope.profile === "chat" &&
-					!newThought &&
-					!body.followUp &&
-					!context.autonomyInput &&
-					!hasVisibleResponse
-				) {
-					if (finalResponseRecovery) {
-						terminalError =
-							"The model did not provide a visible response, even after retrying with thinking disabled."
-						emitRunError(run, terminalError)
-						break
-					}
-					finalResponseRecovery = true
-					const notice = {
-						role: "system",
-						name: "clara_runtime",
-						content:
-							"Your previous attempt ended without a visible response. Provide your final answer to the user's latest message now. Keep internal reasoning out of the answer. Any completed tool actions are already recorded; do not repeat them.",
-					} as const
-					currentMessages.push(notice)
-					pendingTransientMessages.push(notice)
-					emitChatActivity(run, "chat.response.recovery", {
-						requestIndex,
-						reason: "missing_visible_response",
-					})
-					continue
-				}
-				run.acceptingSteers = false
-				break
-			}
-
-			executedToolCalls = true
-			appendAssistantTurn({
-				role: "assistant",
-				content: turn.assistantContent || null,
-				tool_calls: turn.toolCalls.map((toolCall) => ({
-					id: toolCall.id!,
-					type: "function" as const,
-					function: { name: toolCall.function!.name!, arguments: toolCall.function!.arguments ?? "{}" },
-				})),
-			})
-			const toolResultMessages = await executeToolCalls({
-				run,
-				requestIndex,
-				toolCalls: turn.toolCalls,
-				workspace,
-				toolExposure,
-				maxContextBytes: resultContextBudget(activeContextWindow),
-				acceptedJobIds: [...acceptedJobIds],
-				continuation: { ...context.continuation, agentId, temperature, maxTokens },
-				onParts: (parts) => {
-					emitRunParts(run, parts)
+		let steered: ReturnType<typeof drainSteeringQueue> = []
+		let prepared: ReturnType<typeof projectSystemContext> | undefined
+		let activeWindow = effectiveContextWindow
+		let reserved = responseReserve(activeWindow, maxTokens)
+		let streamEventStart = 0
+		let turnHost: ReturnType<typeof assistantTurnHost> | undefined
+		let terminalError = ""
+		try {
+			const result = await nativeChat(
+				client,
+				{
+					configuredWindow: settings.contextSize,
+					modelWindow: modelContextWindow,
+					newThought: body.newThoughtMessageId !== undefined,
+					toolIntentGuard: settings.toolIntentGuard,
+					userText: userMessageText,
+					requiresAnswer:
+						!inner &&
+						context.toolPermissionScope.profile === "chat" &&
+						!body.followUp &&
+						!context.autonomyInput,
+					request: {
+						model: settings.defaultModel,
+						temperature: effectiveTemperature,
+						reasoningEffort: effectiveReasoningEffort,
+						maxTokens,
+					},
 				},
-			})
-			currentMessages.push(
-				...toolResultMessages.map((message) =>
-					tagMessageReference(message, { sessionId: run.sessionId, messageId: run.assistantMessageId }),
-				),
+				{
+					signal,
+					onRequest: (request, checkOnly) => turnHost!.options.onRequest(request, checkOnly),
+					onLoopDetected: () => turnHost!.options.onLoopDetected(),
+				},
+				(event) => publishTurnEvent(run, event),
+				async (event) => {
+					if (event.type === "xml-ids") return { calls: xmlToolCallIds(event.calls) }
+					if (event.type !== "chat-callback") throw new Error("Unknown native chat callback")
+					const { name, data } = event
+					switch (name) {
+						case "state":
+							return {
+								thoughtActive:
+									!isInnerThoughtMetadata(metadata) ||
+									thoughtState(run.sessionId)?.status === "active",
+							}
+						case "step":
+							steered = drainSteeringQueue(run)
+							return {
+								steered: steered.length,
+								hasTranscript: !!(
+									run.sessionId &&
+									(run.assistantContent.trim() ||
+										run.toolParts.length ||
+										run.pendingMessageEvents?.length ||
+										run.streamEvents
+											.slice(run.messageEventStart)
+											.some(
+												(event) =>
+													event.type === "image" ||
+													event.type === "audio" ||
+													event.type === "video",
+											))
+								),
+							}
+						case "split": {
+							const nextId = splitAssistantMessage(run)
+							emitRunSteer(run, [], nextId)
+							return {}
+						}
+						case "failures": {
+							const failures = takeToolJobFailures(run, body.toolFailureIds, resultBudget)
+							for (const id of failures.jobIds ?? []) acceptedJobIds.add(id)
+							persistCheckpoints(failures.messages)
+							currentMessages.push(...failures.messages)
+							pendingTransientMessages.push(...failures.messages)
+							pendingFailureIds.push(...failures.ids)
+							return {}
+						}
+						case "steer": {
+							const steeredWireMessages = (
+								await Promise.all(
+									steered.map((entry) =>
+										toWireMessages(
+											{
+												id: entry.messageId,
+												created_at: entry.createdAt,
+												role: "user",
+												content: entry.content,
+											},
+											{ model: settings.defaultModel, sessionId: run.sessionId },
+										),
+									),
+								)
+							).flat()
+							currentMessages.push(...steeredWireMessages)
+							activeInputMessages.push(
+								...steeredWireMessages.filter(
+									(message) => message.role === "user" && !isRuntimeObservation(message),
+								),
+							)
+							const newAssistantMessageId = splitAssistantMessage(run)
+							emitRunSteer(
+								run,
+								steered.map((entry) => entry.messageId),
+								newAssistantMessageId,
+							)
+							emitChatActivity(run, "chat.steer", {
+								deliveredIds: steered.map((entry) => entry.messageId),
+								requestIndex: data.requestIndex,
+							})
+							return {}
+						}
+						case "prepare": {
+							const { requestIndex, newThought, contextWindow: activeContextWindow } = data
+							tools = toolExposure?.visibleTools() ?? tools
+							await refreshWorkingContext(newThought)
+							const reserved = responseReserve(activeContextWindow, maxTokens)
+							const checkpoints = pendingTransientMessages.filter(
+								(message) =>
+									typeof message.content === "string" &&
+									message.content.startsWith("Runtime tool checkpoint "),
+							)
+							if (checkpoints.length) {
+								const db = getToolJobStore()
+								const ids = checkpoints.map((message) =>
+									(message.content as string)
+										.split("\n", 1)[0]
+										.slice("Runtime tool checkpoint ".length),
+								)
+								const id =
+									ids.length === 1
+										? ids[0]
+										: combineToolCheckpoints(db, ids, run.sessionId, currentUserId())
+								const combined = {
+									...checkpoints[0],
+									content: checkpointMessage(
+										db,
+										id,
+										run.sessionId,
+										resultContextBudget(activeContextWindow),
+									),
+								}
+								const checkpointSet = new Set(checkpoints)
+								const replace = (messages: typeof currentMessages) =>
+									messages.flatMap((message) =>
+										checkpointSet.has(message)
+											? message === checkpoints[0]
+												? [combined]
+												: []
+											: [message],
+									)
+								currentMessages = replace(currentMessages)
+								pendingTransientMessages = replace(pendingTransientMessages)
+								if (ids.length > 1) persistCheckpoints([combined])
+							}
+							currentMessages = boundModelToolMessages(
+								currentMessages,
+								run.sessionId ? getToolJobStore() : undefined,
+								run.sessionId,
+								resultContextBudget(activeContextWindow),
+							)
+							assertRequestBudget(
+								[...systemMessages, ...activeInputMessages, ...pendingTransientMessages],
+								tools,
+								activeContextWindow,
+								reserved,
+							)
+							const selectionOptions = {
+								tools,
+								tokenLimit: activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved,
+								protectedMessages: [
+									...activeInputMessages,
+									...pendingTransientMessages,
+									...currentMessages.filter((message) => {
+										const anchor = newThought ? body.newThoughtMessageId : undefined
+										const id = messageReference(message)?.messageId
+										return (
+											id !== undefined &&
+											(id === anchor || !!context.requestMessageIds?.includes(id))
+										)
+									}),
+								],
+							}
+							const preliminary = projectSystemContext(contextFrame, currentMessages, selectionOptions)
+							const recollectionIds = new Set(
+								preliminary.sourceMessages.flatMap((message) => {
+									const reference = messageReference(message)
+									return reference ? [reference.messageId] : []
+								}),
+							)
+							const recollections = run.sessionId
+								? await loadRecollections(run.sessionId, settings, chatStore(), recollectionIds, {
+										signal,
+									})
+								: context.recollections
+							const projected = projectSystemContext(contextFrame, currentMessages, {
+								...selectionOptions,
+								recollections,
+							})
+							currentMessages = projected.sourceMessages
+							omittedContextEntries += projected.omittedMessages
+							if (projected.omittedMessages)
+								emitChatActivity(run, "chat.context.window_changed", {
+									requestIndex,
+									omittedMessages: projected.omittedMessages,
+									safetyTokens: projected.safetyTokens,
+								})
+							const refreshedTools = toolExposure?.visibleTools() ?? tools
+							prepared = projected
+							activeWindow = activeContextWindow
+							return { request: { messages: projected.messages }, tools, refreshedTools }
+						}
+						case "begin-turn":
+							streamEventStart = run.streamEvents.length
+							reserved = responseReserve(activeWindow, maxTokens)
+							assertRequestBudget(prepared!.messages, tools, activeWindow, reserved)
+							run.phase = "responding"
+							turnHost = assistantTurnHost({
+								run,
+								signal,
+								requestIndex: data.requestIndex,
+								innerVoice: isInnerProfile(context.toolPermissionScope.profile),
+								subconsciousModel: context.subconsciousModel,
+								template: contextFrame.template,
+								memoryOmissions: prepared!.memoryOmissions,
+							})
+							return {}
+						case "stream-status":
+							turnHost?.release?.()
+							turnHost = undefined
+							return {
+								emittedText: run.streamEvents
+									.slice(streamEventStart)
+									.some((event) => event.type === "text"),
+							}
+						case "consumed": {
+							turnHost?.release?.()
+							turnHost = undefined
+							toolExposure?.completeStep?.([
+								...data.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
+							])
+							acknowledgeToolJobFailures(pendingFailureIds, run.id)
+							const observations = currentMessages.flatMap((message) =>
+								(message.role === "tool" ||
+									isRuntimeObservation(message) ||
+									pendingTransientMessages.includes(message)) &&
+								typeof message.content === "string"
+									? [message.content]
+									: [],
+							)
+							if (
+								run.sessionId &&
+								observations.some(
+									(content) =>
+										content.startsWith("Runtime tool checkpoint ") ||
+										/job:[^\s"\\:]+:result/u.test(content),
+								)
+							)
+								acknowledgeToolCheckpoints(getToolJobStore(), run.sessionId, observations)
+							pendingFailureIds = []
+							pendingTransientMessages = []
+							return {
+								steering: run.steeringQueue.length > 0,
+								failures: hasToolJobFailures(run.sessionId),
+							}
+						}
+						case "append":
+							if (data.message.role === "assistant") appendAssistantTurn(data.message)
+							else currentMessages.push(data.message)
+							if (data.transient) pendingTransientMessages.push(data.message)
+							return {}
+						case "tools": {
+							const toolResultMessages = await executeToolCalls({
+								run,
+								requestIndex: data.requestIndex,
+								toolCalls: data.toolCalls,
+								workspace,
+								toolExposure,
+								maxContextBytes: resultContextBudget(data.contextWindow),
+								acceptedJobIds: [...acceptedJobIds],
+								continuation: { ...context.continuation, agentId, temperature, maxTokens },
+								onParts: (parts) => {
+									emitRunParts(run, parts)
+								},
+							})
+							currentMessages.push(
+								...toolResultMessages.map((message) =>
+									tagMessageReference(message, {
+										sessionId: run.sessionId,
+										messageId: run.assistantMessageId,
+									}),
+								),
+							)
+							tools = toolExposure?.visibleTools() ?? tools
+							return {}
+						}
+						case "stop-steering": {
+							const pending = {
+								steering: run.steeringQueue.length > 0,
+								failures: hasToolJobFailures(run.sessionId),
+							}
+							if (!pending.steering && !pending.failures) run.acceptingSteers = false
+							return pending
+						}
+						default:
+							throw new Error(`Unknown native chat callback: ${name}`)
+					}
+				},
 			)
-			tools = toolExposure?.visibleTools() ?? tools
+			terminalError = result.error
+		} finally {
+			turnHost?.release?.()
 		}
-
 		if (terminalError) {
+			emitRunError(run, terminalError)
 			emitChatActivity(run, "chat.failed", { error: terminalError })
 			await finishRun(run, "error", terminalError)
 			return

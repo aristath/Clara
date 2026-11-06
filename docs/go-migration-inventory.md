@@ -295,20 +295,22 @@ Session/message/privacy/read/search APIs and execution share native documents, I
 
 **Target:** M3.1; M3.5; M3.8. **Existing owner/boundary:** conversations, llm-response.
 
-runner/execution/assistant-turn coordinate foreground/private turns, context, steering, accepted effects and live callbacks. Go already sends model HTTP and parses responses; TS chooses prompts/settings, drives tool/agent loops and publishes application effects. Keep this with the execution host until drained cutover.
+Go owns model routing, request construction, foreground and tool-agent loops,
+stream interpretation, steering, continuation and recovery. The retained host
+supplies context objects with source references, physical tool/MCP callbacks,
+accepted job results and live persistence/publication until their later handoffs.
+The direct cooking evaluation also uses the native agent loop.
 
-**Directory:** `src/lib/server/`. **Files (34):**
+**Directory:** `src/lib/server/`. **Files (23):**
 
-`chat/advanced-tools.ts`, `chat/assistant-content.ts`, `chat/assistant-turn.ts`,
-`chat/continuation.ts`, `chat/execution.ts`, `chat/model-request.ts`, `chat/model-templates.ts`,
-`chat/reasoning-buffer.ts`, `chat/request-budget.ts`, `chat/runner.ts`, `chat/source-output.ts`,
-`chat/start-conversation.ts`, `chat/think-wrapper.ts`, `chat/tool-execution.ts`,
+`chat/advanced-tools.ts`, `chat/assistant-content.ts`, `chat/turn-host.ts`,
+`chat/continuation.ts`, `chat/execution.ts`, `chat/model-request.ts`,
+`chat/request-budget.ts`, `chat/runner.ts`, `chat/start-conversation.ts`, `chat/tool-execution.ts`,
 `chat/tool-exposure.ts`, `core/agent-busy.ts`, `integrations/llm.ts`,
-`integrations/subconcious-activity.ts`, `integrations/subconcious.ts`, `llm/agent/decode.ts`,
-`llm/agent/delta.ts`, `llm/agent/engine.ts`, `llm/agent/execute.ts`, `llm/agent/history.ts`,
-`llm/agent/tool-call-accumulator.ts`, `llm/chat-deltas.ts`, `llm/loop-protected-chat.ts`,
-`llm/native-request.ts`, `llm/protocol-text.ts`, `llm/repetition-guard.ts`,
-`llm/response-engine.ts`, `llm/strings.ts`, `llm/tool-loop.ts`, `llm/xml-tool-calls.ts`
+`integrations/subconcious-activity.ts`, `integrations/subconcious.ts`,
+`llm/loop-protected-chat.ts`, `llm/model-routing.ts`, `llm/native-request.ts`,
+`llm/repetition-guard.ts`, `llm/response-engine.ts`, `llm/strings.ts`, `llm/tool-calls.ts`,
+`llm/tool-loop.ts`
 
 ### G15 — Context, recollection and media materialization
 

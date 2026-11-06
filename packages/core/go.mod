@@ -6,6 +6,7 @@ require (
 	cloud.google.com/go/compute/metadata v0.3.0 // indirect
 	github.com/aristath/go-automation-events v0.0.0 // indirect
 	github.com/aristath/go-automations v0.0.0 // indirect
+	github.com/aristath/go-chat-context v0.0.0 // indirect
 	github.com/aristath/go-media v0.0.0 // indirect
 	github.com/aristath/go-todos v0.0.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
@@ -63,3 +64,5 @@ replace github.com/aristath/go-automation-events => ../automation-events
 replace github.com/aristath/Clara/apps/clara-ui => ../../apps/clara-ui
 
 replace github.com/aristath/go-conversations => ../conversations
+
+replace github.com/aristath/go-chat-context => ../chat-context

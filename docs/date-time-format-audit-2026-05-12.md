@@ -137,7 +137,7 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | `src/lib/server/tasks/durable-run-state.ts` temp files | `.tmp.<pid>.<Date.now()>`                  | Filename contains epoch ms.                                             |
 | `src/lib/server/scratchpad/utils.ts` temp files        | `.<pid>.<Date.now()>.<uuid>.tmp`           | Filename contains epoch ms.                                             |
 | `src/lib/client-id.ts` fallback ids                    | `${Date.now().toString(36)}`               | Timestamp is base36 epoch ms, only used when UUID APIs are unavailable. |
-| `src/lib/server/llm/xml-tool-calls.ts` ids             | `xml-${Date.now()}-${counter}`             | Timestamp is epoch ms in an internal id.                                |
+| `src/lib/server/llm/tool-calls.ts` ids                 | `xml-${Date.now()}-${counter}`             | Timestamp is epoch ms in an internal id.                                |
 | `scripts/index-chat-embeddings.mjs`                    | `created_at` epoch ms                      | Mirrors runtime message embedding schema.                               |
 
 ## Memory Adapter Specifics

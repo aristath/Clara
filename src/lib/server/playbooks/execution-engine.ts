@@ -1,7 +1,6 @@
-import { isInnerProfile, resolveReasoningEffort } from "@clara/shared"
+import { isInnerProfile } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
-import { subconciousConnection } from "../integrations/subconcious"
-import { createLLMClient } from "../integrations/llm"
+import { routeModel } from "../llm/model-routing"
 import { acquireMcpPool } from "../integrations/mcp-pool"
 import { defaultWorkspace, expandPath, expandSettings, resolvePlaybookCwd } from "../core/workspace"
 import { listSkills } from "../instructions/skills"
@@ -33,22 +32,13 @@ export async function* executeExecutionTarget(
 	const toolPermissionScope: ToolPermissionScope = options.toolPermissionScope
 		? { ...options.toolPermissionScope, settings: resolved }
 		: { profile: "playbooks", settings: resolved }
-	if (isInnerProfile(toolPermissionScope.profile)) {
-		const connection = await subconciousConnection()
-		Object.assign(resolved, {
-			llmBaseUrl: connection.baseUrl,
-			llmApiKey: connection.apiKey,
-			defaultModel: resolved.innerVoiceModel ?? "subconcious",
-		})
-	}
-	const client = createLLMClient(
-		resolved.llmBaseUrl,
-		resolved.llmApiKey,
-		isInnerProfile(toolPermissionScope.profile) ? "background" : "normal",
-	)
-	const model = resolved.defaultModel
-	const effectiveReasoningEffort =
-		reasoningEffort === undefined ? resolveReasoningEffort(resolved, undefined) : reasoningEffort
+	const route = await routeModel(resolved, {
+		kind: "playbook",
+		profile: toolPermissionScope.profile,
+		selectedEffort: reasoningEffort,
+	})
+	Object.assign(resolved, route.overrides)
+	const { client, model, effectiveReasoningEffort } = route
 	const mcpLease = await acquireMcpPool(resolved.mcpServers ?? [], { signal })
 	try {
 		const mcpHandles = mcpLease.handles()

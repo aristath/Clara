@@ -1,3 +1,4 @@
+import { responseCall } from "../llm/response-engine"
 import runtime from "../core/runtime-config.ts"
 import type OpenAI from "openai"
 import { createChatCompletion, createLLMClient } from "./llm"
@@ -47,19 +48,8 @@ export async function callSubconcious(options: SubconciousOptions, signal?: Abor
 async function callSubconciousRequest(options: SubconciousOptions, signal?: AbortSignal): Promise<SubconciousResponse> {
 	signal?.throwIfAborted()
 	const { baseUrl, apiKey } = await subconciousConnection()
-	const messages = [
-		...(options.system_prompt !== undefined ? [{ role: "system", content: options.system_prompt }] : []),
-		{ role: "user", content: options.prompt },
-	]
 	const started = performance.now()
-	const request: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming = {
-		model: options.model ?? SUBCONCIOUS_MODEL,
-		messages: messages as OpenAI.Chat.ChatCompletionMessageParam[],
-		stream: false,
-		...(options.max_tokens !== undefined ? { max_tokens: options.max_tokens } : {}),
-		...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
-		...(options.thinking !== undefined ? { chat_template_kwargs: { enable_thinking: options.thinking } } : {}),
-	}
+	const request = responseCall<OpenAI.Chat.ChatCompletionCreateParamsNonStreaming>("subconscious-request", [options])
 	let data: OpenAI.Chat.ChatCompletion
 	try {
 		data = await createChatCompletion(
@@ -93,8 +83,5 @@ async function callSubconciousRequest(options: SubconciousOptions, signal?: Abor
 
 export async function subconciousConnection(): Promise<{ baseUrl: string; apiKey: string }> {
 	const settings = await loadSettings()
-	return {
-		baseUrl: (settings.llmBaseUrl ?? "http://127.0.0.1:8080/v1").replace(/\/$/, ""),
-		apiKey: settings.llmApiKey,
-	}
+	return responseCall("subconscious-connection", [settings])
 }

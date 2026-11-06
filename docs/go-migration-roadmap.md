@@ -248,7 +248,7 @@ path is removed, and restarting either side cannot bootstrap over known storage.
 ### M3 — Move complete chat, agents, tools and live execution
 
 This is a substantial vertical slice. Current anchors include
-`src/lib/server/chat/execution.ts`, `llm/agent/engine.ts`, `llm/tool-loop.ts`,
+`packages/llm-response`, `src/lib/server/chat/execution.ts`, `llm/tool-loop.ts`,
 `tools/jobs/service.ts` and `chat/state-engine.ts`. Port the application host
 around the existing conversations, context, response, MCP and process packages.
 

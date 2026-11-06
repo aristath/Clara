@@ -1,4 +1,4 @@
-import type { ModelClient } from "./native-request"
+import { nativeAgent, type ModelClient } from "./native-request"
 import { isInnerProfile } from "@clara/shared"
 import { trackSubconciousInference } from "../integrations/subconcious-activity"
 import type OpenAI from "openai"
@@ -13,9 +13,8 @@ import type { ToolContext } from "../tools/registry"
 import { toolResultToText } from "../tools/types"
 import { toolMediaMessages } from "../chat/messages"
 import type { ToolPermissionScope } from "../tools/permissions"
-import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
-import { runAgent, type AgentStream } from "./agent/engine"
-import type { ToolRunner } from "./agent/execute"
+import type { LoopProtectedChatOptions } from "./loop-protected-chat"
+import { toolCallIds } from "./tool-calls"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { createWorkingMemoryLoader } from "../chat/working-memory"
 import { toolJobRunId } from "../tools/jobs/service"
@@ -56,15 +55,7 @@ export interface StreamWithToolsOptions {
 	mcpServers?: MCPServerConfig[]
 }
 
-const DEFAULT_MAX_TOOL_ROUNDS = 40
-
-/**
- * Drives playbook model requests over the shared agent engine. This is a thin
- * adapter: it builds the system prompt, tool list, transport, and tool runner,
- * then maps the engine's events onto the `ToolLoopChunk` stream its consumers
- * expect. Tool-call parsing is the backend's job (native `tool_calls`); there is
- * deliberately no app-side dialect recovery here.
- */
+/** Context and physical-tool callbacks for the native model/tool loop. */
 export async function* streamWithTools(
 	client: ModelClient,
 	model: string,
@@ -112,10 +103,11 @@ export async function* streamWithTools(
 		{ role: "system", content: "" },
 		{ role: "user", content: userContent },
 	]
-	const maxRounds = Math.max(1, Math.min(100, Math.floor(opts?.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS)))
 	const loadWorkingMemory = createWorkingMemoryLoader(opts?.toolCtx?.sessionId, opts?.toolPermissionScope)
 
-	const stream: AgentStream = async function* (msgs, tools) {
+	let releaseInference: (() => void) | undefined
+	const prepare = async (msgs: OpenAI.Chat.ChatCompletionMessageParam[]) => {
+		const tools = opts?.useTools === false ? [] : toolExposure.visibleTools()
 		const requestMessages = [...msgs]
 		const frame = await prepareSystemContext({
 			kind: "tool",
@@ -148,34 +140,12 @@ export async function* streamWithTools(
 			tools,
 		}).messages
 		assertRequestBudget(projected, tools ?? [], contextWindow, reserved)
-		const release = isInnerProfile(opts?.toolPermissionScope?.profile) ? trackSubconciousInference() : undefined
-		try {
-			yield* streamLoopProtectedChatCompletion(
-				client,
-				{
-					model,
-					messages: projected,
-					max_tokens: reserved,
-					tools: tools && tools.length > 0 ? tools : undefined,
-					parallel_tool_calls: false,
-					temperature: opts?.temperature,
-					...(opts?.reasoningEffort
-						? {
-								reasoning_effort:
-									opts.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
-							}
-						: {}),
-					stream: true as const,
-				},
-				{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },
-			)
-		} finally {
-			release?.()
-		}
+		releaseInference = isInnerProfile(opts?.toolPermissionScope?.profile) ? trackSubconciousInference() : undefined
+		return { request: { messages: projected, tools } }
 	}
 
 	const runId = toolJobRunId()
-	const run: ToolRunner = async (name, args, callId) => {
+	const run = async (name: string, args: Record<string, unknown>, callId?: string) => {
 		if (opts?.useTools === false) throw new Error("Tools are disabled for this prompt")
 		try {
 			if (playbookCwd && valueUsesPlaybookCwd(args)) await ensurePlaybookWorkspace(playbookCwd)
@@ -216,35 +186,66 @@ export async function* streamWithTools(
 		}
 	}
 
-	const agent = runAgent({
-		messages,
-		tools: () => (opts?.useTools === false ? [] : toolExposure.visibleTools()),
-		maxRounds,
-		stream,
-		run,
-		signal: opts?.signal,
-		continueAfterTools: () => true,
-		onTurnComplete: (calls) => toolExposure.completeStep?.(calls.map((call) => call.name)),
-	})
+	const agent = nativeAgent(
+		client,
+		{
+			messages,
+			request: {
+				model,
+				contextWindow,
+				maxTokens: opts?.maxTokens,
+				temperature: opts?.temperature,
+				reasoningEffort: opts?.reasoningEffort,
+			},
+			maxRounds: opts?.maxToolRounds,
+			resultLimitTemplate: llmString("tool_results.omitted_too_large", { size: "{{size}}", limit: "{{limit}}" }),
+		},
+		{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },
+		async (event) => {
+			switch (event.type) {
+				case "prepare":
+					return prepare(event.messages)
+				case "call-ids": {
+					releaseInference?.()
+					releaseInference = undefined
+					return { calls: toolCallIds(event.calls) }
+				}
+				case "turn":
+					toolExposure.completeStep?.(event.calls.map((call) => call.name))
+					return {}
+				case "tool":
+					try {
+						return { result: await run(event.call.name, event.args, event.call.id) }
+					} catch (error) {
+						return { error: errorMessage(error) }
+					}
+				default:
+					throw new Error("Unknown native agent callback")
+			}
+		},
+	)
 
-	let next = await agent.next()
-	while (!next.done) {
-		const event = next.value
-		if (event.kind === "content") {
-			yield { kind: "token", text: event.text }
-		} else if (event.kind === "tool-start") {
-			const args = event.call.arguments
-			yield { kind: "tool-call", name: event.call.name, args }
-		} else if (event.kind === "tool-result") {
-			const result = typeof event.message.content === "string" ? event.message.content : ""
-			yield { kind: "tool-result", name: event.call.name, result }
+	try {
+		let next = await agent.next()
+		while (!next.done) {
+			const event = next.value
+			if (event.kind === "content") {
+				yield { kind: "token", text: event.text }
+			} else if (event.kind === "tool-start") {
+				yield { kind: "tool-call", name: event.call.name, args: event.call.arguments }
+			} else if (event.kind === "tool-result") {
+				const result = typeof event.message.content === "string" ? event.message.content : ""
+				yield { kind: "tool-result", name: event.call.name, result }
+			}
+			next = await agent.next()
 		}
-		next = await agent.next()
+		const result = next.value
+		if (result.stoppedReason === "max_rounds") {
+			throw new Error(llmString("tool_errors.tool_loop.max_rounds", { max_rounds: result.rounds }))
+		}
+		yield { kind: "done", result: result.content }
+	} finally {
+		await agent.return(undefined as never)
+		releaseInference?.()
 	}
-
-	const result = next.value
-	if (result.stoppedReason === "max_rounds") {
-		throw new Error(llmString("tool_errors.tool_loop.max_rounds", { max_rounds: maxRounds }))
-	}
-	yield { kind: "done", result: result.content }
 }

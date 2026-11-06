@@ -1,7 +1,37 @@
 import type OpenAI from "openai"
 import { describe, it, expect, vi } from "vitest"
-import { runAgent, type AgentConfig, type AgentEvent, type AgentResult, type AgentStream } from "./engine"
-import type { StreamChunk } from "./decode"
+import { nativeAgent, type AgentEvent, type AgentResult } from "./native-request"
+import { toolCallIds, type ToolCall } from "./tool-calls"
+import { modelTestClient } from "./http-test-support"
+import { llmString } from "./strings"
+import { errorMessage } from "@clara/shared"
+type AgentStream = (
+	messages: OpenAI.Chat.ChatCompletionMessageParam[],
+	tools: OpenAI.Chat.ChatCompletionTool[] | undefined,
+) => AsyncIterable<StreamChunk>
+interface AgentConfig {
+	messages: OpenAI.Chat.ChatCompletionMessageParam[]
+	tools?: OpenAI.Chat.ChatCompletionTool[] | (() => OpenAI.Chat.ChatCompletionTool[] | undefined)
+	stream: AgentStream
+	maxRounds: number
+	run: (
+		name: string,
+		args: Record<string, unknown>,
+		callId?: string,
+	) => Promise<string | { text: string; observations?: OpenAI.Chat.ChatCompletionMessageParam[] }>
+	signal?: AbortSignal
+	onTurnComplete?: (calls: ToolCall[]) => void
+}
+interface StreamChunk {
+	choices?: {
+		delta?: {
+			content?: string
+			reasoning_content?: string
+			tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[]
+		}
+		finish_reason?: string
+	}[]
+}
 
 async function* emit(chunks: StreamChunk[]): AsyncGenerator<StreamChunk> {
 	for (const chunk of chunks) {
@@ -41,7 +71,37 @@ function scripted(rounds: StreamChunk[][]): AgentStream {
 }
 
 async function drive(config: AgentConfig): Promise<{ events: AgentEvent[]; result: AgentResult }> {
-	const gen = runAgent(config)
+	const client = await modelTestClient((request) => config.stream(request.messages, request.tools))
+	const gen = nativeAgent(
+		client,
+		{
+			messages: config.messages,
+			maxRounds: config.maxRounds,
+			request: { model: "selected", contextWindow: 64000 },
+			resultLimitTemplate: llmString("tool_results.omitted_too_large", { size: "{{size}}", limit: "{{limit}}" }),
+		},
+		{ signal: config.signal },
+		async (event) => {
+			if (event.type === "prepare")
+				return {
+					request: {
+						messages: event.messages,
+						tools: typeof config.tools === "function" ? config.tools() : config.tools,
+					},
+				}
+			if (event.type === "call-ids") return { calls: toolCallIds(event.calls) }
+			if (event.type === "turn") {
+				config.onTurnComplete?.(event.calls)
+				return {}
+			}
+			if (event.type !== "tool") throw new Error("Unexpected native callback")
+			try {
+				return { result: await config.run(event.call.name, event.args, event.call.id) }
+			} catch (error) {
+				return { error: errorMessage(error) }
+			}
+		},
+	)
 	const events: AgentEvent[] = []
 	let next = await gen.next()
 	while (!next.done) {
@@ -67,25 +127,7 @@ it("feeds image observations to the next agent turn after the paired tool result
 	expect(result.messages[2]).not.toHaveProperty("observations")
 })
 
-describe("runAgent", () => {
-	it("allows an async acknowledgement to end a completed reply without another model request", async () => {
-		const stream = vi.fn(
-			scripted([
-				[say("Your image is being generated."), callTool("generate_image", "{}")],
-				[say("unwanted extra turn")],
-			]),
-		)
-		const { result } = await drive({
-			messages: [],
-			maxRounds: 5,
-			stream,
-			run: () => Promise.resolve("accepted"),
-			continueAfterTools: (content) => !content.trim(),
-		})
-		expect(result.content).toBe("Your image is being generated.")
-		expect(stream).toHaveBeenCalledOnce()
-		expect(result.messages.at(-1)).toMatchObject({ role: "tool", content: "accepted" })
-	})
+describe("native agent", () => {
 	it("continues unfinished work after an async acknowledgement", async () => {
 		const stream = vi.fn(scripted([[callTool("generate_image", "{}")], [say("Your image is being generated.")]]))
 		const { result } = await drive({
@@ -93,7 +135,6 @@ describe("runAgent", () => {
 			maxRounds: 5,
 			stream,
 			run: () => Promise.resolve("accepted"),
-			continueAfterTools: (content) => !content.trim(),
 		})
 		expect(result.content).toBe("Your image is being generated.")
 		expect(stream).toHaveBeenCalledTimes(2)
@@ -200,4 +241,99 @@ describe("runAgent", () => {
 		expect(result.stoppedReason).toBe("aborted")
 		expect(stream).not.toHaveBeenCalled()
 	})
+})
+
+it.each(["", '{"count":"3"}', "null", "[1,2]", "{broken"])(
+	"pairs results and handles provider arguments %s without losing the call",
+	async (argumentsText) => {
+		const run = vi.fn(() => Promise.resolve("Accepted"))
+		const { result } = await drive({
+			messages: [],
+			maxRounds: 2,
+			stream: scripted([[callTool("fixture", argumentsText)], [say("Done")]]),
+			run,
+		})
+		const toolMessage = result.messages.find((message) => message.role === "tool")!
+		expect(toolMessage).toMatchObject({ role: "tool", tool_call_id: "t1" })
+		if (argumentsText === "{broken") {
+			expect(run).not.toHaveBeenCalled()
+			expect(toolMessage.content).toBe("Error: malformed arguments: {broken")
+		} else {
+			expect(run).toHaveBeenCalledWith("fixture", JSON.parse(argumentsText || "{}") as unknown, "t1")
+			expect(toolMessage.content).toBe("Accepted")
+		}
+	},
+)
+it("returns runner errors and projects oversized output using the configured text", async () => {
+	const stream = () => scripted([[callTool("fixture", "{}")], [say("Done")]])
+	const failed = await drive({
+		messages: [],
+		maxRounds: 2,
+		stream: stream(),
+		run: () => Promise.reject(new Error("backend exploded")),
+	})
+	expect(failed.result.messages.find((message) => message.role === "tool")).toMatchObject({
+		tool_call_id: "t1",
+		content: "Error: backend exploded",
+	})
+	const oversized = await drive({
+		messages: [],
+		maxRounds: 2,
+		stream: stream(),
+		run: () => Promise.resolve("🧀".repeat(32769)),
+	})
+	expect(oversized.result.messages.find((message) => message.role === "tool")?.content).toBe(
+		llmString("tool_results.omitted_too_large", { size: 65538, limit: 65536 }),
+	)
+})
+it("preserves an accepted job across actual invocation death and reuses its receipt", async () => {
+	const { execFileSync } = await import("node:child_process")
+	const { resolve } = await import("node:path")
+	const { getToolJobStore } = await import("../tools/jobs/runtime-store")
+	const { reuseAcceptedToolJob } = await import("../chat/tool-checkpoints")
+	const { chatStore } = await import("../chat/file-store")
+	const { fixtureSession } = await import("../chat/file-test-support")
+	fixtureSession(chatStore(), "native-accepted")
+	const store = getToolJobStore()
+	const ids: string[] = []
+	let effects = 0
+	const provider = () => scripted([[callTool("fixture", '{"count":"3"}')], [say("Done")]])
+	const run = async (name: string, args: Record<string, unknown>) => {
+		await Promise.resolve()
+		const existing = reuseAcceptedToolJob(store, ids, "native-accepted", "user-1", name, args)
+		if (existing) return existing.text
+		effects++
+		const job = store.create({
+			name,
+			args,
+			callId: "t1",
+			owner: {
+				userId: "user-1",
+				sessionId: "native-accepted",
+				runId: "native-accepted-run",
+				profile: "chat",
+				workspace: "/tmp",
+			},
+			resources: [],
+			dependencies: [],
+		})
+		store.finish(job.id, "succeeded", { ok: true, text: "Accepted receipt" })
+		ids.push(job.id)
+		const children = execFileSync(
+			"pgrep",
+			["-P", String(process.pid), "-f", resolve(".bin/llm-response") + " --request"],
+			{ encoding: "utf8" },
+		)
+			.trim()
+			.split("\n")
+		expect(children).toHaveLength(1)
+		process.kill(Number(children[0]), "SIGKILL")
+		return "Accepted receipt"
+	}
+	await expect(drive({ messages: [], maxRounds: 2, stream: provider(), run })).rejects.toThrow("disconnected")
+	expect(store.getResult(ids[0])).toMatchObject({ ok: true, text: "Accepted receipt" })
+	const recovered = await drive({ messages: [], maxRounds: 2, stream: provider(), run })
+	expect(recovered.result.content).toBe("Done")
+	expect(effects).toBe(1)
+	expect(recovered.result.messages.find((message) => message.role === "tool")?.content).toBe("Accepted receipt")
 })

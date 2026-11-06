@@ -7,11 +7,9 @@ import { chromium, type Browser, type BrowserContext } from "playwright-core"
 import type OpenAI from "openai"
 import type { ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
-import { startTestModelServer } from "./test-model-server"
 
 let directory: string, core: ClaraServerHandle, front: Awaited<ReturnType<typeof startTestGoHost>>
 let browser: Browser, context: BrowserContext
-let metadata: Awaited<ReturnType<typeof startTestModelServer>>
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 
 beforeAll(async () => {
@@ -29,7 +27,6 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	metadata = await startTestModelServer()
 	const nativeFixture = await modelTestClient((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
 		requests.push(request)
 		const afterReconnect = request.messages.some((message) =>
@@ -68,10 +65,7 @@ beforeAll(async () => {
 			},
 		})
 	}, "file")
-	vi.doMock("$lib/server/integrations/llm", async () => ({
-		...(await vi.importActual<typeof import("$lib/server/integrations/llm")>("$lib/server/integrations/llm")),
-		createLLMClient: () => nativeFixture,
-	}))
+
 	const { startClaraServer } = await import("./runtime")
 	core = await startClaraServer({ backgroundServices: false, log: false })
 	front = await startTestGoHost(directory)
@@ -79,7 +73,7 @@ beforeAll(async () => {
 		await import("$lib/server/core/settings-test-support")
 	await saveDeviceSettings({
 		...loadDeviceSettings(),
-		llmBaseUrl: metadata.baseUrl,
+		llmBaseUrl: nativeFixture.baseURL,
 		llmApiKey: "fixture",
 		defaultModel: "e2e-model",
 		contextSize: 262144,
@@ -99,9 +93,7 @@ afterAll(async () => {
 	await core?.close()
 	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
-	await metadata?.close()
 	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/integrations/llm")
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 })
 

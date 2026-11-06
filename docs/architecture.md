@@ -104,14 +104,17 @@ runs messages serially within a session. Direct `/api/chat` also supports
 persistent and ephemeral runs. See [chat queue](chat-queue.md).
 
 [runner.ts](../src/lib/server/chat/runner.ts) is the facade;
-[execution.ts](../src/lib/server/chat/execution.ts) owns busy state, cancellation,
-the 100-iteration tool loop, persistence, steering, and bounded recovery.
+[The native response package](../packages/llm-response/README.md) owns model
+routing, request construction, streaming chat/agent loops, steering, cancellation
+and recovery. [execution.ts](../src/lib/server/chat/execution.ts) supplies retained
+context and physical tool callbacks, busy state, persistence and live publication.
 [context.ts](../src/lib/server/chat/context.ts) prepares scoped settings, history
 and the MCP lease. [system-context.ts](../src/lib/server/chat/system-context.ts)
 collects dynamic values and renders the single [CONTEXT.md template](context.md).
 Chats, continuations, previews and tool/playbook calls share this renderer;
 structured conversation projection and tool schemas remain outside Markdown.
-[assistant-turn.ts](../src/lib/server/chat/assistant-turn.ts) streams a provider turn.
+[turn-host.ts](../src/lib/server/chat/turn-host.ts) retains live run checkpoints,
+sent request snapshots and publication callbacks for native turns.
 [tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) presents discovery and
 opens operational schema groups. Execution uses its exact selected binding.
 

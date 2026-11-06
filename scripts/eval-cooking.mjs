@@ -14,10 +14,11 @@ const report = {
 	cases: [],
 }
 try {
-	const { runAgent } = await vite.ssrLoadModule("/src/lib/server/llm/agent/engine.ts")
-	const { createLLMClient, streamChatCompletion } = await vite.ssrLoadModule("/src/lib/server/integrations/llm.ts")
+	const { nativeAgent } = await vite.ssrLoadModule("/src/lib/server/llm/native-request.ts")
+	const { toolCallIds } = await vite.ssrLoadModule("/src/lib/server/llm/tool-calls.ts")
+	const { createLLMClient } = await vite.ssrLoadModule("/src/lib/server/integrations/llm.ts")
 	const { cookingTools } = await vite.ssrLoadModule("/src/lib/server/tools/cooking.ts")
-	const { applyLlmStringsToToolDefinition } = await vite.ssrLoadModule("/src/lib/server/llm/strings.ts")
+	const { applyLlmStringsToToolDefinition, llmString } = await vite.ssrLoadModule("/src/lib/server/llm/strings.ts")
 	const { toolResultToText } = await vite.ssrLoadModule("/src/lib/server/tools/types.ts")
 	const { normalizeToolArguments } = await vite.ssrLoadModule("/src/lib/server/tools/argument-normalization.ts")
 	const { domainOwnerAddress } = await vite.ssrLoadModule("/src/lib/server/core/domain-client.ts")
@@ -38,46 +39,58 @@ try {
 		const record = { prompt, calls: [], answer: "", stoppedReason: "", error: "" }
 		report.cases.push(record)
 		console.log(`Cooking request ${report.cases.length}/${prompts.length}`)
-		const agent = runAgent({
-			messages: [
-				{
-					role: "system",
-					content:
-						"You are Clara, a practical cooking assistant. Use your cooking tools to ground ingredient recommendations in Epicure. Interpret ordinary wording, synonyms and obvious spelling variations yourself. Draw on all three models, keeping their evidence distinct. Give useful dishes, ingredient choices and cooking instructions in ordinary language. Distinguish your culinary interpretation from model findings. Handle tool corrections internally when the user's meaning is obvious.",
-				},
-				{ role: "user", content: prompt },
-			],
-			tools: tools.map((tool) => tool.definition),
-			maxRounds: 40,
-			stream: async function* (messages, definitions) {
-				const stream = streamChatCompletion(client, {
+		const agent = nativeAgent(
+			client,
+			{
+				messages: [
+					{
+						role: "system",
+						content:
+							"You are Clara, a practical cooking assistant. Use your cooking tools to ground ingredient recommendations in Epicure. Interpret ordinary wording, synonyms and obvious spelling variations yourself. Draw on all three models, keeping their evidence distinct. Give useful dishes, ingredient choices and cooking instructions in ordinary language. Distinguish your culinary interpretation from model findings. Handle tool corrections internally when the user's meaning is obvious.",
+					},
+					{ role: "user", content: prompt },
+				],
+				maxRounds: 40,
+				request: {
 					model: settings.defaultModel,
-					messages,
-					tools: definitions,
-					stream: true,
+					contextWindow: settings.contextSize || 64000,
+					maxTokens: 8192,
 					temperature: 0.2,
-					max_tokens: 8192,
-					parallel_tool_calls: false,
-					...(settings.defaultReasoningEffort ? { reasoning_effort: settings.defaultReasoningEffort } : {}),
-				})
-				yield* stream
+					reasoningEffort: settings.defaultReasoningEffort,
+				},
+				resultLimitTemplate: llmString("tool_results.omitted_too_large", {
+					size: "{{size}}",
+					limit: "{{limit}}",
+				}),
 			},
-			run: async (name, args) => {
-				const tool = tools.find((entry) => entry.name === name)
-				if (!tool) throw new Error(`Unknown cooking tool ${name}`)
-				const call = { name, args, result: null, error: "" }
-				record.calls.push(call)
-				console.log(`  ${name}`)
+			{ loopGuard: false },
+			async (event) => {
+				if (event.type === "prepare")
+					return { request: { messages: event.messages, tools: tools.map((tool) => tool.definition) } }
+				if (event.type === "call-ids") return { calls: toolCallIds(event.calls) }
+				if (event.type === "turn") return {}
+				if (event.type !== "tool") throw new Error("Unexpected native agent callback")
+				const { name } = event.call
+				const args = event.args
 				try {
-					const normalized = normalizeToolArguments(args, tool.definition.function.parameters)
-					call.result = await tool.execute(normalized)
-					return toolResultToText(call.result)
+					const tool = tools.find((entry) => entry.name === name)
+					if (!tool) throw new Error(`Unknown cooking tool ${name}`)
+					const call = { name, args, result: null, error: "" }
+					record.calls.push(call)
+					console.log(`  ${name}`)
+					try {
+						const normalized = normalizeToolArguments(args, tool.definition.function.parameters)
+						call.result = await tool.execute(normalized)
+						return { result: toolResultToText(call.result) }
+					} catch (error) {
+						call.error = String(error)
+						throw error
+					}
 				} catch (error) {
-					call.error = String(error)
-					throw error
+					return { error: error instanceof Error ? error.message : String(error) }
 				}
 			},
-		})
+		)
 		let turn = await agent.next()
 		while (!turn.done) turn = await agent.next()
 		record.answer = turn.value.content

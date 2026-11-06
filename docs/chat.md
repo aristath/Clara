@@ -241,14 +241,14 @@ normalization. Every tool call waits for its result before the next model genera
 See [tool jobs](tool-jobs.md) for durable execution and recovery.
 See [tools](tools.md).
 
-[assistant-turn.ts](../src/lib/server/chat/assistant-turn.ts) handles streamed
-native tool deltas and local-model XML recovery when native calls are absent.
+[The native response package](../packages/llm-response/README.md) handles streamed
+tool deltas and local-model XML recovery when native calls are absent.
 Reasoning provider fields are wrapped in `<think>` tags for the text view.
 Tool errors return to the model as tool results; cancellation remains separate.
-The orchestrator bounds a chat run to 100 tool iterations. The original configurable
+The orchestrator bounds a chat run to 100 tool iterations. The configurable
 tool-intent guard supplies request notices and at most two corrective continuations
 when an action claim has no executed tool call. Private thinking retains
-its original exemption. Conversation goals remain removed.
+its exemption.
 Provider repetition/rate-limit recovery is configurable in [configuration](configuration.md).
 
 ## Multipart messages and assets

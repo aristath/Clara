@@ -28,7 +28,8 @@ var toolGroupSlug = regexp.MustCompile(`[^a-z0-9]+`)
 var parentPrivateTools = []string{"inner_thought_return", "inner_thought_terminate", "inner_thought_source", "autonomy_rest", "display_set", "display_attention"}
 var advancedTools = []string{"run_shell", "write_file"}
 
-func innerToolProfile(profile string) bool {
+// IsInnerProfile identifies the two private execution profiles.
+func IsInnerProfile(profile string) bool {
 	return profile == "inner_thought" || profile == "inner_autonomy"
 }
 
@@ -65,7 +66,7 @@ func (p *toolAccess) read(id string) (*Object, error) {
 func (p *toolAccess) advanced(session string) (bool, error) {
 	if p.scope != nil {
 		profile := str(p.scope.Get("profile"))
-		if profile == "playbooks" || innerToolProfile(profile) {
+		if profile == "playbooks" || IsInnerProfile(profile) {
 			return true, nil
 		}
 	}
@@ -100,7 +101,7 @@ func (p *toolAccess) advanced(session string) (bool, error) {
 	return false, nil
 }
 func (p *toolAccess) worker() (bool, error) {
-	if p.scope == nil || !innerToolProfile(str(p.scope.Get("profile"))) || !truth(p.scope.Get("sessionId")) {
+	if p.scope == nil || !IsInnerProfile(str(p.scope.Get("profile"))) || !truth(p.scope.Get("sessionId")) {
 		return false, nil
 	}
 	row, err := p.read(str(p.scope.Get("sessionId")))

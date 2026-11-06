@@ -1,5 +1,6 @@
+import { resolveReasoningEffort } from "../llm/model-routing"
 import type { ModelClient } from "../llm/native-request"
-import { resolveReasoningEffort } from "@clara/shared"
+
 import { createAgentToolContext } from "./agent-tool-context"
 import { toolResultToText } from "../tools/types"
 export { pruneRunCheckpoints as pruneOrchestratorCheckpoints } from "./durable-run-state"

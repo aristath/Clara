@@ -14,7 +14,7 @@ import (
 
 func TestFramesSurviveMalformedAndLargeRequests(t *testing.T) {
 	request := j.New("id", 1, "request", j.New("op", "visible", "args", []any{strings.Repeat("word ", 20000)}))
-	input := "broken JSON\n" + string(j.Encode(request)) + "\n" + `{"id":2,"request":{"op":"reasoning-delta","args":[{"thinking":"Done"}]}}`
+	input := "broken JSON\n" + string(j.Encode(request)) + "\n" + `{"id":2,"request":{"op":"visible","args":["<think>private</think>Done"]}}`
 	var output bytes.Buffer
 	if err := run(strings.NewReader(input), &output); err != nil {
 		t.Fatal(err)

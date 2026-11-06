@@ -1,4 +1,4 @@
-import { startTestModelServer } from "../../../test-model-server"
+import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -13,7 +13,7 @@ import type { ServerType } from "@hono/node-server"
  * when a steer loses to a finishing run.
  */
 
-let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
+let modelServer: Awaited<ReturnType<typeof modelTestClient>>
 let claraDir: string
 let server: ServerType
 let baseURL = ""
@@ -52,7 +52,6 @@ async function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<vo
 }
 
 beforeAll(async () => {
-	modelServer = await startTestModelServer()
 	claraDir = join(mkdtempSync(join(tmpdir(), "clara-e2e-steer-")), ".clara")
 	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
@@ -74,37 +73,35 @@ beforeAll(async () => {
 	// Pausable LLM: turn 1 waits at the gate then replies; turn 3 (root-deletion test)
 	// waits at a second gate and replies with NOTHING, so the pre-split row is empty
 	// and gets deleted; the turns after each steer reply at once.
-	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
-		streamLoopProtectedChatCompletion: () => {
-			llmCalls += 1
-			const turn = llmCalls
-			return {
-				async *[Symbol.asyncIterator]() {
-					if (turn === 1) {
-						await new Promise<void>((resolve) => {
-							releaseTurn1 = resolve
-						})
-						yield { choices: [{ index: 0, delta: { content: "starting work" } }] }
-					} else if (turn === 3) {
-						await new Promise<void>((resolve) => {
-							releaseTurn2 = resolve
-						})
-						// No chunks: an empty turn, so the root row is deleted on the split.
-					} else {
-						yield {
-							choices: [
-								{
-									index: 0,
-									delta: { content: turn === 2 ? "steered reply" : "steered reply 2" },
-								},
-							],
-						}
+	modelServer = await modelTestClient(() => {
+		llmCalls += 1
+		const turn = llmCalls
+		return {
+			async *[Symbol.asyncIterator]() {
+				if (turn === 1) {
+					await new Promise<void>((resolve) => {
+						releaseTurn1 = resolve
+					})
+					yield { choices: [{ index: 0, delta: { content: "starting work" } }] }
+				} else if (turn === 3) {
+					await new Promise<void>((resolve) => {
+						releaseTurn2 = resolve
+					})
+					// No chunks: an empty turn, so the root row is deleted on the split.
+				} else {
+					yield {
+						choices: [
+							{
+								index: 0,
+								delta: { content: turn === 2 ? "steered reply" : "steered reply 2" },
+							},
+						],
 					}
-				},
-			}
-		},
-		createLoopProtectedChatCompletion: () => ({}),
-	}))
+				}
+			},
+		}
+	}, "file")
+	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({ createLoopProtectedChatCompletion: () => ({}) }))
 
 	const { createApp } = await import("../../../app")
 	const app = createApp()
@@ -126,7 +123,7 @@ beforeAll(async () => {
 		body: JSON.stringify({
 			contextSize: 262144,
 			defaultModel: "e2e-model",
-			llmBaseUrl: modelServer.baseUrl,
+			llmBaseUrl: modelServer.baseURL,
 			memoryContext: { enabled: false },
 			llmApiKey: "e2e-key",
 			mcpServers: [],
@@ -142,7 +139,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
-	await modelServer?.close()
 	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/playbooks/queue-worker")

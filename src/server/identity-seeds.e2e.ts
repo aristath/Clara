@@ -62,8 +62,8 @@ beforeAll(async () => {
 		...(await vi.importActual<typeof import("$lib/server/core/settings")>("$lib/server/core/settings")),
 		loadSettings: () =>
 			Promise.resolve({
-				llmBaseUrl: "http://unused/v1",
-				llmApiKey: "local",
+				llmBaseUrl: nativeFixture.baseURL,
+				llmApiKey: nativeFixture.apiKey,
 				defaultModel: "fixture",
 				reasoningLevels,
 				defaultReasoningEffort,
@@ -86,10 +86,7 @@ beforeAll(async () => {
 	const nativeFixture = await modelTestClient(() => {
 		throw new Error("Reference selectors must not call the main LLM")
 	}, "file")
-	vi.doMock("$lib/server/integrations/llm", async () => ({
-		...(await vi.importActual<typeof import("$lib/server/integrations/llm")>("$lib/server/integrations/llm")),
-		createLLMClient: () => nativeFixture,
-	}))
+
 	vi.doMock("$lib/server/integrations/subconcious", async () => ({
 		...(await vi.importActual<typeof import("$lib/server/integrations/subconcious")>(
 			"$lib/server/integrations/subconcious",
@@ -363,7 +360,6 @@ afterAll(async () => {
 	await (await import("$lib/server/tools/jobs/service")).stopToolJobs()
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	for (const name of ["paths", "settings"]) vi.doUnmock(`$lib/server/core/${name}`)
-	vi.doUnmock("$lib/server/integrations/llm")
 	vi.doUnmock("$lib/server/integrations/subconcious")
 	vi.doUnmock("$lib/server/integrations/imagegen")
 	vi.doUnmock("$lib/server/integrations/videogen")

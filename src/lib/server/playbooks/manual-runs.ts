@@ -1,3 +1,4 @@
+import { resolveReasoningEffort } from "../llm/model-routing"
 import type { PlaybookInputs } from "@clara/shared"
 import { getAppHandle } from "../core/app-store"
 import { loadSettings } from "../core/settings"
@@ -17,7 +18,7 @@ import {
 	getLiveRunStream,
 	startLiveRunStream,
 } from "./live-run-streams"
-import { resolveReasoningEffort } from "@clara/shared"
+
 import { isRecord } from "../records.ts"
 
 const SSE_HEADERS = {

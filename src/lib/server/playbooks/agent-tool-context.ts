@@ -1,5 +1,5 @@
+import { reasoningOptions, resolveReasoningEffort } from "../llm/model-routing"
 import type { ModelClient } from "../llm/native-request"
-import { reasoningOptions, resolveReasoningEffort } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { resolveAgent } from "../instructions/agents"

@@ -232,7 +232,9 @@ func normalizedPermissions(v any) any {
 	}
 	return result
 }
-func normalizedGuard(v any) any {
+
+// NormalizeToolIntentGuard shares configured guard defaults with native chat loops.
+func NormalizeToolIntentGuard(v any) *j.Object {
 	d := cloneObject(object(defaults.Get("toolIntentGuard")))
 	raw := object(v)
 	if b, ok := raw.Get("enabled").(bool); ok {
@@ -298,6 +300,26 @@ func compaction(v any) any {
 	}
 	return d
 }
+
+// ReasoningOptions resolves configured labels without inventing a fixed effort scale.
+func ReasoningOptions(in *j.Object) ([]any, string) {
+	levels, ok := in.Get("reasoningLevels").([]any)
+	if !ok {
+		levels = array(defaults.Get("reasoningLevels"))
+	}
+	wanted := text(defaults.Get("defaultReasoningEffort"))
+	if s, ok := in.Get("defaultReasoningEffort").(string); ok && j.Trim(s) != "" {
+		wanted = j.Trim(s)
+	}
+	if has(levels, wanted) {
+		return levels, wanted
+	}
+	if len(levels) > 0 {
+		return levels, text(levels[0])
+	}
+	return levels, ""
+}
+
 func deviceFrom(raw *j.Object) *j.Object {
 	in := merge(defaults, raw)
 	out := j.New()
@@ -353,16 +375,7 @@ func deviceFrom(raw *j.Object) *j.Object {
 	} else {
 		levels = append(levels, array(defaults.Get("reasoningLevels"))...)
 	}
-	wanted := "xhigh"
-	if s, ok := in.Get("defaultReasoningEffort").(string); ok && j.Trim(s) != "" {
-		wanted = j.Trim(s)
-	}
-	effort := ""
-	if has(levels, wanted) {
-		effort = wanted
-	} else if len(levels) > 0 {
-		effort = text(levels[0])
-	}
+	_, effort := ReasoningOptions(in.Copy().Merge(j.New("reasoningLevels", levels)))
 	out.Set("reasoningLevels", unique(levels))
 	out.Set("defaultReasoningEffort", effort)
 	for _, key := range []string{"urlSummarizerBaseUrl", "browserSearchBaseUrl", "songyaBaseUrl"} {
@@ -381,7 +394,7 @@ func deviceFrom(raw *j.Object) *j.Object {
 		out.Set("toolPermissions", normalizedPermissions(in.Get("toolPermissions")))
 	}
 	if in.Has("toolIntentGuard") {
-		out.Set("toolIntentGuard", normalizedGuard(in.Get("toolIntentGuard")))
+		out.Set("toolIntentGuard", NormalizeToolIntentGuard(in.Get("toolIntentGuard")))
 	}
 	if object(in.Get("autonomy")) != nil {
 		out.Set("autonomy", normalizedAutonomy(in.Get("autonomy")))

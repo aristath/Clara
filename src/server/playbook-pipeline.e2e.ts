@@ -59,8 +59,8 @@ await run("finish.mjs");
 		...(await vi.importActual<typeof import("$lib/server/core/settings")>("$lib/server/core/settings")),
 		loadSettings: () =>
 			Promise.resolve({
-				llmBaseUrl: "http://unused/v1",
-				llmApiKey: "local",
+				llmBaseUrl: nativeFixture.baseURL,
+				llmApiKey: nativeFixture.apiKey,
 				defaultModel: "fixture",
 				reasoningLevels,
 				defaultReasoningEffort: "medium",
@@ -77,10 +77,7 @@ await run("finish.mjs");
 			},
 		})
 	}, "file")
-	vi.doMock("$lib/server/integrations/llm", async () => ({
-		...(await vi.importActual<typeof import("$lib/server/integrations/llm")>("$lib/server/integrations/llm")),
-		createLLMClient: () => nativeFixture,
-	}))
+
 	const { startClaraServer } = await import("./runtime")
 	application = await startClaraServer({ backgroundServices: false, log: false })
 	front = await startTestGoHost(root)
@@ -91,7 +88,6 @@ afterAll(async () => {
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/core/settings")
-	vi.doUnmock("$lib/server/integrations/llm")
 	await front?.close()
 	await application?.close()
 	if (root) rmSync(join(root, ".."), { recursive: true, force: true })

@@ -1,5 +1,4 @@
-import type { ModelClient } from "../llm/native-request"
-import type OpenAI from "openai"
+import type { ModelClient, CompletionInput } from "../llm/native-request"
 import { errorMessage } from "@clara/shared"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import type { FileChatStore } from "./file-store"
@@ -33,9 +32,7 @@ export async function generateChatTitle(input: {
 	if (!conversation) return null
 
 	try {
-		const request: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
-			chat_template_kwargs: { enable_thinking: boolean }
-		} = {
+		const request: CompletionInput = {
 			model: input.model,
 			messages: [
 				{
@@ -51,11 +48,11 @@ export async function generateChatTitle(input: {
 				},
 			],
 			temperature: 0.2,
-			max_tokens: 32,
+			maxTokens: 32,
 			// Qwen reasoning can otherwise consume the entire small title budget
 			// without emitting content. vLLM forwards this to the chat template.
 			// If another backend rejects it, the useful content fallback remains.
-			chat_template_kwargs: { enable_thinking: false },
+			thinking: false,
 		}
 		const result = await createLoopProtectedChatCompletion(input.client, request, {
 			signal: input.signal ?? AbortSignal.timeout(60_000),

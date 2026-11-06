@@ -1,3 +1,5 @@
+import { modelTestClient } from "../llm/http-test-support"
+import type OpenAI from "openai"
 import { defaultToolIntentGuard } from "@clara/shared"
 import { prepareSystemContext } from "./system-context"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -5,7 +7,17 @@ import { chatStore } from "./file-store"
 import { fixtureSession, resetTestChatFiles } from "./file-test-support"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { currentUserId, runWithUserContext } from "../core/users"
-import type { AssistantTurnInput } from "./assistant-turn"
+import type { TurnHostInput } from "./turn-host"
+interface AssistantTurnInput extends TurnHostInput {
+	model: string
+	messages: OpenAI.Chat.ChatCompletionMessageParam[]
+	tools: OpenAI.Chat.ChatCompletionTool[]
+	temperature?: number
+	reasoningEffort?: string
+	contextWindow?: number
+	newThought?: boolean
+	maxTokens?: number
+}
 import type { ChatExecutionContext } from "./context"
 import type { ChatRun, SteeredMessage } from "./run-state"
 import type { ExecuteToolCallsInput } from "./tool-execution"
@@ -16,6 +28,14 @@ const mocks = vi.hoisted(() => ({
 	prepareChatExecutionContext: vi.fn(),
 	prepareSystemContext: vi.fn<typeof prepareSystemContext>(),
 	streamAssistantTurn: vi.fn(),
+	afterChatCallback: vi.fn<(event: { type: string; name?: string }) => void>(),
+	beginRunAttempt: vi.fn(() => 0),
+	retryRunAttempt: vi.fn(),
+	emitRunContextUsage: vi.fn(),
+	turnInput: undefined as Partial<AssistantTurnInput> | undefined,
+	stepData: undefined as { contextWindow: number; newThought: boolean } | undefined,
+	requestData: undefined as { maxTokens?: number } | undefined,
+	requestClient: undefined as import("../llm/native-request").ModelClient | undefined,
 	executeToolCalls: vi.fn(),
 	recordContextDiagnostic: vi.fn(),
 	nativeContext: vi.fn(),
@@ -82,6 +102,30 @@ vi.mock("./context", () => ({
 			})
 		return {
 			...context,
+			client: await modelTestClient(async (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+				// Script provider outcomes while exercising the real native loop and turn parser.
+				const turn = (await mocks.streamAssistantTurn({
+					...mocks.turnInput,
+					model: request.model,
+					messages: request.messages,
+					tools: request.tools ?? [],
+					temperature: request.temperature,
+					reasoningEffort:
+						(request as { chat_template_kwargs?: { enable_thinking?: boolean } }).chat_template_kwargs
+							?.enable_thinking === false
+							? "off"
+							: request.reasoning_effort,
+					contextWindow: mocks.stepData?.contextWindow,
+					newThought: mocks.stepData?.newThought,
+					maxTokens: mocks.requestData?.maxTokens,
+				})) as { assistantContent: string; toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] }
+				return {
+					*[Symbol.asyncIterator]() {
+						if (turn.assistantContent) yield { choices: [{ delta: { content: turn.assistantContent } }] }
+						if (turn.toolCalls.length) yield { choices: [{ delta: { tool_calls: turn.toolCalls } }] }
+					},
+				}
+			}),
 			toolPermissionScope: context.toolPermissionScope ?? { profile: "chat", settings: context.settings },
 			systemMessages,
 			systemContext,
@@ -92,9 +136,36 @@ vi.mock("./context", () => ({
 		}
 	},
 }))
-vi.mock("./assistant-turn", () => ({
-	streamAssistantTurn: mocks.streamAssistantTurn,
-}))
+vi.mock("./turn-host", async (original) => {
+	const actual = await original<typeof import("./turn-host")>()
+	return {
+		...actual,
+		assistantTurnHost: (input: Parameters<typeof actual.assistantTurnHost>[0]) => {
+			mocks.turnInput = input
+			return actual.assistantTurnHost(input)
+		},
+	}
+})
+vi.mock("../llm/native-request", async (original) => {
+	const actual = await original<typeof import("../llm/native-request")>()
+	return {
+		...actual,
+		nativeChat: (...args: Parameters<typeof actual.nativeChat>) => {
+			mocks.requestData = args[1].request as { maxTokens?: number }
+			mocks.requestClient = args[0]
+			const callback = args[4]
+			return actual.nativeChat(
+				...(args.slice(0, 4) as [(typeof args)[0], (typeof args)[1], (typeof args)[2], (typeof args)[3]]),
+				async (event) => {
+					if (event.type === "chat-callback" && event.name === "prepare") mocks.stepData = event.data
+					const result = await callback(event)
+					mocks.afterChatCallback(event)
+					return result
+				},
+			)
+		},
+	}
+})
 vi.mock("./tool-execution", () => ({
 	executeToolCalls: mocks.executeToolCalls,
 }))
@@ -123,6 +194,9 @@ vi.mock("./context-engine.ts", async (original) => {
 })
 vi.mock("./context-diagnostics", () => ({ recordContextDiagnostic: mocks.recordContextDiagnostic }))
 vi.mock("./run-state", () => ({
+	beginRunAttempt: mocks.beginRunAttempt,
+	retryRunAttempt: mocks.retryRunAttempt,
+	emitRunContextUsage: mocks.emitRunContextUsage,
 	emitChatActivity: mocks.emitChatActivity,
 	emitRunError: mocks.emitRunError,
 	emitRunNotice: mocks.emitRunNotice,
@@ -431,11 +505,13 @@ describe("chat execution", () => {
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
 			...context,
 			settings: { ...context.settings, memoryContext: { enabled: true } },
-			modelContextWindow: 4000,
+			// Leave the real 2048-token safety margin while still forcing history eviction.
+			modelContextWindow: 6000,
 			requestMessageIds: [2],
 			cleanMessages: [history, question],
 		})
 		mocks.estimateRequestSafetyTokens.mockImplementation(budget.estimateRequestSafetyTokens)
+		mocks.contextSafetyMargin.mockImplementation(budget.contextSafetyMargin)
 		const frame = (state: string) => ({
 			template: { kind: "default" as const, path: "fixture", sha256: "fixture" },
 			render: () => "Stable instructions",
@@ -1110,7 +1186,7 @@ describe("chat execution", () => {
 				},
 			},
 		})
-		const call = { id: "read-1", function: { name: "read_file", arguments: '{"path":"notes.md"}' } }
+		const call = { index: 0, id: "read-1", function: { name: "read_file", arguments: '{"path":"notes.md"}' } }
 		mocks.streamAssistantTurn
 			.mockResolvedValueOnce({
 				assistantContent: "I'll read it now.",
@@ -1229,7 +1305,7 @@ describe("chat execution", () => {
 		})
 		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
-		expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", "maximum context length is 8192 tokens")
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", "500 maximum context length is 8192 tokens")
 	})
 })
 describe("chat execution steering", () => {
@@ -1395,7 +1471,7 @@ describe("chat execution steering", () => {
 		expect(mocks.generateChatTitle).toHaveBeenCalledWith({
 			store: chatStore(),
 			sessionId: "session-1",
-			client: {},
+			client: mocks.requestClient,
 			model: "model",
 		})
 	})
@@ -1526,4 +1602,39 @@ it("stops at the original one hundred step limit without delivering a queued ste
 	expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", "tool-call loop exceeded 100 iterations")
 	expect(mocks.emitRunError).toHaveBeenCalledWith(run, "tool-call loop exceeded 100 iterations")
 	expect(run.steeringQueue).toHaveLength(1)
+})
+
+it("honors a steer accepted after the final-turn snapshot and before stopping admission", async () => {
+	const { executeChatRun } = await import("./execution")
+	const run = fakeRun()
+	run.sessionId = "late-steer"
+	run.assistantMessageId = 3
+	run.rootAssistantMessageId = 3
+	let injected = false
+	mocks.afterChatCallback.mockImplementation((event) => {
+		if (event.type === "chat-callback" && event.name === "consumed" && !injected) {
+			injected = true
+			mocks.enqueueSteer(run, {
+				messageId: 7,
+				createdAt: 1000,
+				content: { version: 2, parts: [{ type: "text", text: "One more detail" }] },
+			})
+		}
+	})
+	await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+	expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+	const second = mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput
+	expect(second.messages).toContainEqual({ role: "user", content: "One more detail" })
+	expect(
+		second.messages.some(
+			(message) =>
+				message.role === "assistant" &&
+				typeof message.content === "string" &&
+				message.content.includes("hello"),
+		),
+	).toBe(true)
+	expect(mocks.emitRunSteer).toHaveBeenCalledWith(run, [7], 10)
+	expect(run.steeringQueue).toEqual([])
+	expect(run.acceptingSteers).toBe(false)
+	expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 })

@@ -1,4 +1,4 @@
-import { modelTestEndpoint } from "./http-test-support"
+import { modelTestEndpoint, modelTestClient } from "./http-test-support"
 import { expect, it, vi } from "vitest"
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
@@ -32,89 +32,45 @@ vi.mock("../core/go-engine.ts", async (original) => {
 	}
 })
 import { responseCall } from "./response-engine"
-import { ReasoningBuffer } from "../chat/reasoning-buffer"
-import { SourceOutputGuard } from "../chat/source-output"
-import { decodeStream } from "./agent/decode"
-import { extractXmlToolCalls } from "./xml-tool-calls"
+import { nativeAgent } from "./native-request"
+import { toolCallIds, xmlToolCallIds } from "./tool-calls"
 
 function killWorker(signal: NodeJS.Signals = "SIGKILL") {
-	const children = execFileSync("pgrep", ["-P", String(process.pid), "-f", resolve(".bin/llm-response")], {
-		encoding: "utf8",
-	})
-		.trim()
+	const children = execFileSync("ps", ["--ppid", String(process.pid), "-o", "pid=,args="], { encoding: "utf8" })
 		.split("\n")
-		.map(Number)
+		.filter((line) => line.includes(resolve(".bin/llm-response")) && !line.includes("--request"))
+		.map((line) => Number(line.trim().split(/\s/, 1)[0]))
 	expect(children).toHaveLength(1)
 	process.kill(children[0], signal)
 }
-it("does not append a fragment twice after an accepted reply is lost", () => {
-	const parser = new ReasoningBuffer()
-	expect(parser.push("<think>")).toBe("")
+it("retries a lost pure interpretation reply without changing the result", () => {
 	loss.after = 1
-	expect(parser.push("Held")).toBe("")
-	expect(parser.push("</think>Visible")).toBe("<think>Held</think>Visible")
+	expect(responseCall("visible", ["<think>private</think>Visible α🐶"])).toBe("Visible α🐶")
 })
-it("restores held text and source filtering after actual worker loss", () => {
-	const thought = new ReasoningBuffer(),
-		source = new SourceOutputGuard()
-	expect(thought.push("<think>α🐶")).toBe("")
-	expect(source.push('[clara_source session_id="s" message_id=1]\n')).toBe("")
+
+it("recovers pure output interpretation after actual idle worker loss", () => {
+	expect(responseCall("visible", ["<think>private</think>Visible α🐶"])).toBe("Visible α🐶")
 	killWorker()
-	expect(thought.push("</think>Done")).toBe("<think>α🐶</think>Done")
-	expect(source.push("Visible")).toBe("Visible")
-})
-it("restores decoder state without replaying already yielded tokens or calling the source twice", async () => {
-	let starts = 0
-	const chunks = async function* () {
-		await Promise.resolve()
-		starts++
-		yield { choices: [{ delta: { content: "First" } }] }
-		killWorker()
-		yield {
-			choices: [
-				{
-					delta: {
-						content: " second",
-						tool_calls: [{ index: 0, id: "c", function: { name: "read", arguments: "{}" } }],
-					},
-					finish_reason: "tool_calls",
-				},
-			],
-		}
-	}
-	const decoder = decodeStream(chunks())
-	const events = []
-	let item = await decoder.next()
-	while (!item.done) {
-		events.push(item.value)
-		item = await decoder.next()
-	}
-	expect(starts).toBe(1)
-	expect(events.map((e) => e.text)).toEqual(["First", " second"])
-	expect(item.value).toEqual({
-		content: "First second",
-		reasoning: "",
-		toolCalls: [{ id: "c", name: "read", arguments: "{}" }],
-		finishReason: "tool_calls",
-	})
+	expect(responseCall("visible", ["<think>private</think>Visible α🐶"])).toBe("Visible α🐶")
 })
 
 it("releases synchronous callers on persistent outage and preserves identity allocation across workers", () => {
-	const first = extractXmlToolCalls("<tool_call><function=a>{}</function></tool_call>")[0].id
+	responseCall("visible", ["output"])
+	const first = xmlToolCallIds([{ name: "a", arguments: "{}" }])[0].id
 	loss.before = 100
 	loss.calls = 0
 	try {
-		expect(() => responseCall("delta", [{}])).toThrow("Disconnected")
+		expect(() => responseCall("visible", ["output"])).toThrow("Disconnected")
 		expect(loss.calls).toBe(2)
 	} finally {
 		loss.before = 0
 	}
 	killWorker()
-	const next = extractXmlToolCalls("<tool_call><function=a>{}</function></tool_call>")[0].id
+	const next = xmlToolCallIds([{ name: "a", arguments: "{}" }])[0].id
 	expect(next).not.toBe(first)
 	loss.fatal = true
 	try {
-		expect(() => responseCall("delta", [{}])).toThrow("Executable needs repair")
+		expect(() => responseCall("visible", ["output"])).toThrow("Executable needs repair")
 	} finally {
 		loss.fatal = false
 	}
@@ -163,42 +119,61 @@ it("keeps an existing inner-thought source available when the response interpret
 	}
 })
 
-it("does not repeat a tool action or model round after losing the interpreter between argument fragments", async () => {
-	const { runAgent } = await import("./agent/engine")
+it("does not repeat native inference or a tool action after its separate pure worker dies", async () => {
 	let round = 0
-	const stream = vi.fn(async function* () {
-		await Promise.resolve()
-		if (round++ === 0) {
-			yield {
-				choices: [
-					{ delta: { tool_calls: [{ index: 0, id: "c", function: { name: "read", arguments: "{" } }] } },
-				],
-			}
-			killWorker()
-			yield {
-				choices: [
-					{
-						delta: { tool_calls: [{ index: 0, function: { arguments: '"x":3}' } }] },
-						finish_reason: "tool_calls",
-					},
-				],
-			}
-		} else yield { choices: [{ delta: { content: "Done" }, finish_reason: "stop" }] }
-	})
-	const run = vi.fn(() => Promise.resolve("Read."))
-	const agent = runAgent({ messages: [], stream, run, maxRounds: 2 })
+	const provider = vi.fn(() => ({
+		async *[Symbol.asyncIterator]() {
+			await Promise.resolve()
+			if (round++ === 0) {
+				yield {
+					choices: [
+						{
+							delta: {
+								content: "First",
+								tool_calls: [{ index: 0, id: "c", function: { name: "read", arguments: "{" } }],
+							},
+						},
+					],
+				}
+				responseCall("visible", ["Pure calculation"])
+				killWorker()
+				yield {
+					choices: [
+						{
+							delta: { tool_calls: [{ index: 0, function: { arguments: '"x":3}' } }] },
+							finish_reason: "tool_calls",
+						},
+					],
+				}
+			} else yield { choices: [{ delta: { content: "Done" }, finish_reason: "stop" }] }
+		},
+	}))
+	const run = vi.fn((_name: string, _args: Record<string, unknown>, _id: string) => "Read.")
+	const agent = nativeAgent(
+		await modelTestClient(provider),
+		{ messages: [], request: { model: "fixture", contextWindow: 64000 }, resultLimitTemplate: "", maxRounds: 2 },
+		{},
+		async (event) => {
+			await Promise.resolve()
+			if (event.type === "prepare") return { request: { messages: event.messages } }
+			if (event.type === "call-ids") return { calls: toolCallIds(event.calls) }
+			if (event.type === "turn") return {}
+			if (event.type !== "tool") throw new Error("Unexpected callback")
+			run(event.call.name, event.args, event.call.id)
+			return { result: "Read." }
+		},
+	)
 	let item = await agent.next()
 	while (!item.done) item = await agent.next()
-	expect(stream).toHaveBeenCalledTimes(2)
+	expect(provider).toHaveBeenCalledTimes(2)
 	expect(run).toHaveBeenCalledExactlyOnceWith("read", { x: 3 }, "c")
 	expect(item.value.content).toBe("Done")
 })
 
-it("recovers an idle worker terminated with SIGTERM without losing held output", () => {
-	const parser = new ReasoningBuffer()
-	expect(parser.push("<think>Still working")).toBe("")
+it("recovers an idle pure worker terminated with SIGTERM", () => {
+	expect(responseCall("visible", ["<think>Private</think>Still working"])).toBe("Still working")
 	killWorker("SIGTERM")
-	expect(parser.push("</think>Done")).toBe("<think>Still working</think>Done")
+	expect(responseCall("visible", ["<think>Private</think>Done"])).toBe("Done")
 })
 
 it("rebuilds a lost metadata owner without failing the caller or starting inference", async () => {

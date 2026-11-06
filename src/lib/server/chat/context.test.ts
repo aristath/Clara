@@ -690,11 +690,11 @@ it.each(["thought", "self-directed", "delegated"])(
 			signal: new AbortController().signal,
 		})
 		expect(prepared.settings.defaultModel).toBe("subconcious")
-		expect((await import("../integrations/llm")).createLLMClient).toHaveBeenLastCalledWith(
-			expect.anything(),
-			expect.anything(),
-			"background",
-		)
+		expect(prepared.client).toEqual({
+			baseURL: settings.llmBaseUrl,
+			apiKey: settings.llmApiKey,
+			priority: "background",
+		})
 		expect(prepared.subconsciousModel).toBe(true)
 		expect(prepared.toolPermissionScope.profile).toBe(kind === "self-directed" ? "inner_autonomy" : "inner_thought")
 		expect(prepared.toolContext.profile).toBe(prepared.toolPermissionScope.profile)
@@ -712,7 +712,7 @@ it.each(["thought", "self-directed", "delegated"])(
 
 it("switches only a foreground chat's model and connection, retaining foreground context and permissions", async () => {
 	const { loadSettings } = await import("../core/settings")
-	const { createLLMClient, fetchModelContextWindow } = await import("../integrations/llm")
+	const { fetchModelContextWindow } = await import("../integrations/llm")
 	const { defaultToolIntentGuard } = await import("@clara/shared")
 	const original = {
 		...settings,
@@ -732,7 +732,11 @@ it("switches only a foreground chat's model and connection, retaining foreground
 		vi.mocked(loadSettings).mockResolvedValueOnce({ ...original })
 		const sub = await prepare()
 		expect(sub.settings.defaultModel).toBe("configured-subconscious")
-		expect(createLLMClient).toHaveBeenLastCalledWith(settings.llmBaseUrl, settings.llmApiKey, "interactive")
+		expect(sub.client).toEqual({
+			baseURL: settings.llmBaseUrl,
+			apiKey: settings.llmApiKey,
+			priority: "interactive",
+		})
 		expect(fetchModelContextWindow).toHaveBeenLastCalledWith(
 			settings.llmBaseUrl,
 			settings.llmApiKey,
@@ -750,7 +754,11 @@ it("switches only a foreground chat's model and connection, retaining foreground
 		mocks.sessionMeta = JSON.stringify({ chat_brain: "normal" })
 		const restored = await prepare()
 		expect(restored.settings.defaultModel).toBe("model")
-		expect(createLLMClient).toHaveBeenLastCalledWith(settings.llmBaseUrl, settings.llmApiKey, "interactive")
+		expect(restored.client).toEqual({
+			baseURL: settings.llmBaseUrl,
+			apiKey: settings.llmApiKey,
+			priority: "interactive",
+		})
 		await Promise.all([normal.mcpLease.release(), sub.mcpLease.release(), restored.mcpLease.release()])
 	} finally {
 		vi.unstubAllEnvs()

@@ -1,3 +1,4 @@
+import { resolveReasoningEffort } from "../llm/model-routing"
 import { interpretationCall } from "./interpretation-engine"
 import { resolvePlaybookCwd } from "../core/workspace"
 import { isInnerProfile } from "@clara/shared"
@@ -14,7 +15,7 @@ import type { Settings } from "$lib/types/settings"
 import { emitToLiveRunStream, finishLiveRunStream } from "./live-run-streams"
 import { emitPlaybookActivity, emitPlaybookExecutionActivity } from "./activity"
 import { getAppHandle, type PlaybookRun, type PlaybookRunStatus } from "../core/app-store"
-import { errorMessage, resolveReasoningEffort } from "@clara/shared"
+import { errorMessage } from "@clara/shared"
 
 export interface PumpRunOptions {
 	toolPermissionScope?: ToolPermissionScope

@@ -1,5 +1,6 @@
+import { resolveReasoningEffort } from "../llm/model-routing"
 import { getAppHandle, type AppHandle, type WorkItem } from "../core/app-store"
-import { resolveReasoningEffort } from "@clara/shared"
+
 import { loadSettings } from "../core/settings"
 import { runWithUserContext } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"

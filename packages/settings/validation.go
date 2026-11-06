@@ -270,7 +270,7 @@ func validateDevice(v any, microphones int) *j.Object {
 		out.Set("toolPermissions", normalizedPermissions(r.Get("toolPermissions")))
 	}
 	if r.Has("toolIntentGuard") {
-		out.Set("toolIntentGuard", normalizedGuard(r.Get("toolIntentGuard")))
+		out.Set("toolIntentGuard", NormalizeToolIntentGuard(r.Get("toolIntentGuard")))
 	}
 	if r.Has("autonomy") {
 		out.Set("autonomy", normalizedAutonomy(r.Get("autonomy")))

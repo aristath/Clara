@@ -125,39 +125,8 @@ func (r *Reasoning) Push(s string, final bool) []any {
 	}
 	return out
 }
-func ReasoningState(v *Object) *Reasoning {
-	r := &Reasoning{lineStart: true}
-	if v == nil {
-		return r
-	}
-	r.pending = text(v.Get("pending"))
-	r.thought = truth(v.Get("thought"))
-	r.inline = int(num(v.Get("inline")))
-	r.indentation = int(num(v.Get("indentation")))
-	r.escapes = int(num(v.Get("escapes")))
-	r.fence = byte(num(v.Get("fence")))
-	r.fenceLength = int(num(v.Get("fenceLength")))
-	r.lineStart = truth(v.Get("lineStart"))
-	return r
-}
-func (r *Reasoning) State() *Object {
-	return New("pending", r.pending, "thought", r.thought, "inline", r.inline, "indentation", r.indentation, "escapes", r.escapes, "fence", int(r.fence), "fenceLength", r.fenceLength, "lineStart", r.lineStart)
-}
-func SourceState(v *Object) *Source {
-	g := &Source{prefix: true}
-	if v != nil {
-		g.pending = text(v.Get("pending"))
-		g.prefix = truth(v.Get("prefix"))
-		g.reasoning = truth(v.Get("reasoning"))
-		g.compacted = truth(v.Get("compacted"))
-	}
-	return g
-}
-func (g *Source) State() *Object {
-	return New("pending", g.pending, "prefix", g.prefix, "reasoning", g.reasoning, "compacted", g.compacted)
-}
 
-// The host can split a UTF-16 surrogate pair across chunks. Preserve its code units in held suffixes.
+// Provider chunks can split a UTF-16 surrogate pair; retain its code units.
 func splitTail(s string, count int) (string, string) {
 	units := j.CodeUnits(s)
 	if len(units) <= count {

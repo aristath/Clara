@@ -16,21 +16,13 @@ import { loadSettings } from "../core/settings"
 import { defaultWorkspace, expandSettings } from "../core/workspace"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, loadSkill, sanitizeSkillId, type Skill } from "../instructions/skills"
-import { createLLMClient, fetchModelContextWindow } from "../integrations/llm"
+import { fetchModelContextWindow } from "../integrations/llm"
 import { acquireMcpPool, type MCPPoolLease } from "../integrations/mcp-pool"
 import { type AgentRunOpts, type ToolContext } from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { createRunToolExposure, type ToolExposure } from "./tool-exposure"
 import type { Settings } from "$lib/types/settings"
-import {
-	resolveChatBrain,
-	resolveChatReasoningEffort,
-	resolveWorkerReasoningEffort,
-	reasoningOptions,
-	isSlashCommandName,
-	parseSlashCommand,
-	isInnerProfile,
-} from "@clara/shared"
+import { isSlashCommandName, parseSlashCommand, isInnerProfile } from "@clara/shared"
 import { loadRecollections } from "../memory/context"
 import type { Recollection } from "./related-memories"
 import { toWireMessages, toPlanningWireMessages, type IncomingChatMessage } from "./messages"
@@ -39,7 +31,8 @@ import { chatStore } from "./file-store"
 import type { FileChatMessage } from "./markdown"
 import { parseWorkerSessionMetadata, parseAutonomySessionMetadata, isInnerThoughtMetadata } from "./internal-sessions"
 import { innerObservations } from "../inner-voice/store"
-import { subconciousConnection } from "../integrations/subconcious"
+import { routeModel } from "../llm/model-routing"
+import { responseCall } from "../llm/response-engine"
 import type { JobOwner } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import { compactContextMessages, compactionFingerprint } from "./compact-view"
@@ -93,17 +86,18 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const profile =
 		worker?.system.profile ??
 		(innerThought ? "inner_thought" : autonomy?.system.autonomyKind === "generic" ? "inner_autonomy" : "chat")
-	const subconsciousModel =
-		isInnerProfile(profile) ||
-		(profile === "chat" && resolveChatBrain(parseSessionMetadata(session?.meta).chat_brain) === "subconscious")
-	if (subconsciousModel) {
-		const connection = await subconciousConnection()
-		settings.defaultModel = settings.innerVoiceModel ?? "subconcious"
-		settings.llmBaseUrl = connection.baseUrl
-		settings.llmApiKey = connection.apiKey
-	}
-	if (isInnerProfile(profile)) settings.toolIntentGuard = { ...settings.toolIntentGuard!, enabled: false }
-	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
+	const route = await routeModel(settings, {
+		kind: "chat",
+		profile,
+		brain: parseSessionMetadata(session?.meta).chat_brain,
+		background: Boolean(autonomy) || innerThought || privateWorker,
+		worker: !!worker,
+		selectedEffort: parseSessionMetadata(session?.meta).reasoning_effort,
+		newThought: input.newThoughtMessageId !== undefined,
+	})
+	Object.assign(settings, route.overrides)
+	const { subconsciousModel, client } = route
+	const effectiveReasoningEffort = route.effectiveReasoningEffort ?? undefined
 
 	const sourceMessages = resolveRunMessages(input.messages, input.sessionId)
 	const request = sourceMessages.findLast(
@@ -137,16 +131,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	if (agentId && !agent) throw new Error(`Agent '${agentId}' not found`)
 	const forcedSkill = await resolveForcedSkill(input)
 
-	const selectedEffort = parseSessionMetadata(session?.meta).reasoning_effort
-	let effectiveReasoningEffort =
-		worker && selectedEffort !== "off"
-			? resolveWorkerReasoningEffort(settings, selectedEffort)
-			: resolveChatReasoningEffort(settings, selectedEffort)
-	if (input.newThoughtMessageId !== undefined && (!effectiveReasoningEffort || effectiveReasoningEffort === "off")) {
-		const { defaultEffort, levels } = reasoningOptions(settings)
-		effectiveReasoningEffort = defaultEffort !== "off" ? defaultEffort : levels.find((level) => level !== "off")
-	}
-	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
+	const effectiveTemperature =
+		responseCall<number | null>("model-temperature", [input.temperature, agent?.temperature]) ?? undefined
+
 	const planning = messages.map((message) => {
 		const options = {
 			model: settings.defaultModel,
@@ -166,11 +153,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		...observations.filter((m) => messageReference(m)?.messageId === entry.message.id),
 	])
 
-	const client = createLLMClient(
-		settings.llmBaseUrl,
-		settings.llmApiKey,
-		autonomy || innerThought || privateWorker ? "background" : "interactive",
-	)
 	const modelContextWindow = await fetchModelContextWindow(
 		settings.llmBaseUrl,
 		settings.llmApiKey,
@@ -181,7 +163,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const workspace = worker?.system.workspace ?? (settings.workspace || defaultWorkspace())
 	const toolContext: ToolContext = {
 		profile,
-		reasoningLevels: reasoningOptions(settings).levels,
+		reasoningLevels: route.reasoningLevels,
 		skills: skills.length > 0 ? skills : undefined,
 		sessionId: input.sessionId,
 		parentJobId: worker?.system.jobId,

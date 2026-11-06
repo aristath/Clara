@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { nativeRequest, type ModelClient, type NativeRequestOptions } from "./native-request"
+import { nativeRequest, type ModelClient, type NativeRequestOptions, type CompletionInput } from "./native-request"
 import { responseCall } from "./response-engine"
 import type { LoopGuardConfig } from "./repetition-guard"
 
@@ -19,47 +19,16 @@ export async function* streamLoopProtectedChatCompletion(
 
 export async function createLoopProtectedChatCompletion(
 	client: ModelClient,
-	params: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,
+	params: CompletionInput,
 	options: LoopProtectedChatOptions = {},
 ): Promise<OpenAI.Chat.ChatCompletion> {
-	let content = ""
-	for await (const chunk of streamLoopProtectedChatCompletion(
-		client,
-		{
-			...params,
-			stream: true,
-		},
-		{
-			...options,
-			onLoopDetected: async (event) => {
-				content = ""
-				await options.onLoopDetected?.(event)
-			},
-		},
-	)) {
-		for (const choice of chunk.choices) {
-			const delta = choice.delta
-			if (delta?.content) content += delta.content
-		}
+	const request = nativeRequest(client, params, options, "completion")
+	const result = await request.next()
+	if (!result.done || !result.value) {
+		await request.return(undefined)
+		throw new Error("Model returned no completion")
 	}
-	return {
-		id: "loop-protected",
-		object: "chat.completion",
-		created: Math.floor(Date.now() / 1000),
-		model: params.model,
-		choices: [
-			{
-				index: 0,
-				message: {
-					role: "assistant",
-					content,
-					refusal: null,
-				},
-				finish_reason: "stop",
-				logprobs: null,
-			},
-		],
-	}
+	return result.value
 }
 
 export function normalizeChatRequest(

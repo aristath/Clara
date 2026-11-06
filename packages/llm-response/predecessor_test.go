@@ -32,6 +32,20 @@ func TestPredecessor(t *testing.T) {
 			// These retired RPC bookkeeping operations had no model-facing result.
 			// Actual request tests exercise native timers, bounded tails and cancellation.
 			continue
+		case "delta":
+			actual = Delta(obj(arr(c.Get("args"))[0]), false)
+		case "reasoning-delta":
+			actual = Delta(obj(arr(c.Get("args"))[0]), true).Get("reasoning")
+		case "calls":
+			calls := Calls{}
+			for _, delta := range arr(arr(c.Get("args"))[0]) {
+				calls.Add(obj(delta), false)
+			}
+			actual = calls.Result(false)
+		case "xml":
+			actual = XML(text(arr(c.Get("args"))[0]))
+		case "strip-xml":
+			actual = StripXML(text(arr(c.Get("args"))[0]))
 		case "history":
 			actual = History(arr(arr(c.Get("args"))[0]))
 		case "rejects-system":
@@ -66,43 +80,41 @@ func TestPredecessor(t *testing.T) {
 	}
 	for index, v := range arr(root.Get("sessions")) {
 		c := obj(v)
-		var state any
+		reasoning, source, wrapper := &Reasoning{lineStart: true}, &Source{prefix: true}, &Wrapper{}
 		held := []string{}
 		for at, v := range arr(c.Get("steps")) {
 			step := obj(v)
 			args := arr(step.Get("args"))
 			kind := text(c.Get("kind"))
-			var reply any
-			var err error
-			if kind == "wrapper" {
-				reply, err = Run(New("op", "wrap", "args", append([]any{state, step.Get("method")}, args...)))
-			} else {
-				reply, err = Run(New("op", kind+"-push", "args", append([]any{state}, args...)))
-			}
-			r := obj(reply)
-			state = r.Get("state")
-			actual := r.Get("output")
-			if kind == "reasoning" {
-				actual = ""
-				out := ""
-				for _, v := range arr(r.Get("parts")) {
+			actual := ""
+			switch kind {
+			case "wrapper":
+				if step.Get("method") == "finalize" {
+					actual = wrapper.Finalize()
+				} else {
+					actual = wrapper.Push(text(args[0]), text(args[1]))
+				}
+			case "source":
+				actual = source.Push(j.String(args[0]), truth(args[1]))
+			case "reasoning":
+				for _, v := range reasoning.Push(j.String(args[0]), truth(args[1])) {
 					p := obj(v)
 					switch p.Get("kind") {
 					case "hold":
 						held = append(held, text(p.Get("text")))
 					case "flush":
-						out += strings.Join(held, "")
+						actual += strings.Join(held, "")
 						held = nil
 					case "text":
-						out += text(p.Get("text"))
+						actual += text(p.Get("text"))
 					}
 				}
-				actual = out
 			}
-			if err != nil || !j.DeepEqual(wire(actual), step.Get("value")) {
-				t.Errorf("session%d %s step%d got%s err%v want%s", index, kind, at, js(actual), err, js(step.Get("value")))
+			if !j.DeepEqual(wire(actual), step.Get("value")) {
+				t.Errorf("session%d %s step%d got%s want%s", index, kind, at, js(actual), js(step.Get("value")))
 			}
 		}
+
 	}
 
 }

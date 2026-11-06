@@ -546,3 +546,75 @@ describe("streamWithTools", () => {
 		}).rejects.toThrow("Failed to parse input")
 	})
 })
+
+it("retains a real tool job receipt when the native loop dies during its physical callback", async () => {
+	const { execFileSync } = await import("node:child_process")
+	const { resolve } = await import("node:path")
+	const { getToolJobStore } = await import("../tools/jobs/runtime-store")
+	const sessionId = "native-loop-tool-receipt"
+	let acceptedId = ""
+	fixtureSession(chatStore(), sessionId)
+	const provider = vi.fn(() =>
+		Promise.resolve(
+			chunkStream([
+				{
+					choices: [
+						{
+							delta: {
+								tool_calls: [
+									{
+										index: 0,
+										id: "accepted-native-worker",
+										function: { name: "mcp__effect__fixture", arguments: '{"count":"3"}' },
+									},
+								],
+							},
+						},
+					],
+				},
+			]),
+		),
+	)
+	callTool.mockImplementationOnce(() => {
+		const running = getToolJobStore().latestCall("accepted-native-worker", sessionId)
+		expect(running).toMatchObject({ status: "running" })
+		acceptedId = running!.id
+		const children = execFileSync(
+			"pgrep",
+			["-P", String(process.pid), "-f", resolve(".bin/llm-response") + " --request"],
+			{ encoding: "utf8" },
+		)
+			.trim()
+			.split("\n")
+		expect(children).toHaveLength(1)
+		process.kill(Number(children[0]), "SIGKILL")
+		return Promise.resolve({ text: "Accepted receipt", isError: false, images: [] })
+	})
+	const lease: MCPPoolLease = {
+		...emptyMcpLease(),
+		handles: () => [
+			{
+				name: "effect",
+				generation: "effect",
+				tools: [
+					{ name: "fixture", inputSchema: { type: "object", properties: { count: { type: "number" } } } },
+				],
+			},
+		],
+	}
+	const client = await modelTestClient(provider)
+	await expect(async () => {
+		for await (const chunk of streamWithTools(client, "configured", "Perform the fixture", lease, {
+			contextWindow: 64000,
+			toolCtx: { sessionId },
+		}))
+			void chunk
+	}).rejects.toThrow("disconnected")
+	const store = getToolJobStore()
+	const job = store.getMetadata(acceptedId)
+	expect(job).toMatchObject({ status: "succeeded", owner: { sessionId } })
+	expect(store.getResult(acceptedId)).toMatchObject({ ok: true, text: "Accepted receipt" })
+	expect(callTool.mock.calls[0][1]).toMatchObject({ args: { count: 3 } })
+	expect(callTool).toHaveBeenCalledOnce()
+	expect(provider).toHaveBeenCalledOnce()
+})

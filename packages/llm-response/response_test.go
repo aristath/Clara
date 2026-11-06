@@ -8,7 +8,7 @@ import (
 )
 
 func TestCalculationsPreserveInputAcrossConcurrentCalls(t *testing.T) {
-	q := New("op", "reasoning-push", "args", []any{nil, "Before <think>held", false})
+	q := New("op", "model-route", "args", []any{New("kind", "chat", "profile", "inner_thought", "background", true, "settings", New("defaultModel", "configured"), "connection", New("baseUrl", "http://configured/v1", "apiKey", "fixture"))})
 	before := js(q)
 	var group sync.WaitGroup
 	for range 16 {
@@ -34,25 +34,21 @@ func TestIncompleteIndexesRecoverAtTheCurrentCall(t *testing.T) {
 		t.Fatalf("lost recoverable fragment: %s", js(result))
 	}
 }
-func TestHeldReasoningUsesSmallStateAndReturnsRawPieces(t *testing.T) {
-	first, _ := Run(New("op", "reasoning-push", "args", []any{nil, "<think>" + string(make([]byte, 10000)), false}))
-	reply := obj(first)
-	if len(j.Encode(reply.Get("state"))) > 300 {
-		t.Fatal("parser state retained the held body")
-	}
-	if len(arr(reply.Get("parts"))) == 0 {
-		t.Fatal("held bytes were lost")
+func TestHeldReasoningReturnsRawPiecesWithoutRetainingItsBody(t *testing.T) {
+	r := Reasoning{lineStart: true}
+	parts := r.Push("<think>"+string(make([]byte, 10000)), false)
+	if len(r.pending) > 7 || len(parts) == 0 {
+		t.Fatal("held bytes lost or retained in pending prefix")
 	}
 }
 
 func TestChatIndexesAreCanonicalAndFragmentsAreRetained(t *testing.T) {
-	value, err := Run(New("op", "chat-calls", "args", []any{[]any{New("index", "2", "id", "c", "function", New("name", "read", "arguments", "{")), New("function", New("arguments", "}"))}}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := arr(value)
+	c := Calls{}
+	c.Add(New("index", "2", "id", "c", "function", New("name", "read", "arguments", "{")), true)
+	c.Add(New("function", New("arguments", "}")), true)
+	calls := c.Result(true)
 	if len(calls) != 1 || obj(calls[0]).Get("index") != float64(2) || obj(obj(calls[0]).Get("function")).Get("arguments") != "{}" {
-		t.Fatalf("lost fragment or index: %s", js(value))
+		t.Fatalf("lost fragment or index: %s", js(calls))
 	}
 }
 
@@ -96,22 +92,32 @@ func TestMalformedHistoryKeepsOpaqueNumericIdentitiesDistinct(t *testing.T) {
 	}
 }
 
-func TestStringConcatenationBoundariesAcceptEquivalentNumericText(t *testing.T) {
-	for _, operation := range []string{"reasoning-push", "source-push"} {
-		value, err := Run(New("op", operation, "args", []any{nil, 3, false}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		reply := obj(value)
-		if operation == "source-push" {
-			if reply.Get("output") != "3" {
-				t.Fatal("numeric source text lost")
-			}
-		} else {
-			parts := arr(reply.Get("parts"))
-			if len(parts) != 1 || obj(parts[0]).Get("text") != "3" {
-				t.Fatal("numeric response text lost")
-			}
+func TestXMLKeepsStructuredParametersAndFreeText(t *testing.T) {
+	calls := XML(`<tool_call><function=todo_add><parameter=tags>["house","civil-engineer"]</parameter><parameter=count>3</parameter><parameter=done>true</parameter><parameter=title>Call the engineer</parameter></function></tool_call>`)
+	if len(calls) != 1 {
+		t.Fatal(js(calls))
+	}
+	args, err := j.Decode([]byte(text(obj(calls[0]).Get("arguments"))))
+	if err != nil || !j.DeepEqual(args, New("tags", []any{"house", "civil-engineer"}, "count", 3, "done", true, "title", "Call the engineer")) {
+		t.Fatal(js(args), err)
+	}
+	calls = XML(`<tool_call><function=run-foo>{}</tool_call><tool_call><function=truncated>{</tool_call>`)
+	if len(calls) != 1 || obj(calls[0]).Get("name") != "run-foo" {
+		t.Fatal(js(calls))
+	}
+	if StripXML("Before <tool_call><function=a>{}</function></tool_call> after") != "Before  after" {
+		t.Fatal("XML markup escaped prose removal")
+	}
+}
+
+func TestInvalidCallEntriesDoNotDiscardValidProviderFragments(t *testing.T) {
+	for _, chat := range []bool{false, true} {
+		calls := Calls{}
+		calls.Add(nil, chat)
+		calls.Add(New("index", 0, "id", "valid", "function", New("name", "read", "arguments", "{}")), chat)
+		calls.Add(nil, chat)
+		if len(calls.Result(chat)) != 1 {
+			t.Fatal("valid call lost", chat)
 		}
 	}
 }

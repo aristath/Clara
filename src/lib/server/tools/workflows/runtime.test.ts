@@ -42,7 +42,8 @@ vi.mock("../../core/settings", () => ({
 	}),
 	loadSettings: () =>
 		Promise.resolve({
-			llmBaseUrl: "http://model.invalid/v1",
+			llmBaseUrl: modelConnection.baseURL,
+			llmApiKey: modelConnection.apiKey,
 			defaultModel: "test-model",
 			reasoningLevels: mocks.reasoningLevels,
 			defaultReasoningEffort: mocks.defaultReasoningEffort,
@@ -72,7 +73,6 @@ vi.mock("../../instructions/skills", async (original) => ({
 }))
 vi.mock("../../integrations/llm", async (original) => ({
 	...(await original<typeof import("../../integrations/llm")>()),
-	createLLMClient: () => modelConnection,
 	fetchModelContextWindow: () => Promise.resolve(262144),
 }))
 vi.mock("../../integrations/mcp-pool", () => ({

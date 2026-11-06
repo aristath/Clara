@@ -37,6 +37,9 @@ type Calls struct {
 }
 
 func (c *Calls) Add(delta *Object, chat bool) {
+	if delta == nil {
+		return
+	}
 	if c.calls == nil {
 		c.calls = map[float64]*callState{}
 	}

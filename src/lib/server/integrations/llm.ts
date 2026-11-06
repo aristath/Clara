@@ -1,5 +1,5 @@
 import { errorMessage, type ModelCapabilities } from "@clara/shared"
-import { responseMetadata } from "../llm/response-engine"
+import { responseMetadata, responseCall } from "../llm/response-engine"
 import type { ModelClient } from "../llm/native-request"
 export { createChatCompletion, streamChatCompletion } from "../llm/native-request"
 export type { ModelClient } from "../llm/native-request"
@@ -16,7 +16,7 @@ export function createLLMClient(
 	apiKey?: string,
 	priority: InferencePriority = "normal",
 ): ModelClient {
-	return { baseURL: baseUrl ?? "http://localhost:8080/v1", apiKey: apiKey ?? "local", priority }
+	return responseCall("model-connection", [baseUrl, apiKey, priority])
 }
 export async function checkLLMHealth(baseUrl?: string, apiKey?: string, timeoutMs = 2000): Promise<LLMHealth> {
 	try {

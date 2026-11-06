@@ -404,7 +404,16 @@ func ServeRequest(ctx context.Context, input io.Reader, output io.Writer) error 
 			return nil, context.Cause(ctx)
 		}
 	}
-	if err := Execute(ctx, initial, emit, callback); err != nil {
+	run := Execute
+	switch initial.Get("mode") {
+	case "completion":
+		run = ExecuteCompletion
+	case "agent":
+		run = ExecuteAgent
+	case "chat":
+		run = ExecuteChat
+	}
+	if err := run(ctx, initial, emit, callback); err != nil {
 		return emit(New("type", "error", "error", errorValue(err)))
 	}
 	return emit(New("type", "done"))

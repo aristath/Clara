@@ -226,7 +226,6 @@ src/lib/server/chat/
   messages.ts
   search.ts
   assets.ts
-  think-wrapper.ts
   memory-review.ts
 
 src/lib/server/tasks/
@@ -248,7 +247,7 @@ src/lib/server/autonomy/
 
 src/lib/server/llm/
   tool-loop.ts
-  xml-tool-calls.ts
+  tool-calls.ts
 
 src/lib/server/observability/
   activity.ts

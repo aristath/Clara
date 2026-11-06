@@ -53,7 +53,7 @@ func TestToolPolicyTypeScriptPredecessor(t *testing.T) {
 			// The goal explicitly forbids missing metadata becoming permissive. The
 			// immutable predecessor capture exposes controls in these two missing-row cases.
 			scope := obj(q.Get("scope"))
-			if q.Get("command") == "filter" && q.Has("rows") && len(arr(q.Get("rows"))) == 0 && innerToolProfile(str(scope.Get("profile"))) {
+			if q.Get("command") == "filter" && q.Has("rows") && len(arr(q.Get("rows"))) == 0 && IsInnerProfile(str(scope.Get("profile"))) {
 				if len(arr(c.Get("value"))) == 0 {
 					t.Fatal("Missing predecessor defect capture")
 				}
