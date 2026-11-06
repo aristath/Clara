@@ -7,6 +7,7 @@ export function observeReadReceipts(
 	markRead: (sessionId: string, receipts: { id: number; token: string }[], signal: AbortSignal) => Promise<unknown>,
 	onRead: () => void,
 	isObscured: () => boolean = () => false,
+	bottomCover?: HTMLElement,
 ) {
 	if (!messages.some((message) => message.read_token)) return
 	const expected = new Map(
@@ -33,13 +34,17 @@ export function observeReadReceipts(
 		)
 			return
 		const bounds = root.getBoundingClientRect()
+		const visibleBottom = Math.min(
+			window.innerHeight,
+			bottomCover?.getBoundingClientRect().top ?? window.innerHeight,
+		)
 		const receipts = [...visible]
 			.filter((marker) => {
 				const box = marker.getBoundingClientRect()
 				return (
 					box.bottom > bounds.top &&
 					box.bottom <= bounds.bottom &&
-					box.bottom <= window.innerHeight &&
+					box.bottom <= visibleBottom &&
 					!handled.has(`${marker.dataset.readMessageId}:${marker.dataset.readToken}`)
 				)
 			})
@@ -72,7 +77,7 @@ export function observeReadReceipts(
 			}
 			attempt()
 		},
-		{ root, threshold: 1 },
+		{ root: null, threshold: 1 },
 	)
 	for (const marker of markers) observer.observe(marker)
 	// Closing a drawer or modal reveals the reply without necessarily causing a scroll/focus event.
@@ -81,7 +86,10 @@ export function observeReadReceipts(
 	window.addEventListener("focus", attempt)
 	window.addEventListener("online", attempt)
 	document.addEventListener("visibilitychange", attempt)
-	root.addEventListener("scroll", attempt, { passive: true })
+	document.addEventListener("scroll", attempt, true)
+	window.addEventListener("resize", attempt)
+	const coverResize = typeof ResizeObserver !== "undefined" && bottomCover ? new ResizeObserver(attempt) : undefined
+	if (bottomCover) coverResize?.observe(bottomCover)
 	return () => {
 		controller.abort()
 		observer.disconnect()
@@ -90,6 +98,8 @@ export function observeReadReceipts(
 		window.removeEventListener("focus", attempt)
 		window.removeEventListener("online", attempt)
 		document.removeEventListener("visibilitychange", attempt)
-		root.removeEventListener("scroll", attempt)
+		document.removeEventListener("scroll", attempt, true)
+		window.removeEventListener("resize", attempt)
+		coverResize?.disconnect()
 	}
 }

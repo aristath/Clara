@@ -263,8 +263,12 @@ try {
 		marker.dataset.readMessageId = "901"
 		marker.dataset.readToken = "version-1"
 		marker.style.cssText = "display:block;height:1px"
-		root.append(marker)
-		document.body.append(root)
+		const spacer = document.createElement("div")
+		spacer.style.height = "80px"
+		root.append(spacer, marker)
+		const cover = document.createElement("div")
+		cover.style.cssText = "position:fixed;top:50px;right:0;width:100px;height:50px;background:black"
+		document.body.append(root, cover)
 		let covered = true
 		const calls = []
 		const stop = window.messageFixture.helpers.observeReadReceipts(
@@ -276,17 +280,23 @@ try {
 			},
 			() => {},
 			() => covered,
+			cover,
 		)
 		await new Promise((resolve) => setTimeout(resolve, 100))
 		const whileCovered = calls.length
 		covered = false
 		root.dispatchEvent(new Event("scroll"))
 		await new Promise((resolve) => setTimeout(resolve, 100))
+		const behindComposer = calls.length
+		cover.style.top = "90px"
+		cover.style.height = "10px"
+		await new Promise((resolve) => setTimeout(resolve, 100))
 		stop()
 		root.remove()
-		return { whileCovered, calls }
+		cover.remove()
+		return { whileCovered, behindComposer, calls }
 	})
-	assert.deepEqual(readState, { whileCovered: 0, calls: [{ id: 901, token: "version-1" }] })
+	assert.deepEqual(readState, { whileCovered: 0, behindComposer: 0, calls: [{ id: 901, token: "version-1" }] })
 
 	assert.deepEqual(errors, [])
 	console.log(

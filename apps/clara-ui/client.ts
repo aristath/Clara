@@ -19,7 +19,7 @@ export { groupMessageActivities } from "./src/features/chat/messages/activity-gr
 export { toolCallStatus } from "./src/features/chat/messages/tool-status"
 
 export { reconnectChatStream, waitForChatReconnect } from "./src/features/chat/stream-reconnect"
-export { isChatViewportNearBottom } from "./src/features/chat/scroll-follow"
+export { isChatViewportNearBottom, chatScrollViewport } from "./src/features/chat/scroll-follow"
 export { observeReadReceipts } from "./src/features/chat/read-receipts"
 export { readPcm } from "./src/features/chat/messages/read-pcm"
 export { bufferedPcm, SPEECH_RECIPE_MIME } from "../../packages/clara-shared/src/speech"

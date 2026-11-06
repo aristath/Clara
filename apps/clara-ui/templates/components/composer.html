@@ -3,9 +3,10 @@
 	.chat-workspace {
 		display: flex;
 		flex-direction: column;
-		height: 100dvh;
+		--chat-bottom-inset: var(--clara-systembar-height, 0px);
+		min-height: var(--clara-page-height, 100dvh);
 		box-sizing: border-box;
-		padding: 0 1rem;
+		padding: 0 1rem var(--chat-bottom-inset);
 		max-width: 62rem;
 		margin: auto;
 		color: var(--clara-text-secondary);
@@ -15,11 +16,19 @@
 	.chat-history {
 		flex: 1;
 		min-width: 0;
-		min-height: 0;
-		overflow-x: hidden;
-		overflow-y: auto;
-		overscroll-behavior: contain;
 		overflow-wrap: anywhere;
+	}
+	:root[data-terminal-open="true"] .chat-workspace {
+		--chat-bottom-inset: 0px;
+		min-height: calc(var(--clara-page-height) - var(--clara-systembar-height, 0px));
+	}
+	.chat-dock {
+		position: sticky;
+		bottom: var(--chat-bottom-inset);
+		z-index: 2;
+		flex: none;
+		background: var(--clara-background);
+		padding-top: 0.25rem;
 	}
 	.chat-message-stack {
 		display: flex;
@@ -247,7 +256,6 @@
 		x-ref="history"
 		role="log"
 		aria-label="Messages"
-		@scroll.passive="followLatest = isChatViewportNearBottom($event.target)"
 	>
 		<div class="chat-message-stack">
 			<button class="chat-load-more" type="button" x-show="hasEarlier" @click="loadEarlier()">Load more</button>
@@ -306,191 +314,202 @@
 			</div>
 		</div>
 	</div>
-	<div
-		class="chat-status"
-		role="status"
-		aria-live="polite"
-		aria-label="Live connection"
-		x-show="profile && liveStatus !== 'live'"
-		x-text="liveStatus === 'connecting' ? 'Connecting…' : 'Live updates disconnected; reconnecting…'"
-	></div>
-	<div class="chat-status" role="status" aria-live="polite" x-show="running" x-text="processingLabel"></div>
-	<div class="chat-status" role="status" x-show="recallBusy || recallError">
-		<span x-text="recallBusy ? 'Preparing memories…' : 'Memories could not be prepared: ' + recallError"></span>
-		<button type="button" x-show="recallError && !recallBusy" @click="prepareRecall(true)">Retry memories</button>
-	</div>
-	<p class="chat-status" role="status" x-show="notice" x-text="notice"></p>
-	<p class="chat-status chat-error" role="alert" x-show="error || historyError" x-text="error || historyError"></p>
-	<button
-		type="button"
-		x-show="historyError && selectedId"
-		style="align-self: flex-start; margin-bottom: 0.5rem"
-		@click="refresh()"
-	>
-		Retry loading chat
-	</button>
-
-	<form
-		class="chat-composer"
-		@submit.prevent="send()"
-		:aria-busy="draining"
-		@keydown.escape="dismissSuggestions(); attachmentMenu = false"
-	>
+	<div class="chat-dock" x-ref="dock">
 		<div
-			class="chat-suggestions"
-			x-show="emojiMatches.length"
-			style="display: none"
-			role="listbox"
-			id="emoji-suggestions"
-			aria-label="Emoji suggestions"
-		>
-			<template x-for="(item, index) in emojiMatches" :key="item.name"
-				><button
-					type="button"
-					role="option"
-					:id="'emoji-' + index"
-					:aria-selected="emojiIndex === index"
-					@mousedown.prevent
-					@click="chooseEmoji(item)"
-				>
-					<span x-text="item.emoji + ' :' + item.name + ':'"></span></button
-			></template>
-		</div>
-		<div
-			class="chat-suggestions"
-			x-show="!emojiMatches.length && (panel || slashMatches.length)"
-			style="display: none"
-			aria-label="Commands"
-		>
-			<button type="button" class="panel-close" @click="dismissSuggestions()" aria-label="Close commands">
-				×
+			class="chat-status"
+			role="status"
+			aria-live="polite"
+			aria-label="Live connection"
+			x-show="profile && liveStatus !== 'live'"
+			x-text="liveStatus === 'connecting' ? 'Connecting…' : 'Live updates disconnected; reconnecting…'"
+		></div>
+		<div class="chat-status" role="status" aria-live="polite" x-show="running" x-text="processingLabel"></div>
+		<div class="chat-status" role="status" x-show="recallBusy || recallError">
+			<span x-text="recallBusy ? 'Preparing memories…' : 'Memories could not be prepared: ' + recallError"></span>
+			<button type="button" x-show="recallError && !recallBusy" @click="prepareRecall(true)">
+				Retry memories
 			</button>
-			<template x-for="item in panelItems" :key="item.name"
-				><button type="button" @click="chooseCommand(item)">
-					<span x-text="item.usage || item.name"></span
-					><small x-text="item.description || ''"></small></button
-			></template>
 		</div>
-		<div class="chat-pending" x-show="attachments.length">
-			<template x-for="file in attachments" :key="file.key"
-				><div>
-					<template x-if="file.part?.type === 'image'"
-						><img :src="file.part.url || clara.assets.url(file.part.assetId)" :alt="file.name"
-					/></template>
-					<span x-text="file.name"></span
-					><small
-						x-text="file.error || (file.part ? file.part.type === 'external_context' ? attachmentDetail(file.part.mimeType, file.part.sizeBytes) : '' : ' Uploading…')"
-					></small>
+		<p class="chat-status" role="status" x-show="notice" x-text="notice"></p>
+		<p
+			class="chat-status chat-error"
+			role="alert"
+			x-show="error || historyError"
+			x-text="error || historyError"
+		></p>
+		<button
+			type="button"
+			x-show="historyError && selectedId"
+			style="align-self: flex-start; margin-bottom: 0.5rem"
+			@click="refresh()"
+		>
+			Retry loading chat
+		</button>
+
+		<form
+			class="chat-composer"
+			@submit.prevent="send()"
+			:aria-busy="draining"
+			@keydown.escape="dismissSuggestions(); attachmentMenu = false"
+		>
+			<div
+				class="chat-suggestions"
+				x-show="emojiMatches.length"
+				style="display: none"
+				role="listbox"
+				id="emoji-suggestions"
+				aria-label="Emoji suggestions"
+			>
+				<template x-for="(item, index) in emojiMatches" :key="item.name"
+					><button
+						type="button"
+						role="option"
+						:id="'emoji-' + index"
+						:aria-selected="emojiIndex === index"
+						@mousedown.prevent
+						@click="chooseEmoji(item)"
+					>
+						<span x-text="item.emoji + ' :' + item.name + ':'"></span></button
+				></template>
+			</div>
+			<div
+				class="chat-suggestions"
+				x-show="!emojiMatches.length && (panel || slashMatches.length)"
+				style="display: none"
+				aria-label="Commands"
+			>
+				<button type="button" class="panel-close" @click="dismissSuggestions()" aria-label="Close commands">
+					×
+				</button>
+				<template x-for="item in panelItems" :key="item.name"
+					><button type="button" @click="chooseCommand(item)">
+						<span x-text="item.usage || item.name"></span
+						><small x-text="item.description || ''"></small></button
+				></template>
+			</div>
+			<div class="chat-pending" x-show="attachments.length">
+				<template x-for="file in attachments" :key="file.key"
+					><div>
+						<template x-if="file.part?.type === 'image'"
+							><img :src="file.part.url || clara.assets.url(file.part.assetId)" :alt="file.name"
+						/></template>
+						<span x-text="file.name"></span
+						><small
+							x-text="file.error || (file.part ? file.part.type === 'external_context' ? attachmentDetail(file.part.mimeType, file.part.sizeBytes) : '' : ' Uploading…')"
+						></small>
+						<button
+							type="button"
+							:aria-label="'Remove ' + file.name"
+							@click="attachments = attachments.filter(entry => entry !== file)"
+						>
+							×
+						</button>
+					</div></template
+				>
+			</div>
+			<div class="chat-composer-actions">
+				<div class="chat-attachments" @click.outside="attachmentMenu = false">
 					<button
 						type="button"
-						:aria-label="'Remove ' + file.name"
-						@click="attachments = attachments.filter(entry => entry !== file)"
+						aria-label="Add attachment"
+						:aria-expanded="attachmentMenu"
+						:disabled="blocked"
+						@click="attachmentMenu = !attachmentMenu"
 					>
-						×
+						+
 					</button>
-				</div></template
-			>
-		</div>
-		<div class="chat-composer-actions">
-			<div class="chat-attachments" @click.outside="attachmentMenu = false">
+					<div class="chat-attachment-menu" x-show="attachmentMenu" style="display: none">
+						<label for="chat-camera">Camera</label><label for="chat-photos">Photos</label
+						><label for="chat-files">Files</label>
+					</div>
+					<input
+						class="chat-file-input"
+						id="chat-camera"
+						type="file"
+						accept="image/*"
+						capture="environment"
+						@change="addFiles([...$event.target.files]); $event.target.value = ''"
+					/>
+					<input
+						class="chat-file-input"
+						id="chat-photos"
+						type="file"
+						accept="image/*"
+						multiple
+						@change="addFiles([...$event.target.files]); $event.target.value = ''"
+					/>
+					<input
+						class="chat-file-input"
+						id="chat-files"
+						type="file"
+						multiple
+						@change="addFiles([...$event.target.files]); $event.target.value = ''"
+					/>
+				</div>
+				<div class="chat-input">
+					{{template "voice-composer" .}}
+					<textarea
+						x-ref="input"
+						x-model="draft"
+						aria-label="Message"
+						:placeholder="session?.archived_at ? 'Unarchive this chat to continue' : session?.locked ? 'Unlock this chat to continue' : running ? 'Write another message — it will be queued' : 'Message Clara…'"
+						rows="1"
+						:disabled="blocked"
+						@input="inputChanged()"
+						@click="updateEmoji()"
+						@select="updateEmoji()"
+						@keydown="keyDown($event)"
+						:aria-controls="emojiMatches.length ? 'emoji-suggestions' : null"
+						:aria-activedescendant="emojiMatches.length ? 'emoji-' + emojiIndex : null"
+					></textarea>
+				</div>
 				<button
 					type="button"
-					aria-label="Add attachment"
-					:aria-expanded="attachmentMenu"
-					:disabled="blocked"
-					@click="attachmentMenu = !attachmentMenu"
+					aria-label="New thought"
+					title="New thought"
+					:disabled="!canThink"
+					@click="newThought()"
 				>
-					+
+					<svg
+						width="20"
+						height="20"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						aria-hidden="true"
+					>
+						<path
+							d="M12 4c-4-4-9 1-6 4-4 1-4 7 0 8-1 4 4 6 6 3 2 3 7 1 6-3 4-1 4-7 0-8 3-3-2-8-6-4Zm0 0v15"
+						/>
+					</svg>
 				</button>
-				<div class="chat-attachment-menu" x-show="attachmentMenu" style="display: none">
-					<label for="chat-camera">Camera</label><label for="chat-photos">Photos</label
-					><label for="chat-files">Files</label>
-				</div>
-				<input
-					class="chat-file-input"
-					id="chat-camera"
-					type="file"
-					accept="image/*"
-					capture="environment"
-					@change="addFiles([...$event.target.files]); $event.target.value = ''"
-				/>
-				<input
-					class="chat-file-input"
-					id="chat-photos"
-					type="file"
-					accept="image/*"
-					multiple
-					@change="addFiles([...$event.target.files]); $event.target.value = ''"
-				/>
-				<input
-					class="chat-file-input"
-					id="chat-files"
-					type="file"
-					multiple
-					@change="addFiles([...$event.target.files]); $event.target.value = ''"
-				/>
-			</div>
-			<div class="chat-input">
-				{{template "voice-composer" .}}
-				<textarea
-					x-ref="input"
-					x-model="draft"
-					aria-label="Message"
-					:placeholder="session?.archived_at ? 'Unarchive this chat to continue' : session?.locked ? 'Unlock this chat to continue' : running ? 'Write another message — it will be queued' : 'Message Clara…'"
-					rows="1"
-					:disabled="blocked"
-					@input="inputChanged()"
-					@click="updateEmoji()"
-					@select="updateEmoji()"
-					@keydown="keyDown($event)"
-					:aria-controls="emojiMatches.length ? 'emoji-suggestions' : null"
-					:aria-activedescendant="emojiMatches.length ? 'emoji-' + emojiIndex : null"
-				></textarea>
-			</div>
-			<button
-				type="button"
-				aria-label="New thought"
-				title="New thought"
-				:disabled="!canThink"
-				@click="newThought()"
-			>
-				<svg
-					width="20"
-					height="20"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.5"
-					aria-hidden="true"
+				<button
+					type="submit"
+					class="send"
+					aria-label="Send"
+					:disabled="blocked || (!draft.trim() && !attachments.length)"
 				>
-					<path d="M12 4c-4-4-9 1-6 4-4 1-4 7 0 8-1 4 4 6 6 3 2 3 7 1 6-3 4-1 4-7 0-8 3-3-2-8-6-4Zm0 0v15" />
-				</svg>
-			</button>
-			<button
-				type="submit"
-				class="send"
-				aria-label="Send"
-				:disabled="blocked || (!draft.trim() && !attachments.length)"
-			>
-				<svg
-					width="20"
-					height="20"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.5"
-					aria-hidden="true"
-				>
-					<path d="m5 12 7-7 7 7M12 5v14" />
-				</svg>
-			</button>
-			<button type="button" aria-label="Stop" x-show="running" style="display: none" @click="stop()">
-				<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-					<rect x="5" y="5" width="14" height="14" rx="2" />
-				</svg>
-			</button>
-		</div>
-	</form>
+					<svg
+						width="20"
+						height="20"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						aria-hidden="true"
+					>
+						<path d="m5 12 7-7 7 7M12 5v14" />
+					</svg>
+				</button>
+				<button type="button" aria-label="Stop" x-show="running" style="display: none" @click="stop()">
+					<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+						<rect x="5" y="5" width="14" height="14" rx="2" />
+					</svg>
+				</button>
+			</div>
+		</form>
+	</div>
 </div>
 <script type="module">
 	import Alpine from "/vendor/alpine.min.js"
@@ -516,6 +535,7 @@
 		reconnectChatStream,
 		waitForChatReconnect,
 		isChatViewportNearBottom,
+		chatScrollViewport,
 		observeReadReceipts,
 		live,
 		chatActivityLabel,
@@ -582,7 +602,9 @@
 		timer: null,
 		visibleCount: 10,
 		followLatest: true,
-		isChatViewportNearBottom,
+		get scrollViewport() {
+			return chatScrollViewport()
+		},
 		liveIds: new Set(),
 		historyRevision: null,
 		historyLoaded: false,
@@ -879,15 +901,21 @@
 			}
 		},
 		loadEarlier() {
-			const viewport = this.historyElement,
+			const viewport = this.scrollViewport,
+				anchor = this.historyElement.querySelector(".chat-message"),
+				before = anchor?.getBoundingClientRect().top,
 				height = viewport.scrollHeight,
 				top = viewport.scrollTop
+			this.followLatest = false
 			this.visibleCount += 10
 			this.$nextTick(() => {
-				viewport.scrollTop = top + viewport.scrollHeight - height
+				if (anchor?.isConnected && before !== undefined)
+					viewport.scrollTop += anchor.getBoundingClientRect().top - before
+				else viewport.scrollTop = top + viewport.scrollHeight - height
 				this.syncReadReceipts()
 			})
 		},
+
 		get running() {
 			return Boolean(this.queue.run || this.streaming)
 		},
@@ -949,11 +977,17 @@
 			this.sessionBusy = this.$store.chatView.busy
 			this.inputElement = this.$refs.input
 			this.historyElement = this.$refs.history
+			this.scrollHandler = (event) => {
+				const viewport = this.scrollViewport
+				if (event.target === viewport || (event.target === document && viewport === document.scrollingElement))
+					this.followLatest = isChatViewportNearBottom(viewport)
+			}
+			document.addEventListener("scroll", this.scrollHandler, true)
 			if (typeof ResizeObserver !== "undefined") {
 				this.viewportResize = new ResizeObserver(() => {
-					if (this.followLatest) this.historyElement.scrollTop = this.historyElement.scrollHeight
+					if (this.followLatest) this.scrollViewport.scrollTop = this.scrollViewport.scrollHeight
 				})
-				this.viewportResize.observe(this.historyElement)
+				this.viewportResize.observe(this.$el)
 			}
 			this.$watch("session", (session) => {
 				this.$store.voice.observe(session, this.profile)
@@ -989,6 +1023,7 @@
 			}
 			this.transcriptGeneration++
 			this.viewportResize?.disconnect()
+			document.removeEventListener("scroll", this.scrollHandler, true)
 			this.stopReadReceipts?.()
 			clearInterval(this.timer)
 			this.streaming?.abort()
@@ -1154,7 +1189,7 @@
 				this.historyLoaded = true
 				this.historyError = ""
 				this.$nextTick(() => {
-					if (firstLoad || this.followLatest) this.historyElement.scrollTop = this.historyElement.scrollHeight
+					if (firstLoad || this.followLatest) this.scrollViewport.scrollTop = this.scrollViewport.scrollHeight
 					this.syncReadReceipts()
 				})
 			} catch (error) {
@@ -1182,6 +1217,7 @@
 					this.historyBusy ||
 					Boolean(document.getElementById("chat-menu")?.getClientRects().length) ||
 					Boolean(document.querySelector('dialog[open]:not([aria-modal="false"])')),
+				this.$refs.dock,
 			)
 		},
 		async follow(start = null) {
@@ -1206,7 +1242,7 @@
 					? this.messages.map((message) => (message === existing ? row : message))
 					: [...this.messages, row]
 				this.$nextTick(() => {
-					const viewport = this.historyElement
+					const viewport = this.scrollViewport
 					if (this.followLatest) viewport.scrollTop = viewport.scrollHeight
 				})
 			}
@@ -1432,13 +1468,14 @@
 				content: null,
 				error: "",
 			})
+			this.followLatest = true
 			this.draft = ""
 			this.attachments = []
 			this.dismissSuggestions()
 			this.resizeInput()
 			this.persist()
 			this.$nextTick(() => {
-				this.historyElement.scrollTop = this.historyElement.scrollHeight
+				this.scrollViewport.scrollTop = this.scrollViewport.scrollHeight
 			})
 			void this.drain()
 		},
@@ -1491,7 +1528,7 @@
 						this.persist()
 						await this.refresh()
 						this.$nextTick(() => {
-							this.historyElement.scrollTop = this.historyElement.scrollHeight
+							this.scrollViewport.scrollTop = this.scrollViewport.scrollHeight
 						})
 					} catch (error) {
 						item.error = error.message

@@ -85,7 +85,18 @@ try {
 			body,
 		})
 	})
-	const viewport = page.locator(".chat-history")
+	const viewport = page.locator("html")
+	assert.ok(
+		await viewport.evaluate((node) => node.scrollHeight > node.clientHeight),
+		"the document grows with long chats",
+	)
+	assert.ok(
+		await page.locator(".chat-history").evaluate((node) => node.scrollHeight <= node.clientHeight + 1),
+		"history has no independent scroll area",
+	)
+	const composer = await page.locator(".chat-composer").boundingBox()
+	const bar = await page.locator(".clara-systembar").boundingBox()
+	assert.ok(composer.y + composer.height <= bar.y + 1, "composer stays above the system bar")
 	const position = async (gap) => {
 		await viewport.evaluate((node, gap) => {
 			node.scrollTop = node.scrollHeight - node.clientHeight - gap
@@ -119,6 +130,30 @@ try {
 	await position(0)
 	await stream("Fourth streaming paragraph.\n\n")
 	assert.ok(await viewport.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop < 2))
+	// The terminal reduces the page viewport, without giving history a scroller.
+	await page.evaluate(() => {
+		document.documentElement.dataset.terminalOpen = "true"
+		document.documentElement.style.setProperty("--clara-terminal-height", "250px")
+	})
+	const split = page.locator("#clara-page")
+	await split.evaluate((node) => {
+		node.scrollTop = node.scrollHeight
+		node.dispatchEvent(new Event("scroll"))
+	})
+	await stream("Reply while the terminal is open.\n\n")
+	await page.waitForFunction(() => {
+		const node = document.getElementById("clara-page")
+		return node.scrollHeight - node.scrollTop - node.clientHeight < 2
+	})
+	const splitComposer = await page.locator(".chat-composer").boundingBox(),
+		splitBounds = await split.boundingBox()
+	assert.ok(splitComposer.y + splitComposer.height <= splitBounds.y + splitBounds.height + 1)
+	assert.ok(await page.locator(".chat-history").evaluate((node) => node.scrollHeight <= node.clientHeight + 1))
+	await page.evaluate(() => {
+		document.documentElement.dataset.terminalOpen = "false"
+		document.documentElement.style.removeProperty("--clara-terminal-height")
+	})
+	await position(0)
 	await page.evaluate(async () => {
 		const { default: Alpine } = await import("/vendor/alpine.min.js")
 		Alpine.$data(document.querySelector(".chat-workspace")).streaming.abort()
@@ -126,6 +161,7 @@ try {
 	})
 	session.locked = true
 	await refresh()
+	await page.getByText("This chat is locked.", { exact: true }).waitFor()
 	assert.equal(compactions.length, 2)
 	session.locked = false
 	const reopened = page.waitForResponse((response) => response.url().endsWith("/compaction"))
@@ -171,7 +207,7 @@ try {
 	})
 	await stream("A fresh chat response.\n\n".repeat(65))
 	await page.waitForFunction(() => {
-		const node = document.querySelector(".chat-history")
+		const node = document.scrollingElement
 		return node.scrollHeight - node.clientHeight - node.scrollTop < 2
 	})
 	assert.equal(await page.getByText("A saved answer", { exact: true }).count(), 0)

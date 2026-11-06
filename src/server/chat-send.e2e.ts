@@ -1125,14 +1125,18 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 	const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
 	await page.reload()
 	const rows = page.locator(".chat-message")
-	const viewport = page.locator(".chat-history")
+	const viewport = page.locator("html")
 	const scrollToTop = async () => {
 		await viewport.evaluate((element) => {
 			element.scrollTop = 0
-			element.dispatchEvent(new Event("scroll"))
+			document.dispatchEvent(new Event("scroll"))
 		})
 	}
 	await expect.poll(() => rows.count()).toBe(10)
+	expect(
+		await page.locator(".chat-history").evaluate((element) => element.scrollHeight <= element.clientHeight + 1),
+	).toBe(true)
+	expect(await viewport.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
 	expect(await rows.first().innerText()).toContain("Window message 16.")
 	expect(await page.getByText("Window message 1.", { exact: true }).count()).toBe(0)
 	await page.getByLabel("Message", { exact: true }).fill("Draft while reading older messages")
