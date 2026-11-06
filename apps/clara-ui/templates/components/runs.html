@@ -150,7 +150,13 @@
 			<p x-show="!selected&&!detailLoading">Select a run.</p>
 		</section>
 	</div>
-	<dialog class="workbench-dialog" aria-label="Run options" x-ref="options" @cancel.prevent="closeOptions()">
+	<dialog
+		x-action-menu="true"
+		class="workbench-dialog"
+		aria-label="Run options"
+		x-ref="options"
+		@cancel.prevent="closeOptions()"
+	>
 		<header>
 			<h2>Run options</h2>
 			<button type="button" aria-label="Close run options" @click="closeOptions()">Close</button>

@@ -364,6 +364,7 @@
 		x-text="loading ? 'Loading…' : 'Load more occurrences'"
 	></button>
 	<dialog
+		x-action-menu="panel==='options'||panel==='actions'"
 		class="calendar-sheet"
 		x-ref="sheet"
 		:data-panel="panel"

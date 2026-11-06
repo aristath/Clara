@@ -492,6 +492,7 @@
 		Load more archived todos
 	</button>
 	<dialog
+		x-action-menu="panel==='options'||panel==='actions'"
 		class="todo-sheet"
 		x-ref="sheet"
 		:aria-label="panel === 'edit' ? form?.id === null ? 'New todo' : 'Edit todo' : panel === 'delete' ? 'Delete todo' : panel === 'actions' ? selected?.title : 'Todo options'"

@@ -518,11 +518,13 @@ try {
 	const options = controls.locator(".chat-options-menu"),
 		toggle = controls.getByRole("button", { name: "Chat options", exact: true })
 	await toggle.click()
+	await options.waitFor({ state: "visible" })
 	let bounds = await options.boundingBox()
+	const trigger = await toggle.boundingBox()
 	assert.ok(bounds.width < page.viewportSize().width && bounds.x >= 0)
 	assert.ok(
-		Math.abs(bounds.y + bounds.height - page.viewportSize().height) < 1,
-		"options use the same bounded bottom sheet at every width",
+		Math.abs(bounds.y - trigger.y - trigger.height - 4) < 1,
+		"options open beside the button instead of at the bottom of the page",
 	)
 	await page.screenshot({ path: "/tmp/clara-chat-options-desktop.png" })
 	await page.keyboard.press("Escape")
@@ -531,10 +533,12 @@ try {
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.screenshot({ path: "/tmp/clara-chat-minimal-mobile.png" })
 	await toggle.click()
+	await options.waitFor({ state: "visible" })
 	bounds = await options.boundingBox()
-	assert.equal(bounds.x, 0)
-	assert.equal(bounds.width, 390)
-	assert.ok(Math.abs(bounds.y + bounds.height - 844) < 1)
+	assert.ok(bounds.x >= 8 && bounds.x + bounds.width <= 382)
+	assert.ok(bounds.width <= 374 && bounds.y + bounds.height <= 836)
+	const mobileTrigger = await toggle.boundingBox()
+	assert.ok(Math.abs(bounds.y - mobileTrigger.y - mobileTrigger.height - 4) < 1)
 	for (const button of await options.getByRole("button").all()) assert.ok((await button.boundingBox()).height >= 44)
 	await page.screenshot({ path: "/tmp/clara-chat-options-mobile.png" })
 	for (let i = 0; i < 12; i++) {
@@ -562,7 +566,9 @@ try {
 	await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
 	await page.setViewportSize({ width: 390, height: 400 })
 	await toggle.click()
-	assert.ok((await options.boundingBox()).height <= 340)
+	await options.waitFor({ state: "visible" })
+	bounds = await options.boundingBox()
+	assert.ok(bounds.y >= 8 && bounds.y + bounds.height <= 392)
 	await options.getByRole("button", { name: "Delete chat", exact: true }).scrollIntoViewIfNeeded()
 	await page.keyboard.press("Escape")
 	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))

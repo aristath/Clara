@@ -435,6 +435,7 @@
 		@change="chooseUploads($event.target.files)"
 	/>
 	<dialog
+		x-action-menu="panel==='options'||panel==='asset'"
 		x-ref="options"
 		class="workbench-dialog media-library-dialog"
 		:aria-label="panel==='asset'?'Media actions':'Library options'"

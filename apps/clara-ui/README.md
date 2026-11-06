@@ -31,7 +31,10 @@ hidden pages release it.
 Layouts use intrinsic sizing: grids fit as many readable cards or fields as their container allows,
 and list/detail panes wrap when their preferred content widths no longer fit. The media library fills
 the page width, with no fixed column count. There are no CSS media queries or screen-size layout switches.
-One floating top-right options button opens a bottom sheet bounded by the available width.
+Three-dot action menus open beside their triggering button, above or below according to
+available space. The shared `x-action-menu` directive keeps menus within the viewport,
+allows scrolling when needed, and handles outside-click dismissal and focus restoration.
+Forms and confirmations keep their existing dialog layout.
 Its actions include archive/unarchive, new chat, rename/delete/clear, private
 chat protection and unlocking. The settings dialog has per-chat reasoning and
 advanced tools, temperature, model selection, context usage, and device notifications. Browser push reuses the existing registration

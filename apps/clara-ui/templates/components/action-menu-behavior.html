@@ -1,0 +1,165 @@
+{{define "action-menu-behavior"}}
+<style>
+	:root dialog.action-menu {
+		position: fixed;
+		inset: auto;
+		left: var(--action-menu-x, 0px);
+		top: var(--action-menu-y, 0px);
+		box-sizing: border-box;
+		width: max-content;
+		min-width: min(15rem, var(--action-menu-width));
+		max-width: min(24rem, var(--action-menu-width));
+		max-height: var(--action-menu-height);
+		margin: 0;
+		padding: 0.5rem;
+		overflow: auto;
+		border: 1px solid var(--clara-border);
+		border-radius: 8px;
+		background: var(--clara-surface);
+		box-shadow: 0 6px 20px #0002;
+		font-size: 14px;
+		line-height: 1.5;
+		visibility: hidden;
+	}
+	:root dialog.action-menu[data-positioned] {
+		visibility: visible;
+	}
+	:root dialog.action-menu::backdrop {
+		background: transparent;
+	}
+	:root dialog.action-menu :is(header, .options-head, .calendar-sheet-head, .todo-sheet-head) {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	:root dialog.action-menu h2 {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.85rem;
+		font-weight: normal;
+		color: var(--clara-muted-strong);
+	}
+	:root dialog.action-menu :is(header, .options-head, .calendar-sheet-head, .todo-sheet-head) > button {
+		flex: none;
+	}
+</style>
+<script type="module">
+	import Alpine from "/vendor/alpine.min.js"
+	Alpine.directive("action-menu", (dialog, { expression }, { evaluate, effect, cleanup }) => {
+		let anchor = null,
+			clicked = null,
+			restoreFocus = false,
+			frame = 0
+		const owner = dialog.closest("[x-data]")
+		const rememberTrigger = (event) => {
+			const button = event.target.closest("button,summary,a[href]")
+			if (button && owner.contains(button) && !dialog.contains(button)) clicked = button
+		}
+		const reset = () => {
+			dialog.removeAttribute("data-positioned")
+			for (const key of ["x", "y", "width", "height"]) dialog.style.removeProperty("--action-menu-" + key)
+		}
+		const position = () => {
+			if (!dialog.open || !dialog.classList.contains("action-menu") || !anchor?.isConnected) return
+			const scrollTop = dialog.scrollTop,
+				viewport = window.visualViewport,
+				left = viewport?.offsetLeft ?? 0,
+				top = viewport?.offsetTop ?? 0,
+				width = viewport?.width ?? window.innerWidth,
+				height = viewport?.height ?? window.innerHeight,
+				trigger = anchor.getBoundingClientRect()
+			dialog.style.setProperty("--action-menu-width", `${Math.max(0, width - 16)}px`)
+			dialog.style.setProperty("--action-menu-height", `${Math.max(0, height - 16)}px`)
+			const natural = dialog.getBoundingClientRect(),
+				below = Math.max(0, top + height - trigger.bottom - 12),
+				above = Math.max(0, trigger.top - top - 12),
+				down = natural.height <= below || (natural.height > above && below >= above)
+			dialog.style.setProperty(
+				"--action-menu-height",
+				`${Math.max(0, Math.min(height - 16, down ? below : above))}px`,
+			)
+			const bounds = dialog.getBoundingClientRect(),
+				x = Math.max(left + 8, Math.min(trigger.right - bounds.width, left + width - bounds.width - 8)),
+				y = down ? trigger.bottom + 4 : trigger.top - bounds.height - 4
+			dialog.style.setProperty("--action-menu-x", `${x}px`)
+			dialog.style.setProperty(
+				"--action-menu-y",
+				`${Math.max(top + 8, Math.min(y, top + height - bounds.height - 8))}px`,
+			)
+			dialog.setAttribute("data-positioned", "")
+			dialog.scrollTop = scrollTop
+			if (document.activeElement === dialog || !dialog.contains(document.activeElement))
+				dialog
+					.querySelector("button:not([disabled]),a[href],input:not([disabled])")
+					?.focus({ preventScroll: true })
+		}
+		const schedule = () => {
+			window.cancelAnimationFrame(frame)
+			frame = window.requestAnimationFrame(position)
+		}
+		const scrolled = (event) => {
+			if (event.target === window || !dialog.contains(event.target)) schedule()
+		}
+		const beforeToggle = (event) => {
+			if (event.newState === "open") {
+				anchor = clicked?.isConnected ? clicked : owner.querySelector('button[aria-haspopup="dialog"]')
+				clicked = null
+				dialog.classList.toggle("action-menu", Boolean(evaluate(expression)))
+				schedule()
+			} else {
+				restoreFocus = dialog.classList.contains("action-menu")
+				reset()
+			}
+		}
+		const closed = () => {
+			if (restoreFocus && anchor?.isConnected && !document.querySelector("dialog[open]")) anchor.focus()
+			restoreFocus = false
+		}
+		const outside = (event) => {
+			if (!dialog.open || !dialog.classList.contains("action-menu") || event.target !== dialog) return
+			const bounds = dialog.getBoundingClientRect()
+			if (
+				event.clientX >= bounds.left &&
+				event.clientX <= bounds.right &&
+				event.clientY >= bounds.top &&
+				event.clientY <= bounds.bottom
+			)
+				return
+			event.stopImmediatePropagation()
+			if (dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) dialog.close()
+		}
+		effect(() => {
+			const active = Boolean(evaluate(expression))
+			dialog.classList.toggle("action-menu", active)
+			if (active) schedule()
+			else reset()
+		})
+		const observer = new ResizeObserver(schedule)
+		observer.observe(dialog)
+		document.addEventListener("click", rememberTrigger, true)
+		dialog.addEventListener("beforetoggle", beforeToggle)
+		dialog.addEventListener("close", closed)
+		dialog.addEventListener("click", outside)
+		window.addEventListener("resize", schedule)
+		window.addEventListener("scroll", scrolled, true)
+		window.visualViewport?.addEventListener("resize", schedule)
+		window.visualViewport?.addEventListener("scroll", schedule)
+		cleanup(() => {
+			window.cancelAnimationFrame(frame)
+			observer.disconnect()
+			document.removeEventListener("click", rememberTrigger, true)
+			dialog.removeEventListener("beforetoggle", beforeToggle)
+			dialog.removeEventListener("close", closed)
+			dialog.removeEventListener("click", outside)
+			window.removeEventListener("resize", schedule)
+			window.removeEventListener("scroll", scrolled, true)
+			window.visualViewport?.removeEventListener("resize", schedule)
+			window.visualViewport?.removeEventListener("scroll", schedule)
+		})
+	})
+</script>
+{{end}}

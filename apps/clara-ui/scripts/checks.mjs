@@ -1,6 +1,7 @@
 export const nativeChecks = [
 	"check-native-scripts.mjs",
 	"check-buttons.mjs",
+	"check-action-menus.mjs",
 	"check-composer.mjs",
 	"check-messages.mjs",
 	"check-chat-view.mjs",
