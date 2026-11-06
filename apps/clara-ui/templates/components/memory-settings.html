@@ -112,54 +112,20 @@
 									aria-label="Recall relevant memories automatically"
 								/>Recall relevant memories automatically</label
 							>
+							<label
+								>Songya service URL<input
+									type="url"
+									x-model="draft.songyaBaseUrl"
+									aria-label="Songya service URL"
+							/></label>
 							<p>
-								Recollections appear beside the message that evoked them, separately from the
-								discussion. Counts limit retrieved candidates; duplicates and low scores are skipped
-								without replacements. Zero disables that side. Full memories are included within the
-								model’s context window.
+								Songya controls result counts, similarity thresholds, searched record types, and
+								connected context. Open Retrieval settings in Songya to change that policy.
 							</p>
-							<fieldset :disabled="!draft.memoryContextEnabled">
-								<template x-for="side in ['User','Assistant']" :key="side"
-									><div class="settings-grid">
-										<label
-											><span
-												x-text="side==='User'?'Memories per user message':'Memories per Clara response'"
-											></span
-											><input
-												type="number"
-												min="0"
-												max="100"
-												step="1"
-												:aria-label="side==='User'?'Memories per user message':'Memories per Clara response'"
-												:value="draft['memoryContext'+side+'Limit']"
-												@input="draft['memoryContext'+side+'Limit']=Number($event.target.value)||0"
-										/></label>
-										<label
-											><span
-												x-text="side==='User'?'User message relevance threshold':'Clara response relevance threshold'"
-											></span
-											><input
-												type="number"
-												min="-1"
-												max="1"
-												step="0.05"
-												:aria-label="side==='User'?'User message relevance threshold':'Clara response relevance threshold'"
-												:value="draft['memoryContext'+side+'MinScore']"
-												@input="draft['memoryContext'+side+'MinScore']=Number($event.target.value)||0"
-										/></label></div
-								></template>
-								<label
-									>Recall timeout (ms)<input
-										type="number"
-										min="100"
-										max="10000"
-										step="100"
-										aria-label="Recall timeout (ms)"
-										:value="draft.memoryContextTimeoutMs"
-										@input="draft.memoryContextTimeoutMs=Number($event.target.value)||1800"
-								/></label>
-								<p>Recall is skipped if this time is exceeded.</p>
-							</fieldset>
+							<p>
+								Recollections appear beside their source message, separately from the stored
+								conversation, within the model’s context window.
+							</p>
 						</section>
 					</fieldset></template
 				>
@@ -381,6 +347,8 @@
 									this.draft[key] = Number(value)
 								else if (typeof before === "boolean" && [true, false, "true", "false"].includes(value))
 									this.draft[key] = value === true || value === "true"
+								else if (typeof before === "string" && typeof value === "string")
+									this.draft[key] = value
 								else damaged = true
 							}
 							if (damaged) throw Error("Damaged settings field")
@@ -458,22 +426,11 @@
 					for (const key of new Set([...Object.keys(original), ...Object.keys(snapshot)]))
 						if (JSON.stringify(snapshot[key]) !== JSON.stringify(original[key]))
 							current[key] = snapshot[key]
-					const context = {
-							enabled: current.memoryContextEnabled,
-							user: {
-								limit: current.memoryContextUserLimit,
-								minScore: current.memoryContextUserMinScore,
-							},
-							assistant: {
-								limit: current.memoryContextAssistantLimit,
-								minScore: current.memoryContextAssistantMinScore,
-							},
-							timeoutMs: Math.max(100, Math.floor(current.memoryContextTimeoutMs)),
-						},
-						payload = {
-							...deviceSettingsFromSettings(source),
-							memoryContext: context,
-						}
+					const payload = {
+						...deviceSettingsFromSettings(source),
+						memoryContext: { enabled: current.memoryContextEnabled },
+						songyaBaseUrl: current.songyaBaseUrl.trim(),
+					}
 					let failure
 					try {
 						await clara.settings.saveDevice(payload)

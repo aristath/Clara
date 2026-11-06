@@ -4,7 +4,7 @@ Operator reference for persistence and recovery. For current usage see [configur
 
 Device-wide settings live in `~/.clara/shared/settings.json`: model endpoints and
 credentials, reasoning levels, audio settings, MCP servers, tool permissions,
-autonomy, automatic recall policy, and SOUL-update preferences. The root is
+autonomy, automatic recall invocation, and SOUL-update preferences. The root is
 derived from Core's home, not its workspace. The existing settings editor, tools,
 background services, manual SOUL-update script, and phone bridge all use the same
 settings loader. Device settings use the shared JSON record, owned by the
@@ -32,7 +32,7 @@ A failure before publication preserves the previous configuration. A failure in
 the directory flush after publication reports that settings were applied; runtime
 reconciliation follows the visible settings, and saving may be retried.
 
-## Shared context and recall policy
+## Shared context and recall invocation
 
 `contextSize` and `memoryContext` belong to `shared/settings.json` and apply to all profiles.
 Profile preferences do not override them. The settings API atomically replaces the canonical file.
@@ -51,7 +51,7 @@ Durability confirmation retries without rewriting the applied configuration.
 ## Memory
 
 Songya is the long-term memory engine. Its MCP registration selects the store and
-its `config.json` configures embeddings. Shared `memoryContext` controls automatic
+its `config.json` configures embeddings. Shared `memoryContext.enabled` controls automatic
 recall. See [memory](memory.md).
 
 ## Operator integration configuration
@@ -63,3 +63,5 @@ directory for an offline edit. Other fields and server options are preserved.
 An uncertain online response is reported without a fallback writer. If the Node
 execution host is still alive while Go recovers, wait for its owner connection.
 Restart Clara after changing integration configuration.
+
+Songya owns retrieval counts, similarity thresholds, searched/returned record types and connection traversal. Clara’s `songyaBaseUrl` selects the HTTP service; `memoryContext` retains only `enabled`.

@@ -2,16 +2,7 @@
 	"subconsciousEnabled": "boolean",
 	"contextSize": "number",
 	"memoryContext": {
-		"enabled": "boolean",
-		"user": {
-			"limit": "number",
-			"minScore": "number"
-		},
-		"assistant": {
-			"limit": "number",
-			"minScore": "number"
-		},
-		"timeoutMs": "number"
+		"enabled": "boolean"
 	},
 	"presenceContextMessages": "number",
 	"chatCompaction": {
@@ -82,5 +73,6 @@
 	},
 	"soulUpdate": {
 		"enabled": "boolean"
-	}
+	},
+	"songyaBaseUrl": "string"
 }

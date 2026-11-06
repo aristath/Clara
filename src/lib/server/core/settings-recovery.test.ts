@@ -66,13 +66,13 @@ it("makes healthy preferences usable while device configuration needs repair", a
 	await settings.saveUserPreferences({ workspace: "/updated" })
 	expect(await settings.loadUserPreferences()).toEqual({ workspace: "/updated" })
 })
-it("roundtrips signed zero and non-finite validation results through the native bridge", () => {
+it("roundtrips signed zero and drops the retired recall timeout through the native bridge", () => {
 	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
 	const value = settingsCall<{ contextSize: number; memoryContext: { timeoutMs: number } }>("validate-device", {
 		value: { ...base, contextSize: -0, memoryContext: { timeoutMs: NaN } },
 	})
 	expect(Object.is(value.contextSize, -0)).toBe(true)
-	expect(value.memoryContext.timeoutMs).toBeNaN()
+	expect(value.memoryContext).toEqual({})
 })
 it("preserves unknown settings without leaking them into the public view", () => {
 	mkdirSync(join(context.root, "shared"))

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { join } from "node:path"
-import { memoryContextFromSettings, type Settings } from "@clara/shared"
+import { type Settings } from "@clara/shared"
 import { appRoot } from "../core/app-root"
 import { expandSettings } from "../core/workspace"
 import { currentUserId } from "../core/users"
@@ -17,6 +17,7 @@ export interface SongyaPage {
 }
 export interface SongyaRecall {
 	mode: string
+	status: "ready" | "partial" | "unavailable"
 	items: Recollection[]
 	incomplete: boolean
 	diagnostics?: { path: string; message: string }[]
@@ -39,7 +40,7 @@ export function songyaLocation(settings: Settings) {
 /** Native query bridge. A batch scans the catalogue once for all messages. */
 export function songyaQuery<T>(
 	settings: Settings,
-	command: "recall" | "list" | "read" | "stats" | "configuration",
+	command: "list" | "read" | "stats" | "configuration",
 	input: Record<string, unknown> = {},
 	signal?: AbortSignal,
 ): Promise<T> {
@@ -50,7 +51,7 @@ export function songyaQuery<T>(
 			[],
 			{
 				signal,
-				timeout: command === "recall" ? memoryContextFromSettings(settings).timeoutMs : 60000,
+				timeout: 60000,
 				maxBuffer: 64 * 1024 * 1024,
 			},
 			(error, stdout, stderr) => {
@@ -67,6 +68,41 @@ export function songyaQuery<T>(
 		}) // exit/error above owns the result, including EPIPE.
 		child.stdin?.end(JSON.stringify({ ...location, command, ...input }))
 	})
+}
+
+/** Thin HTTP client: Songya owns all ranking, limits, thresholds and traversal. */
+export async function songyaRecall(
+	settings: Settings,
+	messages: string[],
+	signal?: AbortSignal,
+): Promise<SongyaRecall[]> {
+	const configured = settings.songyaBaseUrl?.trim()
+	const base = (configured?.length ? configured : "http://127.0.0.1:8664").replace(/\/$/, "")
+	const response = await fetch(base + "/api/recall", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ messages, owners: songyaOwners() }),
+		signal: AbortSignal.any([AbortSignal.timeout(65000), ...(signal ? [signal] : [])]),
+	})
+	const value = (await response.json()) as { error?: string; results?: SongyaRecall[] }
+	if (!response.ok) throw new Error(value.error ?? `Songya recall returned HTTP ${response.status}`)
+	if (
+		!Array.isArray(value.results) ||
+		value.results.length !== messages.length ||
+		value.results.some(
+			(r: SongyaRecall) =>
+				r.mode !== "semantic" ||
+				!["ready", "partial", "unavailable"].includes(r.status) ||
+				typeof r.incomplete !== "boolean" ||
+				!Array.isArray(r.items) ||
+				r.items.some((item) => typeof item.id !== "string" || typeof item.content !== "string"),
+		)
+	)
+		throw new Error("Songya returned an incomplete recall response")
+	return value.results.map((r: SongyaRecall) => ({
+		...r,
+		items: r.items.map((item) => ({ ...item, score: item.score ?? null })),
+	}))
 }
 
 export function songyaOwners(): string[] {

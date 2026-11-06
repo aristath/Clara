@@ -18831,8 +18831,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -18863,8 +18862,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -18895,8 +18893,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -18927,12 +18924,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": 100,
-					"user": {
-						"limit": 0,
-						"minScore": 0
-					}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -18963,12 +18955,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": 100,
-					"user": {
-						"limit": 0,
-						"minScore": -1
-					}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -18999,12 +18986,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": 100,
-					"user": {
-						"limit": 1,
-						"minScore": 1
-					}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19035,8 +19017,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19067,8 +19048,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19099,8 +19079,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19131,8 +19110,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19163,8 +19141,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19195,8 +19172,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19233,8 +19209,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19278,17 +19253,10 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": null,
-					"user": {}
+					"enabled": false
 				}
 			},
-			"resultNumbers": [
-				{
-					"path": ["memoryContext", "timeoutMs"],
-					"value": "NaN"
-				}
-			]
+			"resultNumbers": []
 		},
 		{
 			"query": {
@@ -19329,17 +19297,10 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": null,
-					"user": {}
+					"enabled": false
 				}
 			},
-			"resultNumbers": [
-				{
-					"path": ["memoryContext", "timeoutMs"],
-					"value": "Infinity"
-				}
-			]
+			"resultNumbers": []
 		},
 		{
 			"query": {
@@ -19380,9 +19341,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": 100,
-					"user": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19413,8 +19372,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19445,8 +19403,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19477,8 +19434,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19509,12 +19465,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": 100,
-					"assistant": {
-						"limit": 0,
-						"minScore": 0
-					}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19545,12 +19496,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": 100,
-					"assistant": {
-						"limit": 0,
-						"minScore": -1
-					}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19581,12 +19527,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": 100,
-					"assistant": {
-						"limit": 1,
-						"minScore": 1
-					}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19617,8 +19558,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19649,8 +19589,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19681,8 +19620,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19713,8 +19651,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19745,8 +19682,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19777,8 +19713,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19815,8 +19750,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []
@@ -19860,17 +19794,10 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": null,
-					"assistant": {}
+					"enabled": false
 				}
 			},
-			"resultNumbers": [
-				{
-					"path": ["memoryContext", "timeoutMs"],
-					"value": "NaN"
-				}
-			]
+			"resultNumbers": []
 		},
 		{
 			"query": {
@@ -19911,17 +19838,10 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": null,
-					"assistant": {}
+					"enabled": false
 				}
 			},
-			"resultNumbers": [
-				{
-					"path": ["memoryContext", "timeoutMs"],
-					"value": "Infinity"
-				}
-			]
+			"resultNumbers": []
 		},
 		{
 			"query": {
@@ -19962,9 +19882,7 @@
 				"activityHeartbeatMs": 1500,
 				"mcpServers": [],
 				"memoryContext": {
-					"enabled": false,
-					"timeoutMs": 100,
-					"assistant": {}
+					"enabled": false
 				}
 			},
 			"resultNumbers": []

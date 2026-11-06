@@ -61,38 +61,14 @@ describe("deviceSettingsFromSettings", () => {
 	})
 })
 
-describe("contextual memory settings", () => {
-	it("uses separate defaults, ignoring obsolete leading-recall limits", () => {
-		expect(memoryContextFromSettings({ ...baseSettings, memoryContext: {} })).toEqual({
-			enabled: true,
-			user: { limit: 3, minScore: 0.5 },
-			assistant: { limit: 1, minScore: 0.8 },
-			timeoutMs: 1800,
-		})
+describe("memory context invocation settings", () => {
+	it("defaults to enabled", () => {
+		expect(memoryContextFromSettings(baseSettings)).toEqual({ enabled: true })
 	})
-	it("preserves zero counts, independent thresholds and the master switch", () => {
-		const memoryContext = {
+	it("preserves the invocation switch without adding retrieval policy", () => {
+		expect(memoryContextFromForm({ enabled: false })).toEqual({ enabled: false })
+		expect(memoryContextFromSettings({ ...baseSettings, memoryContext: { enabled: false } })).toEqual({
 			enabled: false,
-			user: { limit: 0, minScore: 0.4 },
-			assistant: { limit: 2, minScore: 0.9 },
-			timeoutMs: 700,
-		}
-		expect(memoryContextFromSettings({ ...baseSettings, memoryContext })).toEqual(memoryContext)
-		expect(memoryContextFromForm(memoryContext)).toEqual(memoryContext)
-	})
-	it("normalizes invalid fields to the search engine's supported ranges", () => {
-		expect(
-			memoryContextFromForm({
-				enabled: true,
-				user: { limit: -2, minScore: -4 },
-				assistant: { limit: NaN, minScore: Infinity },
-				timeoutMs: 50,
-			}),
-		).toEqual({
-			enabled: true,
-			user: { limit: 0, minScore: -1 },
-			assistant: { limit: 1, minScore: 0.8 },
-			timeoutMs: 100,
 		})
 	})
 })

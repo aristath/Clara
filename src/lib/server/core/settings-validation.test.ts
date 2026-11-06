@@ -351,7 +351,7 @@ describe("validateUserPreferences - retired compaction settings", () => {
 })
 
 describe("validateDeviceSettings — shared context policy", () => {
-	it("round-trips independent recall controls including disabled counts", () => {
+	it("keeps only the invocation switch when retired retrieval controls are submitted", () => {
 		const memoryContext = {
 			enabled: true,
 			user: { limit: 0, minScore: 0.5 },
@@ -367,7 +367,7 @@ describe("validateDeviceSettings — shared context policy", () => {
 				contextSize: 0,
 				memoryContext,
 			}).memoryContext,
-		).toEqual(memoryContext)
+		).toEqual({ enabled: true })
 	})
 
 	it("preserves memory context settings when present", () => {
@@ -383,10 +383,7 @@ describe("validateDeviceSettings — shared context policy", () => {
 			},
 		})
 
-		expect(result.memoryContext).toEqual({
-			enabled: false,
-			timeoutMs: 1200,
-		})
+		expect(result.memoryContext).toEqual({ enabled: false })
 	})
 })
 

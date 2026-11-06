@@ -24,12 +24,8 @@ try {
 		mcpServers: [],
 		soulUpdate: { enabled: false },
 		subconsciousEnabled: false,
-		memoryContext: {
-			enabled: true,
-			user: { limit: 2, minScore: 0.35 },
-			assistant: { limit: 4, minScore: 0.7 },
-			timeoutMs: 1800,
-		},
+		memoryContext: { enabled: true },
+		songyaBaseUrl: "http://127.0.0.1:8664",
 	}
 	const configuration = {
 		engine: "songya",
@@ -125,14 +121,18 @@ try {
 	}
 	await open()
 	await sheet.getByRole("alert").filter({ hasText: "Songya configuration unavailable" }).waitFor()
-	const limit = sheet.getByRole("spinbutton", { name: "Memories per user message", exact: true }),
-		score = sheet.getByRole("spinbutton", { name: "User message relevance threshold", exact: true }),
-		timeout = sheet.getByRole("spinbutton", { name: "Recall timeout (ms)", exact: true }),
+	const connection = sheet.getByRole("textbox", { name: "Songya service URL", exact: true }),
 		enabled = sheet.getByRole("checkbox", { name: "Recall relevant memories automatically", exact: true }),
 		save = sheet.getByRole("button", { name: "Save memory settings", exact: true })
-	await limit.fill("0")
-	await score.fill("-1")
-	await timeout.fill("100")
+	for (const name of [
+		"Memories per user message",
+		"Memories per Clara response",
+		"User message relevance threshold",
+		"Clara response relevance threshold",
+		"Recall timeout (ms)",
+	])
+		assert.equal(await sheet.getByRole("spinbutton", { name, exact: true }).count(), 0)
+	await connection.fill("http://songya-zero.test:8664")
 	failConfig = false
 	await sheet.getByRole("button", { name: "Retry memory configuration", exact: true }).click()
 	await sheet.getByText("fixture-embedding", { exact: true }).waitFor()
@@ -141,7 +141,7 @@ try {
 			exact: true,
 		})
 		.waitFor()
-	assert.equal(await limit.inputValue(), "0")
+	assert.equal(await connection.inputValue(), "http://songya-zero.test:8664")
 	for (const label of [
 		"Memory scope",
 		"Memory collection",
@@ -155,32 +155,28 @@ try {
 	failWrite = true
 	await save.click()
 	await sheet.getByRole("alert").filter({ hasText: "Recall write unavailable" }).waitFor()
-	assert.equal(await limit.inputValue(), "0")
+	assert.equal(await connection.inputValue(), "http://songya-zero.test:8664")
 	assert.ok(
 		(await page.evaluate(() => sessionStorage.getItem("clara-ui-memory-settings:user-1"))).includes(
-			'"memoryContextUserLimit":0',
+			'"songyaBaseUrl":"http://songya-zero.test:8664"',
 		),
 	)
 	failWrite = false
 	loseReply = true
 	await save.click()
 	await sheet.getByText("Memory settings recovered from the saved configuration.", { exact: true }).waitFor()
-	assert.deepEqual(settings.memoryContext, {
-		enabled: true,
-		user: { limit: 0, minScore: -1 },
-		assistant: { limit: 4, minScore: 0.7 },
-		timeoutMs: 100,
-	})
+	assert.deepEqual(settings.memoryContext, { enabled: true })
+	assert.equal(settings.songyaBaseUrl, "http://songya-zero.test:8664")
 	assert.equal(settings.soulUpdate.enabled, false)
 	assert.equal(settings.subconsciousEnabled, false)
 	const accepted = writes.length
 	await page.reload()
 	await open()
-	assert.equal(await limit.inputValue(), "0")
+	assert.equal(await connection.inputValue(), "http://songya-zero.test:8664")
 	assert.equal(writes.length, accepted, "Reload must never replay an accepted settings write")
 	loseReply = false
 	await enabled.uncheck()
-	assert.equal(await limit.isDisabled(), true)
+	assert.equal(await connection.isDisabled(), false)
 	await save.click()
 	await sheet.getByText("Memory settings saved.", { exact: true }).waitFor()
 	assert.equal(settings.memoryContext.enabled, false)
@@ -202,7 +198,7 @@ try {
 		"damaged saved recall draft",
 	)
 	await enabled.check()
-	await limit.fill("3")
+	await connection.fill("http://songya-three.test:8664")
 	await save.click()
 	await sheet.getByText("Memory settings saved.", { exact: true }).waitFor()
 	assert.equal(
@@ -212,14 +208,16 @@ try {
 	for (const width of [320, 390, 1280]) {
 		await page.setViewportSize({ width, height: 844 })
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+		if (width === 390 || width === 1280)
+			await page.screenshot({ path: `/tmp/clara-central-recall-settings-${width}.png` })
 	}
-	await page.screenshot({ path: "/tmp/clara-native-songya-settings.png" })
+	await page.screenshot({ path: "/tmp/clara-central-recall-settings.png" })
 	await sheet.getByRole("button", { name: "Close memory settings", exact: true }).click()
 	await page.evaluate(() => sessionStorage.removeItem("clara-ui-memory-settings:user-1"))
 	// Storage can accept writes while an earlier draft is temporarily unreadable.
 	const unreadRecallDraft = JSON.stringify({
-		draft: { memoryContextUserLimit: 8 },
-		baseline: { memoryContextUserLimit: 3 },
+		draft: { songyaBaseUrl: "http://songya-eight.test:8664" },
+		baseline: { songyaBaseUrl: "http://127.0.0.1:8664" },
 	})
 	await page.evaluate((raw) => {
 		Storage.prototype.setItem = window.memoryStorageSetItem
@@ -232,14 +230,16 @@ try {
 	}, unreadRecallDraft)
 	await open()
 	await sheet.getByRole("alert").filter({ hasText: "Saved settings draft could not be fully read" }).waitFor()
-	await limit.fill("6")
+	await connection.fill("http://songya-six.test:8664")
 	await page.evaluate(() => {
 		Storage.prototype.getItem = window.memoryStorageGet
 	})
 	assert.equal(await page.evaluate(() => sessionStorage.getItem("clara-ui-memory-settings:user-1")), unreadRecallDraft)
-	await limit.fill("7")
+	await connection.fill("http://songya-seven.test:8664")
 	await page.waitForFunction(
-		() => JSON.parse(sessionStorage.getItem("clara-ui-memory-settings:user-1")).draft.memoryContextUserLimit === 7,
+		() =>
+			JSON.parse(sessionStorage.getItem("clara-ui-memory-settings:user-1")).draft.songyaBaseUrl ===
+			"http://songya-seven.test:8664",
 	)
 	assert.equal(
 		await page.evaluate(
@@ -254,7 +254,7 @@ try {
 	)
 	await sheet.getByRole("button", { name: "Close memory settings", exact: true }).click()
 	await open()
-	assert.equal(await limit.inputValue(), "7")
+	assert.equal(await connection.inputValue(), "http://songya-seven.test:8664")
 	await save.click()
 	await sheet.getByText("Memory settings saved.", { exact: true }).waitFor()
 	await sheet.getByRole("button", { name: "Close memory settings", exact: true }).click()
@@ -264,8 +264,8 @@ try {
 		sessionStorage.setItem(
 			"clara-ui-memory-settings:user-1",
 			JSON.stringify({
-				draft: { memoryContextEnabled: "false", memoryContextUserLimit: "5" },
-				baseline: { memoryContextEnabled: true, memoryContextUserLimit: 3 },
+				draft: { memoryContextEnabled: "false", songyaBaseUrl: "http://songya-five.test:8664" },
+				baseline: { memoryContextEnabled: true, songyaBaseUrl: "http://127.0.0.1:8664" },
 			}),
 		),
 	)
@@ -274,8 +274,8 @@ try {
 	await sheet.getByRole("alert").filter({ hasText: "Settings temporarily unavailable" }).waitFor()
 	failSource = false
 	await sheet.getByRole("button", { name: "Retry memory settings", exact: true }).click()
-	await limit.waitFor()
-	assert.equal(await limit.inputValue(), "5")
+	await connection.waitFor()
+	assert.equal(await connection.inputValue(), "http://songya-five.test:8664")
 	assert.equal(await enabled.isChecked(), false)
 	await sheet.getByRole("button", { name: "Close memory settings", exact: true }).click()
 	// Superseded settings survive as an explicit recovery record; no legacy writes are attempted.
@@ -297,7 +297,7 @@ try {
 		),
 		true,
 	)
-	assert.equal(await limit.inputValue(), "5")
+	assert.equal(await connection.inputValue(), "http://songya-five.test:8664")
 	await sheet.getByRole("button", { name: "Close memory settings", exact: true }).click()
 	// A late configuration from the old account cannot survive the global transition.
 	const held = {}

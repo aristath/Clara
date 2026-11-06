@@ -93,12 +93,8 @@ export function payloadFromDraft(draft: SettingsDraft): {
 		defaultModel: draft.defaultModel,
 		contextSize: Math.max(0, Math.floor(draft.contextSize)),
 
-		memoryContext: {
-			enabled: draft.memoryContextEnabled,
-			user: { limit: draft.memoryContextUserLimit, minScore: draft.memoryContextUserMinScore },
-			assistant: { limit: draft.memoryContextAssistantLimit, minScore: draft.memoryContextAssistantMinScore },
-			timeoutMs: Math.max(100, Math.floor(draft.memoryContextTimeoutMs)),
-		},
+		memoryContext: { enabled: draft.memoryContextEnabled },
+		songyaBaseUrl: draft.songyaBaseUrl.trim() || undefined,
 		innerVoiceModel: draft.innerVoiceModel.trim() || "subconcious",
 		chatCompaction: draft.chatCompaction,
 		presenceContextMessages: draft.presenceContextMessages,

@@ -18,7 +18,11 @@ func imageObservation(m *Object) bool {
 	return false
 }
 func Recollection(messageID any, memory *Object) *Object {
-	return New("role", "system", "name", "recalled_memory", "content", "<clara_recollection>\n"+runtimeJSON(New("kind", "recollection", "after_message", messageID, "memory_id", memory.Get("id"), "relevance", memory.Get("score"), "memory", memory.Get("content")))+"\n</clara_recollection>")
+	evidence := New("kind", "recollection", "after_message", messageID, "memory_id", memory.Get("id"), "relevance", memory.Get("score"), "memory", memory.Get("content"))
+	if memory.Get("reason") != nil {
+		evidence.Set("retrieval", New("reason", memory.Get("reason"), "origin_id", memory.Get("origin_id"), "depth", memory.Get("depth"), "path", memory.Get("path")))
+	}
+	return New("role", "system", "name", "recalled_memory", "content", "<clara_recollection>\n"+runtimeJSON(evidence)+"\n</clara_recollection>")
 }
 
 type contextGroup struct {

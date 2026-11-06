@@ -3,7 +3,6 @@ package settings
 import (
 	"fmt"
 	j "github.com/aristath/go-storage/jsonvalue"
-	"math"
 	"regexp"
 	"strings"
 )
@@ -144,23 +143,6 @@ func validateDevice(v any, microphones int) *j.Object {
 		if _, ok := m.Get("enabled").(bool); ok {
 			result.Set("enabled", m.Get("enabled"))
 		}
-		if _, ok := m.Get("timeoutMs").(float64); ok {
-			result.Set("timeoutMs", math.Max(100, math.Floor(number(m.Get("timeoutMs")))))
-		}
-		for _, side := range []string{"user", "assistant"} {
-			p := object(m.Get(side))
-			if p == nil {
-				continue
-			}
-			policy := j.New()
-			if finite(p.Get("limit")) {
-				policy.Set("limit", math.Max(0, math.Min(100, math.Floor(number(p.Get("limit"))))))
-			}
-			if finite(p.Get("minScore")) {
-				policy.Set("minScore", math.Max(-1, math.Min(1, number(p.Get("minScore")))))
-			}
-			result.Set(side, policy)
-		}
 		out.Set("memoryContext", result)
 	}
 	if r.Has("presenceContextMessages") {
@@ -204,6 +186,9 @@ func validateDevice(v any, microphones int) *j.Object {
 			fail("defaultReasoningEffort must be one of reasoningLevels")
 		}
 		out.Set("defaultReasoningEffort", s)
+	}
+	if r.Has("songyaBaseUrl") {
+		out.Set("songyaBaseUrl", j.Trim(stringValue(r.Get("songyaBaseUrl"), "songyaBaseUrl")))
 	}
 	if r.Has("urlSummarizerBaseUrl") {
 		out.Set("urlSummarizerBaseUrl", j.Trim(stringValue(r.Get("urlSummarizerBaseUrl"), "urlSummarizerBaseUrl")))

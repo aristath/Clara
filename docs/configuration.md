@@ -110,15 +110,17 @@ in `~/.clara/shared/settings.json`. MCP headers contain their literal saved valu
 ## Memory configuration
 
 Songya stores long-term memory as Markdown files under the registered MCP store,
-normally `~/.clara/memory`. Its `config.json` controls query and record embeddings.
-**Settings > Memory** shows that configuration and edits automatic recall policy.
+normally `~/.clara/memory`. Its `config.json` controls query and record embeddings and the centralized retrieval policy. Clara only keeps the automatic-recall switch and `songyaBaseUrl` connection (default `http://127.0.0.1:8664`); result counts, thresholds and traversal controls live in Songya.
+**Settings > Memory** shows the registered store and embedding configuration and
+edits the automatic-recall invocation switch and Songya service URL.
 See [engine integration](markdown-memory-engine.md).
 
-Automatic contextual recall is configured globally in shared `memoryContext`:
-`enabled` (master switch), `user: { limit: 3, minScore: 0.5 }`,
-`assistant: { limit: 1, minScore: 0.8 }`, and `timeoutMs: 1800` by default.
-The same policy applies to foreground chats, self-directed thinking and private inner-thought sessions. Memory access and conversation ownership remain scoped as before. Zero count disables that side. Counts limit candidates before threshold filtering
-and deduplication; there is no character budget. Edit these controls in **Settings > Memory**; see [memory](memory.md).
+Shared `memoryContext` contains only `enabled` (default true). Songya's saved
+retrieval policy applies to foreground chats, self-directed thinking and private
+inner-thought sessions. Memory access remains scoped to the requested owners;
+Clara retains its general model-context budget. Counts, thresholds, searched and
+returned record types and connection depth are edited in Songya's **Retrieval
+settings**. See [memory](memory.md).
 
 ## Tools and instruction overlays
 

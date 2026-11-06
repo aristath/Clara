@@ -60,8 +60,7 @@ func Run(q *Object) *Object {
 	case "recall-source":
 		m := object(arg(0))
 		value = hash([]any{m.Get("role"), RecallText(m)})
-	case "recall-decisions":
-		value = RecallDecisions(array(arg(0)), array(arg(1)))
+
 	case "compact-segments":
 		value = CompactSegments(object(arg(0)), truth(arg(1)))
 	case "compact-segments-batch":

@@ -5,7 +5,11 @@ import type OpenAI from "openai"
 
 export interface RelatedMemory {
 	id: string
-	score: number
+	score: number | null
+	reason?: "semantic" | "connection"
+	origin_id?: string
+	depth?: number
+	path?: { from: string; to: string; type: string }[]
 }
 export interface Recollection extends RelatedMemory {
 	hash?: string

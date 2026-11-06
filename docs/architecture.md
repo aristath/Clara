@@ -166,7 +166,7 @@ Android uses the existing Cloudflare origin for the actual website and its APIs.
 
 The [Rust URL summarizer](../apps/url-summarizer/README.md) owns fetching,
 extraction, summaries, and its `content.sqlite` cache. Core's `read_url` calls it.
-The inference service owns chat models; Songya’s configured embedding client
+The inference service owns chat models; Songya’s configured embedding and retrieval service
 serves semantic memory retrieval. Chat search reads Markdown directly. Images/TTS share a B60 gateway; CPU ASR has
 independent admission. Breathing generation is CPU-only. See [images](images.md),
 [voice](voice.md) and [breathing](breathing.md).
@@ -184,3 +184,10 @@ Playbooks permission profile. They are distinct
 from user-owned automation rules and the tool-job/worker runtime; playbooks have
 no cron or freshness scheduler. See [playbooks](playbooks.md) and the
 [playbook queue](playbook-queue.md).
+
+Automatic memory recall crosses Songya's HTTP `/api/recall` boundary. Clara sends
+selected messages and owners and consumes the policy-filtered results; it does
+not generate vectors or apply per-role counts/thresholds. Songya owns retrieval
+settings and graph expansion; its own Chat uses the same engine automatically.
+The CLI remains available for browsing/configuration and the MCP for deliberate
+memory operations.

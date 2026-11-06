@@ -3,9 +3,9 @@ import { normalizeContent } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonObjectBody } from "$lib/server/http"
 import { loadSettings } from "$lib/server/core/settings"
-import { lookupMessageMemories, recallDecisions } from "$lib/server/memory/recall"
+import { lookupMessageMemories } from "$lib/server/memory/recall"
 
-/** Rank every memory and indicate how the current automatic-recall policy would select it. */
+/** Show the same Songya-owned retrieval used by automatic recall. */
 export async function POST({ request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	if (typeof body.text !== "string" || !body.text.trim()) error(400, "Enter a message to test")
@@ -17,33 +17,17 @@ export async function POST({ request }: RequestEvent) {
 		content: normalizeContent(body.text),
 	})
 	const elapsedMs = Math.round(performance.now() - start)
-	const candidates = matches.map((hit) => ({
-		id: hit.id,
-		content: hit.content,
-		title: hit.title,
-		score: hit.relevance ?? null,
-	}))
-	const eligible = candidates.filter((_, index) => !(index >= lookup.limit))
-	const decisions =
-		lookup.status === "disabled" || lookup.status === "continuation"
-			? []
-			: recallDecisions(
-					eligible.map((memory) => ({ memory, minScore: lookup.minScore })),
-					new Set(),
-				)
 	return json({
 		...lookup,
 		elapsedMs,
-		candidates: candidates.map((memory, index) => {
-			const reason =
-				lookup.status === "disabled"
-					? "disabled"
-					: lookup.status === "continuation"
-						? "continuation"
-						: index >= lookup.limit
-							? "outside_limit"
-							: decisions[index]
-			return { ...memory, reason }
-		}),
+		candidates: matches.map((hit) => ({
+			id: hit.id,
+			content: hit.content,
+			score: hit.score ?? null,
+			reason: hit.reason ?? "semantic",
+			origin_id: hit.origin_id,
+			depth: hit.depth,
+			path: hit.path,
+		})),
 	} satisfies MemoryRecallPreview)
 }

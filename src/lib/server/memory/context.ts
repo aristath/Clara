@@ -1,5 +1,5 @@
 import type { MarkdownChat } from "../chat/markdown"
-import { songyaQuery, songyaOwners, type SongyaRecall } from "./songya"
+import { songyaRecall, songyaOwners } from "./songya"
 import { memoryContextFromSettings } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
 import { chatStore, onChatMessageFinalized, type FileChatStore } from "../chat/file-store"
@@ -8,7 +8,6 @@ import { isInternalSessionMetadata, isInnerThoughtMetadata } from "../chat/inter
 import { loadSettings } from "../core/settings"
 import { runWithUserContext } from "../core/users"
 import { isContinuation } from "../chat/continuation"
-import { recallDecisions } from "./recall"
 
 const cachedRecollection = (memory: Recollection): Recollection => ({
 	...memory,
@@ -17,22 +16,12 @@ const cachedRecollection = (memory: Recollection): Recollection => ({
 		: `[Cached Songya recall; refresh is incomplete]\n${memory.content}`,
 })
 
-function messagesForRecall(
-	chat: MarkdownChat,
-	config: ReturnType<typeof memoryContextFromSettings>,
-	ids?: ReadonlySet<number>,
-) {
+function messagesForRecall(chat: MarkdownChat, ids?: ReadonlySet<number>) {
 	const internal =
 		isInternalSessionMetadata(JSON.stringify(chat.metadata.meta)) &&
 		!isInnerThoughtMetadata(JSON.stringify(chat.metadata.meta))
 	return chat.messages.filter((m) => {
-		if (
-			m.state !== "final" ||
-			(ids && !ids.has(m.id)) ||
-			(internal && m.role === "user") ||
-			config[m.role].limit === 0
-		)
-			return false
+		if (m.state !== "final" || (ids && !ids.has(m.id)) || (internal && m.role === "user")) return false
 		const text = recallText(m)
 		return !!text && !isContinuation(text)
 	})
@@ -52,20 +41,13 @@ async function retrieveRecollections(
 	if (!config.enabled) return result
 	const chat = files.read(sessionId)
 	if (!chat) return result
-	const messages = messagesForRecall(chat, config, messageIds).reverse()
+	const messages = messagesForRecall(chat, messageIds).reverse()
 	if (!messages.length) return result
-	const signal = AbortSignal.any([AbortSignal.timeout(config.timeoutMs), ...(options.signal ? [options.signal] : [])])
-	const found = await songyaQuery<SongyaRecall[]>(
+	const found = await songyaRecall(
 		settings,
-		"recall",
-		{
-			owners: songyaOwners(),
-			queries: messages.map((m) => ({ text: recallText(m), limit: config[m.role].limit })),
-		},
-		signal,
+		messages.map((m) => recallText(m)),
+		options.signal,
 	)
-	if (found.length !== messages.length || found.some((r) => r.mode !== "semantic"))
-		throw new Error("Songya semantic recall unavailable")
 	const batches = found.map((r, i) => {
 		if (r.incomplete) {
 			console.warn("Songya recall is partial", r.diagnostics)
@@ -84,21 +66,16 @@ async function retrieveRecollections(
 			?.messages.filter((m) => queried.has(m.id))
 			.map((m) => [m.id, recallSource(m)]),
 	)
-	const candidates: { memory: Recollection; minScore: number }[] = []
-	const groups: { id: number; start: number; memories: Recollection[] }[] = []
+	const seen = new Set<string>()
 	for (const [i, message] of messages.entries()) {
 		if (latest.get(message.id) !== recallSource(message)) continue
-		const start = candidates.length
-		const memories = batches[i].slice(0, config[message.role].limit)
-		for (const memory of memories) candidates.push({ memory, minScore: config[message.role].minScore })
-		groups.push({ id: message.id, start, memories })
+		const memories = batches[i].filter((memory) => {
+			if (seen.has(memory.id)) return false
+			seen.add(memory.id)
+			return true
+		})
+		result.set(message.id, memories)
 	}
-	const decisions = recallDecisions(candidates, new Set())
-	for (const group of groups)
-		result.set(
-			group.id,
-			group.memories.filter((_, index) => decisions[group.start + index] === "included"),
-		)
 	return result
 }
 
@@ -110,21 +87,19 @@ export async function loadRecollections(
 	messageIds?: ReadonlySet<number>,
 	options: { signal?: AbortSignal } = {},
 ): Promise<Map<number, Recollection[]>> {
-	const key = `${files.directory}/${sessionId}/${JSON.stringify([songyaOwners(), settings.mcpServers?.find((s) => s.name === "songya")])}`
+	const key = `${files.directory}/${sessionId}/${JSON.stringify([songyaOwners(), settings.songyaBaseUrl])}`
 	const old = recentRecall.get(key)
 	const config = memoryContextFromSettings(settings)
 	if (!config.enabled) return new Map()
 	const chat = files.read(sessionId)
 	const sources = new Map(
-		chat?.messages
-			.filter((m) => (!messageIds || messageIds.has(m.id)) && config[m.role].limit > 0)
-			.map((m) => [m.id, recallSource(m)]),
+		chat?.messages.filter((m) => !messageIds || messageIds.has(m.id)).map((m) => [m.id, recallSource(m)]),
 	)
 	const retained = () => {
 		const current = files.read(sessionId)
 		const eligible = new Map(
 			current
-				? messagesForRecall(current, config, messageIds)
+				? messagesForRecall(current, messageIds)
 						.filter((m) => old?.memories.has(m.id))
 						.map((m) => [m.id, m])
 				: [],
@@ -134,14 +109,7 @@ export async function loadRecollections(
 				const message = eligible.get(id)
 				if (!message || (messageIds && !messageIds.has(id)) || recallSource(message) !== old?.sources.get(id))
 					return []
-				return [
-					[
-						id,
-						memories
-							.slice(0, config[message.role].limit)
-							.filter((m) => m.score >= config[message.role].minScore),
-					],
-				] as [number, Recollection[]][]
+				return [[id, memories]] as [number, Recollection[]][]
 			}),
 		)
 	}

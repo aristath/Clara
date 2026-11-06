@@ -310,7 +310,11 @@ func deviceFrom(raw *j.Object) *j.Object {
 		out.Set("innerVoiceModel", s)
 	}
 	if object(in.Get("memoryContext")) != nil {
-		out.Set("memoryContext", in.Get("memoryContext"))
+		context := j.New()
+		if value, ok := object(in.Get("memoryContext")).Get("enabled").(bool); ok {
+			context.Set("enabled", value)
+		}
+		out.Set("memoryContext", context)
 	}
 	if object(in.Get("chatCompaction")) != nil {
 		out.Set("chatCompaction", compaction(in.Get("chatCompaction")))
@@ -361,7 +365,7 @@ func deviceFrom(raw *j.Object) *j.Object {
 	}
 	out.Set("reasoningLevels", unique(levels))
 	out.Set("defaultReasoningEffort", effort)
-	for _, key := range []string{"urlSummarizerBaseUrl", "browserSearchBaseUrl"} {
+	for _, key := range []string{"urlSummarizerBaseUrl", "browserSearchBaseUrl", "songyaBaseUrl"} {
 		if s, ok := in.Get(key).(string); ok {
 			s = j.Trim(s)
 			if s == "" {

@@ -28,13 +28,8 @@ describe("device settings durability and reconciliation", () => {
 		},
 	)
 
-	it("shares recall and context policy across accounts while preserving workspace ownership", async () => {
-		const memoryContext = {
-			enabled: true,
-			user: { limit: 3, minScore: 0.5 },
-			assistant: { limit: 1, minScore: 0.8 },
-			timeoutMs: 10000,
-		}
+	it("shares recall invocation and context size across accounts while preserving workspace ownership", async () => {
+		const memoryContext = { enabled: true }
 		saveDeviceSettings({ ...loadDeviceSettings(), contextSize: 250000, memoryContext })
 		for (const user of ["user-1", "clara"]) {
 			await runWithUserContext(user, async () => {

@@ -223,3 +223,9 @@ as a generic repair.
 After restoration, verify database integrity, queued/interrupted work, login,
 asset access, memory scope, wrapper pairing, and model/device readiness. A durable Core action remains pending until its own outcome is recorded; an
 HTTP 202 or live heartbeat does not prove completion.
+
+For centralized memory retrieval, deploy `songya-web.service` before a Clara
+revision that consumes `/api/recall`. The service normally listens on port 8664
+and shares the registered Songya store. Verify the running revision, recall API,
+effective retrieval settings and served assets. Clara's default local service URL
+is `http://127.0.0.1:8664`; configure `songyaBaseUrl` for another location.

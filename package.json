@@ -33,7 +33,7 @@
 		"format": "prettier --write . && ruff format . && ruff check --fix .",
 		"format:check": "prettier --check .",
 		"prepare": "lefthook install",
-		"songya:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.bin/songya-mcp github.com/aristath/songya/cmd/songya-mcp && CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.bin/songya-query github.com/aristath/songya/cmd/songya-query",
+		"songya:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.bin/songya-mcp github.com/aristath/songya/cmd/songya-mcp && CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.bin/songya-query github.com/aristath/songya/cmd/songya-query && CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.bin/songya-web github.com/aristath/songya/cmd/songya-web",
 		"songya:configure": ".bin/clara-configure songya",
 		"pretest": "npm run tools:build && npm run auth:test-build && npm run core:test-build",
 		"pretest:coverage": "npm run tools:build && npm run auth:test-build && npm run core:test-build",

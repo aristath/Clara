@@ -532,18 +532,10 @@ export interface DeviceSettings {
 	subconsciousEnabled?: boolean
 	/** Shared context ceiling; 0 uses the selected model's advertised capacity. */
 	contextSize?: number
-	memoryContext?: {
-		enabled?: boolean
-		user?: {
-			limit?: number
-			minScore?: number
-		}
-		assistant?: {
-			limit?: number
-			minScore?: number
-		}
-		timeoutMs?: number
-	}
+	memoryContext?: { enabled?: boolean }
+	/** Songya HTTP service connection; retrieval policy belongs to Songya. */
+	songyaBaseUrl?: string
+
 	/** Router alias/model used for private inner thinking. */
 	innerVoiceModel?: string
 	/** Number of latest saved presence entries to include in model context; 0 excludes entries. */
@@ -1150,11 +1142,9 @@ export type WorkspaceFileAction =
 export interface MemoryRecallPreview {
 	text: string
 	role: "user" | "assistant"
-	status: "ready" | "disabled" | "no_text" | "continuation" | "unavailable"
+	status: "ready" | "partial" | "disabled" | "no_text" | "continuation" | "unavailable"
 	enabled: boolean
-	limit: number
-	minScore: number
-	timeoutMs: number
+
 	elapsedMs: number
 	diagnostics?: string[]
 	candidates: {
@@ -1162,15 +1152,10 @@ export interface MemoryRecallPreview {
 		content: string
 		title?: string
 		score: number | null
-		reason:
-			| "included"
-			| "below_threshold"
-			| "duplicate"
-			| "empty"
-			| "no_score"
-			| "outside_limit"
-			| "disabled"
-			| "continuation"
+		reason: "semantic" | "connection"
+		origin_id?: string
+		depth?: number
+		path?: { from: string; to: string; type: string }[]
 	}[]
 }
 export interface SongyaRecord {

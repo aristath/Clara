@@ -2,26 +2,10 @@ import type { DeviceSettings, Settings } from "./types.ts"
 
 export interface MemoryContextSettings {
 	enabled: boolean
-	user: { limit: number; minScore: number }
-	assistant: { limit: number; minScore: number }
-	timeoutMs: number
 }
 export type MemoryContextForm = MemoryContextSettings
-/** Resolve role-specific recall settings. */
 export function memoryContextFromSettings(settings: Pick<Settings, "memoryContext">): MemoryContextSettings {
-	const source = settings.memoryContext ?? {}
-	const clamp = (value: number | undefined, fallback: number, min: number, max: number) =>
-		Number.isFinite(value) ? Math.max(min, Math.min(max, value!)) : fallback
-	const side = (value: typeof source.user, limit: number, minScore: number) => ({
-		limit: Math.floor(clamp(value?.limit, limit, 0, 100)),
-		minScore: clamp(value?.minScore, minScore, -1, 1),
-	})
-	return {
-		enabled: source.enabled !== false,
-		user: side(source.user, 3, 0.5),
-		assistant: side(source.assistant, 1, 0.8),
-		timeoutMs: Math.floor(clamp(source.timeoutMs, 1800, 100, 10000)),
-	}
+	return { enabled: settings.memoryContext?.enabled !== false }
 }
 
 export function memoryContextFromForm(form: MemoryContextForm): MemoryContextSettings {
@@ -40,6 +24,7 @@ export function deviceSettingsFromSettings(
 		...(settings.speechVolume !== undefined ? { speechVolume: settings.speechVolume } : {}),
 		...(settings.breathingVolume !== undefined ? { breathingVolume: settings.breathingVolume } : {}),
 		contextSize: settings.contextSize,
+		songyaBaseUrl: settings.songyaBaseUrl,
 		...(settings.memoryContext !== undefined ? { memoryContext: settings.memoryContext } : {}),
 		...(settings.innerVoiceModel !== undefined ? { innerVoiceModel: settings.innerVoiceModel } : {}),
 		llmBaseUrl: settings.llmBaseUrl,

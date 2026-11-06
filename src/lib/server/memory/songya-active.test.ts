@@ -10,7 +10,8 @@ import type {
 	SongyaMemoryConfiguration,
 	MemoryRecallPreview,
 } from "@clara/shared"
-import { songyaQuery, songyaWrite, type SongyaRecall, type SongyaPage } from "./songya"
+import { songyaQuery, songyaWrite, songyaRecall, type SongyaPage } from "./songya"
+import { startSongyaWeb } from "./songya-test-support"
 import { loadRecollections } from "./context"
 import * as settingsModule from "../core/settings"
 import { shutdownPool } from "../integrations/mcp-pool"
@@ -32,6 +33,7 @@ async function json<T>(response: Response): Promise<T> {
 async function read(id: string) {
 	return json<SongyaRecord>(await get({ params: { id } } as unknown as Parameters<typeof get>[0]))
 }
+let songyaWeb: Awaited<ReturnType<typeof startSongyaWeb>>
 let root: string,
 	settings: Settings,
 	server: Server,
@@ -85,8 +87,10 @@ beforeEach(async () => {
 		llmApiKey: "",
 		defaultModel: "fixture",
 		workspace: root,
-		memoryContext: { user: { limit: 3, minScore: 0.7 }, assistant: { limit: 0 } },
+		memoryContext: { enabled: true },
 	}
+	songyaWeb = await startSongyaWeb(store)
+	settings.songyaBaseUrl = songyaWeb.url
 	vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)
 	vi.spyOn(settingsModule, "loadDeviceSettings").mockImplementation(() => settings)
 	files = new FileChatStore(join(root, "chats"), "user-1")
@@ -94,6 +98,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
 	await shutdownPool()
+	await songyaWeb?.close()
 	server.closeAllConnections()
 	await new Promise<void>((r) => server.close(() => r()))
 	vi.restoreAllMocks()
@@ -212,7 +217,7 @@ it("continues with previous usable context during an outage and recovers edits w
 		expect(
 			(await loadRecollections("chat", settings, files)).get(source)?.find((m) => m.id === id)?.content,
 		).toContain("joyful")
-		const bad = { ...settings, mcpServers: [] }
+		const bad = { ...settings, songyaBaseUrl: "http://127.0.0.1:1" }
 		expect(await loadRecollections("chat", bad, files)).toEqual(new Map())
 		// Same store temporarily unavailable: preserve known context, not authoritative emptiness.
 		const renamed = join(root, "offline")
@@ -229,10 +234,7 @@ it("continues with previous usable context during an outage and recovers edits w
 		expect(
 			(await loadRecollections("chat", settings, files)).get(source)?.find((m) => m.id === id)?.content,
 		).toContain("joyful")
-		const result = await songyaQuery<SongyaRecall[]>(settings, "recall", {
-			owners: ["user-1", "clara"],
-			queries: [{ text: "orchestra", limit: 1 }],
-		})
+		const result = await songyaRecall(settings, ["orchestra"])
 		expect(result[0].mode).toBe("semantic")
 		expect(
 			(await songyaQuery<{ items: unknown[] }>(settings, "list", { owners: ["all"], kind: "memories" })).items,
@@ -337,5 +339,41 @@ it("retains prior memories when one record directory is temporarily unavailable 
 			rmSync(path, { recursive: true, force: true })
 			renameSync(held, path)
 		}
+	})
+})
+
+it("accepts Songya's connected records without a score and uses changed server policy without local filters", async () => {
+	const id = await save("A quiet garden afternoon.")
+	const configPath = join(root, "memory", "config.json")
+	const config = JSON.parse(readFileSync(configPath, "utf8")) as {
+		recall: {
+			direct_limit: number
+			min_score: number
+			search_kinds: string[]
+			return_kinds: string[]
+			connection_depth: number
+			connected_limit: number
+			relation_types: string[]
+		}
+	}
+	config.recall = {
+		direct_limit: 1,
+		min_score: 0.9,
+		search_kinds: ["entities"],
+		return_kinds: ["memories"],
+		connection_depth: 1,
+		connected_limit: 3,
+		relation_types: ["related_to"],
+	}
+	writeFileSync(configPath, JSON.stringify(config))
+	const source = fixtureMessage(files, "chat", "user", "orchestra")
+	await runWithUserContext("user-1", async () => {
+		const recalled = (await loadRecollections("chat", settings, files)).get(source)
+		expect(recalled).toHaveLength(1)
+		expect(recalled?.[0]).toMatchObject({ id, score: null, reason: "connection", depth: 1 })
+		expect(recalled?.[0].path?.[0].to).toBe(id)
+		config.recall.connection_depth = 0
+		writeFileSync(configPath, JSON.stringify(config))
+		expect((await loadRecollections("chat", settings, files)).get(source)).toEqual([])
 	})
 })

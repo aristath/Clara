@@ -238,6 +238,9 @@ func (s *store) saveDevice(value any, editor bool) any {
 	schema.Set("workspace", "retired")
 	schema.Set("defaultBreathingPreset", "retired")
 	data := preserveUnknown(raw, saved, schema)
+	if saved.Has("memoryContext") {
+		data.Set("memoryContext", saved.Get("memoryContext"))
+	}
 	return s.stage("device", data, j.New("previous", previous, "saved", saved))
 }
 func (s *store) saveUser(value any) any {

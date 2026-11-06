@@ -126,3 +126,8 @@ For example:
 
 Application settings remain in `~/.clara/shared/settings.json` and
 [operational settings](../data/runtime.json). Tests do not use environment overrides.
+
+Memory integration tests use a real `songya-web` process against a disposable
+store and a controlled embedding provider. `songya:build` builds the MCP, query
+CLI and HTTP executable from the same pinned revision. Recall policy belongs to
+Songya; tests must not recreate per-role threshold or count settings in Clara.

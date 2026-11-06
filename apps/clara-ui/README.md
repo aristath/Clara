@@ -114,8 +114,9 @@ also run through the public Go host and its private Node execution owner. These
 fixtures do not use production data or request real model inference.
 
 Memory administration opens Songya on the browser hostname, port 8664, in a new
-tab. Clara retains six recall policy settings; Songya owns embedding/storage
-configuration and records.
+tab. Clara retains the automatic-recall invocation switch and Songya service URL.
+Songya owns embedding/storage configuration, retrieval counts/thresholds/type
+filters/connection traversal and records.
 
 Settings sections have their own URLs under `/settings/`, with `/settings` opening
 `/settings/runtime`. A wrapping tab bar links Runtime, Sound library, Model templates,

@@ -174,7 +174,7 @@ describe("settings ownership", () => {
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 2200,
 			contextSize: 8192,
-			memoryContext: { enabled: true, user: { limit: 7 } },
+			memoryContext: { enabled: true },
 			mcpServers: [{ name: "search", command: "node" }],
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
@@ -206,10 +206,10 @@ describe("settings ownership", () => {
 			},
 			contextSize: 8192,
 			workspace: "~/workspace",
-			memoryContext: { enabled: true, user: { limit: 7 } },
+			memoryContext: { enabled: true },
 		})
 		expect(persistedDeviceSettings()).not.toHaveProperty("workspace")
-		expect(persistedDeviceSettings()).toHaveProperty("memoryContext.user.limit", 7)
+		expect(persistedDeviceSettings()).toHaveProperty("memoryContext.enabled", true)
 	})
 
 	it("does not import device settings from user preferences", async () => {
@@ -246,7 +246,7 @@ describe("settings ownership", () => {
 		const { saveDeviceSettings, saveUserPreferences } = await import("./settings-unit.test-support")
 		const deviceSettings: DeviceSettings = {
 			contextSize: 4096,
-			memoryContext: { enabled: false, user: { limit: 3 } },
+			memoryContext: { enabled: false },
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
@@ -278,7 +278,8 @@ describe("settings ownership", () => {
 			},
 		})
 		expect(persistedDeviceSettings()).toHaveProperty("contextSize", 4096)
-		expect(persistedDeviceSettings()).toHaveProperty("memoryContext.user.limit", 3)
+		expect(persistedDeviceSettings()).toHaveProperty("memoryContext.enabled", false)
+		expect(persistedDeviceSettings()).not.toHaveProperty("memoryContext.user")
 		expect(persistedDeviceSettings()).not.toHaveProperty("workspace")
 
 		const savedUserPreferences = JSON.parse(await readFile(mockState.userSettingsPath, "utf8")) as unknown

@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "nod
 import { createServer, type Server } from "node:http"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { startSongyaWeb } from "$lib/server/memory/songya-test-support"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
@@ -9,6 +10,7 @@ import type { ServerType } from "@hono/node-server"
 async function json<T>(response: { json(): Promise<unknown> }): Promise<T> {
 	return (await response.json()) as T
 }
+let songyaWeb: Awaited<ReturnType<typeof startSongyaWeb>>
 let root: string, server: ServerType, embeddings: Server, browser: Browser, context: BrowserContext, id: string
 let transcript: Buffer,
 	legacy: Buffer,
@@ -44,6 +46,7 @@ beforeAll(async () => {
 		join(root, "memory", "config.json"),
 		JSON.stringify({ embeddings: { model: "fixture", base_url: base } }),
 	)
+	songyaWeb = await startSongyaWeb(join(root, "memory"))
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: root,
@@ -72,8 +75,15 @@ beforeAll(async () => {
 		defaultModel: "fixture",
 		contextSize: 262144,
 		mcpServers: [{ name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", join(root, "memory")] }],
-		memoryContext: { enabled: true, user: { limit: 3, minScore: 0.7 }, assistant: { limit: 0 }, timeoutMs: 10000 },
+		memoryContext: { enabled: true },
+		songyaBaseUrl: songyaWeb.url,
 	})
+	const persistedSettings = JSON.parse(readFileSync(join(root, "shared", "settings.json"), "utf8")) as {
+		songyaBaseUrl?: string
+	}
+	expect(persistedSettings.songyaBaseUrl).toBe(songyaWeb.url)
+	const { loadSettings } = await import("$lib/server/core/settings")
+	expect((await loadSettings()).songyaBaseUrl).toBe(songyaWeb.url)
 	const old = join(root, "users", "user-1", "memories", "retained")
 	mkdirSync(old, { recursive: true })
 	writeFileSync(join(old, ".consolidation.json"), '{"version":2,"pending":{"accepted":{"owner":"user-1","retryAt":0}}}')
@@ -132,6 +142,7 @@ afterAll(async () => {
 	const { shutdownPool } = await import("$lib/server/integrations/mcp-pool")
 	await shutdownPool()
 	await new Promise<void>((r) => (server ? server.close(() => r()) : r()))
+	await songyaWeb?.close()
 	embeddings?.closeAllConnections()
 	await new Promise<void>((r) => (embeddings ? embeddings.close(() => r()) : r()))
 	vi.doUnmock("$lib/server/core/paths")
@@ -159,7 +170,7 @@ it("prepares actual injected context with Songya IDs, both agreed owners, no leg
 	expect(response.ok()).toBe(true)
 	const { snapshot } = await json<{ snapshot: { request: { messages: unknown[] } } }>(response)
 	const text = JSON.stringify(snapshot.request.messages)
-	expect(text).toContain(id)
+	expect(text.includes(id)).toBe(true)
 	expect(text).toContain("I loved the cello performance")
 	expect(text).not.toContain("MARY_ONLY")
 	expect(text).toContain("joyful afterwards")

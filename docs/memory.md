@@ -51,22 +51,25 @@ date, earliest and latest fields: an exact date or open/closed bounds. “After
 
 ## Automatic recall and chat search
 
-Chat-history search remains separate and uses the existing chat tools.
-Each selected source message supplies its own query. Recall searches the current
-user’s and Clara’s memories, plus shared entities. Entity similarity can promote
-connected memory candidates; it never expands an entity’s whole history. At most
-one directly containing story supplies a bounded introduction and neighboring events.
+Chat-history search remains separate and uses the existing lexical chat tools.
+For automatic recall, Clara sends each selected source message to Songya's
+`POST /api/recall` endpoint, batching messages with the current user's and Clara's
+ownership scope. Songya owns embedding generation, thresholds, direct/connected
+counts, searched/returned types and bounded relationship traversal.
 
-The existing per-role limits, relevance thresholds, deduplication and context
-window selection apply. Recollections retain Songya IDs, ownership, semantic
-metadata, emotions and event times. They are projections beside their
-source messages, separate from the authoritative chat transcript. Earlier selected
-messages provide context for follow-up references without constructing a combined query.
+Clara consumes Songya's results without applying its own relevance policy. It
+retains conversation selection, newest-occurrence deduplication and general
+context-window handling. Direct matches retain cosine similarity; connected
+context retains its origin and path, without a fabricated semantic score.
+Recollections remain projections beside source messages, separate from the
+stored transcript. Incomplete/outage refreshes retain clearly marked previous
+context for unchanged selected messages. Disabling automatic recall does not
+disable deliberate MCP use.
 
-A batch scans the store and loads record vectors once. Content/model/endpoint
-cache keys reuse unchanged queries and records; edits become visible on subsequent
-retrieval. Automatic recall accepts semantic scores only. Failures report diagnostics
-and retain usable previous context for unchanged selected messages. Turning recall off does not disable deliberate MCP use.
+Clara's Memory settings contain the automatic-recall switch and Songya service
+URL (default `http://127.0.0.1:8664`). Retrieval controls live in **Retrieval
+settings** in Songya. The HTTP client has a transport deadline beyond Songya's
+shared operational deadline and propagates parent cancellation.
 
 The **Memories** navigation link opens Songya’s standalone admin UI in a new tab,
 using HTTP on the current hostname at port 8664. Record browsing, editing and
@@ -77,5 +80,11 @@ Songya API and MCP integration.
 
 Songya uses the registered MCP store, normally `~/.clara/memory`. Its `config.json`
 selects the embedding model and endpoint for both query and record vectors. Default:
-`BAAI/bge-m3` at `http://127.0.0.1:18200/v1`; dimensions are learned. Restart the MCP
-connection after changing its configuration. See [integration](markdown-memory-engine.md).
+`BAAI/bge-m3` at `http://127.0.0.1:18200/v1`; dimensions are learned. Configuration is reloaded for subsequent operations. See [integration](markdown-memory-engine.md).
+
+Songya also stores retrieval policy in that configuration. Its shared endpoint
+supports all four record types and separate direct-match/connected-context limits.
+The same engine prepares Songya Chat context automatically, independently of LLM
+tool choice. Accepted Songya Chat turns capture retrieval configuration and results
+for durable recovery. See Songya's `docs/recall.md` for the HTTP contract and exact
+ordering/limit semantics.
