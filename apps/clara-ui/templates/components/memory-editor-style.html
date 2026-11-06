@@ -6,9 +6,10 @@
 		font-size: 14px;
 		line-height: 1.5;
 		padding: 0;
-		width: min(54rem, calc(100% - 2rem));
-		height: min(52rem, calc(100dvh - 4rem));
-		max-height: var(--memory-height, 92dvh);
+		width: min(54rem, 100%);
+		height: min(52rem, var(--memory-height, 100dvh));
+		margin: auto auto 0;
+		max-height: var(--memory-height, 100dvh);
 		max-width: 100%;
 		overflow: hidden;
 	}
@@ -19,7 +20,7 @@
 	.memory-editor-dialog header,
 	.memory-editor-dialog footer {
 		flex: none;
-		padding: 1rem;
+		padding: clamp(0.75rem, 2vi, 1rem);
 		border-bottom: 1px solid var(--clara-border);
 	}
 	.memory-editor-dialog header h2 {
@@ -35,7 +36,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
-		padding: 1rem;
+		padding: clamp(0.75rem, 2vi, 1rem);
 	}
 	.memory-editor-dialog fieldset {
 		margin: 0;
@@ -117,25 +118,6 @@
 	}
 	.memory-editor-dialog .receipt button {
 		margin: 0.25rem;
-	}
-	@media (max-width: 48em) {
-		.memory-editor-dialog {
-			width: 100%;
-			height: var(--memory-height, 100dvh);
-			max-height: var(--memory-height, 100dvh);
-			margin: 0;
-			border: 0;
-		}
-		.memory-editor-dialog header,
-		.memory-editor-dialog footer {
-			padding: 0.75rem;
-		}
-		.memory-editor-dialog footer {
-			padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
-		}
-		.memory-editor-dialog .memory-editor-scroll {
-			padding: 0.75rem;
-		}
 	}
 </style>
 {{end}}

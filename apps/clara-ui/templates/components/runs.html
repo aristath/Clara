@@ -1,7 +1,8 @@
 {{define "runs"}} {{template "workbench-style" .}}
 <style>
 	.runs-page .run-layout {
-		display: grid;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 1.5rem;
 	}
 	.runs-page .run-list {
@@ -9,8 +10,10 @@
 		gap: 0.5rem;
 		align-content: start;
 		grid-auto-rows: max-content;
-		max-height: 25rem;
+		max-height: min(25rem, 60dvh);
 		overflow: auto;
+		flex: 1 1 18rem;
+		min-width: 0;
 	}
 	.runs-page .run-row {
 		width: 100%;
@@ -49,13 +52,9 @@
 		gap: 1rem;
 		flex-wrap: wrap;
 	}
-	@media (min-width: 900px) {
-		.runs-page .run-layout {
-			grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.5fr);
-		}
-		.runs-page .run-list {
-			max-height: calc(100dvh - 15rem);
-		}
+	.runs-page .run-layout > section {
+		flex: 2 1 28rem;
+		min-width: 0;
 	}
 </style>
 <main class="workbench-page runs-page" x-data="runsPage">

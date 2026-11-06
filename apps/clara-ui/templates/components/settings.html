@@ -2,7 +2,7 @@
 <style>
 	.settings-page .settings-grid {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
 		gap: 1rem;
 		align-items: start;
 	}
@@ -12,7 +12,7 @@
 	}
 	.settings-page .settings-card {
 		border: 1px solid var(--clara-border);
-		padding: 1rem;
+		padding: clamp(0.75rem, 2vi, 1rem);
 		margin: 1rem 0;
 	}
 	.settings-page label {
@@ -153,14 +153,6 @@
 	.settings-server-dialog textarea {
 		display: block;
 		width: 100%;
-	}
-	@media (max-width: 48em) {
-		.settings-page .settings-grid {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.settings-page .settings-card {
-			padding: 0.75rem;
-		}
 	}
 </style>
 <main

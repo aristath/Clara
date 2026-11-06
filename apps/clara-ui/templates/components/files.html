@@ -1,12 +1,15 @@
 {{define "files"}} {{template "workbench-style" .}}
 <style>
 	.files-page .files-layout {
-		display: grid;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 1.5rem;
 	}
 	.files-page .file-list {
 		overflow: auto;
-		max-height: 30rem;
+		max-height: min(30rem, 60dvh);
+		flex: 1 1 18rem;
+		min-width: 0;
 	}
 	.files-page .file-list table {
 		border-collapse: collapse;
@@ -64,6 +67,7 @@
 	}
 	.files-page .file-preview {
 		min-width: 0;
+		flex: 2 1 28rem;
 	}
 	.files-page .file-preview img {
 		max-width: 100%;
@@ -110,14 +114,6 @@
 		min-height: 44px;
 		padding: 0.6rem;
 		margin: 0.5rem 0 1rem;
-	}
-	@media (min-width: 900px) {
-		.files-page .files-layout {
-			grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.5fr);
-		}
-		.files-page .file-list {
-			max-height: calc(100dvh - 20rem);
-		}
 	}
 </style>
 <main class="workbench-page files-page" x-data="filesPage">

@@ -1,26 +1,30 @@
 {{define "subconscious"}}
 <style>
 	.subconscious-native {
-		inset: 1rem;
+		inset: 0;
 		margin: auto;
-		width: calc(100vw - 2rem);
-		height: calc(100dvh - 2rem);
+		width: 100%;
+		height: 100dvh;
 		max-height: none;
 		border: 1px solid var(--clara-border-strong);
-		border-radius: 12px;
+		border-radius: 0;
+		box-sizing: border-box;
+		padding-top: max(1rem, env(safe-area-inset-top));
 	}
 	.subconscious-native .inspector-layout {
-		display: grid;
-		grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
+		display: flex;
+		flex-wrap: wrap;
 		gap: 1rem;
 		margin-top: 1rem;
 	}
 	.subconscious-native nav {
-		max-height: 65dvh;
+		max-height: min(24rem, 40dvh);
 		overflow: auto;
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
+		flex: 1 1 16rem;
+		min-width: 0;
 	}
 	.subconscious-native nav > * {
 		flex: none;
@@ -52,6 +56,7 @@
 	.subconscious-native .private-content {
 		min-width: 0;
 		overflow-wrap: anywhere;
+		flex: 2 1 28rem;
 	}
 	.subconscious-native pre {
 		white-space: pre-wrap;
@@ -79,22 +84,6 @@
 	.subconscious-native :focus-visible {
 		outline: 1px solid var(--clara-text);
 		outline-offset: 2px;
-	}
-	@media (max-width: 640px) {
-		.subconscious-native {
-			inset: 0;
-			width: 100%;
-			height: 100dvh;
-			max-height: 100dvh;
-			border-radius: 0;
-			padding-top: max(1rem, env(safe-area-inset-top));
-		}
-		.subconscious-native .inspector-layout {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.subconscious-native nav {
-			max-height: 30dvh;
-		}
 	}
 </style>
 <div

@@ -4,9 +4,10 @@
 		background: var(--clara-surface-low);
 		color: var(--clara-text);
 		border: 1px solid var(--clara-border-strong);
-		width: min(48rem, calc(100% - 2rem));
-		max-width: calc(100% - 2rem);
-		max-height: min(92dvh, var(--creation-height));
+		width: min(48rem, 100%);
+		max-width: 100%;
+		margin: auto auto 0;
+		max-height: min(54rem, var(--creation-height, 100dvh));
 		padding: 0;
 		font-family: inherit;
 		font-size: 14px;
@@ -125,7 +126,7 @@
 	}
 	.media-create-dialog .basic-fields {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: 0.75rem;
 	}
 	.media-create-dialog .kind-controls {
@@ -193,16 +194,6 @@
 		padding: 0.5rem;
 		margin: 0.5rem 0;
 		overflow-wrap: anywhere;
-	}
-	@media (max-width: 48em) {
-		.media-create-dialog {
-			width: 100%;
-			max-width: 100%;
-			height: var(--creation-height);
-			max-height: var(--creation-height);
-			margin: 0;
-			border: 0;
-		}
 	}
 </style>
 <div

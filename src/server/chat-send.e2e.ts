@@ -198,7 +198,7 @@ it("completes emoji names at the caret without sending, on desktop and mobile", 
 	}
 })
 
-it("keeps saved reactions visible away from hover and restores the selected reaction after reload", async () => {
+it("keeps reactions available without hover and restores the selected reaction after reload", async () => {
 	const before = runs.length
 	await freshSession()
 	await send("Remember my reaction")
@@ -216,7 +216,8 @@ it("keeps saved reactions visible away from hover and restores the selected reac
 		await page.reload()
 		for (const label of ["heart", "thumbs up", "thumbs down"]) {
 			const button = row.getByRole("button", { name: label, exact: true })
-			await message.hover()
+			await leaveMessage()
+			await expect.poll(() => row.evaluate((element) => getComputedStyle(element).opacity)).toBe("1")
 			const saved = page.waitForResponse(
 				(response) => response.url().endsWith("/reaction") && response.request().method() === "PUT",
 			)
@@ -241,7 +242,7 @@ it("keeps saved reactions visible away from hover and restores the selected reac
 		expect((await cleared).ok()).toBe(true)
 		await leaveMessage()
 		await expect.poll(() => row.locator('[aria-pressed="true"]').count()).toBe(0)
-		await expect.poll(() => row.evaluate((element) => getComputedStyle(element).opacity)).toBe("0")
+		await expect.poll(() => row.evaluate((element) => getComputedStyle(element).opacity)).toBe("1")
 	}
 	await page.evaluate(() => localStorage.removeItem("mantine-color-scheme-value"))
 	await page.reload()
@@ -1154,7 +1155,9 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 			"Draft while reading older messages",
 		)
 	}
-	expect(await page.getByRole("button", { name: "Load more", exact: true }).locator("visible=true").count()).toBe(0)
+	await expect
+		.poll(() => page.getByRole("button", { name: "Load more", exact: true }).locator("visible=true").count())
+		.toBe(0)
 	// Viewing replies changes read metadata, never the canonical transcript.
 	const after = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
 	const canonical = (messages: Message[]) => messages.map(({ read_token: _token, ...message }) => message)

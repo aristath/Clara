@@ -201,8 +201,14 @@
 				this.notice = ""
 				this.apply(this.items.find((item) => item.id === id) ?? null)
 				this.restore()
-				if (matchMedia("(max-width:48em)").matches)
-					this.$nextTick(() => this.$refs.editor.scrollIntoView({ block: "start" }))
+				this.$nextTick(() => {
+					const editor = this.$refs.editor,
+						bounds = editor.getBoundingClientRect(),
+						viewport = window.visualViewport,
+						top = viewport?.offsetTop ?? 0,
+						bottom = top + (viewport?.height ?? window.innerHeight)
+					if (bounds.bottom <= top || bounds.top >= bottom) editor.scrollIntoView({ block: "start" })
+				})
 			},
 			editContent(event) {
 				if (!this.busy && event.id === this.selectedId) this.draft.content = event.value

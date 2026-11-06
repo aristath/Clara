@@ -22,7 +22,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: clamp(0.4rem, 2vw, 1rem);
+		gap: clamp(0.35rem, 1.5vi, 1rem);
+		font-size: clamp(11px, 3vi, 12px);
 		box-sizing: border-box;
 		width: 100%;
 		max-width: 62rem;
@@ -133,7 +134,7 @@
 	}
 	.system-readings {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
 		gap: 0.5rem;
 	}
 	.system-reading {
@@ -179,12 +180,6 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
-	}
-	@media (max-width: 360px) {
-		.clara-systembar .system-summary {
-			font-size: 11px;
-			gap: 0.35rem;
-		}
 	}
 </style>
 <footer

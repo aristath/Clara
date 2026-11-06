@@ -519,7 +519,11 @@ try {
 		toggle = controls.getByRole("button", { name: "Chat options", exact: true })
 	await toggle.click()
 	let bounds = await options.boundingBox()
-	assert.ok(bounds.width < 350 && bounds.y < 100)
+	assert.ok(bounds.width < page.viewportSize().width && bounds.x >= 0)
+	assert.ok(
+		Math.abs(bounds.y + bounds.height - page.viewportSize().height) < 1,
+		"options use the same bounded bottom sheet at every width",
+	)
 	await page.screenshot({ path: "/tmp/clara-chat-options-desktop.png" })
 	await page.keyboard.press("Escape")
 	assert.equal(await options.isVisible(), false)

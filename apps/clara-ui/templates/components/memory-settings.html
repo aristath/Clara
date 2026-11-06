@@ -1,13 +1,13 @@
 {{define "memory-settings"}}
 <style>
 	.memory-settings-dialog {
-		width: min(58rem, calc(100% - 2rem));
-		height: min(54rem, calc(100dvh - 4rem));
+		width: min(58rem, 100%);
+		height: min(54rem, var(--memory-height, 100dvh));
 	}
 	.memory-settings-dialog .settings-grid {
 		display: grid;
 		gap: 0.75rem;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
 	}
 	.memory-settings-dialog label.check-label {
 		display: flex;
@@ -42,18 +42,6 @@
 	}
 	.memory-settings-dialog [role="alert"] {
 		color: var(--clara-error);
-	}
-	@media (max-width: 48em) {
-		.memory-settings-dialog {
-			width: 100%;
-			max-width: 100%;
-			margin: 0;
-			height: var(--memory-height, 100dvh);
-			max-height: var(--memory-height, 100dvh);
-		}
-		.memory-settings-dialog .settings-grid {
-			grid-template-columns: minmax(0, 1fr);
-		}
 	}
 </style>
 <div

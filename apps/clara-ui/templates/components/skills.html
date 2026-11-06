@@ -8,16 +8,18 @@
 		margin: 1rem 0;
 	}
 	.skills-page .skills-grid {
-		display: grid;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 1.5rem;
-		grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr);
 		align-items: start;
 	}
 	.skills-page .skills-list {
-		max-height: calc(100dvh - 11rem);
+		max-height: min(24rem, 50dvh);
 		overflow: auto;
 		overscroll-behavior: contain;
 		padding: 0.1rem;
+		flex: 1 1 18rem;
+		min-width: 0;
 	}
 	.skills-page .skills-group {
 		margin-bottom: 1.25rem;
@@ -64,8 +66,9 @@
 	.skills-page .skill-editor {
 		min-width: 0;
 		border: 1px solid var(--clara-border);
-		padding: 1rem;
+		padding: clamp(0.75rem, 2vi, 1rem);
 		scroll-margin-top: 1rem;
+		flex: 2 1 32rem;
 	}
 	.skills-page .skill-editor > header {
 		display: flex;
@@ -126,16 +129,17 @@
 		margin: 0;
 	}
 	.skills-page .skill-form {
-		display: grid;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 1rem;
-		grid-template-columns: minmax(12rem, 0.42fr) minmax(0, 1fr);
 	}
 	.skills-page .skill-code {
 		min-width: 0;
+		flex: 2 1 26rem;
 	}
 	.skills-page .skill-code clara-code-editor {
 		display: block;
-		min-height: 28rem;
+		min-height: clamp(22rem, 60dvh, 28rem);
 	}
 	.skills-page .skill-actions {
 		display: flex;
@@ -163,24 +167,9 @@
 	.skills-page [role="alert"]:not([x-text]) {
 		white-space: normal;
 	}
-	@media (max-width: 70em) {
-		.skills-page .skill-form {
-			grid-template-columns: minmax(0, 1fr);
-		}
-	}
-	@media (max-width: 48em) {
-		.skills-page .skills-grid {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.skills-page .skills-list {
-			max-height: 20rem;
-		}
-		.skills-page .skill-editor {
-			padding: 0.75rem;
-		}
-		.skills-page .skill-code clara-code-editor {
-			min-height: 22rem;
-		}
+	.skills-page .skill-form > :first-child {
+		flex: 1 1 14rem;
+		min-width: 0;
 	}
 </style>
 <main

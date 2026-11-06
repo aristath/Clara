@@ -20,8 +20,11 @@ always-on modes in Chat settings. The composer shows owned microphone status,
 pause/resume, live transcripts, and microphone/playback meters while audio is active.
 The selected listening chat keeps its foreground lease while browsing other chats;
 hidden pages release it.
-One floating top-right options button opens a bottom sheet on phones and a
-compact popover on desktop. Its actions include archive/unarchive, new chat, rename/delete/clear, private
+Layouts use intrinsic sizing: grids fit as many readable cards or fields as their container allows,
+and list/detail panes wrap when their preferred content widths no longer fit. The media library fills
+the page width, with no fixed column count. There are no CSS media queries or screen-size layout switches.
+One floating top-right options button opens a bottom sheet bounded by the available width.
+Its actions include archive/unarchive, new chat, rename/delete/clear, private
 chat protection and unlocking. The settings dialog has per-chat reasoning and
 advanced tools, temperature, model selection, context usage, and device notifications. Browser push reuses the existing registration
 and background worker; Android uses the existing native bridge. Registration

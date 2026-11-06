@@ -1,4 +1,4 @@
-/* global document,window,innerWidth */
+/* global document,window,innerWidth,getComputedStyle */
 import assert from "node:assert/strict"
 import { nativeFixture } from "./native-fixture.mjs"
 const fixture = await nativeFixture(),
@@ -731,7 +731,9 @@ try {
 	await root.getByText("Library unavailable", { exact: true }).waitFor({ state: "hidden" })
 	await root.locator(".creation-jobs summary").click()
 	await page.evaluate(() => window.scrollTo(0, 0))
-	for (const width of [320, 390, 1280]) {
+	let narrowColumns = 0,
+		wideColumns = 0
+	for (const width of [320, 417, 731, 1033, 1549, 2301]) {
 		await page.setViewportSize({ width, height: 844 })
 		const optionsBox = await root.getByRole("button", { name: "Library options", exact: true }).boundingBox()
 		assert.ok(
@@ -741,7 +743,28 @@ try {
 				optionsBox.height >= 44,
 		)
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+		const layout = await root.evaluate((library) => {
+			const bounds = library.getBoundingClientRect(),
+				grid = library.querySelector(".library-grid"),
+				columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length
+			return { width: bounds.width, left: bounds.left, columns }
+		})
+		assert.equal(layout.width, width, "the media library fills the page instead of stopping at a fixed maximum")
+		assert.equal(layout.left, 0)
+		if (width === 320) narrowColumns = layout.columns
+		wideColumns = layout.columns
 	}
+	assert.ok(wideColumns > narrowColumns, "available space determines how many readable cards fit")
+	const grid = root.locator(".library-grid")
+	await grid.evaluate((node) => {
+		node.style.width = "min(100%, 20rem)"
+	})
+	assert.equal(
+		await grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length),
+		1,
+		"cards reflow inside a narrow container even when the viewport is wide",
+	)
+	await grid.evaluate((node) => node.style.removeProperty("width"))
 	await page.screenshot({ path: "/tmp/clara-native-media-desktop.png" })
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.screenshot({ path: "/tmp/clara-native-media-phone.png" })

@@ -162,17 +162,6 @@
 		border: 2px solid var(--clara-border-focus);
 		border-top-color: var(--clara-text-soft);
 		border-radius: 50%;
-		animation: chat-spin 0.8s linear infinite;
-	}
-	@keyframes chat-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		clara-message .chat-message-streaming::before {
-			animation: none;
-		}
 	}
 	[data-read-token] {
 		display: block;
@@ -293,26 +282,6 @@
 		font-weight: 500;
 	}
 
-	clara-message .activity-group[data-processing="true"] > summary .activity-label {
-		animation: activity-pulse 1.5s ease-in-out infinite;
-	}
-
-	@keyframes activity-pulse {
-		0%,
-		100% {
-			opacity: 1;
-		}
-		50% {
-			opacity: 0.45;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.activity-group[data-processing="true"] > summary .activity-label {
-			animation: none;
-		}
-	}
-
 	clara-message .markdown-content .activity-steps {
 		margin-block: 0.6rem;
 		padding-left: 1.25rem;
@@ -395,20 +364,6 @@
 
 	clara-message .reaction-row {
 		margin-top: 0.5rem;
-		opacity: 0;
-		transition: opacity 120ms ease;
-	}
-
-	.chat-message:hover clara-message .reaction-row,
-	clara-message .reaction-row:has([aria-pressed="true"]),
-	clara-message .reaction-row:focus-within {
-		opacity: 1;
-	}
-
-	@media (hover: none) {
-		clara-message .reaction-row {
-			opacity: 1;
-		}
 	}
 
 	.chat-message-dialog {

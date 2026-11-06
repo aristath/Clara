@@ -1,5 +1,9 @@
 {{define "media-library"}} {{template "workbench-style" .}}
 <style>
+	.workbench-page.media-library {
+		max-width: none;
+		width: 100%;
+	}
 	.media-library .library-selection {
 		display: flex;
 		flex-wrap: wrap;
@@ -49,11 +53,12 @@
 	}
 	.media-library .filter-grid {
 		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 		gap: 0.75rem;
 	}
 	.media-library .library-grid {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
 		gap: 1rem;
 	}
 	.media-library .asset-card {
@@ -149,29 +154,6 @@
 	.media-library-dialog a[aria-disabled="true"] {
 		opacity: 0.45;
 		pointer-events: none;
-	}
-	@media (min-width: 36em) {
-		.media-library .library-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.media-library .filter-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-	@media (min-width: 62em) {
-		.media-library .library-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-	@media (min-width: 75em) {
-		.media-library .library-grid {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
-	}
-	@media (min-width: 88em) {
-		.media-library .library-grid {
-			grid-template-columns: repeat(5, minmax(0, 1fr));
-		}
 	}
 </style>
 <main

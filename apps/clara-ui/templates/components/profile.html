@@ -59,7 +59,7 @@
 	}
 	.profile-page .profile-fields {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
 		gap: 2rem;
 	}
 	.profile-page .pin-field {
@@ -83,11 +83,6 @@
 	.profile-page .profile-id {
 		color: var(--clara-muted-strong);
 		overflow-wrap: anywhere;
-	}
-	@media (min-width: 768px) {
-		.profile-page .profile-fields {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
 	}
 </style>
 <main class="profile-page" x-data="profilePage">

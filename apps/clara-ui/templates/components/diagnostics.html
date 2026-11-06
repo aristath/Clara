@@ -3,7 +3,7 @@
 	.diagnostics-page .diagnostics-grid,
 	.diagnostics-page .diagnostics-metrics {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: 1rem;
 		margin: 1rem 0;
 	}
@@ -26,7 +26,7 @@
 	}
 	.diagnostics-page dl {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: 1rem;
 		margin: 1rem 0 0;
 	}
@@ -87,15 +87,6 @@
 	}
 	.diagnostics-page .activity-empty {
 		color: var(--clara-muted-strong);
-	}
-	@media (min-width: 640px) {
-		.diagnostics-page .diagnostics-metrics,
-		.diagnostics-page .diagnostics-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-		.diagnostics-page dl {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
 	}
 </style>
 <main
