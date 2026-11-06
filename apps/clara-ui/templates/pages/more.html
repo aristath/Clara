@@ -13,7 +13,6 @@
 				:target="item.to==='/memory'?'_blank':null"
 				:rel="item.to==='/memory'?'noopener noreferrer':null"
 				:aria-current="$store.shell.path===item.to?'page':null"
-				x-text="item.label"
 				style="
 					color: inherit;
 					border-bottom: 1px solid var(--clara-border);
@@ -21,9 +20,21 @@
 					min-height: 44px;
 					display: flex;
 					align-items: center;
+					gap: 0.75rem;
 					text-decoration: none;
 				"
-			></a
+				><svg
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+					style="width: 19px; height: 19px; flex: none"
+				>
+					<path :d="item.icon"></path></svg
+				><span x-text="item.label"></span></a
 		></template>
 	</nav>
 </main>

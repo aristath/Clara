@@ -70,7 +70,12 @@ try {
 		}
 	await page.getByRole("heading", { name: "More", exact: true }).waitFor()
 	await more().getByRole("link", { name: "Overview", exact: true }).waitFor()
-	assert.equal(await more().getByRole("link").count(), 12)
+	assert.equal(await more().getByRole("link").count(), 11)
+	assert.equal(await more().getByRole("link", { name: "Runs", exact: true }).count(), 0)
+	for (const link of await more().getByRole("link").all()) {
+		assert.equal(await link.locator('svg[aria-hidden="true"] path').count(), 1)
+		assert.ok(await link.locator("path").getAttribute("d"))
+	}
 	const memories = more().getByRole("link", { name: "Memories", exact: true })
 	assert.equal(await memories.getAttribute("href"), "http://127.0.0.1:8664/")
 	assert.equal(await memories.getAttribute("target"), "_blank")
@@ -78,12 +83,10 @@ try {
 	await menu()
 	const navigation = page.getByRole("navigation", { name: "Clara", exact: true })
 	await navigation.getByRole("link", { name: "More", exact: true }).waitFor()
-	assert.deepEqual(await navigation.locator(".app-navigation a").allTextContents(), [
-		"Chat",
-		"Calendar",
-		"Todos",
-		"More",
-	])
+	assert.deepEqual(
+		(await navigation.locator(".app-navigation a").allTextContents()).map((text) => text.trim()),
+		["Chat", "Calendar", "Todos", "More"],
+	)
 	assert.equal(await navigation.getByRole("link", { name: "More", exact: true }).getAttribute("aria-current"), "page")
 	const footer = navigation.getByRole("group", { name: "Display controls", exact: true })
 	for (const viewport of [
@@ -185,12 +188,13 @@ try {
 	await page.getByRole("heading", { name: "More", exact: true }).waitFor()
 	assert.equal(await page.evaluate(() => window.nativeShellMarker), marker)
 	await more().getByRole("link", { name: "Overview", exact: true }).waitFor()
+	await page.setViewportSize({ width: 2048, height: 900 })
 	const destinations = await more()
 		.getByRole("link")
 		.evaluateAll((links) =>
 			links
 				.filter((link) => link.target !== "_blank")
-				.map((link) => ({ label: link.textContent, path: new URL(link.href).pathname })),
+				.map((link) => ({ label: link.textContent.trim(), path: new URL(link.href).pathname })),
 		)
 	for (const destination of destinations) {
 		await page.evaluate(() => {
@@ -198,6 +202,13 @@ try {
 		})
 		await more().getByRole("link", { name: destination.label, exact: true }).click()
 		await page.waitForFunction((path) => window.lastNativeNavigation === path, destination.path)
+		assert.ok(
+			Math.abs(
+				(await page.locator("main").boundingBox()).width -
+					(await page.locator("#clara-page").boundingBox()).width,
+			) < 1,
+			destination.label + " fills the available width",
+		)
 		assert.equal(await page.evaluate(() => window.nativeShellMarker), marker)
 		assert.equal(terminals.length, 1)
 		assert.equal(terminals[0].closed, false)

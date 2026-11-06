@@ -69,6 +69,16 @@
 	.chat-menu section + section {
 		margin-top: 2rem;
 	}
+	.chat-menu .app-navigation a {
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+	}
+	.app-navigation svg {
+		width: 19px;
+		height: 19px;
+		flex: none;
+	}
 	.chat-menu h2 {
 		margin: 0 0 0.75rem;
 		color: var(--clara-muted-strong);
@@ -256,13 +266,26 @@
 					style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin-bottom: 1.5rem"
 				>
 					<template x-for="item in $store.shell.primary" :key="item.to"
-						><a
-							:href="item.to"
-							:aria-current="$store.shell.path===item.to?'page':null"
-							x-text="item.label"
-						></a
+						><a :href="item.to" :aria-current="$store.shell.path===item.to?'page':null"
+							><svg
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.8"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path :d="item.icon"></path></svg
+							><span x-text="item.label"></span></a
 					></template>
-					<a href="/more" :aria-current="$store.shell.path==='/more'?'page':null">More</a>
+					<a href="/more" :aria-current="$store.shell.path==='/more'?'page':null"
+						><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+							<circle cx="5" cy="12" r="1.5" />
+							<circle cx="12" cy="12" r="1.5" />
+							<circle cx="19" cy="12" r="1.5" /></svg
+						><span>More</span></a
+					>
 				</div>
 				<div x-show="!needsLogin && userId" class="chat-menu-row">
 					<span
