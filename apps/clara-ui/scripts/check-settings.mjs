@@ -862,12 +862,15 @@ try {
 	await memory.getByRole("button", { name: "Close memory settings", exact: true }).click()
 	await section("raw")
 	await page.getByLabel("Effective settings", { exact: true }).waitFor()
-	for (const width of [320, 390, 1280]) {
+	for (const width of [320, 390, 2048]) {
 		await page.setViewportSize({ width, height: 844 })
 		await page.evaluate(
 			() => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))),
 		)
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+		assert.ok(
+			Math.abs((await main.boundingBox()).width - (await page.locator("#clara-page").boundingBox()).width) < 1,
+		)
 		assert.equal(
 			await page
 				.getByRole("tablist", { name: "Settings sections", exact: true })

@@ -1,4 +1,4 @@
-/* global document, window, innerWidth, Element */
+/* global document, window, innerWidth, Element, getComputedStyle */
 import assert from "node:assert/strict"
 import { nativeFixture } from "./native-fixture.mjs"
 import { createServer } from "vite"
@@ -148,7 +148,7 @@ try {
 	await page.waitForFunction(() => !!document.fullscreenElement)
 	await options("Fullscreen")
 	await page.waitForFunction(() => !document.fullscreenElement)
-	for (const width of [320, 390, 1280]) {
+	for (const width of [320, 390, 2048]) {
 		await page.setViewportSize({ width, height: 844 })
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 		await page.waitForFunction(() => {
@@ -158,7 +158,18 @@ try {
 				bounds = display.getBoundingClientRect()
 			return bounds.width <= frame.width + 1 && bounds.height <= frame.height + 1
 		})
+		const frame = await page.locator(".desktop-page").boundingBox(),
+			bar = await page.locator(".clara-systembar").boundingBox()
+		assert.ok(Math.abs(frame.width - (await page.locator("#clara-page").boundingBox()).width) < 1)
+		assert.ok(Math.abs(frame.height + bar.height - 844) < 1, "Desktop fills the available screen height")
 		const bounds = await surface.boundingBox()
+		const padding = await page
+			.locator(".desktop-page")
+			.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))
+		assert.ok(
+			Math.abs(bounds.y + bounds.height - (frame.y + frame.height - padding)) < 1,
+			"Desktop surface fills the remaining height",
+		)
 		const display = await surface.locator(":scope > div").last().boundingBox()
 		assert.ok(
 			display.width <= bounds.width + 1 && display.height <= bounds.height + 1,

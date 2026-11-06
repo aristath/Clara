@@ -1,5 +1,18 @@
 {{define "desktop"}} {{template "workbench-style" .}}
 <style>
+	.desktop-page {
+		height: calc(var(--clara-page-height, 100dvh) - var(--clara-systembar-height, 0px));
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding: 0.75rem;
+	}
+	.desktop-page > :not(.desktop-surface) {
+		flex: none;
+	}
+	.desktop-page h1 {
+		margin: 0;
+	}
 	.desktop-page:fullscreen {
 		background: var(--clara-background);
 		max-width: none;
@@ -27,8 +40,8 @@
 		gap: 1rem;
 	}
 	.desktop-page .desktop-surface {
-		height: calc(var(--clara-page-height, 100dvh) - 14rem);
-		min-height: 280px;
+		flex: 1;
+		min-height: 0;
 		overflow: auto;
 		display: flex;
 		align-items: center;

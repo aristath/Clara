@@ -371,13 +371,26 @@ try {
 		sessionStorage.removeItem("clara-ui-skill-create:user-1")
 	})
 
-	for (const width of [320, 390, 1280]) {
+	for (const width of [320, 390, 2048]) {
 		await page.setViewportSize({ width, height: 844 })
 		await page.evaluate(
 			() => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))),
 		)
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+		assert.ok(
+			Math.abs(
+				(await page.locator(".skills-page").boundingBox()).width -
+					(await page.locator("#clara-page").boundingBox()).width,
+			) < 1,
+		)
 	}
+	await page.locator(".skills-list").evaluate((list) => {
+		const probe = document.createElement("div")
+		probe.style.height = "1800px"
+		list.append(probe)
+		if (list.clientHeight < 1800) throw Error("List must grow with its content")
+		probe.remove()
+	})
 	await page.screenshot({ path: "/tmp/clara-native-skills-desktop.png" })
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.screenshot({ path: "/tmp/clara-native-skills-phone.png" })

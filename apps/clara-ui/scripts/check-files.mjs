@@ -406,9 +406,15 @@ try {
 		true,
 	)
 	await editor.waitFor()
-	for (const width of [320, 390, 1280]) {
+	for (const width of [320, 390, 2048]) {
 		await page.setViewportSize({ width, height: 844 })
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+		assert.ok(
+			Math.abs(
+				(await page.locator(".files-page").boundingBox()).width -
+					(await page.locator("#clara-page").boundingBox()).width,
+			) < 1,
+		)
 		const nameWidth = (await table.getByRole("columnheader").filter({ hasText: "Name" }).boundingBox()).width,
 			sizeWidth = (await table.getByRole("columnheader").filter({ hasText: "Size" }).boundingBox()).width
 		assert.ok(nameWidth > sizeWidth * 1.5, "File names retain the largest table column")
@@ -416,6 +422,13 @@ try {
 	await page.evaluate(() => {
 		window.scrollTo(0, 0)
 		document.querySelector(".file-list").scrollTop = 0
+	})
+	await page.locator(".file-list").evaluate((list) => {
+		const probe = document.createElement("div")
+		probe.style.height = "1800px"
+		list.append(probe)
+		if (list.clientHeight < 1800) throw Error("List must grow with its content")
+		probe.remove()
 	})
 	await page.screenshot({ path: "/tmp/clara-native-files-desktop.png" })
 	await page.setViewportSize({ width: 390, height: 844 })
