@@ -42,6 +42,7 @@ Three-dot action menus open beside their triggering button, above or below accor
 available space. The shared `x-action-menu` directive keeps menus within the viewport,
 allows scrolling when needed, and handles outside-click dismissal and focus restoration.
 Forms and confirmations keep their existing dialog layout.
+The chat toolbar has a plus icon beside its options button for creating a new chat.
 Its actions include archive/unarchive, new chat, rename/delete/clear, private
 chat protection and unlocking. The settings dialog has per-chat reasoning and
 advanced tools, temperature, model selection, context usage, and device notifications. Browser push reuses the existing registration

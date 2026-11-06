@@ -153,6 +153,10 @@ try {
 				llm: { ok: true, models: ["fixture-model", "other-model"], modelContexts: reportedModelContexts },
 			})
 		if (path === "/api/skills") return json([])
+		if (path === "/api/sessions/new-controls-chat")
+			return json({ ...session, id: "new-controls-chat", name: "New chat" })
+		if (path === "/api/sessions/new-controls-chat/messages") return json([])
+		if (path === "/api/sessions/new-controls-chat/reactions") return json({})
 		if (path === "/api/sessions") {
 			if (method === "POST") return json({ ...session, id: "new-controls-chat", name: "New chat" }, 201)
 			const archived = url.searchParams.get("archived") === "1"
@@ -304,7 +308,7 @@ try {
 		dialog = page.locator(".chat-control-dialog"),
 		history = page.locator(".chat-history")
 	await history.getByText("Private transcript sentinel", { exact: true }).waitFor()
-	assert.equal(await controls.locator(":scope > button:visible").count(), 1)
+	assert.equal(await controls.locator(":scope > button:visible").count(), 2)
 	assert.equal(await controls.getByRole("combobox", { name: "Reasoning level", exact: true }).isVisible(), false)
 	assert.ok(subscriptions > 0)
 	await page.getByText("Memories could not be prepared:", { exact: false }).waitFor()
@@ -572,6 +576,13 @@ try {
 	await options.getByRole("button", { name: "Delete chat", exact: true }).scrollIntoViewIfNeeded()
 	await page.keyboard.press("Escape")
 	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+	const newChat = controls.getByRole("button", { name: "New chat", exact: true })
+	const newChatBounds = await newChat.boundingBox(),
+		optionsBounds = await toggle.boundingBox()
+	assert.ok(newChatBounds.width >= 44 && newChatBounds.height >= 44)
+	assert.ok(newChatBounds.x + newChatBounds.width <= optionsBounds.x)
+	await newChat.click()
+	await page.waitForURL("**/chat?session=new-controls-chat")
 	assert.deepEqual(errors, [])
 	console.log(
 		"PASS: session management and privacy; remote lock clears transcript and inspector; settings, reasoning, advanced tools; context source/export; recall retry; live subscription; notifications; media metadata/retry, regenerate idempotency, display and delete; host audio/download; persona and temperature forwarding; mobile layout.",

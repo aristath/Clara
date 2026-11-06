@@ -3,7 +3,7 @@
 	.chat-controls {
 		flex: none;
 	}
-	.chat-controls .chat-options-toggle {
+	.chat-controls :is(.chat-options-toggle, .chat-new-toggle) {
 		position: fixed;
 		top: max(1rem, env(safe-area-inset-top));
 		right: max(1rem, env(safe-area-inset-right));
@@ -17,6 +17,9 @@
 		border-radius: 50%;
 		background: transparent;
 		color: var(--clara-text);
+	}
+	.chat-controls .chat-new-toggle {
+		right: calc(max(1rem, env(safe-area-inset-right)) + 3.25rem);
 	}
 	.chat-options-menu {
 		position: fixed;
@@ -186,6 +189,29 @@
 			<button type="button" @click="notice='';actionError='';createdId=''">Dismiss</button>
 		</div>
 	</div>
+	<button
+		type="button"
+		class="chat-new-toggle button-plain button-blue"
+		x-show="$store.chatView.current"
+		style="display: none"
+		aria-label="New chat"
+		title="New chat"
+		:disabled="!chat.profile || busy"
+		@click="openAction('new')"
+	>
+		<svg
+			width="20"
+			height="20"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.8"
+			stroke-linecap="round"
+			aria-hidden="true"
+		>
+			<path d="M12 4v16M4 12h16" />
+		</svg>
+	</button>
 	<button
 		type="button"
 		class="chat-options-toggle button-plain"
