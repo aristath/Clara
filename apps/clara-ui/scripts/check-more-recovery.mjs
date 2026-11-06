@@ -17,7 +17,9 @@ try {
 		pageRelease,
 		authFailure = false,
 		loseRename = true,
-		deleted = false
+		deleted = false,
+		holdSessions = false
+	const sessionReleases = []
 	const session = { id: "sidebar", name: "Sidebar chat", private: false, locked: false, archived_at: null }
 	page.setDefaultTimeout(10000)
 	const withDialog = async (action, task) => {
@@ -52,6 +54,7 @@ try {
 					})
 				return json({ ...session, id: "created-sidebar", name: "Created sidebar chat" }, 201)
 			}
+			if (holdSessions) await new Promise((resolve) => sessionReleases.push(resolve))
 			return json(
 				!deleted && !!session.archived_at === url.searchParams.has("archived")
 					? [{ ...session, name: session.locked ? "Private chat" : session.name, unread }]
@@ -152,6 +155,42 @@ try {
 		}),
 	)
 	await badge.waitFor({ state: "hidden" })
+	const sidebar = page.getByRole("navigation", { name: "Clara", exact: true }),
+		refreshing = sidebar.getByRole("status", { name: "Refreshing chats", exact: true }),
+		newChat = sidebar.getByRole("button", { name: "＋ New chat", exact: true }),
+		stableTargets = [
+			sidebar.getByRole("link", { name: "More", exact: true }),
+			newChat,
+			sidebar.getByRole("link", { name: "Sidebar chat", exact: true }),
+		]
+	for (const viewport of [
+		{ width: 320, height: 480 },
+		{ width: 390, height: 844 },
+		{ width: 1280, height: 900 },
+	]) {
+		await page.setViewportSize(viewport)
+		await refreshing.waitFor({ state: "hidden" })
+		const before = await Promise.all(stableTargets.map((target) => target.boundingBox()))
+		holdSessions = true
+		await page.evaluate(() => window.dispatchEvent(new Event("chat-sessions-changed")))
+		await refreshing.waitFor()
+		await wait(() => sessionReleases.length > 0)
+		assert.deepEqual(
+			await Promise.all(stableTargets.map((target) => target.boundingBox())),
+			before,
+			"Refreshing does not move click targets",
+		)
+		assert.ok(
+			await newChat.evaluate((button) => {
+				const box = button.getBoundingClientRect()
+				return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+			}),
+		)
+		holdSessions = false
+		for (const release of sessionReleases.splice(0)) release()
+		await refreshing.waitFor({ state: "hidden" })
+		assert.deepEqual(await Promise.all(stableTargets.map((target) => target.boundingBox())), before)
+	}
 	for (const viewport of [
 		{ width: 320, height: 400 },
 		{ width: 390, height: 844 },

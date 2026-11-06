@@ -59,12 +59,17 @@
 		overflow-y: auto;
 	}
 	.chat-menu-footer {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		flex: none;
 		padding: 0.75rem 0 max(0.75rem, env(safe-area-inset-bottom));
 		border-top: 1px solid var(--clara-hover);
+	}
+	.chat-menu-footer .system-activity {
+		inset: 50% 0.5rem auto auto;
+		margin-top: -8px;
 	}
 	.chat-menu section + section {
 		margin-top: 2rem;
@@ -260,7 +265,11 @@
 			×
 		</button>
 		<nav id="chat-menu" class="chat-menu" aria-label="Clara">
-			<div class="chat-menu-content" :aria-busy="loading" @scroll="placeSessionMenus()">
+			<div
+				class="chat-menu-content"
+				:aria-busy="loading || groups.some(group => group.loading)"
+				@scroll="placeSessionMenus()"
+			>
 				<div
 					class="app-navigation"
 					style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin-bottom: 1.5rem"
@@ -295,7 +304,7 @@
 					></span>
 					<button type="button" :disabled="signingOut" @click="signOut()">Logout</button>
 				</div>
-				<p x-show="loading" role="status">Loading chats…</p>
+				<p class="background-status" x-show="loading" role="status">Loading chats…</p>
 				<p x-show="error" x-text="error" role="alert"></p>
 				<button type="button" x-show="error" @click="loadChats()" :disabled="loading">Retry</button>
 				<form x-show="needsLogin" @submit.prevent="signIn()">
@@ -464,13 +473,23 @@
 								x-show="group.hasMore && !group.showAll"
 								:disabled="group.loading"
 								@click="loadGroup(group, true)"
-								x-text="group.loading ? 'Loading…' : 'Show all'"
-							></button>
+								:aria-busy="group.loading"
+							>
+								Show all
+							</button>
 						</section>
 					</template>
 				</div>
 			</div>
 			<div class="chat-menu-footer" role="group" aria-label="Display controls">
+				<span
+					class="system-activity"
+					role="status"
+					aria-label="Refreshing chats"
+					title="Refreshing chats"
+					x-show="loading || groups.some(group => group.loading)"
+					style="display: none"
+				></span>
 				<button
 					class="button-plain"
 					type="button"
