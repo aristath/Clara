@@ -241,6 +241,7 @@ See the [agenda handoff](go-host-handoff.md#m23-agenda-and-cooking-owner-qualifi
       Native HTTP/logout and supervision now share the conversation/auth owners.
       Retained checkpoints use the existing execution-host observation channel;
       replaced TS push routes, facades and polling are removed.
+      [Notification handoff](go-host-handoff.md#m26-notification-application-ownership).
 
 Exit per group: its HTTP and tool callers use one Go owner, its TS policy/writer
 path is removed, and restarting either side cannot bootstrap over known storage.

@@ -442,3 +442,33 @@ prepared content observations now permit receipt-only changes while rejecting
 changed transcripts, metadata and other accepted state. Five acknowledgement
 interleavings and five real-change guards pass native race checks. Browser
 fixtures use the real Core owner; provider/model effects are controlled.
+
+## M2.6 notification application ownership
+
+Implementation `2c0dfafc` moves public notification configuration, registration,
+status/removal, browser logout cleanup and delivery supervision into Go Core.
+The existing conversations sender and shared auth owner remain authoritative.
+Canonical Notifications Markdown, `push.json`, bindings, cursors and provider
+retry identities are unchanged. Browser and Android clients retain their URLs,
+request/response shapes and authorization behavior.
+
+The conversation checkpoint now carries pending accepted outcomes, auth/storage
+observations and the requested sender lifetime. Go replacement quiesces delivery
+without changing that lifetime; an execution-host stop remains stopped until
+explicit startup. During shutdown, accepted outcomes continue reaching the
+surviving host while local settlement repairs storage. Unavailable storage never
+becomes an empty registry. One profile waiting for repair does not block healthy
+profiles. Ambiguous provider outcomes retain the existing retry identity rather
+than claiming exactly-once provider delivery.
+
+Replaced TS push routes/facades, its polling supervisor, the logout effect, native
+global runtime registry and self-auth socket client are removed. Node retains
+only data-only start/stop announcements, opaque checkpoint retention and actual
+producer/live-activity effects required by later execution migrations. No new
+persisted formats, compatibility paths or configuration sources were added.
+
+Qualification includes 16 actual TS HTTP
+captures, authenticated browser/Android profile and binding cases, real sender
+process loss with a retained accepted outcome, registry/source loss, idempotent
+settlement and independent host/Go lifetimes. Providers are controlled; tests
+send no real user notifications.
