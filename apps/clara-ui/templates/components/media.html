@@ -192,7 +192,7 @@
 						<button type="button" x-show="asset.canRegenerate" :disabled="busy" @click="regenerate()">
 							Regenerate with new seed
 						</button>
-						<a class="download" :href="downloadUrl" :download="asset.filename"
+						<a class="download button" :href="downloadUrl" :download="asset.filename"
 							>Download</a
 						>
 						<button
@@ -204,7 +204,9 @@
 							Show on display
 						</button>
 						<button type="button" :disabled="busy" @click="edit()">Edit details</button>
-						<button type="button" :disabled="busy" @click="confirmDelete()">Delete</button>
+						<button class="button-red" type="button" :disabled="busy" @click="confirmDelete()">
+							Delete
+						</button>
 					</div>
 				</div>
 				<form x-show="mode === 'edit'" @submit.prevent="save()">
@@ -235,7 +237,9 @@
 					</label>
 					<div class="media-actions">
 						<button type="button" :disabled="busy" @click="cancelEdit()">Cancel</button
-						><button type="submit" :disabled="busy || !filename.trim()">Save details</button>
+						><button class="button-green" type="submit" :disabled="busy || !filename.trim()">
+							Save details
+						</button>
 					</div>
 				</form>
 				<div x-show="mode === 'delete'">
@@ -248,7 +252,9 @@
 					</p>
 					<div class="media-actions">
 						<button type="button" :disabled="busy" @click="mode = 'preview'; error = ''">Cancel</button
-						><button type="button" :disabled="busy" @click="remove()">Delete file</button>
+						><button class="button-red" type="button" :disabled="busy" @click="remove()">
+							Delete file
+						</button>
 					</div>
 				</div>
 			</div></template

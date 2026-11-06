@@ -12,6 +12,14 @@ or placeholder content. A compact 44px system strip sits below the composer.
 native message renderer in `templates/components/messages.html`. Each
 component keeps its markup, inline styles, and behavior together.
 
+`templates/components/button-style.html` supplies shared button spacing, borders,
+44px minimum height, focus, hover and disabled states. Ordinary buttons default
+to blue; use `button-green` for positive actions, `button-red` for destructive
+actions, and `button-amber` for caution. `button-blue` explicitly selects the default.
+Links presented as buttons use `class="button"` with the same optional color classes.
+Specialized icons, previews and inline controls use `button-plain` to retain their
+geometry. Action menus retain borderless rows and use the same semantic colors.
+
 The composer includes multiline input, Enter to send and Shift+Enter for a new
 line, camera/photos/file attachments (also paste/drop), removable previews,
 emoji completion, slash commands and enabled skills, Send/Stop, queued sending,

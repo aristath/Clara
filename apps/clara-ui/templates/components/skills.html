@@ -179,7 +179,13 @@
 >
 	<h1>Skills</h1>
 	{{template "live-status" .}}
-	<button type="button" class="wb-options" aria-label="Skill options" aria-haspopup="dialog" @click="openOptions()">
+	<button
+		type="button"
+		class="wb-options button-plain"
+		aria-label="Skill options"
+		aria-haspopup="dialog"
+		@click="openOptions()"
+	>
 		⋮
 	</button>
 	<p role="status" x-show="loading&&!loaded" x-text="profile?'Loading skills…':'Checking authentication…'"></p>
@@ -302,9 +308,20 @@
 							</div>
 						</fieldset>
 						<footer class="skill-actions">
-							<button type="button" :disabled="busy||!dirty||!selected" @click="resetDraft()">
+							<button
+								class="button-amber"
+								type="button"
+								:disabled="busy||!dirty||!selected"
+								@click="resetDraft()"
+							>
 								Reset</button
-							><button type="submit" :disabled="busy||staleSelection||!dirty||!selected">Save</button>
+							><button
+								class="button-green"
+								type="submit"
+								:disabled="busy||staleSelection||!dirty||!selected"
+							>
+								Save
+							</button>
 						</footer>
 					</form></template
 				>
@@ -327,9 +344,10 @@
 			<button type="button" aria-label="Close skill options" @click="closeOptions()">Close</button>
 		</header>
 		<div class="wb-menu">
-			<button type="button" :disabled="busy||!profile" @click="create()">New skill</button
+			<button class="button-green" type="button" :disabled="busy||!profile" @click="create()">New skill</button
 			><button type="button" :disabled="busy||loading" @click="closeOptions();load()">Refresh skills</button
 			><button
+				class="button-red"
 				type="button"
 				x-show="!!selected?.hasOverlay"
 				:disabled="busy||staleSelection"
@@ -337,6 +355,7 @@
 			>
 				Reset Overlay</button
 			><button
+				class="button-red"
 				type="button"
 				x-show="!!selected"
 				:disabled="busy||staleSelection"

@@ -38,7 +38,8 @@
 					@document-change="if($event.detail.id===document.model&&!busy)template=$event.detail.value"
 				></clara-code-editor>
 				<div class="settings-line">
-					<button type="button" :disabled="!dirty||!template.trim()" @click="act(true)">Save template</button
+					<button class="button-green" type="button" :disabled="!dirty||!template.trim()" @click="act(true)">
+						Save template</button
 					><button type="button" :disabled="!template.trim()" @click="act(false)">
 						Validate and preview
 					</button>

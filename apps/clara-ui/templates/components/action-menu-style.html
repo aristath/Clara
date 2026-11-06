@@ -35,7 +35,7 @@
 		border: 0;
 		border-radius: 6px;
 		background: transparent;
-		color: inherit;
+		color: var(--button-color, inherit);
 		font: inherit;
 		text-align: start;
 		text-decoration: none;
@@ -68,11 +68,6 @@
 		> :is(button, a):focus-visible {
 		outline: 1px solid var(--clara-text);
 		outline-offset: -2px;
-	}
-	:root
-		:is(.chat-session-options > div, .wb-menu, .calendar-menu, .todo-menu, .pb-menu)
-		> :is(.action-danger, .todo-error, .calendar-error) {
-		color: var(--clara-danger);
 	}
 	:root .chat-options-menu > button,
 	:root .chat-options-menu .destructive-actions > button {

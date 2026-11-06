@@ -7,7 +7,8 @@
 	<h2>Rules</h2>
 	<p class="muted">Every rule states when it applies, what it may do, and how much authority it has.</p>
 	<div class="settings-line">
-		<button type="button" :disabled="!loaded||busy||!!pendingCreate" @click="edit()">New rule</button
+		<button class="button-green" type="button" :disabled="!loaded||busy||!!pendingCreate" @click="edit()">
+			New rule</button
 		><button type="button" :disabled="loading||busy" @click="load()">Refresh rules</button
 		><label
 			>Automation archive filter<select aria-label="Automation archive filter" x-model="filter" @change="load()">
@@ -43,6 +44,7 @@
 			<div class="settings-line">
 				<button type="button" :disabled="busy" :aria-label="'Edit '+rule.name" @click="edit(rule)">Edit</button
 				><button
+					:class="rule.archived_at === null ? 'button-amber' : 'button-green'"
 					type="button"
 					:disabled="busy"
 					:aria-label="(rule.archived_at===null?'Archive ':'Restore ')+rule.name"
@@ -72,12 +74,14 @@
 						<p role="alert" x-show="run.error" x-text="run.error??''"></p>
 						<div class="settings-line" x-show="['prepared','pending_confirmation'].includes(run.status)">
 							<button
+								class="button-green"
 								type="button"
 								:disabled="busy||!!pendingDecisions[run.id]"
 								@click="decide(rule.id,run,'approve')"
 							>
 								Approve</button
 							><button
+								class="button-red"
 								type="button"
 								:disabled="busy||!!pendingDecisions[run.id]"
 								@click="decide(rule.id,run,'deny')"
@@ -297,7 +301,7 @@
 				<p role="alert" x-show="editorError" x-text="editorError"></p>
 				<div class="settings-actions">
 					<button type="button" :disabled="busy" @click="closeEditor()">Cancel</button
-					><button type="submit" :disabled="busy||!!pendingCreate">Save rule</button>
+					><button class="button-green" type="submit" :disabled="busy||!!pendingCreate">Save rule</button>
 				</div>
 			</form></template
 		>

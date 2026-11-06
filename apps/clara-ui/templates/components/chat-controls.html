@@ -188,7 +188,7 @@
 	</div>
 	<button
 		type="button"
-		class="chat-options-toggle"
+		class="chat-options-toggle button-plain"
 		x-show="$store.chatView.current"
 		style="display: none"
 		aria-label="Chat options"
@@ -215,10 +215,15 @@
 	>
 		<div class="options-head">
 			<h2 id="chat-options-title">Chat options</h2>
-			<button type="button" aria-label="Close chat options" @click="closeOptions()">×</button>
+			<button class="button-plain" type="button" aria-label="Close chat options" @click="closeOptions()">
+				×
+			</button>
 		</div>
-		<button type="button" :disabled="!chat.profile || busy" @click="openAction('new')">New chat</button>
+		<button class="button-green" type="button" :disabled="!chat.profile || busy" @click="openAction('new')">
+			New chat
+		</button>
 		<button
+			:class="chat.session?.archived_at ? 'button-green' : 'button-amber'"
 			type="button"
 			:disabled="!chat.session || chat.running || chat.historyBusy || busy"
 			@click="openAction('archive')"
@@ -243,6 +248,7 @@
 			x-text="chat.session?.private ? chat.session?.locked ? 'Unlock' : 'Lock' : 'Make private'"
 		></button>
 		<button
+			class="button-amber"
 			type="button"
 			x-show="chat.session?.private && !chat.session?.locked"
 			:disabled="chat.running || busy"
@@ -252,13 +258,19 @@
 		</button>
 		<div class="destructive-actions">
 			<button
+				class="button-red"
 				type="button"
 				:disabled="!chat.session || chat.blocked || chat.running || busy"
 				@click="openAction('clear')"
 			>
 				Clear messages
 			</button>
-			<button type="button" :disabled="!chat.session || chat.running || busy" @click="openAction('delete')">
+			<button
+				class="button-red"
+				type="button"
+				:disabled="!chat.session || chat.running || busy"
+				@click="openAction('delete')"
+			>
 				Delete chat
 			</button>
 		</div>
@@ -309,6 +321,7 @@
 			<div class="dialog-actions">
 				<button type="button" :disabled="busy" @click="close()">Cancel</button
 				><button
+					:class="['delete','clear'].includes(mode) ? 'button-red' : mode === 'public' ? 'button-amber' : 'button-green'"
 					type="submit"
 					:disabled="busy || (mode === 'rename' && !name.trim()) || (['protect','unlock'].includes(mode) && !password) || (mode === 'protect' && password !== confirmation)"
 					x-text="busy ? 'Saving…' : mode === 'rename' ? 'Save name' : mode === 'protect' ? 'Make private' : mode === 'unlock' ? 'Unlock' : mode === 'delete' ? 'Delete chat' : mode === 'clear' ? 'Clear messages' : 'Remove privacy'"

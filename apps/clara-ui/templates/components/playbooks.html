@@ -172,7 +172,7 @@
 		{{template "live-status" .}}
 		<button
 			x-ref="optionsButton"
-			class="pb-options"
+			class="pb-options button-plain"
 			type="button"
 			aria-label="Playbook options"
 			aria-haspopup="dialog"
@@ -264,7 +264,9 @@
 								x-text="file.name+(file.protected?' · protected':'')+(typeof baselines[file.name]==='string'&&drafts[file.name]!==baselines[file.name]?' · unsaved':'')"
 							></option
 						></template></select></label
-				><button type="button" :disabled="running||busy" @click="openPanel('new-file')">New file</button>
+				><button class="button-green" type="button" :disabled="running||busy" @click="openPanel('new-file')">
+					New file
+				</button>
 			</div>
 			<p x-show="!files.length && !fileLoading && !fileError">No files.</p>
 			<div x-show="activeFile && !fileLoading">
@@ -274,8 +276,15 @@
 					@document-change="editFile($event.detail)"
 				></clara-code-editor>
 				<div class="pb-actions">
-					<button type="button" :disabled="busy||running||!fileDirty" @click="saveFile()">Save file</button
+					<button
+						class="button-green"
+						type="button"
+						:disabled="busy||running||!fileDirty"
+						@click="saveFile()"
+					>
+						Save file</button
 					><button
+						class="button-red"
 						type="button"
 						x-show="!activeInfo?.protected"
 						:disabled="busy||running"
@@ -325,7 +334,7 @@
 							aria-label="Working directory (cwd)"
 							:value="meta?.cwd||''"
 							@input="meta.cwd=$event.target.value;persist()" /></label
-					><button type="submit" :disabled="!metaDirty">Save metadata</button>
+					><button class="button-green" type="submit" :disabled="!metaDirty">Save metadata</button>
 				</fieldset>
 			</form>
 		</section>
@@ -367,7 +376,8 @@
 					@click="followRun(true)"
 				>
 					Run</button
-				><button type="button" x-show="running" :disabled="busy" @click="stopRun()">Stop</button
+				><button class="button-amber" type="button" x-show="running" :disabled="busy" @click="stopRun()">
+					Stop</button
 				><button type="button" :disabled="busy||running" @click="followRun(false)">Reconnect run</button
 				><span role="status" x-text="run.status"></span>
 			</div>
@@ -388,11 +398,12 @@
 		</header>
 		<p role="status" x-show="notice" x-text="notice"></p>
 		<div x-show="panel==='options'" class="pb-menu">
-			<button type="button" :disabled="busy||running||!profile" @click="createPlaybook()">New playbook</button
+			<button class="button-green" type="button" :disabled="busy||running||!profile" @click="createPlaybook()">
+				New playbook</button
 			><button type="button" :disabled="loading||busy||running" @click="closePanel();load()">
 				Refresh playbooks</button
 			><button type="button" :disabled="!selected||dirty||busy" @click="validate()">Check references</button
-			><button type="button" class="action-danger" :disabled="!selected||busy||running" @click="deletePlaybook()">
+			><button type="button" class="button-red" :disabled="!selected||busy||running" @click="deletePlaybook()">
 				Delete playbook
 			</button>
 		</div>
@@ -405,7 +416,7 @@
 					:disabled="busy"
 					required
 					placeholder="step.sh or prompt.md" /></label
-			><button type="submit" :disabled="busy||!newFilename.trim()">Create file</button>
+			><button class="button-green" type="submit" :disabled="busy||!newFilename.trim()">Create file</button>
 		</form>
 	</dialog>
 </main>

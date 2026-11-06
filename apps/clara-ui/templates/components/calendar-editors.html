@@ -76,12 +76,20 @@
 										@input="weekday(index, { '@type': 'NDay', day: day.day, ...($event.target.value ? {nthOfPeriod: Number($event.target.value)} : {}) })"
 								/></label>
 							</div>
-							<button type="button" @click="update('byDay', rule.byDay.filter((_, i) => i !== index))">
+							<button
+								class="button-red"
+								type="button"
+								@click="update('byDay', rule.byDay.filter((_, i) => i !== index))"
+							>
 								Remove weekday
 							</button>
 						</div></template
 					>
-					<button type="button" @click="update('byDay', [...(rule.byDay || []), {'@type':'NDay',day:'mo'}])">
+					<button
+						class="button-green"
+						type="button"
+						@click="update('byDay', [...(rule.byDay || []), {'@type':'NDay',day:'mo'}])"
+					>
 						Add weekday
 					</button>
 					<template x-for="field in filters" :key="field[0]"
@@ -121,6 +129,7 @@
 								@input="changeDate(field,index,$event.target.value)"
 						/></label>
 						<button
+							class="button-red"
 							type="button"
 							@click="form.schedule[field] = form.schedule[field].filter((_,i) => i !== index)"
 						>
@@ -129,6 +138,7 @@
 					</div></template
 				>
 				<button
+					class="button-green"
 					type="button"
 					@click="form.schedule[field] = [...(form.schedule[field] || []), {...anchor}]"
 					x-text="field === 'additionalDates' ? 'Add occurrence' : 'Exclude occurrence'"
@@ -144,12 +154,14 @@
 							{{template "calendar-recurrence" .}}
 						</div>
 						<button
+							class="button-red"
 							type="button"
 							@click="setRule(field,index,null)"
 							x-text="'Remove ' + (field === 'inclusionRules' ? 'inclusion' : 'exclusion') + ' rule'"
 						></button></div
 				></template>
 				<button
+					class="button-green"
 					type="button"
 					@click="form.schedule[field] = [...(form.schedule[field] || []), {'@type':'RecurrenceRule',frequency:'weekly'}]"
 					x-text="'Add ' + (field === 'inclusionRules' ? 'inclusion' : 'exclusion') + ' rule'"
@@ -205,6 +217,7 @@
 						/></label></div
 				></template>
 				<button
+					class="button-green"
 					type="button"
 					@click="form.schedule.exceptions = form.schedule.exceptions.filter((_,i) => i !== index)"
 				>
@@ -212,7 +225,9 @@
 				</button>
 			</section></template
 		>
-		<button type="button" :disabled="scheduleBusy" @click="addException()">Add occurrence change</button>
+		<button class="button-green" type="button" :disabled="scheduleBusy" @click="addException()">
+			Add occurrence change
+		</button>
 		<p role="status" x-show="scheduleBusy">Checking occurrence dates…</p>
 		<p class="calendar-error" role="alert" x-show="scheduleError" x-text="scheduleError"></p>
 	</div>

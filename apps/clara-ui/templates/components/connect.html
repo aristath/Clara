@@ -80,7 +80,13 @@
 >
 	<h1>Connect</h1>
 	{{template "live-status" .}}
-	<button type="button" class="wb-options" aria-label="Connect options" aria-haspopup="dialog" @click="openOptions()">
+	<button
+		type="button"
+		class="wb-options button-plain"
+		aria-label="Connect options"
+		aria-haspopup="dialog"
+		@click="openOptions()"
+	>
 		⋮
 	</button>
 	<p role="status" x-show="checking">Checking authentication…</p>
@@ -151,6 +157,7 @@
 						></p>
 					</div>
 					<button
+						class="button-red"
 						type="button"
 						:aria-label="'Revoke '+device.label"
 						:disabled="busy||device.revoked"
@@ -177,7 +184,12 @@
 			<button type="button" :disabled="!profile||busy" @click="closeOptions();load()">Refresh Connect</button
 			><button type="button" :disabled="!status?.enabled||qrLoading||busy" @click="closeOptions();loadQr()">
 				Refresh pairing code</button
-			><button type="button" :disabled="!devicesLoaded||!devices.length||busy" @click="revokeDevices()">
+			><button
+				class="button-red"
+				type="button"
+				:disabled="!devicesLoaded||!devices.length||busy"
+				@click="revokeDevices()"
+			>
 				Revoke all paired devices
 			</button>
 		</div>

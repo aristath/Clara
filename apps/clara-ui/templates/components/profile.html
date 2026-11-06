@@ -156,6 +156,7 @@
 			</div>
 			<p role="alert" x-show="saveError" x-text="saveError"></p>
 			<button
+				class="button-green"
 				type="submit"
 				:disabled="!dirty || !label.trim() || !pinValid"
 				x-text="busy ? 'Saving…' : 'Save'"

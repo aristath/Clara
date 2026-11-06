@@ -70,7 +70,7 @@
 	{{template "live-status" .}}
 	<button
 		type="button"
-		class="wb-options"
+		class="wb-options button-plain"
 		aria-label="Desktop options"
 		aria-haspopup="dialog"
 		x-ref="optionsButton"
@@ -125,7 +125,7 @@
 				@click="clipboard=remoteClipboard;clipboardDirty=false"
 			>
 				Use desktop clipboard</button
-			><button type="submit" :disabled="connection!=='connected'">Send to desktop</button>
+			><button class="button-green" type="submit" :disabled="connection!=='connected'">Send to desktop</button>
 		</form>
 	</dialog>
 </main>

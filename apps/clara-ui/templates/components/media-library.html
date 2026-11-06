@@ -166,7 +166,7 @@
 	<h1>Media library</h1>
 	{{template "live-status" .}}
 	<button
-		class="wb-options"
+		class="wb-options button-plain"
 		type="button"
 		aria-label="Library options"
 		aria-haspopup="dialog"
@@ -236,7 +236,13 @@
 			/>Select this page</label
 		>
 		<span role="status" x-show="selectedCount" x-text="selectedCount+' selected'"></span>
-		<button type="button" x-show="selectedCount" :disabled="bulkBusy||bulkRecovering" @click="askBulkDelete()">
+		<button
+			class="button-red"
+			type="button"
+			x-show="selectedCount"
+			:disabled="bulkBusy||bulkRecovering"
+			@click="askBulkDelete()"
+		>
 			Delete selected
 		</button>
 		<button type="button" x-show="selectedCount" @click="clearSelection()">Clear selection</button>
@@ -344,7 +350,7 @@
 			><article class="asset-card">
 				<button
 					type="button"
-					class="asset-preview"
+					class="asset-preview button-plain"
 					:aria-label="'Preview '+asset.filename"
 					@click="preview(asset)"
 				>
@@ -374,7 +380,7 @@
 							@change="toggleSelection(asset)" /></label
 					><button
 						type="button"
-						class="asset-options"
+						class="asset-options button-plain"
 						:aria-label="'Actions for '+asset.filename"
 						aria-haspopup="dialog"
 						:disabled="busy"
@@ -412,6 +418,7 @@
 		<p role="alert" x-show="bulkJournalError" x-text="bulkJournalError"></p>
 		<button type="button" :disabled="bulkBusy" @click="closeBulk()">Cancel</button>
 		<button
+			class="button-red"
 			type="button"
 			:disabled="bulkBusy||!bulkTargets.length"
 			@click="deleteSelected()"
@@ -438,7 +445,7 @@
 			<button type="button" aria-label="Close library options" @click="closeOptions()">Close</button>
 		</header>
 		<div class="wb-menu" x-show="panel==='options'">
-			<button type="button" :disabled="!profile" @click="create()">Create media</button
+			<button class="button-green" type="button" :disabled="!profile" @click="create()">Create media</button
 			><button type="button" :disabled="!profile||busy" @click="closeOptions();$refs.upload.click()">
 				Upload files</button
 			><button type="button" :disabled="loading" @click="closeOptions();refresh()">Refresh library</button>
@@ -447,7 +454,12 @@
 			<button type="button" @click="assetAction('preview')">Preview</button
 			><button type="button" x-show="actionAsset?.canRegenerate" @click="assetAction('regenerate')">
 				Regenerate with new seed</button
-			><button type="button" x-show="actionAsset?.mimeType.startsWith('image/')" @click="create(actionAsset)">
+			><button
+				class="button-green"
+				type="button"
+				x-show="actionAsset?.mimeType.startsWith('image/')"
+				@click="create(actionAsset)"
+			>
 				Create video from this image</button
 			><button
 				type="button"
@@ -459,7 +471,7 @@
 				:download="actionAsset?.filename"
 				>Download</a
 			><button type="button" @click="assetAction('edit')">Edit details</button
-			><button type="button" class="action-danger" @click="assetAction('delete')">Delete</button>
+			><button type="button" class="button-red" @click="assetAction('delete')">Delete</button>
 		</div>
 	</dialog>
 </main>

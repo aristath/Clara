@@ -384,6 +384,7 @@
 										>
 											↓</button
 										><button
+											class="button-red"
 											type="button"
 											:aria-label="'Remove reference '+(index+1)+' from '+group.label.toLowerCase()"
 											@click="setReference(group.key,refs[group.key].filter((_,i)=>i!==index))"
@@ -423,6 +424,7 @@
 			<footer>
 				<button type="button" :disabled="submitting" @click="close()">Close</button
 				><button
+					class="button-green"
 					type="submit"
 					:disabled="busy||loading||!model||model.available===false||!prompt.trim()||refError"
 					x-text="kind==='image'?'Create image':'Create video'"

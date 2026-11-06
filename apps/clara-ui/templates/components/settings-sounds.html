@@ -9,7 +9,7 @@
 	<p class="muted">Give whole recordings names, then compose performances with sounds and pauses.</p>
 	<div class="settings-line">
 		<button type="button" :disabled="busy||loading" @click="load(true)">Reload library</button
-		><button type="button" :disabled="busy||!dirty" @click="save()">Save sound library</button>
+		><button class="button-green" type="button" :disabled="busy||!dirty" @click="save()">Save sound library</button>
 	</div>
 	<p role="status" x-show="loading">Loading sound library…</p>
 	<p role="alert" x-show="error" x-text="error"></p>
@@ -104,7 +104,7 @@
 				<div class="settings-grid" x-show="tab==='presets'">
 					<section>
 						<h3>Saved presets</h3>
-						<button type="button" @click="newPreset()">New preset</button>
+						<button class="button-green" type="button" @click="newPreset()">New preset</button>
 						<div class="settings-sound-list" aria-label="Sound presets">
 							<template x-for="(item,index) in draft.presets" :key="index"
 								><div class="settings-line">
@@ -176,6 +176,7 @@
 											x-text="token.startsWith('pause-')?token.slice(6)+' pause':token"
 										></span
 										><button
+											class="button-red"
 											type="button"
 											:aria-label="'Remove '+token+' at step '+(index+1)"
 											@click="removeStep(index)"
@@ -210,6 +211,7 @@
 							>
 								<template x-for="(item,index) in matches" :key="item.name"
 									><button
+										class="button-green"
 										type="button"
 										role="option"
 										:id="'settings-sound-match-'+index"
@@ -222,7 +224,8 @@
 								<p x-show="!matches.length">No matching sounds or presets.</p>
 							</div>
 							<div class="settings-line">
-								<button type="button" @click="openChoice()">Add random choice</button
+								<button class="button-green" type="button" @click="openChoice()">
+									Add random choice</button
 								><button type="button" @click="setSequence([...stepTokens,'pause-1s'].join(' '))">
 									Insert 1s pause
 								</button>
@@ -232,7 +235,7 @@
 							>
 							<p class="muted">Other presets can use it either way.</p>
 							<pre x-text="'play_sfx('+JSON.stringify({sequence:preset.name})+')'"></pre>
-							<button type="button" @click="removePreset()">Remove preset</button>
+							<button class="button-red" type="button" @click="removePreset()">Remove preset</button>
 						</section></template
 					>
 				</div>
@@ -264,14 +267,14 @@
 							@click="playPreview()"
 							x-text="rendering?'Rendering…':tab==='presets'?'Play preset':'Play preview'"
 						></button
-						><button type="button" @click="stopPreview()">Stop preview</button
+						><button class="button-amber" type="button" @click="stopPreview()">Stop preview</button
 						><button
 							type="button"
 							:disabled="hostBusy||!sequence.trim()||!!sequenceError"
 							@click="playHost()"
 						>
 							Test on Clara's speakers</button
-						><button type="button" x-show="hostBusy||hostLoop" @click="stopHost()">
+						><button class="button-amber" type="button" x-show="hostBusy||hostLoop" @click="stopHost()">
 							Stop host playback
 						</button>
 					</div>
@@ -336,7 +339,12 @@
 			<template x-for="name in choices" :key="name"
 				><div role="listitem" class="settings-line">
 					<span x-text="name"></span
-					><button type="button" :aria-label="'Remove alternative '+name" @click="choice(name,false)">
+					><button
+						class="button-red"
+						type="button"
+						:aria-label="'Remove alternative '+name"
+						@click="choice(name,false)"
+					>
 						Remove
 					</button>
 				</div></template
@@ -358,6 +366,7 @@
 		<div class="settings-line">
 			<button type="button" @click="closeChoice()">Cancel</button
 			><button
+				class="button-green"
 				type="button"
 				:disabled="choices.length<2"
 				@click="saveChoice()"

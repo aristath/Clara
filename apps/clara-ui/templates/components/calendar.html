@@ -297,18 +297,13 @@
 		flex-wrap: wrap;
 		margin-top: 0.5rem;
 	}
-	.calendar-form-actions .calendar-primary {
-		background: var(--clara-text-emphasis);
-		border-color: var(--clara-text-emphasis);
-		color: var(--clara-surface);
-	}
 </style>
 <main class="calendar-page" x-data="calendarPage" @clara-authenticated.window="authenticate()">
 	<header class="calendar-head">
 		<h1>Calendar</h1>
 		{{template "live-status" .}}
 		<button
-			class="calendar-options"
+			class="calendar-options button-plain"
 			type="button"
 			aria-label="Calendar options"
 			aria-haspopup="dialog"
@@ -390,7 +385,9 @@
 		</div>
 		<p class="calendar-error" role="alert" x-show="panelError" x-text="panelError"></p>
 		<div class="calendar-menu" x-show="panel === 'options'">
-			<button type="button" :disabled="!timeZone || busy" @click="startNew()">New event</button>
+			<button class="button-green" type="button" :disabled="!timeZone || busy" @click="startNew()">
+				New event
+			</button>
 			<button type="button" x-show="hasDraft" @click="openPanel('edit')">Continue event draft</button>
 			<button type="button" :disabled="!profile" @click="openManage()">Manage events</button>
 			<button type="button" :disabled="!profile" @click="openPanel('dates')">Show dates</button>
@@ -415,7 +412,7 @@
 		<form class="calendar-fields" x-show="panel === 'dates'" @submit.prevent="showDates()">
 			<label>Show from<input aria-label="Show from" type="date" x-model="rangeFrom" required /></label
 			><label>Show through<input aria-label="Show through" type="date" x-model="rangeTo" required /></label
-			><button type="submit">Show dates</button>
+			><button class="button-green" type="submit">Show dates</button>
 		</form>
 		<div class="calendar-fields" x-show="panel === 'manage'">
 			<p class="calendar-muted">All stored events, including series with no visible occurrences.</p>
@@ -443,6 +440,7 @@
 				Edit this occurrence
 			</button>
 			<button
+				class="button-amber"
 				type="button"
 				x-show="actionEntry?.recurring"
 				:disabled="busy"
@@ -451,6 +449,7 @@
 				Cancel this occurrence
 			</button>
 			<button
+				class="button-green"
 				type="button"
 				x-show="actionEntry?.isException"
 				:disabled="busy"
@@ -460,7 +459,7 @@
 			</button>
 			<button
 				type="button"
-				class="calendar-error"
+				class="calendar-error button-red"
 				:disabled="busy"
 				@click="askDelete(actionEntry)"
 				x-text="actionEntry?.recurring ? 'Delete entire series' : 'Delete event'"
@@ -472,7 +471,9 @@
 			></p>
 			<div class="calendar-form-actions">
 				<button type="button" :disabled="busy" @click="openPanel(deleteReturn)">Cancel</button
-				><button type="button" :disabled="busy || !!pendingWrite" @click="deleteEvent()">Delete</button>
+				><button class="button-red" type="button" :disabled="busy || !!pendingWrite" @click="deleteEvent()">
+					Delete
+				</button>
 			</div>
 		</div>
 		<template x-if="form && panel === 'edit'"
@@ -584,16 +585,17 @@
 					<div class="calendar-form-actions">
 						<button
 							type="submit"
-							class="calendar-primary"
+							class="calendar-primary button-green"
 							x-text="form.id === null ? 'Add' : form.occurrence ? 'Save occurrence' : form.recurring ? 'Save series' : 'Save event'"
 						></button
 						><button
+							class="button-red"
 							type="button"
 							x-show="form.id !== null"
 							@click="askDelete({sourceId:form.id,title:form.title,recurring:form.recurring})"
 						>
 							Delete</button
-						><button type="button" @click="discardDraft()">Discard draft</button>
+						><button class="button-amber" type="button" @click="discardDraft()">Discard draft</button>
 					</div>
 				</fieldset>
 			</form></template
@@ -616,7 +618,7 @@
 				><article class="calendar-entry" :class="entry.done ? 'done' : ''" :data-kind="entry.kind">
 					<button
 						type="button"
-						class="calendar-entry-action"
+						class="calendar-entry-action button-plain"
 						x-show="entry.kind === 'todo'"
 						:disabled="entry.blocked || busy"
 						:aria-label="(entry.done ? 'Reopen ' : 'Complete ') + entry.title"
@@ -625,7 +627,7 @@
 					></button>
 					<button
 						type="button"
-						class="calendar-entry-main"
+						class="calendar-entry-main button-plain"
 						:disabled="busy || (entry.kind === 'todo' && entry.blocked)"
 						@click="entry.kind === 'event' ? startEdit(entry.sourceId) : toggleTodo(entry)"
 					>
@@ -645,7 +647,7 @@
 					</button>
 					<button
 						type="button"
-						class="calendar-entry-action"
+						class="calendar-entry-action button-plain"
 						x-show="entry.kind === 'event'"
 						:disabled="busy"
 						:aria-label="'Actions for ' + entry.title"

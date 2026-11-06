@@ -61,7 +61,7 @@
 	<h1>Runs</h1>
 	{{template "live-status" .}}
 	<button
-		class="wb-options"
+		class="wb-options button-plain"
 		type="button"
 		aria-label="Run options"
 		aria-haspopup="dialog"
@@ -166,7 +166,13 @@
 			>
 				Clear retry notice
 			</button>
-			<button type="button" x-show="selected?.status==='running'" :disabled="busy" @click="stop()">
+			<button
+				class="button-amber"
+				type="button"
+				x-show="selected?.status==='running'"
+				:disabled="busy"
+				@click="stop()"
+			>
 				Stop run
 			</button>
 			<button

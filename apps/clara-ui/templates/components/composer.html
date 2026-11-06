@@ -302,7 +302,12 @@
 							>
 								Retry
 							</button>
-							<button type="button" x-show="item.missingFiles?.length" @click="restoreDraft(item)">
+							<button
+								class="button-green"
+								type="button"
+								x-show="item.missingFiles?.length"
+								@click="restoreDraft(item)"
+							>
 								Restore draft
 							</button>
 						</div>
@@ -400,11 +405,16 @@
 				style="display: none"
 				aria-label="Commands"
 			>
-				<button type="button" class="panel-close" @click="dismissSuggestions()" aria-label="Close commands">
+				<button
+					type="button"
+					class="panel-close button-plain"
+					@click="dismissSuggestions()"
+					aria-label="Close commands"
+				>
 					×
 				</button>
 				<template x-for="item in panelItems" :key="item.name"
-					><button type="button" @click="chooseCommand(item)">
+					><button class="button-plain" type="button" @click="chooseCommand(item)">
 						<span x-text="item.usage || item.name"></span
 						><small x-text="item.description || ''"></small></button
 				></template>
@@ -420,6 +430,7 @@
 							x-text="file.error || (file.part ? file.part.type === 'external_context' ? attachmentDetail(file.part.mimeType, file.part.sizeBytes) : '' : ' Uploading…')"
 						></small>
 						<button
+							class="button-red"
 							type="button"
 							:aria-label="'Remove ' + file.name"
 							@click="attachments = attachments.filter(entry => entry !== file)"
@@ -432,6 +443,7 @@
 			<div class="chat-composer-actions">
 				<div class="chat-attachments" @click.outside="attachmentMenu = false">
 					<button
+						class="button-plain"
 						type="button"
 						aria-label="Add attachment"
 						:aria-expanded="attachmentMenu"
@@ -486,6 +498,7 @@
 					></textarea>
 				</div>
 				<button
+					class="button-plain"
 					type="button"
 					aria-label="New thought"
 					title="New thought"
@@ -508,7 +521,7 @@
 				</button>
 				<button
 					type="submit"
-					class="send"
+					class="send button-plain button-blue"
 					aria-label="Send"
 					:disabled="blocked || (!draft.trim() && !attachments.length)"
 				>
@@ -524,7 +537,14 @@
 						<path d="m5 12 7-7 7 7M12 5v14" />
 					</svg>
 				</button>
-				<button type="button" aria-label="Stop" x-show="running" style="display: none" @click="stop()">
+				<button
+					class="button-plain button-amber"
+					type="button"
+					aria-label="Stop"
+					x-show="running"
+					style="display: none"
+					@click="stop()"
+				>
 					<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
 						<rect x="5" y="5" width="14" height="14" rx="2" />
 					</svg>

@@ -188,7 +188,7 @@
 	{{template "live-status" .}}
 	<button
 		type="button"
-		class="wb-options"
+		class="wb-options button-plain"
 		aria-label="Settings options"
 		aria-haspopup="dialog"
 		@click="openOptions()"
@@ -224,8 +224,14 @@
 		><div id="settings-panel" role="tabpanel" :aria-labelledby="'settings-tab-'+tab">
 			<div class="settings-actions">
 				<span class="wb-status" x-text="dirty?'unsaved':'saved'"></span
-				><button type="button" :disabled="busy||!dirty" @click="reset()">Reset</button
-				><button type="button" :disabled="busy||!dirty" @click="save()" x-text="busy?'Saving…':'Save'">
+				><button class="button-amber" type="button" :disabled="busy||!dirty" @click="reset()">Reset</button
+				><button
+					class="button-green"
+					type="button"
+					:disabled="busy||!dirty"
+					@click="save()"
+					x-text="busy?'Saving…':'Save'"
+				>
 					Save
 				</button>
 			</div>
@@ -305,6 +311,7 @@
 											x-text="'Test '+(inputs.find(input=>input.id===id)?.label??id)"
 										></button></template
 									><button
+										class="button-amber"
 										type="button"
 										:disabled="!microphoneBusy||audioBusy"
 										@click="audioAction('stop-recording')"
@@ -348,7 +355,12 @@
 									<p x-text="'Voice listener: '+(voice?.phase??'')"></p>
 									<p x-text="voice?.partial??''"></p>
 									<p role="alert" x-show="voice?.error" x-text="voice?.error??''"></p>
-									<button type="button" :disabled="audioBusy" @click="audioAction('stop-voice')">
+									<button
+										class="button-amber"
+										type="button"
+										:disabled="audioBusy"
+										@click="audioAction('stop-voice')"
+									>
 										Stop wake listening
 									</button>
 								</div>
@@ -412,7 +424,12 @@
 									<button type="button" @click="loadAudio()">Refresh devices</button
 									><button type="button" :disabled="audioBusy" @click="audioAction('output')">
 										Test output</button
-									><button type="button" :disabled="audioBusy" @click="audioAction('stop')">
+									><button
+										class="button-amber"
+										type="button"
+										:disabled="audioBusy"
+										@click="audioAction('stop')"
+									>
 										Stop playback
 									</button>
 								</div>
@@ -590,8 +607,19 @@
 										aria-label="New module filename"
 										x-model="newModule"
 										placeholder="SOUL-NAME.md" /></label
-								><button type="button" :disabled="!canAddModule" @click="addModule()">Add module</button
-								><button type="button" :disabled="protectedModule" @click="removeModule()">
+								><button
+									class="button-green"
+									type="button"
+									:disabled="!canAddModule"
+									@click="addModule()"
+								>
+									Add module</button
+								><button
+									class="button-red"
+									type="button"
+									:disabled="protectedModule"
+									@click="removeModule()"
+								>
 									Remove selected module
 								</button>
 								<template x-for="mode in soulModes" :key="mode"
@@ -617,6 +645,7 @@
 												>
 													↓</button
 												><button
+													class="button-red"
 													type="button"
 													:aria-label="'Exclude '+name+' from '+modeLabels[mode]"
 													:disabled="isCoreModule(name)"
@@ -661,6 +690,7 @@
 													x-text="'v'+entry.version+(index===0?' (current)':'')+' · '+formatDateTime(entry.updatedAt)"
 												></span
 												><button
+													class="button-green"
 													type="button"
 													x-show="index>0"
 													:disabled="historyBusy||busy"
@@ -694,6 +724,7 @@
 													x-text="'v'+entry.version+(index===0?' (current)':'')+' · '+formatDateTime(entry.updatedAt)"
 												></span
 												><button
+													class="button-green"
 													type="button"
 													x-show="index>0"
 													:disabled="historyBusy||busy"
@@ -781,7 +812,7 @@
 							Enable the tools Clara may discover and use. Permitted tools are available through tool
 							search.
 						</p>
-						<button type="button" @click="openServer()">Add MCP server</button>
+						<button class="button-green" type="button" @click="openServer()">Add MCP server</button>
 						<p role="alert" x-show="toolsError" x-text="toolsError"></p>
 						<button type="button" x-show="toolsError" @click="loadAuxiliary()">Retry tool catalog</button>
 						<p x-show="!draft.mcpServers.length" class="muted">No MCP servers configured.</p>
@@ -802,6 +833,7 @@
 									>
 										Edit server</button
 									><button
+										class="button-red"
 										type="button"
 										:aria-label="'Remove server '+server.name"
 										@click="removeServer(index)"
@@ -1025,6 +1057,7 @@
 				<div class="settings-actions">
 					<button type="button" @click="closeServer()">Cancel</button
 					><button
+						class="button-green"
 						type="submit"
 						:disabled="!canSaveServer"
 						x-text="serverIndex===null?'Add server':'Save changes'"

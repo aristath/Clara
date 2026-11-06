@@ -210,7 +210,7 @@
 >
 	<button
 		x-ref="menuButton"
-		class="chat-menu-toggle"
+		class="chat-menu-toggle button-plain"
 		type="button"
 		aria-label="Open menu"
 		x-show="!menuOpen"
@@ -241,7 +241,7 @@
 	>
 		<button
 			type="button"
-			class="chat-menu-toggle"
+			class="chat-menu-toggle button-plain"
 			x-ref="menuClose"
 			aria-label="Close menu"
 			autofocus
@@ -294,10 +294,16 @@
 							autocomplete="current-password"
 							required
 					/></label>
-					<button type="submit" :disabled="signingIn" x-text="signingIn ? 'Signing in…' : 'Sign in'"></button>
+					<button
+						class="button-green"
+						type="submit"
+						:disabled="signingIn"
+						x-text="signingIn ? 'Signing in…' : 'Sign in'"
+					></button>
 				</form>
 				<div x-show="!needsLogin">
 					<button
+						class="button-green"
 						type="button"
 						:disabled="$store.chatView.busy"
 						@click="$dispatch('manage-chat', {action:'new'})"
@@ -350,7 +356,11 @@
 												</svg>
 												<span>Rename</span>
 											</button>
-											<button type="button" @click="manage($event,'archive',chat)">
+											<button
+												:class="chat.archived_at ? 'button-green' : 'button-amber'"
+												type="button"
+												@click="manage($event,'archive',chat)"
+											>
 												<svg
 													viewBox="0 0 24 24"
 													fill="none"
@@ -385,6 +395,7 @@
 												></span>
 											</button>
 											<button
+												class="button-amber"
 												type="button"
 												x-show="chat.private && !chat.locked"
 												@click="manage($event,'public',chat)"
@@ -405,7 +416,7 @@
 											</button>
 											<button
 												type="button"
-												class="action-danger"
+												class="button-red"
 												@click="manage($event,'delete',chat)"
 											>
 												<svg
@@ -438,6 +449,7 @@
 			</div>
 			<div class="chat-menu-footer" role="group" aria-label="Display controls">
 				<button
+					class="button-plain"
 					type="button"
 					:aria-label="$store.shell.busy?'Cancel terminal loading':$store.shell.opened?'Hide terminal':'Open terminal'"
 					:title="$store.shell.busy?'Cancel terminal loading':$store.shell.opened?'Hide terminal':'Open terminal'"
@@ -460,6 +472,7 @@
 					</svg>
 				</button>
 				<button
+					class="button-plain"
 					type="button"
 					:aria-label="$store.shell.theme==='dark'?'Light mode':'Dark mode'"
 					:title="$store.shell.theme==='dark'?'Light mode':'Dark mode'"

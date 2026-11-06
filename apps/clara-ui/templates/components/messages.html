@@ -597,6 +597,7 @@
 			const button = (label, action, disabled = this.controls.busy) => {
 				const node = element("button", label)
 				node.type = "button"
+				node.className = action === "resend" ? "button-green" : action === "revert" ? "button-amber" : ""
 				node.dataset.messageAction = action
 				node.dataset.messageId = message.id
 				node.disabled = Boolean(disabled)
@@ -640,6 +641,7 @@
 				}
 				for (const [type, path] of Object.entries(paths)) {
 					const node = button("", "react:" + type, this.controls.reactionBusy?.[message.id])
+					node.className = "button-plain"
 					node.setAttribute("aria-label", type.replace("_", " "))
 					const active = this.controls.reactions?.[message.id] === type
 					node.setAttribute("aria-pressed", String(active))
@@ -698,6 +700,7 @@
 				]) {
 					const button = element("button", label)
 					button.type = "button"
+					button.className = action === "save" ? "button-green" : action === "revert" ? "button-amber" : ""
 					button.dataset.messageAction = action
 					button.dataset.messageId = row.message.id
 					button.disabled = Boolean(controls.busy)
@@ -798,7 +801,7 @@
 			this.payloads.set(key, typeof payload === "string" ? payload : JSON.stringify(payload, null, 2))
 			const button = element("button", label)
 			button.type = "button"
-			button.className = "tool-details" + (failed ? " error" : "")
+			button.className = "tool-details button-plain" + (failed ? " error" : "")
 			button.dataset.receipt = key
 			button.setAttribute("aria-expanded", String(this.dialog?.dataset.receipt === key))
 			return button
@@ -983,7 +986,7 @@
 		previewButton(id, label, url, type) {
 			const button = element("button")
 			button.type = "button"
-			button.className = "chat-media-preview"
+			button.className = "chat-media-preview button-plain"
 			button.dataset.preview = id
 			button.dataset.url = url
 			button.dataset.mediaType = type
@@ -1062,7 +1065,7 @@
 			if (this.button) return
 			this.button = element("button")
 			this.button.type = "button"
-			this.button.className = "sfx-play-button"
+			this.button.className = "sfx-play-button button-plain"
 			this.status = element("span")
 			this.status.className = "sfx-status"
 			this.status.setAttribute("aria-live", "polite")

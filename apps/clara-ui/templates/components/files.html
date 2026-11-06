@@ -121,7 +121,7 @@
 	{{template "live-status" .}}
 	<button
 		type="button"
-		class="wb-options"
+		class="wb-options button-plain"
 		aria-label="File options"
 		aria-haspopup="dialog"
 		x-ref="optionsButton"
@@ -285,6 +285,7 @@
 							x-text="selected?editorLanguageLabel(editorLanguageForPath(selected.path))+' · '+formatFileSize(preview?.sizeBytes):''"
 						></span
 						><button
+							class="button-green"
 							type="button"
 							:disabled="busy||!dirty||!editable"
 							@click="save()"
@@ -324,19 +325,27 @@
 		<p role="status" x-show="notice" x-text="notice"></p>
 		<div class="wb-menu" x-show="panel==='options'">
 			<button type="button" :disabled="busy||loading" @click="closePanel();load()">Refresh files</button
-			><button type="button" :disabled="busy||!profile||!listing" @click="openPanel('mkdir')">New folder</button
-			><button type="button" :disabled="busy||!profile||!listing" @click="openPanel('file')">New file</button
+			><button
+				class="button-green"
+				type="button"
+				:disabled="busy||!profile||!listing"
+				@click="openPanel('mkdir')"
+			>
+				New folder</button
+			><button class="button-green" type="button" :disabled="busy||!profile||!listing" @click="openPanel('file')">
+				New file</button
 			><button type="button" :disabled="busy||!profile||!listing" @click="closePanel();$refs.upload.click()">
 				Upload</button
 			><button type="button" :disabled="busy||!selected" @click="copyPath()">Copy path</button
 			><button type="button" :disabled="busy||!selected" @click="openPanel('rename')">Rename</button
-			><button type="button" class="action-danger" :disabled="busy||!selected" @click="remove()">Delete</button>
+			><button type="button" class="button-red" :disabled="busy||!selected" @click="remove()">Delete</button>
 		</div>
 		<form x-show="panel!=='options'" @submit.prevent="panel==='rename'?rename():create()">
 			<label>
 				<span x-text="panel==='rename'?'Rename':panel==='mkdir'?'Folder name':'File name'"></span
 				><input class="file-name" aria-label="Name" x-model="name" required :disabled="busy" /></label
 			><button
+				class="button-green"
 				type="submit"
 				:disabled="busy||!name.trim()"
 				x-text="panel==='rename'?'Rename item':'Create'"

@@ -295,11 +295,6 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
-	.todo-form-actions .todo-primary {
-		background: var(--clara-text-strong);
-		color: var(--clara-surface);
-		border-color: var(--clara-text-strong);
-	}
 	.todo-dependencies {
 		max-height: 18rem;
 		overflow: auto;
@@ -350,7 +345,7 @@
 		<h1>TODOs</h1>
 		{{template "live-status" .}}
 		<button
-			class="todo-options"
+			class="todo-options button-plain"
 			type="button"
 			aria-label="Todo options"
 			aria-haspopup="dialog"
@@ -445,7 +440,7 @@
 			>
 				<button
 					type="button"
-					class="todo-check"
+					class="todo-check button-plain"
 					:aria-label="(row.todo.done ? 'Reopen ' : 'Complete ') + row.todo.title + (blocked(row.todo) ? '. Blocked until ' + blockers(row.todo) : row.todo.archivedAt !== null ? '. Archived' : '')"
 					:aria-pressed="row.todo.done"
 					:disabled="busy || !!pendingWrite || row.todo.archivedAt !== null || (blocked(row.todo) && !row.todo.done)"
@@ -454,7 +449,7 @@
 				></button>
 				<button
 					type="button"
-					class="todo-title"
+					class="todo-title button-plain"
 					:aria-label="'Edit ' + row.todo.title"
 					:disabled="busy"
 					@click="startEdit(row.todo)"
@@ -464,7 +459,7 @@
 				</button>
 				<button
 					type="button"
-					class="todo-grip"
+					class="todo-grip button-plain"
 					x-show="section === 'open' && !search.trim()"
 					:disabled="!canReorder"
 					:aria-label="'Move ' + row.todo.title"
@@ -477,7 +472,7 @@
 				</button>
 				<button
 					type="button"
-					class="todo-row-options"
+					class="todo-row-options button-plain"
 					:aria-label="'Actions for ' + row.todo.title"
 					:disabled="busy"
 					@click="openActions(row.todo)"
@@ -511,7 +506,7 @@
 		</div>
 		<p class="todo-error" role="alert" x-show="panelError" x-text="panelError"></p>
 		<div class="todo-menu" x-show="panel === 'options'">
-			<button type="button" :disabled="!profile || busy" @click="startNew()">New todo</button
+			<button class="button-green" type="button" :disabled="!profile || busy" @click="startNew()">New todo</button
 			><button type="button" x-show="hasDraft" @click="openPanel('edit')">Continue todo draft</button
 			><button type="button" :disabled="!profile || loading" @click="closePanel(); refresh()">
 				Refresh todos
@@ -526,12 +521,18 @@
 				x-text="selected?.done ? 'Reopen todo' : 'Complete todo'"
 			></button
 			><button
+				:class="selected?.archivedAt === null ? 'button-amber' : 'button-green'"
 				type="button"
 				:disabled="busy || !!pendingWrite"
 				@click="archiveTodo(selected)"
 				x-text="selected?.archivedAt === null ? 'Archive' : 'Restore'"
 			></button
-			><button type="button" class="todo-error" :disabled="busy || !!pendingWrite" @click="askDelete(selected)">
+			><button
+				type="button"
+				class="todo-error button-red"
+				:disabled="busy || !!pendingWrite"
+				@click="askDelete(selected)"
+			>
 				Delete
 			</button>
 		</div>
@@ -541,7 +542,12 @@
 			></p>
 			<div class="todo-form-actions">
 				<button type="button" @click="openPanel('actions')" :disabled="busy">Cancel</button
-				><button type="button" class="todo-error" :disabled="busy || !!pendingWrite" @click="deleteTodo()">
+				><button
+					type="button"
+					class="todo-error button-red"
+					:disabled="busy || !!pendingWrite"
+					@click="deleteTodo()"
+				>
 					Delete
 				</button>
 			</div>
@@ -634,16 +640,21 @@
 						</div>
 					</details>
 					<div class="todo-form-actions">
-						<button type="submit" class="todo-primary">Save</button
-						><button type="button" @click="discardDraft()">Discard draft</button
+						<button type="submit" class="todo-primary button-green">Save</button
+						><button class="button-amber" type="button" @click="discardDraft()">Discard draft</button
 						><template x-if="form.id !== null"
 							><span class="todo-form-actions"
 								><button
+									:class="todoById.get(form.id)?.archivedAt === null ? 'button-amber' : 'button-green'"
 									type="button"
 									@click="archiveTodo(todoById.get(form.id))"
 									x-text="todoById.get(form.id)?.archivedAt === null ? 'Archive' : 'Restore'"
 								></button
-								><button type="button" class="todo-error" @click="askDelete(todoById.get(form.id))">
+								><button
+									type="button"
+									class="todo-error button-red"
+									@click="askDelete(todoById.get(form.id))"
+								>
 									Delete
 								</button></span
 							></template
