@@ -85,6 +85,37 @@ try {
 		"More",
 	])
 	assert.equal(await navigation.getByRole("link", { name: "More", exact: true }).getAttribute("aria-current"), "page")
+	const footer = navigation.getByRole("group", { name: "Display controls", exact: true })
+	for (const viewport of [
+		{ width: 320, height: 400 },
+		{ width: 390, height: 844 },
+		{ width: 1280, height: 900 },
+	]) {
+		await page.setViewportSize(viewport)
+		await navigation.locator(".chat-menu-content").evaluate((content) => {
+			const spacer = document.createElement("div")
+			spacer.dataset.footerProbe = "true"
+			spacer.style.height = "1500px"
+			content.append(spacer)
+		})
+		const before = await footer.boundingBox(),
+			dialog = await page.getByRole("dialog", { name: "Navigation", exact: true }).boundingBox(),
+			content = await navigation.locator(".chat-menu-content").boundingBox()
+		assert.ok(Math.abs(before.y + before.height - dialog.y - dialog.height) < 1, "controls stay at the menu bottom")
+		assert.ok(content.y + content.height <= before.y + 1, "scrolling content cannot cover the controls")
+		for (const button of await footer.getByRole("button").all()) {
+			assert.equal((await button.innerText()).trim(), "", "controls show icons instead of text")
+			assert.equal(await button.locator("svg").count(), 1)
+			const box = await button.boundingBox()
+			assert.ok(box.width >= 44 && box.height >= 44)
+		}
+		await navigation.locator(".chat-menu-content").evaluate((content) => {
+			content.scrollTop = content.scrollHeight
+		})
+		assert.deepEqual(await footer.boundingBox(), before, "scrolling long chat lists never moves the controls")
+		await navigation.locator("[data-footer-probe]").evaluate((spacer) => spacer.remove())
+	}
+	await page.setViewportSize({ width: 390, height: 844 })
 	for (let index = 0; index < 8; index++) {
 		await page.keyboard.press("Tab")
 		assert.equal(await page.evaluate(() => !!document.activeElement.closest(".chat-menu-dialog")), true)
