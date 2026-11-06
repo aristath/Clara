@@ -1,12 +1,10 @@
 import { deleteMediaFiles } from "./media-deletion"
-import { canRegenerateMedia } from "./media-regeneration"
 import { randomUUID } from "node:crypto"
 import { stat } from "node:fs/promises"
 import { createReadStream } from "node:fs"
-import { extname, join } from "node:path"
-import { firstNonEmpty } from "@clara/shared"
-import { mediaCatalog, visibleMediaRecord, visibleMediaRecords, type VisibleMediaRecord } from "./media-catalog"
-import { MediaPublishedError, requestedMediaPrompt, type MediaRecord } from "./media-records.ts"
+import { join } from "node:path"
+import { mediaCatalog, mediaScope, visibleMediaRecord, type VisibleMediaRecord } from "./media-catalog"
+import { MediaPublishedError, type MediaRecord } from "./media-records.ts"
 import type { MediaProvenance } from "./media-records.ts"
 export type { MediaProvenance } from "./media-records.ts"
 import { userDataDir } from "../core/users"
@@ -14,6 +12,7 @@ import type { Asset, ImagePart } from "$lib/types/chat"
 
 import { mediaQuery, mediaUpload, mediaFacts } from "./media-engine"
 import { GoTransportError } from "../core/go-engine"
+import { domainObservations } from "../core/domain-client"
 
 import { processMedia } from "./media-processing"
 
@@ -30,33 +29,26 @@ export class AssetNotFoundError extends Error {
 }
 
 export function getAssetProvenance(id: string): MediaProvenance | null {
-	const visible = visibleMediaRecord(id)
-	const provenance = visible?.record.provenance
-	if (!provenance) return null
-	if (!visible.shared) return provenance
-	// Sharing an expression and its prompts does not share the private session or job context.
-	return {
-		tool: provenance.tool,
-		prompt: typeof provenance.prompt === "string" ? provenance.prompt : null,
-		parameters: {
-			prompt: requestedMediaPrompt(provenance),
-		},
-	}
+	return mediaQuery({ op: "asset-provenance", ...mediaScope(), id })
 }
 
 export async function saveUploadedAsset(file: File, source: ImagePart["source"] = "upload"): Promise<Asset> {
 	const buffer = Buffer.from(await file.arrayBuffer())
-	const filename = file.name || "image"
-	const mimeType =
-		firstNonEmpty(sniffMime(buffer), file.type, mimeFromFilename(filename)) ?? "application/octet-stream"
-	if (!mediaQuery<boolean>({ op: "model-image-conversion", mimeType }))
-		return saveAssetBuffer(buffer, { filename, mimeType, source })
+	const { options, convert } = mediaQuery<{ options: Parameters<typeof saveAssetBuffer>[1]; convert: boolean }>({
+		op: "upload-options",
+		data: buffer.subarray(0, 64).toString("base64"),
+		filename: file.name,
+		mimeType: file.type,
+		source,
+		id: randomUUID(),
+	})
+	if (!convert) return saveAssetBuffer(buffer, options)
 	try {
 		return assetFromRecord(
 			await processMedia<MediaRecord>({
 				op: "upload-image",
 				data: buffer.toString("base64"),
-				options: { id: randomUUID(), filename, mimeType, source },
+				options,
 			}),
 		)
 	} catch (error) {
@@ -79,7 +71,7 @@ export async function saveAssetBuffer(
 	},
 ): Promise<Asset> {
 	return publish(() =>
-		mediaUpload<MediaRecord>(
+		mediaUpload<Asset>(
 			{ directory: assetDir(), now: Date.now(), options: { ...opts, id: opts.id ?? randomUUID(), buffer: true } },
 			[buffer],
 		),
@@ -95,27 +87,34 @@ export async function saveProducedAssetBuffer(
 	return retainProducedAsset(prepared.id, () => saveAssetBuffer(buffer, prepared))
 }
 
-async function retainProducedAsset(id: string, save: () => Promise<Asset>): Promise<Asset> {
-	let reported = false
-	for (;;) {
-		try {
-			return await save()
-		} catch (error) {
-			if (
-				!(error instanceof MediaPublishedError) &&
-				!(error instanceof GoTransportError && error.recoverable) &&
-				typeof (error as NodeJS.ErrnoException)?.errno !== "number"
-			)
-				throw new Error(
-					`Media publication ${id} needs repair: ${error instanceof Error ? error.message : String(error)}. The producing action has finished; do not repeat it to fix saving.`,
-					{ cause: error },
+export async function retainProducedAsset(id: string, save: () => Promise<Asset>): Promise<Asset> {
+	const callId = randomUUID()
+	domainObservations({ pending: { callId, domain: "media", op: "publish-produced", id } })
+	try {
+		let reported = false
+		for (;;) {
+			try {
+				return await save()
+			} catch (error) {
+				if (
+					!(error instanceof MediaPublishedError) &&
+					!(error instanceof GoTransportError && error.recoverable) &&
+					(error as { retryable?: boolean })?.retryable !== true &&
+					typeof (error as NodeJS.ErrnoException)?.errno !== "number"
 				)
-			if (!reported) {
-				console.warn(`Media publication ${id} is pending; retaining produced bytes for local recovery.`)
-				reported = true
+					throw new Error(
+						`Media publication ${id} needs repair: ${error instanceof Error ? error.message : String(error)}. The producing action has finished; do not repeat it to fix saving.`,
+						{ cause: error },
+					)
+				if (!reported) {
+					console.warn(`Media publication ${id} is pending; retaining produced bytes for local recovery.`)
+					reported = true
+				}
+				await new Promise((resolve) => setTimeout(resolve, 250))
 			}
-			await new Promise((resolve) => setTimeout(resolve, 250))
 		}
+	} finally {
+		domainObservations({ settled: callId })
 	}
 }
 
@@ -125,18 +124,18 @@ export async function saveAssetStream(
 	opts: Pick<Parameters<typeof saveAssetBuffer>[1], "filename" | "mimeType" | "source">,
 ): Promise<Asset> {
 	return publish(() =>
-		mediaUpload<MediaRecord>(
+		mediaUpload<Asset>(
 			{ directory: assetDir(), now: Date.now(), options: { ...opts, id: randomUUID(), stream: true } },
 			content,
 		),
 	)
 }
 
-async function publish(work: () => MediaRecord | Promise<MediaRecord>): Promise<Asset> {
+async function publish(work: () => Asset | Promise<Asset>): Promise<Asset> {
 	try {
 		const row = await work()
 		mediaCatalog().invalidate()
-		return assetFromRecord(row)
+		return row
 	} catch (error) {
 		if ((error as { published?: boolean }).published) {
 			mediaCatalog().invalidate()
@@ -147,8 +146,7 @@ async function publish(work: () => MediaRecord | Promise<MediaRecord>): Promise<
 }
 
 export function getAsset(id: string): Asset | null {
-	const visible = visibleMediaRecord(id)
-	return visible ? assetFromVisibleRecord(visible) : null
+	return mediaQuery({ op: "asset", ...mediaScope(), id })
 }
 
 /** Viewing/attaching reuses owned bytes; uploads and generators retain separate IDs. */
@@ -159,8 +157,8 @@ export async function reuseOrSaveImage(
 ): Promise<Asset> {
 	mediaCatalog().observe()
 	return publish(() =>
-		mediaQuery<MediaRecord>({
-			op: "reuse",
+		mediaQuery<Asset>({
+			op: "reuse-asset",
 			directory: assetDir(),
 			now: Date.now(),
 			data: buffer.toString("base64"),
@@ -172,15 +170,11 @@ export async function reuseOrSaveImage(
 
 /** Immutable transfer identity used to bind a remote download to its stored bytes. */
 export function getAssetWithSha256(id: string): (Asset & { sha256: string }) | null {
-	const visible = visibleMediaRecord(id)
-	return visible ? { ...assetFromVisibleRecord(visible), sha256: visible.record.sha256 } : null
+	return mediaQuery({ op: "asset-sha", ...mediaScope(), id })
 }
 
 export function listAssets(limit = 100): Asset[] {
-	return visibleMediaRecords()
-		.sort((a, b) => b.record.createdAt - a.record.createdAt || a.record.id.localeCompare(b.record.id))
-		.slice(0, limit)
-		.map(assetFromVisibleRecord)
+	return mediaQuery({ op: "asset-list", ...mediaScope(true), limit })
 }
 
 /** Publish a file of any type without buffering large videos in memory. */
@@ -199,7 +193,7 @@ export async function saveAssetFile(
 		yield* createReadStream(path)
 	}
 	return publish(() =>
-		mediaUpload<MediaRecord>(
+		mediaUpload<Asset>(
 			{
 				directory: assetDir(),
 				now: Date.now(),
@@ -225,8 +219,7 @@ export function validAssetFilename(value: unknown): string {
 }
 
 export function renameAsset(id: string, filename: string): Asset | null {
-	const record = mediaCatalog().update(id, { filename: validAssetFilename(filename) })
-	return record ? assetFromRecord(record) : null
+	return mediaQuery({ op: "asset-update", directory: assetDir(), id, value: { filename } })
 }
 
 export async function deleteAsset(id: string): Promise<boolean> {
@@ -237,8 +230,7 @@ export async function deleteAsset(id: string): Promise<boolean> {
 }
 
 export function getAssetPath(id: string): string | null {
-	const visible = visibleMediaRecord(id)
-	return visible ? join(userDataDir(visible.owner), "assets", visible.record.storageKey) : null
+	return mediaQuery({ op: "asset-path", ...mediaScope(), id })
 }
 
 export function getAssetLocalPath(id: string): string {
@@ -284,41 +276,11 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 }
 
 export function assetFromRecord(row: MediaRecord): Asset {
-	return {
-		id: row.id,
-		filename: row.filename,
-		mimeType: row.mimeType,
-		sizeBytes: row.sizeBytes,
-		url: `/api/assets/${row.id}`,
-		width: row.width,
-		height: row.height,
-		source: row.source,
-		createdAt: row.createdAt,
-		description: row.description ?? "",
-		people: row.people,
-		tags: row.tags,
-		...(canRegenerateMedia(row.mimeType, row.provenance) ? { canRegenerate: true } : {}),
-	}
+	return mediaQuery({ op: "asset-projection", record: row })
 }
 
 export function assetFromVisibleRecord(visible: VisibleMediaRecord): Asset {
-	return {
-		...assetFromRecord(visible.record),
-		...(visible.shared ? { origin: "clara-subconscious" as const } : {}),
-	}
-}
-
-function mimeFromFilename(filename: string): string | null {
-	const ext = extname(filename).toLowerCase()
-	if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg"
-	if (ext === ".png") return "image/png"
-	if (ext === ".gif") return "image/gif"
-	if (ext === ".webp") return "image/webp"
-	if (ext === ".avif") return "image/avif"
-	if (ext === ".heic") return "image/heic"
-	if (ext === ".heif") return "image/heif"
-	if (ext === ".svg") return "image/svg+xml"
-	return null
+	return mediaQuery({ op: "asset-projection", record: visible.record, shared: visible.shared })
 }
 
 export function sniffMime(buffer: Buffer): string | null {

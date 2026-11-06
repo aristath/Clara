@@ -1,10 +1,13 @@
 import { defineConfig, mergeConfig } from "vitest/config"
 import viteConfig from "./vite.config"
+import { availableParallelism } from "node:os"
 
 export default mergeConfig(
 	viteConfig,
 	defineConfig({
 		test: {
+			// Native integration fixtures also launch owners and process workers.
+			maxWorkers: Math.min(8, availableParallelism()),
 			setupFiles: ["./vitest.setup.ts"],
 			include: [
 				"src/**/*.{test,spec}.ts",

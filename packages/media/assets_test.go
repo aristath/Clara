@@ -176,3 +176,43 @@ func TestBufferedRecoveryCompletesMetadataAfterAReceivedUpload(t *testing.T) {
 		t.Fatal("Damaged metadata was overwritten", err)
 	}
 }
+
+func TestRetainedPublicationResumesOnlyUncommittedMatchingPrefixes(t *testing.T) {
+	for _, protection := range []string{"none", "mismatch", "metadata", "hardlink"} {
+		t.Run(protection, func(t *testing.T) {
+			c := NewCatalog(t.TempDir())
+			data := bytes.Repeat([]byte("retained bytes α"), 12000)
+			prefix := data[:45001]
+			if protection == "mismatch" {
+				prefix = append([]byte("different"), prefix...)
+			}
+			path := filepath.Join(c.Directory, "resume.txt")
+			if err := os.WriteFile(path, prefix, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if protection == "metadata" {
+				if err := os.WriteFile(filepath.Join(c.Directory, "resume.meta.json"), []byte("damaged accepted metadata"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if protection == "hardlink" {
+				if err := os.Link(path, filepath.Join(c.Directory, "other.txt")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			options := Record{"id": "resume", "filename": "result.txt", "mimeType": "text/plain", "buffer": true, "recover": true}
+			result, err := c.Publish(boundedRead{bytes.NewReader(data), t}, options, 123)
+			actual, readErr := os.ReadFile(path)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if protection == "none" {
+				if err != nil || !bytes.Equal(actual, data) || number(result["sizeBytes"]) != float64(len(data)) {
+					t.Fatalf("Prefix did not recover: %v %v", result, err)
+				}
+			} else if err == nil || !bytes.Equal(actual, prefix) {
+				t.Fatalf("Protected bytes changed: %s %v", protection, err)
+			}
+		})
+	}
+}

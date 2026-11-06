@@ -1,11 +1,13 @@
 package media
 
 import (
+	"errors"
 	"fmt"
 	storage "github.com/aristath/go-storage"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -16,8 +18,8 @@ type signature struct {
 	state              string
 }
 
-func fileSignature(path string) signature {
-	i, e := storage.Lstat(path)
+func fileSignature(root *os.Root, path string) signature {
+	i, e := storage.LstatInRoot(root, path)
 	if e != nil {
 		if os.IsNotExist(e) {
 			return signature{state: "missing"}
@@ -33,13 +35,14 @@ func fileSignature(path string) signature {
 }
 
 type Catalog struct {
-	Directory  string
-	records    map[string]Record
-	signatures map[string]signature
-	warnings   map[string]bool
-	order      []string
-	dirty      bool
-	scannedAt  float64
+	Directory   string
+	directories storage.DirectoryObservations
+	records     map[string]Record
+	signatures  map[string]signature
+	warnings    map[string]bool
+	order       []string
+	dirty       bool
+	scannedAt   float64
 }
 
 func NewCatalog(directory string) *Catalog {
@@ -74,19 +77,31 @@ func (c *Catalog) set(id string, r Record) {
 	c.records[id] = r
 }
 func (c *Catalog) read(id string) (Record, error) {
+	if err := c.available(); err != nil {
+		return nil, err
+	}
 	path, e := c.Path(id)
 	if e != nil {
 		return nil, e
 	}
-	if e = RealDirectory(c.Directory); e != nil {
+	root, e := c.openRoot()
+	if errors.Is(e, errUnobservedDirectory) {
+		return nil, nil
+	}
+	if e != nil {
 		return nil, e
 	}
-	sig := fileSignature(path)
+	defer root.Close()
+	path = filepath.Base(path)
+	sig := fileSignature(root, path)
 	if prior, ok := c.signatures[id]; ok && prior == sig {
-		return c.records[id], nil
+		return c.records[id], c.available()
+	}
+	r, e := readRecord(root, path, id)
+	if err := c.available(); err != nil {
+		return nil, err
 	}
 	c.signatures[id] = sig
-	r, e := readRecord(path, id)
 	if e != nil {
 		c.forget(id)
 		if !os.IsNotExist(e) {
@@ -109,6 +124,9 @@ func (c *Catalog) Get(id string) (Record, error) {
 	return cloneRecord(r), e
 }
 func (c *Catalog) List(now float64) ([]Record, error) {
+	if err := c.available(); err != nil {
+		return nil, err
+	}
 	if c.dirty || now-c.scannedAt >= 1000 {
 		if e := c.refresh(now, false); e != nil {
 			return nil, e
@@ -127,10 +145,27 @@ func (c *Catalog) visibleRecords() []Record {
 	return out
 }
 func (c *Catalog) refresh(now float64, strict bool) error {
-	if e := RealDirectory(c.Directory); e != nil {
-		return e
+	if err := c.available(); err != nil {
+		return err
 	}
-	entries, e := storage.ReadDir(c.Directory)
+	root, e := c.openRoot()
+	var entries []os.DirEntry
+	if errors.Is(e, errUnobservedDirectory) {
+		e = os.ErrNotExist
+	}
+	if e == nil {
+		defer root.Close()
+		var directory *os.File
+		directory, e = root.Open(".")
+		if e == nil {
+			entries, e = directory.ReadDir(-1)
+			directory.Close()
+		}
+		slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	}
+	if err := c.available(); err != nil {
+		return err
+	}
 	if e != nil {
 		if strict && !os.IsNotExist(e) {
 			return e
@@ -159,13 +194,16 @@ func (c *Catalog) refresh(now float64, strict bool) error {
 				continue
 			}
 			id := strings.TrimSuffix(entry.Name(), ".meta.json")
-			path := filepath.Join(c.Directory, entry.Name())
-			sig := fileSignature(path)
-			r, err := readRecord(path, id)
+			path := entry.Name()
+			sig := fileSignature(root, path)
+			r, err := readRecord(root, path, id)
 			if err != nil {
 				return err
 			}
 			snapshot[id] = observed{r, sig}
+		}
+		if err := c.available(); err != nil {
+			return err
 		}
 		read = func(id string) (Record, error) {
 			entry := snapshot[id]
@@ -195,6 +233,9 @@ func (c *Catalog) refresh(now float64, strict bool) error {
 			}
 		}
 	}
+	if err := c.available(); err != nil {
+		return err
+	}
 	for id := range c.records {
 		if !ids[id] {
 			c.forget(id)
@@ -206,6 +247,9 @@ func (c *Catalog) refresh(now float64, strict bool) error {
 	return nil
 }
 func (c *Catalog) save(r Record, exclusive bool) error {
+	if err := c.available(); err != nil {
+		return err
+	}
 	id := text(r["id"])
 	if e := Validate(r, id); e != nil {
 		return e
@@ -222,7 +266,7 @@ func (c *Catalog) save(r Record, exclusive bool) error {
 	if e != nil {
 		return e
 	}
-	published, e := atomicWrite(path, append(data, '\n'), exclusive)
+	published, e := c.write(filepath.Base(path), append(data, '\n'), exclusive)
 	if published {
 		c.set(id, normalized)
 		delete(c.signatures, id)
@@ -275,22 +319,30 @@ func (c *Catalog) Delete(id string) (bool, error) {
 }
 func (c *Catalog) finishDeletion(r Record) error {
 	id := text(r["id"])
-	if e := removeFile(filepath.Join(c.Directory, text(r["storageKey"]))); e != nil && !os.IsNotExist(e) {
+	if err := c.available(); err != nil {
+		return err
+	}
+	root, err := c.openRoot()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if e := removeFile(root, text(r["storageKey"])); e != nil && !os.IsNotExist(e) {
 		return e
 	}
-	if e := flushDirectory(c.Directory); e != nil {
+	if e := storage.FlushDirectoryInRoot(root, ".", syncFile); e != nil {
 		return e
 	}
-	path, _ := c.Path(id)
-	if e := removeFile(path); e != nil && !os.IsNotExist(e) {
+	if e := removeFile(root, id+".meta.json"); e != nil && !os.IsNotExist(e) {
 		return e
 	}
-	if e := flushDirectory(c.Directory); e != nil {
-		return e
-	}
+	// The canonical deletion intent retains settlement after an unlink.
 	c.forget(id)
 	delete(c.signatures, id)
-	return nil
+	if err := storage.FlushDirectoryInRoot(root, ".", syncFile); err != nil {
+		return err
+	}
+	return c.available()
 }
 func cloneRecord(r Record) Record {
 	if r == nil {

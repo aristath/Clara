@@ -1,68 +1,54 @@
-import { open } from "node:fs/promises"
+import { request as httpRequest, type IncomingMessage } from "node:http"
 import { Readable } from "node:stream"
 import type { Asset } from "@clara/shared"
+import { domainOwnerAddress } from "../core/domain-client"
 import { error } from "../http-kit"
 
-/** Stream files and honor single byte ranges so audio/video seeking stays bounded. */
+/** Remaining display/audio hosts authorize the file; Go owns byte streaming. */
 export async function mediaResponse(
 	asset: Pick<Asset, "mimeType" | "filename">,
-	path: string,
+	source: string | { id: string; scope: Record<string, unknown> },
 	request: Request,
 	download = false,
 ): Promise<Response> {
-	let file
-	try {
-		file = await open(path, "r")
-	} catch (err) {
-		if ((err as NodeJS.ErrnoException).code === "ENOENT") error(404, "Asset file not found")
-		throw err
+	const response = await new Promise<IncomingMessage>((resolve, reject) => {
+		const client = httpRequest(
+			{
+				...domainOwnerAddress(),
+				path: "/_clara/media/file",
+				method: "POST",
+				agent: false,
+				signal: request.signal,
+				headers: {
+					"Content-Type": "application/json",
+					"X-Clara-Proxy-Owner": "1",
+					...(request.headers.has("range") ? { Range: request.headers.get("range")! } : {}),
+				},
+			},
+			resolve,
+		)
+		client.on("error", reject)
+		client.end(
+			JSON.stringify({
+				asset: typeof source === "string" ? asset : { ...asset, id: source.id },
+				path: typeof source === "string" ? source : undefined,
+				scope: typeof source === "string" ? undefined : source.scope,
+				download,
+			}),
+		)
+	})
+	if ((response.statusCode ?? 500) >= 400 && response.statusCode !== 416) {
+		const chunks: Buffer[] = []
+		for await (const chunk of response as AsyncIterable<Buffer>) chunks.push(chunk)
+		const reply = JSON.parse(Buffer.concat(chunks).toString()) as { message: string }
+		error(response.statusCode!, reply.message)
 	}
-	try {
-		const size = (await file.stat()).size
-		const inline = /^(image\/(?!svg\+xml)|audio\/|video\/)/i.test(asset.mimeType)
-		const headers = new Headers({
-			"Content-Type": asset.mimeType,
-			"Accept-Ranges": "bytes",
-			"Cache-Control": "private, no-store",
-			"X-Content-Type-Options": "nosniff",
-			"Content-Disposition": `${download || !inline ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(asset.filename).replace(/['()*]/g, (character) => "%" + character.charCodeAt(0).toString(16))}`,
-		})
-		const range = request.headers.get("range")
-		let start = 0
-		let end = size - 1
-		if (range) {
-			const match = /^bytes=(\d*)-(\d*)$/.exec(range)
-			if (match && (match[1] || match[2])) {
-				if (!match[1]) start = Math.max(0, size - Number(match[2]))
-				else {
-					start = Number(match[1])
-					if (match[2]) end = Math.min(Number(match[2]), end)
-				}
-			}
-			if (
-				!match ||
-				(!match[1] && !match[2]) ||
-				!Number.isSafeInteger(start) ||
-				!Number.isSafeInteger(end) ||
-				start > end ||
-				start >= size ||
-				(!match[1] && Number(match[2]) === 0)
-			) {
-				headers.set("Content-Range", `bytes */${size}`)
-				await file.close()
-				return new Response(null, { status: 416, headers })
-			}
-			headers.set("Content-Range", `bytes ${start}-${end}/${size}`)
-		}
-		headers.set("Content-Length", String(Math.max(0, end - start + 1)))
-		if (!size) {
-			await file.close()
-			return new Response(null, { headers })
-		}
-		const stream = file.createReadStream({ start, end, autoClose: true })
-		return new Response(Readable.toWeb(stream) as BodyInit, { status: range ? 206 : 200, headers })
-	} catch (err) {
-		await file.close()
-		throw err
-	}
+	const headers = new Headers()
+	for (const [name, value] of Object.entries(response.headers))
+		if (value !== undefined && name !== "connection" && name !== "transfer-encoding")
+			headers.set(name, Array.isArray(value) ? value.join(", ") : value)
+	return new Response(Readable.toWeb(response) as ReadableStream<Uint8Array>, {
+		status: response.statusCode,
+		headers,
+	})
 }

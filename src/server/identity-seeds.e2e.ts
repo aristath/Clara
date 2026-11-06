@@ -206,6 +206,9 @@ beforeAll(async () => {
 			return Promise.resolve()
 		},
 	}))
+	const { startClaraServer } = await import("./runtime")
+	application = await startClaraServer({ backgroundServices: false, log: false })
+	front = await startTestGoHost(root)
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer, getAssetPath } = await import("$lib/server/chat/assets")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
@@ -350,9 +353,6 @@ beforeAll(async () => {
 		if (context?.playbookId === "identity-seeds") directTools.push({ runId: "", name, args })
 		return callBuiltinTool(name, args, context)
 	})
-	const { startClaraServer } = await import("./runtime")
-	application = await startClaraServer({ backgroundServices: false, log: false })
-	front = await startTestGoHost(root)
 })
 
 afterAll(async () => {

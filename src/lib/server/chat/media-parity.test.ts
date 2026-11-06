@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	writeFileSync,
 	rmSync,
+	lstatSync,
 	symlinkSync,
 	readdirSync,
 	readlinkSync,
@@ -47,13 +48,29 @@ function record(id: string, backend?: string) {
 		provenance: backend ? { tool: "generate_image", backend_job_id: backend } : null,
 	}
 }
+// Keep observed directories alive between cases, like the application owner.
+// Remove only fixture files; the shared test owner is closed before final cleanup.
+function clearFiles(path: string) {
+	let info
+	try {
+		info = lstatSync(path)
+	} catch {
+		return
+	}
+	if (!info.isDirectory()) {
+		rmSync(path)
+		return
+	}
+	for (const name of readdirSync(path)) clearFiles(join(path, name))
+}
 afterEach(() => {
 	stopMediaCleanup()
 	vi.restoreAllMocks()
-	for (const u of ["user-1", "clara", "other"]) as(u, () => mediaCatalog().close())
-	for (const user of ["user-1", "clara", "other"]) rmSync(userDataDir(user), { recursive: true, force: true })
+	for (const user of ["user-1", "clara", "other", "broken"]) clearFiles(userDataDir(user))
+	for (const user of ["user-1", "clara", "other", "broken"]) as(user, () => mediaCatalog().close())
 	vi.unstubAllGlobals()
 })
+
 it("protects a backend whose other-profile ownership was externally added", async () => {
 	const frozen = Date.now()
 	vi.spyOn(Date, "now").mockReturnValue(frozen)
@@ -86,15 +103,15 @@ it("reads an owned asset even if the optional shared directory is unusable", () 
 	expect(result?.id).toBe("own")
 })
 it("rejects an unusable storage directory before requesting upload input", async () => {
-	mkdirSync(userDataDir("other"), { recursive: true })
-	writeFileSync(join(userDataDir("other"), "assets"), "not a directory")
+	mkdirSync(userDataDir("broken"), { recursive: true })
+	writeFileSync(join(userDataDir("broken"), "assets"), "not a directory")
 	let started = false
 	async function* source() {
 		started = true
 		yield await Promise.resolve(Buffer.from("data"))
 	}
 	await expect(
-		as("other", () => saveAssetStream(source(), { filename: "data.bin", mimeType: "application/octet-stream" })),
+		as("broken", () => saveAssetStream(source(), { filename: "data.bin", mimeType: "application/octet-stream" })),
 	).rejects.toThrow("Each runtime directory must be a real directory")
 	expect(started).toBe(false)
 })

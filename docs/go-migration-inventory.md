@@ -392,7 +392,7 @@ Native jobs/workflows own durable records, admission, dependency and lifecycle d
 
 **Target:** M2.5; M4.4. **Existing owner/boundary:** media, process-runtime, audio-transcription.
 
-Uploads/library/reference discovery and response streaming wrap native storage, filtering, deletion planning and processing. TS gathers chat/playbook references, drives generation/regeneration and backend cleanup, retains pending publication and provides live views. Include merged adapter details and bulk deletion; current image/video orchestration depends on playbooks.
+Go Core owns uploads, library/asset APIs, filtering, projections, authenticated byte/range streaming, reference discovery and shared codec publication. Remaining TS adapters call that same owner; standalone media/telemetry workers and duplicate HTTP handlers are retired. TS retains actual generation/regeneration, live execution leases, speech, preset editing/playback, physical backend cleanup and its timer until M3-M5. Pending playbook facts come from their existing owner. Accepted cleanup settles through the existing intent without redispatching confirmed effects. Include merged adapter details and bulk deletion; current image/video orchestration still depends on playbooks.
 
 **Directory:** `src/lib/server/`. **Files (15):**
 

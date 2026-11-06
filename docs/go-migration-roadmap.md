@@ -230,6 +230,7 @@ See the [agenda handoff](go-host-handoff.md#m23-agenda-and-cooking-owner-qualifi
       live aborts, queued input and cache invalidation with the still-active execution
       host. Use the new hard-delete semantics and prevent late callback resurrection.
       [Conversation handoff](go-host-handoff.md#m24-conversation-owner-qualification).
+
 - [ ] **M2.5** Move media/file/asset APIs and telemetry/diagnostic reads whose
       dependencies are ready. Retain authenticated references, cleanup guards and
       visibility rules. Schedule effectful generation and live activity with M3–M5.

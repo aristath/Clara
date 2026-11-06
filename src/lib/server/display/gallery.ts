@@ -1,5 +1,4 @@
-import { visibleMediaRecords } from "../chat/media-catalog"
-import { getAssetLocalPath } from "../chat/assets"
+import { mediaScope, visibleMediaRecords } from "../chat/media-catalog"
 import { mediaResponse } from "../chat/media-response"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { json, error } from "../http-kit"
@@ -29,7 +28,7 @@ export async function displayGallery(request: Request, url: URL): Promise<Respon
 			if (!asset) error(404, "Image is not in the current safe slideshow")
 			return mediaResponse(
 				{ mimeType: asset.mimeType, filename: "display-image" },
-				getAssetLocalPath(id),
+				{ id, scope: mediaScope() },
 				request,
 			)
 		}

@@ -4,43 +4,43 @@ import { tmpdir } from "node:os"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const fault = vi.hoisted(() => ({ loseReply: false, owner: 0, factsLoss: 0, releaseLosses: 0 }))
-vi.mock("../core/go-engine", async (original) => {
-	const actual = await original<typeof import("../core/go-engine")>()
-	return {
-		...actual,
-		createGoQuery: (...args: Parameters<typeof actual.createGoQuery>) => {
-			const query = actual.createGoQuery(...args)
-			const asyncQuery = query.async
-			const sync = <T>(request: Record<string, unknown>): T => {
-				if (request.op === "facts" && fault.factsLoss-- > 0)
-					throw new actual.GoTransportError("Facts worker interrupted")
-				return query<T>(request)
-			}
-			return Object.assign(sync, {
-				async: async <T>(request: Record<string, unknown>): Promise<T> => {
-					if (request.op === "release" && fault.releaseLosses-- > 0)
-						throw new actual.GoTransportError("Lease control temporarily unavailable")
-					const reply = await asyncQuery<T>(request)
-					if (request.op === "call" && fault.loseReply) {
-						fault.loseReply = false
-						process.kill(fault.owner, "SIGKILL")
-						throw new actual.GoTransportError("Reply lost after MCP result")
-					}
-					return reply
-				},
-			})
-		},
+import * as goEngine from "../core/go-engine"
+
+// Wrap the shared disposable transport, preserving its actual Core ownership.
+const createQuery = goEngine.createGoQuery
+vi.spyOn(goEngine, "createGoQuery").mockImplementation((...args) => {
+	const query = createQuery(...args)
+	const sync = <T>(request: Record<string, unknown>): T => {
+		const op = request.op ?? (request.request as { op?: string } | undefined)?.op
+		if (op === "facts" && fault.factsLoss-- > 0) throw new goEngine.GoTransportError("Facts worker interrupted")
+		return query<T>(request)
 	}
+	return Object.assign(sync, {
+		async: async <T>(request: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
+			if (request.op === "release" && fault.releaseLosses-- > 0)
+				throw new goEngine.GoTransportError("Lease control temporarily unavailable")
+			const reply = await query.async<T>(request, signal)
+			if (request.op === "call" && fault.loseReply) {
+				fault.loseReply = false
+				process.kill(fault.owner, "SIGKILL")
+				throw new goEngine.GoTransportError("Reply lost after MCP result")
+			}
+			return reply
+		},
+	})
 })
 
-import { acquireMcpPool, shutdownPool } from "./mcp-pool"
-import { callMCPToolByRawName } from "./mcp"
-import * as media from "../chat/media-engine"
-import { GoTransportError } from "../core/go-engine"
-import { runWithUserContext, userDataDir } from "../core/users"
-import { getAsset } from "../chat/assets"
+const { acquireMcpPool, shutdownPool } = await import("./mcp-pool")
+const { callMCPToolByRawName } = await import("./mcp")
+const media = await import("../chat/media-engine")
+const { GoTransportError } = goEngine
+const { runWithUserContext, userDataDir } = await import("../core/users")
+const { getAsset } = await import("../chat/assets")
+let publicationUser = "",
+	publicationId = 0
 let directory: string, log: string, ownerFile: string
 beforeEach(() => {
+	publicationUser = `mcp-publication-${publicationId++}`
 	directory = mkdtempSync(join(tmpdir(), "clara-mcp-recovery-"))
 	log = join(directory, "calls.jsonl")
 	ownerFile = join(directory, "owner.json")
@@ -54,7 +54,7 @@ afterEach(async () => {
 	vi.restoreAllMocks()
 	await shutdownPool()
 	rmSync(directory, { recursive: true, force: true })
-	rmSync(userDataDir("mcp-publication"), { recursive: true, force: true })
+	rmSync(userDataDir(publicationUser), { recursive: true, force: true })
 })
 async function fixture() {
 	const lease = await acquireMcpPool([
@@ -134,7 +134,7 @@ it.each(["before publication", "after publication"] as const)(
 				? Object.assign(new Error("Temporary storage failure"), { errno: -5 })
 				: new GoTransportError("Lost media publication reply")
 		})
-		const result = await runWithUserContext("mcp-publication", () => callMCPToolByRawName(handle, "shot", {}))
+		const result = await runWithUserContext(publicationUser, () => callMCPToolByRawName(handle, "shot", {}))
 		if (typeof result === "string") throw new Error("Image attachment missing")
 		expect(result.ok).toBe(true)
 		expect(result.attachments).toHaveLength(1)
@@ -142,21 +142,22 @@ it.each(["before publication", "after publication"] as const)(
 		expect(spy).toHaveBeenCalledTimes(2)
 		const ids = spy.mock.calls.map(([request]) => (request.options as { id: string }).id)
 		expect(ids[0]).toBe(ids[1])
-		runWithUserContext("mcp-publication", () => expect(getAsset(ids[0])?.id).toBe(ids[0]))
+		runWithUserContext(publicationUser, () => expect(getAsset(ids[0])?.id).toBe(ids[0]))
 		expect(
-			readdirSync(join(userDataDir("mcp-publication"), "assets")).filter((file) => file.endsWith(".meta.json")),
+			readdirSync(join(userDataDir(publicationUser), "assets")).filter((file) => file.endsWith(".meta.json")),
 		).toHaveLength(1)
 		await lease.release()
 	},
 )
 
-it("recovers a lost MIME-facts calculation without repeating the MCP producer", async () => {
+it.each([1, 3])("recovers %s lost MIME-facts calculations without repeating the MCP producer", async (losses) => {
 	const { lease, handle } = await fixture()
-	fault.factsLoss = 1
-	const result = await runWithUserContext("mcp-publication", () => callMCPToolByRawName(handle, "shot", {}))
+	fault.factsLoss = losses
+	const result = await runWithUserContext(publicationUser, () => callMCPToolByRawName(handle, "shot", {}))
 	if (typeof result === "string") throw new Error("Image attachment missing")
 	expect(result.ok).toBe(true)
 	expect(result.attachments?.[0].assetId).toEqual(expect.any(String))
+	expect(fault.factsLoss).toBeLessThanOrEqual(0)
 	expect(invocationCount()).toBe(1)
 	await lease.release()
 })

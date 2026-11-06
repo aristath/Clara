@@ -56,7 +56,8 @@ vi.mock("../tools/jobs/runtime-store", () => ({
 		},
 	}),
 }))
-vi.mock("../chat/media-catalog", () => ({
+vi.mock("../chat/media-catalog", async (original) => ({
+	...(await original<typeof import("../chat/media-catalog")>()),
 	visibleMediaRecords: () => state.saved,
 	visibleMediaRecord: () => null,
 	mediaCatalog: () => ({ update: vi.fn() }),

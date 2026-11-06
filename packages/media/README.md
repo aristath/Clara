@@ -16,34 +16,40 @@ records are isolated and reads never replace them.
 
 Publication flushes bytes before publishing metadata atomically. Failures after
 metadata publication are reported distinctly so callers retain the published
-bytes. Deletion retains the existing canonical deletion marker and `.deletions/`
-intent until local and backend cleanup finish. Shared derivatives, backend jobs
+bytes. Opened original directories anchor byte and metadata staging, publication,
+unlink and cleanup across pathname moves. Accepted reads and codec inputs hold
+the original files open; existing byte-file symlinks remain supported.
+Deletion retains the existing canonical deletion marker and `.deletions/`
+intent until local and backend cleanup finish. Settled backends leave the existing
+intent's remaining target list; accepted cleanup retries only local acknowledgement. Shared derivatives, backend jobs
 with another media owner, and pending work retain their existing protections.
-Core supplies current conversation/playbook/action references to the planner; the
-package does not take ownership of those other domains or create a reference DB.
+Go Core discovers current conversation/action/profile references using their
+existing owners. The playbook execution host supplies its actual pending records;
+no second playbook store or reference database is created.
 
-Core keeps authentication and profile selection, HTTP streaming/range responses,
-generation models and jobs, and playback. Breathing presets keep their existing files and playback lifecycle;
-the catalogue merges their metadata into the same query results. Regeneration
-continues to use saved provider settings through the existing job system. These
-integrations are callers of the media package, not duplicate storage engines.
+Go Core composes one shared `media.Owner` for the application APIs and all
+remaining Node callers. It owns authentication/profile integration, streaming,
+ranges and catalogue application policy. Generation jobs, speech and breathing
+playback keep their existing execution hosts until their later handoffs.
+Breathing presets retain their existing files and serialized playback lifecycle.
 
-Build with `npm run media:build`; run Go race tests and vet with
-`npm run media:check`. `.bin/media` accepts LF-delimited JSON requests over stdin
-and emits one JSON reply per request. Its supervised synchronous transport preserves caller mutation ordering
-and uses pipes and memory without transport files or a network service. A separate `--stream` upload process accepts framed binary input with an
-explicit completion marker; truncated or cancelled transfers cannot publish.
-The child opens the destination before requesting input, and failures stop transfer
-while preserving the original input or filesystem error.
-Publication marks the local catalogue dirty for the next query; a failed cache
-hint cannot turn a completed save into a failed upload. Image reuse forwards
-pending filesystem notifications before checking existing records.
-A private `--process` invocation handles video inspection, first/middle/last frame
-extraction, stitching, and AVIF/HEIC/HEIF conversion for uploads and model input.
-It uses the shared process runtime for direct arguments, binary output, admission,
-cancellation and owned-session cleanup. Catalogue queries remain independent of
-codec work. Core supplies configured ffmpeg/ffprobe paths. Image normalization
-uses that ffmpeg, then tries magick and convert from the existing process PATH.
+Run Go race tests and vet with `npm run media:check`. Core's private media query,
+framed upload and processing endpoints all use the same owner. Uploads require an
+explicit completion marker, and destination readiness precedes input consumption.
+Truncated or cancelled uploads cannot publish metadata. A killed owner may leave
+an uncommitted prefix; retained publication verifies every existing byte before
+resuming it. Accepted metadata, conflicting bytes and hard-linked files prevent
+prefix extension.
+
+There is no separate media catalogue, upload or processing executable. Codecs
+use the shared process runtime with direct arguments, binary output, admission,
+cancellation and owned-session cleanup. The existing execution host retains
+child PID/birth observations and acknowledges publication observations before
+Go accepts derived bytes. Codec work never holds the catalogue lock. Configured
+ffmpeg/ffprobe and existing magick/convert normalization remain supported.
+Failed interrupted-child cleanup retains that same identity for local retry;
+it does not replay the codec. Uploads, codecs, publication and deletion settlement
+remain visible in existing active-operation observations until they settle.
 
 Generated files publish directly through this package. Stitch dimensions publish
 with the initial metadata. Retained publication retries never rerun the codec;
@@ -51,7 +57,8 @@ existing-byte recovery verifies content and preserves accepted metadata edits.
 Core coalesces identical requests per user and removes acknowledged temporary
 workspaces after an interrupted owner. Reused assets and ordinary model reads
 create no temporary files. Original source bytes remain unchanged.
-Existing upload limits and caller cancellation remain in their existing owners.
+Go HTTP retains existing upload limits, multipart MIME/transfer semantics and
+filename normalization; caller cancellation reaches the shared processing owner.
 No environment-variable configuration, model selection or new policy caps are
 introduced by this package.
 

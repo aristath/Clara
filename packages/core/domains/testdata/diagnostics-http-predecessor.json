@@ -1,0 +1,293 @@
+{
+	"revision": "3ddfb0651250e94f5dcc94036ec06b6842e4fff8",
+	"source": "src/server/routes/api/diagnostics/route.ts",
+	"sha256": "ec655a41e00f99d3260653cd620550b70b9a4406ef8d14cbdf02cededb75c178",
+	"cases": [
+		{
+			"mode": "healthy",
+			"settings": {
+				"llmBaseUrl": "http://llm/v1",
+				"llmApiKey": "synthetic",
+				"defaultModel": "qwen36-27b-q4-nonthink",
+				"contextSize": 200000,
+				"workspace": "/tmp/profile",
+				"mcpServers": [
+					{
+						"name": "local-toolbox",
+						"command": "server"
+					}
+				],
+				"memoryContext": {
+					"user": {
+						"limit": 2.8,
+						"minScore": 4
+					},
+					"assistant": {
+						"limit": -5,
+						"minScore": -4
+					},
+					"timeoutMs": 99
+				}
+			},
+			"status": 200,
+			"value": {
+				"now": 1700000000000,
+				"core": {
+					"version": "0.0.1"
+				},
+				"uptimeSeconds": 43,
+				"settings": {
+					"llmBaseUrl": "http://llm/v1",
+					"defaultModel": "qwen36-27b-q4-nonthink",
+					"contextSize": 200000,
+					"workspace": "/tmp/profile",
+					"memoryContext": {
+						"enabled": true
+					}
+				},
+				"llm": {
+					"ok": true,
+					"models": ["m"]
+				},
+				"audioTranscription": {
+					"ok": true,
+					"model": "Qwen3-ASR-1.7B",
+					"device": "cpu",
+					"models": {
+						"revision": "pinned"
+					}
+				},
+				"defaultModelCapabilities": {
+					"multimodal": true,
+					"tools": true,
+					"reasoning": false,
+					"contextWindow": 131072,
+					"defaultTemperature": null,
+					"notes": "Qwen 3.6 27B vision projector configured locally."
+				},
+				"playbooks": {
+					"ok": false,
+					"count": 1,
+					"invalid": 1,
+					"errors": [
+						{
+							"id": "bad",
+							"error": "Broken definition"
+						}
+					]
+				},
+				"memory": {
+					"context": {
+						"enabled": true
+					}
+				},
+				"mcp": {
+					"ok": true,
+					"configured": 1,
+					"connected": [
+						{
+							"name": "local-toolbox",
+							"tools": 0
+						}
+					],
+					"servers": [
+						{
+							"name": "local-toolbox",
+							"status": "available"
+						}
+					]
+				},
+				"disk": {
+					"ok": true,
+					"filesystem": "/dev/root",
+					"used": "1G",
+					"available": "9G",
+					"capacity": "10%",
+					"mount": "/"
+				}
+			}
+		},
+		{
+			"mode": "recall-disabled",
+			"settings": {
+				"llmBaseUrl": "http://llm/v1",
+				"llmApiKey": "synthetic",
+				"defaultModel": "qwen36-27b-q4-nonthink",
+				"contextSize": 200000,
+				"workspace": "/tmp/profile",
+				"mcpServers": [
+					{
+						"name": "local-toolbox",
+						"command": "server"
+					}
+				],
+				"memoryContext": {
+					"enabled": false
+				}
+			},
+			"status": 200,
+			"value": {
+				"now": 1700000000000,
+				"core": {
+					"version": "0.0.1"
+				},
+				"uptimeSeconds": 43,
+				"settings": {
+					"llmBaseUrl": "http://llm/v1",
+					"defaultModel": "qwen36-27b-q4-nonthink",
+					"contextSize": 200000,
+					"workspace": "/tmp/profile",
+					"memoryContext": {
+						"enabled": false
+					}
+				},
+				"llm": {
+					"ok": true,
+					"models": ["m"]
+				},
+				"audioTranscription": {
+					"ok": true,
+					"model": "Qwen3-ASR-1.7B",
+					"device": "cpu",
+					"models": {
+						"revision": "pinned"
+					}
+				},
+				"defaultModelCapabilities": {
+					"multimodal": true,
+					"tools": true,
+					"reasoning": false,
+					"contextWindow": 131072,
+					"defaultTemperature": null,
+					"notes": "Qwen 3.6 27B vision projector configured locally."
+				},
+				"playbooks": {
+					"ok": false,
+					"count": 1,
+					"invalid": 1,
+					"errors": [
+						{
+							"id": "bad",
+							"error": "Broken definition"
+						}
+					]
+				},
+				"memory": {
+					"context": {
+						"enabled": false
+					}
+				},
+				"mcp": {
+					"ok": true,
+					"configured": 1,
+					"connected": [
+						{
+							"name": "local-toolbox",
+							"tools": 0
+						}
+					],
+					"servers": [
+						{
+							"name": "local-toolbox",
+							"status": "available"
+						}
+					]
+				},
+				"disk": {
+					"ok": true,
+					"filesystem": "/dev/root",
+					"used": "1G",
+					"available": "9G",
+					"capacity": "10%",
+					"mount": "/"
+				}
+			}
+		},
+		{
+			"mode": "component-failures",
+			"settings": {
+				"llmBaseUrl": "http://llm/v1",
+				"llmApiKey": "synthetic",
+				"defaultModel": "qwen36-27b-q4-nonthink",
+				"contextSize": 200000,
+				"workspace": "/tmp/profile",
+				"mcpServers": [
+					{
+						"name": "local-toolbox",
+						"command": "server"
+					}
+				],
+				"memoryContext": {
+					"user": {
+						"limit": 2.8,
+						"minScore": 4
+					},
+					"assistant": {
+						"limit": -5,
+						"minScore": -4
+					},
+					"timeoutMs": 99
+				}
+			},
+			"status": 200,
+			"value": {
+				"now": 1700000000000,
+				"core": {
+					"version": "0.0.1"
+				},
+				"uptimeSeconds": 43,
+				"settings": {
+					"llmBaseUrl": "http://llm/v1",
+					"defaultModel": "qwen36-27b-q4-nonthink",
+					"contextSize": 200000,
+					"workspace": "/tmp/profile",
+					"memoryContext": {
+						"enabled": true
+					}
+				},
+				"llm": {
+					"ok": false,
+					"models": [],
+					"error": "LLM unavailable"
+				},
+				"audioTranscription": {
+					"ok": false,
+					"reason": "Audio unavailable"
+				},
+				"defaultModelCapabilities": {
+					"multimodal": true,
+					"tools": true,
+					"reasoning": false,
+					"contextWindow": 131072,
+					"defaultTemperature": null,
+					"notes": "Qwen 3.6 27B vision projector configured locally."
+				},
+				"playbooks": {
+					"ok": false,
+					"error": "Playbooks unavailable"
+				},
+				"memory": {
+					"context": {
+						"enabled": true
+					}
+				},
+				"mcp": {
+					"ok": false,
+					"configured": 1,
+					"error": "MCP unavailable"
+				},
+				"disk": {
+					"ok": true,
+					"filesystem": "/dev/root",
+					"used": "1G",
+					"available": "9G",
+					"capacity": "10%",
+					"mount": "/"
+				}
+			}
+		}
+	],
+	"dependencies": {
+		"packages/clara-shared/src/settings-form.ts": "5dfaf32ee79053727b9d4697cac00aef92c0d4b8ad78263991cd291903d32825"
+	}
+}

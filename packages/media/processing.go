@@ -26,11 +26,26 @@ import (
 // Processing runs separately from catalogue queries so a codec cannot hold up
 // healthy reads. Core supplies the authenticated media scope and executable paths.
 func (e *Engine) Process(ctx context.Context, q Record, controls <-chan process.Control, emit func(process.Event) bool) (any, error) {
+	return processMedia(ctx, q, controls, emit, e)
+}
+
+type processingStore interface {
+	Visible(Record, string) ([]VisibleRecord, error)
+	OpenSource(Record, string) (*Source, error)
+	Publish(string, io.Reader, Record, float64) (Record, error)
+}
+
+func (e *Engine) Publish(directory string, input io.Reader, opts Record, now float64) (Record, error) {
+	return e.Catalog(directory).Publish(input, opts, now)
+}
+
+func processMedia(ctx context.Context, q Record, controls <-chan process.Control, emit func(process.Event) bool, store processingStore) (any, error) {
 	workspace := text(q["workspace"])
 	if err := checkWorkspace(workspace); err != nil {
 		return nil, err
 	}
-	p := &processor{ctx: ctx, engine: e, q: q, controls: controls, emit: emit}
+	p := &processor{ctx: ctx, store: store, q: q, controls: controls, emit: emit}
+	defer p.closeSources()
 	defer func() {
 		if p.workspace != "" {
 			if err := CleanupWorkspace(p.workspace); err != nil {
@@ -40,6 +55,11 @@ func (e *Engine) Process(ctx context.Context, q Record, controls <-chan process.
 			}
 		}
 	}()
+	return p.operation()
+}
+
+func (p *processor) operation() (any, error) {
+	q := p.q
 	switch text(q["op"]) {
 	case "extract-frame":
 		return p.frame()
@@ -87,7 +107,7 @@ func (e *Engine) Process(ctx context.Context, q Record, controls <-chan process.
 				return nil, err
 			}
 		}
-		if err = ctx.Err(); err != nil {
+		if err = p.ctx.Err(); err != nil {
 			return nil, err
 		}
 		return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), nil
@@ -98,11 +118,18 @@ func (e *Engine) Process(ctx context.Context, q Record, controls <-chan process.
 
 type processor struct {
 	ctx       context.Context
-	engine    *Engine
+	store     processingStore
 	q         Record
 	controls  <-chan process.Control
 	emit      func(process.Event) bool
 	workspace string
+	sources   []*Source
+}
+
+func (p *processor) closeSources() {
+	for _, source := range p.sources {
+		source.Close()
+	}
 }
 
 // Reused assets and ordinary model reads need no temporary directory.
@@ -149,19 +176,24 @@ func (p *processor) run(file string, args []string, timeout time.Duration, limit
 	return out.Stdout, nil
 }
 func (p *processor) source(id string) (Record, string, error) {
-	rows, err := p.engine.Visible(p.q, id)
-	if err != nil {
+	source, err := p.store.OpenSource(p.q, id)
+	if err != nil || source == nil {
 		return nil, "", err
 	}
-	if len(rows) == 0 {
-		return nil, "", nil
-	}
-	row := rows[0]
-	directory := text(p.q["directory"])
-	if row.Shared {
-		directory = text(p.q["sharedDirectory"])
-	}
-	return row.Record, filepath.Join(directory, text(row.Record["storageKey"])), nil
+	p.sources = append(p.sources, source)
+	return source.Record, source.Path(), nil
+}
+
+// Once a codec has produced its output, a transient source outage may delay
+// publication but must not throw that output away or run the codec again.
+func (p *processor) sourceRecord(id string) (Record, error) {
+	return p.persist(func() (Record, error) {
+		rows, err := p.store.Visible(p.q, id)
+		if err != nil || len(rows) == 0 {
+			return nil, err
+		}
+		return rows[0].Record, nil
+	})
 }
 func (p *processor) videoSource(id string) (Record, string, error) {
 	r, path, err := p.source(id)
@@ -277,15 +309,20 @@ func (p *processor) frame() (any, error) {
 	if infoFile.Size() == 0 {
 		return nil, errors.New("Video has no decodable reference frame")
 	}
+	if _, err = p.sourceRecord(id); err != nil {
+		return nil, err
+	}
 	_, err = p.publish(output, Record{"id": outputID, "filename": "video-" + frame + "-frame.png", "mimeType": "image/png", "buffer": true, "source": "tool", "provenance": Record{"tool": "media_extract_frames", "parameters": Record{"source_asset_id": id, "frame": frame}}})
 	return outputID, err
 }
 func (p *processor) existing(id, mime string) (Record, error) {
-	r, path, err := p.source(id)
-	if err != nil || r == nil {
+	source, err := p.store.OpenSource(p.q, id)
+	if err != nil || source == nil {
 		return nil, err
 	}
-	info, err := storage.Stat(path)
+	defer source.Close()
+	r := source.Record
+	info, err := source.File.Stat()
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +330,7 @@ func (p *processor) existing(id, mime string) (Record, error) {
 		return nil, errors.New("Saved derived media is unavailable")
 	}
 	return p.persist(func() (Record, error) {
-		return r, flushDirectory(filepath.Dir(path))
+		return r, source.Sync()
 	})
 }
 
@@ -305,7 +342,7 @@ func (p *processor) publish(path string, opts Record) (Record, error) {
 			return nil, err
 		}
 		defer f.Close()
-		return p.engine.Catalog(text(p.q["directory"])).Publish(f, opts, float64(time.Now().UnixMilli()))
+		return p.store.Publish(text(p.q["directory"]), f, opts, float64(time.Now().UnixMilli()))
 	})
 }
 
@@ -417,6 +454,11 @@ func (p *processor) stitch() (any, error) {
 	args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-threads", "1", "-movflags", "+faststart", output)
 	if _, err := p.run(text(p.q["ffmpeg"]), args, 10*time.Minute, 1024*1024, nil); err != nil {
 		return nil, err
+	}
+	for _, sourceID := range ids {
+		if _, err := p.sourceRecord(sourceID); err != nil {
+			return nil, err
+		}
 	}
 	_, err = p.publish(output, Record{"id": id, "filename": filename, "mimeType": "video/mp4", "width": width, "height": height, "stream": true, "source": "tool", "provenance": Record{"tool": "media_stitch_videos", "parameters": Record{"ids": ids, "include_audio": includeAudio, "width": width, "height": height, "fps": fps}}})
 	if err != nil {

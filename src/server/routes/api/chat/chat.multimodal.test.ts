@@ -1,26 +1,14 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
-vi.mock("$lib/server/chat/media-catalog", () => {
-	const record = {
+import { saveAssetBuffer } from "$lib/server/chat/assets"
+
+beforeAll(async () => {
+	await saveAssetBuffer(Buffer.from("png"), {
 		id: "asset-1",
-		storageKey: "asset-1.png",
 		filename: "flower.png",
 		mimeType: "image/png",
-		sizeBytes: 1,
-		sha256: "x",
-		width: 1,
-		height: 1,
 		source: "upload",
-		createdAt: 1,
-		description: "",
-		people: [],
-		tags: [],
-		provenance: null,
-	}
-	return {
-		mediaCatalog: () => ({ get: vi.fn(() => record) }),
-		visibleMediaRecord: () => ({ record, owner: "user-1", shared: false }),
-	}
+	})
 })
 
 vi.mock("$lib/server/chat/media-processing", () => ({

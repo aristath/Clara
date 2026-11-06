@@ -2,13 +2,12 @@ import { afterEach, expect, it, vi } from "vitest"
 import { GoTransportError } from "../core/go-engine"
 import { telemetryQuery } from "./telemetry-engine"
 const asyncQuery = vi.hoisted(() => vi.fn())
-vi.mock("../core/go-engine", async (original) => ({
-	...(await original<typeof import("../core/go-engine")>()),
-	createGoQuery: () => ({ async: asyncQuery }),
-}))
+vi.mock("../core/domain-client", () => ({ domainTransport: { async: asyncQuery } }))
 afterEach(() => vi.resetAllMocks())
 it.each(["metrics", "status", "start"] as const)("recovers a %s read once after owner loss", async (kind) => {
-	asyncQuery.mockRejectedValueOnce(new GoTransportError("owner lost")).mockResolvedValueOnce({ ready: true })
+	asyncQuery
+		.mockRejectedValueOnce(new GoTransportError("owner lost"))
+		.mockResolvedValueOnce({ result: { ready: true } })
 	expect(await telemetryQuery(kind === "status" ? "power" : kind, kind === "status" ? "status" : undefined)).toEqual({
 		ready: true,
 	})

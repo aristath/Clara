@@ -100,27 +100,12 @@ func deviceBinding(d *j.Object) string {
 	hash := sha256.Sum256([]byte(j.UTF8(text(d.Get("token")))))
 	return hex.EncodeToString(hash[:])
 }
-func mobileDecode(value string) []byte {
-	// Match Buffer's accepted padded/unpadded base64 and URL-safe representations.
-	value = strings.NewReplacer("-", "+", "_", "/").Replace(value)
-	var clean strings.Builder
-	for _, c := range value {
-		if c == '=' {
-			break
-		}
-		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '+' || c == '/' {
-			clean.WriteRune(c)
-		}
-	}
-	decoded, _ := base64.RawStdEncoding.DecodeString(clean.String())
-	return decoded
-}
 func mobileKey(value any) (string, *ecdsa.PublicKey, error) {
 	input, ok := value.(string)
 	if !ok || len(j.CodeUnits(input)) > 256 || !mobileBase64.MatchString(input) {
 		return "", nil, mobileError(400, "Invalid device key")
 	}
-	data := mobileDecode(input)
+	data := j.DecodeBase64(input)
 	var prefix asn1.RawValue
 	if _, err := asn1.Unmarshal(data, &prefix); err != nil {
 		return "", nil, mobileError(400, "Invalid device key")
@@ -228,7 +213,7 @@ func (s *store) mobileOperation(q *j.Object, m *mobileFlow) (any, error) {
 			return nil, err
 		}
 		hash := sha256.Sum256([]byte(j.UTF8(text(challenge.Get("message")))))
-		if !ecdsa.VerifyASN1(key, hash[:], mobileDecode(signature)) {
+		if !ecdsa.VerifyASN1(key, hash[:], j.DecodeBase64(signature)) {
 			return nil, mobileError(401, "Device signature rejected")
 		}
 		record, err := s.mobileRecord(q)
@@ -332,7 +317,7 @@ func (s *store) mobileCookie(raw any, now float64, allowExpired bool, q *j.Objec
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 		return nil, nil
 	}
-	decoded, err := j.Decode(mobileDecode(parts[0]))
+	decoded, err := j.Decode(j.DecodeBase64(parts[0]))
 	if err != nil {
 		return nil, nil
 	}

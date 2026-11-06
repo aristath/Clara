@@ -77,12 +77,13 @@ printf '%s' '{"streams":[{"codec_type":"video","width":"96","height":64,"duratio
 	controls := make(chan process.Control, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	p := &processor{ctx: ctx, engine: e, q: Record{"directory": root, "ffprobe": script}, controls: controls, emit: func(event process.Event) bool {
+	p := &processor{ctx: ctx, store: e, q: Record{"directory": root, "ffprobe": script}, controls: controls, emit: func(event process.Event) bool {
 		if event.Type == "started" {
 			controls <- process.Control{Type: "admit"}
 		}
 		return true
 	}}
+	defer p.closeSources()
 	info, err := p.inspect("clip")
 	if err != nil || info.duration != .75 || info.width != 96 || info.height != 64 || info.fps != float64(30000)/1001 || !info.audio {
 		t.Fatal(info, err)
@@ -222,5 +223,90 @@ func TestProcessingRetainsProducedFrameThroughPublicationFailure(t *testing.T) {
 	}
 	if !strings.HasPrefix(id, "video-frame-") {
 		t.Fatal(value)
+	}
+}
+
+func TestProducedFrameWaitsForOriginalSourceWithoutRepeatingCodec(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, owner := t.TempDir(), NewOwner()
+	directory, held := filepath.Join(root, "assets"), filepath.Join(root, "held")
+	data, err := os.ReadFile("testdata/processing/clip-a.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = owner.Publish(directory, bytes.NewReader(data), Record{"id": "clip-a", "filename": "clip.mp4", "mimeType": "video/mp4"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	count, marker, codec := filepath.Join(root, "count"), filepath.Join(root, "ready"), filepath.Join(root, "codec")
+	script := "#!/bin/sh\nprintf x >> '" + count + "'\n'" + ffmpeg + "' \"$@\" || exit $?\n/bin/mv '" + directory + "' '" + held + "'\n/bin/mkdir '" + directory + "'\nprintf foreign > '" + directory + "/clip-a.mp4'\nprintf ready > '" + marker + "'\n"
+	if err = os.WriteFile(codec, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	type outcome struct {
+		value any
+		err   error
+	}
+	finished := make(chan outcome, 1)
+	controls := make(chan process.Control, 1)
+	go func() {
+		value, err := owner.Process(ctx, Record{"op": "extract-frame", "id": "clip-a", "frame": "middle", "directory": directory, "ffmpeg": codec, "ffprobe": ffprobe, "workspace": filepath.Join(os.TempDir(), "clara-media-"+filepath.Base(root))}, controls, func(event process.Event) bool {
+			if event.Type == "started" {
+				controls <- process.Control{Type: "admit"}
+			}
+			return true
+		})
+		finished <- outcome{value, err}
+	}()
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if _, err = os.Stat(marker); err == nil {
+			break
+		}
+		select {
+		case result := <-finished:
+			t.Fatalf("Codec ended before source interruption: %v %v", result.value, result.err)
+		case <-ctx.Done():
+			t.Fatal("Codec never reached the source interruption")
+		case <-ticker.C:
+		}
+	}
+	select {
+	case result := <-finished:
+		t.Fatalf("Produced output was discarded during source outage: %v %v", result.value, result.err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if data, err = os.ReadFile(filepath.Join(directory, "clip-a.mp4")); err != nil || string(data) != "foreign" {
+		t.Fatalf("Replacement source changed: %q %v", data, err)
+	}
+	if err = os.RemoveAll(directory); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(held, directory); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case result := <-finished:
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		row, err := owner.Run(Record{"op": "get", "directory": directory, "id": result.value})
+		if err != nil || row == nil {
+			t.Fatal("Produced frame unavailable", row, err)
+		}
+	case <-ctx.Done():
+		t.Fatal("Produced frame did not recover after original storage returned")
+	}
+	if data, err = os.ReadFile(count); err != nil || string(data) != "x" {
+		t.Fatalf("Accepted codec repeated: %q %v", data, err)
 	}
 }

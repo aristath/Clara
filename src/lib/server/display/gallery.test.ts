@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest"
 vi.mock("./client", () => ({ requireDisplayToken: vi.fn(() => Promise.resolve()) }))
-vi.mock("../chat/media-catalog", () => ({ visibleMediaRecords: vi.fn() }))
-vi.mock("../chat/assets", () => ({ getAssetLocalPath: vi.fn(() => "/approved-image") }))
+vi.mock("../chat/media-catalog", () => ({
+	visibleMediaRecords: vi.fn(),
+	mediaScope: vi.fn(() => ({ directory: "/approved-assets", owner: "user-1" })),
+}))
 vi.mock("../chat/media-response", () => ({ mediaResponse: vi.fn(() => Promise.resolve(new Response("image bytes"))) }))
 vi.mock("../core/users", () => ({
 	DEFAULT_USER_ID: "user-1",
@@ -62,7 +64,7 @@ it("rechecks membership when fetching bytes, preventing stale or arbitrary downl
 	expect(await (await displayGallery(req, new URL(req.url))).text()).toBe("image bytes")
 	expect(mediaResponse).toHaveBeenCalledWith(
 		{ mimeType: "image/png", filename: "display-image" },
-		"/approved-image",
+		{ id: "safe", scope: { directory: "/approved-assets", owner: "user-1" } },
 		req,
 	)
 })

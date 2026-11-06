@@ -18,6 +18,12 @@ import (
 )
 
 func main() {
+	if handled, err := core.ProcessUtility(); handled {
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	config, err := core.LoadConfig(filepath.Join("data", "runtime.json"))
 	if err != nil {
 		log.Fatal(err)

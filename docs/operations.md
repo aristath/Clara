@@ -61,9 +61,10 @@ Qwen3-TTS model with Vivian speaking English and natural-language delivery contr
 ### Intel GPU telemetry
 
 The [Go telemetry owner](../packages/system-telemetry) collects host CPU, RAM,
-GPU and temperature readings through the existing Core bridge. It shares samples
-for 1.5 seconds, isolates unavailable sources, and reconnects after worker loss.
-Core supplies the private-inference activity flag and authenticated API responses.
+GPU and temperature readings inside Go Core. It shares samples for 1.5 seconds
+and isolates unavailable sources. The execution host supplies its current private-
+inference activity; Go retains that fact for the native sample and serves the
+authenticated metrics API. Remaining Node callers use this same owner.
 
 The B60's device-wide engine counters require a root caller in Intel Sysman.
 The host [clara-intel-metrics.service](../systemd/clara-intel-metrics.service)
@@ -160,8 +161,11 @@ If dependency manifests changed, install the locked dependencies with `npm ci`
 in that same container before building. Complete the [development gate](development.md)
 before activation. Account for
 active chat/queue/model/audio work before restarting. Include private
-`.bin/media --process` invocations and their ffmpeg/ffprobe children in the idle
+Go Core media-processing invocations and their ffmpeg/ffprobe children in the idle
 check; HTTP uploads can process media independently of chat runs.
+Check the execution host's existing active-operation observations for uploads,
+codec calls and retained media publication. The private media `activity` query
+also reports active Go media HTTP requests; wait for both counts to reach zero.
 When deployment is authorized:
 
 ```sh

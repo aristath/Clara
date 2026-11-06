@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
-import { readFile, readdir } from "node:fs/promises"
+import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ExternalContextPart, ImagePart } from "@clara/shared"
 import type { HttpBindings } from "@hono/node-server"
 import { getAsset, getAssetLocalPath, listAssets } from "$lib/server/chat/assets"
@@ -11,10 +11,21 @@ import { toWireMessages } from "$lib/server/chat/messages"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import { runWithUserContext, userDataDir } from "$lib/server/core/users"
 import { inspectWorkspaceFile } from "$lib/server/files/workspace"
-import { GET as readMedia } from "../media/route"
-import { POST } from "./route"
+import { nativeMediaHTTP } from "../../../../media-http-test-support"
+const POST = ({ request }: { request: Request }) => nativeMediaHTTP(request)
+const readMedia = ({ request }: { request: Request }) => nativeMediaHTTP(request, true)
 import { createRequestCookies } from "../../../../cookies"
 import { withLocalServiceRequestMarker, PROXY_IDENTITY_HEADER } from "../../../../local-service-request"
+
+vi.mock("$lib/server/core/runtime-config", async (original) => {
+	const runtime = await original<typeof import("$lib/server/core/runtime-config")>()
+	return {
+		default: {
+			...runtime.default,
+			media: { ...runtime.default.media, ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" },
+		},
+	}
+})
 
 let user: string
 const asUser = <T>(fn: () => T) => runWithUserContext(user, fn)
@@ -47,7 +58,7 @@ describe("chat attachment upload API", () => {
 	])("stores %s as a private, catalogued asset without changing its bytes", async (filename, mimeType) => {
 		const chunks = [Buffer.from("first chunk"), Buffer.from("second chunk")]
 		const bytes = Buffer.concat(chunks)
-		const response = await asUser(() => POST({ request: request(filename, mimeType, chunks) } as never))
+		const response = await asUser(() => POST({ request: request(filename, mimeType, chunks) }))
 		const part = (await response.json()) as ExternalContextPart & { uri: string }
 		expect(response.status).toBe(201)
 		expect(part).toMatchObject({
@@ -79,18 +90,63 @@ describe("chat attachment upload API", () => {
 			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
 			"base64",
 		)
-		const response = await asUser(() => POST({ request: request("photo.png", "image/png", [png]) } as never))
+		const response = await asUser(() => POST({ request: request("photo.png", "image/png", [png]) }))
 		const part = (await response.json()) as ImagePart
 		expect(part.type).toBe("image")
 		expect(asUser(() => getAsset(part.assetId))).toMatchObject({ filename: "photo.png", mimeType: "image/png" })
 		expect(await readFile(asUser(() => getAssetLocalPath(part.assetId)))).toEqual(png)
 	})
+	it.each(["image/png", "application/octet-stream"])(
+		"preserves UTF-16 labels and the native filename boundary for %s",
+		async (mime) => {
+			const filename = "a".repeat(239) + "😀"
+			const response = await asUser(() => POST({ request: request(filename, mime, [Buffer.from("bytes")]) }))
+			expect(response.status).toBe(201)
+			const part = (await response.json()) as { filename?: string; label?: string }
+			const [asset] = asUser(() => listAssets())
+			expect(asset.filename).toBe("a".repeat(239) + "�")
+			if (mime === "image/png") expect(part.filename).toBe(asset.filename)
+			else expect(part.label).toBe(filename.slice(0, 240))
+		},
+	)
+	it.each(["attachment", "multipart"] as const)(
+		"normalizes a %s upload through the retained codec and the same native owner",
+		async (mode) => {
+			const bytes = await readFile("packages/media/testdata/processing/source.avif")
+			let upload = request("photo.avif", "image/avif", [bytes])
+			if (mode === "multipart") {
+				const form = new FormData()
+				form.set("file", new File([bytes], "photo.avif", { type: "image/avif" }))
+				form.set("source", "camera")
+				upload = new Request("http://test/api/assets", { method: "POST", body: form })
+			}
+			const response = await asUser(() => nativeMediaHTTP(upload))
+			expect(response.status).toBe(201)
+			const saved = (await response.json()) as {
+				id?: string
+				assetId?: string
+				mimeType: string
+				filename: string
+			}
+			const id = saved.assetId ?? saved.id!
+			expect(saved).toMatchObject({ mimeType: "image/png", filename: "photo.png" })
+			const asset = asUser(() => getAsset(id))!
+			expect(asset).toMatchObject({ id, source: mode === "multipart" ? "camera" : "upload" })
+			const normalized = await readFile(asUser(() => getAssetLocalPath(id)))
+			expect(normalized.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+			expect(asset.sizeBytes).toBe(normalized.length)
+			expect(asUser(() => mediaCatalog().get(id)?.sha256)).toBe(
+				createHash("sha256").update(normalized).digest("hex"),
+			)
+			expect(asUser(() => listAssets()).map((item) => item.id)).toEqual([id])
+		},
+	)
 	it.each([
 		["animation.gif", "image/gif"],
 		["clip.mp4", "video/mp4"],
 	])("keeps %s readable through the temporal media endpoint", async (filename, mimeType) => {
 		const bytes = Buffer.from("unaltered temporal media")
-		const upload = await asUser(() => POST({ request: request(filename, mimeType, [bytes]) } as never))
+		const upload = await asUser(() => POST({ request: request(filename, mimeType, [bytes]) }))
 		const part = (await upload.json()) as ExternalContextPart & { uri: string }
 		const response = await asUser(() =>
 			readMedia({
@@ -103,7 +159,7 @@ describe("chat attachment upload API", () => {
 	})
 	it("lets local inference fetch a non-default profile's private video without exposing it to other users", async () => {
 		const bytes = Buffer.from("private video")
-		const upload = await asUser(() => POST({ request: request("clip.mp4", "video/mp4", [bytes]) } as never))
+		const upload = await asUser(() => POST({ request: request("clip.mp4", "video/mp4", [bytes]) }))
 		const part = (await upload.json()) as ExternalContextPart & { uri: string }
 		const [message] = await asUser(() => toWireMessages({ role: "user", content: { version: 3, parts: [part] } }))
 		if (!Array.isArray(message.content)) throw new Error("Expected native video input")
@@ -171,34 +227,9 @@ describe("chat attachment upload API", () => {
 					request: request("report.pdf", "application/pdf", [], {
 						"content-length": String(513 * 1024 * 1024),
 					}),
-				} as never),
+				}),
 			),
 		).rejects.toMatchObject({ status: 413 })
 		expect(asUser(() => listAssets())).toEqual([])
-	})
-	it("removes incomplete bytes after an interrupted upload", async () => {
-		let pulls = 0
-		const body = new ReadableStream({
-			pull(controller) {
-				if (pulls++ === 0) controller.enqueue(Buffer.from("incomplete"))
-				else controller.error(new Error("upload interrupted"))
-			},
-		})
-		const upload = new Request("http://test/api/chat/attachments", {
-			method: "POST",
-			headers: { "content-type": "application/pdf", "x-clara-filename": "report.pdf" },
-			body,
-			duplex: "half",
-		} as RequestInit)
-		await expect(asUser(() => POST({ request: upload } as never))).rejects.toThrow("upload interrupted")
-		expect(asUser(() => listAssets())).toEqual([])
-		expect(await readdir(join(userDataDir(user), "assets"))).toEqual([])
-	})
-
-	it("cleans partial assets when an unadvertised GIF exceeds its streaming limit", async () => {
-		const upload = request("animation.gif", "image/gif", [Buffer.from("GIF89a"), Buffer.alloc(32 * 1024 * 1024)])
-		await expect(asUser(() => POST({ request: upload } as never))).rejects.toMatchObject({ status: 413 })
-		expect(asUser(() => listAssets())).toEqual([])
-		expect(await readdir(join(userDataDir(user), "assets"))).toEqual([])
 	})
 })

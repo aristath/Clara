@@ -17,6 +17,29 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
+				case "diagnosticPlaybooks":
+				case "diagnosticMcp":
+				case "diagnosticAudio": {
+					const { diagnosticEffect } = await import("./diagnostic-effects")
+					try {
+						return Response.json({ value: { result: await diagnosticEffect(body.action, args) } })
+					} catch (error) {
+						return Response.json({
+							value: { error: error instanceof Error ? error.message : String(error) },
+						})
+					}
+				}
+				case "subconsciousActivity": {
+					const { subconciousActive } = await import("$lib/server/integrations/subconcious-activity")
+					return Response.json({ value: subconciousActive() })
+				}
+				case "streamSpeech":
+				case "mediaBreathing":
+				case "mediaProcessing":
+				case "mediaDelete": {
+					const { mediaEffect } = await import("./media-effects")
+					return mediaEffect(body.action, args, request)
+				}
 				case "conversationContext":
 				case "conversationRunState":
 				case "conversationChanges":

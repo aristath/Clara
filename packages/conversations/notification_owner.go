@@ -72,6 +72,19 @@ func (o *Owner) capturePush() {
 	o.pushState, o.guard = state, obj(clone(r.guard))
 }
 
+// Callers hold Owner.mu; the sender and every direct reader share this guard.
+func (o *Owner) syncPushGuard(wake bool) {
+	if o.push == nil {
+		return
+	}
+	autonomyMutex.Lock()
+	defer autonomyMutex.Unlock()
+	o.push.guard = obj(clone(o.guard))
+	if wake {
+		o.push.signal()
+	}
+}
+
 // Quiesce before waiting for storage or observation transport to recover. No
 // new sender is created, and accepted results can still finish settlement.
 func (o *Owner) StopNotifications() <-chan struct{} {

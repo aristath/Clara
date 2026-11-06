@@ -19,8 +19,8 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## assets
 
-- **GET, POST** `/api/assets` — [handler](../src/server/routes/api/assets/route.ts)
-- **GET** `/api/assets/[id]` — [handler](../src/server/routes/api/assets/[id]/route.ts)
+- **GET, POST** `/api/assets` — [handler](../packages/core/domains/media_http.go)
+- **GET** `/api/assets/[id]` — [handler](../packages/core/domains/media_http.go)
 
 ## audio
 
@@ -67,8 +67,8 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 ## chat
 
 - **GET, POST, DELETE** `/api/chat` — [handler](../src/server/routes/api/chat/route.ts)
-- **POST** `/api/chat/attachments` — [handler](../src/server/routes/api/chat/attachments/route.ts)
-- **GET** `/api/chat/media` — [handler](../src/server/routes/api/chat/media/route.ts)
+- **POST** `/api/chat/attachments` — [handler](../packages/core/domains/media_http.go)
+- **GET** `/api/chat/media` — [handler](../packages/core/domains/media_http.go)
 - **GET, POST** `/api/chat/queue` — [handler](../src/server/routes/api/chat/queue/route.ts)
 - **POST** `/api/chat/steer` — [handler](../src/server/routes/api/chat/steer/route.ts)
 
@@ -82,7 +82,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## diagnostics
 
-- **GET** `/api/diagnostics` — [handler](../src/server/routes/api/diagnostics/route.ts)
+- **GET** `/api/diagnostics` — [handler](../packages/core/domains/handler.go)
 
 ## display
 
@@ -114,8 +114,8 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## media
 
-- **GET** `/api/media` — [handler](../src/server/routes/api/media/route.ts)
-- **GET, PATCH, DELETE** `/api/media/[id]` — [handler](../src/server/routes/api/media/[id]/route.ts)
+- **GET** `/api/media` — [handler](../packages/core/domains/media_http.go)
+- **PATCH, DELETE, GET** `/api/media/[id]` — [handler](../packages/core/domains/media_http.go)
 - **POST** `/api/media/[id]/regenerate` — [handler](../src/server/routes/api/media/[id]/regenerate/route.ts)
 
 ## media-generations
@@ -208,7 +208,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 ## system
 
 - **POST** `/api/system/gpu-power` — [handler](../src/server/routes/api/system/gpu-power/route.ts)
-- **GET** `/api/system/metrics` — [handler](../src/server/routes/api/system/metrics/route.ts)
+- **GET** `/api/system/metrics` — [handler](../packages/core/domains/handler.go)
 
 ## todos
 

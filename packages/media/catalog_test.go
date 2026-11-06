@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	storage "github.com/aristath/go-storage"
 )
 
 func fixtureRecord(id string) Record {
@@ -21,17 +23,17 @@ func mustCreate(t *testing.T, c *Catalog, r Record) {
 func restoreIO(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
-		replaceFile = os.Rename
+		replaceFile = storage.RenameInRoot
 		syncFile = (*os.File).Sync
-		removeFile = os.Remove
-		readRecord = ReadRecord
+		removeFile = storage.RemoveInRoot
+		readRecord = readRecordInRoot
 	})
 }
 func TestFailedReplacementRetainsOldRecord(t *testing.T) {
 	restoreIO(t)
 	c := NewCatalog(t.TempDir())
 	mustCreate(t, c, fixtureRecord("image"))
-	replaceFile = func(string, string) error { return errors.New("Replacement failed") }
+	replaceFile = func(*os.Root, string, string) error { return errors.New("Replacement failed") }
 	if _, err := c.Update("image", Record{"description": "Lost"}); err == nil {
 		t.Fatal("replacement succeeded")
 	}
@@ -39,7 +41,7 @@ func TestFailedReplacementRetainsOldRecord(t *testing.T) {
 	if text(r["description"]) != "Seated" {
 		t.Fatal(r)
 	}
-	replaceFile = os.Rename
+	replaceFile = storage.RenameInRoot
 	if _, err := c.Update("image", Record{"description": "Retried"}); err != nil {
 		t.Fatal(err)
 	}
@@ -108,11 +110,11 @@ func TestInterruptedDeletionFinishesAfterReopen(t *testing.T) {
 	mustCreate(t, c, fixtureRecord("image"))
 	path := filepath.Join(c.Directory, "image.png")
 	os.WriteFile(path, []byte("png"), 0600)
-	removeFile = func(p string) error {
-		if p == path {
+	removeFile = func(root *os.Root, p string) error {
+		if p == filepath.Base(path) {
 			return errors.New("Temporarily busy")
 		}
-		return os.Remove(p)
+		return storage.RemoveInRoot(root, p)
 	}
 	if _, err := c.Delete("image"); err == nil {
 		t.Fatal("deletion succeeded")
@@ -120,7 +122,7 @@ func TestInterruptedDeletionFinishesAfterReopen(t *testing.T) {
 	if r, _ := c.Get("image"); r != nil {
 		t.Fatal("deleting record visible")
 	}
-	removeFile = os.Remove
+	removeFile = storage.RemoveInRoot
 	rows, err := NewCatalog(c.Directory).List(1)
 	if err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
@@ -136,7 +138,7 @@ func TestUnchangedMetadataIsNotReparsed(t *testing.T) {
 	mustCreate(t, c, fixtureRecord("image"))
 	c.List(0)
 	count := 0
-	readRecord = func(path, id string) (Record, error) { count++; return ReadRecord(path, id) }
+	readRecord = func(root *os.Root, path, id string) (Record, error) { count++; return readRecordInRoot(root, path, id) }
 	for i := 0; i < 20; i++ {
 		c.Get("image")
 		c.List(1001 + float64(i)*1001)

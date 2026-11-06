@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { llmString } from "../llm/strings"
 import { toolResultToText } from "../tools/types"
 import { runWithUserContext } from "../core/users"
-import { saveProducedAssetBuffer } from "../chat/assets"
+import { saveAssetBuffer } from "../chat/assets"
 import {
 	callMCPTool,
 	callMCPToolByRawName,
@@ -18,7 +18,7 @@ vi.mock("./mcp-engine", () => ({ mcpQueryAsync: native }))
 vi.mock("../core/settings", () => ({ loadDeviceSettings: settings }))
 vi.mock("../chat/assets", async (original) => ({
 	...(await original<typeof import("../chat/assets")>()),
-	saveProducedAssetBuffer: vi.fn(),
+	saveAssetBuffer: vi.fn(),
 }))
 
 function handle(name = "test", tool = "search", inputSchema: unknown = {}): MCPClientHandle {
@@ -27,7 +27,7 @@ function handle(name = "test", tool = "search", inputSchema: unknown = {}): MCPC
 beforeEach(() => {
 	native.mockReset().mockResolvedValue({ text: "ok", isError: false, images: [] })
 	settings.mockClear()
-	vi.mocked(saveProducedAssetBuffer).mockReset()
+	vi.mocked(saveAssetBuffer).mockReset()
 })
 
 describe("MCP Core integration", () => {
@@ -145,8 +145,8 @@ describe("MCP Core integration", () => {
 	it("publishes native image results with provenance and without base64 text", async () => {
 		const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII="
 		native.mockResolvedValue({ text: "Screenshot captured", isError: false, images: [data] })
-		vi.mocked(saveProducedAssetBuffer).mockResolvedValue({ id: "screenshot" } as Awaited<
-			ReturnType<typeof saveProducedAssetBuffer>
+		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "screenshot" } as Awaited<
+			ReturnType<typeof saveAssetBuffer>
 		>)
 		const result = await callMCPToolByRawName(handle("firefox", "screenshot_page"), "screenshot_page", {})
 		expect(result).toEqual({
@@ -155,7 +155,7 @@ describe("MCP Core integration", () => {
 			attachments: [{ assetId: "screenshot", alt: "Image from mcp__firefox__screenshot_page" }],
 		})
 		expect(toolResultToText(result)).not.toContain(data)
-		expect(saveProducedAssetBuffer).toHaveBeenCalledWith(
+		expect(saveAssetBuffer).toHaveBeenCalledWith(
 			Buffer.from(data, "base64"),
 			expect.objectContaining({
 				mimeType: "image/png",

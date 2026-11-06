@@ -23,6 +23,40 @@ func (e *Engine) Catalog(directory string) *Catalog {
 func (e *Engine) Run(q Record) (any, error) {
 	op := text(q["op"])
 	switch op {
+	case "upload-options":
+		data, err := base64.StdEncoding.DecodeString(text(q["data"]))
+		if err != nil {
+			return nil, err
+		}
+		options := UploadOptions(data, text(q["filename"]), text(q["mimeType"]), text(q["source"]), text(q["id"]))
+		return Record{"options": options, "convert": convertible(text(options["mimeType"]))}, nil
+	case "preset-asset":
+		return PresetAsset(object(q["preset"])), nil
+	case "preset-details":
+		return PresetDetails(object(q["preset"]), text(q["path"]))
+	case "preset-library-details":
+		return PresetLibraryDetails(object(q["preset"])), nil
+	case "asset", "asset-path", "asset-file", "asset-provenance", "asset-sha", "asset-details", "library-details", "asset-update":
+		return e.Asset(q)
+	case "asset-list":
+		return e.Assets(q)
+	case "library-page":
+		return e.LibraryPage(q)
+	case "asset-projection":
+		return AssetFromRecord(object(q["record"]), boolean(q["shared"])), nil
+	case "requested-prompt":
+		return RequestedPrompt(object(q["provenance"])), nil
+	case "recorded-adapters":
+		return RecordedAdapters(object(q["provenance"])), nil
+	case "validate-update":
+		return ValidateUpdate(q["value"])
+	case "regeneration-input":
+		return RegenerationInput(text(q["mimeType"]), object(q["provenance"]))
+	case "can-regenerate":
+		_, err := RegenerationInput(text(q["mimeType"]), object(q["provenance"]))
+		return err == nil, nil
+	case "video-config":
+		return Record{"models": cloneRecord(videoModels), "options": append([]string{}, wanOptions...)}, nil
 	case "model-image-conversion":
 		return convertible(text(q["mimeType"])), nil
 	case "safe-name":
@@ -65,13 +99,17 @@ func (e *Engine) Run(q Record) (any, error) {
 	case "close":
 		delete(e.catalogs, c.Directory)
 		return nil, nil
-	case "reuse":
+	case "reuse", "reuse-asset":
 		opts := object(q["options"])
 		data, err := base64.StdEncoding.DecodeString(text(q["data"]))
 		if err != nil {
 			return nil, err
 		}
-		return c.Reuse(data, opts, text(q["sourcePath"]), now)
+		value, err := c.Reuse(data, opts, text(q["sourcePath"]), now)
+		if op == "reuse-asset" && err == nil {
+			return AssetFromRecord(value, false), nil
+		}
+		return value, err
 	default:
 		return e.deletionRequest(q)
 	}

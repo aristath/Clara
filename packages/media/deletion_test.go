@@ -1,12 +1,84 @@
 package media
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 )
+
+func TestBackendAcknowledgementUsesTheExistingIntentAndRecoversItsFinalFlush(t *testing.T) {
+	restoreIO(t)
+	directory := filepath.Join(t.TempDir(), "assets")
+	intents := filepath.Join(directory, ".deletions")
+	if err := os.MkdirAll(intents, 0700); err != nil {
+		t.Fatal(err)
+	}
+	d := &Deletion{Version: 1, ID: "asset", Assets: []string{"asset"}, Backends: []Backend{{"image", "accepted"}, {"video", "remaining"}}}
+	data, _ := encode(d)
+	if err := os.WriteFile(filepath.Join(intents, "asset.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	failed := false
+	syncFile = func(file *os.File) error {
+		if filepath.Clean(file.Name()) == intents && !failed {
+			failed = true
+			return syscall.EIO
+		}
+		return file.Sync()
+	}
+	q := Record{"op": "ack-delete-backend", "directory": directory, "id": "asset", "backend": Record{"kind": "image", "id": "accepted"}}
+	if _, err := NewEngine().Run(q); !errors.Is(err, syscall.EIO) {
+		t.Fatalf("Expected lost final acknowledgement: %v", err)
+	}
+	persisted, err := readDeletion(NewCatalog(intents), "asset")
+	if err != nil || len(persisted.Backends) != 1 || persisted.Backends[0].ID != "remaining" {
+		t.Fatalf("Accepted target was not retired canonically: %v %v", persisted, err)
+	}
+	if _, err := NewEngine().Run(q); err != nil {
+		t.Fatal("Acknowledgement replay failed", err)
+	}
+	q["backend"] = Record{"kind": "video", "id": "remaining"}
+	if _, err := NewEngine().Run(q); err != nil {
+		t.Fatal(err)
+	}
+	persisted, err = readDeletion(NewCatalog(intents), "asset")
+	if err != nil || len(persisted.Backends) != 0 {
+		t.Fatalf("Remaining target did not settle: %v %v", persisted, err)
+	}
+}
+
+func TestDeletionScanIsolatesDamagedIntents(t *testing.T) {
+	users := t.TempDir()
+	intents := filepath.Join(users, "owner", "assets", ".deletions")
+	if err := os.MkdirAll(intents, 0700); err != nil {
+		t.Fatal(err)
+	}
+	valid, _ := encode(&Deletion{Version: 1, ID: "good", Assets: []string{"good"}, Backends: []Backend{}})
+	for name, data := range map[string][]byte{"good.json": valid, "broken.json": []byte("damaged")} {
+		if err := os.WriteFile(filepath.Join(intents, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := NewEngine().scanDeletions(users)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("Healthy work disappeared: %v %v", rows, err)
+	}
+	good, damaged := 0, 0
+	for _, row := range rows {
+		if row["error"] != nil {
+			damaged++
+		} else if row["deletion"].(*Deletion).ID == "good" {
+			good++
+		}
+	}
+	if good != 1 || damaged != 1 {
+		t.Fatal(rows)
+	}
+}
 
 func TestDeletionInventoryReadsOnceBeforeCompletingTombstones(t *testing.T) {
 	restoreIO(t)
@@ -17,9 +89,9 @@ func TestDeletionInventoryReadsOnceBeforeCompletingTombstones(t *testing.T) {
 	}
 	engine := NewEngine()
 	reads := map[string]int{}
-	readRecord = func(path, id string) (Record, error) {
+	readRecord = func(root *os.Root, path, id string) (Record, error) {
 		reads[id]++
-		return ReadRecord(path, id)
+		return readRecordInRoot(root, path, id)
 	}
 	for _, label := range []string{"cold", "warm"} {
 		clear(reads)
@@ -67,7 +139,9 @@ func TestDeletionInventoryReadsOnceBeforeCompletingTombstones(t *testing.T) {
 		}
 	}
 	// The strict snapshot also updates the ordinary catalog without reparsing.
-	readRecord = func(path, id string) (Record, error) { return nil, fmt.Errorf("unexpected reread: %s", id) }
+	readRecord = func(root *os.Root, path, id string) (Record, error) {
+		return nil, fmt.Errorf("unexpected reread: %s", id)
+	}
 	if row, err := engine.Catalog(owner.Directory).Get("z-neighbor"); err != nil || row == nil {
 		t.Fatal("strict snapshot lost the record signature", row, err)
 	}

@@ -1,0 +1,97 @@
+package media
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+var videoModels = Record{
+	"wan-remix":  Record{"model": "wan-remix", "encoder": "wan_remix_umt5_bf16_comfy.safetensors"},
+	"minimax-h3": Record{"model": "minimax_h3_ref2va_pruned-Q4_K_M.gguf", "encoder": "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"},
+}
+
+var wanOptions = []string{"fps", "frames", "switch_step", "guidance_high", "guidance_low", "shift_high", "shift_low", "tile_size", "tile_overlap", "temporal_size", "temporal_overlap", "sampler_high", "sampler_low", "scheduler_high", "scheduler_low", "tiled_vae"}
+
+// RegenerationInput resolves saved inputs only. The execution host retains the
+// actual generation job, providers, cancellation and accepted outcomes.
+func RegenerationInput(mime string, provenance Record) (Record, error) {
+	p := object(provenance["parameters"])
+	if p == nil {
+		return nil, errors.New("Saved generation settings are unavailable for this file")
+	}
+	tool := text(provenance["tool"])
+	if strings.HasPrefix(mime, "image/") && (tool == "generate_image" || tool == "edit_image") {
+		if message, ok := p["image_generation_error"].(string); ok {
+			return nil, errors.New(message)
+		}
+		generation := object(p["image_generation"])
+		settings := object(generation["settings"])
+		model, modelOK := p["model_id"].(string)
+		if !truth(generation["pipeline"]) || settings == nil || !modelOK || settings["model_id"] != model {
+			return nil, errors.New("Saved image pipeline or model is unavailable; migrate or repair its retained generation record")
+		}
+		key := "prompt"
+		if tool == "edit_image" {
+			key = "instruction"
+		}
+		prompt, ok := p[key].(string)
+		if !ok || trim(prompt) == "" {
+			return nil, errors.New("The original generation prompt is unavailable")
+		}
+		if tool == "edit_image" && trim(text(p["input_path"])) == "" {
+			return nil, errors.New("The source image is unavailable")
+		}
+		identities := p["identities"]
+		if identities == nil {
+			identities = []any{}
+		}
+		args := Record{"model": model, key: prompt, "identities": identities, "image_generation": cloneRecord(generation)}
+		if tool == "edit_image" {
+			args["input_path"] = p["input_path"]
+		}
+		return Record{"name": tool, "args": args}, nil
+	}
+	if !strings.HasPrefix(mime, "video/") || tool != "generate_video" {
+		return nil, errors.New("This file cannot be regenerated")
+	}
+	model, ok := p["model"].(string)
+	if !ok || videoModels[model] == nil {
+		return nil, errors.New("The original generation model is unavailable")
+	}
+	for _, key := range []string{"width", "height", "steps", "guidance"} {
+		if !isNumber(p[key]) {
+			return nil, fmt.Errorf("Saved %s is unavailable", key)
+		}
+	}
+	prompt, ok := p["prompt"].(string)
+	if !ok || trim(prompt) == "" {
+		return nil, errors.New("The original generation prompt is unavailable")
+	}
+	args := Record{"model": model, "prompt": prompt, "seed": -1, "entities": []any{}}
+	keys := append([]string{"width", "height", "steps", "guidance", "negative_prompt", "sampler", "scheduler", "duration_seconds", "include_audio", "include_reference_video_audio", "reference_image_size", "start_frame", "end_frame", "reference_images", "reference_videos", "reference_audios"}, wanOptions...)
+	for _, key := range keys {
+		if value, exists := p[key]; exists {
+			args[key] = cloneValue(value)
+		}
+	}
+	if !numberType(p["duration_seconds"]) {
+		return nil, errors.New("Saved video duration is unavailable")
+	}
+	if _, ok := p["start_frame"].(string); model == "wan-remix" && !ok {
+		return nil, errors.New("The saved starting frame is unavailable")
+	}
+	count := 0
+	for _, key := range []string{"start_frame", "end_frame"} {
+		if _, ok := p[key].(string); ok {
+			count++
+		}
+	}
+	for _, key := range []string{"reference_images", "reference_videos", "reference_audios"} {
+		count += len(list(p[key]))
+	}
+	if refs, ok := p["references"].([]any); ok && len(refs) != count {
+		return nil, errors.New("The original reference inputs are unavailable")
+	}
+	return Record{"name": "generate_video", "args": args}, nil
+}

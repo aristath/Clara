@@ -15,7 +15,9 @@ import (
 // A new private connection prevents an ambiguous accepted command being retried.
 var effectClient = &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DisableCompression: true}, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 
-func CallLegacyEffect(ctx context.Context, legacy *url.URL, credentialPath, action, userID string, args any) (any, error) {
+// OpenLegacyEffect keeps streaming effects on the same authenticated private
+// connection contract as JSON callbacks. The caller owns the returned body.
+func OpenLegacyEffect(ctx context.Context, legacy *url.URL, credentialPath, action, userID string, args any) (*http.Response, error) {
 	target := *legacy
 	client := effectClient
 	token := ""
@@ -38,7 +40,11 @@ func CallLegacyEffect(ctx context.Context, legacy *url.URL, credentialPath, acti
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(ProxyTokenHeader, token)
 	request.Header.Set(ProxyOwnerHeader, "1")
-	response, err := client.Do(request)
+	return client.Do(request)
+}
+
+func CallLegacyEffect(ctx context.Context, legacy *url.URL, credentialPath, action, userID string, args any) (any, error) {
+	response, err := OpenLegacyEffect(ctx, legacy, credentialPath, action, userID, args)
 	if err != nil {
 		return nil, err
 	}

@@ -2,9 +2,7 @@ package domains
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"fmt"
 	"math"
 	"net/http"
 	"net/url"
@@ -97,13 +95,6 @@ func (h *Handler) conversationMutation(ctx context.Context, user string, fields 
 
 }
 
-func sessionUUID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	b[6], b[8] = (b[6]&15)|64, (b[8]&63)|128
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
-}
-
 func (h *Handler) conversationRoute(r *http.Request, user string) (int, any, error) {
 	if !conversationMethod(r.Method, r.URL.Path) {
 		return notFound()
@@ -149,7 +140,7 @@ func (h *Handler) conversationRoute(r *http.Request, user string) (int, any, err
 			if err != nil {
 				return 0, nil, err
 			}
-			fields.Set("sessionId", sessionUUID())
+			fields.Set("sessionId", uuid())
 			fields.Set("name", input.Get("name"))
 			if _, err := h.conversationMutation(r.Context(), user, fields, "create"); err != nil {
 				return 0, nil, err

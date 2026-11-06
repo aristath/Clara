@@ -482,3 +482,54 @@ keep Go and Node alive until accepted sends settle and their checkpoints are
 mirrored. An empty pending checkpoint alone does not prove there is no in-flight
 provider request. Do not send this stop for a Go-only restart; Go shutdown
 preserves the requested sender lifetime so its replacement resumes delivery.
+
+## M2.5 media and diagnostics ownership
+
+Go Core composes one media owner for the public asset/library/attachment APIs,
+remaining tool/application callers, streamed uploads and codec publication. There
+is no standalone media writer or telemetry worker. Catalogue queries remain live
+while uploads or codecs run; same-ID publications serialize independently.
+
+The existing Node execution host retains codec admission and child cleanup,
+generation/playbooks, speech, preset editing/playback, backend cleanup effects and
+the cleanup timer until M3–M5. Accepted MCP image bytes also remain in this
+host while MIME preparation and publication recover, using one stable asset ID. Its adapters carry data, native observations and
+accepted results. They never fall back to an independent store or replay a codec
+when its outcome is unknown.
+
+Media directory identities reach the surviving host before bytes can publish.
+Opened original directories anchor byte and metadata staging, publication,
+unlink and cleanup across pathname moves. Metadata reads and deletion receipts
+use the same original-directory guards. Public reads and codec inputs keep their
+authorized byte files open; existing byte-file symlinks remain supported.
+Recovery checks retained bytes incrementally, appends only matching uncommitted
+prefixes, preserves accepted metadata edits and waits for original storage to be
+restored. Public metadata writes hand off their original-directory observations
+before mutation as well. Shared conversation reference reads also synchronize the native push
+sender's source guard. User, shared and pending-playbook references retain the
+existing cleanup policy without another reference database.
+
+Deletion uses the existing canonical intent. Each confirmed backend cleanup is
+acknowledged by removing its target from that intent; a failed acknowledgement
+retains the accepted outcome in the execution host while local settlement retries.
+Other healthy intents remain runnable. The deployment idle check must account for
+these retained promises and actual codec children before replacing Node.
+Media uploads, codec calls and retained produced-asset publication appear in the
+execution host's existing active-operation observations. The private native media
+`activity` query reports active Go media HTTP requests, including uploads and
+streams. Both counts must be idle before a full application cutover.
+
+Telemetry has one native sampler and sample-aligned activity projection. The
+retained execution host supplies its current activity fact. Diagnostics assembles
+native settings, LLM metadata and disk reads with actual MCP/audio/playbook facts
+from their current owners. The committed Songya contract exposes only recall's
+`enabled` setting; retired local recall limits are not restored by diagnostics.
+
+Captured predecessor HTTP contracts cover 46 media requests; diagnostics captures
+were refreshed against committed `3ddfb065`, including disabled recall. Native
+application tests cover authentication/profile isolation, upload limits, ranges,
+trusted temporal reads, speech streaming and cancellation. Mixed-runtime tests
+exercise actual public upload normalization through Node codec admission back into
+the shared Go catalogue, process loss, retained-prefix recovery and accepted
+backend cleanup through damaged or unavailable local receipts. Multipart transfer
+encoding and UTF-16 filename boundary tests retain the predecessor contracts.

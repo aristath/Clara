@@ -18,7 +18,7 @@ function pump() {
 }
 port.on("message", (request) => {
 	const domain = JSON.parse(request.input).domain
-	const ordered = domain === "agenda" || domain === "agenda-tool"
+	const ordered = domain === "agenda" || domain === "agenda-tool" || domain === "media"
 	let client,
 		started = false,
 		released = false

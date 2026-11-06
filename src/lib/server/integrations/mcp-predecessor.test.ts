@@ -13,13 +13,13 @@ import {
 	type MCPClientHandle,
 } from "./mcp"
 import { acquireMcpPool, shutdownPool } from "./mcp-pool"
-import { saveProducedAssetBuffer } from "../chat/assets"
+import { saveAssetBuffer } from "../chat/assets"
 
 const fixture = vi.hoisted(() => ({ url: "" }))
 vi.mock("../core/settings", () => ({ loadDeviceSettings: () => ({ browserSearchBaseUrl: fixture.url }) }))
 vi.mock("../chat/assets", async (original) => ({
 	...(await original<typeof import("../chat/assets")>()),
-	saveProducedAssetBuffer: vi.fn(),
+	saveAssetBuffer: vi.fn(),
 }))
 const connections = new Map<MCPClientHandle, Awaited<ReturnType<typeof acquireMcpPool>>>()
 async function connectMCPServer(config: import("$lib/types/settings").MCPServerConfig) {
@@ -178,9 +178,9 @@ it("matches captured MCP names, catalogs, calls, transport behavior, fallback, l
 			{ name: "a__b", tools: [{ name: "c", inputSchema: {} }] },
 		]),
 	)
-	const capture = vi.mocked(saveProducedAssetBuffer)
+	const capture = vi.mocked(saveAssetBuffer)
 	capture.mockResolvedValue({ id: "fixture-image", mimeType: "image/png", filename: "shot.png" } as Awaited<
-		ReturnType<typeof saveProducedAssetBuffer>
+		ReturnType<typeof saveAssetBuffer>
 	>)
 	for (const transport of ["stdio", "http", "http-adapter"] as const) {
 		const config = {
@@ -239,7 +239,13 @@ it("matches captured MCP names, catalogs, calls, transport behavior, fallback, l
 		}),
 	)
 	await save("image publications", () =>
-		capture.mock.calls.map(([data, options]) => ({ bytes: Buffer.from(data).toString("base64"), options })),
+		capture.mock.calls.map(([data, prepared]) => {
+			// Publication now enters after retention assigned its stable identity.
+			const { id, recover, ...options } = prepared
+			expect(id).toEqual(expect.any(String))
+			expect(recover).toBe(true)
+			return { bytes: Buffer.from(data).toString("base64"), options }
+		}),
 	)
 	await save("fallbacks", () => fallbacks)
 	const configs = [{ name: "pool", transport: "http-adapter" as const, url: fixture.url, title: "Original" }]

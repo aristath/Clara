@@ -2,8 +2,14 @@ import { createHash } from "node:crypto"
 import { existsSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { tmpdir } from "node:os"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { expect, it, vi } from "vitest"
+import { forgetTestCoreRoot, restartTestCoreOwner } from "../../../server/test-core-owner"
+
+vi.mock("node:child_process", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:child_process")>()
+	return { ...actual, spawn: vi.fn(actual.spawn) }
+})
 
 const fixture = resolve("packages/media/testdata/processing")
 const predecessor = JSON.parse(readFileSync(join(fixture, "predecessor.json"), "utf8")) as Record<string, unknown>
@@ -76,6 +82,7 @@ async function withMedia(
 		})
 	} finally {
 		users.runWithUserContext("user-1", () => catalog().close())
+		forgetTestCoreRoot(root)
 		rmSync(root, { recursive: true, force: true })
 		vi.doUnmock("../core/paths")
 		vi.doUnmock("../core/runtime-config.ts")
@@ -210,7 +217,7 @@ it("reuses a shared movie from its actual owner", async () => {
 	})
 })
 
-it.each(["cancel", "owner loss"])(
+it.each(["cancel", "owner loss", "owner loss with cleanup failure"])(
 	"cleans codecs and temporary files after %s without replay",
 	async (failure) => {
 		await withMedia(async ({ root, assets, video, runtime }) => {
@@ -224,10 +231,14 @@ it.each(["cancel", "owner loss"])(
 			const abort = new AbortController(),
 				running = video.extractVideoFrame("clip-a", "middle", abort.signal)
 			const rejected =
-				failure === "owner loss"
+				failure !== "cancel"
 					? expect(running).rejects.toMatchObject({ outcomeUnknown: true })
 					: expect(running).rejects.toMatchObject({ name: "AbortError", code: "ABORT_ERR" })
-			let pid = 0
+			let pid = 0,
+				ownerKilled = false
+			let cleanupFailed = false
+			let observations: (typeof import("../core/domain-client"))["domainObservations"] | undefined
+			const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 			try {
 				await vi.waitFor(() => expect(existsSync(ready)).toBe(true))
 				pid = Number(readFileSync(ready, "utf8"))
@@ -242,16 +253,46 @@ it.each(["cancel", "owner loss"])(
 				})
 				expect(output).toHaveLength(1)
 				const workspace = dirname(output[0])
-				if (failure === "owner loss") process.kill(owner, "SIGKILL")
-				else abort.abort()
+				if (failure !== "cancel") {
+					if (failure === "owner loss with cleanup failure") {
+						const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process")
+						observations = (await import("../core/domain-client")).domainObservations
+						vi.mocked(spawn).mockImplementationOnce((file, args, options) => {
+							if (args?.[0] !== "--cleanup") return actual.spawn(file, args, options)
+							expect(observations!().active).toContainEqual(
+								expect.objectContaining({ domain: "media", op: "extract-frame" }),
+							)
+							cleanupFailed = true
+							return actual.spawn(process.execPath, ["-e", "process.exit(1)"], options)
+						})
+					}
+					process.kill(owner, "SIGKILL")
+					ownerKilled = true
+				} else abort.abort()
 				await rejected
+				if (failure === "owner loss with cleanup failure") {
+					expect(cleanupFailed).toBe(true)
+					expect(observations!().active).not.toContainEqual(
+						expect.objectContaining({ domain: "media", op: "extract-frame" }),
+					)
+					expect(warning).toHaveBeenCalledWith(expect.stringContaining("cleanup retained"), expect.any(Error))
+				}
+				if (ownerKilled) {
+					await restartTestCoreOwner()
+					ownerKilled = false
+				}
 				await vi.waitFor(() => expect(alive(pid)).toBe(false))
 				expect(existsSync(workspace)).toBe(false)
 				expect(readFileSync(count, "utf8")).toBe("x")
 				expect(assets.getAsset("clip-a")).not.toBeNull()
 			} finally {
+				vi.mocked(spawn).mockImplementation(
+					(await vi.importActual<typeof import("node:child_process")>("node:child_process")).spawn,
+				)
+				warning.mockRestore()
 				abort.abort()
 				await running.catch(() => undefined)
+				if (ownerKilled) await restartTestCoreOwner()
 				if (pid && alive(pid)) process.kill(pid, "SIGKILL")
 			}
 		})

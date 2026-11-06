@@ -8,7 +8,7 @@ import type {
 	MediaGenerationRequest,
 	MediaGenerationJob,
 } from "@clara/shared"
-import { VIDEO_MODELS, WAN_OPTIONS, readVideoRecipe } from "../integrations/video-config"
+import { readVideoRecipe } from "../integrations/video-config"
 import { readImageRecipe, imageAvailability } from "../integrations/image-recipes"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
 import { videoTools } from "../tools/videos"
@@ -73,12 +73,12 @@ function definitions(): Record<string, Record<string, unknown>> {
 		Record<string, unknown>
 	>
 }
-function fields(id: string, samplers: string[], schedulers: string[]): MediaGenerationField[] {
+function fields(id: string, samplers: string[], schedulers: string[], wanOptions: string[]): MediaGenerationField[] {
 	const schema = definitions(),
 		wan = id === "wan-remix"
 	const keys = [
 		...videoKeys,
-		...(wan ? [...WAN_OPTIONS] : ["include_audio", "include_reference_video_audio", "reference_image_size"]),
+		...(wan ? wanOptions : ["include_audio", "include_reference_video_audio", "reference_image_size"]),
 	]
 	return [...new Set(keys)].map((key) => {
 		const s = schema[key] ?? {},
@@ -147,10 +147,10 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 		warnings.push("Image pipeline availability could not be checked.")
 	}
 
-	for (const id of Object.keys(VIDEO_MODELS)) {
+	for (const id of Object.keys(video.models)) {
 		const live = videos.status === "fulfilled" ? videos.value.models?.[id] : undefined,
 			wan = id === "wan-remix"
-		const defaults = { ...video.recipe.models[id as keyof typeof VIDEO_MODELS] } as Record<
+		const defaults = { ...video.recipe.models[id as keyof typeof video.models] } as Record<
 			string,
 			string | number | boolean
 		>
@@ -167,6 +167,7 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 				id,
 				live?.samplers ?? (videos.status === "fulfilled" ? videos.value.capabilities?.samplers : []) ?? [],
 				live?.schedulers ?? (videos.status === "fulfilled" ? videos.value.capabilities?.schedulers : []) ?? [],
+				video.options,
 			),
 			references: {
 				images: wan ? 0 : 9,

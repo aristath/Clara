@@ -129,14 +129,7 @@ func (o *Owner) Call(input *Object, checkpoint *Object) (reply *Object) {
 		if failure := recover(); failure != nil {
 			reply = New("error", fmt.Sprint(failure))
 		}
-		if o.push != nil {
-			autonomyMutex.Lock()
-			o.push.guard = obj(clone(o.guard))
-			if input.Get("action") == "notification" && (input.Get("command") == "post" || input.Get("command") == "register") {
-				o.push.signal()
-			}
-			autonomyMutex.Unlock()
-		}
+		o.syncPushGuard(input.Get("action") == "notification" && (input.Get("command") == "post" || input.Get("command") == "register"))
 		reply.Set("checkpoint", o.checkpoint())
 	}()
 	q := obj(clone(input))

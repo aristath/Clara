@@ -3,7 +3,8 @@
 The Go application owns public HTTP/WebSocket admission and the authentication
 and profile lifecycle, settings, identity, instructions, workspace files,
 scratchpad, presence, agenda/calendar/todo/event and cooking adapters, and
-conversation/session/message/read-state application APIs. It composes the existing
+conversation/session/message/read-state application APIs, media/assets/attachments,
+notification delivery, telemetry and diagnostics. It composes the existing
 native domain owners, reuses shared storage, and
 reads the existing `data/runtime.json`. `server.hostname` and `server.port` remain
 the public address.
@@ -56,3 +57,24 @@ The production entry holds an exclusive claim on the existing Clara directory.
 The native `.bin/clara-configure` operator command shares the running settings
 owner, or takes the same claim for an offline edit. It never falls back after an
 uncertain request. `npm run core:build` builds both executables.
+
+Media queries, streamed publication and codec processing share one `media.Owner`.
+Remaining Node consumers use private data/stream interfaces; there is no separate
+media writer or telemetry worker. Slow uploads and codecs do not hold the
+catalogue lock. Destination/source observations reach the surviving execution
+host before publication, and interrupted retained uploads can resume matching
+uncommitted prefixes without replacing accepted metadata.
+
+Reference discovery uses the same conversation owner and notification guard.
+Pending playbook records come from their existing owner. Cleanup uses the existing
+canonical deletion intent, retiring each settled backend from its remaining target
+list. The Node timer and physical cleanup executor remain until M3-M5; accepted
+cleanup waits for local acknowledgement repair without redispatching the effect
+or blocking unrelated intents. Generation/playbooks, speech, preset editing and
+playback retain their actual execution hosts until those milestones.
+
+Go serves media headers, ranges and bytes, including the private reader used by
+remaining display/audio callers. Telemetry sampling and activity projection share
+one native sampler; the execution host supplies its current activity fact after
+collection. Diagnostics uses native settings/path expansion, LLM metadata and disk
+reads, with narrow actual MCP/audio/playbook facts from their retained owners.

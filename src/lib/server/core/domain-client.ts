@@ -42,6 +42,7 @@ export interface DomainReply<T> {
 	delay?: number
 	source?: unknown
 	agenda?: unknown
+	media?: unknown
 	observation?: Observation
 	numbers?: SpecialNumber[]
 	json?: boolean
@@ -65,6 +66,12 @@ interface AgendaObservation {
 	todos: Record<string, unknown>
 }
 let agenda: AgendaObservation | undefined
+interface MediaObservation {
+	owner: string
+	version: number
+	directories: Record<string, unknown>
+}
+let media: MediaObservation | undefined
 let sessionSummaries: { version: number; records: unknown } | undefined
 let conversation: ConversationObservation | undefined
 let source: unknown
@@ -98,7 +105,7 @@ function settingsAdmission(request: Record<string, unknown>) {
 
 // These are opaque Go-authored observations, not another evaluator or writer.
 export function domainObservations(
-	state?: Pick<DomainReply<unknown>, "source" | "observation" | "agenda"> & {
+	state?: Pick<DomainReply<unknown>, "source" | "observation" | "agenda" | "media"> & {
 		sessionSummaries?: { version: number; records: unknown }
 		conversation?: ConversationObservation
 		pending?: Record<string, unknown>
@@ -106,14 +113,31 @@ export function domainObservations(
 	},
 ) {
 	if (state)
-		remember({ result: undefined, source: state.source, observation: state.observation, agenda: state.agenda })
+		remember({
+			result: undefined,
+			source: state.source,
+			observation: state.observation,
+			agenda: state.agenda,
+			media: state.media,
+		})
 	if (state?.pending && typeof state.pending.callId === "string") active.set(state.pending.callId, state.pending)
 	if (state?.settled) active.delete(state.settled)
 	if (state?.sessionSummaries && (!sessionSummaries || state.sessionSummaries.version >= sessionSummaries.version))
 		sessionSummaries = state.sessionSummaries
 	if (state?.conversation && (!conversation || state.conversation.version >= conversation.version))
 		conversation = state.conversation
-	return { source, observation, agenda, conversation, sessionSummaries, active: [...active.values()] }
+	return { source, observation, agenda, media, conversation, sessionSummaries, active: [...active.values()] }
+}
+
+function newerObservation(
+	incoming: { owner: string; version: number },
+	previous: { owner: string; version: number } | undefined,
+) {
+	if (!previous) return true
+	if (incoming.owner === previous.owner) return incoming.version >= previous.version
+	const born = Number(incoming.owner.split(":")[1]),
+		before = Number(previous.owner.split(":")[1])
+	return !(Number.isFinite(before) && born < before)
 }
 
 function remember<T>(reply: DomainReply<T>): DomainReply<T> {
@@ -121,13 +145,7 @@ function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 	source ??= reply.source
 	if (reply.agenda) {
 		const incoming = reply.agenda as AgendaObservation
-		const previousBorn = agenda && Number(agenda.owner.split(":")[1])
-		const born = Number(incoming.owner.split(":")[1])
-		if (
-			!agenda ||
-			(incoming.owner === agenda.owner && incoming.version >= agenda.version) ||
-			(incoming.owner !== agenda.owner && !(Number.isFinite(previousBorn) && born < previousBorn!))
-		) {
+		if (newerObservation(incoming, agenda)) {
 			agenda = {
 				...incoming,
 				events: { ...incoming.events, ...agenda?.events },
@@ -135,17 +153,16 @@ function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 			}
 		}
 	}
+	if (reply.media) {
+		const incoming = reply.media as MediaObservation
+		if (newerObservation(incoming, media))
+			media = { ...incoming, directories: { ...media?.directories, ...incoming.directories } }
+	}
 	if (reply.observation) {
 		const incoming = reply.observation
-		const born = Number(incoming.owner.split(":")[1])
-		const previousBorn = observation && Number(observation.owner.split(":")[1])
-		if (
-			!observation ||
-			(incoming.owner === observation.owner && incoming.version >= observation.version) ||
-			(incoming.owner !== observation.owner && !(Number.isFinite(previousBorn) && born < previousBorn!))
-		)
-			observation = incoming
+		if (newerObservation(incoming, observation)) observation = incoming
 	}
+
 	return reply
 }
 

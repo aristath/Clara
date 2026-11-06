@@ -1,12 +1,13 @@
 import { join } from "node:path"
 import { appRoot } from "../core/app-root"
 import runtime from "../core/runtime-config"
-import { createGoQuery, GoTransportError } from "../core/go-engine"
+import { decodeGoReply, GoTransportError } from "../core/go-engine"
+import { domainTransport, type DomainReply } from "../core/domain-client"
 
-const query = createGoQuery(
-	() => join(appRoot(), ".bin/system-telemetry"),
-	() => join(appRoot(), "scripts/go-store-worker.mjs"),
-)
+async function query<T>(request: Record<string, unknown>): Promise<T> {
+	const reply = await domainTransport.async<DomainReply<T>>({ domain: "telemetry", request })
+	return decodeGoReply({ ...reply, value: reply.result })
+}
 
 export async function telemetryQuery<T>(
 	op: "start" | "metrics" | "power",
@@ -21,11 +22,11 @@ export async function telemetryQuery<T>(
 		},
 	}
 	try {
-		return await query.async<T>(request)
+		return await query<T>(request)
 	} catch (error) {
 		// Reads can recover after owner loss. Never repeat a dispatched power write.
 		if ((op !== "power" || action === "status") && error instanceof GoTransportError && error.recoverable)
-			return await query.async<T>(request)
+			return await query<T>(request)
 		throw error
 	}
 }

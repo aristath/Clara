@@ -1,38 +1,39 @@
-import { execFileSync } from "node:child_process"
-import { expect, it, vi } from "vitest"
+import { expect, it } from "vitest"
 import { telemetryQuery } from "./telemetry-engine"
 import type { SystemMetrics } from "@clara/shared"
-import { GET } from "../../../server/routes/api/system/metrics/route"
-function owner() {
-	const rows = execFileSync("ps", ["-o", "pid=,args=", "--ppid", String(process.pid)], { encoding: "utf8" }).split(
-		"\n",
-	)
-	const row = rows.find((line) => line.trim().endsWith("/.bin/system-telemetry"))
-	if (!row) throw new Error("Native telemetry owner missing")
-	return Number(row.trim().split(/\s+/)[0])
-}
-it("replaces an actually interrupted owner and keeps native metrics usable", async () => {
+import { restartTestCoreOwner, enableTestCoreEffects } from "../../../server/test-core-owner"
+import { domainTransport, type DomainReply } from "../core/domain-client"
+import { CLARA_DIR } from "../core/paths"
+import { GoTransportError } from "../core/go-engine"
+
+it("keeps native metrics usable after the actual shared Core owner restarts", async () => {
+	await enableTestCoreEffects(CLARA_DIR)
 	const first = await telemetryQuery<SystemMetrics>("metrics")
 	expect(Array.isArray(first.gpus)).toBe(true)
-	for (const signal of ["SIGKILL", "SIGTERM"] as const) {
-		const before = owner()
-		const reading = telemetryQuery<SystemMetrics>("metrics")
-		process.kill(before, signal)
-		await reading
-		await vi.waitFor(
-			async () => {
-				const result = await telemetryQuery<SystemMetrics>("metrics")
-				expect(result.sampledAt).toBeGreaterThan(0)
-				expect(Array.isArray(result.gpus)).toBe(true)
-				expect(owner()).not.toBe(before)
-			},
-			{ timeout: 10_000 },
-		)
-	}
-	const response = await GET()
-	expect(response.headers.get("cache-control")).toBe("no-store")
-	const metrics = (await response.json()) as SystemMetrics
-	expect(typeof metrics.subconsciousActive).toBe("boolean")
+	const reading = telemetryQuery<SystemMetrics>("metrics")
+	const settled = reading.then(
+		() => undefined,
+		(error: unknown) => {
+			expect(error).toBeInstanceOf(GoTransportError)
+		},
+	)
+	const { before, after } = await restartTestCoreOwner()
+	await settled
+	expect(after).not.toBe(before)
+	const metrics = await telemetryQuery<SystemMetrics>("metrics")
+	expect(metrics.sampledAt).toBeGreaterThan(0)
 	expect(Array.isArray(metrics.gpus)).toBe(true)
-	expect(metrics.gpuPower === null || typeof metrics.gpuPower?.powerLimitWatts === "number").toBe(true)
+	expect(typeof metrics.subconsciousActive).toBe("boolean")
+	await enableTestCoreEffects(CLARA_DIR)
+	const reply = await domainTransport.async<DomainReply<SystemMetrics>>({
+		domain: "_test-http",
+		method: "GET",
+		path: "/api/system/metrics",
+		user: "user-1",
+	})
+	expect(reply.status).toBe(200)
+	expect(reply.headers?.["Cache-Control"]).toBe("no-store")
+	expect(typeof reply.result.subconsciousActive).toBe("boolean")
+	expect(Array.isArray(reply.result.gpus)).toBe(true)
+	expect(reply.result.gpuPower === null || typeof reply.result.gpuPower?.powerLimitWatts === "number").toBe(true)
 }, 20000)

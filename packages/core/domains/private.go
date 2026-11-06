@@ -40,6 +40,12 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 	if input.Get("domain") == "notification-runtime" {
 		return h.notificationLifecycle(ctx, stringValue(input.Get("command")))
 	}
+	if input.Get("domain") == "telemetry" {
+		return h.telemetryCall(ctx, objectValue(input.Get("request")))
+	}
+	if input.Get("domain") == "media" && objectValue(input.Get("request")).Get("op") == "activity" {
+		return j.New("result", j.New("active", h.mediaActive.Load()))
+	}
 	if input.Get("domain") == "conversations" {
 		summaries, _ := input.Get("sessionSummaries").(*j.Object)
 		h.conversations.ObserveSummaries(summaries)
@@ -94,6 +100,12 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 		if input.Get("domain") == "agenda" || input.Get("domain") == "agenda-tool" {
 			reply.Set("agenda", h.agendaCheckpoint())
 		}
+		if input.Get("domain") == "media" {
+			reply.Set("media", h.mediaCheckpoint())
+			if objectValue(input.Get("request")).Get("op") == "references" {
+				reply.Set("conversation", h.conversations.Checkpoint())
+			}
+		}
 		if next, ok := reply.Get("next").(*j.Object); ok {
 			next.Set("source", identity)
 		}
@@ -103,6 +115,8 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 		return j.New("error", err.Error())
 	}
 	switch stringValue(input.Get("domain")) {
+	case "media":
+		return h.mediaCall(ctx, input)
 	case "agenda-tool":
 		return h.agendaToolCall(ctx, input)
 	case "agenda":

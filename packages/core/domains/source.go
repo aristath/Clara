@@ -27,6 +27,9 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 			return err
 		}
 		if observed, ok := value.(*j.Object); ok {
+			if err := h.observeMedia(observed.Get("media")); err != nil {
+				return err
+			}
 			if summaries, ok := observed.Get("sessionSummaries").(*j.Object); ok {
 				h.conversations.ObserveSummaries(summaries)
 			}
@@ -126,7 +129,7 @@ func (h *Handler) rememberObservations(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	state := j.New("source", wireObject(source), "observation", h.settings.Checkpoint(), "agenda", h.agendaCheckpoint(), "conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint())
+	state := j.New("source", wireObject(source), "observation", h.settings.Checkpoint(), "agenda", h.agendaCheckpoint(), "conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint(), "media", h.mediaCheckpoint())
 	encoded := string(j.Encode(state))
 	if encoded == h.mirrored {
 		return nil

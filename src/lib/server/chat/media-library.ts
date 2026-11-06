@@ -1,8 +1,7 @@
 import { join } from "node:path"
 import { runWithUserContext } from "../core/users"
 import type { Asset, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
-import { mediaCatalog, visibleMediaRecord, mediaScope } from "./media-catalog"
-import { requestedMediaPrompt, recordedMediaAdapters } from "./media-records"
+import { visibleMediaRecord, mediaScope } from "./media-catalog"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
 	breathingPresetDir,
@@ -15,57 +14,22 @@ import {
 } from "../integrations/breathing-presets"
 import { breathingSelection } from "../integrations/breathing-output"
 import { configureDefaultBreathing, endBreathing } from "../integrations/breathing"
-import {
-	assetFromVisibleRecord,
-	deleteAsset,
-	getAsset,
-	getAssetPath,
-	getAssetProvenance,
-	getAssetWithSha256,
-	validAssetFilename,
-	type MediaProvenance,
-} from "./assets"
+import { deleteAsset } from "./assets"
 
 import { mediaQuery } from "./media-engine"
-import type { VisibleMediaRecord } from "./media-catalog"
 
 const PRESET_PREFIX = "breathing:"
 
 function presetAsset(preset: BreathingMediaFile): Asset {
-	const id = PRESET_PREFIX + preset.filename
-	return {
-		id,
-		filename: preset.displayName,
-		mimeType: "audio/wav",
-		sizeBytes: preset.sizeBytes,
-		url: `/api/media/${encodeURIComponent(id)}`,
-		source: "breathing",
-		createdAt: preset.createdAt,
-		description: preset.description ?? "",
-		people: preset.people ?? [],
-		tags: preset.tags ?? [],
-	}
+	return mediaQuery({ op: "preset-asset", preset })
 }
 
 export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibraryPage> {
 	const presets =
 		(options.kind && options.kind !== "audio" && options.kind !== "all") || options.source === "uploaded"
 			? []
-			: (await listBreathingMediaFiles()).map(presetAsset)
-	const page = mediaQuery<{
-		items: (VisibleMediaRecord & { asset?: Asset; matched_keywords?: string[]; match_count?: number })[]
-		total: number
-		sizeBytes: number
-	}>({ op: "library", ...mediaScope(true), options, presets })
-	return {
-		...page,
-		items: page.items.map((item): import("@clara/shared").MediaLibraryItem => ({
-			...(item.asset ?? assetFromVisibleRecord(item)),
-			...(item.match_count === undefined
-				? {}
-				: { matched_keywords: item.matched_keywords!, match_count: item.match_count }),
-		})),
-	}
+			: await listBreathingMediaFiles()
+	return mediaQuery({ op: "library-page", ...mediaScope(true), options, presetFiles: presets })
 }
 
 export async function getAvailableAssetTags(existingTag: string): Promise<string[]> {
@@ -77,43 +41,22 @@ export async function getMedia(id: string): Promise<{ asset: Asset; path: string
 		const saved = await getBreathingMediaFile(id.slice(PRESET_PREFIX.length))
 		return saved ? { asset: presetAsset(saved), path: join(breathingPresetDir(), saved.filename) } : null
 	}
-	const asset = getAsset(id)
-	const path = getAssetPath(id)
-	return asset && path ? { asset, path } : null
+	return mediaQuery({ op: "asset-file", ...mediaScope(), id })
 }
 
 export async function getMediaDetails(id: string) {
-	const media = await getMedia(id)
-	if (!media) return null
-	let provenance: MediaProvenance | null
-	if (id.startsWith(PRESET_PREFIX)) {
-		const preset = await getBreathingMediaFile(id.slice(PRESET_PREFIX.length))
-		provenance = preset?.provenance ?? null
-	} else provenance = getAssetProvenance(id)
-	return {
-		...media.asset,
-		path: media.path,
-		datetime: media.asset.createdAt === undefined ? null : new Date(media.asset.createdAt).toISOString(),
-		sha256: id.startsWith(PRESET_PREFIX) ? null : (getAssetWithSha256(id)?.sha256 ?? null),
-		tool: provenance?.tool ?? null,
-		prompt: provenance?.prompt ?? null,
-		job_id: provenance?.job_id ?? null,
-		backend_job_id: provenance?.backend_job_id ?? null,
-		session_id: provenance?.session_id ?? null,
-		generation_parameters: provenance?.parameters ?? null,
-	}
+	if (!id.startsWith(PRESET_PREFIX)) return mediaQuery({ op: "asset-details", ...mediaScope(), id })
+	const preset = await getBreathingMediaFile(id.slice(PRESET_PREFIX.length))
+	return preset
+		? mediaQuery({ op: "preset-details", preset, path: join(breathingPresetDir(), preset.filename) })
+		: null
 }
 
 /** Public generation details, without private session or job metadata. */
 export async function getMediaLibraryDetails(id: string) {
-	const media = await getMedia(id)
-	if (!media) return null
-	const provenance = id.startsWith(PRESET_PREFIX)
-		? (await getBreathingMediaFile(id.slice(PRESET_PREFIX.length)))?.provenance
-		: visibleMediaRecord(id)?.record.provenance
-	const generationPrompt = typeof provenance?.prompt === "string" ? provenance.prompt : null
-	const requestedPrompt = requestedMediaPrompt(provenance)
-	return { ...media.asset, requestedPrompt, generationPrompt, adapters: recordedMediaAdapters(provenance) }
+	if (!id.startsWith(PRESET_PREFIX)) return mediaQuery({ op: "library-details", ...mediaScope(), id })
+	const preset = await getBreathingMediaFile(id.slice(PRESET_PREFIX.length))
+	return preset ? mediaQuery({ op: "preset-library-details", preset }) : null
 }
 
 /** Shared label validation for metadata and exact-match filters. */
@@ -125,30 +68,13 @@ export function mediaLabels(value: unknown, field: string): string[] {
 
 /** Validate the whole patch before writing; omitted fields are preserved. */
 export function validMediaUpdate(value: unknown): MediaUpdate {
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected media metadata")
-	const body = value as Record<string, unknown>
-	const update: MediaUpdate = {}
-	if (Object.hasOwn(body, "filename")) update.filename = validAssetFilename(body.filename)
-	if (Object.hasOwn(body, "description")) {
-		if (typeof body.description !== "string") throw new Error("description must be a string")
-		update.description = body.description
-	}
-	for (const field of ["people", "tags"] as const) {
-		if (!Object.hasOwn(body, field)) continue
-		if (body[field] === undefined) throw new Error(`${field} must be an array of nonempty strings`)
-		update[field] = mediaLabels(body[field], field)
-	}
-	if (!Object.keys(update).length) throw new Error("Provide filename, description, people or tags")
-	return update
+	return mediaQuery({ op: "validate-update", value })
 }
 
 export async function updateMedia(id: string, value: unknown): Promise<Asset | null> {
 	const update = validMediaUpdate(value)
 	if (!id.startsWith(PRESET_PREFIX)) {
-		const visible = visibleMediaRecord(id)
-		if (!visible) return null
-		const record = runWithUserContext(visible.owner, () => mediaCatalog().update(id, update))
-		return record ? assetFromVisibleRecord({ ...visible, record }) : null
+		return mediaQuery({ op: "asset-update", ...mediaScope(), id, value: update })
 	}
 	return editBreathingPresets(async () => {
 		if (!(await getMedia(id))) return null

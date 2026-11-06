@@ -2,14 +2,13 @@ import { runCommand } from "../integrations/shell-exec"
 import { shellQuote } from "../tools/shell"
 import { appRoot } from "../core/app-root"
 import runtime from "../core/runtime-config.ts"
-import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { currentUserId, runWithUserContext, userDataDir } from "../core/users"
 import { USERS_DIR } from "../core/paths"
-import { mediaCatalog } from "./media-catalog"
-import { safeMediaName } from "./media-records"
 import { mediaQuery } from "./media-engine"
 import { mediaReferences } from "./media-references"
+import { randomUUID } from "node:crypto"
+import { domainObservations } from "../core/domain-client"
 
 interface Backend {
 	kind: "image" | "video"
@@ -27,7 +26,6 @@ export class MediaInUseError extends Error {
 const directory = () => join(userDataDir(), "assets")
 const active = new Map<string, Promise<void>>()
 let timer: ReturnType<typeof setInterval> | undefined
-let scanning = false
 function query<T>(op: string, fields: Record<string, unknown>): T {
 	try {
 		return mediaQuery({ op, directory: directory(), usersDirectory: USERS_DIR, now: Date.now(), ...fields })
@@ -62,53 +60,77 @@ async function finish(deletion: Deletion): Promise<void> {
 	const key = currentUserId() + ":" + deletion.id,
 		existing = active.get(key)
 	if (existing) return existing
+	const callId = randomUUID()
+	domainObservations({ pending: { callId, domain: "media", op: "delete", id: deletion.id } })
 	const work = (async () => {
 		const refs = references()
 		const backends = query<Backend[]>("finish-delete", { deletion, references: refs })
 		for (const backend of backends) {
-			if (!query<boolean>("backend-live", { backend }) && !refs.pending.includes(backend.id))
-				await removeBackend(backend)
+			if (query<boolean>("cleanup-allowed", { backend, references: references() })) await removeBackend(backend)
+			// The canonical intent stores only its remaining targets. Retain an
+			// accepted cleanup here while its local acknowledgement recovers.
+			await settle("ack-delete-backend", { id: deletion.id, backend })
 		}
-		query("complete-delete", { id: deletion.id })
-	})().finally(() => active.delete(key))
+		await settle("complete-delete", { id: deletion.id })
+	})().finally(() => {
+		active.delete(key)
+		domainObservations({ settled: callId })
+	})
 	active.set(key, work)
 	return work
 }
 export async function deleteMediaFiles(id: string): Promise<boolean> {
-	if (!safeMediaName(id)) return false
-	const pending = existsSync(join(directory(), ".deletions", id + ".json"))
-	if (!pending && !mediaCatalog().get(id)) return false
-	const deletion = query<Deletion | null>("begin-delete", { id, ...(pending ? {} : { references: references() }) })
+	if (!query<boolean>("has-deletion", { id })) return false
+	const deletion = query<Deletion | null>("begin-delete", { id, references: references() })
 	if (!deletion) return false
 	startMediaCleanup()
 	await finish(deletion)
 	return true
 }
-export async function retryMediaDeletions(): Promise<void> {
-	if (scanning || !existsSync(USERS_DIR)) return
-	scanning = true
-	try {
-		for (const user of readdirSync(USERS_DIR, { withFileTypes: true })) {
-			if (!user.isDirectory()) continue
-			await runWithUserContext(user.name, async () => {
-				const intents = join(directory(), ".deletions")
-				if (!existsSync(intents)) return
-				for (const name of readdirSync(intents)) {
-					if (!name.endsWith(".json")) continue
-					try {
-						await finish(query<Deletion>("read-deletion", { id: name.slice(0, -5) }))
-					} catch (error) {
-						console.error(
-							"Media cleanup will retry:",
-							error instanceof Error ? error.message : String(error),
-						)
-					}
-				}
-			})
+async function settle(op: string, fields: Record<string, unknown>): Promise<void> {
+	let reported = false
+	for (;;) {
+		try {
+			query(op, fields)
+			return
+		} catch (error) {
+			if (!reported) {
+				console.warn(
+					`Media cleanup ${String(fields.id)} accepted; retrying local settlement:`,
+					error instanceof Error ? error.message : String(error),
+				)
+				reported = true
+			}
+			await new Promise((resolve) => setTimeout(resolve, 250))
 		}
-	} finally {
-		scanning = false
 	}
+}
+export async function retryMediaDeletions(): Promise<void> {
+	const rows = query<{ user: string; deletion?: Deletion; error?: string }[]>("scan-deletions", {})
+	const work: Promise<void>[] = []
+	for (const row of rows) {
+		try {
+			if (row.error) throw new Error(row.error)
+			if (row.deletion)
+				runWithUserContext(row.user, () => {
+					const deletion = row.deletion!
+					// An accepted effect can wait indefinitely for local repair. Future
+					// scans skip it and continue dispatching other healthy intents.
+					if (!active.has(currentUserId() + ":" + deletion.id))
+						work.push(
+							finish(deletion).catch((error: unknown) =>
+								console.error(
+									"Media cleanup will retry:",
+									error instanceof Error ? error.message : String(error),
+								),
+							),
+						)
+				})
+		} catch (error) {
+			console.error("Media cleanup will retry:", error instanceof Error ? error.message : String(error))
+		}
+	}
+	await Promise.all(work)
 }
 export function startMediaCleanup(): void {
 	if (timer) return

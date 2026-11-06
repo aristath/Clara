@@ -1,8 +1,6 @@
 import runtime from "../core/runtime-config.ts"
-import { VIDEO_MODELS, type VideoModelId } from "./video-config"
+import { videoConfiguration, type VideoModelId } from "./video-config"
 
-export const VIDEO_MODEL = "minimax_h3_ref2va_pruned-Q4_K_M.gguf"
-export const VIDEO_ENCODER = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
 export const MAX_VIDEO_REQUEST_BYTES = 512 * 1024 * 1024
 export interface VideoReference {
 	mime: string
@@ -94,7 +92,7 @@ export async function submitVideo(
 		capabilities?: { api_version?: number }
 	}
 	const model = input.model ?? "minimax-h3"
-	const expected = VIDEO_MODELS[model]
+	const expected = videoConfiguration().models[model]
 	const actual = capabilities.models?.[model] ?? (model === "minimax-h3" ? capabilities : undefined)
 	if (
 		!expected ||

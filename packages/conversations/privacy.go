@@ -7,7 +7,6 @@ import (
 	"errors"
 	"math"
 	"slices"
-	"strings"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 	"golang.org/x/crypto/scrypt"
@@ -87,17 +86,7 @@ func privacyPassword(password string, verifier *Object) bool {
 	if !isString(verifier.Get("salt")) || !isString(verifier.Get("hash")) {
 		return false
 	}
-	// Buffer accepts both alphabets, padding and non-alphabet bytes.
-	var clean strings.Builder
-	for _, c := range strings.NewReplacer("-", "+", "_", "/").Replace(str(verifier.Get("hash"))) {
-		if c == '=' {
-			break
-		}
-		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '+' || c == '/' {
-			clean.WriteRune(c)
-		}
-	}
-	expected, _ := base64.RawStdEncoding.DecodeString(clean.String())
+	expected := j.DecodeBase64(str(verifier.Get("hash")))
 	if len(expected) != 64 {
 		return false
 	}

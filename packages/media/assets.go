@@ -114,16 +114,36 @@ func Filename(value any) (string, error) {
 // Publish streams bytes to their final exclusive path and publishes metadata only
 // after flushing them. It never removes bytes after metadata publication.
 func (c *Catalog) Publish(input io.Reader, opts Record, now float64) (Record, error) {
-	id := text(opts["id"])
-	if !SafeName(id) {
-		return nil, errors.New("Invalid asset ID")
+	if err := c.preparePublication(opts); err != nil {
+		return nil, err
 	}
-	if e := RealDirectory(c.Directory); e != nil {
-		return nil, e
+	root, err := c.openRoot()
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return c.publish(root, input, opts, now, c.commitPublication)
+}
+
+func (c *Catalog) preparePublication(opts Record) error {
+	if !SafeName(text(opts["id"])) {
+		return errors.New("Invalid asset ID")
+	}
+	return c.prepareDirectory()
+}
+
+func (c *Catalog) prepareDirectory() error {
+	if err := c.available(); err != nil {
+		return err
 	}
 	if e := storage.MkdirAllDurable(c.Directory, 0700, syncFile); e != nil {
-		return nil, e
+		return e
 	}
+	return c.available()
+}
+
+func (c *Catalog) publish(root *os.Root, input io.Reader, opts Record, now float64, commit func(Record, bool) error) (Record, error) {
+	id := text(opts["id"])
 	ext := Extension(text(opts["mimeType"]))
 	if ext == "" {
 		ext = filetype.ExtensionOf(text(opts["filename"]))
@@ -133,18 +153,26 @@ func (c *Catalog) Publish(input io.Reader, opts Record, now float64) (Record, er
 	}
 	storageKey := id + ext
 	path := filepath.Join(c.Directory, storageKey)
-	f, e := storage.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, e := storage.OpenFileInRoot(root, storageKey, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if e != nil {
 		if os.IsExist(e) && boolean(opts["recover"]) {
-			return c.recoverPublication(input, opts, now, path, storageKey)
+			return c.recoverPublication(root, input, opts, now, path, storageKey, commit)
 		}
 		return nil, e
 	}
 	keep := false
+	created, statErr := f.Stat()
+	if statErr != nil {
+		f.Close()
+		return nil, statErr
+	}
 	defer func() {
 		if !keep {
-			storage.Remove(path)
+			if current, err := storage.LstatInRoot(root, storageKey); err == nil && os.SameFile(created, current) {
+				_ = storage.RemoveInRoot(root, storageKey)
+			}
 		}
+		_ = f.Close()
 	}()
 	hash := sha256.New()
 	header := publicationHeader(opts)
@@ -152,17 +180,18 @@ func (c *Catalog) Publish(input io.Reader, opts Record, now float64) (Record, er
 	if e == nil {
 		e = f.Sync()
 	}
-	closeErr := f.Close()
-	if e == nil {
-		e = closeErr
-	}
 	if e != nil {
 		return nil, e
 	}
 	r := assetRecord(opts, storageKey, Dimensions(header.data, text(opts["mimeType"])), size, hex.EncodeToString(hash.Sum(nil)), now)
-	e = c.Create(r)
+	e = commit(r, false)
 	var published *PublishedError
 	keep = e == nil || errors.As(e, &published)
+	if keep {
+		if closeErr := f.Close(); e == nil && closeErr != nil {
+			e = &PublishedError{closeErr}
+		}
+	}
 	return r, e
 }
 
@@ -186,8 +215,8 @@ func publicationHeader(opts Record) *headerWriter {
 
 // Recover retained bytes without changing their ID or buffering a whole file.
 // Missing/unreadable metadata never authorizes replacing an existing file.
-func (c *Catalog) recoverPublication(input io.Reader, opts Record, now float64, path, key string) (Record, error) {
-	f, err := storage.OpenRegularFile(path)
+func (c *Catalog) recoverPublication(root *os.Root, input io.Reader, opts Record, now float64, path, key string, commit func(Record, bool) error) (Record, error) {
+	f, err := storage.OpenRegularFileInRoot(root, key)
 	if err != nil {
 		return nil, err
 	}
@@ -204,8 +233,49 @@ func (c *Catalog) recoverPublication(input io.Reader, opts Record, now float64, 
 		if existingErr != nil && existingErr != io.EOF && existingErr != io.ErrUnexpectedEOF {
 			return nil, existingErr
 		}
-		if n != m || !bytes.Equal(left[:n], right[:m]) {
+		if n < m || !bytes.Equal(left[:min(n, m)], right[:m]) {
 			return nil, &os.PathError{Op: "recover retained media publication", Path: path, Err: syscall.EEXIST}
+		}
+		if n > m {
+			// A killed owner can leave an uncommitted prefix. Append only after
+			// every existing byte matches and no metadata has accepted the file.
+			if _, err := storage.LstatInRoot(root, text(opts["id"])+".meta.json"); !os.IsNotExist(err) {
+				if err == nil {
+					err = syscall.EEXIST
+				}
+				return nil, &os.PathError{Op: "resume retained media publication", Path: path, Err: err}
+			}
+			writer, err := storage.OpenFileInRoot(root, key, os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
+			if err != nil {
+				return nil, err
+			}
+			defer writer.Close()
+			original, err := f.Stat()
+			if err != nil {
+				return nil, err
+			}
+			current, err := writer.Stat()
+			if err != nil {
+				return nil, err
+			}
+			if !current.Mode().IsRegular() || !os.SameFile(original, current) || current.Size() != size+int64(m) || current.Sys().(*syscall.Stat_t).Nlink != 1 {
+				return nil, &os.PathError{Op: "resume retained media publication", Path: path, Err: syscall.EEXIST}
+			}
+			_, _ = hash.Write(left[:m])
+			_, _ = header.Write(left[:m])
+			tail := io.MultiReader(bytes.NewReader(left[m:n]), input)
+			appended, err := io.Copy(io.MultiWriter(writer, hash, header), tail)
+			if err != nil {
+				return nil, err
+			}
+			size += int64(m) + appended
+			if err := syncFile(writer); err != nil {
+				return nil, err
+			}
+			if err := writer.Close(); err != nil {
+				return nil, err
+			}
+			break
 		}
 		_, _ = hash.Write(left[:n])
 		_, _ = header.Write(left[:n])
@@ -223,8 +293,11 @@ func (c *Catalog) recoverPublication(input io.Reader, opts Record, now float64, 
 		return nil, err
 	}
 	id := text(opts["id"])
-	metadata, _ := c.Path(id)
-	old, err := ReadRecord(metadata, id)
+	metadata, err := storage.ReadRegularFileInRoot(root, id+".meta.json")
+	var old Record
+	if err == nil {
+		old, err = ParseRecord(metadata, id)
+	}
 	if err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("Recover media publication %q: %w", id, err)
 	}
@@ -235,13 +308,20 @@ func (c *Catalog) recoverPublication(input io.Reader, opts Record, now float64, 
 		if text(old["storageKey"]) != key || text(old["sha256"]) != digest || number(old["sizeBytes"]) != float64(size) || old["mimeType"] != opts["mimeType"] || old["source"] != opts["source"] || !bytes.Equal(provenance, expected) {
 			return nil, fmt.Errorf("Media publication %q does not match the retained bytes and metadata", id)
 		}
-		if err = flushDirectory(c.Directory); err != nil {
-			return old, &PublishedError{err}
-		}
-		return old, nil
+		return old, commit(old, true)
 	}
 	r := assetRecord(opts, key, Dimensions(header.data, text(opts["mimeType"])), size, digest, now)
-	return r, c.Create(r)
+	return r, commit(r, false)
+}
+
+func (c *Catalog) commitPublication(record Record, existing bool) error {
+	if !existing {
+		return c.Create(record)
+	}
+	if err := c.flush(); err != nil {
+		return &PublishedError{err}
+	}
+	return nil
 }
 
 func assetRecord(opts Record, key string, dimensions Record, size int64, digest string, now float64) Record {

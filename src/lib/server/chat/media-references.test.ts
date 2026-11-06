@@ -1,32 +1,56 @@
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, afterAll, expect, it } from "vitest"
 import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { CLARA_DIR, USERS_DIR, PLAYBOOKS_DIR } from "../core/paths"
 import { mediaReferences } from "./media-references"
-import { serializeAction } from "./markdown"
-const data = vi.hoisted(() => ({ image: "", historical: "" }))
-vi.mock("./markdown", async (original) => ({
-	...(await original<typeof import("./markdown")>()),
-	parseMarkdownChat: () => ({
-		metadata: { meta: {} },
-		messages: [
-			{
-				content: {
-					parts: [
-						{ type: "image", assetId: data.image },
-						{ type: "tool_result", result: JSON.stringify({ assetId: data.historical }) },
-					],
-				},
-			},
-		],
-	}),
-}))
+import { serializeAction, serializeMarkdownChat } from "./markdown"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+const data = { image: "", historical: "" }
 let root = "",
 	artifact = ""
+const retired: string[] = []
 afterEach(() => {
-	if (root) rmSync(root, { recursive: true, force: true })
-	if (artifact) rmSync(artifact, { recursive: true, force: true })
+	if (root) retired.push(root)
+	if (artifact) retired.push(artifact)
+})
+afterAll(() => {
+	for (const path of retired) rmSync(path, { recursive: true, force: true })
+})
+
+it.each(["chats", "user"])("retains the original %s source guard across Core replacement", async (scope) => {
+	root = join(USERS_DIR, "media-reference-" + randomUUID())
+	const directory = join(root, "chats"),
+		held = scope === "user" ? root + ".held" : join(root, "retained-chats"),
+		asset = randomUUID()
+	mkdirSync(directory, { recursive: true })
+	writeFileSync(
+		join(directory, "chat.md"),
+		serializeMarkdownChat({
+			metadata: {
+				format: 2,
+				id: "chat",
+				name: "chat",
+				name_source: "manual",
+				created_at: 1,
+				updated_at: 1,
+				agent_id: null,
+				archived_at: null,
+				meta: { image: asset },
+			},
+			messages: [],
+		}),
+	)
+	expect(mediaReferences().assets.has(asset)).toBe(true)
+	const target = scope === "user" ? root : directory
+	renameSync(target, held)
+	try {
+		await restartTestCoreOwner()
+		expect(() => mediaReferences()).toThrow()
+	} finally {
+		renameSync(held, target)
+	}
+	expect(mediaReferences().assets.has(asset)).toBe(true)
 })
 it.each(["", "archived", "workers"])(
 	"protects media in %s chats and pending work while excluding historical tool output",
@@ -37,7 +61,44 @@ it.each(["", "archived", "workers"])(
 		data.historical = randomUUID()
 		const configured = randomUUID(),
 			pending = randomUUID()
-		writeFileSync(join(root, "chats", folder, "chat.md"), "fixture")
+		writeFileSync(
+			join(root, "chats", folder, "chat.md"),
+			serializeMarkdownChat({
+				metadata: {
+					format: 2,
+					id: "chat",
+					name: "chat",
+					name_source: "manual",
+					created_at: 1,
+					updated_at: 1,
+					agent_id: null,
+					archived_at: null,
+					meta: {},
+				},
+				messages: [
+					{
+						id: 1,
+						session_id: "chat",
+						role: "assistant",
+						created_at: 1,
+						state: "final",
+						content: {
+							version: 1,
+							parts: [
+								{ type: "image", assetId: data.image, filename: "image.png", mimeType: "image/png" },
+								{ type: "tool_call", id: "history", name: "generate_image", args: {} },
+								{
+									type: "tool_result",
+									id: "history",
+									name: "generate_image",
+									result: JSON.stringify({ assetId: data.historical }),
+								},
+							],
+						},
+					},
+				],
+			}),
+		)
 		writeFileSync(join(root, "settings.json"), JSON.stringify({ image: configured }))
 		mkdirSync(join(root, "actions"), { recursive: true })
 		writeFileSync(

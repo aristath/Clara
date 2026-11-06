@@ -51,7 +51,10 @@ func RealDirectory(path string) error {
 	}
 }
 func FlushDirectory(path string, sync func(*os.File) error) error {
-	f, err := os.Open(path)
+	return flushDirectory(os.Open, path, sync)
+}
+func flushDirectory(open func(string) (*os.File, error), path string, sync func(*os.File) error) error {
+	f, err := open(path)
 	if err != nil {
 		return err
 	}
@@ -67,14 +70,30 @@ func AtomicWrite(path string, data []byte, publish func(string, string) error, s
 	if err := MkdirAllDurable(dir, 0700, sync); err != nil {
 		return false, err
 	}
-	if info, err := os.Lstat(path); err == nil {
-		if !info.Mode().IsRegular() {
-			return false, errors.New("Runtime records must be regular files")
-		}
-	} else if !os.IsNotExist(err) {
+	if err := regularDestination(path, os.Lstat); err != nil {
 		return false, err
 	}
-	return publishBytes(path, data, 0600, publish, sync)
+	return publishBytes(nil, path, data, 0600, publish, sync)
+}
+
+// AtomicWriteInRoot stages, publishes and cleans up within the opened directory,
+// even if its original pathname moves. Names passed to publish are relative.
+func AtomicWriteInRoot(root *os.Root, path string, data []byte, publish func(string, string) error, sync func(*os.File) error) (bool, error) {
+	if err := regularDestination(path, root.Lstat); err != nil {
+		return false, err
+	}
+	return publishBytes(root, path, data, 0600, publish, sync)
+}
+
+func regularDestination(path string, stat func(string) (os.FileInfo, error)) error {
+	if info, err := stat(path); err == nil {
+		if !info.Mode().IsRegular() {
+			return errors.New("Runtime records must be regular files")
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 // ReplaceFile publishes complete bytes to an authorized path. Parent symlinks
@@ -106,15 +125,21 @@ func replaceFile(path string, data []byte, mode os.FileMode, publish func(string
 	if err != nil {
 		return false, err
 	}
-	return publishBytes(filepath.Join(dir, filepath.Base(path)), data, mode, publish, sync)
+	return publishBytes(nil, filepath.Join(dir, filepath.Base(path)), data, mode, publish, sync)
 }
 
-func publishBytes(path string, data []byte, mode os.FileMode, publish func(string, string) error, sync func(*os.File) error) (bool, error) {
+func publishBytes(root *os.Root, path string, data []byte, mode os.FileMode, publish func(string, string) error, sync func(*os.File) error) (bool, error) {
 	dir := filepath.Dir(path)
+	open, remove := os.OpenFile, os.Remove
+	if root != nil {
+		open, remove = root.OpenFile, root.Remove
+	}
 	var f *os.File
+	var stage string
 	for {
 		var err error
-		f, err = os.OpenFile(filepath.Join(dir, writeTemporaryPrefix+rand.Text()+temporarySuffix), os.O_CREATE|os.O_EXCL|os.O_RDWR, mode)
+		stage = filepath.Join(dir, writeTemporaryPrefix+rand.Text()+temporarySuffix)
+		f, err = open(stage, os.O_CREATE|os.O_EXCL|os.O_RDWR, mode)
 		if os.IsExist(err) {
 			continue
 		}
@@ -124,7 +149,7 @@ func publishBytes(path string, data []byte, mode os.FileMode, publish func(strin
 		break
 	}
 	var err error
-	defer os.Remove(f.Name())
+	defer remove(stage)
 	if _, err = f.Write(data); err == nil {
 		err = sync(f)
 	}
@@ -135,8 +160,11 @@ func publishBytes(path string, data []byte, mode os.FileMode, publish func(strin
 	if err != nil {
 		return false, err
 	}
-	if err = publish(f.Name(), path); err != nil {
+	if err = publish(stage, path); err != nil {
 		return false, err
 	}
-	return true, FlushDirectory(dir, sync)
+	if root == nil {
+		return true, FlushDirectory(dir, sync)
+	}
+	return true, FlushDirectoryInRoot(root, dir, sync)
 }

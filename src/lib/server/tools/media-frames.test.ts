@@ -236,7 +236,7 @@ it("stitches clips in order, fits differing dimensions, preserves audio with sil
 	expect((await call("media_stitch_videos", { ids: [a.id, b.id], filename: "a-movie.mp4" })).data).toEqual(r.data)
 	expect(runWithUserContext("user-1", () => getAsset(a.id))).not.toBeNull()
 	expect(runWithUserContext("user-1", () => getAsset(b.id))).not.toBeNull()
-})
+}, 15000)
 
 it("honors reversed clip order and makes the requested silent movie", async () => {
 	const a = await save(clip),

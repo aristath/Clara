@@ -38,7 +38,7 @@ var rules = func() []capabilityRule {
 	return rules
 }()
 
-func modelCapabilities(id string) *Object {
+func ModelCapabilities(id string) *Object {
 	result := obj(capabilityData.Get("defaults")).Copy()
 	normalized := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(id)), ".", "")
 	for _, rule := range rules {
@@ -128,7 +128,7 @@ func (c *ModelClient) RouterModels(ctx context.Context) *Object {
 		if finite(context) && context > 0 {
 			contexts.Set(id, math.Floor(context))
 		}
-		caps := modelCapabilities(id)
+		caps := ModelCapabilities(id)
 		if row.Get("profile") == "vision" {
 			caps.Set("multimodal", true)
 		}

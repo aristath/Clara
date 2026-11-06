@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { submitVideo, videoJobStatus, cancelVideo, VIDEO_MODEL, VIDEO_ENCODER, type VideoRequest } from "./videogen"
+import { submitVideo, videoJobStatus, cancelVideo, type VideoRequest } from "./videogen"
 const input: VideoRequest = {
 	id: "stable-id",
 	prompt: "A boat",
@@ -10,7 +10,12 @@ const input: VideoRequest = {
 	duration_seconds: 4,
 	include_audio: true,
 }
-const health = { capabilities: { api_version: 3 }, model: VIDEO_MODEL, encoder: VIDEO_ENCODER, backend: "CUDA ComfyUI" }
+const health = {
+	capabilities: { api_version: 3 },
+	model: "minimax_h3_ref2va_pruned-Q4_K_M.gguf",
+	encoder: "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+	backend: "CUDA ComfyUI",
+}
 afterEach(() => vi.unstubAllGlobals())
 it("verifies the backend and passes the stable idempotency key on submission", async () => {
 	const fetcher = vi

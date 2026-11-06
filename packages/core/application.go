@@ -34,10 +34,15 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy *url.U
 		return reply, authentication.remember(ctx)
 	})
 	authentication.logoutPush = domain.RemoveBrowserPush
+	domain.SetStreamEffect(func(ctx context.Context, action, user string, args any) (*http.Response, error) {
+		return OpenLegacyEffect(ctx, legacy, credential, action, user, args)
+	})
+
 	remaining := ui.NewHandler(os.DirFS(filepath.Join(appRoot, "apps/clara-ui/web")), os.DirFS(filepath.Join(appRoot, "apps/clara-ui/templates")), NewLegacyHandler(legacy, credential))
 	handler := authentication.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, _ := IdentityFrom(r)
 		r = r.WithContext(domains.WithConsumer(r.Context(), OwnerProcess(r)))
+		r = r.WithContext(domains.WithLocalMediaAccess(r.Context(), identity.LocalService && len(r.Header.Values("Cookie")) == 0))
 		if !domain.Serve(w, r, identity.UserID, IsOwnerRequest(r, credential)) {
 			remaining.ServeHTTP(w, r)
 		}

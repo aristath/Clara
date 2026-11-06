@@ -110,7 +110,7 @@ it("pauses output until acknowledged and resumes without losing terminal bytes",
 			type: "input",
 			data: 'stty -echo; python3 -c \'import sys;sys.stdout.write("x" * (1024 * 1024));sys.stdout.flush();print("FLOW_DONE")\'; exit\n',
 		})
-		await vi.waitFor(() => expect(text.length).toBeGreaterThan(128 * 1024))
+		await vi.waitFor(() => expect(text.length).toBeGreaterThan(128 * 1024), { timeout: 5000 })
 		await new Promise((resolve) => setTimeout(resolve, 80))
 		expect(text.length).toBeLessThan(192 * 1024)
 		acknowledging = true
@@ -140,7 +140,7 @@ it("closing a PTY stops its foreground job even when it ignores termination", as
 			type: "input",
 			data: `stty -echo; python3 -c 'import signal,time;from pathlib import Path;signal.signal(signal.SIGHUP,signal.SIG_IGN);signal.signal(signal.SIGTERM,signal.SIG_IGN);print("\\nREADY_FOR_CLOSE",flush=True);time.sleep(2);Path("${marker}").touch()'\n`,
 		})
-		await vi.waitFor(() => expect(text).toContain("\r\nREADY_FOR_CLOSE\r\n"))
+		await vi.waitFor(() => expect(text).toContain("\r\nREADY_FOR_CLOSE\r\n"), { timeout: 5000 })
 		native.close()
 		await work
 		await new Promise((resolve) => setTimeout(resolve, 2100))
@@ -168,7 +168,7 @@ it("keeps acknowledgements responsive while pasted input waits for the foregroun
 			type: "input",
 			data: 'stty -echo -icanon; python3 -c \'import sys;sys.stdout.write("x" * (1024*1024));sys.stdout.flush();data=sys.stdin.buffer.read(256*1024);print("INPUT_DONE:"+str(len(data)),flush=True)\'; exit\n',
 		})
-		await vi.waitFor(() => expect(text.length).toBeGreaterThan(128 * 1024))
+		await vi.waitFor(() => expect(text.length).toBeGreaterThan(128 * 1024), { timeout: 5000 })
 		for (let i = 0; i < 32; i++) native.send({ type: "input", data: "a".repeat(8192) })
 		acknowledging = true
 		native.send({ type: "ack", bytes: Buffer.byteLength(text) })

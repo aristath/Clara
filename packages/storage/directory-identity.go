@@ -45,9 +45,40 @@ func (d *DirectoryIdentity) Check() error {
 		return err
 	}
 	if current.ID != d.ID {
-		return fmt.Errorf("Runtime directory changed: restore the original storage at %s", d.Path)
+		return directoryChanged{d.Path}
 	}
 	return nil
+}
+
+type directoryChanged struct{ path string }
+
+func (e directoryChanged) Error() string {
+	return fmt.Sprintf("Runtime directory changed: restore the original storage at %s", e.path)
+}
+func (e directoryChanged) Unwrap() error { return syscall.ESTALE }
+
+// OpenRoot pins operations to the observed directory even if its pathname is
+// moved later. Verify the opened directory as well as the named source.
+func (d *DirectoryIdentity) OpenRoot() (*os.Root, error) {
+	if err := d.Check(); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(d.Path)
+	if err != nil {
+		return nil, err
+	}
+	info, err := root.Stat(".")
+	if err == nil {
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || fmt.Sprintf("%d:%d", stat.Dev, stat.Ino) != d.ID {
+			err = directoryChanged{d.Path}
+		}
+	}
+	if err != nil {
+		root.Close()
+		return nil, err
+	}
+	return root, nil
 }
 
 // DirectoryObservations retains original identities for stores with multiple

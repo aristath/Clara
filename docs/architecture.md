@@ -70,8 +70,9 @@ Go starts before legacy and remains available until legacy finishes draining.
   discovery, connection leases and reconnection. Core supplies configuration,
   localized tool presentation, caller cancellation and media publication.
 - [Go system telemetry](../packages/system-telemetry) owns host measurements,
-  sample caching and GPU-power socket requests. Core adds application activity
-  and retains authenticated HTTP/UI integration.
+  sample caching and GPU-power socket requests inside Go Core. Go owns the
+  authenticated metrics response and activity sampling boundary; the retained
+  execution host supplies the current activity fact.
 - [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
   stores, recurrence, dependencies, and ordering. The [Go todos package](../packages/todos)
   owns task rules, file persistence, queries and automation outbox receipts.
@@ -87,10 +88,14 @@ Go starts before legacy and remains available until legacy finishes draining.
 - [Go workspace files](../packages/workspace-files): the shared Files workspace and
   scratchpad owner, linked directly into Go Core. Remaining [Node file consumers](../src/lib/server/files)
   request authorized inspection and byte streams through the private owner socket.
-- [observability](../src/lib/server/observability): activity, run records, detailed logs, diagnostics.
+- [observability](../src/lib/server/observability): retained activity, run records and logs.
+  Go Core owns telemetry and diagnostic response assembly; retained execution
+  owners supply actual MCP/audio/playbook/activity facts.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
-  planning; Core owns authentication, generation jobs, playback and HTTP/UI delivery.
+  planning, shared codec publication, reference discovery and HTTP streaming in
+  Go Core. Node retains generation/playbook execution, job leases, speech, preset
+  editing/playback and the physical cleanup executor until their later handoffs.
 
 Routes validate HTTP input and delegate to services. Tools wrap those services;
 they do not create separate storage ownership. In-memory state supports active

@@ -58,10 +58,12 @@ func stringsIn(v any) []string {
 	return out
 }
 func isNumber(v any) bool {
+	return numberType(v) && !math.IsNaN(number(v)) && !math.IsInf(number(v), 0)
+}
+func numberType(v any) bool {
 	switch v.(type) {
 	case json.Number, float64, int, int64:
-		n := number(v)
-		return !math.IsNaN(n) && !math.IsInf(n, 0)
+		return true
 	}
 	return false
 }
@@ -137,21 +139,75 @@ func ReadRecord(path, id string) (Record, error) {
 	}
 	return ParseRecord(data, id)
 }
-func flushDirectory(path string) error { return storage.FlushDirectory(path, syncFile) }
+func readRecordInRoot(root *os.Root, name, id string) (Record, error) {
+	data, err := storage.ReadRegularFileInRoot(root, name)
+	if errors.Is(err, storage.ErrNotRegular) {
+		return nil, errors.New("Media metadata must be a regular file")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecord(data, id)
+}
 
 // Narrow filesystem calls allow fault tests to exercise publication boundaries.
-var replaceFile = storage.Rename
+var replaceFile = storage.RenameInRoot
 var syncFile = (*os.File).Sync
-var removeFile = storage.Remove
-var readRecord = ReadRecord
+var removeFile = storage.RemoveInRoot
+var readRecord = readRecordInRoot
 
 // published distinguishes failure before publication from a failed final flush.
-func atomicWrite(path string, data []byte, exclusive bool) (bool, error) {
-	publish := replaceFile
-	if exclusive {
-		publish = storage.Link
+func (c *Catalog) write(name string, data []byte, exclusive bool) (bool, error) {
+	if err := c.prepareDirectory(); err != nil {
+		return false, err
 	}
-	return storage.AtomicWrite(path, data, publish, syncFile)
+	root, err := c.openRoot()
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	publish := func(from, to string) error { return replaceFile(root, from, to) }
+	if exclusive {
+		publish = func(from, to string) error { return storage.LinkInRoot(root, from, to) }
+	}
+	published, err := storage.AtomicWriteInRoot(root, name, data, publish, syncFile)
+	if err == nil {
+		err = c.available()
+	}
+	return published, err
+}
+
+func (c *Catalog) flush() error {
+	if err := c.available(); err != nil {
+		return err
+	}
+	root, err := c.openRoot()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err = storage.FlushDirectoryInRoot(root, ".", syncFile); err != nil {
+		return err
+	}
+	return c.available()
+}
+
+func (c *Catalog) remove(name string) error {
+	if err := c.available(); err != nil {
+		return err
+	}
+	root, err := c.openRoot()
+	if errors.Is(err, errUnobservedDirectory) {
+		return nil // This collection has never existed; there is nothing to unlink.
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err = storage.RemoveRegularInRoot(root, name, func(name string) error { return removeFile(root, name) }, syncFile); err != nil {
+		return err
+	}
+	return c.available()
 }
 
 type PublishedError struct{ Cause error }

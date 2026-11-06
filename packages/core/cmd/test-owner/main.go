@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"flag"
 	"fmt"
 	"io"
@@ -29,6 +30,13 @@ import (
 
 func object(v any) *j.Object { o, _ := v.(*j.Object); return o }
 func main() {
+	if handled, err := core.ProcessUtility(); handled {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	socketPath := flag.String("socket", "", "disposable fixture socket")
 	library := flag.String("library", "", "disposable browser fixture library")
 	flag.Parse()
@@ -257,6 +265,14 @@ func serveTestRoute(w http.ResponseWriter, r *http.Request, domain *domains.Hand
 	if raw, ok := input.Get("raw").(string); ok {
 		data = []byte(raw)
 	}
+	if raw, ok := input.Get("rawBase64").(string); ok {
+		var err error
+		data, err = base64.StdEncoding.DecodeString(raw)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+	}
 	ctx := r.Context()
 	if now, ok := input.Get("now").(float64); ok {
 		ctx = domains.WithConversationTime(ctx, time.UnixMilli(int64(now)))
@@ -265,6 +281,15 @@ func serveTestRoute(w http.ResponseWriter, r *http.Request, domain *domains.Hand
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 		return
+	}
+	if headers := object(input.Get("headers")); headers != nil {
+		for _, key := range headers.Keys() {
+			value, _ := headers.Get(key).(string)
+			request.Header.Set(key, value)
+		}
+	}
+	if input.Get("localMedia") == true {
+		request = request.WithContext(domains.WithLocalMediaAccess(request.Context(), true))
 	}
 	if stores := object(input.Get("stores")); stores != nil {
 		events, _ := stores.Get("events").(string)
@@ -286,7 +311,9 @@ func serveTestRoute(w http.ResponseWriter, r *http.Request, domain *domains.Hand
 		reply.Set("error", object(value).Get("message"))
 		reply.Set("status", response.Code)
 	}
-	if err != nil {
+	if input.Get("binary") == true && response.Code < 400 {
+		reply.Set("rawBase64", base64.StdEncoding.EncodeToString(response.Body.Bytes()))
+	} else if err != nil {
 		reply.Set("error", err.Error())
 	}
 	w.Header().Set("Content-Type", "application/json")

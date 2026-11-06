@@ -62,7 +62,10 @@ func RemoveRegular(path string, remove func(string) error, sync func(*os.File) e
 	} else if err != nil {
 		return err
 	}
-	info, err := os.Lstat(path)
+	return removeRegular(path, os.Lstat, remove, func() error { return FlushDirectory(dir, sync) })
+}
+func removeRegular(path string, stat func(string) (os.FileInfo, error), remove func(string) error, flush func() error) error {
+	info, err := stat(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -74,7 +77,7 @@ func RemoveRegular(path string, remove func(string) error, sync func(*os.File) e
 			return err
 		}
 	}
-	return FlushDirectory(dir, sync)
+	return flush()
 }
 
 // Unlink removes a file or symlink, and never removes a directory.

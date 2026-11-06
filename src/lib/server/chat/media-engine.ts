@@ -1,14 +1,52 @@
-import { spawn } from "node:child_process"
-import { join } from "node:path"
+import { request as httpRequest, type IncomingMessage } from "node:http"
+import { randomUUID } from "node:crypto"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
-import { appRoot } from "../core/app-root.ts"
-import { createGoQuery, decodeGoReply, GoTransportError } from "../core/go-engine.ts"
+import { decodeGoReply, GoTransportError } from "../core/go-engine.ts"
 
-export const mediaQuery = createGoQuery(
-	() => join(appRoot(), ".bin", "media"),
-	() => join(appRoot(), "scripts", "go-engine-worker.mjs"),
-)
+import { domainTransport, domainObservations, domainOwnerAddress, type DomainReply } from "../core/domain-client"
+import { encodeGoValues, decodeGoValues } from "../core/go-values"
+
+function mediaRequest(input: Record<string, unknown>) {
+	const { source, media, conversation } = domainObservations()
+	const { pendingReferences, ...request } = input
+	return encodeGoValues({
+		domain: "media",
+		request,
+		source,
+		media,
+		...(input.op === "references" ? { conversation, pendingReferences } : {}),
+	})
+}
+function mediaResult<T>(reply: DomainReply<T>): T {
+	decodeGoValues(reply)
+	domainObservations(reply)
+	if (reply.error !== undefined) {
+		try {
+			decodeGoReply({ error: reply.error, errno: reply.errno, code: reply.code, published: reply.published })
+		} catch (error) {
+			throw Object.assign(error as Error, { retryable: reply.retryable })
+		}
+	}
+	return reply.result
+}
+function query<T>(input: Record<string, unknown>): T {
+	for (;;) {
+		const reply = domainTransport<DomainReply<T>>(mediaRequest(input))
+		const result = mediaResult(reply)
+		if (!reply.next) return result
+	}
+}
+export const mediaQuery = Object.assign(query, {
+	async: async <T>(input: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
+		mediaResult(domainTransport<DomainReply<unknown>>({ ...mediaRequest(input), prepareOnly: true }))
+		for (;;) {
+			const reply = await domainTransport.async<DomainReply<T>>(mediaRequest(input), signal)
+			const result = mediaResult(reply)
+			if (!reply.next) return result
+		}
+	},
+})
 
 /** Facts are pure; a replaced worker can safely calculate them again. */
 export function mediaFacts(
@@ -29,13 +67,33 @@ export async function mediaUpload<T>(
 	request: Record<string, unknown>,
 	source: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
 ): Promise<T> {
-	const header = JSON.stringify(request) + "\n"
-	const child = spawn(join(appRoot(), ".bin", "media"), ["--stream"], { stdio: ["pipe", "pipe", "pipe"] })
+	// Validate/encode before opening a socket: cyclic metadata must leave no
+	// live request or unobserved response rejection behind.
+	const header = JSON.stringify(mediaRequest(request)) + "\n"
+	const address = domainOwnerAddress()
+	address.path = "/_clara/media/upload"
 	const transfer = new AbortController()
-	let output = "",
-		diagnostic = "",
-		sending = false,
-		sourceError: Error | undefined
+	let sourceError: Error | undefined
+	let failed: Error | undefined
+	const client = httpRequest({
+		...address,
+		method: "POST",
+		agent: false,
+		signal: transfer.signal,
+		headers: { "Content-Type": "application/x-ndjson", "X-Clara-Proxy-Owner": "1" },
+	})
+	const response = new Promise<IncomingMessage>((resolve, reject) => {
+		client.once("response", (incoming) => {
+			incoming.on("error", (error) => {
+				failed = error
+			})
+			resolve(incoming)
+		})
+		client.on("error", (error) => {
+			failed = error
+			reject(error)
+		})
+	})
 	async function* frames() {
 		const iterator = Symbol.asyncIterator in source ? source[Symbol.asyncIterator]() : source[Symbol.iterator]()
 		let completed = false
@@ -66,45 +124,50 @@ export async function mediaUpload<T>(
 		}
 	}
 
-	child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-		output += chunk
-		const ready = '{"ready":true}\n'
-		if (!sending && output.startsWith(ready)) {
-			output = output.slice(ready.length)
-			sending = true
-			// A pipe error follows the child's storage error. Its final reply retains
-			// the actual cause; caller-side input failures are captured by frames().
-			void pipeline(Readable.from(frames()), child.stdin, { signal: transfer.signal }).catch(() => {
-				/* The terminal reply or sourceError carries the cause. */
-			})
-		}
-	})
-	child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-		diagnostic += chunk
-	})
-	// Before readiness no pipeline owns stdin yet. A failed child reports its
-	// cause through error/close; do not replace it with a secondary pipe error.
-	child.stdin.on("error", () => {
-		/* The child reports its failure through error/close. */
-	})
-	const finished = new Promise<T>((resolve, reject) => {
-		child.on("error", reject)
-		child.on("close", (code) => {
-			try {
-				if (sourceError !== undefined) throw sourceError
-				if (code === null) throw new GoTransportError("Media upload was interrupted")
-				if (code !== 0) throw new Error(diagnostic.trim() || `Media upload exited (${code})`)
-				resolve(decodeGoReply<T>(output))
-			} catch (error) {
-				reject(error instanceof Error ? error : new Error(String(error)))
-			}
-		})
-	})
-	child.stdin.write(header)
+	client.write(header)
+	let terminal: DomainReply<T> | undefined
+	const callId = randomUUID()
+	domainObservations({ pending: { callId, domain: "media", op: "upload" } })
 	try {
-		return await finished
+		const incoming = await response
+		if (incoming.statusCode !== 200)
+			throw new GoTransportError(`Media owner unavailable (${incoming.statusCode}); upload was not replayed`)
+		incoming.setEncoding("utf8")
+		let sending = false
+		let pending = ""
+		for await (const chunk of incoming) {
+			pending += String(chunk)
+			let newline: number
+			while ((newline = pending.indexOf("\n")) !== -1) {
+				const line = pending.slice(0, newline)
+				pending = pending.slice(newline + 1)
+				const reply = JSON.parse(line) as DomainReply<T> & { ready?: boolean }
+				if (reply.ready) {
+					if (sending) throw new Error("Repeated media upload admission")
+					sending = true
+					mediaResult(reply)
+					void pipeline(Readable.from(frames()), client, { signal: transfer.signal }).catch((error) => {
+						failed = error as Error
+					})
+				} else {
+					terminal = reply
+				}
+			}
+		}
+		if (sourceError) throw sourceError
+		if (terminal) return mediaResult(terminal)
+		throw sourceError ?? failed ?? new GoTransportError("Media upload ended without a confirmed result")
+	} catch (error) {
+		if (sourceError) throw sourceError
+		if (terminal) return mediaResult(terminal)
+		if (failed)
+			throw Object.assign(new GoTransportError("Media upload disconnected without a confirmed result"), {
+				cause: error,
+			})
+		throw error
 	} finally {
 		transfer.abort()
-		child.stdin.destroy()
+		client.destroy()
+		domainObservations({ settled: callId })
 	}
 }

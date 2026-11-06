@@ -2,6 +2,20 @@ package jsonvalue
 
 import "testing"
 
+func TestBase64MatchesNodeBuffer(t *testing.T) {
+	for _, sample := range []struct{ input, want string }{
+		{"aGVsbG8=", "hello"}, {"aGVsbG8", "hello"}, {"aGV$sbG8", "hello"},
+		{"aGVsbG8_", "hello?"}, {"YQ===", "a"}, {"YQ=x", "a"},
+		{"aGVs\r\nbG8=", "hello"}, {"YQZ", "a\x06"}, {"YQZzA", "a\x06s"},
+		{"A", ""}, {"!?=ignored", ""},
+		{"YQŁ==", "a\x00"}, {"řQ==", "a"}, {"YQ😀Yg==", "a"}, {"YQ\u0080==", "a"},
+	} {
+		if got := string(DecodeBase64(sample.input)); got != sample.want {
+			t.Fatalf("%q decoded to %q, want %q", sample.input, got, sample.want)
+		}
+	}
+}
+
 func TestStringCoercion(t *testing.T) {
 	for _, tc := range []struct{ json, want string }{
 		{`null`, "null"},

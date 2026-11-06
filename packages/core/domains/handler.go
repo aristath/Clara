@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -20,14 +21,28 @@ import (
 	conversations "github.com/aristath/go-conversations"
 	identity "github.com/aristath/go-identity"
 	instructions "github.com/aristath/go-instructions"
+	media "github.com/aristath/go-media"
 	settings "github.com/aristath/go-settings"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
+	telemetry "github.com/aristath/go-system-telemetry"
 	workspace "github.com/aristath/go-workspace-files"
 	"golang.org/x/text/encoding/unicode"
 )
 
 type Handler struct {
+	mediaActive                atomic.Int64
+	started                    time.Time
+	telemetry                  *telemetry.Server
+	metricsMu                  sync.Mutex
+	metricsSample              any
+	metricsActivity            bool
+	mediaStateMu               sync.Mutex
+	mediaOwner                 string
+	mediaVersion               uint64
+	mediaStateJSON             string
+	media                      *media.Owner
+	streamEffect               func(context.Context, string, string, any) (*http.Response, error)
 	agendaStateMu              sync.Mutex
 	automationTodoMu           sync.Mutex
 	agendaOwner                string
@@ -62,9 +77,13 @@ type Handler struct {
 	notificationMirrored       string
 }
 
+func (h *Handler) SetStreamEffect(effect func(context.Context, string, string, any) (*http.Response, error)) {
+	h.streamEffect = effect
+}
+
 func New(root, appRoot, defaultUser string, effect func(context.Context, string, string, any) (any, error)) *Handler {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Handler{agendaOwner: fmt.Sprintf("agenda:%d:%s", time.Now().UnixNano(), rand.Text()), agenda: agenda.NewEngine(filepath.Join(appRoot, ".bin/calendar")), root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
+	return &Handler{started: time.Now(), telemetry: telemetry.NewServer(ctx), mediaOwner: fmt.Sprintf("media:%d:%s", time.Now().UnixNano(), rand.Text()), media: media.NewOwner(), agendaOwner: fmt.Sprintf("agenda:%d:%s", time.Now().UnixNano(), rand.Text()), agenda: agenda.NewEngine(filepath.Join(appRoot, ".bin/calendar")), root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
 }
 
 type failure struct {
@@ -104,13 +123,21 @@ func body(r *http.Request) (*j.Object, error) {
 	return object, nil
 }
 
-func readBody(r *http.Request) (any, error) {
+func readRequestBytes(r *http.Request) ([]byte, error) {
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		var limit *http.MaxBytesError
 		if errors.As(err, &limit) {
 			return nil, failure{413, "Payload Too Large"}
 		}
+		return nil, err
+	}
+	return data, nil
+}
+
+func readBody(r *http.Request) (any, error) {
+	data, err := readRequestBytes(r)
+	if err != nil {
 		return nil, err
 	}
 	data, _ = unicode.UTF8BOM.NewDecoder().Bytes(data)
@@ -150,7 +177,26 @@ func nativeError(replyError string, status int) error {
 // separators until a dynamic segment is decoded below.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, ownerRequest bool) bool {
 	path := r.URL.Path
-	owned := notificationPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	if mediaPath(path) || strings.HasPrefix(path, "/_clara/media/") {
+		h.mediaActive.Add(1)
+		defer h.mediaActive.Add(-1)
+	}
+	if path == "/_clara/media/upload" || path == "/_clara/media/process" || path == "/_clara/media/file" {
+		if !ownerRequest {
+			jsonResponse(w, 401, j.New("message", "Login required"))
+			return true
+		}
+		if path == "/_clara/media/file" {
+			h.mediaFileHTTP(w, r)
+		} else if path == "/_clara/media/process" {
+			h.mediaProcessHTTP(w, r)
+		} else {
+			h.mediaUploadHTTP(w, r)
+		}
+		return true
+	}
+	owned := notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+
 	if !owned {
 		return false
 	}
@@ -232,7 +278,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		jsonResponse(w, 503, j.New("message", err.Error()))
 		return true
 	}
-	if r.Method == "POST" || r.Method == "PUT" || r.Method == "PATCH" || r.Method == "DELETE" {
+	if path != "/api/chat/attachments" && (r.Method == "POST" || r.Method == "PUT" || r.Method == "PATCH" || r.Method == "DELETE") {
 		const limit = 50 * 1024 * 1024
 		if r.ContentLength > limit {
 			jsonResponse(w, 413, j.New("message", "Payload Too Large"))
@@ -248,10 +294,25 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		h.rawFile(w, r, user)
 		return true
 	}
-	status, value, err := h.route(r, user)
+	if path == "/api/system/metrics" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	var status int
+	var value any
+	var err error
+	if mediaPath(path) {
+		var streamed bool
+		status, value, err, streamed = h.mediaHTTP(w, r, user)
+		if streamed {
+			return true
+		}
+	} else {
+		status, value, err = h.route(r, user)
+	}
 	if err == nil && notificationPath(path) && (r.Method == "GET" || r.Method == "POST") {
 		w.Header().Set("Cache-Control", "no-store")
 	}
+
 	if mirrorError := h.rememberObservations(context.WithoutCancel(r.Context())); mirrorError != nil {
 		status, value, err = 503, nil, failure{503, mirrorError.Error()}
 	}
@@ -284,6 +345,12 @@ func (h *Handler) route(r *http.Request, user string) (int, any, error) {
 		return h.agendaHTTP(r, user)
 	}
 	switch r.Method + " " + path {
+	case "GET /api/diagnostics":
+		value, err := h.diagnostics(r.Context(), user)
+		return 200, value, err
+	case "GET /api/system/metrics":
+		value, err := h.systemMetrics(r.Context(), user)
+		return 200, value, err
 	case "GET /api/agents", "GET /api/skills", "POST /api/skills", "GET /api/skills/[id]", "PUT /api/skills/[id]", "DELETE /api/skills/[id]":
 		return h.instructionRoute(r)
 	case "GET /api/identity", "PUT /api/identity", "GET /api/identity/versions", "POST /api/identity/restore":
@@ -565,4 +632,11 @@ func nonnegativeInteger(value any) bool {
 
 func agendaPath(path string) bool {
 	return path == "/api/events" || strings.HasPrefix(path, "/api/events/") || path == "/api/todos" || strings.HasPrefix(path, "/api/todos/") || path == "/api/calendar" || path == "/api/calendar/preview" || path == "/api/calendar/normalize" || path == "/api/calendar/sync"
+}
+
+func uuid() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6], b[8] = (b[6]&15)|64, (b[8]&63)|128
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }

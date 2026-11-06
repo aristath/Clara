@@ -7,8 +7,8 @@ require (
 	github.com/aristath/go-automation-events v0.0.0 // indirect
 	github.com/aristath/go-automations v0.0.0 // indirect
 	github.com/aristath/go-chat-context v0.0.0 // indirect
-	github.com/aristath/go-media v0.0.0 // indirect
 	github.com/aristath/go-todos v0.0.0 // indirect
+	github.com/creack/pty v1.1.24 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/emersion/go-ical v0.0.0-20250609112844-439c63cef608 // indirect
 	github.com/teambition/rrule-go v1.8.2 // indirect
@@ -31,6 +31,8 @@ replace github.com/aristath/go-workspace-files => ../workspace-files
 
 replace github.com/aristath/go-media => ../media
 
+replace github.com/aristath/go-system-telemetry => ../system-telemetry
+
 replace github.com/aristath/go-llm-response => ../llm-response
 
 require (
@@ -43,8 +45,11 @@ require (
 	github.com/aristath/go-identity v0.0.0
 	github.com/aristath/go-instructions v0.0.0
 	github.com/aristath/go-llm-response v0.0.0
+	github.com/aristath/go-media v0.0.0
+	github.com/aristath/go-process-runtime v0.0.0
 	github.com/aristath/go-settings v0.0.0
 	github.com/aristath/go-storage v0.0.0
+	github.com/aristath/go-system-telemetry v0.0.0
 	github.com/aristath/go-workspace-files v0.0.0
 	golang.org/x/text v0.43.0
 )
@@ -66,3 +71,5 @@ replace github.com/aristath/Clara/apps/clara-ui => ../../apps/clara-ui
 replace github.com/aristath/go-conversations => ../conversations
 
 replace github.com/aristath/go-chat-context => ../chat-context
+
+replace github.com/aristath/go-process-runtime => ../process-runtime

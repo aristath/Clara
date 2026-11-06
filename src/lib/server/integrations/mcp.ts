@@ -8,7 +8,8 @@ import { loadDeviceSettings } from "../core/settings"
 import { currentUserId } from "../core/users"
 import { llmString, maybeLlmString } from "../llm/strings"
 import { normalizeToolArguments } from "../tools/argument-normalization"
-import { saveProducedAssetBuffer, sniffMime } from "../chat/assets"
+import { randomUUID } from "node:crypto"
+import { retainProducedAsset, saveAssetBuffer, sniffMime } from "../chat/assets"
 import type { ToolResult } from "../tools/types"
 import { isRecord } from "../records.ts"
 
@@ -32,15 +33,20 @@ async function projectMcpResult(raw: NativeMcpResult, toolName: string): Promise
 	for (const data of raw.images) {
 		if (data.length > Math.ceil((32 * 1024 * 1024 * 4) / 3)) throw new Error("MCP image exceeds 32 MiB")
 		const buffer = Buffer.from(data, "base64"),
-			mimeType = sniffMime(buffer)
-		if (!mimeType || !["image/png", "image/jpeg", "image/webp"].includes(mimeType))
-			throw new Error("Unsupported MCP image format")
-		const extension = mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1]
-		const asset = await saveProducedAssetBuffer(buffer, {
-			filename: `${toolName}-${attachments.length + 1}.${extension}`,
-			mimeType,
-			source: "tool",
-			provenance: { tool: toolName },
+			id = randomUUID()
+		const asset = await retainProducedAsset(id, () => {
+			const mimeType = sniffMime(buffer)
+			if (!mimeType || !["image/png", "image/jpeg", "image/webp"].includes(mimeType))
+				throw new Error("Unsupported MCP image format")
+			const extension = mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1]
+			return saveAssetBuffer(buffer, {
+				id,
+				filename: `${toolName}-${attachments.length + 1}.${extension}`,
+				mimeType,
+				source: "tool",
+				provenance: { tool: toolName },
+				recover: true,
+			})
 		})
 		attachments.push({ assetId: asset.id, alt: `Image from ${toolName}` })
 	}
