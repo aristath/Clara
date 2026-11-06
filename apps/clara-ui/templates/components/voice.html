@@ -33,21 +33,39 @@
 	.chat-input {
 		flex: 1;
 		min-width: 0;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+	}
+	.chat-input > [role="status"] {
+		grid-area: 1 / 1 / auto / -1;
+	}
+	.chat-input > .voice-preview {
+		grid-area: 2 / 1 / auto / -1;
+	}
+	.chat-input > textarea {
+		grid-area: 3 / 2;
 	}
 	.voice-meters {
+		grid-area: 3 / 1;
 		display: flex;
-		gap: 0.65rem;
-		padding: 0.2rem 0.5rem 0;
+		gap: 3px;
+		padding: 0 0.25rem;
 	}
 	.voice-meter {
-		display: inline-flex;
+		display: flex;
+		flex-direction: column-reverse;
 		align-items: center;
-		gap: 2px;
-		height: 10px;
+		gap: 1px;
+		width: 10px;
+	}
+	.voice-meter svg {
+		order: -1;
+		flex: none;
 	}
 	.voice-led {
-		width: 4px;
-		height: 5px;
+		width: 5px;
+		height: 2px;
 		background: var(--clara-separator);
 	}
 	.voice-led[data-lit="true"][data-color="green"] {
