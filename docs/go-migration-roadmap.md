@@ -218,7 +218,11 @@ See the [domain handoff](go-host-handoff.md#m22-domain-owner-qualification).
       storage; preserve permissions, path expansion, user overrides and repair.
 
 
-- [ ] **M2.3** Move events, todos, agenda, calendar entry APIs and Epicure/cooking
+Go Core owns the shared agenda stores, application APIs and event/todo/cooking
+policy. Node retains provider/physical execution, timers and schemas until M3/M5.
+See the [agenda handoff](go-host-handoff.md#m23-agenda-and-cooking-owner-qualification).
+
+- [x] **M2.3** Move events, todos, agenda, calendar entry APIs and Epicure/cooking
       application adapters. Keep calendar provider synchronization single-owned until
       its M5 handoff. Do not duplicate recurrence or date policy in handlers.
 - [ ] **M2.4** Move native-backed conversation/session/message/read-state APIs

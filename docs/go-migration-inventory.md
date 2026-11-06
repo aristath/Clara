@@ -898,14 +898,15 @@ Run views/activity streams and tool discovery combine native records with live h
 `runs/[id]/route.ts`, `runs/route.ts`, `system/gpu-power/route.ts`, `system/metrics/route.ts`,
 `tools/route.ts`
 
-## M2.3 owner transfer (implementation in progress)
+## M2.3 integrated owner transfer
 
 The historical census above remains pinned to its named predecessor. M2.3's
-worktree moves event/todo CRUD, calendar entry/preview HTTP and event/todo/cooking
+release `bc90fe6e` moves event/todo CRUD, calendar entry/preview HTTP and event/todo/cooking
 tool application policy into `packages/core/domains`. Go Core embeds the existing
 `packages/agenda` composition and directly shares Epicure's immutable models.
 Eight legacy event/todo/calendar route modules and the Node calendar/Epicure
-supervisors are removed in that candidate. Production is not yet cut over.
+supervisors and their unused command hosts are removed. The runtime release is
+merged, pushed, built and verified on production.
 
 Remaining `core/agenda-engine.ts`, store handles, outboxes and calendar entry/date
 clients carry requests to the same private Core owner. Tool schemas remain in
@@ -919,6 +920,7 @@ only disposable bridge/browser fixtures build a separate test-only todo command.
 Original directory and known-record observations use the existing opaque domain
 handoff state. Initial private preparation returns observations before executing
 the requested operation; lost preparation replies do not execute a mutation.
-Public requests mirror observations before publication. Remaining work includes
-mixed-runtime fault qualification, review loops, committed concurrent integration,
-normal gates and exact-revision deployment before this milestone can be complete.
+Public requests mirror observations before publication. Mixed-runtime fault
+qualification, all four review loops, committed UI integration, normal gates and
+exact-revision deployment are complete; the [handoff](go-host-handoff.md#m23-agenda-and-cooking-owner-qualification)
+records their evidence and the remaining M3/M5 execution boundary.
