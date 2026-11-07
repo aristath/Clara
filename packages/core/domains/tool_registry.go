@@ -187,6 +187,14 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 		text, err := h.toolResultText(input.Get("result"))
 		return fileReply(text, err)
 	}
+	if op == "shell-output" {
+		text, err := h.shellOutput(stringValue(input.Get("stdout")), stringValue(input.Get("stderr")), input.Get("exitCode"))
+		reply := fileReply(text, err)
+		if err != nil {
+			reply.Set("storage", true)
+		}
+		return reply
+	}
 	if op == "limit-result" {
 		return h.limitToolResult(input)
 	}

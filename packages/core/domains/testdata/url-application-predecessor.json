@@ -1,0 +1,1588 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"captures": [
+		{
+			"label": "callback-summary",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-summary",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-content-requested",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/",
+				"include_content": true,
+				"refresh": true
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿\n\n## Content\n Full content. ",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":true,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-content-requested",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/",
+				"include_content": true,
+				"refresh": true
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿\n\n## Content\n Full content. ",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":true,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-no-summary",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n\n## Content\n Full content. ",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 0,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-no-summary",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n\n## Content\n Full content. ",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 0,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-blank-summary",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\" \\n\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\n \n\n\n## Content\n Full content. ",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 2,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-blank-summary",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\" \\n\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\n \n\n\n## Content\n Full content. ",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 2,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-equivalent-booleans",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/",
+				"include_content": "yes",
+				"refresh": "on"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿\n\n## Content\n Full content. ",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":true,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-equivalent-booleans",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/",
+				"include_content": "yes",
+				"refresh": "on"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿\n\n## Content\n Full content. ",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":true,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-numeric-url",
+			"mode": "callback",
+			"args": {
+				"url": 3
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "url must be a string"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "registry-numeric-url",
+			"mode": "registry",
+			"args": {
+				"url": 3
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"3\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-missing-url",
+			"mode": "callback",
+			"args": {},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "url must be a string"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "registry-missing-url",
+			"mode": "registry",
+			"args": {},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "url must be a string"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "callback-blank-url",
+			"mode": "callback",
+			"args": {
+				"url": " "
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "url is required"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "registry-blank-url",
+			"mode": "registry",
+			"args": {
+				"url": " "
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "url is required"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "callback-invalid-content",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/",
+				"include_content": {
+					"yes": true
+				}
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "include_content must be a boolean"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-invalid-content",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/",
+				"include_content": {
+					"yes": true
+				}
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "include_content must be a boolean"
+			},
+			"calls": []
+		},
+		{
+			"label": "callback-invalid-refresh",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/",
+				"refresh": {
+					"yes": true
+				}
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "refresh must be a boolean"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "registry-invalid-refresh",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/",
+				"refresh": {
+					"yes": true
+				}
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "refresh must be a boolean"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "callback-HTTP-failure",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 503,
+				"body": "Useful upstream error"
+			},
+			"expected": {
+				"error": "URL summarizer returned HTTP 503: Useful upstream error"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-HTTP-failure",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 503,
+				"body": "Useful upstream error"
+			},
+			"expected": {
+				"error": "URL summarizer returned HTTP 503: Useful upstream error"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-HTTP-empty-failure",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 502,
+				"body": ""
+			},
+			"expected": {
+				"error": "URL summarizer returned HTTP 502"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-HTTP-empty-failure",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 502,
+				"body": ""
+			},
+			"expected": {
+				"error": "URL summarizer returned HTTP 502"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-invalid-json",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "not JSON"
+			},
+			"expected": {
+				"error": "Unexpected token 'o', \"not JSON\" is not valid JSON"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-invalid-json",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "not JSON"
+			},
+			"expected": {
+				"error": "Unexpected token 'o', \"not JSON\" is not valid JSON"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-null-response",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "null"
+			},
+			"expected": {
+				"error": "URL summarizer returned a non-object response"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-null-response",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "null"
+			},
+			"expected": {
+				"error": "URL summarizer returned a non-object response"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-array-response",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "[]"
+			},
+			"expected": {
+				"error": "URL summarizer returned a non-object response"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-array-response",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "[]"
+			},
+			"expected": {
+				"error": "URL summarizer returned a non-object response"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-article-error",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":false,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[],\"error\":\" Extraction needs repair \"}"
+			},
+			"expected": {
+				"error": "Extraction needs repair"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-article-error",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":false,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[],\"error\":\" Extraction needs repair \"}"
+			},
+			"expected": {
+				"error": "Extraction needs repair"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-article-default-error",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":false,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"unsupported\",\"method\":\"cache\",\"attempts\":[],\"error\":\"\"}"
+			},
+			"expected": {
+				"error": "URL summarizer could not read https://article.fixture/: unsupported"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-article-default-error",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":false,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"unsupported\",\"method\":\"cache\",\"attempts\":[],\"error\":\"\"}"
+			},
+			"expected": {
+				"error": "URL summarizer could not read https://article.fixture/: unsupported"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-normalized-fields",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":3,\"finalUrl\":null,\"title\":[],\"summary\":false,\"content\":3,\"contentChars\":\"20\",\"summaryChars\":null,\"cacheStatus\":\"custom\",\"status\":5,\"method\":null}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: \nCache: miss\n\n\n## Content\n",
+					"data": {
+						"url": "",
+						"cache_status": "miss",
+						"final_url": "",
+						"status": "",
+						"method": "",
+						"summary_chars": 0,
+						"content_chars": 0
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-normalized-fields",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":3,\"finalUrl\":null,\"title\":[],\"summary\":false,\"content\":3,\"contentChars\":\"20\",\"summaryChars\":null,\"cacheStatus\":\"custom\",\"status\":5,\"method\":null}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: \nCache: miss\n\n\n## Content\n",
+					"data": {
+						"url": "",
+						"cache_status": "miss",
+						"final_url": "",
+						"status": "",
+						"method": "",
+						"summary_chars": 0,
+						"content_chars": 0
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-default-endpoint",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://127.0.0.1:8890/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-default-endpoint",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://127.0.0.1:8890/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-spaced-endpoint",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": " http://SUMMARIZER.fixture:80/base/ "
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/base/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-spaced-endpoint",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": " http://SUMMARIZER.fixture:80/base/ "
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "URL: https://article.fixture/\nCache: hit\n\n## Summary\nUseful summary 🌿",
+					"data": {
+						"url": "https://article.fixture/",
+						"cache_status": "hit",
+						"final_url": "https://article.fixture/final",
+						"status": "ok",
+						"method": "cache",
+						"summary_chars": 17,
+						"content_chars": 15
+					}
+				}
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/base/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-invalid-endpoint",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "not a URL"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "Invalid URL"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "registry-invalid-endpoint",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "not a URL"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "Invalid URL"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "callback-non-http-endpoint",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "file:///tmp/source"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "urlSummarizerBaseUrl must be an http(s) URL"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "registry-non-http-endpoint",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "file:///tmp/source"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "urlSummarizerBaseUrl must be an http(s) URL"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				}
+			]
+		},
+		{
+			"label": "callback-provider-error",
+			"mode": "callback",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "Connection lost"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-provider-error",
+			"mode": "registry",
+			"args": {
+				"url": "https://article.fixture/"
+			},
+			"settings": {
+				"urlSummarizerBaseUrl": "http://summarizer.fixture/"
+			},
+			"raw": {
+				"status": 200,
+				"body": "{\"ok\":true,\"url\":\"https://article.fixture/\",\"finalUrl\":\"https://article.fixture/final\",\"title\":\"Title\",\"summary\":\"Useful summary 🌿\",\"content\":\" Full content. \",\"contentChars\":15,\"summaryChars\":17,\"cacheStatus\":\"hit\",\"status\":\"ok\",\"method\":\"cache\",\"attempts\":[]}"
+			},
+			"expected": {
+				"error": "Connection lost"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "HTTP",
+					"url": "http://summarizer.fixture/v1/articles/read",
+					"options": {
+						"method": "POST",
+						"headers": {
+							"Content-Type": "application/json"
+						},
+						"body": "{\"url\":\"https://article.fixture/\",\"refresh\":false,\"includeContent\":true}"
+					}
+				}
+			]
+		}
+	]
+}

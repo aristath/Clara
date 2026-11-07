@@ -108,6 +108,12 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
 			}
+			if effect.Get("kind") == "shell" || effect.Get("kind") == "url-summarizer" {
+				q.Set("stage", stringValue(effect.Get("kind"))+"-result")
+				q.Set("providerResult", outcome.Get("result"))
+				q.Del("effect")
+				return h.retainToolReply(ctx, q, j.New("next", q))
+			}
 			if effect.Get("kind") == "tool-playbook" {
 				return h.retainToolReply(ctx, q, mediaPlaybookResult(objectValue(outcome.Get("result"))))
 			}
@@ -116,6 +122,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			}
 			if effect.Get("kind") == "lighting" {
 				return h.retainToolReply(ctx, q, h.finishLightingTool(q, outcome))
+			}
+			if effect.Get("kind") == "sound" {
+				return h.retainToolReply(ctx, q, soundToolResult(q, outcome))
 			}
 			if err := ctx.Err(); err != nil {
 				// Retain a completed provider's output, but do not start an
@@ -142,6 +151,12 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		}
 		if q.Get("stage") == "tool-playbook-prepare" {
 			return h.beginMediaPlaybookTool(ctx, q)
+		}
+		if q.Get("stage") == "url-summarizer-prepare" {
+			return h.beginURLTool(ctx, q)
+		}
+		if q.Get("stage") == "shell-result" || q.Get("stage") == "url-summarizer-result" {
+			return h.finishRequestTool(ctx, q)
 		}
 		if q.Get("stage") == "isolated-ready" {
 			return h.readyIsolatedTool(ctx, q)
@@ -266,6 +281,12 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object {
 	name := stringValue(objectValue(q.Get("toolInvocation")).Get("name"))
 	switch name {
+	case "run_shell":
+		return h.beginShellTool(ctx, q)
+	case "read_url":
+		return h.beginURLTool(ctx, q)
+	case "sound_catalog", "play_sfx", "stop_sfx":
+		return h.beginSoundTool(ctx, q)
 	case "automation_add", "automation_change", "automation_archive", "automation_query", "automation_history":
 		q.Set("domain", "automation-tool")
 	case "foreach", "repeat", "consult_magi", "spawn_clara_agent":

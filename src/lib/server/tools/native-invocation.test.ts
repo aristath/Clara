@@ -17,6 +17,70 @@ interface InvocationReply extends Record<string, unknown> {
 	next?: Record<string, unknown>
 }
 
+it.each([
+	{
+		name: "run_shell",
+		kind: "shell",
+		args: { command: "Controlled process result" },
+		raw: { stdout: "Accepted process output", stderr: "", exitCode: 0 },
+	},
+	{
+		name: "read_url",
+		kind: "url-summarizer",
+		args: { url: "https://controlled.fixture/" },
+		raw: {
+			status: 200,
+			body: {
+				ok: true,
+				url: "https://controlled.fixture/",
+				summary: "Accepted article",
+				content: "Saved body",
+				contentChars: 10,
+			},
+		},
+	},
+])(
+	"retains $name raw output before presentation through actual Core replacement",
+	async ({ name, kind, args, raw }) => {
+		await runWithUserContext("native-invoke-request", async () => {
+			await enableTestCoreEffects(CLARA_DIR)
+			const initial = {
+				domain: "tool-invoke",
+				op: name,
+				user: "native-invoke-request",
+				callId: `accepted-request-${name}`,
+				args,
+			}
+			const prepared = await invoke(initial)
+			expect(prepared.error).toBeUndefined()
+			expect(prepared.next?.effect).toMatchObject({ kind })
+			await restartTestCoreOwner()
+			const held = await invoke({ ...initial, args: {} })
+			expect(held.next?.effect).toEqual(prepared.next?.effect)
+			const accepted = await domainTransport.async<InvocationReply>({
+				...initial,
+				context: { outcome: { result: raw } },
+			})
+			expect(accepted.error).toBeUndefined()
+			expect(accepted.next).toMatchObject({ providerResult: raw, stage: `${kind}-result` })
+			expect(accepted.next?.effect).toBeUndefined()
+			await restartTestCoreOwner()
+			const published = await invoke({ ...initial, args: {} })
+			expect(published.error).toBeUndefined()
+			expect(published.result).toMatchObject({ ok: true })
+			const text = (published.result as { text: unknown }).text
+			expect(typeof text).toBe("string")
+			expect(text).toContain("Accepted")
+			await restartTestCoreOwner()
+			const replayed = await invoke({ ...initial, args: {} })
+			expect(replayed.result).toEqual(published.result)
+			expect(replayed.next?.effect).toBeUndefined()
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		})
+	},
+)
+
 it("retains isolated model preparation, known settings and accepted output across actual Core loss", async () => {
 	await runWithUserContext("native-invoke-isolated", async () => {
 		await enableTestCoreEffects(CLARA_DIR)
@@ -86,6 +150,44 @@ it("retains isolated model preparation, known settings and accepted output acros
 			api.closeAllConnections()
 			await new Promise<void>((resolve, reject) => api.close((error) => (error ? reject(error) : resolve())))
 		}
+	})
+})
+
+it("retains a sound loop's accepted startup through actual Core loss", async () => {
+	await runWithUserContext("native-invoke-sound", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const initial = {
+			domain: "tool-invoke",
+			op: "play_sfx",
+			user: "native-invoke-sound",
+			callId: "accepted-sound-loop",
+			args: { sequence: "breathing", duration: "20s" },
+			context: { messageId: 42 },
+		}
+		const prepared = await invoke(initial)
+		expect(prepared.error).toBeUndefined()
+		expect(prepared.next?.effect).toEqual({
+			kind: "sound",
+			method: "play",
+			sequence: "breathing",
+			duration: "20s",
+			messageId: 42,
+		})
+		await restartTestCoreOwner()
+		const raw = { looping: true, name: "breathing", durationSeconds: 20 }
+		const accepted = await invoke({ ...initial, context: { outcome: { result: raw } } })
+		expect(accepted.error).toBeUndefined()
+		expect(accepted.result).toEqual({
+			ok: true,
+			text: "Looping breathing for 20s unless replaced sooner; then the saved default breathing resumes.",
+			data: raw,
+		})
+		await restartTestCoreOwner()
+		const replay = await invoke({ ...initial, args: { sequence: "changed" }, context: {} })
+		expect(replay.result).toEqual(accepted.result)
+		expect(replay.next?.effect).toBeUndefined()
+		await invoke({ ...initial, context: { acknowledged: true } })
+		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
 	})
 })
 

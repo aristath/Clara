@@ -33,6 +33,7 @@ export interface DomainReply<T> {
 	errno?: number
 	published?: boolean
 	retryable?: boolean
+	storage?: boolean
 	status?: number
 	syntax?: string
 	dates?: string[]

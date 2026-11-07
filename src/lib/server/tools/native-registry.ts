@@ -15,7 +15,8 @@ export function toolContextData(ctx?: ToolContext) {
 
 export function toolRegistry<T>(op: string, fields: Record<string, unknown> = {}): T {
 	const reply = domainQuery<T>({ domain: "tool-registry", op, ...fields })
-	if (reply.error !== undefined) throw new Error(reply.error)
+	if (reply.error !== undefined)
+		throw Object.assign(new Error(reply.error), { storage: reply.storage, errno: reply.errno })
 	return reply.result
 }
 
