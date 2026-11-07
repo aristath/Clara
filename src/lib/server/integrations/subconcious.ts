@@ -60,25 +60,13 @@ async function callSubconciousRequest(options: SubconciousOptions, signal?: Abor
 	} catch (error) {
 		const failure = error as { status?: number; body?: string }
 		if (failure.status)
-			throw new Error(`subconscious model router HTTP ${failure.status}: ${(failure.body ?? "").slice(0, 500)}`, {
+			throw new Error(responseCall<string>("subconscious-http-error", [failure.status, failure.body]), {
 				cause: error,
 			})
 		throw error
 	}
 
-	const choice = data.choices?.[0]
-	if (!choice?.message || (choice.message.content != null && typeof choice.message.content !== "string"))
-		throw new Error("Invalid subconscious model chat-completions response")
-	const raw = choice.message as typeof choice.message & { reasoning_content?: unknown; reasoning?: unknown }
-	const reasoning = raw.reasoning_content ?? raw.reasoning
-	return {
-		model: data.model ?? options.model ?? SUBCONCIOUS_MODEL,
-		output: choice.message.content ?? "",
-		finish_reason: choice.finish_reason ?? null,
-		...(typeof reasoning === "string" ? { reasoning } : {}),
-		...(data.usage ? { usage: data.usage } : {}),
-		elapsed_ms: performance.now() - started,
-	}
+	return responseCall("subconscious-response", [data, options, performance.now() - started])
 }
 
 export async function subconciousConnection(): Promise<{ baseUrl: string; apiKey: string }> {

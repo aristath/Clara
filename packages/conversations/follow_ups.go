@@ -140,7 +140,7 @@ func (a *autonomyRequest) followUp() (any, error) {
 		return a.followUpPending(root)
 	}
 	id := str(a.q.Get("id"))
-	document, err := Read(root, id)
+	document, err := a.stateRead(root, id)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,14 @@ func (a *autonomyRequest) followUp() (any, error) {
 	}
 	run := obj(a.q.Get("run"))
 	if command == "request" {
-		if !followUpAvailable(chat, truth(a.q.Get("locked"))) {
+		locked := truth(a.q.Get("locked"))
+		if str(a.q.Get("userId")) != "" && !a.q.Has("locked") {
+			locked, err = a.privacyLocked(obj(chat.Get("metadata")), str(a.q.Get("userId")), root, arr(a.q.Get("unlocked")))
+			if err != nil {
+				return nil, err
+			}
+		}
+		if !followUpAvailable(chat, locked) {
 			return nil, errors.New("Follow-ups are available only in normal, unlocked foreground chats")
 		}
 		if run.Get("status") != "running" || truth(run.Get("aborted")) || run.Get("assistantMessageId") != a.q.Get("messageId") {

@@ -50,6 +50,14 @@ permission rechecks and local media publication, respectively. Physical executio
 and production callback cutover remain coordinated with M3.4; existing internal
 MCP consumers retain their current adapter until those callers move.
 
+Native invocation also prepares identity-reference selection with the existing
+model request builder and shared response parser. Its physical completion remains
+a retained M3.4 callback; background callers use that same parser. Topic, follow-up
+and notification callbacks use the conversation owner. Accepted topic mutations
+are retained before the M5 autonomy timer refresh; notification publication is
+retained before live subscriptions and result formatting. Missing known records
+wait for repair, while canonical deletion remains authoritative.
+
 The `subconscious-topics` group exposes `subconscious_topics` for listing, reading,
 creating, updating and deleting Clara's plain Markdown autonomy topics. Each file
 has its own persistent conversation and rest schedule. See [Autonomy](autonomy.md#subconscious-topics).

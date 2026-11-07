@@ -108,6 +108,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if effect.Get("kind") == "display-request" || effect.Get("kind") == "speech-prepare" || effect.Get("kind") == "display-speech" {
 				return h.displayEffectOutcome(ctx, q, effect, outcome)
 			}
+			if effect.Get("kind") == "subconscious-completion" {
+				return h.retainToolReply(ctx, q, subconsciousToolResult(outcome))
+			}
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
 			}
@@ -161,6 +164,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		if q.Get("stage") == "shell-result" || q.Get("stage") == "url-summarizer-result" {
 			return h.finishRequestTool(ctx, q)
 		}
+		if q.Get("stage") == "subconscious-prepare" {
+			return h.beginSubconsciousTool(ctx, q)
+		}
 		if q.Get("stage") == "isolated-ready" {
 			return h.readyIsolatedTool(ctx, q)
 		}
@@ -172,6 +178,15 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		}
 		if strings.HasPrefix(stringValue(q.Get("stage")), "thought-") {
 			return h.thoughtToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "notification-") {
+			return h.notificationToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "topic-") {
+			return h.topicToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "follow-up-") {
+			return h.followUpToolStep(ctx, q)
 		}
 		if strings.HasPrefix(stringValue(q.Get("stage")), "rest-") {
 			return h.restToolStep(ctx, q)
@@ -295,6 +310,12 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 	switch name {
 	case "inner_thought_start", "inner_thought_return", "inner_thought_source", "inner_thought_terminate", "inner_thought_sessions":
 		return h.beginThoughtTool(ctx, q)
+	case "notify_user":
+		return h.beginNotificationTool(ctx, q)
+	case "subconscious_topics":
+		return h.beginTopicTool(ctx, q)
+	case "chat_follow_up":
+		return h.beginFollowUpTool(ctx, q)
 	case "autonomy_rest":
 		return h.beginRestTool(ctx, q)
 	case "display_status", "display_set", "display_attention":
@@ -316,6 +337,8 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 		return h.retainToolReply(ctx, q, j.New("next", q))
 	case "generate_image", "edit_image", "generate_video":
 		return h.beginMediaPlaybookTool(ctx, q)
+	case "select_identity_references":
+		return h.beginSubconsciousTool(ctx, q)
 	case "spawn_agent":
 		return h.beginIsolatedTool(ctx, q)
 	case "control_lighting", "led_status", "led_set", "led_animations", "led_animation_save", "led_animation_play", "led_stop":

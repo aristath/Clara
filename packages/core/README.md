@@ -79,6 +79,17 @@ Permission changes during a cwd callback are checked before starting a mutation;
 accepted local publication continues through cancellation. Remaining callbacks
 and production execution-host wiring are still tracked by M3.3/M3.4.
 
+The identity-reference callback emits `subconscious-completion` with plain
+`client`, `params` and `options`. Its host returns `{completion, elapsed_ms}` or
+raw error fields, including optional `status` and `body`. The existing response
+package owns extraction and UTF-16 HTTP error truncation for both the callback
+and remaining background callers. Topic mutations retain their result before the
+`conversationAutonomyTimers` callback; that callback only reloads the existing M5
+timers. Follow-up source/run snapshots and native privacy checks share the
+conversation owner. Notifications retain canonical deduplication and deletion
+observations before posting, then publish subscriptions without posting again.
+These producers do not complete the remaining callback/facade cutover.
+
 Workflow tools return `next.effect` with `kind: "workflow"`, their prepared
 `name`/`args`, and plain `context`. The M3.4 driver must use the current canonical
 job and existing workflow policy; this entry point does not register another job

@@ -1,6 +1,4 @@
 import { emitActivity } from "../observability/activity"
-import { publicReplyToken } from "../chat/read-state"
-import { textContent } from "$lib/types/chat"
 import { randomUUID } from "node:crypto"
 import { chatStore, type FileChatStore } from "../chat/file-store"
 import { conversationStateQuery } from "../chat/state-engine"
@@ -22,28 +20,22 @@ export function postUserNotification(
 	input: { message: string; dedupeKey?: string; now?: number },
 	files: FileChatStore = chatStore(),
 ): { messageId: number } {
+	const fields = {
+		directory: files.directory,
+		message: input.message,
+		key: input.dedupeKey ?? randomUUID(),
+		now: input.now ?? Date.now(),
+	}
+	const prepared = conversationStateQuery<Record<string, unknown>>("notification", {
+		...fields,
+		command: "prepare-post",
+	})
 	let changed = false
 	let result: { messageId: number; posted: boolean } | undefined
 	try {
-		result = conversationStateQuery(
-			"notification",
-			{
-				command: "post",
-				directory: files.directory,
-				observed: files.historyRevision(SYSTEM_NOTIFICATIONS_SESSION_ID),
-				message: input.message,
-				readToken: publicReplyToken({
-					role: "assistant",
-					state: "final",
-					content: textContent(input.message.trim()),
-				}),
-				key: input.dedupeKey ?? randomUUID(),
-				now: input.now ?? Date.now(),
-			},
-			() => {
-				changed = true
-			},
-		)
+		result = conversationStateQuery("notification", { ...fields, ...prepared, command: "post" }, () => {
+			changed = true
+		})
 		return { messageId: result!.messageId }
 	} finally {
 		if (changed) files.notifyNativeSessionChange(result?.posted ? SYSTEM_NOTIFICATIONS_SESSION_ID : undefined)

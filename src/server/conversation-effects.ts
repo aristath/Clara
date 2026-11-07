@@ -12,6 +12,11 @@ import { emitActivity } from "$lib/server/observability/activity"
 export async function conversationEffect(action: string, args: Record<string, unknown>): Promise<unknown> {
 	const sessionId = args.sessionId as string
 	switch (action) {
+		case "conversationAutonomyTimers": {
+			const { reloadAutonomyTimers } = await import("$lib/server/autonomy/service")
+			await reloadAutonomyTimers()
+			return null
+		}
 		case "conversationContext": {
 			chatStore().recoverPending()
 			const run = typeof args.sessionId === "string" ? getChatRun(null, args.sessionId) : undefined

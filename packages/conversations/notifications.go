@@ -36,6 +36,9 @@ func (a *autonomyRequest) notificationPost() (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.q.Has("observedDeletion") && a.q.Get("observedDeletion") != a.deletionObservation(directory, notificationsID) {
+		return nil, errors.New("Notifications conversation was deleted")
+	}
 	if row == nil {
 		if truth(a.q.Get("recovering")) && str(a.q.Get("observed")) != "" && a.deletedConversation(directory, notificationsID) != "" {
 			return nil, errors.New("Notifications conversation was deleted")
@@ -91,7 +94,8 @@ func (a *autonomyRequest) notificationPost() (any, error) {
 			if m.Get("role") != "assistant" || displayChatText(obj(m.Get("content"))) != text {
 				return nil, errors.New("Notification idempotency conflict")
 			}
-			if truth(a.q.Get("recovering")) {
+			refreshExisting := a.q.Get("refreshExisting") == true && row.Get("fingerprint") == a.q.Get("observed")
+			if truth(a.q.Get("recovering")) && !refreshExisting {
 				return New("messageId", m.Get("id"), "posted", true), a.stateConfirm(directory, row)
 			}
 			return New("messageId", m.Get("id"), "posted", false), a.stateSave(directory, row, chat)
@@ -119,6 +123,14 @@ func (a *autonomyRequest) notificationPost() (any, error) {
 }
 func (a *autonomyRequest) notification() (any, error) {
 	switch a.q.Get("command") {
+	case "prepare-post":
+		row, err := a.stateRead(str(a.q.Get("directory")), notificationsID)
+		if err != nil {
+			return nil, err
+		}
+		message := New("role", "assistant", "state", "final", "content", New("version", float64(1), "parts", []any{New("type", "text", "text", j.Trim(str(a.q.Get("message"))))}))
+		keys := obj(obj(obj(obj(row.Get("chat")).Get("metadata")).Get("meta")).Get("notification_keys"))
+		return New("observed", row.Get("fingerprint"), "observedDeletion", a.deletionObservation(str(a.q.Get("directory")), notificationsID), "readToken", chatRunReplyToken(message), "refreshExisting", keys.Has(autonomyHash(str(a.q.Get("key"))))), nil
 	case "post":
 		return a.notificationPost()
 	case "recent":

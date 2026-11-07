@@ -6,6 +6,7 @@ import { expect, it } from "vitest"
 import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
 import { saveAssetBuffer, renameAsset, getAsset } from "../chat/assets"
 import { testChatFiles, fixtureSession, fixtureMessage } from "../chat/file-test-support"
+import { postUserNotification } from "../notifications/system-channel"
 import { readChatState } from "../chat/document"
 import { chatStore } from "../chat/file-store"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
@@ -753,6 +754,185 @@ it("retains a phone API's known public conversation through actual Core loss and
 			const repaired = await domainQueryAsync<boolean>(request)
 			expect(repaired.error).toBeUndefined()
 			expect(repaired.result).toBe(true)
+		} finally {
+			if (existsSync(path + ".held")) renameSync(path + ".held", path)
+		}
+	})
+})
+
+it.each([false, true])("retains identity-reference %s outcome through actual Core loss", async (failure) => {
+	await runWithUserContext("native-reference-recovery", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const previous = await settingsMutation<DeviceSettings>("load-device")
+		const path = join(CLARA_DIR, "shared/settings.json")
+		try {
+			await settingsMutation("save-device", { value: previous })
+			const initial = {
+				domain: "tool-invoke",
+				op: "select_identity_references",
+				user: "native-reference-recovery",
+				callId: `reference-recovery-${failure}`,
+				args: { prompt: "Original reference request" },
+			}
+			const prepared = await invoke(initial)
+			expect(prepared.error).toBeUndefined()
+			expect(prepared.next?.effect).toMatchObject({
+				kind: "subconscious-completion",
+				params: { max_tokens: 512, temperature: 0, chat_template_kwargs: { enable_thinking: false } },
+				options: { maxRetries: 0 },
+			})
+			renameSync(path, path + ".held")
+			await restartTestCoreOwner()
+			const recovered = await invoke({ ...initial, args: { prompt: "Changed request" } })
+			expect(recovered.next?.effect).toEqual(prepared.next?.effect)
+			const body = "x" + "🐶".repeat(260)
+			const outcome = failure
+				? { error: "Controlled provider error", status: 429, body }
+				: {
+						result: {
+							completion: {
+								model: "selected",
+								choices: [
+									{
+										message: {
+											content: " Original references 🌿 ",
+											reasoning_content: "Retained reasoning",
+										},
+										finish_reason: "length",
+									},
+								],
+							},
+							elapsed_ms: 25.5,
+						},
+					}
+			const accepted = await invoke({ ...initial, context: { outcome } })
+			if (failure) expect(accepted.error).toBe(`subconscious model router HTTP 429: ${body.slice(0, 500)}`)
+			else
+				expect(accepted.result).toEqual({
+					ok: true,
+					text: "Identity reference selection completed.",
+					data: {
+						model: "selected",
+						output: " Original references 🌿 ",
+						reasoning: "Retained reasoning",
+						finish_reason: "length",
+						elapsed_ms: 25.5,
+					},
+				})
+			await restartTestCoreOwner()
+			const replay = await invoke({ ...initial, args: {} })
+			expect(replay.result).toEqual(accepted.result)
+			expect(replay.error).toEqual(accepted.error)
+			expect(replay.next?.effect).toBeUndefined()
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		} finally {
+			if (existsSync(path + ".held")) renameSync(path + ".held", path)
+			await settingsMutation("save-device", { value: previous })
+		}
+	})
+})
+
+it("retains follow-up source and run intent through actual Core loss and source repair", async () => {
+	await runWithUserContext("native-follow-up-recovery", async () => {
+		const files = chatStore(),
+			sessionId = "native-follow-source"
+		fixtureSession(files, sessionId)
+		fixtureMessage(files, sessionId, "user", "Original user request")
+		const run = createPersistentChatRun(sessionId)
+		const path = files.path(sessionId)
+		try {
+			await enableTestCoreEffects(CLARA_DIR)
+			const initial = {
+				domain: "tool-invoke",
+				op: "chat_follow_up",
+				user: files.userId,
+				callId: "follow-up-source-recovery",
+				args: { seconds: "0.5" },
+				context: { sessionId, messageId: run.assistantMessageId, invocationId: "original-follow-up" },
+			}
+			const prepared = await domainTransport.async<InvocationReply>(initial)
+			expect(prepared.error).toBeUndefined()
+			expect(prepared.next).toMatchObject({
+				stage: "follow-up-call",
+				followUpFields: { run: { id: run.id, status: "running" } },
+			})
+			renameSync(path, path + ".held")
+			await restartTestCoreOwner()
+			const waiting = await domainTransport.async<InvocationReply>({ ...initial, args: { seconds: 80 } })
+			expect(waiting.error).toBeDefined()
+			expect(waiting.next).toMatchObject({ stage: "follow-up-call" })
+			expect(waiting.next?.completed).toBeUndefined()
+			expect(existsSync(path)).toBe(false)
+			renameSync(path + ".held", path)
+			const accepted = await invoke({ ...initial, args: { seconds: 80 } })
+			expect(accepted.error).toBeUndefined()
+			expect(accepted.result).toEqual({
+				ok: true,
+				text: "Follow-up scheduled: 0.5s after this turn finishes.",
+				data: { seconds: 0.5, due_at: null },
+			})
+			const bytes = readFileSync(path, "utf8")
+			await restartTestCoreOwner()
+			const replay = await invoke({ ...initial, args: { seconds: 90 } })
+			expect(replay.result).toEqual(accepted.result)
+			expect(readFileSync(path, "utf8")).toBe(bytes)
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		} finally {
+			if (existsSync(path + ".held")) renameSync(path + ".held", path)
+			await finishRun(run, "done")
+		}
+	})
+})
+
+it("retains notification publication through source repair and actual Core replacement", async () => {
+	await runWithUserContext("native-notification-recovery", async () => {
+		const files = chatStore()
+		postUserNotification({ message: "Earlier notification", dedupeKey: "notification-seed" })
+		const path = files.path("system_notifications")
+		try {
+			await enableTestCoreEffects(CLARA_DIR)
+			const initial = {
+				domain: "tool-invoke",
+				op: "notify_user",
+				user: files.userId,
+				callId: "notification-source-recovery",
+				args: { message: " Original accepted notification 🌿 " },
+				context: { invocationId: "original-notification" },
+			}
+			const prepared = await domainTransport.async<InvocationReply>(initial)
+			expect(prepared.error).toBeUndefined()
+			expect(prepared.next).toMatchObject({
+				stage: "notification-call",
+				notificationFields: { message: "Original accepted notification 🌿" },
+			})
+			renameSync(path, path + ".held")
+			await restartTestCoreOwner()
+			const waiting = await domainTransport.async<InvocationReply>({
+				...initial,
+				args: { message: "Changed message" },
+			})
+			expect(waiting.error).toBeDefined()
+			expect(waiting.next).toMatchObject({ stage: "notification-call" })
+			expect(waiting.next?.completed).toBeUndefined()
+			expect(existsSync(path)).toBe(false)
+			renameSync(path + ".held", path)
+			const posted = await domainTransport.async<InvocationReply>(initial)
+			expect(posted.error).toBeUndefined()
+			expect(posted.next).toMatchObject({ stage: "notification-notify", notificationResult: { posted: true } })
+			const bytes = readFileSync(path, "utf8")
+			await restartTestCoreOwner()
+			const accepted = await invoke({ ...initial, args: { message: "Changed message" } })
+			expect(accepted.error).toBeUndefined()
+			expect(accepted.result).toMatchObject({ ok: true, data: { messageId: expect.any(Number) as unknown } })
+			expect(readFileSync(path, "utf8")).toBe(bytes)
+			await restartTestCoreOwner()
+			const replay = await invoke({ ...initial, args: {} })
+			expect(replay.result).toEqual(accepted.result)
+			expect(readFileSync(path, "utf8")).toBe(bytes)
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
 		} finally {
 			if (existsSync(path + ".held")) renameSync(path + ".held", path)
 		}

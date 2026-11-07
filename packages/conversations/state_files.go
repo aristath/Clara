@@ -1,6 +1,9 @@
 package conversations
 
-import "errors"
+import (
+	"errors"
+	"path/filepath"
+)
 
 type stateStorageError struct{ error }
 
@@ -23,6 +26,20 @@ func (a *autonomyRequest) stateRead(directory, id string) (*Object, error) {
 	row, err := Read(directory, id)
 	if err == nil && truth(obj(obj(obj(row.Get("chat")).Get("metadata")).Get("meta")).Get("deleted")) {
 		return nil, nil
+	}
+	if err == nil {
+		path := filepath.Join(directory, id+".md")
+		files := a.guard.Ensure("files")
+		if row != nil && (!files.Has(path) || id == notificationsID) {
+			files.Set(path, true)
+		}
+		recoveringDelete := a.q.Get("action") == "mutation" && a.q.Get("command") == "delete" && truth(a.q.Get("recovering")) && str(a.q.Get("observed")) != ""
+		// The availability query withholds advanced capabilities during an outage.
+		// Actual authorization and mutations retain the missing source for repair.
+		capabilityQuery := a.q.Get("action") == "tool-policy" && a.q.Get("command") == "advanced"
+		if row == nil && files.Has(path) && a.deletedConversation(directory, id) == "" && !recoveringDelete && !capabilityQuery {
+			return nil, stateStorage(errors.New("Conversation metadata is unavailable; restore the record before resuming"))
+		}
 	}
 	return row, stateStorage(err)
 }

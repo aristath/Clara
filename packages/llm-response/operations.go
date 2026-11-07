@@ -17,6 +17,10 @@ func RunContext(ctx context.Context, q *Object) (any, error) {
 	switch text(q.Get("op")) {
 	case "isolated-request":
 		return IsolatedRequest(obj(arg(0)))
+	case "subconscious-response":
+		return SubconsciousResponse(obj(arg(0)), obj(arg(1)), arg(2))
+	case "subconscious-http-error":
+		return SubconsciousHTTPError(arg(0), arg(1)), nil
 	case "subconscious-request":
 		return SubconsciousRequest(obj(arg(0))), nil
 	case "model-connection":

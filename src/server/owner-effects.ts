@@ -44,6 +44,7 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					const { mediaEffect } = await import("./media-effects")
 					return mediaEffect(body.action, args, request)
 				}
+				case "conversationAutonomyTimers":
 				case "conversationContext":
 				case "conversationRunState":
 				case "conversationChanges":
