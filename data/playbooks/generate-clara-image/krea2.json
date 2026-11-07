@@ -79,16 +79,9 @@
       ]
     },
     {
-      "key": "preset",
-      "label": "Preset",
+      "key": "presets",
+      "label": "Presets",
       "catalog": "presets.json"
-    },
-    {
-      "key": "strength",
-      "label": "Preset strength",
-      "min": 0,
-      "max": 2,
-      "step": 0.05
     },
     {
       "key": "adapters",
@@ -99,7 +92,11 @@
   ],
   "defaults": {
     "reid_strength": 1,
-    "preset": "watercolor"
+    "presets": [
+      {
+        "id": "watercolor"
+      }
+    ]
   },
   "properties": {
     "generate": {
@@ -149,15 +146,26 @@
           "additionalProperties": false
         }
       },
-      "preset": {
-        "type": "string",
-        "description": "Image preset ID from the context catalogue. Omit for the configured default."
-      },
-      "strength": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 2,
-        "description": "Optional strength for the preset’s adjustable adapter. Other adapter strengths stay fixed."
+      "presets": {
+        "type": "array",
+        "description": "Ordered style, content or scene presets from context. Each strength adjusts only that preset’s designated adapter. Omit for defaults; [] disables presets.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "edit": {
@@ -210,15 +218,26 @@
           "additionalProperties": false
         }
       },
-      "preset": {
-        "type": "string",
-        "description": "Image preset ID from the context catalogue. Omit for the configured default."
-      },
-      "strength": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 2,
-        "description": "Optional strength for the preset’s adjustable adapter. Other adapter strengths stay fixed."
+      "presets": {
+        "type": "array",
+        "description": "Ordered style, content or scene presets from context. Each strength adjusts only that preset’s designated adapter. Omit for defaults; [] disables presets.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
       }
     }
   },
@@ -236,7 +255,6 @@
     "diffusion_models/wild_krea2_turbo_q8_0.gguf": "5baf1b4f6d59bcb8f59e93fed712727cb291b3477ce4dcfcafd864d789d4d2fa",
     "loras/krea2_darkbrush.safetensors": "f476ad1c0679bc6b14c815187e78a6ece43248f6d232faeccbfed0c4f37f36de",
     "loras/krea2_dotmatrix.safetensors": "805aa30d863347222485b9d3ce81642dbc70a73cebc95ab57219d98b878fceec",
-    "loras/krea2_identity_edit_v2.safetensors": "c53843f9451963a6cb3c22dc4975205056b93a6575fb9347dd2bc6e055ef9877",
     "loras/krea2_kidsdrawing.safetensors": "8c1d45d204aeb4e34a7d9e16a7d473917592ba0048b03f4e03e037e3578ca500",
     "loras/krea2_neondrip.safetensors": "a779c14435949eabae9ce0bface4320cad6672ef3547e8489107e3498d65e871",
     "loras/krea2_rainywindow.safetensors": "7063a6f15ec6112ad3c06d79097b2a30a3ea7d9072821cb36021010d55989fe5",

@@ -6,11 +6,9 @@ import type { ToolCatalogItem } from "$lib/types/tools"
 import { loadDeviceSettings } from "../core/settings"
 import { currentUserId } from "../core/users"
 import { llmString } from "../llm/strings"
-import { normalizeToolArguments } from "../tools/argument-normalization"
 import { randomUUID } from "node:crypto"
 import { retainProducedAsset, saveAssetBuffer, sniffMime } from "../chat/assets"
 import type { ToolResult } from "../tools/types"
-import { isRecord } from "../records.ts"
 import { toolRegistry } from "../tools/native-registry.ts"
 
 interface NativeMcpResult {
@@ -88,9 +86,13 @@ export function getMcpToolCatalog(handles: MCPClientHandle[]): ToolCatalogItem[]
 	return getResolvedMcpTools(handles).map((tool) => tool.catalog)
 }
 
-export function getResolvedMcpTools(handles: MCPClientHandle[]): ResolvedMcpTool[] {
+export function getResolvedMcpTools(
+	handles: MCPClientHandle[],
+	songyaSchemas?: Record<string, unknown>,
+): ResolvedMcpTool[] {
 	const bindings = toolRegistry<(Omit<ResolvedMcpTool, "handle"> & { handleIndex: number })[]>("mcp-bindings", {
 		handles,
+		songyaSchemas,
 	})
 	return bindings.map(({ handleIndex, ...binding }) => ({ ...binding, handle: handles[handleIndex] }))
 }
@@ -151,17 +153,13 @@ export async function callMCPResult(
 	const tool = handle.tools.find((candidate) => candidate.name === rawToolName)
 	if (!tool || !handle.generation)
 		throw new Error(llmString("tool_results.mcp.not_found", { tool_name: modelToolName }))
-	args = normalizeToolArguments(args, tool.inputSchema)
-	if (
-		handle.name === "songya" &&
-		args.user === undefined &&
-		!((rawToolName === "save_memory" || rawToolName === "save_story") && args.id) &&
-		isRecord(tool.inputSchema) &&
-		isRecord(tool.inputSchema.properties) &&
-		"user" in tool.inputSchema.properties
-	) {
-		args = { ...args, user: currentUserId() }
-	}
+	args = toolRegistry<Record<string, unknown>>("mcp-arguments", {
+		serverName: handle.name,
+		rawToolName,
+		user: currentUserId(),
+		args,
+		schema: tool.inputSchema,
+	})
 	try {
 		let raw: NativeMcpResult = await mcpQueryAsync(
 			"call",

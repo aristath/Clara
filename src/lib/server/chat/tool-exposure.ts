@@ -1,7 +1,7 @@
 import type OpenAI from "openai"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { ToolCatalogItem } from "$lib/types/tools"
-import { getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
+import { callMCPResult, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { llmString } from "../llm/strings"
 import {
@@ -65,6 +65,7 @@ export function createRunToolExposure(input: {
 	const directRunId = input.toolContext?.invocation?.owner.runId ?? toolJobRunId()
 	const discoveryNames = new Set(["tools_list"])
 	const bindings = new Map<string, ResolvedToolBinding>()
+	const songyaTypes = new Map<string, { instructions: string; write_schemas: Record<string, unknown> }>()
 	let discovered: string[] = []
 	let used: string[] = []
 	const syncBindings = (refreshMcp = true): void => {
@@ -80,7 +81,12 @@ export function createRunToolExposure(input: {
 			discoveryNames,
 		))
 			addBinding(bindings, binding)
-		if (refreshMcp) for (const binding of mcpBindings(input.mcpLease.handles())) addBinding(bindings, binding)
+		if (refreshMcp)
+			for (const binding of mcpBindings(
+				input.mcpLease.handles(),
+				songyaTypes.get(currentUserId())?.write_schemas,
+			))
+				addBinding(bindings, binding)
 	}
 
 	syncBindings()
@@ -100,9 +106,14 @@ export function createRunToolExposure(input: {
 				title,
 				description,
 			})),
-			handles: input.mcpLease
-				.handles()
-				.map(({ name, instructions }) => ({ name, instructions: listing ? instructions : undefined })),
+			handles: input.mcpLease.handles().map(({ name, instructions }) => ({
+				name,
+				instructions: listing
+					? [instructions, name === "songya" ? songyaTypes.get(currentUserId())?.instructions : undefined]
+							.filter(Boolean)
+							.join("\n")
+					: undefined,
+			})),
 			discovered,
 			used,
 			sessionId: input.toolContext?.sessionId ?? input.permissionScope?.sessionId,
@@ -282,6 +293,39 @@ export function createRunToolExposure(input: {
 					}),
 				)
 				input.signal?.throwIfAborted()
+				const songya = input.mcpLease
+					.handles()
+					.find((handle) => handle.name === "songya" && servers.some((server) => server.name === "songya"))
+				if (songya) {
+					const user = currentUserId()
+					try {
+						const result = await callMCPResult(
+							songya,
+							"type_configuration",
+							{ user, schemas: true },
+							input.signal,
+						)
+						if (result.isError) throw new Error(result.text)
+						const envelope = result.structuredContent as
+							| { data?: { user: string; instructions: string; write_schemas: Record<string, unknown> } }
+							| undefined
+						if (
+							envelope?.data?.user !== user ||
+							typeof envelope.data.instructions !== "string" ||
+							!envelope.data.write_schemas
+						)
+							throw new Error("Songya did not return type settings for the selected user")
+						songyaTypes.set(user, envelope.data)
+					} catch (error) {
+						input.signal?.throwIfAborted()
+						songyaTypes.set(user, {
+							instructions:
+								"Type settings could not be read. Omit type, keep other users' classifications unchanged, and report this issue: " +
+								(error instanceof Error ? error.message : String(error)),
+							write_schemas: {},
+						})
+					}
+				}
 				syncBindings()
 				const response = policy<{ tools: ToolCatalogItem[] }>("discover", {
 					group,
@@ -360,8 +404,8 @@ function builtinBindings(context: ToolContext | undefined, discoveryNames: Reado
 	})
 }
 
-function mcpBindings(handles: MCPClientHandle[]): ResolvedToolBinding[] {
-	return getResolvedMcpTools(handles).map((tool) => ({
+function mcpBindings(handles: MCPClientHandle[], songyaSchemas?: Record<string, unknown>): ResolvedToolBinding[] {
+	return getResolvedMcpTools(handles, songyaSchemas).map((tool) => ({
 		name: tool.name,
 		definition: tool.definition,
 		catalog: tool.catalog,

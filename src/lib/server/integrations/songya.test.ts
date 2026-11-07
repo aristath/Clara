@@ -51,7 +51,7 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 		lease = await acquireMcpPool([saved.mcpServers[1]])
 		expect(lease.states()).toEqual([expect.objectContaining({ name: "songya", status: "available" })])
 		const handle = lease.handles()[0]
-		expect(getMcpToolCatalog([handle])).toHaveLength(14)
+		expect(getMcpToolCatalog([handle])).toHaveLength(15)
 		expect(getMcpToolCatalog([handle]).map((tool) => tool.name)).toContain("mcp__songya__prepare_memory")
 		const prepared = await callMCPToolByRawName(handle, "prepare_memory", {
 			text: "A temporary test memory.",

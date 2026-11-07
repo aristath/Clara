@@ -189,10 +189,28 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 	}
 	if op == "mcp-bindings" {
 		bindings, err := h.mcpBindings(values(input.Get("handles")), input.Get("namesOnly") == true)
+		if err == nil && input.Get("namesOnly") != true {
+			schemas := objectValue(input.Get("songyaSchemas"))
+			for _, value := range bindings {
+				binding := objectValue(value)
+				if objectValue(binding.Get("catalog")).Get("serverName") == "songya" {
+					if schema := schemas.Get(stringValue(binding.Get("rawToolName"))); schema != nil {
+						objectValue(objectValue(binding.Get("definition")).Get("function")).Set("parameters", j.Clone(schema))
+					}
+				}
+			}
+		}
 		return fileReply(bindings, err)
 	}
 	if op == "normalize" {
 		return j.New("result", normalizeToolArguments(input.Get("args"), input.Get("schema")))
+	}
+	if op == "mcp-arguments" {
+		user, err := h.userID(stringValue(input.Get("user")))
+		if err != nil {
+			return fileReply(nil, err)
+		}
+		return j.New("result", mcpArguments(stringValue(input.Get("serverName")), stringValue(input.Get("rawToolName")), user, input.Get("args"), input.Get("schema")))
 	}
 	if op == "result-text" {
 		text, err := h.toolResultText(input.Get("result"))

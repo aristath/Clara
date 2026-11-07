@@ -46,9 +46,16 @@ They retain physical handles and raw outcomes, not complete TS tool policy.
 | `sound`, `lighting`                                                   | Existing playback/controller handles                                                                  | M5.6                         |
 | `presence-dates`, `json-error`                                        | JavaScript date/value and diagnostic compatibility                                                    | M7.3                         |
 
-Live subscriptions and result delivery remain the M3.4–M3.6 execution/publication
-handoffs. Consume committed handoffs, qualify the combined source and perform
-one coordinated idle cutover.
+The M3.4 execution host is integrated for qualification with this registry. Broader live subscriptions and delivery remain M3.5–M3.6.
+The combined source still requires its final checks and coordinated idle cutover.
+
+The committed image-preset and Songya classification features are included.
+Image schemas retain the captured TypeScript contract for ordered preset
+combinations. Songya's authoritative per-user schemas flow through native MCP
+presentation. Foreground tools and internal MCP clients share native argument
+normalization and classification-user binding; omitted record ownership remains
+omitted on memory/story updates. Selected connections and accepted outcomes keep
+their original invocation identity across owner replacement.
 
 ## Qualification
 

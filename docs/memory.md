@@ -3,6 +3,17 @@
 Songya supplies Clara’s long-term memory. Conversation notes, chat history,
 events, todos and scratchpads keep their existing roles.
 
+## User-specific classifications
+
+Songya owns each user's allowed type IDs and definitions. On Songya tool
+discovery, Clara reads `type_configuration` for the current speaker and uses the
+returned instructions and save schemas. It supplies `type_user` on saves,
+including updates that omit record ownership. A model cannot select another
+classification user. Shared identities can have different types for different
+users; the `user` owner of memories and stories is independent. Type settings
+are edited in Songya. If those settings cannot be read, Clara reports that issue
+and keeps untyped, unrelated memory work available.
+
 ## Everyday memory
 
 Discover `tools_list({"group":"mcp:songya"})` and follow Songya’s compact guidance.

@@ -8,6 +8,7 @@ export interface MediaGenerationChoice {
 	description?: string
 	tags?: string[]
 	strength: number
+	kind?: string
 }
 export type MediaGenerationValue = string | number | boolean | string[] | MediaGenerationSelection[]
 export type MediaGenerationKind = "image" | "video"

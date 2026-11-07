@@ -1651,8 +1651,15 @@ it.each(["generate_image", "edit_image"] as const)("resolves a preset through th
 	const result = await nativeImage(
 		name,
 		name === "generate_image"
-			? { prompt: "A teapot", entities: [], preset: "watercolor", strength: 0.7 }
-			: { instruction: "Blue shirt", input_path: ids.best, preset: "cel-anime", strength: 0.7 },
+			? {
+					prompt: "A teapot",
+					entities: [],
+					presets: [
+						{ id: "watercolor", strength: 0.7 },
+						{ id: "cel-anime", strength: 0.4 },
+					],
+				}
+			: { instruction: "Blue shirt", input_path: ids.best, presets: [{ id: "cel-anime", strength: 0.7 }] },
 	)
 	expect(result.ok, result.text).toBe(true)
 	expect(generations.at(-1)).toMatchObject(
@@ -1661,6 +1668,7 @@ it.each(["generate_image", "edit_image"] as const)("resolves a preset through th
 					adapters: [
 						{ id: "realism-engine", strength: 0.8 },
 						{ id: "softwatercolor", strength: 0.7 },
+						{ id: "retroanime", strength: 0.4 },
 					],
 				}
 			: { adapters: [{ id: "retroanime", strength: 0.7 }] },

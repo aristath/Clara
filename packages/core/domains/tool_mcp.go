@@ -133,11 +133,7 @@ func (h *Handler) mcpToolStep(ctx context.Context, q *j.Object) *j.Object {
 			text, err := h.llmString("tool_results.mcp.not_found", map[string]any{"tool_name": name})
 			return h.retainToolReply(ctx, q, fileReply(text, err))
 		}
-		args := objectValue(normalizeToolArguments(q.Get("args"), tool.Get("inputSchema")))
-		raw := stringValue(selected.Get("rawToolName"))
-		if selected.Get("serverName") == "songya" && !args.Has("user") && !((raw == "save_memory" || raw == "save_story") && truthy(args.Get("id"))) && objectValue(objectValue(tool.Get("inputSchema")).Get("properties")).Has("user") {
-			args = args.Copy().Merge(j.New("user", user))
-		}
+		args := mcpArguments(stringValue(selected.Get("serverName")), stringValue(selected.Get("rawToolName")), user, q.Get("args"), tool.Get("inputSchema"))
 		q.Set("args", args)
 		q.Set("effect", j.New("kind", "mcp-call", "selectedMcp", selected.Copy().Merge(j.New("handle", handle)), "args", args))
 		q.Del("stage")
@@ -216,4 +212,21 @@ func (h *Handler) mcpToolStep(ctx context.Context, q *j.Object) *j.Object {
 		return h.retainToolReply(ctx, q, j.New("result", j.New("ok", true, "text", text, "attachments", attachments)))
 	}
 	return h.retainToolReply(ctx, q, j.New("result", text))
+}
+
+// Classification belongs to the invoking user, independently of record ownership.
+// Internal MCP consumers and foreground tools use the same argument policy.
+func mcpArguments(server, raw, user string, input, schema any) *j.Object {
+	args := objectValue(normalizeToolArguments(input, schema))
+	if server != "songya" {
+		return args
+	}
+	properties := objectValue(objectValue(schema).Get("properties"))
+	if properties.Has("type_user") {
+		args = args.Copy().Merge(j.New("type_user", user))
+	}
+	if !args.Has("user") && !((raw == "save_memory" || raw == "save_story") && truthy(args.Get("id"))) && properties.Has("user") {
+		args = args.Copy().Merge(j.New("user", user))
+	}
+	return args
 }

@@ -29,8 +29,10 @@ auth subprocess and never falls back to another writer.
 Before public admission after a Go restart, Core restores the surviving Node
 host's opaque auth observations. Changed guards are mirrored before public
 acknowledgement. Private queries remain available during restoration to avoid a
-startup dependency cycle. Node keeps chat/tool execution, resource leases and
-unmigrated domain owners. Identity initialization uses the same Go identity owner
+startup dependency cycle. Go owns tool admission, dispatch, resource leases and
+execution recovery. Node retains finite physical adapters for M4/M5 and the
+live chat state and queue coordination scheduled for M3.5–M3.7.
+Identity initialization uses the same Go identity owner
 as editors and tools. Notification HTTP, logout cleanup and delivery supervision
 use the embedded conversation owner and shared authentication owner. Node only
 announces readiness/drain and retains opaque checkpoints. Settings
@@ -76,8 +78,9 @@ and intentional conversation deletion remain definitive. Restoring opaque source
 observations performs no filesystem access; each operation validates its source
 when needed, keeping independent documentation reads usable after replacement.
 Permission changes during a cwd callback are checked before starting a mutation;
-accepted local publication continues through cancellation. The production registry facade and callers use this entry point. The execution-host
-handoff remains M3.4; finite physical adapters and their removal milestones are
+accepted local publication continues through cancellation. The registry facade
+and callers use this entry point through the integrated Go execution host.
+Finite physical adapters and their removal milestones are
 listed in [the tool handoff](../../docs/go-tool-registry-handoff.md).
 
 The identity-reference callback emits `subconscious-completion` with plain

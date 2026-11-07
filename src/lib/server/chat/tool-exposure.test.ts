@@ -1,3 +1,4 @@
+import { currentUserId } from "../core/users"
 import { toolResultToText, type ToolResult } from "../tools/types"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
@@ -334,6 +335,14 @@ describe("run-scoped tool exposure", () => {
 	})
 
 	it("keeps the Songya capture family and forwards its server instructions", async () => {
+		vi.spyOn(mcp, "callMCPResult").mockImplementation(() =>
+			Promise.resolve({
+				text: "",
+				images: [],
+				isError: false,
+				structuredContent: { data: { user: currentUserId(), instructions: "", write_schemas: {} } },
+			}),
+		)
 		const handle: MCPClientHandle = {
 			name: "songya",
 			instructions: "Save memories connected to shared identities.",

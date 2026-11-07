@@ -28,6 +28,12 @@ github.com/aristath/songya v0.0.0-20261106120734-194aa0832974 h1:I5wG6KSmwN+OF5G
 github.com/aristath/songya v0.0.0-20261106120734-194aa0832974/go.mod h1:vVc2LWTwKCM/NJTlfPWEU6Nj6LWjdhyxHz9rPnKzUW8=
 github.com/aristath/songya v0.0.0-20261106183425-2b6506ea1720 h1:G2VPoonz5+EEGg9yJccY1d9cPuCEfFVs51Fnx0Y+ETI=
 github.com/aristath/songya v0.0.0-20261106183425-2b6506ea1720/go.mod h1:vVc2LWTwKCM/NJTlfPWEU6Nj6LWjdhyxHz9rPnKzUW8=
+github.com/aristath/songya v0.0.0-20261107104447-3c6c3c5cf669 h1:hs/zVTOU/r8GUPoLIJaKnDxq53u8xbte/BH5Y4IJ+ng=
+github.com/aristath/songya v0.0.0-20261107104447-3c6c3c5cf669/go.mod h1:vVc2LWTwKCM/NJTlfPWEU6Nj6LWjdhyxHz9rPnKzUW8=
+github.com/aristath/songya v0.0.0-20261107104926-c7acf7143b1c h1:M2R7tXS692VrR0/4XpLhM0dQUp/zWF1aYA8tQYFkmI0=
+github.com/aristath/songya v0.0.0-20261107104926-c7acf7143b1c/go.mod h1:vVc2LWTwKCM/NJTlfPWEU6Nj6LWjdhyxHz9rPnKzUW8=
+github.com/aristath/songya v0.0.0-20261107113342-6908e0296228 h1:3gAygFRwWgI1YRLKSYzP70V2iD3LOuJWJSDPbVNcV7M=
+github.com/aristath/songya v0.0.0-20261107113342-6908e0296228/go.mod h1:vVc2LWTwKCM/NJTlfPWEU6Nj6LWjdhyxHz9rPnKzUW8=
 github.com/bits-and-blooms/bitset v1.24.2 h1:M7/NzVbsytmtfHbumG+K2bremQPMJuqv1JD3vOaFxp0=
 github.com/bits-and-blooms/bitset v1.24.2/go.mod h1:7hO7Gc7Pp1vODcmWvKMRA9BNmbv6a/7QIWpPxHddWR8=
 github.com/blevesearch/bleve/v2 v2.6.1 h1:47vLskRTqxvQEtxVPYHjf5KpOgzD2msslXFjvUQCgWQ=

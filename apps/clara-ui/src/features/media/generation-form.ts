@@ -35,12 +35,10 @@ export function updateGenerationParameter(
 	modelId: string,
 ) {
 	const next = { ...previous }
-	if (field.key === "preset") {
+	if (field.key === "presets") {
 		delete next.adapters
-		delete next.strength
 	} else if (field.key === "adapters") {
-		delete next.preset
-		delete next.strength
+		delete next.presets
 	}
 	if (value === "") delete next[field.key]
 	else next[field.key] = value

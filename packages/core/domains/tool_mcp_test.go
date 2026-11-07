@@ -196,6 +196,45 @@ func TestMCPInvocationRetainsSelectedIdentityAndExactConnectionAcrossOwnerReplac
 	}
 }
 
+func TestSongyaClassificationUsesInvocationUserAcrossOwnerReplacement(t *testing.T) {
+	for _, raw := range []string{"save_memory", "save_entity", "save_topic", "save_story"} {
+		t.Run(raw, func(t *testing.T) {
+			app, _ := filepath.Abs("../../..")
+			root := t.TempDir()
+			h := New(root, app, "user-1", nil)
+			t.Cleanup(h.Close)
+			name, selected, handle := mcpSelection("songya", raw)
+			schema := objectValue(objectValue(selected.Get("definition")).Get("function")).Get("parameters")
+			properties := objectValue(objectValue(schema).Get("properties"))
+			properties.Set("type_user", j.New("type", "string"))
+			properties.Set("id", j.New("type", "string"))
+			first := h.InvokeTool(context.Background(), "user-1", name, j.New("n", "2", "id", "existing-record", "type_user", "another-user"), j.New("callId", "classified-mcp", "invocationId", "original-classification", "selectedMcp", selected))
+			connected := h.InvokeTool(context.Background(), "user-1", name, nil, j.New("next", first.Get("next"), "outcome", j.New("result", handle)))
+			if connected.Get("error") != nil || objectValue(connected.Get("next")).Get("stage") != "mcp-ready" {
+				t.Fatal(string(j.Encode(connected)))
+			}
+			h.Close()
+			replacement := New(root, app, "user-1", nil)
+			t.Cleanup(replacement.Close)
+			call := advanceMCP(t, replacement, context.Background(), name, j.New("next", connected.Get("next")))
+			next := objectValue(call.Get("next"))
+			effect := objectValue(next.Get("effect"))
+			args := objectValue(effect.Get("args"))
+			if effect.Get("kind") != "mcp-call" || args.Get("type_user") != "user-1" || args.Get("n") != float64(2) || objectValue(next.Get("context")).Get("invocationId") != "original-classification" || objectValue(objectValue(effect.Get("selectedMcp")).Get("handle")).Get("generation") != "original-generation" {
+				t.Fatalf("Classification escaped its invocation identity: %s", j.Encode(call))
+			}
+			if (raw == "save_memory" || raw == "save_story") && args.Has("user") {
+				t.Fatal("Updating classification changed the omitted record owner", string(j.Encode(args)))
+			}
+			done := advanceMCP(t, replacement, context.Background(), name, j.New("next", next, "outcome", j.New("result", j.New("text", "Accepted classification", "images", []any{}, "isError", false))))
+			replay := replacement.InvokeTool(context.Background(), "user-1", name, j.New("type_user", "later-user"), j.New("next", done.Get("next")))
+			if replay.Get("result") != "Accepted classification" || objectValue(replay.Get("next")).Get("effect") != nil {
+				t.Fatal("Accepted classification was redispatched", string(j.Encode(replay)))
+			}
+		})
+	}
+}
+
 func TestMCPConnectionDoesNotGrantPermissionOrEscapeCancellation(t *testing.T) {
 	for _, mode := range []string{"selected", "discovered"} {
 		for _, change := range []string{"deny", "cancel", "settings-outage"} {
