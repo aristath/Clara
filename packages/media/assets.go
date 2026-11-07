@@ -372,11 +372,21 @@ func realPath(path string) (string, error) {
 func (c *Catalog) Reuse(data []byte, opts Record, sourcePath string, now float64) (Record, error) {
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])
+	row, err := c.FindReusable(hash, int64(len(data)), text(opts["mimeType"]), sourcePath, now)
+	if err != nil || row != nil {
+		return row, err
+	}
+	return c.Publish(bytes.NewReader(data), opts, now)
+}
+
+// FindReusable shares the ordinary reuse policy with retained tool preparation.
+// Choosing an existing identity before acknowledgement lets recovery read that
+// same record without reopening a source which was already imported.
+func (c *Catalog) FindReusable(hash string, size int64, mime, sourcePath string, now float64) (Record, error) {
 	rows, e := c.List(now)
 	if e != nil {
 		return nil, e
 	}
-	mime := text(opts["mimeType"])
 	if sourcePath != "" {
 		path, e := realPath(sourcePath)
 		if e != nil {
@@ -411,12 +421,12 @@ func (c *Catalog) Reuse(data []byte, opts Record, sourcePath string, now float64
 	for _, r := range candidates {
 		info, e := storage.Stat(filepath.Join(c.Directory, text(r["storageKey"])))
 		if e == nil {
-			if info.Mode().IsRegular() && info.Size() == int64(len(data)) {
+			if info.Mode().IsRegular() && info.Size() == size {
 				return r, nil
 			}
 		} else if !os.IsNotExist(e) && !errors.Is(e, syscall.ENOTDIR) {
 			return nil, e
 		}
 	}
-	return c.Publish(bytes.NewReader(data), opts, now)
+	return nil, nil
 }

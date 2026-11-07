@@ -8,6 +8,8 @@ The `host` package owns device discovery, selected-output routing, microphone ca
 
 Core uses `.bin/audio-runtime` through its existing Go worker bridge. Local PCM stays within the native runtime. Private speech pipes carry streamed audio or incremental Opus containers to authenticated browser and remote-display consumers. Speech generation is submitted once; a disconnected player never causes automatic replay.
 
+Recipe-based clone references use `speech-reference-wav`: the same native speech stream is bounded to 30 seconds and encoded with the existing mono 24 kHz WAV header. PCM stays in the audio owner; only the completed reference crosses the application boundary. An incomplete, oversized or failed stream is not returned as a usable reference and is never automatically regenerated.
+
 Explicit recordings are written incrementally to private WAV scratch files. Core publishes them through the media owner before confirming cleanup. Completed WAVs can be recovered by request identity after a worker interruption; partial files cannot be reported as completed recordings. Automatic chat listening keeps PCM in memory and delivers only final text and microphone alternatives to Core for authorization and submission.
 
 A shared advisory lock prevents replacement workers from overlapping physical resources. Cancellation and shutdown reap process groups before releasing ownership. Device loss remains scoped to the affected microphone or stream.

@@ -105,11 +105,44 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			// An outcome may still need native formatting or local publication.
 			// Keep cancellation visible to later effects, but finish retaining it.
 			q.Set("settling", true)
+			index, _ := j.Number(q.Get("effectIndex")).(float64)
+			q.Set("effectIndex", index+1)
 			if strings.HasPrefix(stringValue(effect.Get("kind")), "mcp-") {
 				return h.mcpEffectOutcome(ctx, q, effect, outcome)
 			}
+			if q.Has("speechNext") {
+				return h.speechEffectOutcome(ctx, q, effect, outcome)
+			}
 			if effect.Get("kind") == "display-request" || effect.Get("kind") == "speech-prepare" || effect.Get("kind") == "display-speech" {
 				return h.displayEffectOutcome(ctx, q, effect, outcome)
+			}
+			if effect.Get("kind") == "media-process" || effect.Get("kind") == "media-preset-update" {
+				return h.assetEffectOutcome(ctx, q, effect, outcome)
+			}
+			if effect.Get("kind") == "playbook-run" || effect.Get("kind") == "playbook-read" {
+				return h.playbookEffectOutcome(ctx, q, outcome)
+			}
+			if effect.Get("kind") == "audio-request" || effect.Get("kind") == "audio-capture" {
+				return h.audioEffectOutcome(ctx, q, outcome)
+			}
+			if effect.Get("kind") == "json-error" && q.Get("stage") == "json-error" {
+				if outcome.Get("error") != nil {
+					return h.retainToolReply(ctx, q, outcome.Copy())
+				}
+				message := stringValue(outcome.Get("result"))
+				if message == "" {
+					message = "Invalid JSON"
+				}
+				return h.retainToolReply(ctx, q, j.New("error", message))
+			}
+			if effect.Get("kind") == "presence-dates" {
+				if outcome.Get("error") != nil {
+					return h.retainToolReply(ctx, q, outcome.Copy())
+				}
+				objectValue(q.Get("pending")).Set("dates", outcome.Get("result"))
+				q.Del("effect")
+				q.Del("stage")
+				return h.retainToolReply(ctx, q, h.privateDomainCall(context.WithoutCancel(ctx), q))
 			}
 			if effect.Get("kind") == "subconscious-completion" {
 				return h.retainToolReply(ctx, q, subconsciousToolResult(outcome))
@@ -162,6 +195,15 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		if q.Get("stage") == "tool-playbook-prepare" {
 			return h.beginMediaPlaybookTool(ctx, q)
 		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "playbook-tool-") {
+			return h.playbookToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "audio-") {
+			return h.audioToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "speech-") {
+			return h.speechToolStep(ctx, q)
+		}
 		if q.Get("stage") == "url-summarizer-prepare" {
 			return h.beginURLTool(ctx, q)
 		}
@@ -188,6 +230,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		}
 		if q.Get("stage") == "result-reader" {
 			return h.resultReaderStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "asset-") {
+			return h.assetToolStep(ctx, q)
 		}
 		if strings.HasPrefix(stringValue(q.Get("stage")), "notification-") {
 			return h.notificationToolStep(ctx, q)
@@ -352,8 +397,16 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 		}
 		q.Set("effect", j.New("kind", "workflow", "name", name, "args", q.Get("args"), "context", q.Get("context")))
 		return h.retainToolReply(ctx, q, j.New("next", q))
+	case "view_image", "attach_image", "media_stitch_videos", "media_extract_frames", "media_update", "save_media":
+		return h.beginAssetTool(ctx, q)
 	case "generate_image", "edit_image", "generate_video":
 		return h.beginMediaPlaybookTool(ctx, q)
+	case "list_playbooks", "run_playbook", "read_playbook_run":
+		return h.beginPlaybookTool(ctx, q)
+	case "speech_inputs", "transcribe_audio", "listen_to_speech":
+		return h.beginAudioTool(ctx, q)
+	case "speech_voices", "generate_speech", "create_speech_clone_prompt":
+		return h.beginSpeechTool(ctx, q)
 	case "select_identity_references":
 		return h.beginSubconsciousTool(ctx, q)
 	case "spawn_agent":
@@ -430,7 +483,17 @@ func (h *Handler) prepareInvocationPaths(ctx context.Context, q *j.Object) *j.Ob
 // settlement is acknowledged. Keeping completed data requires no file, writer,
 // provider handle or new result ledger.
 func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *j.Object {
-	if reply.Get("json") == true || reply.Get("codec") != nil || reply.Get("syntax") != nil {
+	if syntax, ok := reply.Get("syntax").(string); ok {
+		// Retain the actual failed read before asking the remaining JS host for
+		// its diagnostic. Repair or replacement must not read different bytes.
+		next := input.Copy().Merge(j.New("stage", "json-error", "settling", true, "effect", j.New("kind", "json-error", "text", syntax)))
+		reply = reply.Without("syntax", "error", "result").Merge(j.New("next", next))
+	}
+	if codec := objectValue(reply.Get("codec")); codec != nil && reply.Get("dates") != nil {
+		next := input.Copy().Merge(j.New("stage", "presence-dates", "pending", codec, "effect", j.New("kind", "presence-dates", "dates", reply.Get("dates"), "known", codec.Get("dates"))))
+		reply = reply.Without("codec", "dates", "error", "result").Merge(j.New("next", next))
+	}
+	if reply.Get("json") == true || reply.Get("codec") != nil {
 		return reply
 	}
 	observedFields := []string{"source", "observation", "agenda", "media", "conversation", "sessionSummaries"}
@@ -463,6 +526,9 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 	if input.Get("settling") == true {
 		next.Set("settling", true)
 	}
+	if input.Has("effectIndex") {
+		next.Set("effectIndex", input.Get("effectIndex"))
+	}
 	observations := j.New()
 	if input.Get("completed") == nil {
 		// Mirror updated guards globally without nesting them in completed
@@ -481,6 +547,7 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 	reply.Del("receiptPending")
 	if err := h.rememberPublicWrite(context.WithoutCancel(ctx), stringValue(objectValue(input.Get("toolInvocation")).Get("user")), next.Copy(), observations); err != nil {
 		reply.Set("error", err.Error())
+		reply.Set("receiptPending", true)
 		reply.Set("delay", 250)
 		reply.Set("receiptPending", true)
 	}

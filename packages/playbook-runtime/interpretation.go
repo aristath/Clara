@@ -155,7 +155,7 @@ func interpretationRequest(q *Object) (value any, err error) {
 	case "summary":
 		return loopSummary(number(arg(0)), array(arg(1))), nil
 	case "serialize-inputs":
-		o, failure := normalizeInputs(arg(0), "inputs")
+		o, failure := NormalizeInputs(arg(0), "inputs")
 		if failure != nil || o == nil {
 			return nil, failure
 		}
@@ -207,7 +207,9 @@ func interpretationRequest(q *Object) (value any, err error) {
 	}
 	return nil, errors.New("Unknown playbook interpretation operation " + text(q.Get("op")))
 }
-func normalizeInputs(value any, field string) (*Object, error) {
+
+// NormalizeInputs validates JSON inputs without serializing or opening a store.
+func NormalizeInputs(value any, field string) (*Object, error) {
 	if nullish(value) {
 		return nil, nil
 	}

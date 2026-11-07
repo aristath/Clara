@@ -33,6 +33,13 @@ ranges and catalogue application policy. Generation jobs, speech and breathing
 playback keep their existing execution hosts until their later handoffs.
 Breathing presets retain their existing files and serialized playback lifecycle.
 
+Retained imports and metadata edits use positive record observations from the
+same catalogue cache. Missing metadata or bytes waits for repair; ordinary library
+scans continue isolating damaged records. Explicit deletion observations prevent
+old imports from recreating deleted assets. A new explicit codec operation may
+still regenerate a deterministic derivative ID. These observations travel with
+the owner's existing recovery checkpoint; they add no persisted index or ledger.
+
 Run Go race tests and vet with `npm run media:check`. Core's private media query,
 framed upload and processing endpoints all use the same owner. Uploads require an
 explicit completion marker, and destination readiness precedes input consumption.

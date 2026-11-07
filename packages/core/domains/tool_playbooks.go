@@ -144,7 +144,7 @@ func mediaPlaybookResult(raw *j.Object) *j.Object {
 	return j.New("error", "Media playbook returned no structured result; inspect the existing run before repeating it")
 }
 
-func formatMediaPlaybookFailure(run, output *j.Object, waitedMs float64) string {
+func playbookRunHeading(run *j.Object, waitedMs float64) (string, string) {
 	waited := ""
 	if waitedMs >= 500 {
 		waited = fmt.Sprintf(" Waited %.0fs.", math.Floor(waitedMs/1000+0.5))
@@ -153,13 +153,21 @@ func formatMediaPlaybookFailure(run, output *j.Object, waitedMs float64) string 
 	if text := stringValue(run.Get("title")); text != "" {
 		title = " \"" + text + "\""
 	}
-	prefix := fmt.Sprintf("Playbook run%s (%s)", title, stringValue(run.Get("id")))
+	return fmt.Sprintf("Playbook run%s (%s)", title, stringValue(run.Get("id"))), waited
+}
+
+func playbookOutputLabel(output *j.Object) string {
 	label := "last completed step"
 	if value := output.Get("label"); value != nil {
 		label = j.String(value)
 	} else if value := output.Get("stepId"); value != nil {
 		label = j.String(value)
 	}
+	return label
+}
+
+func formatMediaPlaybookFailure(run, output *j.Object, waitedMs float64) string {
+	prefix, waited := playbookRunHeading(run, waitedMs)
 	switch run.Get("status") {
 	case "failed":
 		message := run.Get("error")
@@ -168,7 +176,7 @@ func formatMediaPlaybookFailure(run, output *j.Object, waitedMs float64) string 
 		}
 		text := prefix + " failed: " + j.String(message) + "." + waited
 		if output != nil {
-			text += "\nLast completed output from " + label + ":\n" + stringValue(output.Get("output"))
+			text += "\nLast completed output from " + playbookOutputLabel(output) + ":\n" + stringValue(output.Get("output"))
 		}
 		return text
 	default:

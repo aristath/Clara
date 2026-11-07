@@ -1,0 +1,5912 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"now": 1700000000000,
+	"seedFiles": {
+		"audio.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJyZWZlcmVuY2Uud2F2IiwiaGVpZ2h0IjpudWxsLCJpZCI6ImF1ZGlvIiwibWltZVR5cGUiOiJhdWRpby93YXYiLCJwZW9wbGUiOltdLCJwcm92ZW5hbmNlIjpudWxsLCJzaGEyNTYiOiI4ZWJhMjNjZGQwZjQ4ZGZkZTgxYjY4NzNlYzQ0NTcwMGYwZGQ4MjA0NGQyZDMxNzE3YjgyYjFjMzc1NzBjYmFlIiwic2l6ZUJ5dGVzIjoxNSwic291cmNlIjoidG9vbCIsInN0b3JhZ2VLZXkiOiJhdWRpby53YXYiLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg==",
+		"audio.wav": "UklGRmZpeHR1cmVXQVZF",
+		"clone-array.json": "W10=",
+		"clone-array.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbG9uZS1hcnJheS5qc29uIiwiaGVpZ2h0IjpudWxsLCJpZCI6ImNsb25lLWFycmF5IiwibWltZVR5cGUiOiJhcHBsaWNhdGlvbi92bmQuY2xhcmEudm9pY2UtY2xvbmUtcHJvbXB0K2pzb24iLCJwZW9wbGUiOltdLCJwcm92ZW5hbmNlIjpudWxsLCJzaGEyNTYiOiI0ZjUzY2RhMThjMmJhYTBjMDM1NGJiNWY5YTNlY2JlNWVkMTJhYjRkOGUxMWJhODczYzJmMTExNjEyMDJiOTQ1Iiwic2l6ZUJ5dGVzIjoyLCJzb3VyY2UiOiJ0b29sIiwic3RvcmFnZUtleSI6ImNsb25lLWFycmF5Lmpzb24iLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg==",
+		"clone-invalid.json": "e3VuY2xvc2Vk",
+		"clone-invalid.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbG9uZS1pbnZhbGlkLmpzb24iLCJoZWlnaHQiOm51bGwsImlkIjoiY2xvbmUtaW52YWxpZCIsIm1pbWVUeXBlIjoiYXBwbGljYXRpb24vdm5kLmNsYXJhLnZvaWNlLWNsb25lLXByb21wdCtqc29uIiwicGVvcGxlIjpbXSwicHJvdmVuYW5jZSI6bnVsbCwic2hhMjU2IjoiOTlmOWMxOTY5NDVlZjljOGI2YjQ2NzViYTY4NmY4OWJmOWU3ODI5NWQyZDhiNjk5MTk2MWM4ZmRhYmMyMDQ3MyIsInNpemVCeXRlcyI6OSwic291cmNlIjoidG9vbCIsInN0b3JhZ2VLZXkiOiJjbG9uZS1pbnZhbGlkLmpzb24iLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg==",
+		"clone-prompt.json": "eyJzcGVha2VyIjoic2F2ZWQiLCJlbWJlZGRpbmciOlswLjFdfQ==",
+		"clone-prompt.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJwcm9tcHQuanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiJjbG9uZS1wcm9tcHQiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5jbGFyYS52b2ljZS1jbG9uZS1wcm9tcHQranNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOm51bGwsInNoYTI1NiI6IjZlZTM2NDI4ZDEyOTAxMmUwODYyZmJkZDQ3OTgyMTk5ZjU2NmIyMzk5Mjg3MWUwMzJhODE2YTc3YTg0NDdmMzgiLCJzaXplQnl0ZXMiOjM3LCJzb3VyY2UiOiJ0b29sIiwic3RvcmFnZUtleSI6ImNsb25lLXByb21wdC5qc29uIiwidGFncyI6W10sIndpZHRoIjpudWxsfQo=",
+		"not-audio.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJub3RlLnR4dCIsImhlaWdodCI6bnVsbCwiaWQiOiJub3QtYXVkaW8iLCJtaW1lVHlwZSI6InRleHQvcGxhaW4iLCJwZW9wbGUiOltdLCJwcm92ZW5hbmNlIjpudWxsLCJzaGEyNTYiOiJlMjNiNTFhNDBkMjFhYWQ3MDIwMGVjMWYwOGM2ZTQ4ODNkNmNhNDBjMjJiNmZmYmRmZjMwNmM5YzYyYzQwOGU0Iiwic2l6ZUJ5dGVzIjo5LCJzb3VyY2UiOiJ0b29sIiwic3RvcmFnZUtleSI6Im5vdC1hdWRpby50eHQiLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg==",
+		"not-audio.txt": "bm90IGF1ZGlv"
+	},
+	"sources": {
+		"reference.wav": "UklGRmZpeHR1cmVXQVZF",
+		"reference.json": "eyJtb2RlIjoiY3VzdG9tIiwibGFuZ3VhZ2UiOiJFbmdsaXNoIiwidGV4dCI6IlJldXNhYmxlIHJlZmVyZW5jZSIsInZvaWNlIjoiRml4dHVyZSB2b2ljZSJ9",
+		"invalid.json": "bm90IEpTT04=",
+		"not-recipe.json": "e30="
+	},
+	"voicesDoc": "# Generate speech\n\n`generate_speech` uses Qwen3-TTS 1.7B INT8 on Clara's CPU. Chat speech stores its text and replay settings directly in the message attachment; generated audio is never saved. There is no separate media-library file for chat speech. With automatic playback enabled, speech is generated and streamed to Clara's selected output with a 1.5-second buffer. Play on Clara or Play on this device generates a fresh rendition of the saved words and delivery choices. Do not automatically repeat failed or uncertain passages.\n\n`speech_voices({})` returns this guide plus live modes, speakers, languages and model revisions. Plain `text` is spoken verbatim. Put delivery directions in `instructions`, not in text or inline model tags.\n\n## Default voice: Vivian\n\n```json\n{\n  \"text\": \"I'm here. Take your time.\",\n  \"instructions\": \"Speak softly, warmly and reassuringly, with a gentle pause between sentences.\"\n}\n```\n\nThe default is CustomVoice with Vivian, speaking English. Use `instructions` for delivery without changing the preset.\n\n## Voice design\n\nSelect `mode=design` for a described identity. Its default description requests an adult woman with a warm, clear, slightly husky voice and a native British English accent. `voice_description` changes identity, accent and timbre; `instructions` adds the delivery for this take. Both accept at most 1000 characters. A description requests an accent; listen to confirm it. Designed identity can vary between takes.\n\n```json\n{\n  \"text\": \"Well, that was unexpected.\",\n  \"mode\": \"design\",\n  \"voice_description\": \"An adult woman with a low, resonant voice and a native British English accent.\",\n  \"instructions\": \"Restrained amusement, conversational pace.\",\n  \"seed\": 42\n}\n```\n\n## Built-in speakers\n\n```json\n{\n  \"text\": \"Welcome back.\",\n  \"mode\": \"custom\",\n  \"voice\": \"Ryan\",\n  \"language\": \"English\",\n  \"instructions\": \"Warm, relaxed and quietly pleased.\"\n}\n```\n\nSpeakers: Vivian, Serena, Uncle_Fu, Dylan, Eric, Ryan, Aiden, Ono_Anna and Sohee. They have their own identities and accents: Sohee is a Korean female preset, not a British female voice. Custom mode permits delivery instructions; `voice_description` belongs to design mode.\n\n## Keep a particular voice\n\nUse Base clone mode with a clean, single-speaker recording, 1–30 seconds, at most 10 MiB, mono/stereo and at most 192 kHz. Supply the exact words spoken in the recording as `reference_text`. `reference_path` is an existing local file, not a URL. `x_vector_only_mode=true` allows omission of the transcript but supplies less reference conditioning.\n\n```json\n{\n  \"text\": \"A new sentence in the reference voice.\",\n  \"mode\": \"clone\",\n  \"reference_path\": \"/absolute/path/reference.wav\",\n  \"reference_text\": \"Exact words in the recording.\"\n}\n```\n\nFor repeated use, call `create_speech_clone_prompt` with the same reference fields, then pass its returned owned asset ID:\n\n```json\n{ \"text\": \"Another sentence.\", \"mode\": \"clone\", \"voice_clone_prompt\": \"RETURNED_ASSET_ID\" }\n```\n\nClone prompts are validated JSON embeddings and codec frames, not executable pickle files. Do not invent IDs or codes. Standalone speech data can become a reference: use its local JSON asset path. The runtime regenerates a bounded reference in memory; the performance may vary. Existing audio recordings remain usable references. Clone mode does not support freeform delivery instructions; choose design/custom when you need those controls. Reference fields, preset `voice` and `voice_description` are mutually specific to their modes.\n\n## Languages, batches and generation\n\nLanguage defaults to English. Supported: Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish and Italian; Auto infers the language. Greek is unsupported.\n\nText is limited to 2000 characters per clip. A `text` array of 1–8 entries generates sequential clips. Language, voice, instructions, voice_description, filename and reference fields can be scalars, singleton lists or lists matching the batch. Mode and sampling settings apply to the batch. Completed clips stay attached if a later entry fails: never rerun the whole batch automatically.\n\n`max_new_tokens` defaults to 2048 (range 2–8192). It is an audio generation budget, not a word count; Qwen uses approximately 12 codec steps per second. `finish_reason=length` means the clip may be incomplete: split the passage or deliberately increase the budget. An explicit `seed` can be used for a one-off generation, but chat replay does not retain it. Play generates a fresh performance each time using the current service. The message keeps the spoken transcript, voice, language and delivery instructions; a described or cloned voice keeps its identity choices as well. There is no saved model/runtime lock.\n\nGeneration controls: `do_sample` (default true), `top_k` (integer ≥0, default 50), `top_p` (0–1, exclusive of 0, default 1), `temperature` (>0, default 0.9), `repetition_penalty` (>0, default 1.05), `seed`, and `max_new_tokens` (2–8192, default 2048). These control the main talker's variation, not emotion, volume or voice identity. The secondary audio decoder chooses its highest-scoring tokens deterministically; its sampling controls and custom end-token overrides are unavailable. HTTP audio streaming is automatic and has no `non_streaming_mode` switch. `filename` names standalone narration data: a plain `.json` filename, default `clara-speech.json`. Chat speech is labeled Speech and owns its settings in the message.\n\nStreaming playback starts after 1.5 seconds of audio are buffered; shorter passages start when generation finishes. If generation falls behind, playback refills without skipping audio or restarting the passage. Stop cancels generation and playback; the message keeps its replay settings. No new speech PCM/WAV is kept on disk. Existing recordings are untouched.\n\nWith automatic playback disabled, chat speech saves its words and delivery settings without synthesizing or speaking them. Standalone media-only narration keeps internal speech data instead. The receipt says it is ready, not that it has been spoken. Comic narration regenerates when its player requests it. Ordinary CustomVoice stays loaded on the CPU; design and clone checkpoints load on demand. Speech does not unload the chat model. See [runtime operation](qwen-tts-runtime.md).\n\nFor the dedicated Linux phone speaker, call `generate_speech` with `output: \"phone\"`; the default remains `clara`. The same streaming CPU engine and automatic-playback setting apply. The output choice is not a voice setting or a saved audio file. See [My phone display](phone-display.md).\n",
+	"captures": [
+		{
+			"label": "callback-speech_voices-0",
+			"mode": "callback",
+			"name": "speech_voices",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "speech-voices",
+					"fields": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": "# Generate speech\n\n`generate_speech` uses Qwen3-TTS 1.7B INT8 on Clara's CPU. Chat speech stores its text and replay settings directly in the message attachment; generated audio is never saved. There is no separate media-library file for chat speech. With automatic playback enabled, speech is generated and streamed to Clara's selected output with a 1.5-second buffer. Play on Clara or Play on this device generates a fresh rendition of the saved words and delivery choices. Do not automatically repeat failed or uncertain passages.\n\n`speech_voices({})` returns this guide plus live modes, speakers, languages and model revisions. Plain `text` is spoken verbatim. Put delivery directions in `instructions`, not in text or inline model tags.\n\n## Default voice: Vivian\n\n```json\n{\n  \"text\": \"I'm here. Take your time.\",\n  \"instructions\": \"Speak softly, warmly and reassuringly, with a gentle pause between sentences.\"\n}\n```\n\nThe default is CustomVoice with Vivian, speaking English. Use `instructions` for delivery without changing the preset.\n\n## Voice design\n\nSelect `mode=design` for a described identity. Its default description requests an adult woman with a warm, clear, slightly husky voice and a native British English accent. `voice_description` changes identity, accent and timbre; `instructions` adds the delivery for this take. Both accept at most 1000 characters. A description requests an accent; listen to confirm it. Designed identity can vary between takes.\n\n```json\n{\n  \"text\": \"Well, that was unexpected.\",\n  \"mode\": \"design\",\n  \"voice_description\": \"An adult woman with a low, resonant voice and a native British English accent.\",\n  \"instructions\": \"Restrained amusement, conversational pace.\",\n  \"seed\": 42\n}\n```\n\n## Built-in speakers\n\n```json\n{\n  \"text\": \"Welcome back.\",\n  \"mode\": \"custom\",\n  \"voice\": \"Ryan\",\n  \"language\": \"English\",\n  \"instructions\": \"Warm, relaxed and quietly pleased.\"\n}\n```\n\nSpeakers: Vivian, Serena, Uncle_Fu, Dylan, Eric, Ryan, Aiden, Ono_Anna and Sohee. They have their own identities and accents: Sohee is a Korean female preset, not a British female voice. Custom mode permits delivery instructions; `voice_description` belongs to design mode.\n\n## Keep a particular voice\n\nUse Base clone mode with a clean, single-speaker recording, 1–30 seconds, at most 10 MiB, mono/stereo and at most 192 kHz. Supply the exact words spoken in the recording as `reference_text`. `reference_path` is an existing local file, not a URL. `x_vector_only_mode=true` allows omission of the transcript but supplies less reference conditioning.\n\n```json\n{\n  \"text\": \"A new sentence in the reference voice.\",\n  \"mode\": \"clone\",\n  \"reference_path\": \"/absolute/path/reference.wav\",\n  \"reference_text\": \"Exact words in the recording.\"\n}\n```\n\nFor repeated use, call `create_speech_clone_prompt` with the same reference fields, then pass its returned owned asset ID:\n\n```json\n{ \"text\": \"Another sentence.\", \"mode\": \"clone\", \"voice_clone_prompt\": \"RETURNED_ASSET_ID\" }\n```\n\nClone prompts are validated JSON embeddings and codec frames, not executable pickle files. Do not invent IDs or codes. Standalone speech data can become a reference: use its local JSON asset path. The runtime regenerates a bounded reference in memory; the performance may vary. Existing audio recordings remain usable references. Clone mode does not support freeform delivery instructions; choose design/custom when you need those controls. Reference fields, preset `voice` and `voice_description` are mutually specific to their modes.\n\n## Languages, batches and generation\n\nLanguage defaults to English. Supported: Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish and Italian; Auto infers the language. Greek is unsupported.\n\nText is limited to 2000 characters per clip. A `text` array of 1–8 entries generates sequential clips. Language, voice, instructions, voice_description, filename and reference fields can be scalars, singleton lists or lists matching the batch. Mode and sampling settings apply to the batch. Completed clips stay attached if a later entry fails: never rerun the whole batch automatically.\n\n`max_new_tokens` defaults to 2048 (range 2–8192). It is an audio generation budget, not a word count; Qwen uses approximately 12 codec steps per second. `finish_reason=length` means the clip may be incomplete: split the passage or deliberately increase the budget. An explicit `seed` can be used for a one-off generation, but chat replay does not retain it. Play generates a fresh performance each time using the current service. The message keeps the spoken transcript, voice, language and delivery instructions; a described or cloned voice keeps its identity choices as well. There is no saved model/runtime lock.\n\nGeneration controls: `do_sample` (default true), `top_k` (integer ≥0, default 50), `top_p` (0–1, exclusive of 0, default 1), `temperature` (>0, default 0.9), `repetition_penalty` (>0, default 1.05), `seed`, and `max_new_tokens` (2–8192, default 2048). These control the main talker's variation, not emotion, volume or voice identity. The secondary audio decoder chooses its highest-scoring tokens deterministically; its sampling controls and custom end-token overrides are unavailable. HTTP audio streaming is automatic and has no `non_streaming_mode` switch. `filename` names standalone narration data: a plain `.json` filename, default `clara-speech.json`. Chat speech is labeled Speech and owns its settings in the message.\n\nStreaming playback starts after 1.5 seconds of audio are buffered; shorter passages start when generation finishes. If generation falls behind, playback refills without skipping audio or restarting the passage. Stop cancels generation and playback; the message keeps its replay settings. No new speech PCM/WAV is kept on disk. Existing recordings are untouched.\n\nWith automatic playback disabled, chat speech saves its words and delivery settings without synthesizing or speaking them. Standalone media-only narration keeps internal speech data instead. The receipt says it is ready, not that it has been spoken. Comic narration regenerates when its player requests it. Ordinary CustomVoice stays loaded on the CPU; design and clone checkpoints load on demand. Speech does not unload the chat model. See [runtime operation](qwen-tts-runtime.md).\n\nFor the dedicated Linux phone speaker, call `generate_speech` with `output: \"phone\"`; the default remains `clara`. The same streaming CPU engine and automatic-playback setting apply. The output choice is not a voice setting or a saved audio file. See [My phone display](phone-display.md).\n\n\n{\"voices\":[\"Fixture voice\"],\"languages\":[\"English\",\"Greek\"]}"
+			}
+		},
+		{
+			"label": "callback-speech_voices-1",
+			"mode": "callback",
+			"name": "speech_voices",
+			"args": {},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "speech-voices",
+					"fields": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "callback-generate_speech-2",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "text must be a string"
+			}
+		},
+		{
+			"label": "callback-generate_speech-3",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": " Exact words 🌿 "
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": " Exact words 🌿 ",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": " Exact words 🌿 ",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "d7f74fde-80f0-4b9d-9389-983618f42983",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "d7f74fde-80f0-4b9d-9389-983618f42983",
+							"transcript": " Exact words 🌿 ",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-4",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": 3
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "text must be a string"
+			}
+		},
+		{
+			"label": "callback-generate_speech-5",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": " "
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "text is required"
+			}
+		},
+		{
+			"label": "callback-generate_speech-6",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Speech text must be at most 2000 characters; split longer passages"
+			}
+		},
+		{
+			"label": "callback-generate_speech-7",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Speech text must be at most 2000 characters; split longer passages"
+			}
+		},
+		{
+			"label": "callback-generate_speech-8",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"ignored": true
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Unsupported speech parameter: ignored"
+			}
+		},
+		{
+			"label": "callback-generate_speech-9",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"output": "bad"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "output must be clara or phone"
+			}
+		},
+		{
+			"label": "callback-generate_speech-10",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "invalid"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Invalid speech mode"
+			}
+		},
+		{
+			"label": "callback-generate_speech-11",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "design",
+				"voice_description": "Warm voice"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "design",
+							"language": "English",
+							"voice_description": "Warm voice"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "design",
+						"language": "English",
+						"voice_description": "Warm voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "77eb1d3f-b9ff-4e62-8c96-27948d72c6f9",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "77eb1d3f-b9ff-4e62-8c96-27948d72c6f9",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "design",
+								"language": "English",
+								"voice_description": "Warm voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-12",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "custom",
+				"voice_description": ""
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice_description is supported only in design mode, at most 1000 characters"
+			}
+		},
+		{
+			"label": "callback-generate_speech-13",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "design",
+				"voice": "Specific"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice is supported only in custom mode"
+			}
+		},
+		{
+			"label": "callback-generate_speech-14",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"voice": ""
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "21ec2cd5-a052-4e0f-93fb-f43fba517e19",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "21ec2cd5-a052-4e0f-93fb-f43fba517e19",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-15",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"voice": false
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice must be a string"
+			}
+		},
+		{
+			"label": "callback-generate_speech-16",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"instructions": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "instructions must be at most 1000 characters"
+			}
+		},
+		{
+			"label": "callback-generate_speech-17",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "design",
+				"voice_description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice_description is supported only in design mode, at most 1000 characters"
+			}
+		},
+		{
+			"label": "callback-generate_speech-18",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"seed": 3,
+				"temperature": 0.7,
+				"do_sample": false,
+				"top_k": 0,
+				"top_p": 1,
+				"repetition_penalty": 1,
+				"max_new_tokens": 8192
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"seed": 3,
+							"do_sample": false,
+							"top_k": 0,
+							"top_p": 1,
+							"temperature": 0.7,
+							"repetition_penalty": 1,
+							"max_new_tokens": 8192,
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {
+						"seed": 3,
+						"do_sample": false,
+						"top_k": 0,
+						"top_p": 1,
+						"temperature": 0.7,
+						"repetition_penalty": 1,
+						"max_new_tokens": 8192
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "eddfde65-736d-4a15-82de-9dfcf398467f",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "eddfde65-736d-4a15-82de-9dfcf398467f",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-19",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"seed": "3",
+				"do_sample": "false"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"seed": 3,
+							"do_sample": false,
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {
+						"seed": 3,
+						"do_sample": false
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "ed10713d-e01b-42f3-b00c-89cdff2ddfd3",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "ed10713d-e01b-42f3-b00c-89cdff2ddfd3",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-20",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"seed": 0.5
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "seed must be an integer"
+			}
+		},
+		{
+			"label": "callback-generate_speech-21",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"top_p": 0
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "top_p is outside its documented range"
+			}
+		},
+		{
+			"label": "callback-generate_speech-22",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"max_new_tokens": 8193
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens is outside its documented range"
+			}
+		},
+		{
+			"label": "callback-generate_speech-23",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"max_new_tokens": 1
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens is outside its documented range"
+			}
+		},
+		{
+			"label": "callback-generate_speech-24",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"reference_text": " Exact reference "
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRmZpeHR1cmVXQVZF",
+							"reference_text": " Exact reference "
+						}
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": {
+								"speaker": "fixture",
+								"embedding": [0.25, 0.5]
+							}
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": {
+							"speaker": "fixture",
+							"embedding": [0.25, 0.5]
+						}
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "ef232520-d3d9-48a8-8c92-e9795c6598ca",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "ef232520-d3d9-48a8-8c92-e9795c6598ca",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": {
+									"speaker": "fixture",
+									"embedding": [0.25, 0.5]
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-25",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"x_vector_only_mode": true
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRmZpeHR1cmVXQVZF",
+							"x_vector_only_mode": true
+						}
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": {
+								"speaker": "fixture",
+								"embedding": [0.25, 0.5]
+							}
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": {
+							"speaker": "fixture",
+							"embedding": [0.25, 0.5]
+						}
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "b5ef3724-49c3-42d4-805f-3e9a8ee86476",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "b5ef3724-49c3-42d4-805f-3e9a8ee86476",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": {
+									"speaker": "fixture",
+									"embedding": [0.25, 0.5]
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-26",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"reference_path": "$ROOT/speech-tool-sources/reference.json",
+				"reference_text": "Reference recipe"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "speechAudio",
+					"input": {
+						"input": "Reusable reference",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRigAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQQAAAABAAIA",
+							"reference_text": "Reference recipe"
+						}
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": {
+								"speaker": "fixture",
+								"embedding": [0.25, 0.5]
+							}
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": {
+							"speaker": "fixture",
+							"embedding": [0.25, 0.5]
+						}
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "3462afa2-9567-4380-9b35-e2753cf82613",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "3462afa2-9567-4380-9b35-e2753cf82613",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": {
+									"speaker": "fixture",
+									"embedding": [0.25, 0.5]
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-27",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "clone-prompt"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": {
+								"speaker": "saved",
+								"embedding": [0.1]
+							}
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": {
+							"speaker": "saved",
+							"embedding": [0.1]
+						}
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "4cbec4d2-90d1-49fe-8a0b-69ca81caf0db",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "4cbec4d2-90d1-49fe-8a0b-69ca81caf0db",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": {
+									"speaker": "saved",
+									"embedding": [0.1]
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-28",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "clone-array"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": []
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": []
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "acf09ddb-ecd8-4ae0-8fca-2e8dfe8fa9ec",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "acf09ddb-ecd8-4ae0-8fca-2e8dfe8fa9ec",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": []
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-29",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "clone-invalid"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+			}
+		},
+		{
+			"label": "callback-generate_speech-30",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "clone-prompt",
+				"reference_text": "conflict"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice_clone_prompt replaces reference_path, reference_text and x_vector_only_mode; do not combine them"
+			}
+		},
+		{
+			"label": "callback-generate_speech-31",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "not-audio"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice_clone_prompt must be an owned prompt asset ID from create_speech_clone_prompt"
+			}
+		},
+		{
+			"label": "callback-generate_speech-32",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"instructions": "Not allowed"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Clone mode does not support instructions"
+			}
+		},
+		{
+			"label": "callback-generate_speech-33",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"reference_text": "wrong mode"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Reference audio, prompt and x_vector_only_mode require clone mode"
+			}
+		},
+		{
+			"label": "callback-generate_speech-34",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": ["First", "Second"],
+				"language": ["English"],
+				"voice": ["One", "Two"]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "First",
+							"mode": "custom",
+							"language": "English",
+							"voice": "One"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "First",
+						"mode": "custom",
+						"language": "English",
+						"voice": "One"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Second",
+							"mode": "custom",
+							"language": "English",
+							"voice": "Two"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Second",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Two"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.\nSpeech streamed on Clara.",
+					"attachments": [
+						{
+							"assetId": "eb0a37ad-e99e-4b95-aa32-ae593d89d1c2",
+							"transcript": "First",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "One"
+							}
+						},
+						{
+							"assetId": "82526031-e383-4a1e-9ea6-508568e55e60",
+							"transcript": "Second",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Two"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-35",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": []
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "A speech batch must contain 1-8 texts"
+			}
+		},
+		{
+			"label": "callback-generate_speech-36",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": ["One", 3]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "text must be a string"
+			}
+		},
+		{
+			"label": "callback-generate_speech-37",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": ["One", "Two"],
+				"language": ["English", "Greek", "Italian"]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "language must be a scalar, singleton list, or match the number of texts"
+			}
+		},
+		{
+			"label": "callback-generate_speech-38",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": ["One", "Two"],
+				"filename": ["one.json", "two.json"]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "One",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "One",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Two",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Two",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.\nSpeech streamed on Clara.",
+					"attachments": [
+						{
+							"assetId": "d9f480ec-614e-4d85-bd07-94b943aef990",
+							"transcript": "One",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						},
+						{
+							"assetId": "d19a3900-ea64-4508-a21a-cce7becbbe0d",
+							"transcript": "Two",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-39",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": ["One", "Two"],
+				"mode": ["custom"]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "mode must be a string"
+			}
+		},
+		{
+			"label": "callback-generate_speech-40",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Stored recipe"
+			},
+			"context": {
+				"parentJobId": "original-parent-job"
+			},
+			"autoPlay": false,
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Stored recipe",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				}
+			],
+			"created": {
+				"ed807862-7929-4e0c-a270-5744d3465579.json": "eyJ0ZXh0IjoiU3RvcmVkIHJlY2lwZSIsIm1vZGUiOiJjdXN0b20iLCJsYW5ndWFnZSI6IkVuZ2xpc2giLCJ2b2ljZSI6IkZpeHR1cmUgdm9pY2UifQ==",
+				"ed807862-7929-4e0c-a270-5744d3465579.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1zcGVlY2guanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiJlZDgwNzg2Mi03OTI5LTRlMGMtYTI3MC01NzQ0ZDM0NjU1NzkiLCJtaW1lVHlwZSI6ImF1ZGlvL3ZuZC5jbGFyYS5zcGVlY2granNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsiaW5wdXQiOiJTdG9yZWQgcmVjaXBlIiwibGFuZ3VhZ2UiOiJFbmdsaXNoIiwibW9kZSI6ImN1c3RvbSIsInRleHQiOiJTdG9yZWQgcmVjaXBlIn0sInByb21wdCI6IlN0b3JlZCByZWNpcGUiLCJzZXNzaW9uX2lkIjpudWxsLCJ0b29sIjoiZ2VuZXJhdGVfc3BlZWNoIn0sInNoYTI1NiI6ImNiNWM0YWNlZTBiMTNiYWMwNzAyMjI0MDUyMTA4NTAwZWJhYTQ1NzMyOTg1MGU4MTFkODU0NjYwMjJhYjU1OTUiLCJzaXplQnl0ZXMiOjg1LCJzb3VyY2UiOiJ0b29sIiwic3RvcmFnZUtleSI6ImVkODA3ODYyLTc5MjktNGUwYy1hMjcwLTU3NDRkMzQ2NTU3OS5qc29uIiwidGFncyI6W10sIndpZHRoIjpudWxsfQo="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech ready. Automatic playback is disabled; Play generates and streams it.",
+					"data": {
+						"asset_id": "ed807862-7929-4e0c-a270-5744d3465579",
+						"speech": true,
+						"played": false
+					},
+					"attachments": [
+						{
+							"assetId": "ed807862-7929-4e0c-a270-5744d3465579",
+							"transcript": "Stored recipe"
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-41",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Phone",
+				"output": "phone"
+			},
+			"context": {
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Phone",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeechOnDisplay",
+					"speech": {
+						"text": "Phone",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {
+				"0a05cfef-98a5-477a-a8ca-f8cde91f8193.json": "eyJ0ZXh0IjoiUGhvbmUiLCJtb2RlIjoiY3VzdG9tIiwibGFuZ3VhZ2UiOiJFbmdsaXNoIiwidm9pY2UiOiJGaXh0dXJlIHZvaWNlIn0=",
+				"0a05cfef-98a5-477a-a8ca-f8cde91f8193.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1zcGVlY2guanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiIwYTA1Y2ZlZi05OGE1LTQ3N2EtYThjYS1mOGNkZTkxZjgxOTMiLCJtaW1lVHlwZSI6ImF1ZGlvL3ZuZC5jbGFyYS5zcGVlY2granNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsiaW5wdXQiOiJQaG9uZSIsImxhbmd1YWdlIjoiRW5nbGlzaCIsIm1vZGUiOiJjdXN0b20iLCJvdXRwdXQiOiJwaG9uZSIsInRleHQiOiJQaG9uZSJ9LCJwcm9tcHQiOiJQaG9uZSIsInNlc3Npb25faWQiOm51bGwsInRvb2wiOiJnZW5lcmF0ZV9zcGVlY2gifSwic2hhMjU2IjoiMWVlOWYwMjBjYmVmNzI4NzcwY2ZlMWExNzAzNTlmMWY1OTI5YzZjYzFhYWVmOWJjOTcwNGYxOWU1YmQxYjEyMyIsInNpemVCeXRlcyI6NzcsInNvdXJjZSI6InRvb2wiLCJzdG9yYWdlS2V5IjoiMGEwNWNmZWYtOThhNS00NzdhLWE4Y2EtZjhjZGU5MWY4MTkzLmpzb24iLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg=="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on the phone.",
+					"data": {
+						"asset_id": "0a05cfef-98a5-477a-a8ca-f8cde91f8193",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "0a05cfef-98a5-477a-a8ca-f8cde91f8193",
+							"transcript": "Phone"
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-42",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"filename": "../invalid.json"
+			},
+			"context": {
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "filename must be a JSON filename without a path"
+			}
+		},
+		{
+			"label": "callback-generate_speech-43",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"filename": "not-json.wav"
+			},
+			"context": {
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "filename must be a JSON filename without a path"
+			}
+		},
+		{
+			"label": "callback-generate_speech-44",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"filename": "../embedded.json"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "9c9b6955-8a5f-4a47-9878-af22809caa4b",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "9c9b6955-8a5f-4a47-9878-af22809caa4b",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-45",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello"
+			},
+			"autoPlay": false,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech ready. Automatic playback is disabled; Play generates and streams it.",
+					"data": {
+						"speech_id": "cd39666b-e6d5-42ba-8ce4-d5febcfe8af8",
+						"speech": true,
+						"played": false
+					},
+					"attachments": [
+						{
+							"assetId": "cd39666b-e6d5-42ba-8ce4-d5febcfe8af8",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-46",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello"
+			},
+			"playFailureAt": 1,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": false,
+					"text": "Speech playback failed: Controlled playback failure. Use Play to retry deliberately. Do not automatically repeat the passage.",
+					"data": {
+						"speech_id": "af260a36-c734-4ffc-84fa-cba5ef8e2814",
+						"speech": true,
+						"played": false
+					},
+					"attachments": [
+						{
+							"assetId": "af260a36-c734-4ffc-84fa-cba5ef8e2814",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-47",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello"
+			},
+			"playFailureAt": 1,
+			"playError": "Playback stopped",
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech stopped. Replay data kept in the message.",
+					"data": {
+						"speech_id": "f0fb3c0e-924d-4653-80d6-d9500e468a49",
+						"speech": true,
+						"played": false
+					},
+					"attachments": [
+						{
+							"assetId": "f0fb3c0e-924d-4653-80d6-d9500e468a49",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-48",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello"
+			},
+			"finishReason": "length",
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara. The token budget was reached; this passage may be incomplete.",
+					"data": {
+						"speech_id": "64f3f40b-28c7-4a74-ab20-78a94751e377",
+						"speech": true,
+						"played": true,
+						"finish_reason": "length",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "64f3f40b-28c7-4a74-ab20-78a94751e377",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-49",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": ["First", "Second"]
+			},
+			"playFailureAt": 2,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "First",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "First",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Second",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Second",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": false,
+					"text": "Speech streamed on Clara.\nSpeech playback failed: Controlled playback failure. Use Play to retry deliberately. Do not automatically repeat the passage.",
+					"attachments": [
+						{
+							"assetId": "8a4bf211-e87b-4428-bd3a-cfbe37382340",
+							"transcript": "First",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						},
+						{
+							"assetId": "5406e74e-e9fc-4f66-8f1a-66942a168933",
+							"transcript": "Second",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-50",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": ["First", "Second"]
+			},
+			"prepareFailureAt": 2,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "First",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "First",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Second",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.\nBatch stopped after 1 completed clips: Controlled voice preparation failed. Completed clips are already attached; do not regenerate the whole batch.",
+					"attachments": [
+						{
+							"assetId": "ed007ba1-ad92-4b67-8d48-2cfe7d6dc1b9",
+							"transcript": "First",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "callback-generate_speech-51",
+			"mode": "callback",
+			"name": "generate_speech",
+			"args": {
+				"text": "Cancelled"
+			},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-52",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "reference_path must be a string"
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-53",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"reference_text": "Exact reference"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRmZpeHR1cmVXQVZF",
+							"reference_text": "Exact reference"
+						}
+					}
+				}
+			],
+			"created": {
+				"000d612b-2ba8-40c8-823f-69ca817f9121.json": "eyJzcGVha2VyIjoiZml4dHVyZSIsImVtYmVkZGluZyI6WzAuMjUsMC41XX0=",
+				"000d612b-2ba8-40c8-823f-69ca817f9121.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1jbG9uZS1wcm9tcHQuanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiIwMDBkNjEyYi0yYmE4LTQwYzgtODIzZi02OWNhODE3ZjkxMjEiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5jbGFyYS52b2ljZS1jbG9uZS1wcm9tcHQranNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsicmVmZXJlbmNlX3BhdGgiOiIkUk9PVC9zcGVlY2gtdG9vbC1zb3VyY2VzL3JlZmVyZW5jZS53YXYiLCJyZWZlcmVuY2VfdGV4dCI6IkV4YWN0IHJlZmVyZW5jZSJ9LCJzZXNzaW9uX2lkIjoib3JpZ2luYWwtc3BlZWNoLXNlc3Npb24iLCJ0b29sIjoiY3JlYXRlX3NwZWVjaF9jbG9uZV9wcm9tcHQifSwic2hhMjU2IjoiNTE1ODAwMmEzZWQyNDJmMmQ4OTU0MTEyNzU4MGMyNmI1MDBhZjRjOGQzNDlmNjhjN2RiMGYxZWFjNTk5YTMzZiIsInNpemVCeXRlcyI6NDQsInNvdXJjZSI6InRvb2wiLCJzdG9yYWdlS2V5IjoiMDAwZDYxMmItMmJhOC00MGM4LTgyM2YtNjljYTgxN2Y5MTIxLmpzb24iLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg=="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Reusable voice clone prompt created. Pass its asset ID as voice_clone_prompt to generate_speech in clone mode. No speech was generated or played.",
+					"data": {
+						"voice_clone_prompt": "000d612b-2ba8-40c8-823f-69ca817f9121",
+						"filename": "clara-clone-prompt.json"
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-54",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"x_vector_only_mode": true
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRmZpeHR1cmVXQVZF",
+							"x_vector_only_mode": true
+						}
+					}
+				}
+			],
+			"created": {
+				"85fc1516-ddfe-42b4-84b3-1ff528b84eda.json": "eyJzcGVha2VyIjoiZml4dHVyZSIsImVtYmVkZGluZyI6WzAuMjUsMC41XX0=",
+				"85fc1516-ddfe-42b4-84b3-1ff528b84eda.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1jbG9uZS1wcm9tcHQuanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiI4NWZjMTUxNi1kZGZlLTQyYjQtODRiMy0xZmY1MjhiODRlZGEiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5jbGFyYS52b2ljZS1jbG9uZS1wcm9tcHQranNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsicmVmZXJlbmNlX3BhdGgiOiIkUk9PVC9zcGVlY2gtdG9vbC1zb3VyY2VzL3JlZmVyZW5jZS53YXYiLCJ4X3ZlY3Rvcl9vbmx5X21vZGUiOnRydWV9LCJzZXNzaW9uX2lkIjoib3JpZ2luYWwtc3BlZWNoLXNlc3Npb24iLCJ0b29sIjoiY3JlYXRlX3NwZWVjaF9jbG9uZV9wcm9tcHQifSwic2hhMjU2IjoiNTE1ODAwMmEzZWQyNDJmMmQ4OTU0MTEyNzU4MGMyNmI1MDBhZjRjOGQzNDlmNjhjN2RiMGYxZWFjNTk5YTMzZiIsInNpemVCeXRlcyI6NDQsInNvdXJjZSI6InRvb2wiLCJzdG9yYWdlS2V5IjoiODVmYzE1MTYtZGRmZS00MmI0LTg0YjMtMWZmNTI4Yjg0ZWRhLmpzb24iLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg=="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Reusable voice clone prompt created. Pass its asset ID as voice_clone_prompt to generate_speech in clone mode. No speech was generated or played.",
+					"data": {
+						"voice_clone_prompt": "85fc1516-ddfe-42b4-84b3-1ff528b84eda",
+						"filename": "clara-clone-prompt.json"
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-55",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "reference_text must be a string"
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-56",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.json",
+				"reference_text": "Recipe"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "speechAudio",
+					"input": {
+						"input": "Reusable reference",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRigAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQQAAAABAAIA",
+							"reference_text": "Recipe"
+						}
+					}
+				}
+			],
+			"created": {
+				"8614f263-a203-4e86-b52f-7b6101ac07a2.json": "eyJzcGVha2VyIjoiZml4dHVyZSIsImVtYmVkZGluZyI6WzAuMjUsMC41XX0=",
+				"8614f263-a203-4e86-b52f-7b6101ac07a2.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1jbG9uZS1wcm9tcHQuanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiI4NjE0ZjI2My1hMjAzLTRlODYtYjUyZi03YjYxMDFhYzA3YTIiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5jbGFyYS52b2ljZS1jbG9uZS1wcm9tcHQranNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsicmVmZXJlbmNlX3BhdGgiOiIkUk9PVC9zcGVlY2gtdG9vbC1zb3VyY2VzL3JlZmVyZW5jZS5qc29uIiwicmVmZXJlbmNlX3RleHQiOiJSZWNpcGUifSwic2Vzc2lvbl9pZCI6Im9yaWdpbmFsLXNwZWVjaC1zZXNzaW9uIiwidG9vbCI6ImNyZWF0ZV9zcGVlY2hfY2xvbmVfcHJvbXB0In0sInNoYTI1NiI6IjUxNTgwMDJhM2VkMjQyZjJkODk1NDExMjc1ODBjMjZiNTAwYWY0YzhkMzQ5ZjY4YzdkYjBmMWVhYzU5OWEzM2YiLCJzaXplQnl0ZXMiOjQ0LCJzb3VyY2UiOiJ0b29sIiwic3RvcmFnZUtleSI6Ijg2MTRmMjYzLWEyMDMtNGU4Ni1iNTJmLTdiNjEwMWFjMDdhMi5qc29uIiwidGFncyI6W10sIndpZHRoIjpudWxsfQo="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Reusable voice clone prompt created. Pass its asset ID as voice_clone_prompt to generate_speech in clone mode. No speech was generated or played.",
+					"data": {
+						"voice_clone_prompt": "8614f263-a203-4e86-b52f-7b6101ac07a2",
+						"filename": "clara-clone-prompt.json"
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-57",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/invalid.json",
+				"reference_text": "Invalid JSON"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Unexpected token 'o', \"not JSON\" is not valid JSON"
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-58",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/not-recipe.json",
+				"reference_text": "Not a recipe"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Reference JSON is not a speech recipe"
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-59",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/directory",
+				"reference_text": "Directory"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Reference must be a local audio file at most 10 MiB"
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-60",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/oversized.wav",
+				"reference_text": "Oversized"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Reference must be a local audio file at most 10 MiB"
+			}
+		},
+		{
+			"label": "callback-create_speech_clone_prompt-61",
+			"mode": "callback",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"reference_text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "reference_text must be at most 2000 characters"
+			}
+		},
+		{
+			"label": "callback-speech_inputs-62",
+			"mode": "callback",
+			"name": "speech_inputs",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioInputs"
+				},
+				{
+					"method": "audioRequest",
+					"op": "recognition-status",
+					"fields": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Clara's microphones and speech recognition capabilities.",
+					"data": {
+						"inputs": [
+							{
+								"id": "fixture-microphone",
+								"name": "Fixture microphone"
+							}
+						],
+						"selected_inputs": ["fixture-microphone"],
+						"recognition": {
+							"ok": true,
+							"model": "fixture-asr",
+							"languages": ["English", "Greek"],
+							"defaults": {
+								"max_new_tokens": 128
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-speech_inputs-63",
+			"mode": "callback",
+			"name": "speech_inputs",
+			"args": {},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioInputs"
+				},
+				{
+					"method": "audioRequest",
+					"op": "recognition-status",
+					"fields": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-64",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Supply exactly one of audio_path or asset_id"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-65",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"audio_path": "$ROOT/speech-tool-sources/reference.wav"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Path must stay inside @/"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-66",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"language": " auto ",
+				"context": " Exact ASR context ",
+				"max_new_tokens": "128"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {
+							"context": " Exact ASR context ",
+							"max_new_tokens": 128
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-67",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"language": " Greek "
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {
+							"language": "Greek"
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-68",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "not-audio"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Source must be an audio file"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-69",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "missing"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Audio asset is unavailable"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-70",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"audio_path": "$ROOT/speech-tool-sources/reference.wav",
+				"asset_id": "audio"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Supply exactly one of audio_path or asset_id"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-71",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"audio_path": " ",
+				"asset_id": "audio"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-72",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": 3
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "asset_id must be a string"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-73",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"language": 3
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "language must be a string"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-74",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"max_new_tokens": 0
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens must be a positive safe integer"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-75",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"max_new_tokens": 1.5
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens must be a positive safe integer"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-76",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"max_new_tokens": 9007199254740992
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens must be a positive safe integer"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-77",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio"
+			},
+			"transcript": "",
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "No speech detected.",
+					"data": {
+						"transcript": "",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-78",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio"
+			},
+			"recognitionFailure": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"error": "Controlled recognition failed"
+			}
+		},
+		{
+			"label": "callback-transcribe_audio-79",
+			"mode": "callback",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio"
+			},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "callback-listen_to_speech-80",
+			"mode": "callback",
+			"name": "listen_to_speech",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 5,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"microphone": "Fixture microphone",
+						"asset_id": "recorded"
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-listen_to_speech-81",
+			"mode": "callback",
+			"name": "listen_to_speech",
+			"args": {
+				"duration_seconds": "0.5",
+				"language": "Greek",
+				"context": "Exact",
+				"max_new_tokens": 20
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 0.5,
+					"options": {
+						"language": "Greek",
+						"context": "Exact",
+						"max_new_tokens": 20
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"microphone": "Fixture microphone",
+						"asset_id": "recorded"
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-listen_to_speech-82",
+			"mode": "callback",
+			"name": "listen_to_speech",
+			"args": {
+				"duration_seconds": "bad"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "duration_seconds must be a finite number"
+			}
+		},
+		{
+			"label": "callback-listen_to_speech-83",
+			"mode": "callback",
+			"name": "listen_to_speech",
+			"args": {
+				"max_new_tokens": 0
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens must be a positive safe integer"
+			}
+		},
+		{
+			"label": "callback-listen_to_speech-84",
+			"mode": "callback",
+			"name": "listen_to_speech",
+			"args": {
+				"duration_seconds": -1
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": -1,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"microphone": "Fixture microphone",
+						"asset_id": "recorded"
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-listen_to_speech-85",
+			"mode": "callback",
+			"name": "listen_to_speech",
+			"args": {},
+			"recognitionFailure": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 5,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Transcription failed: Controlled recognition failed. The recording is saved for retry. Do not record again automatically; use transcribe_audio with this asset_id to retry.",
+					"data": {
+						"asset_id": "recorded",
+						"transcriptionStatus": "error"
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-listen_to_speech-86",
+			"mode": "callback",
+			"name": "listen_to_speech",
+			"args": {},
+			"transcript": "",
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 5,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "No speech detected.",
+					"data": {
+						"transcript": "",
+						"language": "English",
+						"microphone": "Fixture microphone",
+						"asset_id": "recorded"
+					}
+				}
+			}
+		},
+		{
+			"label": "callback-listen_to_speech-87",
+			"mode": "callback",
+			"name": "listen_to_speech",
+			"args": {},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 5,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "registry-speech_voices-0",
+			"mode": "registry",
+			"name": "speech_voices",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "speech-voices",
+					"fields": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": "# Generate speech\n\n`generate_speech` uses Qwen3-TTS 1.7B INT8 on Clara's CPU. Chat speech stores its text and replay settings directly in the message attachment; generated audio is never saved. There is no separate media-library file for chat speech. With automatic playback enabled, speech is generated and streamed to Clara's selected output with a 1.5-second buffer. Play on Clara or Play on this device generates a fresh rendition of the saved words and delivery choices. Do not automatically repeat failed or uncertain passages.\n\n`speech_voices({})` returns this guide plus live modes, speakers, languages and model revisions. Plain `text` is spoken verbatim. Put delivery directions in `instructions`, not in text or inline model tags.\n\n## Default voice: Vivian\n\n```json\n{\n  \"text\": \"I'm here. Take your time.\",\n  \"instructions\": \"Speak softly, warmly and reassuringly, with a gentle pause between sentences.\"\n}\n```\n\nThe default is CustomVoice with Vivian, speaking English. Use `instructions` for delivery without changing the preset.\n\n## Voice design\n\nSelect `mode=design` for a described identity. Its default description requests an adult woman with a warm, clear, slightly husky voice and a native British English accent. `voice_description` changes identity, accent and timbre; `instructions` adds the delivery for this take. Both accept at most 1000 characters. A description requests an accent; listen to confirm it. Designed identity can vary between takes.\n\n```json\n{\n  \"text\": \"Well, that was unexpected.\",\n  \"mode\": \"design\",\n  \"voice_description\": \"An adult woman with a low, resonant voice and a native British English accent.\",\n  \"instructions\": \"Restrained amusement, conversational pace.\",\n  \"seed\": 42\n}\n```\n\n## Built-in speakers\n\n```json\n{\n  \"text\": \"Welcome back.\",\n  \"mode\": \"custom\",\n  \"voice\": \"Ryan\",\n  \"language\": \"English\",\n  \"instructions\": \"Warm, relaxed and quietly pleased.\"\n}\n```\n\nSpeakers: Vivian, Serena, Uncle_Fu, Dylan, Eric, Ryan, Aiden, Ono_Anna and Sohee. They have their own identities and accents: Sohee is a Korean female preset, not a British female voice. Custom mode permits delivery instructions; `voice_description` belongs to design mode.\n\n## Keep a particular voice\n\nUse Base clone mode with a clean, single-speaker recording, 1–30 seconds, at most 10 MiB, mono/stereo and at most 192 kHz. Supply the exact words spoken in the recording as `reference_text`. `reference_path` is an existing local file, not a URL. `x_vector_only_mode=true` allows omission of the transcript but supplies less reference conditioning.\n\n```json\n{\n  \"text\": \"A new sentence in the reference voice.\",\n  \"mode\": \"clone\",\n  \"reference_path\": \"/absolute/path/reference.wav\",\n  \"reference_text\": \"Exact words in the recording.\"\n}\n```\n\nFor repeated use, call `create_speech_clone_prompt` with the same reference fields, then pass its returned owned asset ID:\n\n```json\n{ \"text\": \"Another sentence.\", \"mode\": \"clone\", \"voice_clone_prompt\": \"RETURNED_ASSET_ID\" }\n```\n\nClone prompts are validated JSON embeddings and codec frames, not executable pickle files. Do not invent IDs or codes. Standalone speech data can become a reference: use its local JSON asset path. The runtime regenerates a bounded reference in memory; the performance may vary. Existing audio recordings remain usable references. Clone mode does not support freeform delivery instructions; choose design/custom when you need those controls. Reference fields, preset `voice` and `voice_description` are mutually specific to their modes.\n\n## Languages, batches and generation\n\nLanguage defaults to English. Supported: Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish and Italian; Auto infers the language. Greek is unsupported.\n\nText is limited to 2000 characters per clip. A `text` array of 1–8 entries generates sequential clips. Language, voice, instructions, voice_description, filename and reference fields can be scalars, singleton lists or lists matching the batch. Mode and sampling settings apply to the batch. Completed clips stay attached if a later entry fails: never rerun the whole batch automatically.\n\n`max_new_tokens` defaults to 2048 (range 2–8192). It is an audio generation budget, not a word count; Qwen uses approximately 12 codec steps per second. `finish_reason=length` means the clip may be incomplete: split the passage or deliberately increase the budget. An explicit `seed` can be used for a one-off generation, but chat replay does not retain it. Play generates a fresh performance each time using the current service. The message keeps the spoken transcript, voice, language and delivery instructions; a described or cloned voice keeps its identity choices as well. There is no saved model/runtime lock.\n\nGeneration controls: `do_sample` (default true), `top_k` (integer ≥0, default 50), `top_p` (0–1, exclusive of 0, default 1), `temperature` (>0, default 0.9), `repetition_penalty` (>0, default 1.05), `seed`, and `max_new_tokens` (2–8192, default 2048). These control the main talker's variation, not emotion, volume or voice identity. The secondary audio decoder chooses its highest-scoring tokens deterministically; its sampling controls and custom end-token overrides are unavailable. HTTP audio streaming is automatic and has no `non_streaming_mode` switch. `filename` names standalone narration data: a plain `.json` filename, default `clara-speech.json`. Chat speech is labeled Speech and owns its settings in the message.\n\nStreaming playback starts after 1.5 seconds of audio are buffered; shorter passages start when generation finishes. If generation falls behind, playback refills without skipping audio or restarting the passage. Stop cancels generation and playback; the message keeps its replay settings. No new speech PCM/WAV is kept on disk. Existing recordings are untouched.\n\nWith automatic playback disabled, chat speech saves its words and delivery settings without synthesizing or speaking them. Standalone media-only narration keeps internal speech data instead. The receipt says it is ready, not that it has been spoken. Comic narration regenerates when its player requests it. Ordinary CustomVoice stays loaded on the CPU; design and clone checkpoints load on demand. Speech does not unload the chat model. See [runtime operation](qwen-tts-runtime.md).\n\nFor the dedicated Linux phone speaker, call `generate_speech` with `output: \"phone\"`; the default remains `clara`. The same streaming CPU engine and automatic-playback setting apply. The output choice is not a voice setting or a saved audio file. See [My phone display](phone-display.md).\n\n\n{\"voices\":[\"Fixture voice\"],\"languages\":[\"English\",\"Greek\"]}"
+			}
+		},
+		{
+			"label": "registry-speech_voices-1",
+			"mode": "registry",
+			"name": "speech_voices",
+			"args": {},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "speech-voices",
+					"fields": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "registry-generate_speech-2",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "text must be a string"
+			}
+		},
+		{
+			"label": "registry-generate_speech-3",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": " Exact words 🌿 "
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": " Exact words 🌿 ",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": " Exact words 🌿 ",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "9e44a06b-ebbf-4b65-bc51-690e4ba4bfc0",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "9e44a06b-ebbf-4b65-bc51-690e4ba4bfc0",
+							"transcript": " Exact words 🌿 ",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-4",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": 3
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "text must be a string"
+			}
+		},
+		{
+			"label": "registry-generate_speech-5",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": " "
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "text is required"
+			}
+		},
+		{
+			"label": "registry-generate_speech-6",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Speech text must be at most 2000 characters; split longer passages"
+			}
+		},
+		{
+			"label": "registry-generate_speech-7",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Speech text must be at most 2000 characters; split longer passages"
+			}
+		},
+		{
+			"label": "registry-generate_speech-8",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"ignored": true
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Unsupported speech parameter: ignored"
+			}
+		},
+		{
+			"label": "registry-generate_speech-9",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"output": "bad"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "output must be clara or phone"
+			}
+		},
+		{
+			"label": "registry-generate_speech-10",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "invalid"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Invalid speech mode"
+			}
+		},
+		{
+			"label": "registry-generate_speech-11",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "design",
+				"voice_description": "Warm voice"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "design",
+							"language": "English",
+							"voice_description": "Warm voice"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "design",
+						"language": "English",
+						"voice_description": "Warm voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "d7417099-a261-4a8c-ba9f-5b05735659d8",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "d7417099-a261-4a8c-ba9f-5b05735659d8",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "design",
+								"language": "English",
+								"voice_description": "Warm voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-12",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "custom",
+				"voice_description": ""
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice_description is supported only in design mode, at most 1000 characters"
+			}
+		},
+		{
+			"label": "registry-generate_speech-13",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "design",
+				"voice": "Specific"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice is supported only in custom mode"
+			}
+		},
+		{
+			"label": "registry-generate_speech-14",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"voice": ""
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "93a0b8ed-41dc-4405-826e-0e25dd50aa4e",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "93a0b8ed-41dc-4405-826e-0e25dd50aa4e",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-15",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"voice": false
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice must be a string"
+			}
+		},
+		{
+			"label": "registry-generate_speech-16",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"instructions": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "instructions must be at most 1000 characters"
+			}
+		},
+		{
+			"label": "registry-generate_speech-17",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "design",
+				"voice_description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice_description is supported only in design mode, at most 1000 characters"
+			}
+		},
+		{
+			"label": "registry-generate_speech-18",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"seed": 3,
+				"temperature": 0.7,
+				"do_sample": false,
+				"top_k": 0,
+				"top_p": 1,
+				"repetition_penalty": 1,
+				"max_new_tokens": 8192
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"seed": 3,
+							"do_sample": false,
+							"top_k": 0,
+							"top_p": 1,
+							"temperature": 0.7,
+							"repetition_penalty": 1,
+							"max_new_tokens": 8192,
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {
+						"seed": 3,
+						"do_sample": false,
+						"top_k": 0,
+						"top_p": 1,
+						"temperature": 0.7,
+						"repetition_penalty": 1,
+						"max_new_tokens": 8192
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "e12ace3f-5a32-460c-9459-0f5800db2308",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "e12ace3f-5a32-460c-9459-0f5800db2308",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-19",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"seed": "3",
+				"do_sample": "false"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"seed": 3,
+							"do_sample": false,
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {
+						"seed": 3,
+						"do_sample": false
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "cb9b71b7-19b2-400c-8f7b-5cc07c6cd567",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "cb9b71b7-19b2-400c-8f7b-5cc07c6cd567",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-20",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"seed": 0.5
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "seed must be an integer"
+			}
+		},
+		{
+			"label": "registry-generate_speech-21",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"top_p": 0
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "top_p is outside its documented range"
+			}
+		},
+		{
+			"label": "registry-generate_speech-22",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"max_new_tokens": 8193
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens is outside its documented range"
+			}
+		},
+		{
+			"label": "registry-generate_speech-23",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"max_new_tokens": 1
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens is outside its documented range"
+			}
+		},
+		{
+			"label": "registry-generate_speech-24",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"reference_text": " Exact reference "
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRmZpeHR1cmVXQVZF",
+							"reference_text": " Exact reference "
+						}
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": {
+								"speaker": "fixture",
+								"embedding": [0.25, 0.5]
+							}
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": {
+							"speaker": "fixture",
+							"embedding": [0.25, 0.5]
+						}
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "9aded59b-0dd5-4d0b-b044-327ca2244e21",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "9aded59b-0dd5-4d0b-b044-327ca2244e21",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": {
+									"speaker": "fixture",
+									"embedding": [0.25, 0.5]
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-25",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"x_vector_only_mode": true
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRmZpeHR1cmVXQVZF",
+							"x_vector_only_mode": true
+						}
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": {
+								"speaker": "fixture",
+								"embedding": [0.25, 0.5]
+							}
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": {
+							"speaker": "fixture",
+							"embedding": [0.25, 0.5]
+						}
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "4ed19010-dfad-44c2-9c79-45d80d8e35aa",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "4ed19010-dfad-44c2-9c79-45d80d8e35aa",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": {
+									"speaker": "fixture",
+									"embedding": [0.25, 0.5]
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-26",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"reference_path": "$ROOT/speech-tool-sources/reference.json",
+				"reference_text": "Reference recipe"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "speechAudio",
+					"input": {
+						"input": "Reusable reference",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRigAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQQAAAABAAIA",
+							"reference_text": "Reference recipe"
+						}
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": {
+								"speaker": "fixture",
+								"embedding": [0.25, 0.5]
+							}
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": {
+							"speaker": "fixture",
+							"embedding": [0.25, 0.5]
+						}
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "a7797066-c12f-4da3-b079-acdeee02cfb1",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "a7797066-c12f-4da3-b079-acdeee02cfb1",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": {
+									"speaker": "fixture",
+									"embedding": [0.25, 0.5]
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-27",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "clone-prompt"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": {
+								"speaker": "saved",
+								"embedding": [0.1]
+							}
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": {
+							"speaker": "saved",
+							"embedding": [0.1]
+						}
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "19c490ee-9710-4a9e-837a-178ea3d6a129",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "19c490ee-9710-4a9e-837a-178ea3d6a129",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": {
+									"speaker": "saved",
+									"embedding": [0.1]
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-28",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "clone-array"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "clone",
+							"language": "English",
+							"voice_clone_prompt": []
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "clone",
+						"language": "English",
+						"voice_clone_prompt": []
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "2f84fd75-9cca-439b-9402-19ed76680bc9",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "2f84fd75-9cca-439b-9402-19ed76680bc9",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "clone",
+								"language": "English",
+								"voice_clone_prompt": []
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-29",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "clone-invalid"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+			}
+		},
+		{
+			"label": "registry-generate_speech-30",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "clone-prompt",
+				"reference_text": "conflict"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice_clone_prompt replaces reference_path, reference_text and x_vector_only_mode; do not combine them"
+			}
+		},
+		{
+			"label": "registry-generate_speech-31",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"voice_clone_prompt": "not-audio"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "voice_clone_prompt must be an owned prompt asset ID from create_speech_clone_prompt"
+			}
+		},
+		{
+			"label": "registry-generate_speech-32",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"mode": "clone",
+				"instructions": "Not allowed"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Clone mode does not support instructions"
+			}
+		},
+		{
+			"label": "registry-generate_speech-33",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"reference_text": "wrong mode"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Reference audio, prompt and x_vector_only_mode require clone mode"
+			}
+		},
+		{
+			"label": "registry-generate_speech-34",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": ["First", "Second"],
+				"language": ["English"],
+				"voice": ["One", "Two"]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "First",
+							"mode": "custom",
+							"language": "English",
+							"voice": "One"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "First",
+						"mode": "custom",
+						"language": "English",
+						"voice": "One"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Second",
+							"mode": "custom",
+							"language": "English",
+							"voice": "Two"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Second",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Two"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.\nSpeech streamed on Clara.",
+					"attachments": [
+						{
+							"assetId": "f721ce73-efdd-46f2-8f04-1cdc713447ca",
+							"transcript": "First",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "One"
+							}
+						},
+						{
+							"assetId": "f8853b75-69c7-4d4e-a8ca-647efccec096",
+							"transcript": "Second",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Two"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-35",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": []
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "A speech batch must contain 1-8 texts"
+			}
+		},
+		{
+			"label": "registry-generate_speech-36",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": ["One", 3]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "One",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "One",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "3",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "3",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.\nSpeech streamed on Clara.",
+					"attachments": [
+						{
+							"assetId": "412f4728-71c7-4b2f-a710-6b6d38586e9d",
+							"transcript": "One",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						},
+						{
+							"assetId": "1a0d5574-10d1-452c-a634-989e80e0d28d",
+							"transcript": "3",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-37",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": ["One", "Two"],
+				"language": ["English", "Greek", "Italian"]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "language must be a scalar, singleton list, or match the number of texts"
+			}
+		},
+		{
+			"label": "registry-generate_speech-38",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": ["One", "Two"],
+				"filename": ["one.json", "two.json"]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "One",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "One",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Two",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Two",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.\nSpeech streamed on Clara.",
+					"attachments": [
+						{
+							"assetId": "4de6a280-15d7-4118-9b0f-6016fec4cc86",
+							"transcript": "One",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						},
+						{
+							"assetId": "c9a85086-a320-4a80-92ac-460e6800721b",
+							"transcript": "Two",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-39",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": ["One", "Two"],
+				"mode": ["custom"]
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "mode must be a string"
+			}
+		},
+		{
+			"label": "registry-generate_speech-40",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Stored recipe"
+			},
+			"context": {
+				"parentJobId": "original-parent-job"
+			},
+			"autoPlay": false,
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Stored recipe",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				}
+			],
+			"created": {
+				"8e5cebd4-8eb4-4272-8937-06a2cd4102ef.json": "eyJ0ZXh0IjoiU3RvcmVkIHJlY2lwZSIsIm1vZGUiOiJjdXN0b20iLCJsYW5ndWFnZSI6IkVuZ2xpc2giLCJ2b2ljZSI6IkZpeHR1cmUgdm9pY2UifQ==",
+				"8e5cebd4-8eb4-4272-8937-06a2cd4102ef.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1zcGVlY2guanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiI4ZTVjZWJkNC04ZWI0LTQyNzItODkzNy0wNmEyY2Q0MTAyZWYiLCJtaW1lVHlwZSI6ImF1ZGlvL3ZuZC5jbGFyYS5zcGVlY2granNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsiaW5wdXQiOiJTdG9yZWQgcmVjaXBlIiwibGFuZ3VhZ2UiOiJFbmdsaXNoIiwibW9kZSI6ImN1c3RvbSIsInRleHQiOiJTdG9yZWQgcmVjaXBlIn0sInByb21wdCI6IlN0b3JlZCByZWNpcGUiLCJzZXNzaW9uX2lkIjpudWxsLCJ0b29sIjoiZ2VuZXJhdGVfc3BlZWNoIn0sInNoYTI1NiI6ImNiNWM0YWNlZTBiMTNiYWMwNzAyMjI0MDUyMTA4NTAwZWJhYTQ1NzMyOTg1MGU4MTFkODU0NjYwMjJhYjU1OTUiLCJzaXplQnl0ZXMiOjg1LCJzb3VyY2UiOiJ0b29sIiwic3RvcmFnZUtleSI6IjhlNWNlYmQ0LThlYjQtNDI3Mi04OTM3LTA2YTJjZDQxMDJlZi5qc29uIiwidGFncyI6W10sIndpZHRoIjpudWxsfQo="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech ready. Automatic playback is disabled; Play generates and streams it.",
+					"data": {
+						"asset_id": "8e5cebd4-8eb4-4272-8937-06a2cd4102ef",
+						"speech": true,
+						"played": false
+					},
+					"attachments": [
+						{
+							"assetId": "8e5cebd4-8eb4-4272-8937-06a2cd4102ef",
+							"transcript": "Stored recipe"
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-41",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Phone",
+				"output": "phone"
+			},
+			"context": {
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Phone",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeechOnDisplay",
+					"speech": {
+						"text": "Phone",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {
+				"7b49fd1a-e553-43bd-8fad-8cb9fa6bf35e.json": "eyJ0ZXh0IjoiUGhvbmUiLCJtb2RlIjoiY3VzdG9tIiwibGFuZ3VhZ2UiOiJFbmdsaXNoIiwidm9pY2UiOiJGaXh0dXJlIHZvaWNlIn0=",
+				"7b49fd1a-e553-43bd-8fad-8cb9fa6bf35e.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1zcGVlY2guanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiI3YjQ5ZmQxYS1lNTUzLTQzYmQtOGZhZC04Y2I5ZmE2YmYzNWUiLCJtaW1lVHlwZSI6ImF1ZGlvL3ZuZC5jbGFyYS5zcGVlY2granNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsiaW5wdXQiOiJQaG9uZSIsImxhbmd1YWdlIjoiRW5nbGlzaCIsIm1vZGUiOiJjdXN0b20iLCJvdXRwdXQiOiJwaG9uZSIsInRleHQiOiJQaG9uZSJ9LCJwcm9tcHQiOiJQaG9uZSIsInNlc3Npb25faWQiOm51bGwsInRvb2wiOiJnZW5lcmF0ZV9zcGVlY2gifSwic2hhMjU2IjoiMWVlOWYwMjBjYmVmNzI4NzcwY2ZlMWExNzAzNTlmMWY1OTI5YzZjYzFhYWVmOWJjOTcwNGYxOWU1YmQxYjEyMyIsInNpemVCeXRlcyI6NzcsInNvdXJjZSI6InRvb2wiLCJzdG9yYWdlS2V5IjoiN2I0OWZkMWEtZTU1My00M2JkLThmYWQtOGNiOWZhNmJmMzVlLmpzb24iLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg=="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on the phone.",
+					"data": {
+						"asset_id": "7b49fd1a-e553-43bd-8fad-8cb9fa6bf35e",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "7b49fd1a-e553-43bd-8fad-8cb9fa6bf35e",
+							"transcript": "Phone"
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-42",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"filename": "../invalid.json"
+			},
+			"context": {
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "filename must be a JSON filename without a path"
+			}
+		},
+		{
+			"label": "registry-generate_speech-43",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"filename": "not-json.wav"
+			},
+			"context": {
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "filename must be a JSON filename without a path"
+			}
+		},
+		{
+			"label": "registry-generate_speech-44",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello",
+				"filename": "../embedded.json"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.",
+					"data": {
+						"speech_id": "b47f5586-644f-4e3c-9571-c22d98dd8a30",
+						"speech": true,
+						"played": true,
+						"finish_reason": "stop",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "b47f5586-644f-4e3c-9571-c22d98dd8a30",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-45",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello"
+			},
+			"autoPlay": false,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech ready. Automatic playback is disabled; Play generates and streams it.",
+					"data": {
+						"speech_id": "bb749901-79b7-48e2-9660-0a6d2859464f",
+						"speech": true,
+						"played": false
+					},
+					"attachments": [
+						{
+							"assetId": "bb749901-79b7-48e2-9660-0a6d2859464f",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-46",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello"
+			},
+			"playFailureAt": 1,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": false,
+					"text": "Speech playback failed: Controlled playback failure. Use Play to retry deliberately. Do not automatically repeat the passage.",
+					"data": {
+						"speech_id": "0e54938b-2681-4187-b261-13136820b817",
+						"speech": true,
+						"played": false
+					},
+					"attachments": [
+						{
+							"assetId": "0e54938b-2681-4187-b261-13136820b817",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-47",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello"
+			},
+			"playFailureAt": 1,
+			"playError": "Playback stopped",
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech stopped. Replay data kept in the message.",
+					"data": {
+						"speech_id": "45b7a89a-3f86-4f91-a55c-7c8ee4d79b52",
+						"speech": true,
+						"played": false
+					},
+					"attachments": [
+						{
+							"assetId": "45b7a89a-3f86-4f91-a55c-7c8ee4d79b52",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-48",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Hello"
+			},
+			"finishReason": "length",
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Hello",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Hello",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara. The token budget was reached; this passage may be incomplete.",
+					"data": {
+						"speech_id": "0afa78c6-8488-4520-b7d3-da1784ad3e5a",
+						"speech": true,
+						"played": true,
+						"finish_reason": "length",
+						"played_ms": 1250
+					},
+					"attachments": [
+						{
+							"assetId": "0afa78c6-8488-4520-b7d3-da1784ad3e5a",
+							"transcript": "Hello",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-49",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": ["First", "Second"]
+			},
+			"playFailureAt": 2,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "First",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "First",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Second",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "Second",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": false,
+					"text": "Speech streamed on Clara.\nSpeech playback failed: Controlled playback failure. Use Play to retry deliberately. Do not automatically repeat the passage.",
+					"attachments": [
+						{
+							"assetId": "800576cc-071e-4f4a-9874-fa0ff98c4efb",
+							"transcript": "First",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						},
+						{
+							"assetId": "28056111-0c39-4554-ae9c-29359d1719c3",
+							"transcript": "Second",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-50",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": ["First", "Second"]
+			},
+			"prepareFailureAt": 2,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "First",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				},
+				{
+					"method": "playSpeech",
+					"speech": {
+						"text": "First",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					},
+					"controls": {}
+				},
+				{
+					"method": "audioRequest",
+					"op": "prepare-speech",
+					"fields": {
+						"input": {
+							"input": "Second",
+							"mode": "custom",
+							"language": "English"
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Speech streamed on Clara.\nBatch stopped after 1 completed clips: Controlled voice preparation failed. Completed clips are already attached; do not regenerate the whole batch.",
+					"attachments": [
+						{
+							"assetId": "4bc0735f-6afa-4fa7-a9d7-ea833eef28a5",
+							"transcript": "First",
+							"speech": {
+								"mode": "custom",
+								"language": "English",
+								"voice": "Fixture voice"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"label": "registry-generate_speech-51",
+			"mode": "registry",
+			"name": "generate_speech",
+			"args": {
+				"text": "Cancelled"
+			},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-52",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "reference_path must be a string"
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-53",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"reference_text": "Exact reference"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRmZpeHR1cmVXQVZF",
+							"reference_text": "Exact reference"
+						}
+					}
+				}
+			],
+			"created": {
+				"5b580b9a-9bca-4c0d-b1ed-e551c7664a53.json": "eyJzcGVha2VyIjoiZml4dHVyZSIsImVtYmVkZGluZyI6WzAuMjUsMC41XX0=",
+				"5b580b9a-9bca-4c0d-b1ed-e551c7664a53.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1jbG9uZS1wcm9tcHQuanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiI1YjU4MGI5YS05YmNhLTRjMGQtYjFlZC1lNTUxYzc2NjRhNTMiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5jbGFyYS52b2ljZS1jbG9uZS1wcm9tcHQranNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsicmVmZXJlbmNlX3BhdGgiOiIkUk9PVC9zcGVlY2gtdG9vbC1zb3VyY2VzL3JlZmVyZW5jZS53YXYiLCJyZWZlcmVuY2VfdGV4dCI6IkV4YWN0IHJlZmVyZW5jZSJ9LCJzZXNzaW9uX2lkIjoib3JpZ2luYWwtc3BlZWNoLXNlc3Npb24iLCJ0b29sIjoiY3JlYXRlX3NwZWVjaF9jbG9uZV9wcm9tcHQifSwic2hhMjU2IjoiNTE1ODAwMmEzZWQyNDJmMmQ4OTU0MTEyNzU4MGMyNmI1MDBhZjRjOGQzNDlmNjhjN2RiMGYxZWFjNTk5YTMzZiIsInNpemVCeXRlcyI6NDQsInNvdXJjZSI6InRvb2wiLCJzdG9yYWdlS2V5IjoiNWI1ODBiOWEtOWJjYS00YzBkLWIxZWQtZTU1MWM3NjY0YTUzLmpzb24iLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg=="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Reusable voice clone prompt created. Pass its asset ID as voice_clone_prompt to generate_speech in clone mode. No speech was generated or played.",
+					"data": {
+						"voice_clone_prompt": "5b580b9a-9bca-4c0d-b1ed-e551c7664a53",
+						"filename": "clara-clone-prompt.json"
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-54",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"x_vector_only_mode": true
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRmZpeHR1cmVXQVZF",
+							"x_vector_only_mode": true
+						}
+					}
+				}
+			],
+			"created": {
+				"fdcf1a26-1c46-4ee8-a74e-4cf8014b7351.json": "eyJzcGVha2VyIjoiZml4dHVyZSIsImVtYmVkZGluZyI6WzAuMjUsMC41XX0=",
+				"fdcf1a26-1c46-4ee8-a74e-4cf8014b7351.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1jbG9uZS1wcm9tcHQuanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiJmZGNmMWEyNi0xYzQ2LTRlZTgtYTc0ZS00Y2Y4MDE0YjczNTEiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5jbGFyYS52b2ljZS1jbG9uZS1wcm9tcHQranNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsicmVmZXJlbmNlX3BhdGgiOiIkUk9PVC9zcGVlY2gtdG9vbC1zb3VyY2VzL3JlZmVyZW5jZS53YXYiLCJ4X3ZlY3Rvcl9vbmx5X21vZGUiOnRydWV9LCJzZXNzaW9uX2lkIjoib3JpZ2luYWwtc3BlZWNoLXNlc3Npb24iLCJ0b29sIjoiY3JlYXRlX3NwZWVjaF9jbG9uZV9wcm9tcHQifSwic2hhMjU2IjoiNTE1ODAwMmEzZWQyNDJmMmQ4OTU0MTEyNzU4MGMyNmI1MDBhZjRjOGQzNDlmNjhjN2RiMGYxZWFjNTk5YTMzZiIsInNpemVCeXRlcyI6NDQsInNvdXJjZSI6InRvb2wiLCJzdG9yYWdlS2V5IjoiZmRjZjFhMjYtMWM0Ni00ZWU4LWE3NGUtNGNmODAxNGI3MzUxLmpzb24iLCJ0YWdzIjpbXSwid2lkdGgiOm51bGx9Cg=="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Reusable voice clone prompt created. Pass its asset ID as voice_clone_prompt to generate_speech in clone mode. No speech was generated or played.",
+					"data": {
+						"voice_clone_prompt": "fdcf1a26-1c46-4ee8-a74e-4cf8014b7351",
+						"filename": "clara-clone-prompt.json"
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-55",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "reference_text must be a string"
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-56",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.json",
+				"reference_text": "Recipe"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "speechAudio",
+					"input": {
+						"input": "Reusable reference",
+						"mode": "custom",
+						"language": "English",
+						"voice": "Fixture voice"
+					}
+				},
+				{
+					"method": "audioRequest",
+					"op": "clone-prompt",
+					"fields": {
+						"input": {
+							"reference_audio": "UklGRigAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQQAAAABAAIA",
+							"reference_text": "Recipe"
+						}
+					}
+				}
+			],
+			"created": {
+				"c3c1e5c0-abfd-4266-b5d2-e9cf491c067c.json": "eyJzcGVha2VyIjoiZml4dHVyZSIsImVtYmVkZGluZyI6WzAuMjUsMC41XX0=",
+				"c3c1e5c0-abfd-4266-b5d2-e9cf491c067c.meta.json": "eyJjcmVhdGVkQXQiOjE3MDAwMDAwMDAwMDAsImRlc2NyaXB0aW9uIjoiIiwiZmlsZW5hbWUiOiJjbGFyYS1jbG9uZS1wcm9tcHQuanNvbiIsImhlaWdodCI6bnVsbCwiaWQiOiJjM2MxZTVjMC1hYmZkLTQyNjYtYjVkMi1lOWNmNDkxYzA2N2MiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5jbGFyYS52b2ljZS1jbG9uZS1wcm9tcHQranNvbiIsInBlb3BsZSI6W10sInByb3ZlbmFuY2UiOnsiam9iX2lkIjoib3JpZ2luYWwtcGFyZW50LWpvYiIsInBhcmFtZXRlcnMiOnsicmVmZXJlbmNlX3BhdGgiOiIkUk9PVC9zcGVlY2gtdG9vbC1zb3VyY2VzL3JlZmVyZW5jZS5qc29uIiwicmVmZXJlbmNlX3RleHQiOiJSZWNpcGUifSwic2Vzc2lvbl9pZCI6Im9yaWdpbmFsLXNwZWVjaC1zZXNzaW9uIiwidG9vbCI6ImNyZWF0ZV9zcGVlY2hfY2xvbmVfcHJvbXB0In0sInNoYTI1NiI6IjUxNTgwMDJhM2VkMjQyZjJkODk1NDExMjc1ODBjMjZiNTAwYWY0YzhkMzQ5ZjY4YzdkYjBmMWVhYzU5OWEzM2YiLCJzaXplQnl0ZXMiOjQ0LCJzb3VyY2UiOiJ0b29sIiwic3RvcmFnZUtleSI6ImMzYzFlNWMwLWFiZmQtNDI2Ni1iNWQyLWU5Y2Y0OTFjMDY3Yy5qc29uIiwidGFncyI6W10sIndpZHRoIjpudWxsfQo="
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Reusable voice clone prompt created. Pass its asset ID as voice_clone_prompt to generate_speech in clone mode. No speech was generated or played.",
+					"data": {
+						"voice_clone_prompt": "c3c1e5c0-abfd-4266-b5d2-e9cf491c067c",
+						"filename": "clara-clone-prompt.json"
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-57",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/invalid.json",
+				"reference_text": "Invalid JSON"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Unexpected token 'o', \"not JSON\" is not valid JSON"
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-58",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/not-recipe.json",
+				"reference_text": "Not a recipe"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Reference JSON is not a speech recipe"
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-59",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/directory",
+				"reference_text": "Directory"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Reference must be a local audio file at most 10 MiB"
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-60",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/oversized.wav",
+				"reference_text": "Oversized"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Reference must be a local audio file at most 10 MiB"
+			}
+		},
+		{
+			"label": "registry-create_speech_clone_prompt-61",
+			"mode": "registry",
+			"name": "create_speech_clone_prompt",
+			"args": {
+				"reference_path": "$ROOT/speech-tool-sources/reference.wav",
+				"reference_text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "reference_text must be at most 2000 characters"
+			}
+		},
+		{
+			"label": "registry-speech_inputs-62",
+			"mode": "registry",
+			"name": "speech_inputs",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioInputs"
+				},
+				{
+					"method": "audioRequest",
+					"op": "recognition-status",
+					"fields": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Clara's microphones and speech recognition capabilities.",
+					"data": {
+						"inputs": [
+							{
+								"id": "fixture-microphone",
+								"name": "Fixture microphone"
+							}
+						],
+						"selected_inputs": ["fixture-microphone"],
+						"recognition": {
+							"ok": true,
+							"model": "fixture-asr",
+							"languages": ["English", "Greek"],
+							"defaults": {
+								"max_new_tokens": 128
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-speech_inputs-63",
+			"mode": "registry",
+			"name": "speech_inputs",
+			"args": {},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioInputs"
+				},
+				{
+					"method": "audioRequest",
+					"op": "recognition-status",
+					"fields": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-64",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Supply exactly one of audio_path or asset_id"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-65",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"audio_path": "$ROOT/speech-tool-sources/reference.wav"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Path must stay inside @/"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-66",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"language": " auto ",
+				"context": " Exact ASR context ",
+				"max_new_tokens": "128"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {
+							"context": " Exact ASR context ",
+							"max_new_tokens": 128
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-67",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"language": " Greek "
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {
+							"language": "Greek"
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-68",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "not-audio"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Source must be an audio file"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-69",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "missing"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Audio asset is unavailable"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-70",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"audio_path": "$ROOT/speech-tool-sources/reference.wav",
+				"asset_id": "audio"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Supply exactly one of audio_path or asset_id"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-71",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"audio_path": " ",
+				"asset_id": "audio"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-72",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": 3
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Audio asset is unavailable"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-73",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"language": 3
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {
+							"language": "3"
+						}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-74",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"max_new_tokens": 0
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens must be a positive safe integer"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-75",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"max_new_tokens": 1.5
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens must be a positive safe integer"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-76",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio",
+				"max_new_tokens": 9007199254740992
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens must be a positive safe integer"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-77",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio"
+			},
+			"transcript": "",
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "No speech detected.",
+					"data": {
+						"transcript": "",
+						"language": "English",
+						"durationSeconds": 1.25
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-78",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio"
+			},
+			"recognitionFailure": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "audioRequest",
+					"op": "transcribe-file",
+					"fields": {
+						"path": "$ROOT/users/user-1/assets/audio.wav",
+						"options": {}
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"error": "Controlled recognition failed"
+			}
+		},
+		{
+			"label": "registry-transcribe_audio-79",
+			"mode": "registry",
+			"name": "transcribe_audio",
+			"args": {
+				"asset_id": "audio"
+			},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		},
+		{
+			"label": "registry-listen_to_speech-80",
+			"mode": "registry",
+			"name": "listen_to_speech",
+			"args": {},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 5,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"microphone": "Fixture microphone",
+						"asset_id": "recorded"
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-listen_to_speech-81",
+			"mode": "registry",
+			"name": "listen_to_speech",
+			"args": {
+				"duration_seconds": "0.5",
+				"language": "Greek",
+				"context": "Exact",
+				"max_new_tokens": 20
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 0.5,
+					"options": {
+						"language": "Greek",
+						"context": "Exact",
+						"max_new_tokens": 20
+					}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"microphone": "Fixture microphone",
+						"asset_id": "recorded"
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-listen_to_speech-82",
+			"mode": "registry",
+			"name": "listen_to_speech",
+			"args": {
+				"duration_seconds": "bad"
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "duration_seconds must be a finite number"
+			}
+		},
+		{
+			"label": "registry-listen_to_speech-83",
+			"mode": "registry",
+			"name": "listen_to_speech",
+			"args": {
+				"max_new_tokens": 0
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [],
+			"created": {},
+			"expected": {
+				"error": "max_new_tokens must be a positive safe integer"
+			}
+		},
+		{
+			"label": "registry-listen_to_speech-84",
+			"mode": "registry",
+			"name": "listen_to_speech",
+			"args": {
+				"duration_seconds": -1
+			},
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": -1,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Exact transcript 🌿",
+					"data": {
+						"transcript": "Exact transcript 🌿",
+						"language": "English",
+						"microphone": "Fixture microphone",
+						"asset_id": "recorded"
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-listen_to_speech-85",
+			"mode": "registry",
+			"name": "listen_to_speech",
+			"args": {},
+			"recognitionFailure": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 5,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Transcription failed: Controlled recognition failed. The recording is saved for retry. Do not record again automatically; use transcribe_audio with this asset_id to retry.",
+					"data": {
+						"asset_id": "recorded",
+						"transcriptionStatus": "error"
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-listen_to_speech-86",
+			"mode": "registry",
+			"name": "listen_to_speech",
+			"args": {},
+			"transcript": "",
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 5,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "No speech detected.",
+					"data": {
+						"transcript": "",
+						"language": "English",
+						"microphone": "Fixture microphone",
+						"asset_id": "recorded"
+					}
+				}
+			}
+		},
+		{
+			"label": "registry-listen_to_speech-87",
+			"mode": "registry",
+			"name": "listen_to_speech",
+			"args": {},
+			"aborted": true,
+			"context": {
+				"sessionId": "original-speech-session",
+				"parentJobId": "original-parent-job"
+			},
+			"calls": [
+				{
+					"method": "captureAudio",
+					"seconds": 5,
+					"options": {}
+				}
+			],
+			"created": {},
+			"expected": {
+				"error": "Controlled cancellation"
+			}
+		}
+	]
+}

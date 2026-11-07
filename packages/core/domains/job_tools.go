@@ -183,8 +183,14 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 			if effect.Get("kind") == "workflow" {
 				result, err = x.startWorkflow(ctx, job)
 			} else {
-				operation := fmt.Sprintf("tool-effect:%s:%d:%s", stringValue(effect.Get("kind")), len(values(next.Get("resolved"))), jobInvocation(job))
-				receipt, err = x.waitProvider(ctx, job, operation, j.New("operation", "tool-effect", "job", job, "effect", effect))
+				index, _ := j.Number(next.Get("effectIndex")).(float64)
+				operation := fmt.Sprintf("tool-effect:%s:%g:%s", stringValue(effect.Get("kind")), index, jobInvocation(job))
+				observing := ctx
+				if effect.Get("kind") == "json-error" || effect.Get("kind") == "presence-dates" {
+					// Formatting an already accepted diagnostic performs no action.
+					observing = publication
+				}
+				receipt, err = x.waitProvider(observing, job, operation, j.New("operation", "tool-effect", "job", job, "effect", effect))
 				if err == nil {
 					result, err = providerOutcome(receipt)
 				}
@@ -213,9 +219,14 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 		if ctx.Err() != nil && completed == nil && !settling {
 			return nil, context.Cause(ctx)
 		}
-		delay := 250 * time.Millisecond
+		var delay time.Duration
 		if ms, ok := j.Number(reply.Get("delay")).(float64); ok && ms > 0 {
 			delay = time.Duration(ms * float64(time.Millisecond))
+		} else if reply.Get("retryable") == true {
+			delay = 250 * time.Millisecond
+		}
+		if delay == 0 {
+			continue
 		}
 		waiting := ctx
 		if completed != nil || settling {

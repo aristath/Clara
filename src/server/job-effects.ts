@@ -178,6 +178,21 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 		case "cancel":
 			return (await import("$lib/server/tools/jobs/backend")).cancelVideoJobs(job)
 		case "tool-effect": {
+			if (effect?.kind === "presence-dates") {
+				const { resolvePresenceDates } = await import("$lib/server/presence/engine")
+				const input: Record<string, unknown> = { dates: effect.known }
+				resolvePresenceDates({ result: undefined, dates: effect.dates as string[] }, input)
+				return input.dates
+			}
+			if (effect?.kind === "json-error") {
+				try {
+					JSON.parse(effect.text as string)
+					return null
+				} catch (error) {
+					if (error instanceof SyntaxError) return error.message
+					throw error
+				}
+			}
 			if (effect?.kind === "audio-request") {
 				const { audioRequest } = await import("$lib/server/audio/engine")
 				const { op, ...args } = effect.request as { op: string; [key: string]: unknown }

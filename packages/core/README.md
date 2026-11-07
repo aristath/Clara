@@ -112,6 +112,31 @@ connection identity. Native invocation emits `mcp-connect`, retains the acquired
 generation, checks current permissions, then emits `mcp-call` or fallback
 `mcp-search`. Raw outcomes and stable image IDs are retained before publication
 through the shared media owner. Repair cannot repeat the provider call.
+
+Native `list_playbooks`, `run_playbook` and `read_playbook_run` producers share the
+same definition lookup, inner-profile policy, input validation and run formatting.
+They retain raw M4 outcomes before validating output attachments through the media
+owner. Embedded speech needs no persisted media record. Starting, waiting for and
+cancelling manual runs, and bounded reads of existing runs, remain data effects
+to the current M4 execution host. Manual tool runs preserve their original queue
+and reasoning options independently of the media workflow helper.
+
+Native recognition tools prepare options, inspect authorized workspace/media
+sources, and shape capability, transcript and saved-recording results. Each raw
+M5 outcome is retained before presentation. Microphone capture and recognition
+use the existing audio execution owner; failed recognition preserves the saved
+recording for explicit transcription retry instead of starting another capture.
+
+Speech tool producers share the native registry's parameter schemas and the
+same media owner for clone prompts and standalone replay recipes. Embedded speech
+keeps an opaque attachment identity and delivery settings rather than creating
+audio files. Batches retain each completed clip before preparing another; a later
+failure does not regenerate completed passages. Voice preparation, clone-prompt
+generation, bounded recipe references and playback use finite data effects to the
+existing audio/display hosts until M5. Invalid JSON is parsed and classified in
+Go; the remaining JavaScript host supplies its diagnostic text through a
+data-only effect. Accepted provider bytes and playback metadata survive local source,
+publication or presentation repair without repeating the physical operation.
 Queued jobs without a selected binding request the same `mcp-connect` effect;
 the physical holder returns `{handles: [...]}`. Native code retains that one
 leased discovery and resolves its exact canonical name before authorization and
@@ -142,10 +167,17 @@ owner, or takes the same claim for an offline edit. It never falls back after an
 uncertain request. `npm run core:build` builds both executables.
 
 Media queries, streamed publication and codec processing share one `media.Owner`.
-The `media_list`, `media_get`, `get_available_assets_tags` and `view_video`
-callbacks also use that owner for validation and result projection. Remaining
+The native media tool callbacks use that owner for validation and result
+projection, including `view_image`, `attach_image`, `save_media`, metadata edits,
+stitching and frame extraction. Imports retain their publication identity and
+accepted projection before presentation. Codec callbacks retain each accepted
+frame before looking up its metadata or requesting another frame; later failures
+preserve the completed frames. Prepared metadata edits confirm an already-applied
+patch without overwriting newer fields, and reject changed owners or patch fields.
+Remaining
 Node callers supply their trusted store scope; archived breathing-preset
-inventory remains a data callback to its M5 owner.
+inventory and preset edits remain data callbacks to their M5 owner. Stitch/frame
+effects use the existing execution host's shared codec wrappers until its handoff.
 Remaining Node consumers use private data/stream interfaces; there is no separate
 media writer or telemetry worker. Slow uploads and codecs do not hold the
 catalogue lock. Destination/source observations reach the surviving execution

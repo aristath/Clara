@@ -165,6 +165,15 @@ func (p *toolAccess) authorize(name string) error {
 	if p.scope == nil {
 		return nil
 	}
+	if session := str(p.scope.Get("sessionId")); session != "" {
+		metadata, err := p.read(session)
+		if err != nil {
+			return err
+		}
+		if metadata == nil && p.a.deletedConversation(str(p.a.q.Get("directory")), session) != "" {
+			return errors.New("Conversation was deleted")
+		}
+	}
 	if slices.Contains(parentPrivateTools, name) {
 		w, err := p.worker()
 		if err != nil {

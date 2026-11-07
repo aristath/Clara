@@ -367,6 +367,7 @@ try {
 		(response) =>
 			response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/todos/${other.id}`,
 	)
+	void reorderedResponse.catch(() => undefined)
 	await page.mouse.move(dragFrom.x + 22, dragFrom.y + 22)
 	await page.mouse.down()
 	await page.mouse.move(dragTo.x + 22, dragTo.y + 22, { steps: 5 })

@@ -189,10 +189,17 @@ func (h *Handler) mediaReferences(runs []any) (any, error) {
 	}
 	ids := []string{}
 	for _, item := range runs {
+		row := objectValue(item)
+		if row.Get("toolInvocation") != nil {
+			// Retained tool inputs and accepted outputs are live references.
+			// Catalogue/security checkpoints describe unrelated records too;
+			// they must never pin the entire observed library against deletion.
+			row = row.Without("source", "observation", "agenda", "media", "conversation", "sessionSummaries")
+			item = row
+		}
 		text := string(j.Encode(item))
 		collect(text)
 		pending = append(pending, text)
-		row := objectValue(item)
 		for _, key := range []string{"id", "runId"} {
 			if id, ok := row.Get(key).(string); ok {
 				ids = append(ids, id)

@@ -94,6 +94,11 @@ func (c *Catalog) read(id string) (Record, error) {
 	defer root.Close()
 	path = filepath.Base(path)
 	sig := fileSignature(root, path)
+	prior, known := c.signatures[id]
+	known = known || c.records[id] != nil
+	if sig.state == "missing" && (prior.state == "deleted" || prior.state == "unavailable") {
+		return nil, nil
+	}
 	if prior, ok := c.signatures[id]; ok && prior == sig {
 		return c.records[id], c.available()
 	}
@@ -104,12 +109,19 @@ func (c *Catalog) read(id string) (Record, error) {
 	c.signatures[id] = sig
 	if e != nil {
 		c.forget(id)
+		if !os.IsNotExist(e) || (known && prior.state != "missing") {
+			sig.state = "unavailable"
+			c.signatures[id] = sig
+		}
 		if !os.IsNotExist(e) {
 			c.warn(id)
 		}
 		return nil, nil
 	}
 	c.set(id, r)
+	if boolean(r["deleted"]) {
+		c.retire(id)
+	}
 	delete(c.warnings, id)
 	return r, nil
 }
@@ -239,7 +251,7 @@ func (c *Catalog) refresh(now float64, strict bool) error {
 	for id := range c.records {
 		if !ids[id] {
 			c.forget(id)
-			delete(c.signatures, id)
+			c.signatures[id] = signature{state: "unavailable"}
 		}
 	}
 	c.dirty = false
@@ -338,7 +350,7 @@ func (c *Catalog) finishDeletion(r Record) error {
 	}
 	// The canonical deletion intent retains settlement after an unlink.
 	c.forget(id)
-	delete(c.signatures, id)
+	c.retire(id)
 	if err := storage.FlushDirectoryInRoot(root, ".", syncFile); err != nil {
 		return err
 	}
