@@ -159,7 +159,7 @@ and files use neutral attachment markers. Drafts and unsent queue entries are no
 part of the saved transcript.
 
 `GET /api/sessions/:id/export?format=markdown` downloads UTF-8 Markdown; `format=pdf`
-downloads a PDF with bundled fonts, 20-point body text and A5 portrait pages for
+downloads a PDF with bundled fonts, 18-point body text and A5 portrait pages for
 phone readability. These are authenticated, non-cached downloads and use the
 same profile and private-chat unlock checks as message history. Exporting does
 not mark replies as read or change the saved conversation. Files are generated
