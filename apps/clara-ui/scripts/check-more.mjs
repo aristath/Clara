@@ -124,6 +124,7 @@ try {
 		assert.equal(await page.evaluate(() => !!document.activeElement.closest(".chat-menu-dialog")), true)
 	}
 	await page.keyboard.press("Escape")
+	await page.waitForFunction(() => document.activeElement?.matches('button[aria-label="Open menu"]'))
 	assert.equal(
 		await page
 			.getByRole("button", { name: "Open menu", exact: true })
