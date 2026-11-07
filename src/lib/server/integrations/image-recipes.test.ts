@@ -245,6 +245,7 @@ it("groups preset combinations while retaining manual adapters only in the edito
 	])
 	const context = imageCatalogValues(catalog)
 	expect(context).toEqual({
+		IMAGE_AVAILABLE: true,
 		IMAGE_MODELS: "sketch | Sketch",
 		IMAGE_DEFAULT_MODEL: "sketch",
 		IMAGE_DEFAULT_PRESETS: '[{"id":"watercolor"}]',
@@ -273,4 +274,33 @@ it("groups preset combinations while retaining manual adapters only in the edito
 		})
 		expect(tool.type === "function" && tool.function.parameters?.properties).not.toHaveProperty("adapters")
 	}
+})
+
+it("hides generation-only properties without hiding manual controls or editing parameters", () => {
+	put("tools.json", {
+		generate_image: {
+			type: "function",
+			function: {
+				name: "generate_image",
+				parameters: { type: "object", properties: { model: { type: "string", agent: false } } },
+			},
+		},
+		edit_image: {
+			type: "function",
+			function: { name: "edit_image", parameters: { type: "object", properties: { model: { type: "string" } } } },
+		},
+	})
+	put("drawing.json", {
+		operations: ["generate", "edit"],
+		defaults: { brush: "soft" },
+		fields: [{ key: "brush", label: "Brush", catalog: "brushes.json" }],
+		properties: { generate: { brush: { type: "string", agent: false } }, edit: { brush: { type: "string" } } },
+	})
+	const generated = imageToolDefinition("generate_image")
+	expect(generated).toMatchObject({ function: { parameters: { properties: {} } } })
+	expect(generated.type === "function" && Object.keys(generated.function.parameters?.properties ?? {})).toEqual([])
+	expect(imageToolDefinition("edit_image")).toMatchObject({
+		function: { parameters: { properties: { model: { enum: ["sketch"] }, brush: { enum: ["soft"] } } } },
+	})
+	expect(readImageRecipe().models[0].fields[0]).toMatchObject({ key: "brush", options: ["soft"] })
 })

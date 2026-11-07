@@ -5,7 +5,7 @@ import "strings"
 // ImageCatalogValues supplies data only. Editable CONTEXT templates own its
 // headings, instructions and placement; raw adapter controls stay in the editor.
 func ImageCatalogValues(catalog *Object, compact bool) *Object {
-	result := New("IMAGE_MODELS", "", "IMAGE_DEFAULT_MODEL", "", "IMAGE_DEFAULT_PRESETS", "", "IMAGE_STYLE_PRESETS", "", "IMAGE_CONTENT_PRESETS", "", "IMAGE_SCENE_PRESETS", "")
+	result := New("IMAGE_AVAILABLE", false, "IMAGE_MODELS", "", "IMAGE_DEFAULT_MODEL", "", "IMAGE_DEFAULT_PRESETS", "", "IMAGE_STYLE_PRESETS", "", "IMAGE_CONTENT_PRESETS", "", "IMAGE_SCENE_PRESETS", "")
 	type preset struct {
 		choice *Object
 		models []string
@@ -42,6 +42,7 @@ func ImageCatalogValues(catalog *Object, compact bool) *Object {
 			current.models = append(current.models, id)
 		}
 	}
+	result.Set("IMAGE_AVAILABLE", len(models) > 0)
 	result.Set("IMAGE_MODELS", strings.Join(models, "\n"))
 	rows := map[string][]string{}
 	for _, entry := range presets {

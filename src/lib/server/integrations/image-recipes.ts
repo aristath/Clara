@@ -166,7 +166,7 @@ export function readImageRecipe() {
 }
 
 /** Compact selection data shared by generation and editing, without a model lookup round trip. */
-export function imageCatalogValues(catalog = readImageRecipe(), compact = false): Record<string, string> {
+export function imageCatalogValues(catalog = readImageRecipe(), compact = false): Record<string, string | boolean> {
 	return contextCall("image-catalog-values", [catalog, compact])
 }
 

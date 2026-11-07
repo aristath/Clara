@@ -96,35 +96,44 @@
       {
         "id": "watercolor"
       }
-    ]
+    ],
+    "orientation": "landscape"
   },
   "properties": {
     "generate": {
       "width": {
         "type": "integer",
-        "multipleOf": 32
+        "multipleOf": 32,
+        "agent": false
       },
       "height": {
         "type": "integer",
-        "multipleOf": 32
+        "multipleOf": 32,
+        "agent": false
       },
       "steps": {
-        "type": "integer"
+        "type": "integer",
+        "agent": false
       },
       "guidance": {
-        "type": "number"
+        "type": "number",
+        "agent": false
       },
       "seed": {
-        "type": "integer"
+        "type": "integer",
+        "agent": false
       },
       "negative_prompt": {
-        "type": "string"
+        "type": "string",
+        "agent": false
       },
       "sampler": {
-        "type": "string"
+        "type": "string",
+        "agent": false
       },
       "scheduler": {
-        "type": "string"
+        "type": "string",
+        "agent": false
       },
       "adapters": {
         "type": "array",
@@ -144,21 +153,24 @@
             "id"
           ],
           "additionalProperties": false
-        }
+        },
+        "agent": false
       },
       "presets": {
         "type": "array",
-        "description": "Ordered style, content or scene presets from context. Each strength adjusts only that preset’s designated adapter. Omit for defaults; [] disables presets.",
+        "description": "Presets to apply.",
         "items": {
           "type": "object",
           "properties": {
             "id": {
-              "type": "string"
+              "type": "string",
+              "description": "Preset ID from context."
             },
             "strength": {
               "type": "number",
               "minimum": 0,
-              "maximum": 2
+              "maximum": 2,
+              "description": "Optional. Omit to use the preset strength."
             }
           },
           "required": [
@@ -166,6 +178,15 @@
           ],
           "additionalProperties": false
         }
+      },
+      "orientation": {
+        "type": "string",
+        "description": "Image shape. Omit to use the configured default.",
+        "enum": [
+          "landscape",
+          "portrait",
+          "square"
+        ]
       }
     },
     "edit": {
@@ -267,5 +288,19 @@
     "text_encoders/krea2_quiho_abliterated_fp8.safetensors": "1cc1120f54f04736e4dee3b8b22744637332cb34e645a1e4c51196191861ae9d",
     "text_encoders/krea2_qwen3vl_4b_fp8.safetensors": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
     "vae/krea2.safetensors": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+  },
+  "orientations": {
+    "landscape": {
+      "width": 1344,
+      "height": 768
+    },
+    "portrait": {
+      "width": 768,
+      "height": 1344
+    },
+    "square": {
+      "width": 1024,
+      "height": 1024
+    }
   }
 }

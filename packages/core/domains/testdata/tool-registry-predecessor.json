@@ -342,7 +342,7 @@
 			},
 			{
 				"name": "generate_image",
-				"sha256": "63c471511d53cd35c1b8f16b1756406e558e56ad88ae361ea3d1b0f063b4b789",
+				"sha256": "e3c0aec238cf67b061af3585005dd3b7dc30e37dcaddc24fa815153aef305333",
 				"previousSha256": "7cb65f2db386d8d0fcdcb718fc190459b5975090a6c087e471c3ab5f26c3dddc",
 				"sourceRevision": "8a8be3038a194a42d815f12014bc6ae5400e49db",
 				"change": "Preserve approved ordered image preset combinations; captured from the TypeScript implementation"
@@ -798,7 +798,7 @@
 			},
 			{
 				"name": "generate_image",
-				"sha256": "63c471511d53cd35c1b8f16b1756406e558e56ad88ae361ea3d1b0f063b4b789",
+				"sha256": "e3c0aec238cf67b061af3585005dd3b7dc30e37dcaddc24fa815153aef305333",
 				"previousSha256": "7cb65f2db386d8d0fcdcb718fc190459b5975090a6c087e471c3ab5f26c3dddc",
 				"sourceRevision": "8a8be3038a194a42d815f12014bc6ae5400e49db",
 				"change": "Preserve approved ordered image preset combinations; captured from the TypeScript implementation"
@@ -1257,7 +1257,7 @@
 			},
 			{
 				"name": "generate_image",
-				"sha256": "63c471511d53cd35c1b8f16b1756406e558e56ad88ae361ea3d1b0f063b4b789",
+				"sha256": "e3c0aec238cf67b061af3585005dd3b7dc30e37dcaddc24fa815153aef305333",
 				"previousSha256": "7cb65f2db386d8d0fcdcb718fc190459b5975090a6c087e471c3ab5f26c3dddc",
 				"sourceRevision": "8a8be3038a194a42d815f12014bc6ae5400e49db",
 				"change": "Preserve approved ordered image preset combinations; captured from the TypeScript implementation"
@@ -1701,7 +1701,7 @@
 			},
 			{
 				"name": "generate_image",
-				"sha256": "63c471511d53cd35c1b8f16b1756406e558e56ad88ae361ea3d1b0f063b4b789",
+				"sha256": "e3c0aec238cf67b061af3585005dd3b7dc30e37dcaddc24fa815153aef305333",
 				"previousSha256": "7cb65f2db386d8d0fcdcb718fc190459b5975090a6c087e471c3ab5f26c3dddc",
 				"sourceRevision": "8a8be3038a194a42d815f12014bc6ae5400e49db",
 				"change": "Preserve approved ordered image preset combinations; captured from the TypeScript implementation"

@@ -24,7 +24,7 @@ default is selected. Use Files or available filesystem tools to edit it; ordinar
 tool permissions still apply. The Files editor can open the shared root `@/`.
 
 The template controls image guidance and catalogue placement through
-`{{IMAGE_MODELS}}`, `{{IMAGE_STYLE_PRESETS}}`, `{{IMAGE_CONTENT_PRESETS}}` and
+`{{IMAGE_AVAILABLE}}`, `{{IMAGE_STYLE_PRESETS}}`, `{{IMAGE_CONTENT_PRESETS}}` and
 `{{IMAGE_SCENE_PRESETS}}`. Models, preset IDs, descriptions and defaults come from
 the effective editable image playbook JSON. No catalogue is appended automatically;
 omitting these placeholders removes that data. Headings and instructions belong
@@ -284,6 +284,11 @@ request. A catalog read failure omits this optional context and logs a warning.
 Custom `CONTEXT.md` files can insert `{{SOUND_CATALOG}}` inside a matching
 `{{#SOUND_CATALOG}}...{{/SOUND_CATALOG}}` section. This metadata grants no
 additional execution permissions.
+
+### `{{IMAGE_AVAILABLE}}`
+
+True when an image model is available and an image tool is permitted. Use this
+section guard for the image instructions without showing internal model choices.
 
 ### `{{IMAGE_MODELS}}`
 

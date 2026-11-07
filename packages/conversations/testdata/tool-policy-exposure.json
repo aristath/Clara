@@ -61,7 +61,7 @@
 		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "9a7aa969a9ca501180fb47dc64f51b97fffa10f298a8410ab3ff47cca29094e6"
+		"valueHash": "58a7d73e5ef9da1b4d48a71fa4ad6597491d71984485b94ff118c1d4177f736e"
 	},
 	{
 		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
@@ -79,7 +79,7 @@
 		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "9a7aa969a9ca501180fb47dc64f51b97fffa10f298a8410ab3ff47cca29094e6"
+		"valueHash": "58a7d73e5ef9da1b4d48a71fa4ad6597491d71984485b94ff118c1d4177f736e"
 	},
 	{
 		"test": "run-scoped tool exposure > allows file discovery and reads in inner_autonomy while retaining default write and shell denials",
@@ -97,7 +97,7 @@
 		"test": "run-scoped tool exposure > still honors an explicit read_file denial without advanced tools",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "f3062a61f23261f0c1c441ee73873771254215f3a679454c706e3489651fa55b"
+		"valueHash": "38b1f39c057b96eb1d9da09ba6114ba5b38d5f82a90c945c6614bfa9f5314071"
 	},
 	{
 		"test": "run-scoped tool exposure > still honors an explicit read_file denial without advanced tools",
@@ -126,7 +126,7 @@
 		"test": "run-scoped tool exposure > still honors an explicit list_directory denial without advanced tools",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "c5967b8618ae9794de9746d37e6901a92988350eb308bb8809482c1abc24bfc1"
+		"valueHash": "f93e23b0516a5e9b5cc67e8e7c925d7313639c6a2c1d34382a2430b78b3a468f"
 	},
 	{
 		"test": "run-scoped tool exposure > still honors an explicit list_directory denial without advanced tools",
@@ -155,19 +155,19 @@
 		"test": "run-scoped tool exposure > advertises the permitted group guide immediately without connecting or revealing other operational schemas",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "608a0c2fccf75946f1092e73d211624af0bce8fd7f43d147b4d7e698fb60b103"
+		"valueHash": "d62c78fc31d3cc65f0943e4c3543a351433cbc22acf8785b8c3ac6d3733b22a9"
 	},
 	{
 		"test": "run-scoped tool exposure > advertises the permitted group guide immediately without connecting or revealing other operational schemas",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "608a0c2fccf75946f1092e73d211624af0bce8fd7f43d147b4d7e698fb60b103"
+		"valueHash": "d62c78fc31d3cc65f0943e4c3543a351433cbc22acf8785b8c3ac6d3733b22a9"
 	},
 	{
 		"test": "run-scoped tool exposure > advertises the permitted group guide immediately without connecting or revealing other operational schemas",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "05a7d0e59b0b38f4a9d2f66aa2f14b7a7545ad38916ad31f436d35d98543ec8a"
+		"valueHash": "118945cacd230c7ffd5dfc2f0011105c7620945038d6a6a20b0f07d57dee5d9c"
 	},
 	{
 		"test": "run-scoped tool exposure > advertises the permitted group guide immediately without connecting or revealing other operational schemas",
@@ -190,7 +190,7 @@
 		"test": "run-scoped tool exposure > lists groups without disturbing loaded tools or connecting any source",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "5be85b9cf480cd3a689248bc171cf6fc93469a1b4e9c963ebf22f95dae9a67dd"
+		"valueHash": "05fbb520f7380159a3996dabcc615e1af7108f6eeaf04c38a417d3d56259c6a1"
 	},
 	{
 		"test": "run-scoped tool exposure > lists groups without disturbing loaded tools or connecting any source",
@@ -205,7 +205,7 @@
 		"test": "run-scoped tool exposure > lists groups without disturbing loaded tools or connecting any source",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "5be85b9cf480cd3a689248bc171cf6fc93469a1b4e9c963ebf22f95dae9a67dd"
+		"valueHash": "05fbb520f7380159a3996dabcc615e1af7108f6eeaf04c38a417d3d56259c6a1"
 	},
 	{
 		"test": "run-scoped tool exposure > discovers every tool in a group, independent of descriptions and without a result cap",
@@ -222,13 +222,13 @@
 		"test": "run-scoped tool exposure > discovers every tool in a group, independent of descriptions and without a result cap",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "cd892408c581efac7273e416c2a4cfbaaf83c2afaada59613e90b935b199f2cd"
+		"valueHash": "22ad064dbda2c10d5b34324205ce1847725143bba50c508baf1ca09ac1e20658"
 	},
 	{
 		"test": "run-scoped tool exposure > discovers every tool in a group, independent of descriptions and without a result cap",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "cd892408c581efac7273e416c2a4cfbaaf83c2afaada59613e90b935b199f2cd"
+		"valueHash": "22ad064dbda2c10d5b34324205ce1847725143bba50c508baf1ca09ac1e20658"
 	},
 	{
 		"test": "run-scoped tool exposure > connects both configured web adapters on the first group call without opening unrelated sources",
@@ -303,7 +303,7 @@
 		"test": "run-scoped tool exposure > returns valid identifiers for unknown groups without wiping usable schemas",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "5be85b9cf480cd3a689248bc171cf6fc93469a1b4e9c963ebf22f95dae9a67dd"
+		"valueHash": "05fbb520f7380159a3996dabcc615e1af7108f6eeaf04c38a417d3d56259c6a1"
 	},
 	{
 		"test": "run-scoped tool exposure > returns valid identifiers for unknown groups without wiping usable schemas",
@@ -320,7 +320,7 @@
 		"test": "run-scoped tool exposure > returns valid identifiers for unknown groups without wiping usable schemas",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "5be85b9cf480cd3a689248bc171cf6fc93469a1b4e9c963ebf22f95dae9a67dd"
+		"valueHash": "05fbb520f7380159a3996dabcc615e1af7108f6eeaf04c38a417d3d56259c6a1"
 	},
 	{
 		"test": "run-scoped tool exposure > rejects malformed listing arguments {\"group\":\"\"}",
@@ -519,7 +519,7 @@
 		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "1c21890ff8b3fd7f748c38c49a1016a54343ebe4e8ab1add61c4b232277ceee0"
+		"valueHash": "2a4485ae579e0392e3f61fdc1510eda502c5bfe9ec79396ffbfe37e87d75b3a8"
 	},
 	{
 		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
@@ -535,7 +535,7 @@
 		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "128139678da06cf9a3b910256d76fd11f94b76b114d006829abe633ae7152b78"
+		"valueHash": "aae66fe94be4576b1d21f4ea7abdf4fb2ba6a026569b6bf58d5978e1e29ad5df"
 	},
 	{
 		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
@@ -566,19 +566,19 @@
 		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "0c97ac3247cf5f1045e93585941fd509690c922add160ccf796857df8bd75a32"
+		"valueHash": "88045fb6ca7c7e9cc649bb74e3345828eef5b6bf43c33b47b67fe52bf019b021"
 	},
 	{
 		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "0c97ac3247cf5f1045e93585941fd509690c922add160ccf796857df8bd75a32"
+		"valueHash": "88045fb6ca7c7e9cc649bb74e3345828eef5b6bf43c33b47b67fe52bf019b021"
 	},
 	{
 		"test": "run-scoped tool exposure > replaces unused group schemas while retaining invoked tools, including failures",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "0c97ac3247cf5f1045e93585941fd509690c922add160ccf796857df8bd75a32"
+		"valueHash": "88045fb6ca7c7e9cc649bb74e3345828eef5b6bf43c33b47b67fe52bf019b021"
 	},
 	{
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
@@ -605,7 +605,7 @@
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "36a7fcdeb59efa5215e309a97a2aa0917fd2ea72b819a91e162d0c70e765845a"
+		"valueHash": "b286d68b6407bfca12ec991abaa653de55c3394c91ddc9ccc5c8a69cabeab42a"
 	},
 	{
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
@@ -621,7 +621,7 @@
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "36a7fcdeb59efa5215e309a97a2aa0917fd2ea72b819a91e162d0c70e765845a"
+		"valueHash": "b286d68b6407bfca12ec991abaa653de55c3394c91ddc9ccc5c8a69cabeab42a"
 	},
 	{
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
@@ -637,7 +637,7 @@
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "36a7fcdeb59efa5215e309a97a2aa0917fd2ea72b819a91e162d0c70e765845a"
+		"valueHash": "b286d68b6407bfca12ec991abaa653de55c3394c91ddc9ccc5c8a69cabeab42a"
 	},
 	{
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
@@ -654,7 +654,7 @@
 		"test": "run-scoped tool exposure > keeps the Songya capture family and forwards its server instructions",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "dacd908484e3cff9868098d8d7a9958b6d0e581329b55079abd4ba0df3da9ab6"
+		"valueHash": "bb7281f1f37eae3d4a34e458ef9e7d03b372463e1a8f25c7dc576169c3d35333"
 	},
 	{
 		"test": "run-scoped tool exposure > retains the conversation-note family through another discovery for correction and read-back",
@@ -692,13 +692,13 @@
 		"test": "run-scoped tool exposure > retains the conversation-note family through another discovery for correction and read-back",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "5ee71d2e55b06f557e6a70b52377d4ff0a3a57fd839f8770cf112211ad67f157"
+		"valueHash": "0edbb44c938ce2c252b1b91d5e18df2d0a301c084269a0c7b68f2d5e996043e2"
 	},
 	{
 		"test": "run-scoped tool exposure > retains the conversation-note family through another discovery for correction and read-back",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "5ee71d2e55b06f557e6a70b52377d4ff0a3a57fd839f8770cf112211ad67f157"
+		"valueHash": "0edbb44c938ce2c252b1b91d5e18df2d0a301c084269a0c7b68f2d5e996043e2"
 	},
 	{
 		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
@@ -736,25 +736,25 @@
 		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "1b5d79cb262061fc2b2ef6fe43aa97a7abce95a5608b987c3f4883962214f532"
+		"valueHash": "9d38acd63f524d7b6ccaec02bcf593feccf9a4f6ff43448061795379c3834e03"
 	},
 	{
 		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "1b5d79cb262061fc2b2ef6fe43aa97a7abce95a5608b987c3f4883962214f532"
+		"valueHash": "9d38acd63f524d7b6ccaec02bcf593feccf9a4f6ff43448061795379c3834e03"
 	},
 	{
 		"test": "run-scoped tool exposure > retains the used chat tool without retaining unrelated chat operations",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "1b5d79cb262061fc2b2ef6fe43aa97a7abce95a5608b987c3f4883962214f532"
+		"valueHash": "9d38acd63f524d7b6ccaec02bcf593feccf9a4f6ff43448061795379c3834e03"
 	},
 	{
 		"test": "run-scoped tool exposure > offers image generation and editing on the first request and retains them after unrelated discovery",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "608a0c2fccf75946f1092e73d211624af0bce8fd7f43d147b4d7e698fb60b103"
+		"valueHash": "d62c78fc31d3cc65f0943e4c3543a351433cbc22acf8785b8c3ac6d3733b22a9"
 	},
 	{
 		"test": "run-scoped tool exposure > offers image generation and editing on the first request and retains them after unrelated discovery",
@@ -771,19 +771,19 @@
 		"test": "run-scoped tool exposure > offers image generation and editing on the first request and retains them after unrelated discovery",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "3ffb8abe24f1d0a996f6ac7e7003eb198b2cd47d779ce852dd5f486ba655c72d"
+		"valueHash": "f6f6a824ec5899163d2cb0db53632239b19e83590d1183fda2909c94deba405c"
 	},
 	{
 		"test": "run-scoped tool exposure > offers image generation and editing on the first request and retains them after unrelated discovery",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "3ffb8abe24f1d0a996f6ac7e7003eb198b2cd47d779ce852dd5f486ba655c72d"
+		"valueHash": "f6f6a824ec5899163d2cb0db53632239b19e83590d1183fda2909c94deba405c"
 	},
 	{
 		"test": "run-scoped tool exposure > honors image permissions on the initial tool surface",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "1a42640d2d66f9cc081bc622f03e7b6595dc451716729d2958b648a18436c473"
+		"valueHash": "86bea115f6fae74f5d7289994d176d36a5e9e457579e73d8afacc74d9a92c314"
 	},
 	{
 		"test": "run-scoped tool exposure > honors image permissions on the initial tool surface",
@@ -859,7 +859,7 @@
 		"test": "run-scoped tool exposure > honors cancellation during connection discovery",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "608a0c2fccf75946f1092e73d211624af0bce8fd7f43d147b4d7e698fb60b103"
+		"valueHash": "d62c78fc31d3cc65f0943e4c3543a351433cbc22acf8785b8c3ac6d3733b22a9"
 	},
 	{
 		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
@@ -876,19 +876,19 @@
 		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "ab8ed3d12f0037360bc7ebaf5a34b46d00220d177b3a17a742aca78631c0cfba"
+		"valueHash": "5f855186c1a4752cf7a83e497cdcf17d59c62bb9b2fc11eaf07b74e2ea314d5f"
 	},
 	{
 		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "d30605de4b4c9e1b115f7a5dc9e6c81ca5e28b62a49a6b5c20b45a49a12acc79"
+		"valueHash": "aa7796936cfcfac8d6890c9cb86e4f348b85a50d356579c410018c2e11dd4b78"
 	},
 	{
 		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "2ad6e1e2d4f8619718332b8bf6353ccf4874e35f6201726ca1305610eebdff5b"
+		"valueHash": "50d49a104e7f0b73120f73328ee8db511b6f43f296c062ccab4bf82ab3b000aa"
 	},
 	{
 		"test": "run-scoped tool exposure > refreshes groups and schemas as sources connect, disconnect and permissions change",
@@ -911,7 +911,7 @@
 		"test": "run-scoped tool exposure > does not advertise or execute retired discovery tool_search",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "05a7d0e59b0b38f4a9d2f66aa2f14b7a7545ad38916ad31f436d35d98543ec8a"
+		"valueHash": "118945cacd230c7ffd5dfc2f0011105c7620945038d6a6a20b0f07d57dee5d9c"
 	},
 	{
 		"test": "run-scoped tool exposure > does not advertise or execute retired discovery tool_search",
@@ -954,7 +954,7 @@
 		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_groups",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "05a7d0e59b0b38f4a9d2f66aa2f14b7a7545ad38916ad31f436d35d98543ec8a"
+		"valueHash": "118945cacd230c7ffd5dfc2f0011105c7620945038d6a6a20b0f07d57dee5d9c"
 	},
 	{
 		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_groups",
@@ -997,7 +997,7 @@
 		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tools",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "05a7d0e59b0b38f4a9d2f66aa2f14b7a7545ad38916ad31f436d35d98543ec8a"
+		"valueHash": "118945cacd230c7ffd5dfc2f0011105c7620945038d6a6a20b0f07d57dee5d9c"
 	},
 	{
 		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tools",
@@ -1040,7 +1040,7 @@
 		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tool_reveal",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "05a7d0e59b0b38f4a9d2f66aa2f14b7a7545ad38916ad31f436d35d98543ec8a"
+		"valueHash": "118945cacd230c7ffd5dfc2f0011105c7620945038d6a6a20b0f07d57dee5d9c"
 	},
 	{
 		"test": "run-scoped tool exposure > does not advertise or execute retired discovery capability_tool_reveal",
@@ -1086,19 +1086,19 @@
 		"test": "run-scoped tool exposure > starts each run with direct controls and discovery and bounds descriptions without truncating schemas",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "e26286bfa485ff0a25f47e0cacce82b2548329f5c2d1c98c96feee1a4bc3e902"
+		"valueHash": "464ffdcedf6c71585bebb53f4e2a12989a93105d02a9a0609dfb0502a0883814"
 	},
 	{
 		"test": "run-scoped tool exposure > starts each run with direct controls and discovery and bounds descriptions without truncating schemas",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "608a0c2fccf75946f1092e73d211624af0bce8fd7f43d147b4d7e698fb60b103"
+		"valueHash": "d62c78fc31d3cc65f0943e4c3543a351433cbc22acf8785b8c3ac6d3733b22a9"
 	},
 	{
 		"test": "run-scoped tool exposure > does not advertise or execute removed goal_create",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "05a7d0e59b0b38f4a9d2f66aa2f14b7a7545ad38916ad31f436d35d98543ec8a"
+		"valueHash": "118945cacd230c7ffd5dfc2f0011105c7620945038d6a6a20b0f07d57dee5d9c"
 	},
 	{
 		"test": "run-scoped tool exposure > does not advertise or execute removed goal_create",
@@ -1116,7 +1116,7 @@
 		"test": "run-scoped tool exposure > does not advertise or execute removed goal_update",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "05a7d0e59b0b38f4a9d2f66aa2f14b7a7545ad38916ad31f436d35d98543ec8a"
+		"valueHash": "118945cacd230c7ffd5dfc2f0011105c7620945038d6a6a20b0f07d57dee5d9c"
 	},
 	{
 		"test": "run-scoped tool exposure > does not advertise or execute removed goal_update",
@@ -1134,7 +1134,7 @@
 		"test": "run-scoped tool exposure > does not advertise or execute removed goal_complete",
 		"method": "availableDefinitions",
 		"args": [],
-		"valueHash": "05a7d0e59b0b38f4a9d2f66aa2f14b7a7545ad38916ad31f436d35d98543ec8a"
+		"valueHash": "118945cacd230c7ffd5dfc2f0011105c7620945038d6a6a20b0f07d57dee5d9c"
 	},
 	{
 		"test": "run-scoped tool exposure > does not advertise or execute removed goal_complete",
@@ -1257,7 +1257,7 @@
 		"test": "retains stable discovery ordering for canonically equivalent Unicode group identifiers",
 		"method": "visibleTools",
 		"args": [],
-		"valueHash": "b414562a0ecb71af3ca73acf744e1944f7833f2ff02652d273ac3b4a84e06455"
+		"valueHash": "f0c72979eb8db97744e0e314fca69604337f091859189fd46203d25a4bdd34e0"
 	},
 	{
 		"test": "preserves denied-tool diagnostics for unknown quoted and Unicode names",

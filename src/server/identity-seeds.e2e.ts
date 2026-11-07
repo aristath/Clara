@@ -1677,3 +1677,25 @@ it.each(["generate_image", "edit_image"] as const)("resolves a preset through th
 		name === "generate_image" ? "Art Deco watercolor style" : "Purple retro anime style",
 	)
 })
+
+it.each([
+	["landscape", 1344, 768],
+	["portrait", 768, 1344],
+	["square", 1024, 1024],
+])("runs native image generation with orientation %s", async (orientation, width, height) => {
+	const result = await nativeImage("generate_image", {
+		prompt: "A teapot",
+		entities: [],
+		presets: [{ id: "watercolor", strength: 0.7 }],
+		orientation,
+	})
+	expect(result.ok, result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject({
+		width,
+		height,
+		adapters: [
+			{ id: "realism-engine", strength: 0.8 },
+			{ id: "softwatercolor", strength: 0.7 },
+		],
+	})
+})

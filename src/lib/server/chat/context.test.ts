@@ -420,8 +420,10 @@ describe("chat context", () => {
 
 		expect(prompt).not.toContain("Attached image files are available to your tools at these paths")
 		expect(prompt).not.toContain("local_path")
-		expect(prompt).toContain("edit_image needs instruction and input_path")
-		expect(prompt).toContain("Choose a model and combine presets")
+		expect(prompt).toContain("Use edit_image with instruction and input_path")
+		expect(prompt).toContain("Use generate_image with prompt, entities, presets and orientation")
+		expect(prompt).toContain("Orientation is landscape, portrait or square")
+		expect(prompt).not.toContain("Choose a model")
 		expect(prompt).toContain("watercolor | ")
 		expect(prompt).not.toContain("IDs in adapters")
 		expect(prompt).toContain(settings.workspace)

@@ -119,6 +119,13 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		if (!prompt.includes(trigger)) prompt += `\n\n${trigger}`
 	}
 	let dimensions = defaults
+	if (!edit) {
+		const orientation = String(args.orientation ?? config.defaults.orientation ?? "")
+			.trim()
+			.toLowerCase()
+		const size = config.orientations?.[orientation] ?? config.orientations?.[config.defaults.orientation]
+		dimensions = { ...defaults, ...size }
+	}
 	if (edit) {
 		const scale = Math.min(1, config.limits.edit_max_edge / Math.max(source.width, source.height))
 		const round = (value) => Math.max(64, Math.round((value * scale) / 32) * 32)

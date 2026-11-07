@@ -454,3 +454,55 @@ it("accepts override-only presets and adapters", () => {
 		adapters: [{ id: "private-extra", strength: 0.8 }],
 	})
 })
+
+it.each([
+	["landscape", 1344, 768],
+	["portrait", 768, 1344],
+	["square", 1024, 1024],
+	[" Portrait ", 768, 1344],
+])("resolves generation orientation %s without numeric model arguments", (orientation, width, height) => {
+	const { result } = compose({ prompt: "Scene", orientation, presets: [{ id: "watercolor", strength: 0.7 }] })
+	expect(result).toMatchObject({
+		width,
+		height,
+		adapters: [
+			{ id: "realism-engine", strength: 0.8 },
+			{ id: "softwatercolor", strength: 0.7 },
+		],
+	})
+})
+
+it("reads orientation sizes and their default from editable frozen JSON", () => {
+	const folder = join(cwd, "orientation-config")
+	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
+	const file = join(folder, "krea2.json")
+	const config = JSON.parse(readFileSync(file, "utf8")) as {
+		defaults: { orientation: string }
+		orientations: Record<string, { width: number; height: number }>
+	}
+	config.defaults.orientation = "portrait"
+	config.orientations.portrait = { width: 800, height: 1280 }
+	writeFileSync(file, JSON.stringify(config))
+	const request = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
+	config.orientations.portrait = { width: 768, height: 1344 }
+	writeFileSync(file, JSON.stringify(config))
+	const result = call(
+		"compose",
+		{ REQUEST: request, IDENTITIES: [], RUN_ID: "orientation" },
+		join(folder, "files.mjs"),
+	)
+	expect(result).toMatchObject({ width: 800, height: 1280 })
+	const restored = call(
+		"compose",
+		{ REQUEST: { ...request, saved: result }, IDENTITIES: [], RUN_ID: "again" },
+		join(folder, "files.mjs"),
+	)
+	expect(restored).toMatchObject({ width: 800, height: 1280 })
+})
+
+it("keeps numeric manual controls available alongside generation orientations", () => {
+	expect(compose({ prompt: "Scene", orientation: "portrait", width: 960, height: 640 }).result).toMatchObject({
+		width: 960,
+		height: 640,
+	})
+})

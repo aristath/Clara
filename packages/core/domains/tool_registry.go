@@ -358,6 +358,13 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 			schema := objectValue(definition.Get("function")).Get("parameters")
 			return j.New("result", normalizeToolArguments(input.Get("args"), schema), "registered", true)
 		}
+		properties := toolProperties(definition)
+		// Normalize internal settings before hiding them from model arguments.
+		for _, key := range properties.Keys() {
+			if objectValue(properties.Get(key)).Get("agent") == false {
+				properties.Del(key)
+			}
+		}
 		if input.Get("localize") != false && op != "definition" && !entry.Has("playbook") {
 			if err := h.localizeToolDefinition(definition, ctx); err != nil {
 				return j.New("error", err.Error())

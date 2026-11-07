@@ -86,7 +86,29 @@ repair message; they are never replaced with today's defaults.
 
 ## Current Krea2 behavior
 
-Generation requires `prompt` and accepts text inputs. Omitted `entities` resolves
+Generation exposes four arguments: `prompt`, `entities`, `presets` and
+`orientation`. Only `prompt` is required. `presets` retains the existing ordered
+`{id, strength?}` objects. `orientation` accepts `landscape`, `portrait` or `square`;
+omitting it uses `krea2.json`'s configured default. Models, filenames,
+sampling settings remain available internally and in the
+manual editor, without being shown as generation tool arguments.
+
+The orientation mapping is editable in `krea2.json`:
+
+```json
+{
+  "defaults": { "orientation": "landscape" },
+  "orientations": {
+    "landscape": { "width": 1344, "height": 768 },
+    "portrait": { "width": 768, "height": 1344 },
+    "square": { "width": 1024, "height": 1024 }
+  }
+}
+```
+
+Explicit numeric dimensions from manual editing take precedence over this mapping.
+Image editing keeps its existing tool arguments and source-derived sizing.
+Generation accepts text inputs. Omitted `entities` resolves
 the recipe's saved text subjects through `visual-identity` (initially Clara).
 Use `entities: []` for general images. Identity descriptions are preserved
 verbatim. Editing requires `instruction` and one `input_path`, an owned asset or
@@ -124,10 +146,9 @@ Each preset has a `kind`: `style`, `content`, or `scene`. A scene preset can com
 style and content adapters with scene keywords. These kinds group the context
 catalogue and manual editor; any kinds can be combined, including multiple styles.
 
-The active CONTEXT template places model data with `{{IMAGE_MODELS}}` and preset
-data with `{{IMAGE_STYLE_PRESETS}}`, `{{IMAGE_CONTENT_PRESETS}}` and
-`{{IMAGE_SCENE_PRESETS}}`. Default selections use `{{IMAGE_DEFAULT_MODEL}}` and
-`{{IMAGE_DEFAULT_PRESETS}}`. Edit headings, guidance and placement directly in
+The active CONTEXT template guards image guidance with `{{IMAGE_AVAILABLE}}` and
+places preset data with `{{IMAGE_STYLE_PRESETS}}`, `{{IMAGE_CONTENT_PRESETS}}` and
+`{{IMAGE_SCENE_PRESETS}}`. Default preset selections use `{{IMAGE_DEFAULT_PRESETS}}`. Edit headings, guidance and placement directly in
 `~/.clara/CONTEXT*.md`; nothing is appended outside the template.
 Clara receives preset IDs and descriptions grouped by kind. Her image tools
 accept `presets: [{id, strength?}]`. Raw adapters, strengths and trigger words stay
@@ -162,7 +183,9 @@ The manual image editor also retains the ordered `adapters` control for experime
 Editing preset selections clears manual adapters; editing adapters clears presets.
 An explicit manual adapter list takes precedence; `[]` uses no optional adapters.
 The `agent: false` field flag keeps manual adapter controls out of Clara's tool
-schema and context while retaining them in the editor.
+schema and context while retaining them in the editor. A property-level
+`agent: false` hides a setting for one operation, such as generation, while
+leaving its pipeline and editing support intact.
 
 The single `adapters.json` catalog uses this entry format:
 

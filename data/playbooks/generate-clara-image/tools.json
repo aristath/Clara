@@ -3,28 +3,33 @@
     "type": "function",
     "function": {
       "name": "generate_image",
-      "description": "Generate, save and attach an image. Combine style, content and scene presets from context using presets [{id, strength?}]. Each strength adjusts its preset’s designated adapter; other strengths and keywords are automatic. Omit entities for Clara; [] for no saved identity. Other settings have defaults. Never resubmit accepted or uncertain work. Seed -1 is random.",
+      "description": "Create and attach an image. Describe the scene in prompt. Choose presets from context.",
       "parameters": {
         "type": "object",
         "properties": {
           "prompt": {
-            "type": "string"
+            "type": "string",
+            "description": "What the image should show."
           },
           "model": {
-            "type": "string"
+            "type": "string",
+            "agent": false
           },
           "entities": {
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "Saved appearances to use. Omit for Clara; [] uses none."
           },
           "filename": {
-            "type": "string"
+            "type": "string",
+            "agent": false
           },
           "alt": {
-            "type": "string"
+            "type": "string",
+            "agent": false
           }
         },
         "required": [
