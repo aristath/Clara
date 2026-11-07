@@ -62,7 +62,7 @@
 		color: var(--clara-muted-strong);
 		margin: 0;
 	}
-	.chat-options-menu button {
+	.chat-options-menu :is(button, a.chat-export) {
 		display: block;
 		width: 100%;
 		min-height: 48px;
@@ -70,6 +70,15 @@
 		border: 0;
 		border-radius: 6px;
 		touch-action: manipulation;
+		box-sizing: border-box;
+		font: inherit;
+		color: inherit;
+		text-decoration: none;
+		padding: 0.5rem 0.75rem;
+	}
+	.chat-options-menu a.chat-export[aria-disabled="true"] {
+		opacity: 0.45;
+		cursor: default;
 	}
 	.chat-options-menu .options-head button {
 		width: 44px;
@@ -256,6 +265,24 @@
 		<button class="button-green" type="button" :disabled="!chat.profile || busy" @click="openAction('new')">
 			New chat
 		</button>
+		<a
+			class="chat-export button-plain"
+			:href="exportHref('markdown')"
+			download
+			:aria-disabled="!canExport"
+			:tabindex="canExport ? 0 : -1"
+			@click="if (!canExport) $event.preventDefault(); else closeOptions()"
+			>Export Markdown</a
+		>
+		<a
+			class="chat-export button-plain"
+			:href="exportHref('pdf')"
+			download
+			:aria-disabled="!canExport"
+			:tabindex="canExport ? 0 : -1"
+			@click="if (!canExport) $event.preventDefault(); else closeOptions()"
+			>Export PDF</a
+		>
 		<button
 			:class="chat.session?.archived_at ? 'button-green' : 'button-amber'"
 			type="button"
@@ -573,6 +600,21 @@
 		contextLoading: false,
 		contextController: null,
 		json: (value) => JSON.stringify(value, null, 2),
+		get canExport() {
+			return (
+				!!this.chat.session &&
+				this.chat.session.id === this.chat.selectedId &&
+				!this.chat.session.locked &&
+				!this.chat.session.history_error &&
+				!this.chat.historyBusy &&
+				!this.busy
+			)
+		},
+		exportHref(format) {
+			return this.canExport
+				? "/api/sessions/" + encodeURIComponent(this.chat.session.id) + "/export?format=" + format
+				: null
+		},
 		get contextMessages() {
 			return this.snapshot?.request.messages.map(contextMessageView) || []
 		},

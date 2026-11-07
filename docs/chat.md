@@ -151,6 +151,20 @@ seen merely because a message fetch, background tab, or sidebar is open.
 
 ## Chat history actions
 
+The chat options menu offers **Export Markdown** and **Export PDF**. Both download
+the complete saved conversation, including older messages hidden behind **Load
+more**. Exports contain user messages and Clara's public responses; reasoning,
+tool calls/results, activity and internal metadata are excluded. Uploaded media
+and files use neutral attachment markers. Drafts and unsent queue entries are not
+part of the saved transcript.
+
+`GET /api/sessions/:id/export?format=markdown` downloads UTF-8 Markdown; `format=pdf`
+downloads a PDF with bundled fonts, 20-point body text and A5 portrait pages for
+phone readability. These are authenticated, non-cached downloads and use the
+same profile and private-chat unlock checks as message history. Exporting does
+not mark replies as read or change the saved conversation. Files are generated
+on demand without an LLM, external rendering service, or saved export copy.
+
 Click a saved message (or an expanded Thinking item) to reveal **Resend**,
 **Revert**, and **Cancel**. Your own messages also offer **Edit and resend**.
 Clara's thinking and responses cannot be edited. Links, playback controls and

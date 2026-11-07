@@ -103,6 +103,10 @@ type failure struct {
 func (e failure) Error() string { return e.message }
 
 func jsonResponse(w http.ResponseWriter, status int, value any) {
+	if file, ok := value.(chatExport); ok {
+		file.write(w)
+		return
+	}
 	if page, ok := value.(sessionListResponse); ok {
 		more := "false"
 		if page.more {

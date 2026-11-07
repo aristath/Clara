@@ -7,6 +7,7 @@ export const nativeChecks = [
 	"check-messages.mjs",
 	"check-chat-view.mjs",
 	"check-chat-controls.mjs",
+	"check-chat-export.mjs",
 	"check-system-bar.mjs",
 	"check-live.mjs",
 	"check-notifications-live.mjs",

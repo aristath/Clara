@@ -12,6 +12,8 @@ require (
 	github.com/emersion/go-ical v0.0.0-20250609112844-439c63cef608 // indirect
 	github.com/go-json-experiment/json v0.0.0-20260601182631-00ed12fed2a6 // indirect
 	github.com/kaptinlin/jsonrepair v0.4.10 // indirect
+	github.com/phpdave11/gofpdi v1.0.14-0.20211212211723-1f10f9844311 // indirect
+	github.com/pkg/errors v0.8.1 // indirect
 	github.com/teambition/rrule-go v1.8.2 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
@@ -54,6 +56,8 @@ require (
 	github.com/aristath/go-storage v0.0.0
 	github.com/aristath/go-system-telemetry v0.0.0
 	github.com/aristath/go-workspace-files v0.0.0
+	github.com/signintech/gopdf v0.38.4
+	github.com/yuin/goldmark v1.8.7
 	golang.org/x/text v0.43.0
 )
 

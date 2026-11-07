@@ -20,7 +20,7 @@ func conversationRoutePath(path string) bool {
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/api/sessions/"), "/")
 	if strings.HasPrefix(path, "/api/sessions/") && parts[0] != "" {
-		return len(parts) == 1 || len(parts) == 2 && slices.Contains([]string{"messages", "reactions", "read", "privacy", "unlock", "context-summaries", "compact"}, parts[1])
+		return len(parts) == 1 || len(parts) == 2 && slices.Contains([]string{"messages", "reactions", "read", "privacy", "unlock", "context-summaries", "compact", "export"}, parts[1])
 	}
 	parts = strings.Split(strings.TrimPrefix(path, "/api/messages/"), "/")
 	return strings.HasPrefix(path, "/api/messages/") && len(parts) == 2 && parts[0] != "" && parts[1] == "reaction"
@@ -244,6 +244,8 @@ func (h *Handler) conversationRoute(r *http.Request, user string) (int, any, err
 		return 0, nil, err
 	}
 	switch endpoint {
+	case "export":
+		return h.conversationExport(r, fields, session)
 	case "context-summaries":
 		if r.Method == "GET" {
 			return 200, []any{}, nil
@@ -352,6 +354,7 @@ func conversationMethod(method, path string) bool {
 	case "GET /api/sessions", "POST /api/sessions",
 		"GET /api/sessions/[id]", "PUT /api/sessions/[id]", "DELETE /api/sessions/[id]",
 		"GET /api/sessions/[id]/messages", "POST /api/sessions/[id]/messages", "PUT /api/sessions/[id]/messages", "DELETE /api/sessions/[id]/messages",
+		"GET /api/sessions/[id]/export",
 		"GET /api/sessions/[id]/reactions", "POST /api/sessions/[id]/read",
 		"POST /api/sessions/[id]/privacy", "DELETE /api/sessions/[id]/privacy",
 		"POST /api/sessions/[id]/unlock", "DELETE /api/sessions/[id]/unlock",
