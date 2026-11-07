@@ -56,6 +56,7 @@ require (
 	github.com/aristath/go-storage v0.0.0
 	github.com/aristath/go-system-telemetry v0.0.0
 	github.com/aristath/go-workspace-files v0.0.0
+	github.com/gorilla/websocket v1.5.3
 	github.com/signintech/gopdf v0.38.4
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/text v0.43.0

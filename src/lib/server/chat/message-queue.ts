@@ -5,7 +5,8 @@ import { queueQuery, type QueueRow } from "./queue-store"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
 import { chatSessionIsLocked } from "./sessions"
-import { enqueueSteer, getChatRun, getSteerableChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
+import { getChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
+import { steerChatRun } from "./run-state"
 import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import { JobStorageError } from "../tools/jobs/records.ts"
@@ -97,15 +98,20 @@ export function getChatQueueState(sessionId: string) {
 }
 
 /** Reuse the durable send receipt for retry-safe delivery into an active run. */
-export function trySteerChatMessage(input: QueueChatInput & { sessionId: string }): number | null {
-	const run = getSteerableChatRun(input.sessionId)
-	const result = queueRequest<{ receipt: QueueRow | null; message?: { id: number; createdAt: number } }>(
-		"steer",
-		input,
-		{ runId: run?.id ?? null },
-	)
-	if (run && result.message)
-		enqueueSteer(run, { messageId: result.message.id, createdAt: result.message.createdAt, content: input.content })
+export async function trySteerChatMessage(input: QueueChatInput & { sessionId: string }): Promise<number | null> {
+	let result: { receipt: QueueRow | null }
+	try {
+		result = await steerChatRun<{ receipt: QueueRow | null }>(
+			input.sessionId,
+			input.content,
+			input.requestId,
+			JSON.stringify({ temperature: input.temperature, agentId: input.agentId, skillId: input.skillId }),
+		)
+	} catch (error) {
+		if (error instanceof Error && error.message === "requestId was already used for a different message")
+			throw new QueueConflictError(error.message)
+		throw error
+	}
 	if (result.receipt) users.add(currentUserId())
 	return result.receipt?.message_id ?? null
 }
@@ -145,7 +151,7 @@ export async function processChatMessageQueue(): Promise<void> {
 			const claim = plan.run
 			workers.add(key)
 			chatStore().notifyNativeSessionChange(plan.notifyMessage ? sessionId : undefined)
-			const { run, completion } = startPersistentChatRun(claim.body, claim.runId)
+			const { run, completion } = await startPersistentChatRun(claim.body, claim.runId)
 			void completion
 				.then(
 					() => finishQueuedMessage(userId, claim.queueId, run),

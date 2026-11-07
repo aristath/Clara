@@ -30,7 +30,7 @@ export async function runInnerThoughtTick(signal?: AbortSignal): Promise<boolean
 				const prepared = prepareThought(id)
 				if (!prepared) continue
 				const { previous, ...input } = prepared
-				const { run, completion } = startPersistentChatRun({ sessionId: id, ...input })
+				const { run, completion } = await startPersistentChatRun({ sessionId: id, ...input })
 				// Completion can reject while its metadata is waiting for storage.
 				// The original promise is still awaited below.
 				void completion.catch(() => undefined)

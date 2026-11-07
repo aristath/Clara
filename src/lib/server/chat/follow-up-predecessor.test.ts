@@ -10,11 +10,11 @@ vi.mock("./runner", async () => {
 	const state = await import("./run-state")
 	return {
 		...state,
-		startPersistentChatRun: (body: ChatRequestBody & { sessionId: string }, runId?: string) => {
+		startPersistentChatRun: async (body: ChatRequestBody & { sessionId: string }, runId?: string) => {
 			harness.calls.push({ body, runId, at: Date.now() })
-			const run = state.createPersistentChatRun(body.sessionId, runId)
-			state.emitRunParts(run, [{ type: "text", text: "A later thought 🌿" }])
-			void state.finishRun(run, "done")
+			const run = await state.createPersistentChatRun(body.sessionId, runId)
+			await state.emitRunParts(run, [{ type: "text", text: "A later thought 🌿" }])
+			void (await state.finishRun(run, "done"))
 			return { run, completion: Promise.resolve() }
 		},
 	}
@@ -41,17 +41,17 @@ function disk(root: string) {
 	walk(root)
 	return result
 }
-it("matches captured TypeScript follow-up decisions, requests and canonical bytes", () => {
+it("matches captured TypeScript follow-up decisions, requests and canonical bytes", async () => {
 	vi.useFakeTimers()
 	vi.setSystemTime(10000)
 	const cases: unknown[] = []
-	function scenario(name: string, run: (record: (fn: () => unknown) => unknown) => void) {
-		runWithUserContext(`follow-fixture-${name}`, () => {
+	async function scenario(name: string, run: (record: (fn: () => unknown) => Promise<unknown>) => Promise<void>) {
+		await runWithUserContext(`follow-fixture-${name}`, async () => {
 			harness.calls = []
 			const results: unknown[] = []
-			const record = (fn: () => unknown) => {
+			const record = async (fn: () => unknown) => {
 				try {
-					const value = fn()
+					const value = await fn()
 					results.push({ value: value ?? null })
 					return value
 				} catch (e) {
@@ -59,7 +59,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 					return undefined
 				}
 			}
-			run(record)
+			await run(record)
 			const root = userDataDir(`follow-fixture-${name}`)
 			const ids = new Map<string, string>()
 			const normalized = JSON.stringify({ name, results, calls: harness.calls, files: disk(root) })
@@ -72,17 +72,17 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			cases.push(JSON.parse(normalized))
 		})
 	}
-	function source() {
+	async function source() {
 		fixtureSession(chatStore(), "chat", "A conversation", 1000)
 		fixtureMessage(chatStore(), "chat", "user", "Give me a moment.", Date.now())
-		const run = createPersistentChatRun("chat", "source-run")
-		emitRunParts(run, [{ type: "text", text: "Take your time. Ελληνικά 🌿" }])
+		const run = await createPersistentChatRun("chat", "source-run")
+		await emitRunParts(run, [{ type: "text", text: "Take your time. Ελληνικά 🌿" }])
 		return run
 	}
 	const read = () => readFollowUp(chatStore().directory, "chat")
 	try {
-		scenario("normalization", (record) => {
-			source()
+		await scenario("normalization", async (record) => {
+			await source()
 			for (const value of [
 				undefined,
 				null,
@@ -104,26 +104,26 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 				"Infinity",
 				Number.MAX_VALUE,
 			])
-				record(() => followUpSeconds(value))
+				await record(() => followUpSeconds(value))
 		})
-		scenario("deduplication", (record) => {
-			const run = source()
-			record(() => requestFollowUp("chat", run.assistantMessageId, "first", 60))
-			record(() => requestFollowUp("chat", run.assistantMessageId, "latest", 0))
-			record(() => requestFollowUp("chat", run.assistantMessageId, "first", 500))
-			record(read)
-			void finishRun(run, "done")
-			record(runFollowUpTick)
-			record(runFollowUpTick)
-			record(read)
+		await scenario("deduplication", async (record) => {
+			const run = await source()
+			await record(() => requestFollowUp("chat", run.assistantMessageId, "first", 60))
+			await record(() => requestFollowUp("chat", run.assistantMessageId, "latest", 0))
+			await record(() => requestFollowUp("chat", run.assistantMessageId, "first", 500))
+			await record(read)
+			void (await finishRun(run, "done"))
+			await record(runFollowUpTick)
+			await record(runFollowUpTick)
+			await record(read)
 		})
-		scenario("completion", (record) => {
-			const run = source()
+		await scenario("completion", async (record) => {
+			const run = await source()
 			requestFollowUp("chat", run.assistantMessageId, "choice", 0.5)
 			vi.setSystemTime(20000)
-			record(runFollowUpTick)
-			record(read)
-			void finishRun(run, "done")
+			await record(runFollowUpTick)
+			await record(read)
+			void (await finishRun(run, "done"))
 			const jobs = getToolJobStore(),
 				job = jobs.create({
 					name: "read_doc",
@@ -133,20 +133,20 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 					resources: [],
 					dependencies: [],
 				})
-			record(runFollowUpTick)
-			record(read)
+			await record(runFollowUpTick)
+			await record(read)
 			vi.setSystemTime(25000)
 			jobs.finish(job.id, "succeeded", { ok: true, text: "Accepted once" })
-			record(runFollowUpTick)
-			record(read)
+			await record(runFollowUpTick)
+			await record(read)
 			jobs.markDelivered(job.id)
-			record(runFollowUpTick)
-			record(read)
+			await record(runFollowUpTick)
+			await record(read)
 			vi.setSystemTime(25499)
-			record(runFollowUpTick)
+			await record(runFollowUpTick)
 			vi.setSystemTime(25500)
-			record(runFollowUpTick)
-			record(read)
+			await record(runFollowUpTick)
+			await record(read)
 		})
 		for (const change of [
 			"reply",
@@ -159,12 +159,15 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			"failed",
 			"cancelled",
 		]) {
-			scenario(change, (record) => {
+			await scenario(change, async (record) => {
 				vi.setSystemTime(10000)
-				const run = source()
+				const run = await source()
 				requestFollowUp("chat", run.assistantMessageId, "choice", 1)
-				void finishRun(run, change === "failed" ? "error" : change === "cancelled" ? "cancelled" : "done")
-				record(runFollowUpTick)
+				void (await finishRun(
+					run,
+					change === "failed" ? "error" : change === "cancelled" ? "cancelled" : "done",
+				))
+				await record(runFollowUpTick)
 				if (change === "reply") chatStore().appendMessage("chat", "user", normalizeContent("I am back"))
 				if (change === "queued")
 					queueChatMessage({
@@ -195,38 +198,38 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 								ownerUserId: run.userId,
 							}
 					})
-				record(read)
+				await record(read)
 				vi.setSystemTime(11000)
-				record(runFollowUpTick)
-				record(read)
+				await record(runFollowUpTick)
+				await record(read)
 			})
 		}
-		scenario("claimed", (record) => {
+		await scenario("claimed", async (record) => {
 			vi.setSystemTime(10000)
-			const run = source()
+			const run = await source()
 			requestFollowUp("chat", run.assistantMessageId, "choice", 0)
-			void finishRun(run, "done")
+			void (await finishRun(run, "done"))
 			fixtureFollowUp(chatStore(), { ...read()!, status: "claimed", runId: "retained-run" })
-			record(runFollowUpTick)
-			record(runFollowUpTick)
-			record(read)
+			await record(runFollowUpTick)
+			await record(runFollowUpTick)
+			await record(read)
 			fixtureFollowUp(chatStore(), { ...read()!, status: "claimed", runId: "placeholder-run" })
 			chatStore().appendMessage("chat", "assistant", normalizeContent(""), { requestId: "run:placeholder-run" })
-			record(runFollowUpTick)
-			record(read)
+			await record(runFollowUpTick)
+			await record(read)
 		})
-		scenario("huge", (record) => {
+		await scenario("huge", async (record) => {
 			vi.setSystemTime(10000)
-			const run = source()
+			const run = await source()
 			requestFollowUp("chat", run.assistantMessageId, "choice", Number.MAX_VALUE)
-			void finishRun(run, "done")
-			record(runFollowUpTick)
-			record(read)
+			void (await finishRun(run, "done"))
+			await record(runFollowUpTick)
+			await record(read)
 		})
-		scenario("provenance", (record) => {
+		await scenario("provenance", async (record) => {
 			vi.setSystemTime(10000)
-			const run = source()
-			record(() =>
+			const run = await source()
+			await record(() =>
 				conversationStateQuery("follow-up", {
 					command: "available",
 					directory: chatStore().directory,
@@ -234,10 +237,10 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 					locked: false,
 				}),
 			)
-			record(() => requestFollowUp("chat", run.assistantMessageId + 1, "bad", 0))
-			void finishRun(run, "done")
-			record(() => requestFollowUp("chat", run.assistantMessageId, "bad", 0))
-			record(() => followUpSourceHash(chatStore().messages("chat")[1]))
+			await record(() => requestFollowUp("chat", run.assistantMessageId + 1, "bad", 0))
+			void (await finishRun(run, "done"))
+			await record(() => requestFollowUp("chat", run.assistantMessageId, "bad", 0))
+			await record(() => followUpSourceHash(chatStore().messages("chat")[1]))
 		})
 		const fixture = "packages/conversations/testdata/follow-up-predecessor.json"
 		interface Snapshot {

@@ -202,7 +202,7 @@ export class FileChatStore {
 		this.failures.delete(chat.metadata.id)
 		if (this.notificationsEnabled) {
 			if (readChanged)
-				emitActivity({ type: "chat.read-state.updated", userId: this.userId, sessionId: chat.metadata.id })
+				void emitActivity({ type: "chat.read-state.updated", userId: this.userId, sessionId: chat.metadata.id })
 			// Derived copies must not retain deleted or edited conversation content.
 			try {
 				if (previousMessages)

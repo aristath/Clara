@@ -6,8 +6,8 @@ Node execution Core. Go owns the public listener, connection lifecycle and authe
 application boundary. Go also owns settings, identity, instructions, workspace files, scratchpad and
 presence application APIs, together with events, todos, calendar projections and
 cooking tool policy. One embedded agenda composition serves their remaining
-Node callers. Go owns tool execution and host-wide resource leases. Node retains
-live chat publication, playbooks and service/device hosts scheduled for
+Node callers. Go owns tool execution, host-wide resource leases, live run state,
+activity and transcript transports. Node retains chat orchestration, playbooks and service/device hosts scheduled for
 later handoffs. Clients share the same contracts. Inference and auxiliary
 services keep their separate process lifecycles.
 
@@ -21,7 +21,7 @@ services keep their separate process lifecycles.
   opaque observations before admitting public work after restart.
 - [src/server/index.ts](../src/server/index.ts) listens on private
   `~/.clara/legacy-core.sock`. It consumes Go's trusted context and remains the
-  host for live chat publication, JavaScript playbooks and unmigrated services.
+  host for model callbacks, chat queue coordination, JavaScript playbooks and unmigrated services.
   [Go tool execution](../packages/conversations/job_executor.go) owns tool admission,
   dispatch, resource leases, supervision, cancellation and canonical settlement.
 - [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
@@ -58,11 +58,13 @@ Go starts before legacy and remains available until legacy finishes draining.
   filesystem operations to the shared [storage package](../packages/storage).
 - [Go conversations](../packages/conversations): one embedded storage and policy owner
   for sessions, messages, queues, read state, privacy, search and durable recovery.
-  [Chat execution](../src/lib/server/chat) retains orchestration, streams, steering,
-  assets and rolling context; its remaining storage callers use the Go owner.
+  [Native live runs](../packages/conversations/live_runs.go) owns registration,
+  batching, steering and run subscriptions through the same conversation writer.
+  [Chat execution](../src/lib/server/chat) retains orchestration and physical model
+  handles; its state and storage callers use the Go owners.
 - [subconscious inspection](../src/lib/server/subconscious): authenticated read-only views
   of private sessions. Go conversations selects stored data and owns unlock grants; the execution host
-  adds live activity and transient request snapshots.
+  supplies transient request metadata; Go Core composes stored and live projections.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
 - [instructions](../src/lib/server/instructions): Node callers of the Go application.
   [Go instructions](../packages/instructions) owns agents, skills, frontmatter,
@@ -92,7 +94,7 @@ Go starts before legacy and remains available until legacy finishes draining.
 - [Go workspace files](../packages/workspace-files): the shared Files workspace and
   scratchpad owner, linked directly into Go Core. Remaining [Node file consumers](../src/lib/server/files)
   request authorized inspection and byte streams through the private owner socket.
-- [observability](../src/lib/server/observability): retained activity, run records and logs.
+- [observability](../src/lib/server/observability): native activity/run-view facades and logs.
   Go Core owns telemetry and diagnostic response assembly; retained execution
   owners supply actual MCP/audio/playbook/activity facts.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
@@ -116,7 +118,7 @@ persistent and ephemeral runs. See [chat queue](chat-queue.md).
 [The native response package](../packages/llm-response/README.md) owns model
 routing, request construction, streaming chat/agent loops, steering, cancellation
 and recovery. [execution.ts](../src/lib/server/chat/execution.ts) supplies retained
-context and physical tool callbacks, busy state, persistence and live publication.
+context and physical tool callbacks, busy state, and data publication to the native live owner.
 [context.ts](../src/lib/server/chat/context.ts) connects scoped model/tool facts
 and the existing MCP lease to Go Core's context owner. Core gathers dynamic
 values, renders [editable context templates](context.md), reads canonical history
@@ -124,16 +126,18 @@ and working memory, selects source-bound Songya recollections and materializes
 retained attachments through the same native media owner. Chats, continuations,
 previews and tool/playbook calls share native rendering and selection;
 structured conversation projection and tool schemas remain outside Markdown.
-[turn-host.ts](../src/lib/server/chat/turn-host.ts) retains live run checkpoints,
-sent request snapshots and publication callbacks for native turns.
+[turn-host.ts](../src/lib/server/chat/turn-host.ts) forwards native turn checkpoints
+and events and retains sent request snapshots.
 [tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) presents discovery and
 opens operational schema groups. Execution uses its exact selected binding.
 
-The Go conversation package owns durable chat-run transitions and assistant
-content publication. [run-state.ts](../src/lib/server/chat/run-state.ts) retains
-live run objects, batching triggers, and indexed stream events;
-[run-stream.ts](../src/lib/server/chat/run-stream.ts) adapts the same events to
-HTTP NDJSON. Disconnecting a client detaches its stream;
+The Go conversation package owns durable chat-run transitions, assistant
+content publication and live run state. [run-state.ts](../src/lib/server/chat/run-state.ts)
+carries native observations and the remaining physical model handles.
+[Go live transports](../packages/core/domains/live_http.go) produce HTTP NDJSON
+and activity SSE; [the native WebSocket](../packages/core/domains/live_socket.go)
+multiplexes chat, activity, playbook and audio-meter observations.
+Disconnecting a client detaches its stream;
 explicit cancellation stops the run. [Per-message compaction](chat-compaction.md)
 keeps ten recent transcript messages full and substitutes derived older entries
 before rolling context applies the token budget. Every original message stays

@@ -44,7 +44,8 @@
 		"vitest.e2e.config.ts",
 		"vitest.setup.ts",
 		"apps/clara-ui/src/**/*.ts",
-		"apps/clara-ui/native.e2e.ts"
+		"apps/clara-ui/native.e2e.ts",
+		"apps/clara-ui/scripts/native-fixture.d.mts"
 	],
 	"exclude": ["node_modules", "build", "apps/clara-ui/web/generated"]
 }

@@ -35,8 +35,8 @@ export function requestFollowUp(sessionId: string, messageId: number, invocation
 			: null,
 	})
 }
-/** Go owns admission; no await separates its durable claim from ordinary run creation. */
-export function runFollowUpTick(): number {
+/** Go owns admission; this scheduler only launches its accepted plan. */
+export async function runFollowUpTick(): Promise<number> {
 	const candidates = followUpCandidates(chatStore().directory)
 	for (const failure of candidates.errors) console.error("Follow-up deferred", failure.id, failure.error)
 	let delay = 1000
@@ -48,7 +48,7 @@ export function runFollowUpTick(): number {
 			}>("followUpPlan", { sessionId, locked: locked(sessionId), runStatus: getChatRun(null, sessionId)?.status })
 			delay = Math.min(delay, plan.delay)
 			if (plan.run) {
-				const { completion } = startPersistentChatRun(plan.run.body, plan.run.runId)
+				const { completion } = await startPersistentChatRun(plan.run.body, plan.run.runId)
 				void completion.catch((error) => console.error("Follow-up generation failed:", error))
 			}
 		} catch (error) {
@@ -72,7 +72,7 @@ function arm(delay: number): void {
 				for (const profile of await loadProfiles()) {
 					if (stopped) return
 					try {
-						next = Math.min(next, runWithUserContext(profile.id, runFollowUpTick))
+						next = Math.min(next, await runWithUserContext(profile.id, runFollowUpTick))
 					} catch (error) {
 						console.error(`Follow-up scheduling deferred for ${profile.id}:`, error)
 					}

@@ -172,7 +172,7 @@ It does not send a real FCM notification or prove physical-phone display.
 
 ### Browser reconnect
 
-[live.test.ts](../src/server/live.test.ts) exercises the real server WebSocket
+[live_socket_test.go](../packages/core/domains/live_socket_test.go) exercises the real server WebSocket
 protocol with controlled runs: replay cursors, ordering, acknowledged windows,
 reset behavior, profile filtering and unsubscribe without aborting generation.
 [live-client.test.ts](../apps/clara-ui/src/live-client.test.ts) supplies controlled
@@ -207,7 +207,7 @@ Run the following from the checkout root. `npm test` builds the existing native
 executables before the selected unit suites:
 
 ```sh
-npm test -- src/lib/server/core src/lib/server/chat src/lib/server/subconscious src/lib/server/tools/jobs src/lib/server/tools/workflows src/lib/server/automations src/lib/server/playbooks src/lib/server/notifications src/server/go-host.test.ts src/server/local-service-request.test.ts src/server/live.test.ts src/server/routes/api/playbooks apps/clara-ui/src/live-client.test.ts
+npm test -- src/lib/server/core src/lib/server/chat src/lib/server/subconscious src/lib/server/tools/jobs src/lib/server/tools/workflows src/lib/server/automations src/lib/server/playbooks src/lib/server/notifications src/server/go-host.test.ts src/server/local-service-request.test.ts src/server/live-source.test.ts src/server/routes/api/playbooks apps/clara-ui/src/live-client.test.ts
 npm run build
 npx vitest run --config vitest.e2e.config.ts src/server/chat-send.e2e.ts src/server/chat-privacy.e2e.ts src/server/mobile-web.e2e.ts src/server/playbook-pipeline.e2e.ts apps/clara-ui/native.e2e.ts
 ```

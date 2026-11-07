@@ -213,6 +213,7 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
+	h.liveRuns.Detach()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	if err := h.DetachExecution(ctx); err != nil {
 		log.Printf("Execution replacement retains its original provider outcomes: %v", err)

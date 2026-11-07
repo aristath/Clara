@@ -41,6 +41,11 @@ func autonomy(r *Object) any {
 	reply := New("value", value, "guard", guard, "changed", a.changed, "retry", a.retry)
 	if err != nil {
 		reply.Set("error", err.Error())
+		var admission *RunAdmissionError
+		if errors.As(err, &admission) {
+			reply.Set("code", "chat_run_busy")
+			reply.Set("status", 409)
+		}
 		var stateError *stateStorageError
 		if errors.As(err, &stateError) {
 			reply.Set("storage", true)

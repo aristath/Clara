@@ -25,7 +25,14 @@ interface Observation {
 	version: number
 	states: unknown[]
 }
+interface LiveRunObservation {
+	id: string
+	userId: string
+	version: number
+	[field: string]: unknown
+}
 export interface DomainReply<T> {
+	liveRun?: LiveRunObservation
 	headers?: Record<string, string>
 	result: T
 	error?: string
@@ -82,11 +89,18 @@ interface MediaObservation {
 let media: MediaObservation | undefined
 let sessionSummaries: { version: number; records: unknown } | undefined
 let conversation: ConversationObservation | undefined
+const liveRuns = new Map<string, LiveRunObservation>()
 let definitionSources: DomainReply<unknown>["definitionSources"]
 let source: unknown
 let observation: Observation | undefined
 const active = new Map<string, Record<string, unknown>>()
 const preparingSettings = new Map<string, Promise<void>>()
+
+function rememberLiveRun(state: LiveRunObservation) {
+	const key = `${state.userId}:${state.id}`
+	const previous = liveRuns.get(key)
+	if (!previous || state.version >= previous.version) liveRuns.set(key, state)
+}
 
 // Concurrent HTTP connections may arrive out of order. Preserve this caller's
 // issue order until Go has reserved each save; Go owns publication and recovery.
@@ -117,6 +131,7 @@ export function domainObservations(
 	state?: Pick<DomainReply<unknown>, "source" | "definitionSources" | "observation" | "agenda" | "media"> & {
 		sessionSummaries?: { version: number; records: unknown }
 		conversation?: ConversationObservation
+		liveRun?: LiveRunObservation
 		pending?: Record<string, unknown>
 		settled?: string
 		lookupCall?: string
@@ -137,10 +152,20 @@ export function domainObservations(
 			sessionSummaries = state.sessionSummaries
 		if (state.conversation && (!conversation || state.conversation.version >= conversation.version))
 			conversation = state.conversation
+		if (state.liveRun) rememberLiveRun(state.liveRun)
 	}
 	const checkpoint = state?.lookupCall
 		? {}
-		: { source, definitionSources, observation, agenda, media, conversation, sessionSummaries }
+		: {
+				source,
+				definitionSources,
+				observation,
+				agenda,
+				media,
+				conversation,
+				sessionSummaries,
+				liveRuns: [...liveRuns.values()],
+			}
 	const selected = state?.lookupCall ? active.get(state.lookupCall) : undefined
 	return { ...checkpoint, active: state?.lookupCall ? (selected ? [selected] : []) : [...active.values()] }
 }
@@ -158,6 +183,7 @@ function newerObservation(
 
 function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 	decodeGoValues(reply)
+	if (reply.liveRun) rememberLiveRun(reply.liveRun)
 	if (reply.conversation && (!conversation || reply.conversation.version >= conversation.version))
 		conversation = reply.conversation
 	if (reply.sessionSummaries && (!sessionSummaries || reply.sessionSummaries.version >= sessionSummaries.version))

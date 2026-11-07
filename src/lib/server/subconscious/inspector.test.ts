@@ -26,7 +26,7 @@ import { markSessionPrivate, unlockSession, lockSession } from "../chat/privacy"
 import { ToolJobStore } from "../tools/jobs/store"
 import { closeJobFiles } from "../tools/jobs/files"
 import * as runState from "../chat/run-state"
-import { emitActivity, resetActivityForTests } from "../observability/activity"
+import { emitActivity } from "../observability/activity"
 import { normalizeContent } from "@clara/shared"
 import { createRequestCookies } from "../../../server/cookies"
 import type { RequestEvent } from "../http-kit"
@@ -51,6 +51,7 @@ vi.mock("../core/users", async (original) => {
 	}
 })
 
+const liveRuns: runState.ChatRun[] = []
 let inner: FileChatStore, outer: FileChatStore, jobStore: ToolJobStore
 beforeEach(async () => {
 	fixtureNative.root = mkdtempSync(join(tmpdir(), "clara-inspector-fixture-"))
@@ -106,12 +107,13 @@ beforeEach(async () => {
 		}
 	})
 })
-afterEach(() => {
+afterEach(async () => {
+	for (const run of liveRuns.splice(0))
+		await runWithUserContext(run.userId, () => runState.finishRun(run, "cancelled"))
 	closeJobFiles(jobStore.root)
 	rmSync(fixtureNative.root, { recursive: true, force: true })
 	vi.restoreAllMocks()
 	vi.useRealTimers()
-	resetActivityForTests()
 })
 function event(user?: string) {
 	const values = new Map<string, string>()
@@ -305,9 +307,15 @@ it("exposes only a selected session's saved results and returned contributions",
 	expect(() => inspectorResult("thought", "other")).toThrow()
 	expect(() => inspectorResult("thought", "../other")).toThrow()
 })
-it("reads recorded runs, queues and autonomy schedule without inferring a live generation", () => {
+it("reads recorded runs, queues and autonomy schedule without inferring a live generation", async () => {
 	fixtureRunRecord(inner, "run", "Private run", "thought", "running", 1, 4)
-	emitActivity({ type: "error", userId: "clara", sessionId: "thought", runId: "run", error: "Execution failed" })
+	await emitActivity({
+		type: "error",
+		userId: "clara",
+		sessionId: "thought",
+		runId: "run",
+		error: "Execution failed",
+	})
 	inner.update("thought", (chat) => {
 		;((chat.state ??= {}).queue ??= {})["1"] = {
 			id: 1,
@@ -393,24 +401,15 @@ it("opening and refreshing reads all recorded data without recovering a streamin
 	expect(digest(userDataDir(DEFAULT_USER_ID))).toEqual(other)
 })
 
-it("distinguishes inference admission, prefill, generation and tool waiting using actual live evidence", () => {
-	vi.useFakeTimers()
-	vi.setSystemTime(1000)
-	fixtureRunRecord(inner, "live", "Live", "thought", "running", 1000, 1000)
-	const live = {
-		id: "live",
-		sessionId: "thought",
-		userId: "clara",
-		status: "running",
-		phase: "responding",
-		updatedAt: 1000,
-		streamEvents: [
-			{ type: "context", usage: { model: "test", requestIndex: 3, inputTokens: 123, contextWindow: 4096 } },
-		],
-	} as unknown as runState.ChatRun
-	vi.spyOn(runState, "getChatRun").mockImplementation((_id, session) => (session === "thought" ? live : null))
-	const activity = (type: string) =>
-		emitActivity({
+it("distinguishes inference admission, prefill, generation and tool waiting using actual live evidence", async () => {
+	const live = await runWithUserContext("clara", () => runState.createPersistentChatRun("thought", "live"))
+	liveRuns.push(live)
+	await runWithUserContext("clara", () => runState.setRunPhase(live, "responding"))
+	await runWithUserContext("clara", () =>
+		runState.emitRunContextUsage(live, { model: "test", requestIndex: 3, promptTokens: 123, totalTokens: 123 }),
+	)
+	const activity = async (type: string) =>
+		await emitActivity({
 			type,
 			userId: "clara",
 			sessionId: "thought",
@@ -418,19 +417,17 @@ it("distinguishes inference admission, prefill, generation and tool waiting usin
 			requestIndex: 3,
 			text: type === "llm.token" ? "Ephemeral token text" : undefined,
 		})
-	activity("llm.request.started")
+	const request1 = await activity("llm.request.started")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for inference (admission or first token)")
-	vi.setSystemTime(1001)
 	saveContextSnapshot(inner.directory, "thought", {
 		source: "sent",
 		runId: "live",
 		requestIndex: 3,
-		capturedAt: 1001,
+		capturedAt: Date.parse(request1.ts),
 		request: { model: "test", messages: [] },
 	})
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for first token (inference queue or prefill)")
-	vi.setSystemTime(1002)
-	activity("llm.token")
+	await activity("llm.token")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
 	removeContextSnapshot(inner.directory, "thought")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
@@ -438,29 +435,26 @@ it("distinguishes inference admission, prefill, generation and tool waiting usin
 		source: "sent",
 		runId: "live",
 		requestIndex: 3,
-		capturedAt: 1001,
+		capturedAt: Date.parse(request1.ts),
 		request: { model: "test", messages: [] },
 	})
 	expect(JSON.stringify(inspectorDetail("thought").runs[0].events)).not.toContain("Ephemeral token text")
-	vi.setSystemTime(1003)
-	activity("llm.request.started")
+	const request2 = await activity("llm.request.started")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for inference (admission or first token)")
-	vi.setSystemTime(1004)
 	saveContextSnapshot(inner.directory, "thought", {
 		source: "sent",
 		runId: "live",
 		requestIndex: 3,
-		capturedAt: 1004,
+		capturedAt: Date.parse(request2.ts),
 		request: { model: "test", messages: [] },
 	})
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for first token (inference queue or prefill)")
-	vi.setSystemTime(1005)
-	activity("llm.token")
+	await activity("llm.token")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
-	for (let i = 0; i < 5100; i++) emitActivity({ type: "unrelated", userId: "other" })
-	activity("llm.token")
+	for (let i = 0; i < 5100; i++) await emitActivity({ type: "unrelated", userId: "other" })
+	await activity("llm.token")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
-	activity("llm.request.finished")
+	await activity("llm.request.finished")
 	const j = jobStore.create({
 		name: "memory_list",
 		callId: "pending",
@@ -472,7 +466,7 @@ it("distinguishes inference admission, prefill, generation and tool waiting usin
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for tools or background work")
 	jobStore.finish(j.id, "succeeded", { ok: true, text: "Done" })
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Between model requests")
-	live.phase = "preparing"
+	await runWithUserContext("clara", () => runState.setRunPhase(live, "preparing"))
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Preparing context")
 })
 it("keeps locked private roots and their workers inaccessible and reports empty states", () => {

@@ -2,12 +2,9 @@ import { chatStore } from "$lib/server/chat/file-store"
 import { isInternalSessionMetadata } from "$lib/server/chat/internal-sessions"
 import { error, type RequestEvent } from "$lib/server/http-kit"
 import {
-	abortChatRun,
 	cleanupRecentChatRuns,
 	createEphemeralChatRun,
 	executeChatRun,
-	getChatRun,
-	getActiveOrRecentChatRun,
 	hasRunningChatRun,
 	streamChatRun,
 	startPersistentChatRun,
@@ -16,37 +13,8 @@ import {
 import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 
-export function GET({ url }: RequestEvent) {
-	cleanupRecentChatRuns()
-	const runId = url.searchParams.get("runId")
-	const sessionId = url.searchParams.get("sessionId")
-	const run =
-		getChatRun(runId, sessionId) ??
-		(!runId && sessionId && url.searchParams.get("includeRecent") === "1"
-			? getActiveOrRecentChatRun(sessionId)
-			: null)
-	if (!run) return new Response(null, { status: 204 })
-	if (run.sessionId && !getChatSession(run.sessionId)) return new Response(null, { status: 204 })
-	if (run.sessionId && chatSessionIsLocked(run.sessionId)) error(423, "Session is locked")
-	return streamChatRun(run, readAfterEventIndex(url))
-}
-
-function readAfterEventIndex(url: URL): number {
-	const raw = url.searchParams.get("afterEventIndex")
-	if (raw === null || raw.trim() === "") return -1
-	const value = Number(raw)
-	return Number.isSafeInteger(value) && value >= 0 ? value : -1
-}
-
-export function DELETE({ url }: RequestEvent) {
-	const run = getChatRun(url.searchParams.get("runId"), url.searchParams.get("sessionId"))
-	if (run?.sessionId && !getChatSession(run.sessionId)) return new Response(null, { status: 404 })
-	if (!run || !abortChatRun(run)) return new Response(null, { status: 404 })
-	return new Response(null, { status: 204 })
-}
-
 export async function POST({ request }: RequestEvent) {
-	cleanupRecentChatRuns()
+	await cleanupRecentChatRuns()
 	const body = (await readJsonBody(request)) as ChatRequestBody
 	// Scheduling provenance belongs to the server-side follow-up dispatcher.
 	delete body.followUp
@@ -58,7 +26,7 @@ export async function POST({ request }: RequestEvent) {
 		error(400, "A new thought requires a session and a positive message ID")
 
 	if (!sessionId) {
-		const run = createEphemeralChatRun()
+		const run = await createEphemeralChatRun()
 		void executeChatRun(run, body)
 		return streamChatRun(run)
 	}
@@ -75,7 +43,7 @@ export async function POST({ request }: RequestEvent) {
 		if (last?.id !== anchorMessageId || last.role !== "assistant" || last.state !== "final")
 			error(409, "The last message must be Clara's completed response; refresh the chat")
 	}
-	const { run, completion } = startPersistentChatRun({ ...body, sessionId })
+	const { run, completion } = await startPersistentChatRun({ ...body, sessionId })
 	void completion
 	return streamChatRun(run)
 }

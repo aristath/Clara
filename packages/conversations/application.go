@@ -166,6 +166,8 @@ func containsAny(values []any, value any) bool {
 func (a *autonomyRequest) application() (any, error) {
 	directory, id, command := str(a.q.Get("directory")), str(a.q.Get("sessionId")), str(a.q.Get("command"))
 	switch command {
+	case "run-records":
+		return a.chatRunRecords()
 	case "internal":
 		return internalSession(privacyMeta(obj(a.q.Get("row")).Get("meta"))), nil
 	case "store-session":

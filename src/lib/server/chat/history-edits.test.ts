@@ -1,16 +1,10 @@
+import { observeChatRun } from "./live-test-support"
 import { replaceChatMessages } from "../../../server/test-conversation-api"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { afterEach, expect, it } from "vitest"
 import { chatStore } from "./file-store"
 import { createChatSession, appendChatMessage, listChatSessions } from "./sessions"
-import {
-	createPersistentChatRun,
-	emitRunText,
-	emitRunParts,
-	finishRun,
-	subscribeChatRun,
-	type ChatRun,
-} from "./run-state"
+import { createPersistentChatRun, emitRunText, emitRunParts, finishRun, type ChatRun } from "./run-state"
 import { queuedRecords, updateQueueRecord } from "./queue-store"
 import { fixtureQueueRecord } from "./file-test-support"
 import { deliverToolJob } from "./tool-job-delivery"
@@ -20,7 +14,8 @@ import type { ToolJobMetadata } from "../tools/jobs/store"
 const runs: ChatRun[] = []
 afterEach(async () => {
 	for (const run of runs.splice(0))
-		if (run.status === "running") await runWithUserContext(run.userId, () => finishRun(run, "cancelled"))
+		if (run.status === "running")
+			await runWithUserContext(run.userId, async () => await finishRun(run, "cancelled"))
 })
 
 it("preserves retained message identity, chronology, reactions, receipts and later background results", async () => {
@@ -75,17 +70,18 @@ it("rejects edits during a reply and keeps the streamed reply durable", () =>
 	runWithUserContext("history-running", async () => {
 		const session = createChatSession("History")
 		appendChatMessage(session.id, "user", "Question")
-		const run = createPersistentChatRun(session.id)
+		const run = await createPersistentChatRun(session.id)
 		runs.push(run)
 		const seen: string[] = []
-		subscribeChatRun(run, (event) => {
+		const observer = await observeChatRun(run, (event) => {
 			if (event?.type === "text") seen.push(event.text)
 		})
-		emitRunText(run, "Before edit")
-		emitRunParts(run, [])
+		await emitRunText(run, "Before edit")
+		await emitRunParts(run, [])
 		await expect(replaceChatMessages(session.id, [])).rejects.toThrow(/Stop the active reply/)
-		emitRunText(run, " After rejected edit")
+		await emitRunText(run, " After rejected edit")
 		await finishRun(run, "done")
+		await observer.flush()
 		expect(chatStore().messages(session.id)[1].content.parts[0]).toEqual({ type: "text", text: seen.join("") })
 	}))
 it("rejects stale and foreign retained IDs without changing saved history", () =>

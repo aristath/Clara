@@ -1,3 +1,4 @@
+import { observeChatRun } from "./live-test-support"
 import { deleteChatSession, deleteChatMessages } from "../../../server/test-conversation-api"
 import { afterEach, expect, it, vi } from "vitest"
 import { runWithUserContext } from "../core/users"
@@ -7,7 +8,7 @@ import { subscribeActivity } from "../observability/activity"
 import { subscribeSessionChanges } from "../audio/session-changes"
 import { createChatSession, appendChatMessage, updateChatSession } from "./sessions"
 import { readFileSync, writeFileSync } from "node:fs"
-import { createPersistentChatRun, emitRunText, finishRun, hasRunningChatRun, subscribeChatRun } from "./run-state"
+import { createPersistentChatRun, emitRunText, finishRun, hasRunningChatRun } from "./run-state"
 
 afterEach(() => {
 	vi.useRealTimers()
@@ -42,7 +43,7 @@ it("keeps publication recovery silent for a store with notifications disabled", 
 			expect(finalized).not.toHaveBeenCalled()
 			expect(changed).not.toHaveBeenCalled()
 		} finally {
-			stopActivity()
+			await stopActivity()
 			stopFinalized()
 			stopChanged()
 		}
@@ -88,18 +89,19 @@ it.each([
 		await runWithUserContext(`mutation-cancel-${command}-${priorMessages}`, async () => {
 			const session = createChatSession("Active conversation")
 			if (priorMessages) appendChatMessage(session.id, "user", "Question")
-			const run = createPersistentChatRun(session.id)
+			const run = await createPersistentChatRun(session.id)
 			const listener = vi.fn()
-			subscribeChatRun(run, listener)
+			const observer = await observeChatRun(run, listener)
 			// Keep the batch pending while the public request crosses the owner
 			// transport. Cancellation must discard unflushed output.
 			vi.useFakeTimers()
-			emitRunText(run, "Unpublished pending text")
+			await emitRunText(run, "Unpublished pending text")
 			expect(
 				command === "clear" ? await deleteChatMessages(session.id) : await deleteChatSession(session.id),
 			).toBe(true)
 			expect(run.abort.signal.aborted).toBe(true)
 			await finishRun(run, "cancelled")
+			await observer.flush()
 			expect(run.status).toBe("cancelled")
 			expect(hasRunningChatRun(session.id)).toBe(false)
 			expect(run.pendingMessageEvents).toEqual([])

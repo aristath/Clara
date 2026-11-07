@@ -17,9 +17,9 @@ export function requireVoiceChat(sessionId: string) {
 
 const pendingReplies = new Map<string, { unsubscribe: () => void }>()
 
-function startVoiceReply(sessionId: string) {
+async function startVoiceReply(sessionId: string) {
 	const session = requireVoiceChat(sessionId)
-	const { completion } = startPersistentChatRun({
+	const { completion } = await startPersistentChatRun({
 		sessionId,
 		agentId: session.agent_id ?? undefined,
 		messages: loadChatMessages(sessionId).map((message) => ({
@@ -32,7 +32,7 @@ function startVoiceReply(sessionId: string) {
 }
 
 /** Persist speech, interrupt the current run, then reply after its cancellation settles. */
-export function submitVoiceCommand(sessionId: string, text: string, transcriptions?: VoiceTranscription[]) {
+export async function submitVoiceCommand(sessionId: string, text: string, transcriptions?: VoiceTranscription[]) {
 	text = text.trim()
 	if (!text) return
 	requireVoiceChat(sessionId)
@@ -54,20 +54,20 @@ export function submitVoiceCommand(sessionId: string, text: string, transcriptio
 			if (pendingReplies.get(key) !== pending) return
 			pending.unsubscribe()
 			pending.unsubscribe = () => undefined
-			queueMicrotask(() =>
-				runWithUserContext(userId, () => {
+			queueMicrotask(() => {
+				void runWithUserContext(userId, async () => {
 					if (pendingReplies.get(key) !== pending) return
 					pendingReplies.delete(key)
 					try {
-						if (!hasRunningChatRun(sessionId)) startVoiceReply(sessionId)
+						if (!hasRunningChatRun(sessionId)) await startVoiceReply(sessionId)
 					} catch {
 						/* The already-persisted command remains available if the chat was locked or deleted. */
 					}
-				}),
-			)
+				})
+			})
 		})
-		if (active) abortChatRun(active)
+		if (active) await abortChatRun(active)
 		return
 	}
-	startVoiceReply(sessionId)
+	await startVoiceReply(sessionId)
 }

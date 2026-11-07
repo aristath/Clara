@@ -7,7 +7,10 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import type { ChatRequestBody } from "./execution"
 const mocks = vi.hoisted(() => ({
 	start: vi.fn<
-		(body: ChatRequestBody & { sessionId: string }, runId?: string) => { run: ChatRun; completion: Promise<void> }
+		(
+			body: ChatRequestBody & { sessionId: string },
+			runId?: string,
+		) => Promise<{ run: ChatRun; completion: Promise<void> }>
 	>(),
 }))
 vi.mock("./runner", async () => ({ ...(await import("./run-state")), startPersistentChatRun: mocks.start }))
@@ -29,20 +32,20 @@ import { testTool } from "../tools/native-tool-test-support"
 let sequence = 0,
 	id: string,
 	source: ChatRun
-beforeEach(() => {
+beforeEach(async () => {
 	vi.useFakeTimers()
 	vi.setSystemTime(10_000)
 	id = `follow-up-${++sequence}`
 	mocks.start.mockReset()
 	fixtureSession(chatStore(), id)
 	chatStore().appendMessage(id, "user", normalizeContent("Give me a moment."))
-	source = createPersistentChatRun(id)
-	emitRunParts(source, [{ type: "text", text: "Take your time." }])
-	mocks.start.mockImplementation((body, runId) => {
+	source = await createPersistentChatRun(id)
+	await emitRunParts(source, [{ type: "text", text: "Take your time." }])
+	mocks.start.mockImplementation(async (body, runId) => {
 		expect(currentUserId()).toBe(source.userId)
-		const run = createPersistentChatRun(body.sessionId, runId)
-		emitRunParts(run, [{ type: "text", text: "A later thought." }])
-		void finishRun(run, "done")
+		const run = await createPersistentChatRun(body.sessionId, runId)
+		await emitRunParts(run, [{ type: "text", text: "A later thought." }])
+		void (await finishRun(run, "done"))
 		return { run, completion: Promise.resolve() }
 	})
 })
@@ -59,9 +62,9 @@ function choose(seconds: unknown = 30, call = "first") {
 function row() {
 	return readFollowUp(chatStore().directory, id)!
 }
-function finish() {
-	void finishRun(source, "done")
-	runFollowUpTick()
+async function finish() {
+	void (await finishRun(source, "done"))
+	await runFollowUpTick()
 }
 
 it.each([
@@ -80,7 +83,7 @@ it.each([
 ])("normalizes seconds %s to %s", (input, expected) => {
 	expect(followUpSeconds(input)).toBe(expected)
 })
-it("starts the countdown after the complete turn and pending jobs/result delivery, not emission", () => {
+it("starts the countdown after the complete turn and pending jobs/result delivery, not emission", async () => {
 	choose(0.5)
 	const jobs = getToolJobStore()
 	const job = jobs.create({
@@ -92,42 +95,42 @@ it("starts the countdown after the complete turn and pending jobs/result deliver
 		dependencies: [],
 	})
 	vi.setSystemTime(20_000)
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(row().dueAt).toBeNull()
-	void finishRun(source, "done")
-	runFollowUpTick()
+	void (await finishRun(source, "done"))
+	await runFollowUpTick()
 	expect(row().dueAt).toBeNull()
 	vi.setSystemTime(25_000)
 	jobs.finish(job.id, "succeeded", { ok: true, text: "Completed" })
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(row().dueAt).toBeNull()
 	jobs.enqueueResume(job.id)
 	jobs.markDelivered(job.id)
 	const events = jobs.claimFailures(id, "continuation")
 	expect(events).toHaveLength(1)
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(row().dueAt).toBeNull()
 	jobs.ackFailures(
 		events.map((event) => event.id),
 		"continuation",
 	)
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(row().dueAt).toBe(25_500)
 	vi.setSystemTime(25_499)
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).not.toHaveBeenCalled()
 	vi.setSystemTime(25_500)
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
-it("replaces the pending choice, ignores replayed invocations, and creates one new assistant response without a user", () => {
+it("replaces the pending choice, ignores replayed invocations, and creates one new assistant response without a user", async () => {
 	choose(60)
 	choose(0, "latest")
 	expect(choose(60)).toBe(60)
 	expect(row().requests.at(-1)?.seconds).toBe(0)
-	finish()
-	runFollowUpTick()
-	runFollowUpTick()
+	await finish()
+	await runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).toHaveBeenCalledOnce()
 	expect(mocks.start.mock.calls[0][0]).toMatchObject({
 		sessionId: id,
@@ -141,31 +144,31 @@ it("replaces the pending choice, ignores replayed invocations, and creates one n
 	).toEqual(["user", "assistant", "assistant"])
 	expect(row().status).toBe("finished")
 })
-it("allows another explicit follow-up from a follow-up generation", () => {
+it("allows another explicit follow-up from a follow-up generation", async () => {
 	choose(0)
-	mocks.start.mockImplementationOnce((body, runId) => {
-		const run = createPersistentChatRun(body.sessionId, runId)
-		emitRunParts(run, [{ type: "text", text: "Still thinking." }])
+	mocks.start.mockImplementationOnce(async (body, runId) => {
+		const run = await createPersistentChatRun(body.sessionId, runId)
+		await emitRunParts(run, [{ type: "text", text: "Still thinking." }])
 		requestFollowUp(id, run.assistantMessageId, "second-choice", 60)
-		void finishRun(run, "done")
+		void (await finishRun(run, "done"))
 		return { run, completion: Promise.resolve() }
 	})
-	finish()
+	await finish()
 	expect(row().status).toBe("pending")
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(row().dueAt).toBe(70_000)
 })
-it("cancels when a reply is accepted into the queue even if it has not entered the transcript", () => {
+it("cancels when a reply is accepted into the queue even if it has not entered the transcript", async () => {
 	choose(0)
-	void finishRun(source, "done")
+	void (await finishRun(source, "done"))
 	queueChatMessage({ sessionId: id, requestId: `reply-${id}`, content: normalizeContent("I'm back.") })
 	expect(row().status).toBe("cancelled")
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).not.toHaveBeenCalled()
 })
-it("accepts a queued reply while preserving damaged follow-up state for repair", () => {
+it("accepts a queued reply while preserving damaged follow-up state for repair", async () => {
 	choose(60)
-	void finishRun(source, "done")
+	void (await finishRun(source, "done"))
 	const original = row()
 	chatStore().update(id, (chat) => {
 		chat.state!.followUp = false
@@ -182,7 +185,7 @@ it("accepts a queued reply while preserving damaged follow-up state for repair",
 		fixtureFollowUp(chatStore(), original)
 	}
 })
-it("keeps a choice while the queue is still processing the input that started its source turn", () => {
+it("keeps a choice while the queue is still processing the input that started its source turn", async () => {
 	const input = fixtureQueueRecord({
 		request_id: `source-${id}`,
 		session_id: id,
@@ -197,30 +200,30 @@ it("keeps a choice while the queue is still processing the input that started it
 		created_at: Date.now(),
 	})
 	choose(0)
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(row()).toMatchObject({ status: "pending", dueAt: null })
 	expect(mocks.start).not.toHaveBeenCalled()
-	void finishRun(source, "done")
+	void (await finishRun(source, "done"))
 	expect(row().status).toBe("pending")
 	updateQueueRecord(input.id, { status: "done" })
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
-it("a reply at the due instant wins before synchronous admission; runtime receipts do not cancel it", () => {
+it("a reply at the due instant wins before synchronous admission; runtime receipts do not cancel it", async () => {
 	choose(1)
-	finish()
+	await finish()
 	chatStore().updateMessage(id, source.assistantMessageId, (m) => {
 		m.reaction = "love"
 	})
 	expect(row().status).toBe("pending")
 	vi.setSystemTime(11_000)
 	chatStore().appendMessage(id, "user", normalizeContent("Actually, continue with this instead."))
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).not.toHaveBeenCalled()
 })
-it("keeps a scheduled follow-up when runtime receipts are attached to its completed source response", () => {
+it("keeps a scheduled follow-up when runtime receipts are attached to its completed source response", async () => {
 	choose(60)
-	finish()
+	await finish()
 	chatStore().updateMessage(id, source.assistantMessageId, (message) => {
 		message.content.parts.push({
 			type: "tool_result",
@@ -231,18 +234,18 @@ it("keeps a scheduled follow-up when runtime receipts are attached to its comple
 	})
 	expect(row().status).toBe("pending")
 })
-it.each(["cancelled", "error"] as const)("does not arm after a %s source turn", (status) => {
+it.each(["cancelled", "error"] as const)("does not arm after a %s source turn", async (status) => {
 	choose(0)
-	void finishRun(source, status)
-	runFollowUpTick()
+	void (await finishRun(source, status))
+	await runFollowUpTick()
 	expect(row().status).toBe("cancelled")
 	expect(mocks.start).not.toHaveBeenCalled()
 })
 it.each(["revert", "replace", "archive", "delete", "edit"])(
 	"invalidates a schedule on %s without resurrecting it",
-	(change) => {
+	async (change) => {
 		choose(60)
-		finish()
+		await finish()
 		const original = chatStore().read(id)!
 		if (change === "delete") chatStore().delete(id)
 		else
@@ -257,24 +260,24 @@ it.each(["revert", "replace", "archive", "delete", "edit"])(
 		else expect(row().status).toBe("cancelled")
 		expect(() => chatStore().write(original)).toThrow(/concurrently|deleted/)
 		vi.setSystemTime(100_000)
-		runFollowUpTick()
+		await runFollowUpTick()
 		expect(mocks.start).not.toHaveBeenCalled()
 	},
 )
-it("waits for a busy chat, then uses its latest completed response as the continuation anchor", () => {
+it("waits for a busy chat, then uses its latest completed response as the continuation anchor", async () => {
 	choose(0)
-	void finishRun(source, "done")
-	const busy = createPersistentChatRun(id)
-	emitRunParts(busy, [{ type: "text", text: "Another thought already in progress." }])
-	runFollowUpTick()
+	void (await finishRun(source, "done"))
+	const busy = await createPersistentChatRun(id)
+	await emitRunParts(busy, [{ type: "text", text: "Another thought already in progress." }])
+	await runFollowUpTick()
 	expect(mocks.start).not.toHaveBeenCalled()
-	void finishRun(busy, "done")
-	runFollowUpTick()
+	void (await finishRun(busy, "done"))
+	await runFollowUpTick()
 	expect(mocks.start.mock.calls[0][0].newThoughtMessageId).toBe(busy.assistantMessageId)
 })
-it("reflects native cancellation in caller snapshots and keeps unarchiving from reviving it", () => {
+it("reflects native cancellation in caller snapshots and keeps unarchiving from reviving it", async () => {
 	choose(60)
-	finish()
+	await finish()
 	const chat = chatStore().read(id)!
 	chat.metadata.archived_at = Date.now()
 	chatStore().write(chat)
@@ -286,27 +289,27 @@ it("reflects native cancellation in caller snapshots and keeps unarchiving from 
 	chatStore().write(fresh)
 	expect(row().status).toBe("cancelled")
 })
-it("recovers an unstarted durable claim using its original ID, but never resubmits a recorded or partially registered run", () => {
+it("recovers an unstarted durable claim using its original ID, but never resubmits a recorded or partially registered run", async () => {
 	choose(0)
-	void finishRun(source, "done")
+	void (await finishRun(source, "done"))
 	fixtureFollowUp(chatStore(), { ...row(), status: "claimed", runId: "claimed-follow-up" })
-	runFollowUpTick()
-	runFollowUpTick()
+	await runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).toHaveBeenCalledOnce()
 	expect(mocks.start.mock.calls[0][1]).toBe("claimed-follow-up")
 	fixtureFollowUp(chatStore(), { ...row(), status: "claimed" })
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).toHaveBeenCalledOnce()
 	fixtureFollowUp(chatStore(), { ...row(), status: "claimed", runId: "placeholder-only" })
 	chatStore().appendMessage(id, "assistant", normalizeContent(""), { requestId: "run:placeholder-only" })
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it("persists an unarmed choice until normal source completion, handles huge delays without overflow or firing, and works without a browser", async () => {
 	choose(Number.MAX_VALUE)
-	finish()
+	await finish()
 	expect(Number.isFinite(row().dueAt)).toBe(true)
-	expect(runFollowUpTick()).toBe(1000)
+	expect(await runFollowUpTick()).toBe(1000)
 	// Simulate reconstructing the scheduler; its complete state is in ordinary durable records.
 	startFollowUps()
 	await vi.advanceTimersByTimeAsync(5000)
@@ -317,21 +320,21 @@ it("persists an unarmed choice until normal source completion, handles huge dela
 	await vi.advanceTimersByTimeAsync(1)
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
-it("schedules and runs strictly within the owning account", () => {
+it("schedules and runs strictly within the owning account", async () => {
 	choose(0)
-	void finishRun(source, "done")
-	runWithUserContext("other", () => {
-		runFollowUpTick()
+	void (await finishRun(source, "done"))
+	await runWithUserContext("other", async () => {
+		await runFollowUpTick()
 		expect(mocks.start).not.toHaveBeenCalled()
 	})
-	runFollowUpTick()
+	await runFollowUpTick()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it.each(["missing", "damaged", "duplicate"])(
 	"preserves a %s conversation while healthy follow-ups continue",
-	(failure) => {
+	async (failure) => {
 		choose(0)
-		void finishRun(source, "done")
+		void (await finishRun(source, "done"))
 		const path = chatStore().path(id)
 		const original = readFileSync(path)
 		const duplicate = join(dirname(path), "archived", `${id}.md`)
@@ -348,11 +351,11 @@ it.each(["missing", "damaged", "duplicate"])(
 			const healthy = `${id}-healthy`
 			fixtureSession(chatStore(), healthy)
 			chatStore().appendMessage(healthy, "user", normalizeContent("A moment"))
-			const run = createPersistentChatRun(healthy)
-			emitRunParts(run, [{ type: "text", text: "Take your time" }])
+			const run = await createPersistentChatRun(healthy)
+			await emitRunParts(run, [{ type: "text", text: "Take your time" }])
 			requestFollowUp(healthy, run.assistantMessageId, "healthy", 0)
-			void finishRun(run, "done")
-			runFollowUpTick()
+			void (await finishRun(run, "done"))
+			await runFollowUpTick()
 			expect(mocks.start, JSON.stringify(errors.mock.calls)).toHaveBeenCalledOnce()
 			expect(mocks.start.mock.calls[0][0].sessionId).toBe(healthy)
 			expect(errors).toHaveBeenCalledWith("Follow-up deferred", id, expect.any(String))
@@ -363,7 +366,7 @@ it.each(["missing", "damaged", "duplicate"])(
 			else rmSync(duplicate)
 			errors.mockRestore()
 		}
-		runFollowUpTick()
+		await runFollowUpTick()
 		expect(mocks.start).toHaveBeenCalledTimes(2)
 	},
 )

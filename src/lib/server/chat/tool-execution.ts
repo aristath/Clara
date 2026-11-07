@@ -40,7 +40,7 @@ export async function executeToolCalls(
 	for (const toolCall of input.toolCalls) {
 		const name = toolCall.function!.name!
 		const rawArguments = toolCall.function?.arguments ?? "{}"
-		input.onParts?.([{ type: "tool_call", id: toolCall.id!, name, args: rawArguments }])
+		await input.onParts?.([{ type: "tool_call", id: toolCall.id!, name, args: rawArguments }])
 		let expandedArgs: Record<string, unknown> = {}
 		let result: string
 		let resultId: string | undefined
@@ -53,7 +53,7 @@ export async function executeToolCalls(
 			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
 				throw new Error("Tool arguments must be a JSON object")
 			expandedArgs = expandToolArguments(name, parsed as Record<string, unknown>, input.workspace)
-			emitChatActivity(input.run, "tool.call.started", {
+			await emitChatActivity(input.run, "tool.call.started", {
 				requestIndex: input.requestIndex,
 				toolCallId: toolCall.id,
 				name,
@@ -61,7 +61,7 @@ export async function executeToolCalls(
 				arguments: expandedArgs,
 			})
 			if (discovery) {
-				emitChatActivity(input.run, "capability.discovery.started", discoveryActivity(name, expandedArgs))
+				await emitChatActivity(input.run, "capability.discovery.started", discoveryActivity(name, expandedArgs))
 			}
 			startedEmitted = true
 			const output =
@@ -139,7 +139,7 @@ export async function executeToolCalls(
 			const message = errorMessage(err)
 			result = `Error: ${message}`
 			if (!startedEmitted) {
-				emitChatActivity(input.run, "tool.call.started", {
+				await emitChatActivity(input.run, "tool.call.started", {
 					requestIndex: input.requestIndex,
 					toolCallId: toolCall.id,
 					name,
@@ -166,7 +166,7 @@ export async function executeToolCalls(
 			result = boundedResultText(result, resultId, input.maxContextBytes)
 		}
 
-		emitChatActivity(input.run, "tool.call.finished", {
+		await emitChatActivity(input.run, "tool.call.finished", {
 			requestIndex: input.requestIndex,
 			toolCallId: toolCall.id,
 			name,
@@ -174,12 +174,12 @@ export async function executeToolCalls(
 			error,
 		})
 		if (discovery) {
-			emitChatActivity(input.run, "capability.discovery.finished", {
+			await emitChatActivity(input.run, "capability.discovery.finished", {
 				...discoveryActivity(name, expandedArgs),
 				error,
 			})
 		}
-		const published = input.onParts?.([
+		const published = await input.onParts?.([
 			{
 				type: "tool_result",
 				id: toolCall.id!,

@@ -158,9 +158,9 @@ it("keeps a due topic scheduled while waiting, then starts it at the quiet bound
 	const scope = { kind: "generic" as const, userId: "clara", topic: "quiet-test.md" }
 	const due = autonomySchedules.ensure(scope, quiet, finished).nextWakeAt
 	const load = vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)
-	const start = vi.spyOn(runner, "startPersistentChatRun").mockImplementation(({ sessionId }, runId) => {
-		const run = createPersistentChatRun(sessionId, runId)
-		finishRun(run, "done")
+	const start = vi.spyOn(runner, "startPersistentChatRun").mockImplementation(async ({ sessionId }, runId) => {
+		const run = await createPersistentChatRun(sessionId, runId)
+		await finishRun(run, "done")
 		return { run, completion: Promise.resolve() }
 	})
 	try {

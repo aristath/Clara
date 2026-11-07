@@ -6,9 +6,10 @@ listeners or logical subscriptions. Opening media, settings, diagnostics, or mor
 chat tabs does not consume persistent HTTP request slots. No cross-tab election or
 worker is needed, and the direct HTTP address continues to work.
 
-The transport adapter reads the existing in-memory activity buffer and committed
-chat run events. These live buffers do not survive a server restart; Markdown
-transcripts and durable queue receipts remain authoritative for recovery.
+The Go transport reads the native in-memory activity buffer and committed chat
+run events. A Go-only replacement restores run observations retained by the
+surviving model host; activity reconnects with a new instance. A full application
+restart uses Markdown transcripts and durable queue receipts for recovery.
 Sending, steering, stopping, history edits, and other actions retain their HTTP
 APIs. Finite playbook run receipts require the explicit `X-Clara-Run-Receipt: 1`
 opt-in; a generic JSON Accept header does not change legacy streaming responses.
@@ -61,7 +62,7 @@ each socket chunk as a complete event. `reset` describes why an activity cursor
 needs reconciliation; `error` reports a subscription failure.
 
 The full frame types are in [the shared live protocol](../packages/clara-shared/src/live.ts).
-Server handling is in [live.ts](../src/server/live.ts), and the web client owns
+Server handling is in [live_socket.go](../packages/core/domains/live_socket.go), and the web client owns
 reconnect/acknowledgements in [live-client.ts](../apps/clara-ui/src/live-client.ts).
 
 ## Delivery and recovery

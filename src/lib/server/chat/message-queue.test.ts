@@ -15,11 +15,9 @@ import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { textContent } from "@clara/shared"
-import type { ChatRun, SteeredMessage } from "./run-state"
+import type { ChatRun } from "./run-state"
 const mocks = vi.hoisted(() => ({
 	start: vi.fn(),
-	steerable: vi.fn(),
-	steer: vi.fn(),
 	active: new Set<string>(),
 	locked: new Set<string>(),
 }))
@@ -30,11 +28,8 @@ vi.mock("./sessions", () => ({
 		id: fixtureMessage(chatStore(), sessionId, role, JSON.stringify(content), Date.now()),
 	}),
 }))
-vi.mock("./runner", () => ({
-	getSteerableChatRun: mocks.steerable,
-	enqueueSteer: mocks.steer,
-	getChatRun: (id: string | null, sessionId: string | null) =>
-		runs.find((item) => (id ? item.run.id === id : item.run.sessionId === sessionId))?.run ?? null,
+vi.mock("./runner", async () => ({
+	...(await import("./run-state")),
 	hasRunningChatRun: (id: string) => mocks.active.has(id),
 	startPersistentChatRun: mocks.start,
 }))
@@ -43,30 +38,26 @@ let diskDir: string | null = null
 let queue: typeof import("./message-queue")
 const runs: {
 	run: ChatRun
-	finish: () => void
+	finish: (status?: "done" | "error" | "cancelled", error?: string) => Promise<void>
 }[] = []
 beforeEach(async () => {
 	requestNamespace++
 	resetTestChatFiles(chatStore())
 	vi.resetModules()
 	vi.clearAllMocks()
-	mocks.steerable.mockReturnValue(null)
 	mocks.active.clear()
 	mocks.locked.clear()
 	runs.length = 0
 	for (const id of ["a", "b"]) fixtureSession(chatStore(), id, id, 1, 1, null)
-	mocks.start.mockImplementation((input: { sessionId: string }, runId?: string) => {
-		const run = {
-			id: runId ?? `run-${runs.length}`,
-			sessionId: input.sessionId,
-			status: "running",
-			phase: "preparing",
-		} as ChatRun
+	mocks.start.mockImplementation(async (input: { sessionId: string }, runId?: string) => {
+		const state = await import("./run-state")
+		const run = await state.createPersistentChatRun(input.sessionId, runId)
 		mocks.active.add(input.sessionId)
 		const completion = new Promise<void>((resolve) => {
 			runs.push({
 				run,
-				finish: () => {
+				finish: async (status = "done", error) => {
+					await state.finishRun(run, status, error)
 					mocks.active.delete(input.sessionId)
 					resolve()
 				},
@@ -79,8 +70,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	queue.stopChatMessageQueue()
 	for (const item of runs) {
-		item.run.status = "done"
-		item.finish()
+		await item.finish()
 	}
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	if (diskDir) {
@@ -99,29 +89,30 @@ function enqueue(text: string, requestId = text, sessionId = "a") {
 async function settle() {
 	await new Promise((resolve) => setTimeout(resolve, 0))
 }
-it("acknowledges a retried steer only once even after the run finishes", () => {
-	const run = { id: "active" } as ChatRun
-	mocks.steerable.mockReturnValue(run)
+it("acknowledges a retried steer only once even after the run finishes", async () => {
+	const state = await import("./run-state")
+	const run = await state.createPersistentChatRun("a", "active")
 	const input = { requestId: "steer", sessionId: "a", content: textContent("New direction") }
-	const messageId = queue.trySteerChatMessage(input)
-	expect(messageId).toEqual(expect.any(Number))
-	expect(mocks.steer).toHaveBeenCalledWith(run, {
-		messageId,
-		createdAt: chatStore().findMessage(messageId!)!.message.created_at,
-		content: input.content,
-	})
-	mocks.steerable.mockReturnValue(null)
-	expect(queue.trySteerChatMessage(input)).toBe(messageId)
-	expect(mocks.steer).toHaveBeenCalledOnce()
-	expect(queue.listQueuedChatMessages("a")).toEqual([])
-	expect({ count: fixtureAllRows(chatStore()).length }).toEqual({ count: 1 })
-	expect(() => queue.trySteerChatMessage({ ...input, content: textContent("Different") })).toThrow(
-		/different message/,
-	)
+	try {
+		const messageId = await queue.trySteerChatMessage(input)
+		expect(messageId).toEqual(expect.any(Number))
+		expect(run.steeringQueue).toEqual([
+			{ messageId, createdAt: chatStore().findMessage(messageId!)!.message.created_at, content: input.content },
+		])
+		await state.finishRun(run, "done")
+		expect(await queue.trySteerChatMessage(input)).toBe(messageId)
+		expect(queue.listQueuedChatMessages("a")).toEqual([])
+		expect({ count: fixtureAllRows(chatStore()).length }).toEqual({ count: 1 })
+		await expect(queue.trySteerChatMessage({ ...input, content: textContent("Different") })).rejects.toThrow(
+			/different message/,
+		)
+	} finally {
+		await state.finishRun(run, "cancelled")
+	}
 })
-it("leaves no receipt when there is no active run, allowing ordinary queue fallback", () => {
+it("leaves no receipt when there is no active run, allowing ordinary queue fallback", async () => {
 	const input = { requestId: "idle", sessionId: "a", content: textContent("Next") }
-	expect(queue.trySteerChatMessage(input)).toBeNull()
+	expect(await queue.trySteerChatMessage(input)).toBeNull()
 	expect(queue.listQueuedChatMessages("a")).toEqual([])
 	expect(queue.queueChatMessage(input).status).toBe("queued")
 })
@@ -138,13 +129,13 @@ it("reports current processing phases and stops exposing them after completion",
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBeNull()
 	await queue.processChatMessageQueue()
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("preparing")
-	runs[0].run.phase = "preparing"
+	expect(runs[0].run.phase).toBe("preparing")
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("preparing")
-	runs[0].run.phase = "responding"
+	await (await import("./run-state")).setRunPhase(runs[0].run, "responding")
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("responding")
-	runs[0].run.status = "done"
+	await (await import("./run-state")).finishRun(runs[0].run, "done")
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBeNull()
-	runs[0].finish()
+	await runs[0].finish()
 	await settle()
 	expect(queue.listQueuedChatMessages("a")).toEqual([])
 })
@@ -155,9 +146,9 @@ it("processes messages in FIFO order with one run per conversation and allows an
 	await queue.processChatMessageQueue()
 	expect(mocks.start).toHaveBeenCalledTimes(2)
 	expect(queue.listQueuedChatMessages("a").map((row) => row.status)).toEqual(["running", "queued"])
-	runs[0].run.status = "done"
-	runs[0].finish()
+	await runs[0].finish()
 	await settle()
+	await expect.poll(() => runs.length).toBe(3)
 	expect(mocks.start).toHaveBeenCalledTimes(3)
 	expect(queue.listQueuedChatMessages("a")).toHaveLength(1)
 	expect(JSON.stringify(mocks.start.mock.calls[2])).toContain("second")
@@ -213,9 +204,7 @@ it("keeps failures retryable and does not let later messages overtake a failed h
 	enqueue("first")
 	enqueue("second")
 	await queue.processChatMessageQueue()
-	runs[0].run.status = "error"
-	runs[0].run.error = "Model unavailable"
-	runs[0].finish()
+	await runs[0].finish("error", "Model unavailable")
 	await settle()
 	expect(mocks.start).toHaveBeenCalledOnce()
 	const first = queue.listQueuedChatMessages("a")[0]
@@ -245,9 +234,7 @@ it("preserves accepted actions across repeated failed-run retries, including act
 		})
 		store.finish(job.id, "succeeded", { ok: true, text: "Completed", data: { large: "x".repeat(2000000) } })
 		ids.push(job.id)
-		active.run.status = "error"
-		active.run.error = "model failed after the action"
-		active.finish()
+		await active.finish("error", "model failed after the action")
 		await settle()
 		expect(queue.retryQueuedChatMessage(item.id, "a")).toBe(true)
 		await queue.processChatMessageQueue()
@@ -270,9 +257,7 @@ it("waits for accepted wait jobs even when the user retries an ordinary failed r
 		resources: [],
 		dependencies: [],
 	})
-	runs[0].run.status = "error"
-	runs[0].run.error = "disconnected"
-	runs[0].finish()
+	await runs[0].finish("error", "disconnected")
 	await settle()
 	expect(queue.retryQueuedChatMessage(item.id, "a")).toBe(true)
 	await queue.processChatMessageQueue()
@@ -296,9 +281,9 @@ it("treats intentional cancellation as finished so later queued messages can run
 	enqueue("cancel this")
 	enqueue("next")
 	await queue.processChatMessageQueue()
-	runs[0].run.status = "cancelled"
-	runs[0].finish()
+	await runs[0].finish("cancelled")
 	await settle()
+	await expect.poll(() => runs.length).toBe(2)
 	expect(mocks.start).toHaveBeenCalledTimes(2)
 	expect(JSON.stringify(mocks.start.mock.calls[1])).toContain("next")
 })
@@ -390,11 +375,10 @@ it("reports active work even when no user queue receipt is visible", async () =>
 	enqueue("background turn")
 	await queue.processChatMessageQueue()
 	const run = runs[0].run
-	Object.assign(run, { assistantMessageId: 42, phase: "preparing", steeringQueue: [], streamEvents: [] })
 	expect(queue.getChatQueueState("a")).toEqual({
 		historyRevision: expect.any(String) as unknown,
 		messages: expect.any(Array) as unknown,
-		run: { id: run.id, assistantMessageId: 42, phase: "preparing" },
+		run: { id: run.id, assistantMessageId: run.assistantMessageId, phase: "preparing" },
 		pendingSteerIds: [],
 	})
 })
@@ -402,23 +386,19 @@ it("retains pending steering until its delivery event and then clears it", async
 	enqueue("original turn")
 	await queue.processChatMessageQueue()
 	const run = runs[0].run
-	Object.assign(run, { assistantMessageId: 42, steeringQueue: [], streamEvents: [] })
-	mocks.steerable.mockReturnValue(run)
-	mocks.steer.mockImplementation((_run: ChatRun, message: SteeredMessage) => {
-		run.steeringQueue.push(message)
-	})
-	const messageId = queue.trySteerChatMessage({
+	const state = await import("./run-state")
+	const messageId = await queue.trySteerChatMessage({
 		requestId: "pending-steer",
 		sessionId: "a",
 		content: textContent("new instruction"),
 	})
 	expect(messageId).not.toBeNull()
 	expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([messageId])
-	run.steeringQueue = []
+	await state.drainSteeringQueue(run)
 	expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([messageId])
-	run.streamEvents.push({ type: "steer", deliveredIds: [messageId!], assistantMessageId: 43 })
+	await state.emitRunSteer(run, [messageId!], run.assistantMessageId)
 	expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([])
-	run.status = "done"
+	await state.finishRun(run, "done")
 	expect(queue.getChatQueueState("a").run).toBeNull()
 })
 it("never dispatches discarded history after a crash before queue receipt cleanup", async () => {

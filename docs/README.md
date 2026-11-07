@@ -34,6 +34,7 @@ current feature guide and inspect the actual operation's result.
 - [Repository setup](../README.md).
 - [Architecture](architecture.md) — runtime boundaries and source owners.
 - [Go migration roadmap](go-migration-roadmap.md) — ordered TODOs, ownership handoffs, and release gates for the full application migration.
+- [Live run ownership handoff](go-live-runs-handoff.md) — native run state, activity, transports and qualification status.
 - [Native tool registry handoff](go-tool-registry-handoff.md) — M3.3 ownership, caller integration and remaining physical adapters.
 - [First Go host handoff](go-host-handoff.md) — current owners, proxy trust, process lifetimes, and the M1 cutover.
 - [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.

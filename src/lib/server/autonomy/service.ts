@@ -320,7 +320,7 @@ async function runScheduledChatTurn(input: AutonomyTurnInput): Promise<string> {
 		role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
 		content: message.content,
 	}))
-	const { run, completion } = startPersistentChatRun({ messages, sessionId }, runId)
+	const { run, completion } = await startPersistentChatRun({ messages, sessionId }, runId)
 	await completion
 	const completedAt = cycleCompletedAt(scope, autonomySchedules.read(scope)!.cycle!)
 	if (completedAt !== null) {
@@ -340,5 +340,5 @@ function emitAutonomyActivity(
 	event: "started" | "finished" | "error",
 	payload: Record<string, unknown>,
 ): void {
-	emitActivity({ ...payload, type: `autonomy.${event}`, kind })
+	void emitActivity({ ...payload, type: `autonomy.${event}`, kind })
 }

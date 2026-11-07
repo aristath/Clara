@@ -1,8 +1,7 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
-import { enqueueSteer, getSteerableChatRun } from "$lib/server/chat/runner"
-import { chatStore } from "$lib/server/chat/file-store"
+import { steerChatRun } from "$lib/server/chat/run-state"
 import { displayText, normalizeContent } from "$lib/types/chat"
 import { QueueConflictError, getChatQueueState, trySteerChatMessage } from "$lib/server/chat/message-queue"
 
@@ -34,7 +33,7 @@ export async function POST({ request }: RequestEvent) {
 	if (requestId !== undefined) {
 		if (typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{1,120}$/.test(requestId)) error(400, "Invalid requestId")
 		try {
-			const messageId = trySteerChatMessage({ requestId, sessionId, content: normalized })
+			const messageId = await trySteerChatMessage({ requestId, sessionId, content: normalized })
 			if (messageId === null) error(404, "No active chat run to steer")
 			return json(
 				{ messageId, queued: getChatQueueState(sessionId).pendingSteerIds.includes(messageId) },
@@ -46,14 +45,7 @@ export async function POST({ request }: RequestEvent) {
 		}
 	}
 
-	const run = getSteerableChatRun(sessionId)
-	if (!run) error(404, "No active chat run to steer")
-
-	// Synchronous from here on: no await between the running-check and the enqueue,
-	// so the run cannot finish in between (Node is single-threaded per tick).
-	const message = chatStore().appendMessage(sessionId, "user", normalized)
-	if (!message) error(404, "Session not found")
-	const messageId = message.id
-	enqueueSteer(run, { messageId, createdAt: message.created_at, content: normalized })
-	return json({ messageId, queued: true }, { status: 202 })
+	const result = await steerChatRun<{ messageId: number; queued: boolean } | null>(sessionId, normalized)
+	if (!result) error(404, "No active chat run to steer")
+	return json(result, { status: 202 })
 }

@@ -128,8 +128,9 @@ local settlement recovers. Go replacement must restore that state before sending
 Subconscious inspection projects private sessions, runs, actions, queues, saved
 results, provenance, contributions and schedules. It validates ownership and
 privacy without initializing stores, recovering runs, confirming publications,
-acknowledging results or invoking models/tools. The host adds live activity and
-transient context snapshots. Unavailable storage remains distinguishable from an
+acknowledging results or invoking models/tools. Go Core adds native activity and
+live-run observations; the model host supplies transient request metadata.
+Unavailable storage remains distinguishable from an
 empty successful result.
 
 SOUL reaction reviews select observations and acknowledge only the reviewed type,

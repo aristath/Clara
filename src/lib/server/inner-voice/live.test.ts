@@ -50,7 +50,7 @@ it.skipIf(!config.url)(
 			"Synthetic two-generation test: in your FIRST generation write just FIRST_STEP, without any tool, then finish. When the controller starts your NEXT generation, call inner_thought_return with content SECOND_STEP to return the selected result and end this session. Do not simulate both generations in one response. This tests transport, not personal reflection."
 		const id = await runWithUserContext("user-1", async () => {
 			fixtureSession(chatStore(), "synthetic-source")
-			const run = createPersistentChatRun("synthetic-source")
+			const run = await createPersistentChatRun("synthetic-source")
 			const toolExposure = createRunToolExposure({
 				mcpLease: {
 					handles: () => [],
@@ -69,7 +69,7 @@ it.skipIf(!config.url)(
 					requestIndex: 0,
 					workspace: "/tmp",
 					toolExposure,
-					onParts: (parts) => emitRunParts(run, parts),
+					onParts: async (parts) => await emitRunParts(run, parts),
 					toolCalls: [
 						{
 							index: 0,

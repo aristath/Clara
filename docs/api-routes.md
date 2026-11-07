@@ -10,7 +10,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## activity
 
-- **GET** `/api/activity/stream` — [handler](../src/server/routes/api/activity/stream/route.ts)
+- **GET** `/api/activity/stream` — [handler](../packages/core/domains/live_http.go)
 - **POST** `/api/activity/test` — [handler](../src/server/routes/api/activity/test/route.ts)
 
 ## agents
@@ -66,7 +66,8 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## chat
 
-- **GET, POST, DELETE** `/api/chat` — [handler](../src/server/routes/api/chat/route.ts)
+- **POST** `/api/chat` — [handler](../src/server/routes/api/chat/route.ts)
+- **GET, DELETE** `/api/chat` — [handler](../packages/core/domains/live_http.go)
 - **POST** `/api/chat/attachments` — [handler](../packages/core/domains/media_http.go)
 - **GET** `/api/chat/media` — [handler](../packages/core/domains/media_http.go)
 - **GET, POST** `/api/chat/queue` — [handler](../src/server/routes/api/chat/queue/route.ts)
@@ -166,8 +167,8 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## runs
 
-- **GET** `/api/runs` — [handler](../src/server/routes/api/runs/route.ts)
-- **GET** `/api/runs/[id]` — [handler](../src/server/routes/api/runs/[id]/route.ts)
+- **GET** `/api/runs` — [handler](../packages/core/domains/live_http.go)
+- **GET** `/api/runs/[id]` — [handler](../packages/core/domains/live_http.go)
 
 ## sessions
 

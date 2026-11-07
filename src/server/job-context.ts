@@ -5,7 +5,7 @@ import { startChatMessageQueue } from "$lib/server/chat/message-queue"
 import { dispatchToolFailures } from "$lib/server/chat/tool-job-failures"
 
 /** Live/chat scheduling stays with its current owner until M3.5/M3.7. */
-export function jobContextEffect(args: Record<string, unknown>): unknown {
+export async function jobContextEffect(args: Record<string, unknown>): Promise<unknown> {
 	switch (args.command) {
 		case "running":
 			return runningChatSessionIds()
@@ -17,11 +17,11 @@ export function jobContextEffect(args: Record<string, unknown>): unknown {
 			for (const id of Array.isArray(args.sessions) ? args.sessions : []) {
 				if (typeof id !== "string") continue
 				const run = getChatRun(null, id)
-				if (run?.userId === currentUserId()) abortChatRun(run)
+				if (run?.userId === currentUserId()) await abortChatRun(run)
 			}
 			return null
 		case "continue":
-			dispatchToolFailures()
+			await dispatchToolFailures()
 			return null
 		default:
 			throw new Error("Unknown job context operation")

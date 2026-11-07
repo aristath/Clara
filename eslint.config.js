@@ -9,6 +9,7 @@ export default tseslint.config(
 			"**/node_modules/**",
 			"**/dist/**",
 			"**/build/**",
+			"apps/clara-ui/web/generated/**",
 			".svelte-kit/**",
 			"**/coverage/**",
 			"apps/avatar-kiosk/vendor/**",

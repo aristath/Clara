@@ -76,20 +76,20 @@ function invoke(
 		toolExposure,
 		requestIndex: 0,
 		workspace: "/tmp",
-		onParts: (parts) => emitRunParts(run, parts),
+		onParts: async (parts) => await emitRunParts(run, parts),
 		toolCalls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(args) } }],
 	})
 }
 function names(tools: ReturnType<typeof exposure>) {
 	return tools.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
 }
-function runIn(sessionId: string) {
+async function runIn(sessionId: string) {
 	fixtureSession(chatStore(), sessionId)
-	return createPersistentChatRun(sessionId)
+	return await createPersistentChatRun(sessionId)
 }
 
 it("makes permitted expression tools available directly with complete schemas", async () => {
-	const run = runIn("native-expression-schemas")
+	const run = await runIn("native-expression-schemas")
 	try {
 		const tools = exposure(run)
 		expect(names(tools)).toEqual([
@@ -120,7 +120,7 @@ it("makes permitted expression tools available directly with complete schemas", 
 
 it("saves native presence once, retains its timestamp after reopen, and isolates another profile", async () => {
 	await runWithUserContext("native-presence-owner", async () => {
-		const run = runIn("native-presence-state")
+		const run = await runIn("native-presence-state")
 		try {
 			const tools = exposure(run),
 				text = "A private state carried into the next generation."
@@ -158,7 +158,7 @@ it("forwards every native display and attention control without claiming acknowl
 	await seedContextImage("saved-media")
 	fixtureSession(chatStore(), "public-chat")
 	mkdirSync(SHARED_DIR, { recursive: true })
-	const run = runIn("native-phone-controls")
+	const run = await runIn("native-phone-controls")
 	try {
 		const tools = exposure(run)
 		const args = {
@@ -238,7 +238,7 @@ it("forwards every native display and attention control without claiming acknowl
 
 it("does not publish a cancelled native phone request", async () => {
 	const attention = vi.spyOn(display, "sendDisplayRequest")
-	const run = runIn("native-phone-cancel")
+	const run = await runIn("native-phone-cancel")
 	try {
 		const tools = exposure(run)
 		run.abort.abort()
@@ -251,7 +251,7 @@ it("does not publish a cancelled native phone request", async () => {
 
 it("ends and archives a native private thought with no argument or returned contribution", async () => {
 	await runWithUserContext("user-1", async () => {
-		const origin = runIn("native-ending-source")
+		const origin = await runIn("native-ending-source")
 		let id = ""
 		try {
 			await invoke(origin, exposure(origin), "inner_thought_start", { content: "A private thought to follow." })
@@ -262,7 +262,7 @@ it("ends and archives a native private thought with no argument or returned cont
 			await finishRun(origin, "done")
 		}
 		await runWithUserContext("clara", async () => {
-			const run = createPersistentChatRun(id)
+			const run = await createPersistentChatRun(id)
 			try {
 				const tools = exposure(run, "inner_thought")
 				expect(names(tools)).toContain("inner_thought_terminate")

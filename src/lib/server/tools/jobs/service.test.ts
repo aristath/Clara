@@ -198,7 +198,7 @@ it.each([
 	expect(mocks.execute).toHaveBeenCalledOnce()
 	expect(store.failures()).toEqual([])
 	const { dispatchToolFailures } = await import("../../chat/tool-job-failures")
-	dispatchToolFailures()
+	await dispatchToolFailures()
 	expect(mocks.start).not.toHaveBeenCalled()
 })
 it("returns real data for wait rather than treating acceptance as the result", async () => {
@@ -224,10 +224,10 @@ it("recovers an interrupted failure without fabricating a user message and consu
 		expect(getToolJobStore().failures()).toHaveLength(1)
 	})
 	const events = await import("../../chat/tool-job-failures")
-	events.dispatchToolFailures()
+	await events.dispatchToolFailures()
 	expect(mocks.start).not.toHaveBeenCalled()
 	mocks.active = false
-	events.dispatchToolFailures()
+	await events.dispatchToolFailures()
 	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "chat", messages: [] }))
 	const consumed = events.takeToolJobFailures({ id: "continuation", sessionId: "chat" } as Parameters<
 		typeof events.takeToolJobFailures
@@ -310,7 +310,7 @@ it("retains the originating agent, skill and generation options for an idle fail
 		expect(getToolJobStore().failures()).toHaveLength(1)
 	})
 	const events = await import("../../chat/tool-job-failures")
-	events.dispatchToolFailures()
+	await events.dispatchToolFailures()
 	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ ...options, sessionId: "chat", messages: [] }))
 })
 it("dispatches orphaned results with different agent options as separate continuations", async () => {
@@ -336,7 +336,7 @@ it("dispatches orphaned results with different agent options as separate continu
 	store.enqueueResume(first.id)
 	store.enqueueResume(second.id)
 	const events = await import("../../chat/tool-job-failures")
-	events.dispatchToolFailures()
+	await events.dispatchToolFailures()
 	const options = mocks.start.mock.calls[0][0] as {
 		toolFailureIds: number[]
 	}
@@ -349,7 +349,7 @@ it("dispatches orphaned results with different agent options as separate continu
 	expect(consumed.messages[0].content).not.toContain("Second failed")
 	events.acknowledgeToolJobFailures(consumed.ids, "continuation")
 	mocks.active = false
-	events.dispatchToolFailures()
+	await events.dispatchToolFailures()
 	expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ agentId: "second" }))
 })
 it("defers delivery without loading result bodies and skips bodies already projected", async () => {

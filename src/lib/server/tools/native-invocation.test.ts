@@ -872,7 +872,7 @@ it.each(["schedule", "conversation"] as const)(
 		await runWithUserContext(user, async () => {
 			const scope = { kind: "user" as const, userId: user }
 			const sessionId = ensureAutonomySession("user", user)
-			const run = createPersistentChatRun(sessionId)
+			const run = await createPersistentChatRun(sessionId)
 			const initial = {
 				domain: "tool-invoke",
 				op: "autonomy_rest",
@@ -1111,7 +1111,7 @@ it("retains follow-up source and run intent through actual Core loss and source 
 			sessionId = "native-follow-source"
 		fixtureSession(files, sessionId)
 		fixtureMessage(files, sessionId, "user", "Original user request")
-		const run = createPersistentChatRun(sessionId)
+		const run = await createPersistentChatRun(sessionId)
 		const path = files.path(sessionId)
 		try {
 			await enableTestCoreEffects(CLARA_DIR)

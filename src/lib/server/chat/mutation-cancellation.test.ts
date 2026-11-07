@@ -1,11 +1,7 @@
 import { deleteChatMessages } from "../../../server/test-conversation-api"
 import { expect, it, vi } from "vitest"
-const effects = vi.hoisted(() => ({ runs: [] as string[], jobs: [] as string[] }))
+const effects = vi.hoisted(() => ({ jobs: [] as string[] }))
 vi.mock("../tools/jobs/service", () => ({
-	cancelRunToolJobs: (id: string) => {
-		effects.runs.push(id)
-		return Promise.resolve()
-	},
 	cancelToolJob: (id: string) => {
 		effects.jobs.push(id)
 		return Promise.resolve()
@@ -20,7 +16,7 @@ it("cancels active-run jobs through their run owner and other session work once 
 	await runWithUserContext("mutation-cancellation", async () => {
 		const session = createChatSession("Cancellation")
 		appendChatMessage(session.id, "user", "Accepted work")
-		const run = createPersistentChatRun(session.id),
+		const run = await createPersistentChatRun(session.id),
 			jobs = getToolJobStore()
 		const input = { name: "fixture", args: { accepted: true }, resources: [], dependencies: [] }
 		const owner = {
@@ -34,9 +30,9 @@ it("cancels active-run jobs through their run owner and other session work once 
 		expect(await deleteChatMessages(session.id)).toBe(true)
 		expect(jobs.get(active.id)?.cancelRequested).toBe(true)
 		expect(jobs.get(earlier.id)?.args).toEqual({ accepted: true })
-		expect(abortChatRun(run)).toBe(true)
+		expect(await abortChatRun(run)).toBe(true)
 		await vi.waitFor(() => {
-			expect(effects.runs).toEqual([run.id])
+			expect(jobs.getMetadata(active.id)?.status).toBe("cancelled")
 			expect(effects.jobs).toEqual([earlier.id])
 		})
 		await finishRun(run, "cancelled")
@@ -96,7 +92,7 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 	await runWithUserContext("clear-original-stop-target", async () => {
 		const session = createChatSession("Clear target")
 		appendChatMessage(session.id, "user", "Old request")
-		const old = createPersistentChatRun(session.id)
+		const old = await createPersistentChatRun(session.id)
 		const jobs = getToolJobStore()
 		const job = (callId: string, runId: string, messageId: number) =>
 			jobs.create({
@@ -139,14 +135,14 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 				user: currentUserId(),
 			})
 			.catch((error: unknown) => error)
-		let newer: ReturnType<typeof createPersistentChatRun> | undefined
+		let newer: Awaited<ReturnType<typeof createPersistentChatRun>> | undefined
 		let newerJob: string | undefined
 		try {
 			await saved
 			await restartTestCoreOwner()
 			await finishRun(old, "cancelled")
 			appendChatMessage(session.id, "user", "New request after clearing")
-			newer = createPersistentChatRun(session.id)
+			newer = await createPersistentChatRun(session.id)
 			newerJob = job("new-independent", "newer-independent-run", newer.assistantMessageId).id
 		} finally {
 			release()
@@ -165,7 +161,6 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 				.toBe(false)
 			expect(newer.status).toBe("running")
 			expect(newer.abort.signal.aborted).toBe(false)
-			expect(effects.runs).not.toContain(newer.id)
 			await expect.poll(() => effects.jobs.includes(originalJob.id)).toBe(true)
 			expect(effects.jobs).not.toContain(newerJob)
 			expect(jobs.get(newerJob)?.cancelRequested).toBe(false)
@@ -182,7 +177,7 @@ it.each(["done", "error"] as const)(
 			const { chatStore } = await import("./file-store")
 			const session = createChatSession("Clear late completion")
 			appendChatMessage(session.id, "user", "Discard this request")
-			const run = createPersistentChatRun(session.id)
+			const run = await createPersistentChatRun(session.id)
 			expect(await deleteChatMessages(session.id)).toBe(true)
 			await finishRun(run, status, status === "error" ? "Raced clear" : undefined)
 			expect(run.status).toBe("cancelled")

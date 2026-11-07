@@ -278,6 +278,9 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 	if err != nil {
 		return executionFailure(input, err)
 	}
+	if err := h.bindLiveExecution(ctx, x); err != nil {
+		return executionFailure(input, err)
+	}
 	if stopRequested {
 		x.host.StopAdmission()
 	}

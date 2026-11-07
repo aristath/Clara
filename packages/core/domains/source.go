@@ -47,6 +47,12 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 			if conversation, ok := observed.Get("conversation").(*j.Object); ok {
 				h.conversations.Observe(conversation)
 			}
+			for _, state := range values(observed.Get("liveRuns")) {
+				h.liveRuns.Restore(objectValue(state))
+			}
+			h.liveRestoreMu.Lock()
+			h.liveRestored = true
+			h.liveRestoreMu.Unlock()
 			if source, ok := observed.Get("source").(*j.Object); ok {
 				if err := h.observeSource(source); err != nil {
 					return err

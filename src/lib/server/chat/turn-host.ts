@@ -24,16 +24,16 @@ export interface TurnHostInput {
 	requestIndex: number
 }
 
-/** Data publication stays with the live run owner until its M3.5 handoff. */
-export function publishTurnEvent(run: ChatRun, event: TurnEvent): void {
-	if (event.kind === "activity") emitChatActivity(run, event.name, event.data)
-	else if (event.kind === "text") emitRunText(run, event.text)
-	else emitRunContextUsage(run, event.usage)
+/** Forward turn facts to the native live run owner before acknowledging them. */
+export async function publishTurnEvent(run: ChatRun, event: TurnEvent): Promise<void> {
+	if (event.kind === "activity") await emitChatActivity(run, event.name, event.data)
+	else if (event.kind === "text") await emitRunText(run, event.text)
+	else await emitRunContextUsage(run, event.usage)
 }
 
-export function assistantTurnHost(input: TurnHostInput) {
+export async function assistantTurnHost(input: TurnHostInput) {
 	input.signal.throwIfAborted()
-	const checkpoint = beginRunAttempt(input.run)
+	const checkpoint = await beginRunAttempt(input.run)
 	let attempt = 0
 	const release = input.innerVoice || input.subconsciousModel ? trackSubconciousInference() : undefined
 	return {
@@ -53,9 +53,9 @@ export function assistantTurnHost(input: TurnHostInput) {
 						request: JSON.parse(JSON.stringify(request)) as ChatModelRequest,
 					})
 			},
-			onLoopDetected: () => {
+			onLoopDetected: async () => {
 				attempt++
-				retryRunAttempt(input.run, checkpoint, attempt)
+				await retryRunAttempt(input.run, checkpoint, attempt)
 				input.signal.throwIfAborted()
 				if (input.run.steeringQueue.length) return { superseded: true }
 			},

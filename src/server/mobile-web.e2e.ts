@@ -59,12 +59,17 @@ beforeAll(async () => {
 		const state = await import("$lib/server/chat/run-state")
 		return {
 			...actual,
-			startPersistentChatRun: (input: Parameters<typeof actual.startPersistentChatRun>[0], runId?: string) => {
-				const run = actual.createPersistentChatRun(input.sessionId, runId)
+			startPersistentChatRun: async (
+				input: Parameters<typeof actual.startPersistentChatRun>[0],
+				runId?: string,
+			) => {
+				const run = await actual.createPersistentChatRun(input.sessionId, runId)
 				const completion = new Promise<void>((resolve, reject) => {
 					setTimeout(() => {
-						state.emitRunText(run, "Local fixture reply")
-						void state.finishRun(run, "done").then(resolve, reject)
+						void state
+							.emitRunText(run, "Local fixture reply")
+							.then(() => state.finishRun(run, "done"))
+							.then(resolve, reject)
 					}, 100)
 				})
 				return { run, completion }

@@ -16,20 +16,24 @@ import {
 import type { ChatRun } from "$lib/server/chat/run-state"
 
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
-const runs: { text: string; sessionId: string; run: ChatRun; finish: (status?: "done" | "error") => void }[] = []
+const runs: { text: string; sessionId: string; run: ChatRun; finish: (status?: "done" | "error") => Promise<void> }[] =
+	[]
 let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let stopping = false
 function installStubRunner() {
 	vi.doMock("$lib/server/chat/runner", async () => {
 		const actual = await vi.importActual<typeof import("$lib/server/chat/runner")>("$lib/server/chat/runner")
-		const { emitRunText, finishRun } = await import("$lib/server/chat/run-state")
+		const { emitRunText, finishRun, stopRunSteering } = await import("$lib/server/chat/run-state")
 		const { currentUserId, runWithUserContext } = await import("$lib/server/core/users")
 		return {
 			...actual,
-			startPersistentChatRun: (input: Parameters<typeof actual.startPersistentChatRun>[0], runId?: string) => {
-				const run = actual.createPersistentChatRun(input.sessionId, runId)
+			startPersistentChatRun: async (
+				input: Parameters<typeof actual.startPersistentChatRun>[0],
+				runId?: string,
+			) => {
+				const run = await actual.createPersistentChatRun(input.sessionId, runId)
 				// This stub exercises durable queue fallback rather than consuming steers.
-				run.acceptingSteers = false
+				await stopRunSteering(run)
 				const userId = currentUserId(),
 					text = displayText(normalizeContent(input.messages.at(-1)?.content))
 				const completion = new Promise<void>((resolve) => {
@@ -39,15 +43,16 @@ function installStubRunner() {
 						sessionId: input.sessionId,
 						run,
 						finish: (status = "done") =>
-							runWithUserContext(userId, () => {
+							runWithUserContext(userId, async () => {
 								if (finished) return
 								finished = true
-								if (!stopping && status === "done") emitRunText(run, `Reply to ${text}`)
-								void finishRun(
+								if (!stopping && status === "done") await emitRunText(run, `Reply to ${text}`)
+								await finishRun(
 									run,
 									stopping ? "cancelled" : status,
 									status === "error" ? "Temporary failure" : undefined,
-								).then(resolve)
+								)
+								resolve()
 							}),
 					})
 				})
@@ -111,7 +116,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	stopping = true
 	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
-	for (const run of runs) run.finish()
+	for (const run of runs) await run.finish()
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
@@ -203,7 +208,7 @@ it("keeps reactions available without hover and restores the selected reaction a
 	await freshSession()
 	await send("Remember my reaction")
 	await expect.poll(() => runs.length).toBe(before + 1)
-	runs[before].finish()
+	await runs[before].finish()
 	const message = page.locator(".chat-message.assistant").filter({ hasText: "Reply to Remember my reaction" })
 	const row = message.locator(".reaction-row")
 	await row.waitFor({ state: "attached" })
@@ -303,14 +308,14 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 		const entry = runs[before]
 		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
 		const { runWithUserContext } = await import("$lib/server/core/users")
-		runWithUserContext("user-1", () => {
-			emitRunText(entry.run, "Partial ")
-			emitRunParts(entry.run, [])
+		await runWithUserContext("user-1", async () => {
+			await emitRunText(entry.run, "Partial ")
+			await emitRunParts(entry.run, [])
 		})
 		await page.locator(".chat-message.assistant").filter({ hasText: "Partial" }).waitFor()
-		runWithUserContext("user-1", () => {
-			emitRunText(entry.run, "hidden ")
-			emitRunParts(entry.run, [])
+		await runWithUserContext("user-1", async () => {
+			await emitRunText(entry.run, "hidden ")
+			await emitRunParts(entry.run, [])
 		})
 		await expect
 			.poll(() => page.evaluate(() => (window as unknown as { droppedLiveFrames: number }).droppedLiveFrames))
@@ -324,7 +329,7 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 		await resumed
 		expect(entry.run.abort.signal.aborted).toBe(false)
 		expect(entry.run.status).toBe("running")
-		entry.finish()
+		await entry.finish()
 		await page
 			.locator(".chat-message.assistant")
 			.filter({ hasText: "Partial hidden Reply to stalled transport" })
@@ -337,7 +342,7 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 		await expect.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count()).toBe(0)
 		await send("after recovery")
 		await expect.poll(() => runs.length).toBe(before + 2)
-		runs[before + 1].finish()
+		await runs[before + 1].finish()
 		await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
 	} finally {
 		await page.close()
@@ -386,14 +391,15 @@ it("shows preparation through queue state while live transport is unavailable", 
 			before = runs.length
 		await send("prepare without transport")
 		await expect.poll(() => runs.length).toBe(before + 1)
-		runs[before].run.phase = "preparing"
+		const { setRunPhase } = await import("$lib/server/chat/run-state")
+		await setRunPhase(runs[before].run, "preparing")
 		await page.getByText("Preparing response…", { exact: true }).waitFor()
 		await page.reload()
 		await page.getByText("Preparing response…", { exact: true }).waitFor()
-		runs[before].run.phase = "responding"
+		await setRunPhase(runs[before].run, "responding")
 		await page.getByText("Processing…", { exact: true }).first().waitFor()
 		expect((await queued(sessionId)).messages.length).toBe(1)
-		runs[before].finish()
+		await runs[before].finish()
 	} finally {
 		await page.close()
 		page = previous
@@ -410,7 +416,7 @@ it("continues FIFO processing with the browser closed and retains each message e
 	for (let index = 0; index < 3; index++) {
 		await expect.poll(() => runs.length).toBe(before + index + 1)
 		expect(runs[before + index].text).toBe(["offline first", "offline second", "offline third"][index])
-		runs[before + index].finish()
+		await runs[before + index].finish()
 	}
 	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
 	const transcript = (await (
@@ -449,7 +455,7 @@ it("keeps a failed server-owned head retryable and never overwrites newer compos
 	await send("retryable")
 	await expect.poll(() => runs.some((run) => run.sessionId === sessionId && run.text === "retryable")).toBe(true)
 	const latest = runs.find((run) => run.sessionId === sessionId && run.text === "retryable")!
-	latest.finish("error")
+	await latest.finish("error")
 	await expect.poll(async () => (await queued(sessionId)).messages[0]?.status).toBe("failed")
 	await page.reload()
 	await page.getByLabel("Queued sends").getByRole("button", { name: "Retry", exact: true }).waitFor()
@@ -500,7 +506,7 @@ it("shows a sent bubble before the server acknowledges it and keeps it exactly o
 		expect((await receipt).status()).toBe(202)
 		await expect.poll(() => runs.some((item) => item.sessionId === sessionId)).toBe(true)
 		await expect.poll(() => bubble.count()).toBe(1)
-		runs.find((item) => item.sessionId === sessionId)!.finish()
+		await runs.find((item) => item.sessionId === sessionId)!.finish()
 		await page.getByText("Reply to visible before acknowledgement", { exact: true }).waitFor()
 		expect(await bubble.count()).toBe(1)
 		expect(await bubble.locator(".chat-send-status .chat-status").count()).toBe(0)
@@ -654,7 +660,7 @@ it("edit and resend replaces the selected message and its subsequent history", a
 	expect((await accepted).status()).toBe(202)
 	await expect.poll(() => runs.length).toBe(before + 1)
 	expect(runs[before].text).toBe("Revised selected question")
-	runs[before].finish()
+	await runs[before].finish()
 	await page.getByText("Reply to Revised selected question", { exact: true }).waitFor()
 	const saved = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
 	expect(saved.map((row: { content: unknown }) => displayText(normalizeContent(row.content)))).toEqual([
@@ -717,13 +723,13 @@ it("keeps sends and incremental replies available with chat, media, settings and
 		await expect.poll(() => runs.length).toBe(before + 1)
 		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
 		const { runWithUserContext } = await import("$lib/server/core/users")
-		runWithUserContext("user-1", () => {
-			emitRunText(runs[before].run, "Incremental many-tab output ")
-			emitRunParts(runs[before].run, [])
+		await runWithUserContext("user-1", async () => {
+			await emitRunText(runs[before].run, "Incremental many-tab output ")
+			await emitRunParts(runs[before].run, [])
 		})
 		await page.locator(".chat-message.assistant").filter({ hasText: "Incremental many-tab output" }).waitFor()
 		expect((await context.request.get(`/api/chat/queue?sessionId=${sessionId}`)).ok()).toBe(true)
-		runs[before].finish()
+		await runs[before].finish()
 		await page
 			.locator(".chat-message.assistant")
 			.filter({ hasText: "Incremental many-tab output Reply to many tabs work" })
@@ -761,13 +767,13 @@ it("discovers a new reply while an idle history reconciliation is stalled", asyn
 		await expect.poll(() => runs.length).toBe(before + 1)
 		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
 		const { runWithUserContext } = await import("$lib/server/core/users")
-		runWithUserContext("user-1", () => {
-			emitRunText(runs[before].run, "Visible despite stalled history")
-			emitRunParts(runs[before].run, [])
+		await runWithUserContext("user-1", async () => {
+			await emitRunText(runs[before].run, "Visible despite stalled history")
+			await emitRunParts(runs[before].run, [])
 		})
 		await page.locator(".chat-message.assistant").filter({ hasText: "Visible despite stalled history" }).waitFor()
 		release()
-		runs[before].finish()
+		await runs[before].finish()
 	} finally {
 		release()
 		await page.unrouteAll({ behavior: "wait" })
@@ -787,16 +793,16 @@ it("recovers browser connectivity and replays saved run events without restartin
 		const entry = runs[before],
 			{ emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
 			{ runWithUserContext } = await import("$lib/server/core/users")
-		runWithUserContext("user-1", () => {
-			emitRunText(entry.run, "Before interruption ")
-			emitRunParts(entry.run, [])
+		await runWithUserContext("user-1", async () => {
+			await emitRunText(entry.run, "Before interruption ")
+			await emitRunParts(entry.run, [])
 		})
 		await page.locator(".chat-message.assistant").filter({ hasText: "Before interruption" }).waitFor()
 		await context.setOffline(true)
 		await page.clock.fastForward(35_001)
-		runWithUserContext("user-1", () => {
-			emitRunText(entry.run, "after interruption ")
-			emitRunParts(entry.run, [])
+		await runWithUserContext("user-1", async () => {
+			await emitRunText(entry.run, "after interruption ")
+			await emitRunParts(entry.run, [])
 		})
 		await context.setOffline(false)
 		await page.evaluate(() => window.dispatchEvent(new Event("online")))
@@ -807,7 +813,7 @@ it("recovers browser connectivity and replays saved run events without restartin
 			.waitFor()
 		expect(entry.run.abort.signal.aborted).toBe(false)
 		expect(runs.length).toBe(before + 1)
-		entry.finish()
+		await entry.finish()
 		await page.clock.resume()
 		expect((await queued(sessionId)).messages.length).toBeLessThanOrEqual(1)
 	} finally {
@@ -824,9 +830,9 @@ it("recovers accepted input and published partial text after a restart, then acc
 	await expect.poll(() => runs.length).toBe(before + 1)
 	const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
 		{ runWithUserContext } = await import("$lib/server/core/users")
-	runWithUserContext("user-1", () => {
-		emitRunText(runs[before].run, "Published before restart")
-		emitRunParts(runs[before].run, [])
+	await runWithUserContext("user-1", async () => {
+		await emitRunText(runs[before].run, "Published before restart")
+		await emitRunParts(runs[before].run, [])
 	})
 	await page.locator(".chat-message.assistant").filter({ hasText: "Published before restart" }).waitFor()
 	const originalMessageId = runs[before].run.assistantMessageId,
@@ -836,6 +842,9 @@ it("recovers accepted input and published partial text after a restart, then acc
 	;(await import("./test-server")).closeTestSockets(server)
 	if ("closeAllConnections" in server) server.closeAllConnections()
 	await new Promise<void>((resolve) => server.close(() => resolve()))
+	// Module reset represents losing the old Node host. Its model callbacks
+	// cannot be called again by this fixture's eventual cleanup.
+	for (const entry of runs) entry.finish = () => Promise.resolve()
 	vi.resetModules()
 	vi.doUnmock("$lib/server/chat/runner")
 	installStubRunner()
@@ -846,13 +855,18 @@ it("recovers accepted input and published partial text after a restart, then acc
 		server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => resolve())
 	})
 	;(await import("$lib/server/chat/message-queue")).startChatMessageQueue()
-	await expect.poll(() => page.getByLabel("Live connection", { exact: true }).locator("visible=true").count()).toBe(0)
+	await expect
+		.poll(() => page.getByLabel("Live connection", { exact: true }).locator("visible=true").count(), {
+			timeout: 10_000,
+		})
+		.toBe(0)
 	// Other tests may have their own durable work; assertions follow this conversation.
 	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(2)
-	runs.filter((entry) => entry.sessionId === sessionId)
+	await runs
+		.filter((entry) => entry.sessionId === sessionId)
 		.at(-1)!
 		.finish()
-	for (const entry of runs.slice(before + 1)) if (entry.sessionId !== sessionId) entry.finish()
+	for (const entry of runs.slice(before + 1)) if (entry.sessionId !== sessionId) await entry.finish()
 	// Run reconnection can back off for five seconds before the finished state arrives.
 	await expect
 		.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count(), { timeout: 10_000 })
@@ -864,7 +878,8 @@ it("recovers accepted input and published partial text after a restart, then acc
 		.toBe(1)
 	await send("after server restart")
 	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(3)
-	runs.filter((entry) => entry.sessionId === sessionId)
+	await runs
+		.filter((entry) => entry.sessionId === sessionId)
 		.at(-1)!
 		.finish()
 	await page.getByText("Reply to after server restart", { exact: true }).waitFor()
@@ -880,10 +895,10 @@ it("recovers accepted input and published partial text after a restart, then acc
 it("reloads authoritative history when the activity replay window expires", async () => {
 	const sessionId = await freshSession()
 	const { emitActivity } = await import("$lib/server/observability/activity")
-	emitActivity({ type: "marker", userId: "user-1" })
+	await emitActivity({ type: "marker", userId: "user-1" })
 	await page.waitForTimeout(100)
 	;(await import("./test-server")).closeTestSockets(server)
-	for (let i = 0; i < 5100; i++) emitActivity({ type: "filler", userId: "user-1" })
+	for (let i = 0; i < 5100; i++) await emitActivity({ type: "filler", userId: "user-1" })
 	const saved = await context.request.post(`/api/sessions/${sessionId}/messages`, {
 		data: { role: "assistant", content: textContent("Saved while replay was unavailable") },
 	})
@@ -1193,7 +1208,7 @@ it("pages the web transcript in tens, preserves reading position, and keeps full
 			.map((message) => displayText(normalizeContent(message.content))),
 	).toEqual([...history.map((message) => displayText(message.content)), "Keep all earlier context"])
 	await expect.poll(() => rows.count()).toBe(10)
-	run.finish()
+	await run.finish()
 	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
 })
 

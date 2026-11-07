@@ -32,7 +32,7 @@ it("discovers and saves a native private thought once, preserving its source and
 		const sessionId = "native-inner-source"
 		fixtureSession(files, sessionId)
 		files.appendMessage(sessionId, "user", normalizeContent("Surrounding conversation stays here."))
-		const run = createPersistentChatRun(sessionId)
+		const run = await createPersistentChatRun(sessionId)
 		const exposure = toolsFor(run, "chat")
 		const discovered = await exposure.execute("tools_list", { group: "inner-voice" })
 		expect(JSON.stringify(discovered)).toContain("inner_thought_start")
@@ -43,7 +43,7 @@ it("discovers and saves a native private thought once, preserving its source and
 				requestIndex: 0,
 				workspace: "/tmp",
 				toolExposure: exposure,
-				onParts: (parts) => emitRunParts(run, parts),
+				onParts: async (parts) => await emitRunParts(run, parts),
 				toolCalls: [
 					{
 						index: 0,
@@ -84,7 +84,7 @@ it("discovers and saves a native private thought once, preserving its source and
 			).toBe(true)
 			await finishRun(run, "done")
 			await runWithUserContext("clara", async () => {
-				const privateRun = createPersistentChatRun(id)
+				const privateRun = await createPersistentChatRun(id)
 				const returning = toolsFor(privateRun, "inner_thought")
 				expect(JSON.stringify(await returning.execute("tools_list", { group: "inner-voice" }))).toContain(
 					"inner_thought_return",
@@ -95,7 +95,7 @@ it("discovers and saves a native private thought once, preserving its source and
 						requestIndex: 0,
 						workspace: "/tmp",
 						toolExposure: returning,
-						onParts: (parts) => emitRunParts(privateRun, parts),
+						onParts: async (parts) => await emitRunParts(privateRun, parts),
 						toolCalls: [
 							{
 								index: 0,

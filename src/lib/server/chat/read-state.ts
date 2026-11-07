@@ -24,6 +24,6 @@ export function acknowledgeReplies(
 		sessionId,
 		receipts,
 	})
-	if (result.changed) emitActivity({ type: "chat.read-state.updated", userId, sessionId })
+	if (result.changed) void emitActivity({ type: "chat.read-state.updated", userId, sessionId })
 	return result.read
 }

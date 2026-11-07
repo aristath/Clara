@@ -1,94 +1,115 @@
-import { randomUUID } from "node:crypto"
 import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "@clara/shared"
-
-export interface ActivityEnvelope {
-	seq: number
-	ts: string
-	type: string
-	event: Record<string, unknown>
-}
-
+import { setTimeout as sleep } from "node:timers/promises"
+import { domainQuery, domainQueryAsync } from "../core/domain-client.ts"
+import { domainStreamValues } from "../core/domain-stream.ts"
+import { currentUserId } from "../core/users.ts"
+export type { ActivityEnvelope } from "@clara/shared"
+import type { ActivityEnvelope } from "@clara/shared"
 export type ActivityListener = (event: ActivityEnvelope) => void
-
-const bufferSize = 5000
 const initialHeartbeatMs = DEFAULT_ACTIVITY_HEARTBEAT_MS
-
-let instance = randomUUID()
-let nextSeq = 1
 const startedAt = Date.now()
-const events: ActivityEnvelope[] = []
-const listeners = new Set<ActivityListener>()
-let heartbeatTimer: ReturnType<typeof setInterval> | null = null
 let heartbeatMs = initialHeartbeatMs
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null
 
-export function emitActivity(event: Record<string, unknown>): ActivityEnvelope {
-	return broadcastActivity(event, true)
+function query<T>(command: string, fields: Record<string, unknown> = {}, user = currentUserId()): T {
+	const reply = domainQuery<T>({ domain: "activity", user, request: { command, ...fields } })
+	if (reply.error) throw new Error(reply.error)
+	return reply.result
 }
-/** Completion notifications are handed to connected clients without retaining job history. */
-export function emitTransientActivity(event: Record<string, unknown>): ActivityEnvelope {
-	return broadcastActivity(event, false)
+const received = new Map<string, Set<string>>()
+function publish(event: Record<string, unknown>, retain: boolean): Promise<ActivityEnvelope> {
+	const user = currentUserId(),
+		callId = crypto.randomUUID()
+	const receipts = received.get(user) ?? new Set<string>()
+	received.set(user, receipts)
+	const ack = [...receipts]
+	receipts.clear()
+	const pending = domainQueryAsync<ActivityEnvelope>({
+		domain: "activity",
+		user,
+		callId,
+		request: { command: "emit", event, retain, ack },
+	})
+		.then((reply) => {
+			if (reply.error) throw new Error(reply.error)
+			receipts.add(callId)
+			return reply.result
+		})
+		.catch((error: unknown) => {
+			for (const id of ack) receipts.add(id)
+			throw error
+		})
+	// Most producers have no result consumer. Native recovery retains transient
+	// failures; a permanent failure remains visible without rejecting useful work.
+	void pending.catch((error: unknown) => console.warn("Activity publication needs repair:", error))
+	return pending
 }
-function broadcastActivity(event: Record<string, unknown>, retain: boolean): ActivityEnvelope {
-	const type = typeof event.type === "string" && event.type.trim() ? event.type : "activity"
-	const ts = new Date().toISOString()
-	const envelope: ActivityEnvelope = {
-		seq: nextSeq++,
-		ts,
-		type,
-		event: { ...event, type, ts },
-	}
-
-	if (retain) {
-		events.push(envelope)
-		while (events.length > bufferSize) events.shift()
-	}
-
-	for (const listener of listeners) {
+export function emitActivity(event: Record<string, unknown>) {
+	return publish(event, true)
+}
+export function emitTransientActivity(event: Record<string, unknown>) {
+	return publish(event, false)
+}
+export function recentActivity(since = 0): ActivityEnvelope[] {
+	return query("recent", { since })
+}
+export function activityReplayState(): { instance: string; first: number; last: number } {
+	return query("state")
+}
+export function activityVisibleToUser(envelope: ActivityEnvelope, user: string) {
+	return typeof envelope.event.userId !== "string" || envelope.event.userId === user
+}
+/** Remaining M5 callbacks consume a native subscription; they own no event ledger. */
+export function subscribeActivity(listener: ActivityListener): () => Promise<void> {
+	const user = currentUserId()
+	const controller = new AbortController()
+	let id = query<{ id: string }>("subscribe", {}, user).id
+	let stopping = false
+	const receiving = (async () => {
+		while (!controller.signal.aborted) {
+			try {
+				for await (const envelope of domainStreamValues<ActivityEnvelope>(
+					"/_clara/live/activity",
+					{ user, subscription: id },
+					controller.signal,
+				)) {
+					if (controller.signal.aborted) return
+					try {
+						listener(envelope)
+					} catch (error) {
+						console.warn("Activity listener failed:", error)
+					}
+					query("ack", { id, seq: envelope.seq }, user)
+				}
+				if (stopping) return
+			} catch (error) {
+				if (controller.signal.aborted) return
+				if ((error as { status?: number }).status === 404) {
+					if (stopping) return
+					try {
+						id = query<{ id: string }>("subscribe", {}, user).id
+					} catch {
+						/* Retry the owner. */
+					}
+				}
+			}
+			await sleep(250, undefined, { signal: controller.signal }).catch(() => undefined)
+		}
+	})()
+	return async () => {
+		stopping = true
 		try {
-			listener(envelope)
-		} catch {
-			listeners.delete(listener)
+			query("drain", { id }, user)
+			await receiving
+			query("unsubscribe", { id }, user)
+		} finally {
+			controller.abort()
 		}
 	}
-
-	return envelope
 }
-
-export function subscribeActivity(listener: ActivityListener): () => void {
-	listeners.add(listener)
-	return () => listeners.delete(listener)
-}
-
-/** An epoch distinguishes a restart from an ordinary empty replay. */
-export function activityReplayState() {
-	return { instance, first: events[0]?.seq ?? nextSeq, last: nextSeq - 1 }
-}
-
-export function recentActivity(sinceSeq = 0): ActivityEnvelope[] {
-	return events.filter((event) => event.seq > sinceSeq)
-}
-
-export function activityVisibleToUser(envelope: ActivityEnvelope, userId: string): boolean {
-	const eventUserId = envelope.event.userId
-	return typeof eventUserId !== "string" || eventUserId === userId
-}
-
-export function encodeActivitySse(envelope: ActivityEnvelope): string {
-	return [`id: ${envelope.seq}`, `event: ${envelope.type}`, `data: ${JSON.stringify(envelope)}`, "", ""].join("\n")
-}
-
 export function stopActivityHeartbeat(): void {
 	if (heartbeatTimer) clearInterval(heartbeatTimer)
 	heartbeatTimer = null
-}
-
-export function resetActivityForTests() {
-	stopActivityHeartbeat()
-	heartbeatMs = initialHeartbeatMs
-	instance = randomUUID()
-	nextSeq = 1
-	events.length = 0
-	listeners.clear()
 }
 
 export function heartbeatEvent(now = Date.now()): Record<string, unknown> {
@@ -118,7 +139,7 @@ export function startActivityHeartbeat(intervalMs?: unknown): void {
 	}
 	if (intervalMs !== undefined) heartbeatMs = normalizeActivityHeartbeatMs(intervalMs)
 	if (heartbeatTimer) return
-	emitActivity({
+	void emitActivity({
 		type: "system.started",
 		scope: "system",
 		status: "ok",
@@ -126,8 +147,10 @@ export function startActivityHeartbeat(intervalMs?: unknown): void {
 		startedAt,
 		heartbeatMs,
 	})
-	emitActivity(heartbeatEvent())
-	heartbeatTimer = setInterval(() => emitActivity(heartbeatEvent()), heartbeatMs)
+	void emitActivity(heartbeatEvent())
+	heartbeatTimer = setInterval(() => {
+		void emitActivity(heartbeatEvent())
+	}, heartbeatMs)
 	heartbeatTimer.unref?.()
 }
 
@@ -137,7 +160,9 @@ export function configureActivityHeartbeat(intervalMs: unknown): void {
 	heartbeatMs = nextHeartbeatMs
 	if (!heartbeatTimer) return
 	clearInterval(heartbeatTimer)
-	emitActivity(heartbeatEvent())
-	heartbeatTimer = setInterval(() => emitActivity(heartbeatEvent()), heartbeatMs)
+	void emitActivity(heartbeatEvent())
+	heartbeatTimer = setInterval(() => {
+		void emitActivity(heartbeatEvent())
+	}, heartbeatMs)
 	heartbeatTimer.unref?.()
 }

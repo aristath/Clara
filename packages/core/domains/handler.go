@@ -31,6 +31,11 @@ import (
 )
 
 type Handler struct {
+	liveRuns                   *conversations.LiveRuns
+	liveRestoreMu              sync.Mutex
+	liveHostMu                 sync.Mutex
+	liveRestored               bool
+	activity                   *activityBus
 	definitions                *playbooks.Engine
 	executionMu                sync.Mutex
 	execution                  *executionRuntime
@@ -92,7 +97,10 @@ func (h *Handler) SetStreamEffect(effect func(context.Context, string, string, a
 
 func New(root, appRoot, defaultUser string, effect func(context.Context, string, string, any) (any, error)) *Handler {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Handler{definitions: playbooks.NewEngine(), started: time.Now(), telemetry: telemetry.NewServer(ctx), mediaOwner: fmt.Sprintf("media:%d:%s", time.Now().UnixNano(), rand.Text()), media: media.NewOwner(), agendaOwner: fmt.Sprintf("agenda:%d:%s", time.Now().UnixNano(), rand.Text()), agenda: agenda.NewEngine(filepath.Join(appRoot, ".bin/calendar")), root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
+	h := &Handler{definitions: playbooks.NewEngine(), started: time.Now(), telemetry: telemetry.NewServer(ctx), mediaOwner: fmt.Sprintf("media:%d:%s", time.Now().UnixNano(), rand.Text()), media: media.NewOwner(), agendaOwner: fmt.Sprintf("agenda:%d:%s", time.Now().UnixNano(), rand.Text()), agenda: agenda.NewEngine(filepath.Join(appRoot, ".bin/calendar")), root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
+	h.activity = newActivityBus()
+	h.liveRuns = conversations.NewLiveRuns(&h.conversations, conversations.LiveRunEffects{Retain: h.retainLiveRun, Changed: h.liveRunChanged})
+	return h
 }
 
 type failure struct {
@@ -190,6 +198,14 @@ func nativeError(replyError string, status int) error {
 // separators until a dynamic segment is decoded below.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, ownerRequest bool) bool {
 	path := r.URL.Path
+	if path == "/api/live/ws" {
+		h.liveSocketHTTP(w, r, user)
+		return true
+	}
+	if liveHTTPPath(r) {
+		h.liveHTTP(w, r, user, ownerRequest)
+		return true
+	}
 	if mediaPath(path) || strings.HasPrefix(path, "/_clara/media/") {
 		h.mediaActive.Add(1)
 		defer h.mediaActive.Add(-1)

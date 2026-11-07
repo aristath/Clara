@@ -1087,6 +1087,7 @@ export interface DiagnosticsResponse {
 	}
 }
 export interface ActivityEnvelope {
+	publicationId?: string
 	seq: number
 	ts: string
 	type: string

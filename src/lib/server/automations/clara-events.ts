@@ -11,7 +11,7 @@ import { getAutomationStore, type AutomationStore } from "./store"
 
 export interface ClaraAutomationEventBridgeDependencies {
 	store: AutomationStore
-	subscribe: (listener: ActivityListener) => () => void
+	subscribe: (listener: ActivityListener) => () => void | Promise<void>
 	onError: (message: string) => void
 }
 
@@ -26,7 +26,7 @@ export function createClaraAutomationEventBridge(
 	input: Partial<ClaraAutomationEventBridgeDependencies> = {},
 ): ClaraAutomationEventBridge {
 	const deps = dependencies(input)
-	let unsubscribe: (() => void) | null = null
+	let unsubscribe: (() => void | Promise<void>) | null = null
 	const pending = new Set<Promise<unknown>>()
 
 	function receive(envelope: ActivityEnvelope): void {
@@ -39,7 +39,7 @@ export function createClaraAutomationEventBridge(
 				return enqueueAutomationEvent(
 					deps.store,
 					{
-						id: `clara:${envelope.ts}:${envelope.seq}`,
+						id: `clara:${envelope.publicationId ?? `${envelope.ts}:${envelope.seq}`}`,
 						kind: "clara",
 						occurredAt,
 						payload: {
@@ -65,7 +65,7 @@ export function createClaraAutomationEventBridge(
 			unsubscribe = deps.subscribe(receive)
 		},
 		async stop() {
-			unsubscribe?.()
+			await unsubscribe?.()
 			unsubscribe = null
 			await Promise.allSettled([...pending])
 		},

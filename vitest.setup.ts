@@ -73,6 +73,8 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 				})
 			}
 			const prepare = (request: Record<string, unknown>) => {
+				if (request.domain === "live-runs" && (vi.isFakeTimers() || vi.isMockFunction(Date.now)))
+					request = { ...request, request: { ...(request.request as object), now: Date.now() } }
 				if (
 					(vi.isFakeTimers() || vi.isMockFunction(Date.now)) &&
 					request.domain === "execution-host" &&
@@ -94,6 +96,7 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 					if (
 						address &&
 						(request.domain === "execution-host" ||
+							request.domain === "live-runs" ||
 							request.domain === "automation-tool" ||
 							(request.domain === "tool" &&
 								[

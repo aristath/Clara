@@ -101,7 +101,7 @@ export function releaseToolJobFailures(runId: string): void {
 }
 
 /** Idle conversations are resumed through the same single-run dispatcher. */
-export function dispatchToolFailures(): void {
+export async function dispatchToolFailures(): Promise<void> {
 	const store = getToolJobStore()
 	for (const sessionId of new Set(activeFailures().map((e) => e.sessionId))) {
 		if (hasRunningChatRun(sessionId)) continue
@@ -118,7 +118,7 @@ export function dispatchToolFailures(): void {
 			(event) =>
 				JSON.stringify(store.getMetadata(event.jobId)?.owner.continuation ?? {}) === JSON.stringify(context),
 		)
-		const { completion } = startPersistentChatRun({
+		const { completion } = await startPersistentChatRun({
 			...context,
 			sessionId,
 			messages: [],

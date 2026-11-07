@@ -40,7 +40,7 @@ export function postUserNotification(
 	} finally {
 		if (changed) files.notifyNativeSessionChange(result?.posted ? SYSTEM_NOTIFICATIONS_SESSION_ID : undefined)
 		if (result?.posted)
-			emitActivity({
+			void emitActivity({
 				type: "chat.read-state.updated",
 				userId: files.userId,
 				sessionId: SYSTEM_NOTIFICATIONS_SESSION_ID,

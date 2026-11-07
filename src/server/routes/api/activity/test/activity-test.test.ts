@@ -1,8 +1,11 @@
 import { describe, expect, it, beforeEach } from "vitest"
-import { recentActivity, resetActivityForTests } from "$lib/server/observability/activity"
+import { recentActivity, activityReplayState } from "$lib/server/observability/activity"
 import { POST } from "./route"
 
-beforeEach(() => resetActivityForTests())
+let since = 0
+beforeEach(() => {
+	since = activityReplayState().last
+})
 
 describe("activity test endpoint", () => {
 	it("emits bounded debug activity events", async () => {
@@ -14,8 +17,8 @@ describe("activity test endpoint", () => {
 		} as unknown as Parameters<typeof POST>[0])
 
 		expect(await res.json()).toMatchObject({ ok: true, emitted: 3 })
-		expect(recentActivity().map((event) => event.type)).toEqual(["llm.token", "llm.token", "llm.token"])
-		expect(recentActivity()[0].event).toMatchObject({ debug: true, channel: "content" })
+		expect(recentActivity(since).map((event) => event.type)).toEqual(["llm.token", "llm.token", "llm.token"])
+		expect(recentActivity(since)[0].event).toMatchObject({ debug: true, channel: "content" })
 	})
 
 	it("rejects invalid count values", async () => {
@@ -27,7 +30,7 @@ describe("activity test endpoint", () => {
 				}),
 			} as unknown as Parameters<typeof POST>[0]),
 		).rejects.toMatchObject({ status: 400 })
-		expect(recentActivity()).toHaveLength(0)
+		expect(recentActivity(since)).toHaveLength(0)
 	})
 
 	it("keeps debug event fields authoritative", async () => {
@@ -38,7 +41,7 @@ describe("activity test endpoint", () => {
 			}),
 		} as unknown as Parameters<typeof POST>[0])
 
-		expect(recentActivity()[0].event).toMatchObject({
+		expect(recentActivity(since)[0].event).toMatchObject({
 			scope: "debug",
 			runId: "debug-activity",
 			debug: true,

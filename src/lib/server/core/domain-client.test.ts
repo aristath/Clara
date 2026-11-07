@@ -149,3 +149,23 @@ it("does not resurrect copied files from replies older than a canonical deletion
 	client.domainObservations({ definitionSources: { ...before, version: 99 } })
 	expect(client.domainObservations().definitionSources).toEqual(restored)
 })
+
+it("keeps native live-run observations ordered and scoped without becoming another run owner", async () => {
+	const client = await import("./domain-client.ts")
+	const earlier = {
+		id: "same-run",
+		userId: "user-1",
+		version: 3,
+		pendingMessageEvents: [{ type: "text", text: "saved" }],
+	}
+	const completed = { ...earlier, version: 4, status: "done", pendingMessageEvents: [] }
+	const other = { ...earlier, userId: "other", version: 1 }
+	client.domainObservations({ liveRun: earlier })
+	client.domainObservations({ liveRun: completed })
+	client.domainObservations({ liveRun: other })
+	client.domainObservations({ liveRun: earlier })
+	expect(client.domainObservations().liveRuns).toEqual([completed, other])
+	expect(client.domainObservations({ lookupCall: "unrelated" })).not.toHaveProperty("liveRuns")
+	expect(transport).not.toHaveBeenCalled()
+	expect(transport.async).not.toHaveBeenCalled()
+})

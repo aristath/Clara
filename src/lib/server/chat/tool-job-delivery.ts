@@ -11,12 +11,11 @@ import { emitActivity, emitTransientActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 
 /** Durable, idempotent projection of native tool outcomes. */
-// eslint-disable-next-line @typescript-eslint/require-await -- Callers retain the asynchronous operation contract.
 export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	if (!job.owner.sessionId || !job.owner.messageId) {
 		if (!job.owner.sessionId && job.owner.runId.startsWith("media-library:")) {
 			const result = getToolJobStore().getResult(job.id)
-			emitTransientActivity({
+			await emitTransientActivity({
 				type: "media.creation.completed",
 				userId: currentUserId(),
 				status: job.status,
@@ -95,7 +94,7 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 		updated = true
 	})
 	if (updated)
-		emitActivity({
+		await emitActivity({
 			type: "chat.message.updated",
 			userId: currentUserId(),
 			sessionId: job.owner.sessionId,

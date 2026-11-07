@@ -1,14 +1,20 @@
-import { abortChatRun, getActiveOrRecentChatRun, getChatRun, hasRunningChatRun } from "$lib/server/chat/run-state"
+import {
+	abortChatRun,
+	getActiveOrRecentChatRun,
+	getChatRun,
+	hasRunningChatRun,
+	runningChatSessionIds,
+	clearRunHistory,
+} from "$lib/server/chat/run-state"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { executionHostIdentity } from "$lib/server/core/domain-client"
 import { chatStore, chatsDirectory, FileChatStore } from "$lib/server/chat/file-store"
 import { publishConversationMutation, type MutationResult } from "$lib/server/chat/mutation-engine"
-import { runsById } from "$lib/server/chat/run-registry"
 import { configureVoiceListener } from "$lib/server/audio/voice-listener"
 import { currentUserId } from "$lib/server/core/users"
 import { emitActivity } from "$lib/server/observability/activity"
 
-/** Live handles and subscriptions belong to the existing execution host. */
+/** Remaining model and service callbacks use the shared native owners. */
 export async function conversationEffect(action: string, args: Record<string, unknown>): Promise<unknown> {
 	const sessionId = args.sessionId as string
 	switch (action) {
@@ -37,9 +43,7 @@ export async function conversationEffect(action: string, args: Record<string, un
 								: null,
 						}
 					: {}),
-				running: [...runsById.values()]
-					.filter((run) => run.userId === currentUserId() && run.status === "running")
-					.map((run) => run.sessionId),
+				running: runningChatSessionIds(),
 			}
 		}
 		case "conversationRunState":
@@ -53,20 +57,24 @@ export async function conversationEffect(action: string, args: Record<string, un
 				(fields.directory !== chatsDirectory() || fields.updateReadState === false)
 					? new FileChatStore(fields.directory, currentUserId(), fields.updateReadState !== false)
 					: chatStore()
-			publishConversationMutation(files, fields, args.result as MutationResult<unknown>)
+			const result = args.result as MutationResult<unknown>
+			if (files.notificationsEnabled)
+				for (const id of result.readUpdated ?? [])
+					await emitActivity({ type: "chat.read-state.updated", userId: files.userId, sessionId: id })
+			publishConversationMutation(files, fields, { ...result, readUpdated: [] })
 			return null
 		}
 		case "conversationStop":
 			if (args.capture === true) return conversationStopTarget(sessionId)
 			if (args.wait !== true) {
 				const target = args.target as StopTarget
-				abortStopTarget(sessionId, target, true)
+				await abortStopTarget(sessionId, target, true)
 				cancelConversationJobs(target.jobs)
 				return null
 			}
 			for (;;) {
 				const target = conversationStopTarget(sessionId, true)
-				abortStopTarget(sessionId, target)
+				await abortStopTarget(sessionId, target)
 				const jobs = target.jobs
 				if (!jobs.length) return null
 				const { cancelToolJob, waitForToolJob } = await import("$lib/server/tools/jobs/service")
@@ -81,7 +89,7 @@ export async function conversationEffect(action: string, args: Record<string, un
 			await configureVoiceListener()
 			return null
 		case "conversationReadChanged":
-			emitActivity({ type: "chat.read-state.updated", userId: currentUserId(), sessionId })
+			await emitActivity({ type: "chat.read-state.updated", userId: currentUserId(), sessionId })
 			return null
 	}
 	throw new Error("Unknown conversation execution callback")
@@ -105,11 +113,11 @@ function conversationStopTarget(sessionId: string, includeRunJobs = false): Stop
 			.map((job) => job.id),
 	}
 }
-function abortStopTarget(sessionId: string, target: StopTarget, cleared = false): void {
+async function abortStopTarget(sessionId: string, target: StopTarget, cleared = false): Promise<void> {
 	const run = getChatRun(target.runId, null)
 	if (run?.sessionId !== sessionId) return
-	if (cleared) run.historyCleared = true
-	abortChatRun(run)
+	if (cleared) await clearRunHistory(run)
+	await abortChatRun(run)
 }
 function cancelConversationJobs(ids: string[]): void {
 	if (!ids.length) return

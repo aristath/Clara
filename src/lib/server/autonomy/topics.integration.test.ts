@@ -6,7 +6,7 @@ import { startAutonomy, stopAutonomy, reloadAutonomyTimers } from "./service"
 import { autonomySchedules } from "./schedule"
 import * as settingsModule from "../core/settings"
 import * as runner from "../chat/runner"
-import { createPersistentChatRun, finishRun } from "../chat/run-state"
+import { createPersistentChatRun, emitRunText, finishRun } from "../chat/run-state"
 import { chatStore } from "../chat/file-store"
 import { callTestTool as callBuiltinTool } from "../tools/native-tool-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"
@@ -41,11 +41,11 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 	})
 	const calls: string[] = []
 	const completions: Promise<void>[] = []
-	vi.spyOn(runner, "startPersistentChatRun").mockImplementation(({ sessionId }, runId) => {
+	vi.spyOn(runner, "startPersistentChatRun").mockImplementation(async ({ sessionId }, runId) => {
 		const id = sessionId
 		calls.push(id)
 		const index = calls.length
-		const run = createPersistentChatRun(id, runId)
+		const run = await createPersistentChatRun(id, runId)
 		const topic = parseAutonomySessionMetadata(chatStore().session(id)?.meta)?.system.topic
 		const exposed = createRunToolExposure({
 			toolContext: { sessionId: id },
@@ -67,7 +67,7 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 				{ minutes: topic === "garden.md" ? 1 : 2 },
 				{ sessionId: id, invocationId: `rest-${index}` },
 			)
-			run.assistantContent = "An exploration in this thread."
+			await emitRunText(run, "An exploration in this thread.")
 			await finishRun(run, "done")
 		})()
 		completions.push(completion)
@@ -77,6 +77,7 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 	writeTopic("news.md", "News to explore.", true)
 	startAutonomy()
 	await vi.advanceTimersByTimeAsync(1)
+	await vi.waitFor(() => expect(completions).toHaveLength(1))
 	expect(calls).toHaveLength(1)
 	deleteTopic("news.md")
 	writeTopic("music.md", "Music to explore.", true)
@@ -85,6 +86,7 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 	release()
 	await completions[0]
 	await vi.advanceTimersByTimeAsync(5)
+	await vi.waitFor(() => expect(completions).toHaveLength(2))
 	expect(calls).toHaveLength(2)
 	await completions[1]
 	const handle = chatStore("clara")

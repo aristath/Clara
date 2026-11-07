@@ -35,11 +35,13 @@ export async function conversationProcessSource(root: string): Promise<string> {
 			'port.on("message", (request) => {',
 			`port.on("message", (request) => {
 let withheld = false
-const input = JSON.parse(request.input).request
-const frame = input?.method === "toolContext" ? input.args[0] : input
+const faultRequest = JSON.parse(request.input)
+const faultInput = faultRequest.domain === "live-runs" && faultRequest.request?.command === "inspection"
+ ? {...faultRequest.request.query,action:"inspect"} : faultRequest.request
+const frame = faultInput?.method === "toolContext" ? faultInput.args[0] : faultInput
 const control = ${JSON.stringify(join(root, "fault.json"))}
 const fault = existsSync(control) ? JSON.parse(readFileSync(control, "utf8")) : null
-const matches = fault && frame && (frame.command ?? frame.method) === fault.command && (!fault.action || (input.action ?? input.op) === fault.action) && (!fault.operation || frame.operation === fault.operation)
+const matches = fault && frame && (frame.command ?? frame.method) === fault.command && (!fault.action || (faultInput.action ?? faultInput.op) === fault.action) && (!fault.operation || frame.operation === fault.operation)
 function interrupt(output) {
  withheld = true
  const active = fault.path ?? ${JSON.stringify(join(root, "chats/chat.md"))}, archived = ${JSON.stringify(join(root, "chats/archived/chat.md"))}

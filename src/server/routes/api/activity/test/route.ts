@@ -13,16 +13,18 @@ export async function POST({ request }: RequestEvent) {
 
 	for (let i = 0; i < count; i++) {
 		emitted.push(
-			emitActivity({
-				...body,
-				scope: "debug",
-				runId: "debug-activity",
-				channel,
-				text,
-				type,
-				count: undefined,
-				debug: true,
-			}).seq,
+			(
+				await emitActivity({
+					...body,
+					scope: "debug",
+					runId: "debug-activity",
+					channel,
+					text,
+					type,
+					count: undefined,
+					debug: true,
+				})
+			).seq,
 		)
 	}
 

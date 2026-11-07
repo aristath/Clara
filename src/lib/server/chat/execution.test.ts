@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => ({
 	prepareChatExecutionContext: vi.fn(),
 	prepareSystemContext: vi.fn<typeof prepareSystemContext>(),
 	streamAssistantTurn: vi.fn(),
-	afterChatCallback: vi.fn<(event: { type: string; name?: string }) => void>(),
+	afterChatCallback: vi.fn<(event: { type: string; name?: string }) => void | Promise<void>>(),
 	beginRunAttempt: vi.fn(() => 0),
 	retryRunAttempt: vi.fn(),
 	emitRunContextUsage: vi.fn(),
@@ -140,9 +140,9 @@ vi.mock("./turn-host", async (original) => {
 	const actual = await original<typeof import("./turn-host")>()
 	return {
 		...actual,
-		assistantTurnHost: (input: Parameters<typeof actual.assistantTurnHost>[0]) => {
+		assistantTurnHost: async (input: Parameters<typeof actual.assistantTurnHost>[0]) => {
 			mocks.turnInput = input
-			return actual.assistantTurnHost(input)
+			return await actual.assistantTurnHost(input)
 		},
 	}
 })
@@ -159,7 +159,7 @@ vi.mock("../llm/native-request", async (original) => {
 				async (event) => {
 					if (event.type === "chat-callback" && event.name === "prepare") mocks.stepData = event.data
 					const result = await callback(event)
-					mocks.afterChatCallback(event)
+					await mocks.afterChatCallback(event)
 					return result
 				},
 			)
@@ -194,6 +194,14 @@ vi.mock("./context-engine.ts", async (original) => {
 })
 vi.mock("./context-diagnostics", () => ({ recordContextDiagnostic: mocks.recordContextDiagnostic }))
 vi.mock("./run-state", () => ({
+	setRunPhase: (run: ChatRun, phase: ChatRun["phase"]) => {
+		run.phase = phase
+		return Promise.resolve()
+	},
+	stopRunSteering: (run: ChatRun) => {
+		run.acceptingSteers = false
+		return Promise.resolve()
+	},
 	beginRunAttempt: mocks.beginRunAttempt,
 	retryRunAttempt: mocks.retryRunAttempt,
 	emitRunContextUsage: mocks.emitRunContextUsage,
@@ -234,14 +242,14 @@ function fakeRun(): ChatRun {
 		abort: new AbortController(),
 		streamEvents: [],
 		messageEventStart: 0,
-		listeners: new Set(),
+		version: 1,
+		directory: "",
 		phase: "preparing",
 		status: "running",
 		createdAt: 1000,
 		updatedAt: 1000,
 		assistantContent: "",
 		pendingMessageEvents: [],
-		pendingMessageFlush: null,
 		toolParts: [],
 		steeringQueue: [],
 		acceptingSteers: true,
@@ -1330,8 +1338,8 @@ describe("chat execution steering", () => {
 		const steer = chatStore().appendMessage(run.sessionId, "user", {
 			parts: [{ type: "text", text: "A spoken correction", source: "speech" }],
 		})!
-		mocks.streamAssistantTurn.mockImplementationOnce(() => {
-			mocks.enqueueSteer(run, { messageId: steer.id, createdAt: steer.created_at, content: steer.content })
+		mocks.streamAssistantTurn.mockImplementationOnce(async () => {
+			await mocks.enqueueSteer(run, { messageId: steer.id, createdAt: steer.created_at, content: steer.content })
 			return Promise.resolve({
 				emittedContent: "Earlier answer",
 				assistantContent: "<think>Hidden</think>Earlier answer",
@@ -1439,8 +1447,8 @@ describe("chat execution steering", () => {
 			tokenSeq: 0,
 			toolCalls: [toolCall],
 		})
-		mocks.executeToolCalls.mockImplementationOnce(() => {
-			mocks.enqueueSteer(run, {
+		mocks.executeToolCalls.mockImplementationOnce(async () => {
+			await mocks.enqueueSteer(run, {
 				messageId: 77,
 				createdAt: 1000,
 				content: steerContent("no, check the other folder"),
@@ -1466,7 +1474,11 @@ describe("chat execution steering", () => {
 	it("injects a steer queued before the first turn", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
-		mocks.enqueueSteer(run, { messageId: 7, createdAt: 1000, content: steerContent("start with the API instead") })
+		await mocks.enqueueSteer(run, {
+			messageId: 7,
+			createdAt: 1000,
+			content: steerContent("start with the API instead"),
+		})
 		await executeChatRun(run, { messages: [{ role: "user", content: "do the thing" }] })
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(1)
 		const firstCall = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
@@ -1483,8 +1495,12 @@ describe("chat execution steering", () => {
 	it("honors a steer that arrives while the final turn is streaming", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
-		mocks.streamAssistantTurn.mockImplementationOnce(() => {
-			mocks.enqueueSteer(run, { messageId: 9, createdAt: 1000, content: steerContent("also add a summary") })
+		mocks.streamAssistantTurn.mockImplementationOnce(async () => {
+			await mocks.enqueueSteer(run, {
+				messageId: 9,
+				createdAt: 1000,
+				content: steerContent("also add a summary"),
+			})
 			return Promise.resolve({
 				emittedContent: "final answer",
 				assistantContent: "final answer",
@@ -1613,10 +1629,10 @@ it("honors a steer accepted after the final-turn snapshot and before stopping ad
 	run.assistantMessageId = 3
 	run.rootAssistantMessageId = 3
 	let injected = false
-	mocks.afterChatCallback.mockImplementation((event) => {
+	mocks.afterChatCallback.mockImplementation(async (event) => {
 		if (event.type === "chat-callback" && event.name === "consumed" && !injected) {
 			injected = true
-			mocks.enqueueSteer(run, {
+			await mocks.enqueueSteer(run, {
 				messageId: 7,
 				createdAt: 1000,
 				content: { version: 2, parts: [{ type: "text", text: "One more detail" }] },

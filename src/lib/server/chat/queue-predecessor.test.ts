@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest"
+import { setTimeout as sleep } from "node:timers/promises"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { textContent } from "@clara/shared"
@@ -14,9 +15,9 @@ vi.mock("./runner", async () => {
 	const state = await import("./run-state")
 	return {
 		...state,
-		startPersistentChatRun: (body: ChatRequestBody & { sessionId: string }, id?: string) => {
+		startPersistentChatRun: async (body: ChatRequestBody & { sessionId: string }, id?: string) => {
 			harness.calls.push(structuredClone({ body, runId: id }))
-			const run = state.createPersistentChatRun(body.sessionId, id)
+			const run = await state.createPersistentChatRun(body.sessionId, id)
 			const completion = new Promise<void>((resolve) => harness.runs.push({ run, resolve }))
 			return { run, completion }
 		},
@@ -58,12 +59,19 @@ function disk(root: string) {
 	walk(root)
 	return files
 }
-const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
-function finish(index: number, status: "done" | "error" | "cancelled" = "done") {
+async function settle() {
+	await new Promise<void>((resolve) => setImmediate(resolve))
+	const deadline = vi.getRealSystemTime() + 3000
+	while (harness.calls.length !== harness.runs.length) {
+		if (vi.getRealSystemTime() >= deadline) throw new Error("Queued native run registration did not settle")
+		await sleep(1)
+	}
+}
+async function finish(index: number, status: "done" | "error" | "cancelled" = "done") {
 	const entry = harness.runs[index]
-	runWithUserContext(entry.run.userId, () => {
-		emitRunParts(entry.run, [{ type: "text", text: "A saved reply 🌿" }])
-		void finishRun(entry.run, status, status === "error" ? "Model unavailable" : undefined)
+	await runWithUserContext(entry.run.userId, async () => {
+		await emitRunParts(entry.run, [{ type: "text", text: "A saved reply 🌿" }])
+		void (await finishRun(entry.run, status, status === "error" ? "Model unavailable" : undefined))
 	})
 	entry.resolve()
 }
@@ -89,7 +97,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 				}
 			})
 			for (let index = 0; index < harness.runs.length; index++) {
-				if (harness.runs[index].run.status === "running") finish(index)
+				if (harness.runs[index].run.status === "running") await finish(index)
 				await settle()
 			}
 			const root = chatStore().directory
@@ -128,7 +136,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 			send("other", "b")
 			await record(processChatMessageQueue)
 			await record(() => listQueuedChatMessages("a"))
-			finish(0)
+			await finish(0)
 			await settle()
 			await record(processChatMessageQueue)
 			await record(() => getChatQueueState("a"))
@@ -137,7 +145,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 			send("first")
 			send("second")
 			await processChatMessageQueue()
-			finish(0, "error")
+			await finish(0, "error")
 			await settle()
 			await record(processChatMessageQueue)
 			await record(() => listQueuedChatMessages("a"))
@@ -150,7 +158,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 			send("first")
 			send("second")
 			await processChatMessageQueue()
-			finish(0, "cancelled")
+			await finish(0, "cancelled")
 			await settle()
 			await record(processChatMessageQueue)
 			await record(queuedRecords)
@@ -173,12 +181,12 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 			send("first")
 			await processChatMessageQueue()
 			const input = { requestId: "steer", sessionId: "a", content: textContent("A new direction") }
-			await record(() => trySteerChatMessage(input))
+			await record(async () => await trySteerChatMessage(input))
 			await record(() => getChatQueueState("a"))
-			finish(0)
+			await finish(0)
 			await settle()
-			await record(() => trySteerChatMessage(input))
-			await record(() => trySteerChatMessage({ ...input, content: textContent("Different") }))
+			await record(async () => await trySteerChatMessage(input))
+			await record(async () => await trySteerChatMessage({ ...input, content: textContent("Different") }))
 		})
 		for (const status of ["done", "error", "interrupted"] as const)
 			await scenario(`recovery-${status}`, async (record) => {
@@ -206,7 +214,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 				resources: [],
 				dependencies: [],
 			})
-			finish(0, "error")
+			await finish(0, "error")
 			await settle()
 			await record(() => retryQueuedChatMessage(row.id, "a"))
 			await record(processChatMessageQueue)

@@ -52,6 +52,12 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 // Native invocation resumes enter above; their internal application step uses
 // this same domain dispatcher without recursively starting another invocation.
 func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "live-runs" {
+		return h.liveRunCall(ctx, input)
+	}
+	if input.Get("domain") == "activity" {
+		return h.activityCall(ctx, input)
+	}
 	if input.Get("domain") == "execution-host" {
 		return h.executionCall(ctx, input)
 	}

@@ -75,6 +75,39 @@ func (a *autonomyRequest) chatRun() (any, error) {
 		return nil, fmt.Errorf("Conversation no longer exists")
 	}
 	before := obj(row.Get("chat"))
+	if command == "steering" {
+		// The existing message/queue receipts also recover a steer whose file
+		// write succeeded just before the live-state observation was lost.
+		rows, err := queueRows(before)
+		if err != nil {
+			return nil, stateStorage(err)
+		}
+		cutoff := queueCutoff(before)
+		if !followUpFinite(cutoff) {
+			return nil, stateStorage(fmt.Errorf("Conversation history cutoff is unreadable; recovery will retry"))
+		}
+		ids := map[float64]bool{}
+		for _, receipt := range rows {
+			if receipt.Get("run_id") == id && receipt.Get("status") == "done" && receipt.Get("error") == nil && num(receipt.Get("id")) > cutoff {
+				ids[num(receipt.Get("message_id"))] = true
+			}
+		}
+		messages := []any{}
+		for _, value := range arr(before.Get("messages")) {
+			message := obj(value)
+			if q.Has("requestId") && message.Get("request_id") != q.Get("requestId") {
+				continue
+			}
+			if message.Get("role") == "user" && (ids[num(message.Get("id"))] || strings.HasPrefix(str(message.Get("request_id")), liveSteerPrefix(id))) {
+				messages = append(messages, New("messageId", message.Get("id"), "createdAt", message.Get("created_at"), "content", message.Get("content")))
+				delete(ids, num(message.Get("id")))
+			}
+		}
+		if !q.Has("requestId") && len(ids) > 0 {
+			return nil, stateStorage(fmt.Errorf("Accepted steering message is unavailable; recovery will retry"))
+		}
+		return New("messages", messages), nil
+	}
 	chat := obj(clone(before))
 	records := obj(obj(chat.Get("state")).Get("runs"))
 	if raw := obj(chat.Get("state")).Get("runs"); raw != nil && records == nil {
@@ -102,6 +135,36 @@ func (a *autonomyRequest) chatRun() (any, error) {
 		return New("status", "cancelled", "error", nil, "published", false), a.stateConfirm(directory, row)
 	}
 	if command == "create" {
+		if run == nil {
+			metadata := obj(chat.Get("metadata"))
+			locked, err := a.privacyLocked(metadata, str(q.Get("userId")), directory, arr(q.Get("unlocked")))
+			if err != nil {
+				return nil, stateStorage(err)
+			}
+			if locked || q.Get("requireIdleQueue") == true && truth(metadata.Get("archived_at")) {
+				return nil, &RunAdmissionError{}
+			}
+		}
+		if run == nil && q.Get("requireIdleQueue") == true {
+			queued, err := queueRows(chat)
+			if err != nil {
+				return nil, stateStorage(err)
+			}
+			for _, input := range queued {
+				if input.Get("status") == "queued" || input.Get("status") == "running" {
+					return nil, &RunAdmissionError{}
+				}
+			}
+		}
+		if run == nil && len(arr(q.Get("toolFailureIds"))) > 0 {
+			allowed, err := a.toolFailureAdmission(chat)
+			if err != nil {
+				return nil, err
+			}
+			if !allowed {
+				return nil, &RunAdmissionError{}
+			}
+		}
 		if run != nil {
 			if !chatRunRecordValid(run, id, session) {
 				return nil, stateStorage(fmt.Errorf("Chat run record is unreadable; restore its saved identity and status"))
@@ -223,7 +286,7 @@ func (a *autonomyRequest) chatRun() (any, error) {
 			return nil, err
 		}
 	case "finish":
-		if !slices.Contains([]string{"done", "error", "cancelled"}, str(q.Get("status"))) {
+		if !slices.Contains([]string{"done", "error", "cancelled", "interrupted"}, str(q.Get("status"))) {
 			return nil, fmt.Errorf("Invalid chat completion status")
 		}
 		run.Set("status", q.Get("status"))

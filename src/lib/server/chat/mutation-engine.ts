@@ -66,6 +66,6 @@ export function publishConversationMutation(
 	}
 	if (files.notificationsEnabled)
 		for (const id of result.readUpdated ?? [])
-			emitActivity({ type: "chat.read-state.updated", userId: files.userId, sessionId: id })
+			void emitActivity({ type: "chat.read-state.updated", userId: files.userId, sessionId: id })
 	for (const id of result.changed) files.notifyNativeSessionChange(result.finalized?.includes(id) ? id : undefined)
 }

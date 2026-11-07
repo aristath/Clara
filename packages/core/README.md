@@ -30,8 +30,9 @@ Before public admission after a Go restart, Core restores the surviving Node
 host's opaque auth observations. Changed guards are mirrored before public
 acknowledgement. Private queries remain available during restoration to avoid a
 startup dependency cycle. Go owns tool admission, dispatch, resource leases and
-execution recovery. Node retains finite physical adapters for M4/M5 and the
-live chat state and queue coordination scheduled for M3.5–M3.7.
+execution recovery. Go also owns live chat state, activity, run views, transcript
+streams and the shared live WebSocket. Node retains physical model handles,
+queue coordination and finite physical adapters for the remaining M3/M4/M5 work.
 Identity initialization uses the same Go identity owner
 as editors and tools. Notification HTTP, logout cleanup and delivery supervision
 use the embedded conversation owner and shared authentication owner. Node only
@@ -44,8 +45,8 @@ queue, confirms existing revision/record receipts, and completes pending live
 settings reconciliation before admitting another device editor. The checkpoint
 adds no files and gives Node no publication or recovery policy. Conversation
 continuations also retain saved results, so notification recovery cannot overwrite
-a newer transcript. Live aborts, cancellation and subscriptions remain callbacks
-to the execution host; no native writer lock is held during those callbacks.
+a newer transcript. Native run subscriptions deliver exact-run cancellation to
+the physical model host; no native writer lock is held during callbacks.
 
 During the tool migration, `domains.Handler.InvokeTool` provides the shared native
 application entry point. It reuses registry normalization, path preparation,

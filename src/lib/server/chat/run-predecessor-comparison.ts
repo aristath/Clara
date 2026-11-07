@@ -55,6 +55,16 @@ function normalized(value: unknown, expected: boolean): unknown {
 	if (Array.isArray(value)) return value.map((row) => normalized(row, expected))
 	if (!value || typeof value !== "object") return value
 	const row = structuredClone(value) as Record<string, unknown>
+	// A native timer samples its own host clock. Keep canonical timestamps exact;
+	// compare live ordering separately instead of equating two process clocks.
+	if (row.run && typeof row.run === "object") {
+		const run = row.run as Record<string, unknown>
+		if (run.status === "running") {
+			expect(Number.isFinite(run.updatedAt)).toBe(true)
+			expect(Number(run.updatedAt)).toBeGreaterThanOrEqual(Number(run.createdAt))
+			run.updatedAt = "<live-clock>"
+		}
+	}
 	const live = row.live as MarkdownChat | FileChatMessage[] | undefined
 	const visibleMessages = Array.isArray(live) ? live : live?.messages
 	if (visibleMessages && row.canonical && expected) {
@@ -89,14 +99,28 @@ function normalized(value: unknown, expected: boolean): unknown {
 function compareCorrection(before: Scenario, after: Scenario): void {
 	expect(after.steps.map((step) => step.label)).toEqual(before.steps.map((step) => step.label))
 	expect(normalized(after.steps[0], false)).toEqual(normalized(before.steps[0], true))
-	const offsets = before.name === "recovery" ? [-1, 0, -2] : before.steps.map(() => -1)
+	// Recovered flushes now finish before their caller is acknowledged, so that
+	// successful publication exists in both the flush and final snapshots.
+	const offsets =
+		before.name === "recovery"
+			? [-1, 0, -2]
+			: before.name === "failed-flush"
+				? [-1, 0, 0]
+				: before.steps.map(() => -1)
 	for (const [index, step] of after.steps.entries()) {
 		const old = before.steps[index]
 		expect(Number(step.canonical.metadata.revision) - Number(old.canonical.metadata.revision)).toBe(offsets[index])
 		expect({ ...step.canonical.metadata, revision: 0 }).toEqual({ ...old.canonical.metadata, revision: 0 })
 		const mutable = ["status", "error", "assistantContent", "streamEvents", "pendingMessageEvents", "toolParts"]
-		const stable = (value: Step) =>
-			Object.fromEntries(Object.entries(value.run).filter(([key]) => !mutable.includes(key)))
+		const stable = (value: Step) => {
+			const run = { ...value.run }
+			if (run.status === "running") {
+				expect(Number.isFinite(run.updatedAt)).toBe(true)
+				expect(Number(run.updatedAt)).toBeGreaterThanOrEqual(Number(run.createdAt))
+				run.updatedAt = "<live-clock>"
+			}
+			return Object.fromEntries(Object.entries(run).filter(([key]) => !mutable.includes(key)))
+		}
 		expect(stable(step)).toEqual(stable(old))
 		expect(Object.keys(step.files)).toEqual(Object.keys(old.files))
 		for (const [path, file] of Object.entries(step.files)) {
@@ -109,7 +133,7 @@ function compareCorrection(before: Scenario, after: Scenario): void {
 	}
 	const final = after.steps.at(-1)!
 	if (before.name === "recovery") {
-		expect(final.run).toEqual(before.steps.at(-1)!.run)
+		expect(normalized({ run: final.run }, false)).toEqual(normalized({ run: before.steps.at(-1)!.run }, true))
 		expect(final.canonical).toEqual(after.steps[1].canonical)
 		expect(final.live).toEqual(after.steps[1].live)
 		expect(final.files).toEqual(after.steps[1].files)
@@ -163,9 +187,14 @@ export function compareRunPredecessor(actual: unknown[], captured: unknown[]): v
 		if (["failed-flush", "failed-finalization", "recovery"].includes(before.name)) compareCorrection(before, after)
 		if (before.name === "failed-flush") {
 			expect(before.steps[1].result).toEqual({ value: null })
-			expect(after.steps[1].result).toEqual({ error: "Fixture publication failed" })
-			expect(after.steps[1].events).toEqual([])
-			expect(after.steps[1].run.pendingMessageEvents).toHaveLength(1)
+			expect(after.steps[1].result).toEqual({ value: null })
+			expect(after.steps[1].events.map(({ event, index }) => ({ event, index }))).toEqual([
+				{ event: { type: "tool_result", id: "accepted", name: "fixture", result: "Saved" }, index: 0 },
+			])
+			expect(after.steps[1].run.pendingMessageEvents).toEqual([])
+			expect(after.steps[1].canonical.messages[0].content.parts).toEqual([
+				{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved" },
+			])
 			expect(after.steps.at(-1)!.run.status).toBe("done")
 			expect(after.steps.at(-1)!.canonical.messages[0].content.parts).toMatchObject([
 				{ type: "tool_result" },

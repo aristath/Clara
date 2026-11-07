@@ -276,12 +276,12 @@ export async function nativeChat(
 	client: ModelClient,
 	input: Record<string, unknown>,
 	options: NativeRequestOptions,
-	publish: (event: TurnEvent) => void,
+	publish: (event: TurnEvent) => void | Promise<void>,
 	callback: (event: NativeCallback) => Promise<Record<string, unknown>>,
 ): Promise<{ error: string }> {
 	let result: { error: string } | undefined
 	for await (const event of nativeInvocation(client, { mode: "chat", ...input }, options, callback)) {
-		if (event.type === "turn-event") publish(event.event as TurnEvent)
+		if (event.type === "turn-event") await publish(event.event as TurnEvent)
 		else if (event.type === "chat-result") result = event.result as unknown as { error: string }
 	}
 	if (!result) throw new Error("Native chat returned no result")

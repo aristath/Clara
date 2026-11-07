@@ -17,6 +17,8 @@ import {
 	emitRunSteer,
 	emitRunParts,
 	finishRun,
+	setRunPhase,
+	stopRunSteering,
 	splitAssistantMessage,
 	type ChatRun,
 } from "./run-state"
@@ -96,12 +98,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		} = context
 		const userMessageText = body.newThoughtMessageId ? "" : latestUserMessageText(messages)
 		if (userMessageText) {
-			emitChatActivity(run, "chat.user.message", {
+			await emitChatActivity(run, "chat.user.message", {
 				text: userMessageText,
 				messageCount: messages.length,
 			})
 		}
-		emitChatActivity(run, "chat.started", {
+		await emitChatActivity(run, "chat.started", {
 			agentId,
 			skillId: body.skillId,
 			model: settings.defaultModel,
@@ -139,13 +141,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			: []
 		currentMessages.push(...recoveryMessages)
 		const acceptedJobIds = new Set(body.resumeJobIds ?? [])
-		const persistCheckpoints = (observations: typeof currentMessages) => {
+		const persistCheckpoints = async (observations: typeof currentMessages) => {
 			for (const observation of observations)
 				if (
 					typeof observation.content === "string" &&
 					observation.content.startsWith("Runtime tool checkpoint ")
 				)
-					emitRunParts(run, [
+					await emitRunParts(run, [
 						{
 							type: "tool_result",
 							id: observation.content.split("\n", 1)[0].slice("Runtime tool checkpoint ".length),
@@ -154,7 +156,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						},
 					])
 		}
-		persistCheckpoints(recoveryMessages)
+		await persistCheckpoints(recoveryMessages)
 		const activeInputMessages =
 			context.autonomyInput ??
 			cleanMessages
@@ -174,12 +176,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				.slice(-1)
 		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
 		let pendingFailureIds: number[] = []
-		let steered: ReturnType<typeof drainSteeringQueue> = []
+		let steered: Awaited<ReturnType<typeof drainSteeringQueue>> = []
 		let prepared: Awaited<ReturnType<typeof selectSystemContext>> | undefined
 		let activeWindow = effectiveContextWindow
 		let reserved = responseReserve(activeWindow, maxTokens)
 		let streamEventStart = 0
-		let turnHost: ReturnType<typeof assistantTurnHost> | undefined
+		let turnHost: Awaited<ReturnType<typeof assistantTurnHost>> | undefined
 		let terminalError = ""
 		try {
 			const result = await nativeChat(
@@ -220,7 +222,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 									thoughtState(run.sessionId)?.status === "active",
 							}
 						case "step":
-							steered = drainSteeringQueue(run)
+							steered = await drainSteeringQueue(run)
 							return {
 								steered: steered.length,
 								hasTranscript: !!(
@@ -239,14 +241,14 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 								),
 							}
 						case "split": {
-							const nextId = splitAssistantMessage(run)
-							emitRunSteer(run, [], nextId)
+							const nextId = await splitAssistantMessage(run)
+							await emitRunSteer(run, [], nextId)
 							return {}
 						}
 						case "failures": {
 							const failures = takeToolJobFailures(run, body.toolFailureIds, resultBudget)
 							for (const id of failures.jobIds ?? []) acceptedJobIds.add(id)
-							persistCheckpoints(failures.messages)
+							await persistCheckpoints(failures.messages)
 							currentMessages.push(...failures.messages)
 							pendingTransientMessages.push(...failures.messages)
 							pendingFailureIds.push(...failures.ids)
@@ -274,13 +276,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 									(message) => message.role === "user" && !isRuntimeObservation(message),
 								),
 							)
-							const newAssistantMessageId = splitAssistantMessage(run)
-							emitRunSteer(
+							const newAssistantMessageId = await splitAssistantMessage(run)
+							await emitRunSteer(
 								run,
 								steered.map((entry) => entry.messageId),
 								newAssistantMessageId,
 							)
-							emitChatActivity(run, "chat.steer", {
+							await emitChatActivity(run, "chat.steer", {
 								deliveredIds: steered.map((entry) => entry.messageId),
 								requestIndex: data.requestIndex,
 							})
@@ -327,7 +329,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 									)
 								currentMessages = replace(currentMessages)
 								pendingTransientMessages = replace(pendingTransientMessages)
-								if (ids.length > 1) persistCheckpoints([combined])
+								if (ids.length > 1) await persistCheckpoints([combined])
 							}
 							currentMessages = boundModelToolMessages(
 								currentMessages,
@@ -376,7 +378,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							currentMessages = projected.sourceMessages
 							omittedContextEntries += projected.omittedMessages
 							if (projected.omittedMessages)
-								emitChatActivity(run, "chat.context.window_changed", {
+								await emitChatActivity(run, "chat.context.window_changed", {
 									requestIndex,
 									omittedMessages: projected.omittedMessages,
 									safetyTokens: projected.safetyTokens,
@@ -390,8 +392,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							streamEventStart = run.streamEvents.length
 							reserved = responseReserve(activeWindow, maxTokens)
 							assertRequestBudget(prepared!.messages, tools, activeWindow, reserved)
-							run.phase = "responding"
-							turnHost = assistantTurnHost({
+							await setRunPhase(run, "responding")
+							turnHost = await assistantTurnHost({
 								run,
 								signal,
 								requestIndex: data.requestIndex,
@@ -473,7 +475,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 								steering: run.steeringQueue.length > 0,
 								failures: hasToolJobFailures(run.sessionId),
 							}
-							if (!pending.steering && !pending.failures) run.acceptingSteers = false
+							if (!pending.steering && !pending.failures) await stopRunSteering(run)
 							return pending
 						}
 						default:
@@ -486,13 +488,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			turnHost?.release?.()
 		}
 		if (terminalError) {
-			emitRunError(run, terminalError)
-			emitChatActivity(run, "chat.failed", { error: terminalError })
+			await emitRunError(run, terminalError)
+			await emitChatActivity(run, "chat.failed", { error: terminalError })
 			await finishRun(run, "error", terminalError)
 			return
 		}
 
-		emitChatActivity(run, "chat.finished", { status: "done" })
+		await emitChatActivity(run, "chat.finished", { status: "done" })
 		await finishRun(run, "done")
 		if (run.sessionId) {
 			// The transcript stream is already complete. Generate the title as
@@ -506,14 +508,14 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		}
 	} catch (err: unknown) {
 		if (isAbortError(err) || signal.aborted) {
-			emitChatActivity(run, "chat.cancelled")
+			await emitChatActivity(run, "chat.cancelled")
 			await finishRun(run, "cancelled")
 			return
 		}
 		const message = errorMessage(err)
 
-		emitRunError(run, message)
-		emitChatActivity(run, "chat.failed", { error: message })
+		await emitRunError(run, message)
+		await emitChatActivity(run, "chat.failed", { error: message })
 		await finishRun(run, "error", message)
 	} finally {
 		releaseToolJobFailures(run.id)

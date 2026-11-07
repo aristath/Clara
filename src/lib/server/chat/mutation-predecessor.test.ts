@@ -18,6 +18,8 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { createPersistentChatRun, finishRun } from "./run-state"
 import { lockSession, markSessionPrivate, unlockSession } from "./privacy"
 import { compareMutationPredecessor } from "./mutation-predecessor-comparison"
+import { domainObservations } from "../core/domain-client"
+import { setTimeout as sleep } from "node:timers/promises"
 
 const controlled = vi.hoisted(() => ({ uuid: 0, intent: 0, failure: 0, effects: [] as unknown[] }))
 vi.mock("../../../server/test-conversation-api", async (original) => {
@@ -105,9 +107,15 @@ function snapshot(root: string) {
 
 it("preserves decisions and publications captured from the actual TS conversation mutations", async () => {
 	vi.useFakeTimers()
-	vi.spyOn(crypto, "randomUUID").mockImplementation(
-		() => `00000000-0000-4000-8000-${String(++controlled.uuid).padStart(12, "0")}`,
-	)
+	let transportUUID = 0
+	const uuid = vi
+		.spyOn(crypto, "randomUUID")
+		.mockImplementation(() => `22222222-2222-4222-8222-${String(++transportUUID).padStart(12, "0")}`)
+	function createSession(name: unknown) {
+		// Canonical IDs stay independent of new transport acknowledgement IDs.
+		uuid.mockReturnValueOnce(`00000000-0000-4000-8000-${String(++controlled.uuid).padStart(12, "0")}`)
+		return sessions.createChatSession(name)
+	}
 	const cases: unknown[] = []
 	async function scenario(
 		name: string,
@@ -126,9 +134,19 @@ it("preserves decisions and publications captured from the actual TS conversatio
 			const stopMessages = onChatMessageFinalized((files, id) => {
 				if (files.directory === store.directory) notifications.push({ finalized: id })
 			})
-			const stopActivity = subscribeActivity((event) => {
-				if (event.event.userId === currentUserId()) notifications.push({ activity: event.event })
-			})
+			const observedUsers = [currentUserId(), ...(name === "accounts" ? ["mutation-fixture-other-account"] : [])]
+			const stopActivity = observedUsers.map((user) =>
+				runWithUserContext(user, () =>
+					subscribeActivity((event) => {
+						if (event.event.userId === currentUserId()) {
+							// Native activity uses its own process clock, not Vitest's Date.
+							expect(Number.isFinite(Date.parse(event.ts))).toBe(true)
+							expect(Date.parse(event.ts)).toBeLessThanOrEqual(vi.getRealSystemTime())
+							notifications.push({ activity: { ...event.event, ts: new Date(Date.now()).toISOString() } })
+						}
+					}),
+				),
+			)
 			try {
 				await body(async (label, operation) => {
 					vi.setSystemTime(base + steps.length * 1000)
@@ -139,7 +157,16 @@ it("preserves decisions and publications captured from the actual TS conversatio
 						const value = cause as Error & { status?: number; body?: unknown }
 						error = { name: value.name, message: value.message, status: value.status, body: value.body }
 					}
-					await Promise.resolve()
+					const deadline = vi.getRealSystemTime() + 3000
+					while (
+						domainObservations().active.some(
+							(call) => call.domain === "activity" && observedUsers.includes(String(call.user)),
+						)
+					) {
+						if (vi.getRealSystemTime() >= deadline)
+							throw new Error("Native mutation activity did not settle")
+						await sleep(1)
+					}
 					steps.push({
 						label,
 						result,
@@ -152,7 +179,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 			} finally {
 				stopSessions()
 				stopMessages()
-				stopActivity()
+				await Promise.all(stopActivity.map((stop) => stop()))
 				controlled.failure = 0
 			}
 			cases.push({ name, steps })
@@ -245,7 +272,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 	try {
 		await scenario("create", async (step) => {
 			for (const name of [undefined, null, "  Manual name  ", "   ", 42])
-				await step(`create-${String(name)}`, () => sessions.createChatSession(name))
+				await step(`create-${String(name)}`, () => createSession(name))
 		})
 		await scenario("metadata", async (step) => {
 			seed()
@@ -327,7 +354,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 				replaceChatMessages("chat", [{ id: assistant + 999, role: "user", content: "Foreign" }]),
 			)
 			await step("reordered", () => replaceChatMessages("chat", [...old].reverse()))
-			const run = createPersistentChatRun("chat", "live-run")
+			const run = await createPersistentChatRun("chat", "live-run")
 			await step("live-run", () => replaceChatMessages("chat", []))
 			await finishRun(run, "done")
 		})
@@ -457,7 +484,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 				const mutate = async () => {
 					switch (operation) {
 						case "create":
-							return sessions.createChatSession("New fixture")
+							return createSession("New fixture")
 						case "metadata":
 							return sessions.updateChatSession("chat", { name: "Renamed" })
 						case "archive":

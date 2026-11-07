@@ -19,9 +19,17 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
+				case "liveFacts": {
+					const { liveFacts } = await import("./live-facts")
+					return Response.json({ value: liveFacts(args) })
+				}
+				case "liveSource": {
+					const { liveSourceEffect } = await import("./live-source")
+					return liveSourceEffect(args, userId, request)
+				}
 				case "jobContext": {
 					const { jobContextEffect } = await import("./job-context")
-					return Response.json({ value: jobContextEffect(args) })
+					return Response.json({ value: await jobContextEffect(args) })
 				}
 				case "jobProvider": {
 					const { jobProviderEffect } = await import("./job-effects")
@@ -62,8 +70,14 @@ export async function ownerEffect(request: Request): Promise<Response> {
 				case "conversationVoice":
 				case "conversationReadChanged":
 					return Response.json({ value: await conversationEffect(body.action, args) })
-				case "domainObservations":
-					return Response.json(encodeGoValues({ value: domainEffects.domainObservations(body.args) }))
+				case "domainObservations": {
+					const value = domainEffects.domainObservations(body.args)
+					if (isRecord(args.liveRun) && args.liveRun.retired === true) {
+						const { releaseChatRun } = await import("$lib/server/chat/run-state")
+						releaseChatRun(String(args.liveRun.userId), String(args.liveRun.id))
+					}
+					return Response.json(encodeGoValues({ value }))
+				}
 				case "automationContext":
 					return Response.json({ value: await domainEffects.automationContext() })
 				case "agendaChanged":

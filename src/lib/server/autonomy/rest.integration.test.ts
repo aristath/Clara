@@ -60,7 +60,7 @@ describe("rest through native discovery and the real tool pipeline", () => {
 		await runWithUserContext(userId, async () => {
 			const scope = { kind, userId }
 			const sessionId = ensureAutonomySession(kind, userId)
-			const run = createPersistentChatRun(sessionId)
+			const run = await createPersistentChatRun(sessionId)
 			autonomySchedules.begin(scope, run.id, run.createdAt)
 			const exposure = createRunToolExposure({
 				mcpLease: {
@@ -151,7 +151,7 @@ describe("rest through native discovery and the real tool pipeline", () => {
 			const fresh = ensureAutonomySession("generic", "clara", Date.now(), chatStore(), completed)
 			expect(fresh).not.toBe(old)
 			const scope = { kind: "generic" as const, userId: "clara" }
-			const run = createPersistentChatRun(fresh)
+			const run = await createPersistentChatRun(fresh)
 			autonomySchedules.begin(scope, run.id, run.createdAt)
 			try {
 				await expect(

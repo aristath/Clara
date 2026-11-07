@@ -63,14 +63,14 @@ export async function runSoulUpdate(
 ): Promise<SoulUpdateResult> {
 	const voice: SoulVoice = userId === CLARA_SCOPE_ID ? "subconscious" : "front"
 	return runWithUserContext(userId, async () => {
-		emitActivity({ type: "soul_update.started", scope: "soul", trigger, userId })
+		void emitActivity({ type: "soul_update.started", scope: "soul", trigger, userId })
 		try {
 			const result = await runPipelineWithTimeout(voice, signal)
-			emitActivity({ type: "soul_update.finished", scope: "soul", trigger, userId, ...result })
+			void emitActivity({ type: "soul_update.finished", scope: "soul", trigger, userId, ...result })
 			return result
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
-			emitActivity({ type: "soul_update.error", scope: "soul", trigger, userId, error: message })
+			void emitActivity({ type: "soul_update.error", scope: "soul", trigger, userId, error: message })
 			throw error
 		}
 	})

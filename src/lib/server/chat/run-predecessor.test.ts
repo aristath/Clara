@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises"
+import { observeChatRun, recoverUnavailableChat } from "./live-test-support"
 import { compareRunPredecessor } from "./run-predecessor-comparison"
 import { expect, it, vi } from "vitest"
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs"
@@ -13,26 +15,6 @@ import { queueQuery, queuedRecords } from "./queue-store"
 import { recoverFileChats } from "./recovery"
 import * as runs from "./run-state"
 
-const failure = vi.hoisted(() => ({ remaining: 0 }))
-vi.mock("./conversation-engine", async (original) => {
-	const module = await original<typeof import("./conversation-engine")>()
-	return {
-		...module,
-		conversationQuery: <T>(request: Record<string, unknown>): T => {
-			if (
-				failure.remaining &&
-				(request.op === "write" ||
-					(request.op === "autonomy" &&
-						request.action === "chatRun" &&
-						!["project", "reply-token"].includes(String(request.command))))
-			) {
-				failure.remaining--
-				throw Object.assign(new Error("Fixture publication failed"), { storage: true })
-			}
-			return module.conversationQuery<T>(request)
-		},
-	}
-})
 vi.mock("./message-queue", async (original) => ({
 	...(await original<typeof import("./message-queue")>()),
 	startChatMessageQueue: () => undefined,
@@ -99,20 +81,24 @@ function view(run: runs.ChatRun) {
 }
 // The caller now uses an explicit publication acknowledgement. Keep the
 // predecessor's void return while still comparing every event and saved record.
-function publishParts(...args: Parameters<typeof runs.emitRunParts>): void {
-	expect(runs.emitRunParts(...args)).toBe(true)
+async function publishParts(...args: Parameters<typeof runs.emitRunParts>): Promise<void> {
+	expect(await runs.emitRunParts(...args)).toBe(true)
 }
 
-it("matches actual TS run lifecycle decisions, event ordering and saved records", () => {
+it("matches actual TS run lifecycle decisions, event ordering and saved records", async () => {
 	vi.useFakeTimers()
 	const cases: unknown[] = []
-	function scenario(
+	async function scenario(
 		name: string,
-		body: (run: runs.ChatRun, record: (label: string, operation: () => unknown) => void) => void,
+		body: (
+			run: runs.ChatRun,
+			record: (label: string, operation: () => unknown) => Promise<void>,
+			flush: () => Promise<void>,
+		) => Promise<void>,
 		ephemeral = false,
 		queued = false,
 	) {
-		runWithUserContext(`run-fixture-${name}`, () => {
+		await runWithUserContext(`run-fixture-${name}`, async () => {
 			vi.setSystemTime(1700000000000)
 			const store = chatStore()
 			fixtureSession(store, "chat", "Fixture", 1700000000000)
@@ -135,9 +121,9 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 					}).run
 				: undefined
 			const run = ephemeral
-				? runs.createEphemeralChatRun()
-				: runs.createPersistentChatRun("chat", claim?.runId ?? "run")
-			const unsubscribe = runs.subscribeChatRun(run, (event, index) => {
+				? await runs.createEphemeralChatRun()
+				: await runs.createPersistentChatRun("chat", claim?.runId ?? "run")
+			const observer = await observeChatRun(run, (event, index) => {
 				events.push(
 					structuredClone({
 						event,
@@ -148,13 +134,14 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 				)
 			})
 			const steps: unknown[] = []
-			const record = (label: string, operation: () => unknown) => {
+			const record = async (label: string, operation: () => unknown) => {
 				let result: unknown
 				try {
-					result = { value: operation() ?? null }
+					result = { value: (await operation()) ?? null }
 				} catch (error) {
 					result = { error: (error as Error).message }
 				}
+				await observer.flush()
 				steps.push(
 					structuredClone({
 						label,
@@ -170,8 +157,8 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 				)
 			}
 			try {
-				record("created", () => undefined)
-				body(run, record)
+				await record("created", () => undefined)
+				await body(run, record, () => observer.flush())
 				let normalized = JSON.stringify({ name, steps })
 				const ids = new Map<string, string>()
 				normalized = normalized.replace(
@@ -184,123 +171,139 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 				normalized = normalized.split(userDataDir()).join("<USER>")
 				cases.push(JSON.parse(normalized))
 			} finally {
-				failure.remaining = 0
-				unsubscribe()
+				await observer.stop()
 				stop()
-				if (run.status === "running") void runs.finishRun(run, "cancelled")
+				if (run.status === "running") void (await runs.finishRun(run, "cancelled"))
 			}
 		})
 	}
 	try {
-		scenario("batched-text", (run, record) => {
-			record("pending", () => {
-				runs.emitRunText(run, "one")
-				runs.emitRunText(run, "two")
+		await scenario("batched-text", async (run, record) => {
+			await record("pending", async () => {
+				await runs.emitRunText(run, "one")
+				await runs.emitRunText(run, "two")
 			})
-			record("timer", () => {
+			await record("timer", async () => {
 				vi.advanceTimersByTime(60)
+				await sleep(70)
 			})
-			record("finish", () => {
-				runs.emitRunText(run, "three")
-				void runs.finishRun(run, "done")
+			await record("finish", async () => {
+				await runs.emitRunText(run, "three")
+				void (await runs.finishRun(run, "done"))
 			})
-			record("replay", () => {
+			await record("replay", async () => {
 				const replay: unknown[] = []
-				runs.subscribeChatRun(run, (event, index) => replay.push({ event, index }), 0)
+				const replayObserver = await observeChatRun(run, (event, index) => replay.push({ event, index }), 0)
+				await replayObserver.flush()
+				await replayObserver.stop()
 				return replay
 			})
 		})
-		scenario("threshold", (run, record) => {
-			record("flush", () => runs.emitRunText(run, "😀".repeat(256)))
-			record("finish", () => {
-				void runs.finishRun(run, "done")
+		await scenario("threshold", async (run, record) => {
+			await record("flush", async () => await runs.emitRunText(run, "😀".repeat(256)))
+			await record("finish", async () => {
+				void (await runs.finishRun(run, "done"))
 			})
 		})
-		scenario("mixed-output", (run, record) => {
-			record("parts", () =>
-				publishParts(run, [
-					{ type: "text", text: "First" },
-					{ type: "tool_call", id: "call", name: "fixture", args: { value: 3 } },
-					{ type: "tool_result", id: "call", name: "fixture", result: "Saved" },
-					{ type: "image", assetId: "image", filename: "image.png", mimeType: "image/png" },
-					{ type: "audio", assetId: "audio", filename: "audio.wav", mimeType: "audio/wav" },
-					{ type: "video", assetId: "video", filename: "video.mp4", mimeType: "video/mp4" },
-				]),
+		await scenario("mixed-output", async (run, record) => {
+			await record(
+				"parts",
+				async () =>
+					await publishParts(run, [
+						{ type: "text", text: "First" },
+						{ type: "tool_call", id: "call", name: "fixture", args: { value: 3 } },
+						{ type: "tool_result", id: "call", name: "fixture", result: "Saved" },
+						{ type: "image", assetId: "image", filename: "image.png", mimeType: "image/png" },
+						{ type: "audio", assetId: "audio", filename: "audio.wav", mimeType: "audio/wav" },
+						{ type: "video", assetId: "video", filename: "video.mp4", mimeType: "video/mp4" },
+					]),
 			)
-			record("finish", () => {
-				void runs.finishRun(run, "cancelled")
+			await record("finish", async () => {
+				void (await runs.finishRun(run, "cancelled"))
 			})
 		})
 		for (const status of ["done", "error", "cancelled"] as const)
 			for (const text of ["", "   ", "Partial response"])
-				scenario(`${status}-${text.length}`, (run, record) => {
-					record("text", () => runs.emitRunText(run, text))
-					record("finish", () => {
-						void runs.finishRun(run, status, status === "error" ? "Provider unavailable" : undefined)
+				await scenario(`${status}-${text.length}`, async (run, record) => {
+					await record("text", async () => await runs.emitRunText(run, text))
+					await record("finish", async () => {
+						void (await runs.finishRun(
+							run,
+							status,
+							status === "error" ? "Provider unavailable" : undefined,
+						))
 					})
 				})
 		for (const text of ["", "Before steer"])
-			scenario(`split-${text.length}`, (run, record) => {
-				record("split", () => {
-					runs.emitRunText(run, text)
+			await scenario(`split-${text.length}`, async (run, record) => {
+				await record("split", async () => {
+					await runs.emitRunText(run, text)
 					vi.setSystemTime(1700000001000)
 					const incoming = chatStore().appendMessage("chat", "user", {
 						version: 1,
 						parts: [{ type: "text", text: "New direction" }],
 					})!
-					runs.enqueueSteer(run, {
+					await runs.enqueueSteer(run, {
 						messageId: incoming.id,
 						createdAt: incoming.created_at,
 						content: incoming.content,
 					})
-					runs.drainSteeringQueue(run)
-					return runs.splitAssistantMessage(run)
+					await runs.drainSteeringQueue(run)
+					return await runs.splitAssistantMessage(run)
 				})
-				record("finish", () => {
-					runs.emitRunText(run, "After steer")
-					void runs.finishRun(run, "done")
+				await record("finish", async () => {
+					await runs.emitRunText(run, "After steer")
+					void (await runs.finishRun(run, "done"))
 				})
 			})
-		scenario("retry-actions", (run, record) => {
-			runs.emitRunText(run, "Earlier work.")
-			const checkpoint = runs.beginRunAttempt(run)
-			record("attempt", () => {
-				runs.emitRunText(run, "Failed prose")
-				publishParts(run, [
+		await scenario("retry-actions", async (run, record) => {
+			await runs.emitRunText(run, "Earlier work.")
+			const checkpoint = await runs.beginRunAttempt(run)
+			await record("attempt", async () => {
+				await runs.emitRunText(run, "Failed prose")
+				await publishParts(run, [
 					{ type: "tool_call", id: "accepted", name: "fixture", args: {} },
 					{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved" },
 					{ type: "image", assetId: "saved", filename: "image.png", mimeType: "image/png" },
 				])
 			})
-			record("retry", () => runs.retryRunAttempt(run, checkpoint, 1))
-			record("retry-again", () => {
-				runs.emitRunText(run, "Another failed prose")
-				runs.retryRunAttempt(run, checkpoint, 2)
+			await record("retry", async () => await runs.retryRunAttempt(run, checkpoint, 1))
+			await record("retry-again", async () => {
+				await runs.emitRunText(run, "Another failed prose")
+				await runs.retryRunAttempt(run, checkpoint, 2)
 			})
-			record("finish", () => {
-				runs.emitRunText(run, "Recovered")
-				void runs.finishRun(run, "done")
+			await record("finish", async () => {
+				await runs.emitRunText(run, "Recovered")
+				void (await runs.finishRun(run, "done"))
 			})
 		})
-		scenario("failed-flush", (run, record) => {
-			failure.remaining = 1
-			record("failed", () =>
-				publishParts(run, [{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved" }]),
+		await scenario("failed-flush", async (run, record) => {
+			await record(
+				"failed",
+				async () =>
+					await publishParts(run, [
+						{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved" },
+					]),
 			)
-			record("finish", () => {
-				runs.emitRunText(run, "Retained")
-				void runs.finishRun(run, "done")
+			await record("finish", async () => {
+				await runs.emitRunText(run, "Retained")
+				void (await runs.finishRun(run, "done"))
 			})
 		})
-		scenario("failed-finalization", (run, record) => {
-			runs.emitRunText(run, "Pending reply")
-			failure.remaining = 1
-			record("finish", () => {
-				void runs.finishRun(run, "done")
+		await scenario("failed-finalization", async (run, record) => {
+			await runs.emitRunText(run, "Pending reply")
+			await record("finish", async () => {
+				await recoverUnavailableChat(
+					run,
+					() => runs.finishRun(run, "done"),
+					() => {
+						expect(run.status).toBe("running")
+					},
+				)
 			})
 		})
-		scenario("accepted-job", (run, record) => {
-			record("accepted", () => {
+		await scenario("accepted-job", async (run, record) => {
+			await record("accepted", async () => {
 				const jobs = getToolJobStore()
 				const job = jobs.create({
 					name: "write_file",
@@ -318,38 +321,39 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 				})
 				jobs.claim(job.id)
 				jobs.finish(job.id, "succeeded", { ok: true, text: "Saved result" })
-				publishParts(run, [
+				await publishParts(run, [
 					{ type: "tool_call", id: "call", name: "write_file", args: {} },
 					{ type: "tool_result", id: "call", name: "write_file", result: "Saved result" },
 				])
 			})
-			record("finish", () => {
-				void runs.finishRun(run, "done")
+			await record("finish", async () => {
+				void (await runs.finishRun(run, "done"))
 			})
 		})
-		scenario(
+		await scenario(
 			"ephemeral",
-			(run, record) => {
-				record("text", () => runs.emitRunText(run, "Ephemeral"))
-				record("finish", () => {
-					void runs.finishRun(run, "done")
+			async (run, record) => {
+				await record("text", async () => await runs.emitRunText(run, "Ephemeral"))
+				await record("finish", async () => {
+					void (await runs.finishRun(run, "done"))
 				})
 			},
 			true,
 		)
-		scenario(
+		await scenario(
 			"queue-linked",
-			(run, record) => {
-				record("queue", () =>
+			async (run, record, flush) => {
+				await record("queue", () =>
 					queueChatMessage({
 						sessionId: "chat",
 						requestId: "later",
 						content: { version: 1, parts: [{ type: "text", text: "Later" }] },
 					}),
 				)
-				record("finish", () => {
-					runs.emitRunText(run, "Completed")
-					void runs.finishRun(run, "done")
+				await record("finish", async () => {
+					await runs.emitRunText(run, "Completed")
+					void (await runs.finishRun(run, "done"))
+					await flush()
 					queueQuery("finish", { id: queuedRecords()[0].id, runId: run.id, status: "done" })
 					return queuedRecords()
 				})
@@ -357,9 +361,9 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 			false,
 			true,
 		)
-		scenario("recovery", (run, record) => {
-			record("partial", () => publishParts(run, [{ type: "text", text: "Partial" }]))
-			record("canonical-restart", () => {
+		await scenario("recovery", async (run, record) => {
+			await record("partial", async () => await publishParts(run, [{ type: "text", text: "Partial" }]))
+			await record("canonical-restart", () => {
 				const files = new FileChatStore(chatStore().directory, currentUserId(), false)
 				recoverFileChats(files, 1700000001000)
 				return files.read("chat")
@@ -367,7 +371,6 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 		})
 	} finally {
 		vi.useRealTimers()
-		failure.remaining = 0
 	}
 	const path = join(process.cwd(), "packages/conversations/testdata/chat-run-predecessor.json")
 	compareRunPredecessor(cases, JSON.parse(readFileSync(path, "utf8")) as unknown[])

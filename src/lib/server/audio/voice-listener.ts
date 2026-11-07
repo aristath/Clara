@@ -162,9 +162,9 @@ async function poll(): Promise<void> {
 			const current = focusedVoiceTarget()
 			if (!sameTarget(current, delivery.target) || current.paused || shuttingDown) continue
 			try {
-				runWithUserContext(current.userId, () => {
+				await runWithUserContext(current.userId, async () => {
 					requireVoiceChat(current.sessionId)
-					submitVoiceCommand(current.sessionId, delivery.text, delivery.transcriptions)
+					await submitVoiceCommand(current.sessionId, delivery.text, delivery.transcriptions)
 				})
 			} catch (error) {
 				await audioRequest("voice-error", {

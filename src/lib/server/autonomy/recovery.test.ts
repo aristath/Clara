@@ -1,3 +1,4 @@
+import { observeChatRun } from "../chat/live-test-support"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import {
 	existsSync,
@@ -12,6 +13,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { GoTransportError } from "../core/go-engine"
+import { domainTransport } from "../core/domain-client"
 import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { AutonomyScheduleStore } from "./schedule"
 import { deleteTopic, readTopic, writeTopic } from "./topics"
@@ -42,21 +44,26 @@ vi.mock("../chat/runner", async () => {
 	const state = await import("../chat/run-state")
 	return {
 		...state,
-		startPersistentChatRun: (body: { sessionId: string }, runId: string) => {
+		startPersistentChatRun: async (body: { sessionId: string }, runId: string) => {
 			if (followUpRunner.registration) {
 				fault("chatRun", "create", followUpRunner.registration.phase)
 				followUpRunner.registration = null
 			}
-			const run = state.createPersistentChatRun(body.sessionId, runId)
+			const run = await state.createPersistentChatRun(body.sessionId, runId)
 			followUpRunner.calls.push(runId)
-			state.emitRunParts(run, [{ type: "text", text: "One later thought" }])
-			void state.finishRun(run, "done")
+			await state.emitRunParts(run, [{ type: "text", text: "One later thought" }])
+			void (await state.finishRun(run, "done"))
 			return { run, completion: Promise.resolve() }
 		},
 	}
 })
 
-const native = vi.hoisted(() => ({ root: "", fault: "" }))
+const native = vi.hoisted(() => ({
+	root: "",
+	fault: "",
+	liveFault: null as { command: string; phase: string; skip: number } | null,
+	liveFaults: 0,
+}))
 vi.mock("../chat/conversation-engine.ts", async (original) => {
 	const actual = await original<typeof import("../chat/conversation-engine.ts")>()
 	const query = <T>(q: Record<string, unknown>): T => {
@@ -95,26 +102,46 @@ vi.mock("../chat/conversation-engine.ts", async (original) => {
 beforeAll(() => {
 	native.root = mkdtempSync(join(tmpdir(), "autonomy-recovery-"))
 	native.fault = join(native.root, "fault.json")
+	const transport = domainTransport.async.bind(domainTransport)
+	vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
+		const selected = native.liveFault
+		const matches =
+			request.domain === "live-runs" && (request.request as { command?: string })?.command === selected?.command
+		const inject = matches && selected && selected.skip-- === 0
+		if (inject) {
+			native.liveFault = null
+			native.liveFaults++
+			if (selected.phase === "before")
+				throw new GoTransportError("Native live request disconnected before publication", true)
+		}
+		const result = await transport(request, signal)
+		if (inject) throw new GoTransportError("Native live reply lost after publication", true)
+		return result
+	})
 })
 
 afterAll(() => rmSync(native.root, { recursive: true, force: true }))
 function fault(action: string, command: string, phase: string, change?: string, skip = 0) {
+	if (action === "chatRun" && command !== "recover") {
+		native.liveFault = { command: command === "flush" ? "parts" : command, phase, skip }
+		return
+	}
 	writeFileSync(native.fault, JSON.stringify({ action, command, phase, change, skip }))
 }
-it.each(["queued reply", "source edit"])("does not replay a lost claim after a concurrent %s", (change) => {
-	runWithUserContext(`follow-up-concurrent-${change.replaceAll(" ", "-")}`, () => {
+it.each(["queued reply", "source edit"])("does not replay a lost claim after a concurrent %s", async (change) => {
+	await runWithUserContext(`follow-up-concurrent-${change.replaceAll(" ", "-")}`, async () => {
 		fixtureSession(chatStore(), "chat")
 		chatStore().appendMessage("chat", "user", normalizeContent("A moment"))
-		const run = createPersistentChatRun("chat")
-		emitRunParts(run, [{ type: "text", text: "Take your time" }])
+		const run = await createPersistentChatRun("chat")
+		await emitRunParts(run, [{ type: "text", text: "Take your time" }])
 		requestFollowUp("chat", run.assistantMessageId, "one", 0)
-		void finishRun(run, "done")
+		void (await finishRun(run, "done"))
 		getToolJobStore().files.ensure()
 		followUpRunner.calls = []
 		const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
 		try {
 			fault("job", "followUpPlan", "after")
-			runFollowUpTick()
+			await runFollowUpTick()
 			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("claimed")
 			if (change === "queued reply")
 				queueChatMessage({ sessionId: "chat", requestId: "concurrent", content: normalizeContent("I am back") })
@@ -122,7 +149,7 @@ it.each(["queued reply", "source edit"])("does not replay a lost claim after a c
 				chatStore().updateMessage("chat", run.assistantMessageId, (message) => {
 					message.content = normalizeContent("Edited source")
 				})
-			runFollowUpTick()
+			await runFollowUpTick()
 			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("cancelled")
 			expect(followUpRunner.calls).toHaveLength(0)
 		} finally {
@@ -131,14 +158,14 @@ it.each(["queued reply", "source edit"])("does not replay a lost claim after a c
 	})
 })
 for (const phase of ["before", "after"]) {
-	it(`recovers accepted input ${phase} publication and confirms a replay before acknowledging it`, () => {
-		runWithUserContext(`follow-up-input-${phase}`, () => {
+	it(`recovers accepted input ${phase} publication and confirms a replay before acknowledging it`, async () => {
+		await runWithUserContext(`follow-up-input-${phase}`, async () => {
 			fixtureSession(chatStore(), "chat")
 			chatStore().appendMessage("chat", "user", normalizeContent("A moment"))
-			const run = createPersistentChatRun("chat")
-			emitRunParts(run, [{ type: "text", text: "Take your time" }])
+			const run = await createPersistentChatRun("chat")
+			await emitRunParts(run, [{ type: "text", text: "Take your time" }])
 			requestFollowUp("chat", run.assistantMessageId, "choice", 30)
-			void finishRun(run, "done")
+			void (await finishRun(run, "done"))
 			const input = { sessionId: "chat", requestId: "reply", content: normalizeContent("I am back") }
 			fault("queue", "accept", phase)
 			const accepted = queueChatMessage(input)
@@ -151,12 +178,12 @@ for (const phase of ["before", "after"]) {
 			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("cancelled")
 		})
 	})
-	it(`recovers follow-up choices and cancellation ${phase} publication without duplicate invocations`, () => {
-		runWithUserContext(`follow-up-choice-${phase}`, () => {
+	it(`recovers follow-up choices and cancellation ${phase} publication without duplicate invocations`, async () => {
+		await runWithUserContext(`follow-up-choice-${phase}`, async () => {
 			fixtureSession(chatStore(), "chat")
 			chatStore().appendMessage("chat", "user", normalizeContent("A moment"))
-			const run = createPersistentChatRun("chat")
-			emitRunParts(run, [{ type: "text", text: "Take your time" }])
+			const run = await createPersistentChatRun("chat")
+			await emitRunParts(run, [{ type: "text", text: "Take your time" }])
 			fault("follow-up", "request", phase)
 			expect(requestFollowUp("chat", run.assistantMessageId, "one", 0.5)).toBe(0.5)
 			expect(requestFollowUp("chat", run.assistantMessageId, "one", 40)).toBe(0.5)
@@ -164,33 +191,33 @@ for (const phase of ["before", "after"]) {
 			fault("follow-up", "cancel", phase)
 			cancelFollowUp(chatStore().directory, "chat")
 			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("cancelled")
-			void finishRun(run, "done")
+			void (await finishRun(run, "done"))
 			expect(existsSync(native.fault)).toBe(false)
 		})
 	})
-	it(`recovers a follow-up claim ${phase} its reply, and never repeats a registered run after worker replacement`, () => {
-		runWithUserContext(`follow-up-claim-${phase}`, () => {
+	it(`recovers a follow-up claim ${phase} its reply, and never repeats a registered run after worker replacement`, async () => {
+		await runWithUserContext(`follow-up-claim-${phase}`, async () => {
 			fixtureSession(chatStore(), "chat")
 			chatStore().appendMessage("chat", "user", normalizeContent("A moment"))
-			const run = createPersistentChatRun("chat")
-			emitRunParts(run, [{ type: "text", text: "Take your time" }])
+			const run = await createPersistentChatRun("chat")
+			await emitRunParts(run, [{ type: "text", text: "Take your time" }])
 			requestFollowUp("chat", run.assistantMessageId, "one", 0)
-			void finishRun(run, "done")
+			void (await finishRun(run, "done"))
 			getToolJobStore().files.ensure()
 			followUpRunner.calls = []
 			const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
 			try {
 				fault("job", "followUpPlan", phase)
-				runFollowUpTick()
+				await runFollowUpTick()
 				expect(followUpRunner.calls).toHaveLength(0)
 				const interrupted = readFollowUp(chatStore().directory, "chat")!
 				expect(interrupted.status).toBe(phase === "after" ? "claimed" : "pending")
-				runFollowUpTick()
+				await runFollowUpTick()
 				expect(followUpRunner.calls).toHaveLength(1)
 				if (phase === "after") expect(followUpRunner.calls[0]).toBe(interrupted.runId)
 				fault("job", "followUpPlan", "before")
-				runFollowUpTick()
-				runFollowUpTick()
+				await runFollowUpTick()
+				await runFollowUpTick()
 				expect(followUpRunner.calls).toHaveLength(1)
 				expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("finished")
 				expect(existsSync(native.fault)).toBe(false)
@@ -278,14 +305,14 @@ it("blocks a replaced profile after reconnect while another profile keeps making
 })
 
 for (const phase of ["before", "after"]) {
-	it(`retains ordinary unfinished jobs across a lost completion-check reply ${phase} dispatch`, () => {
+	it(`retains ordinary unfinished jobs across a lost completion-check reply ${phase} dispatch`, async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(100000)
 		try {
-			runWithUserContext(`autonomy-job-${phase}`, () => {
+			await runWithUserContext(`autonomy-job-${phase}`, async () => {
 				const scope = { kind: "user" as const, userId: `autonomy-job-${phase}` }
 				const sessionId = ensureAutonomySession(scope.kind, scope.userId)
-				const run = createPersistentChatRun(sessionId)
+				const run = await createPersistentChatRun(sessionId)
 				autonomySchedules.begin(scope, run.id, run.createdAt)
 				const cycle = autonomySchedules.read(scope)!.cycle!
 				const jobs = getToolJobStore()
@@ -297,7 +324,7 @@ for (const phase of ["before", "after"]) {
 					resources: [],
 					dependencies: [],
 				})
-				void finishRun(run, "done")
+				void (await finishRun(run, "done"))
 				fault("job", "autonomyComplete", phase)
 				expect(() => cycleCompletedAt(scope, cycle)).toThrow()
 				expect(cycleCompletedAt(scope, cycle)).toBeNull()
@@ -574,30 +601,32 @@ for (const phase of ["before", "after"]) {
 			const state = await import("../chat/run-state")
 			const completed = vi.fn()
 			const stop = state.onChatRunComplete(completed)
+			const beforeFaults = native.liveFaults
 			try {
 				fault("chatRun", "create", phase)
-				const run = state.createPersistentChatRun("chat", "stable-run")
+				const run = await state.createPersistentChatRun("chat", "stable-run")
 				const received = vi.fn<(event: import("$lib/chat-stream").ChatStreamEvent | null) => void>()
-				state.subscribeChatRun(run, received)
+				const observer = await observeChatRun(run, received)
 				fault("chatRun", "flush", phase)
-				state.emitRunParts(run, [
+				await state.emitRunParts(run, [
 					{ type: "text", text: "Saved" },
 					{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved action" },
 				])
+				await observer.flush()
 				expect(received.mock.calls.filter(([event]) => event?.type === "text")).toHaveLength(1)
 				const original = run.assistantMessageId
 				fault("chatRun", "split", phase)
-				const next = state.splitAssistantMessage(run)
+				const next = await state.splitAssistantMessage(run)
 				expect(next).not.toBe(original)
-				const checkpoint = state.beginRunAttempt(run)
-				state.emitRunParts(run, [
+				const checkpoint = await state.beginRunAttempt(run)
+				await state.emitRunParts(run, [
 					{ type: "text", text: "Failed prose" },
 					{ type: "image", assetId: "saved", filename: "saved.png", mimeType: "image/png" },
 				])
 				fault("chatRun", "retry", phase)
-				state.retryRunAttempt(run, checkpoint, 1)
+				await state.retryRunAttempt(run, checkpoint, 1)
 				fault("chatRun", "finish", phase)
-				void state.finishRun(run, "done")
+				void (await state.finishRun(run, "done"))
 				expect(run.status).toBe("done")
 				expect(completed).toHaveBeenCalledOnce()
 				expect(
@@ -609,8 +638,10 @@ for (const phase of ["before", "after"]) {
 				expect(chatStore().messages("chat")[1].content.parts).toMatchObject([
 					{ type: "image", assetId: "saved" },
 				])
-				void state.finishRun(run, "error", "Late completion")
+				void (await state.finishRun(run, "error", "Late completion"))
 				expect(completed).toHaveBeenCalledOnce()
+				expect(native.liveFault).toBeNull()
+				expect(native.liveFaults - beforeFaults).toBe(5)
 				expect(existsSync(native.fault)).toBe(false)
 			} finally {
 				stop()

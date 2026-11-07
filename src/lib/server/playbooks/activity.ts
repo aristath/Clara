@@ -16,7 +16,7 @@ export function emitPlaybookActivity(
 	type: string,
 	event: PlaybookActivitySource = {},
 ) {
-	emitActivity({
+	void emitActivity({
 		type,
 		scope: "playbook",
 		runId,

@@ -58,7 +58,7 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 				result?: ToolResult,
 				status?: "succeeded" | "failed" | "unknown" | "cancelled",
 			) => void
-			worker: (index: number, text: string, status?: "done" | "failed") => void
+			worker: (index: number, text: string, status?: "done" | "failed") => Promise<void>
 			record: (operation: () => unknown) => Promise<void>
 		}) => Promise<void>,
 	) {
@@ -107,15 +107,19 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 				const row = coordinator.iterations.list(job.id)[index]
 				jobs.finish(row.childId!, status, result)
 			}
-			const worker = (index: number, text: string, status: "done" | "failed" = "done") => {
+			const worker = async (index: number, text: string, status: "done" | "failed" = "done") => {
 				const row = coordinator.iterations.list(job.id)[index]
 				const claim = jobs.files.request<{ run: { runId: string } }>("queuePlan", {
 					sessionId: row.sessionId,
 					privateEnabled: true,
 				}).run
-				const run = createPersistentChatRun(row.sessionId!, claim.runId)
-				emitRunParts(run, [{ type: "text", text }])
-				void finishRun(run, status === "done" ? "done" : "error", status === "failed" ? "Offline" : undefined)
+				const run = await createPersistentChatRun(row.sessionId!, claim.runId)
+				await emitRunParts(run, [{ type: "text", text }])
+				void (await finishRun(
+					run,
+					status === "done" ? "done" : "error",
+					status === "failed" ? "Offline" : undefined,
+				))
 				queueQuery("finish", { id: row.queueId, runId: run.id, status: run.status, error: run.error })
 			}
 			await run({ job, poll, finish, worker, record })
@@ -352,7 +356,7 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 		)
 		await scenario("worker-failed", "spawn_clara_agent", { prompt: "Work" }, async (h) => {
 			await h.record(h.poll)
-			h.worker(0, "Partial", "failed")
+			await h.worker(0, "Partial", "failed")
 			await h.record(h.poll)
 			await h.record(h.poll)
 		})
@@ -375,10 +379,10 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 				async (h) => {
 					await h.record(h.poll)
 					await h.record(h.poll)
-					h.worker(0, '<think>Private</think>Visible answer\n```json\n{"done":true}\n```')
+					await h.worker(0, '<think>Private</think>Visible answer\n```json\n{"done":true}\n```')
 					await h.record(h.poll)
 					if (mode !== "single") {
-						h.worker(1, "Second answer")
+						await h.worker(1, "Second answer")
 						await h.record(h.poll)
 					}
 				},

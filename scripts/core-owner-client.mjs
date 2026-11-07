@@ -5,20 +5,28 @@ import { workerData } from "node:worker_threads"
 // Replies and callbacks remain concurrent after Core has captured/admitted work.
 const { port, executable } = workerData
 const { socketPath, path } = JSON.parse(executable)
-const waiting = []
-let busy = false
-function pump() {
-	if (busy) return
-	while (waiting[0]?.completed) waiting.shift()
-	const task = waiting.shift()
+const waiting = { stores: [], activity: [] }
+const busy = { stores: false, activity: false }
+function pump(lane) {
+	if (busy[lane]) return
+	const queue = waiting[lane]
+	while (queue[0]?.completed) queue.shift()
+	const task = queue.shift()
 	if (task) {
-		busy = true
+		busy[lane] = true
 		task.start()
 	}
 }
 port.on("message", (request) => {
-	const domain = JSON.parse(request.input).domain
-	const ordered = domain === "agenda" || domain === "agenda-tool" || domain === "media"
+	const input = JSON.parse(request.input),
+		domain = input.domain
+	const lane =
+		domain === "activity" && input.request?.command === "emit"
+			? "activity"
+			: ["agenda", "agenda-tool", "media"].includes(domain)
+				? "stores"
+				: null
+	const ordered = lane !== null
 	let client,
 		started = false,
 		released = false
@@ -26,8 +34,8 @@ port.on("message", (request) => {
 	function release() {
 		if (!ordered || !started || released) return
 		released = true
-		busy = false
-		pump()
+		busy[lane] = false
+		pump(lane)
 	}
 	function finish(message) {
 		if (task.completed) return
@@ -85,7 +93,7 @@ port.on("message", (request) => {
 		client.end(request.input)
 	}
 	if (ordered) {
-		waiting.push(task)
-		pump()
+		waiting[lane].push(task)
+		pump(lane)
 	} else start()
 })

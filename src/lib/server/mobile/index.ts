@@ -39,9 +39,9 @@ export function startMobileAccess(corePort: number): void {
 			}
 			active = server
 			host = config.host
-			emitActivity({ type: "mobile.ready", port: server.port, host })
+			void emitActivity({ type: "mobile.ready", port: server.port, host })
 		} catch {
-			emitActivity({ type: "mobile.failed", error: "Could not start authenticated remote web access" })
+			void emitActivity({ type: "mobile.failed", error: "Could not start authenticated remote web access" })
 		}
 	})().finally(() => {
 		starting = null

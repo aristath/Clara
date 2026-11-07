@@ -235,6 +235,13 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 				scenario.steps[step].notifications = scenario.steps[step].notifications.filter(
 					(value) => !sessionHint(value),
 				)
+			// Native activity and local finalization callbacks use separate transports.
+			// Preserve every payload, count and within-channel order; their relative
+			// callback timing is no longer one synchronous JavaScript call stack.
+			for (const scenario of [before, after])
+				scenario.steps[step].notifications.sort((left, right) =>
+					Object.keys(left as object)[0].localeCompare(Object.keys(right as object)[0]),
+				)
 		}
 		expect(after, before.name).toEqual(before)
 	}

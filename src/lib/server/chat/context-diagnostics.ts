@@ -9,5 +9,5 @@ export function recordContextDiagnostic(
 	const bounded = Object.fromEntries(
 		Object.entries(fields).map(([key, value]) => [key, typeof value === "string" ? value.slice(0, 1000) : value]),
 	)
-	emitActivity({ type, ...bounded, userId: currentUserId() })
+	void emitActivity({ type, ...bounded, userId: currentUserId() })
 }
