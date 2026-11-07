@@ -291,6 +291,14 @@ export async function callMCPResult(
 	args = normalizeToolArguments(args, tool.inputSchema)
 	if (
 		handle.name === "songya" &&
+		isRecord(tool.inputSchema) &&
+		isRecord(tool.inputSchema.properties) &&
+		"type_user" in tool.inputSchema.properties
+	)
+		args = { ...args, type_user: currentUserId() }
+
+	if (
+		handle.name === "songya" &&
 		args.user === undefined &&
 		!((rawToolName === "save_memory" || rawToolName === "save_story") && args.id) &&
 		isRecord(tool.inputSchema) &&
