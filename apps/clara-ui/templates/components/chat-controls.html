@@ -13,10 +13,17 @@
 		width: 44px;
 		height: 44px;
 		padding: 0;
-		border: 0;
+		border: 1px solid gray;
 		border-radius: 50%;
-		background: transparent;
-		color: var(--clara-text);
+		background: #000;
+		color: #fff;
+		--button-color: #fff;
+		opacity: 0.8;
+		cursor: pointer;
+	}
+	.chat-controls
+		:is(.chat-options-toggle, .chat-new-toggle):is(:hover, :active, :focus, :focus-within, [aria-expanded="true"]) {
+		opacity: 1;
 	}
 	.chat-controls .chat-new-toggle {
 		right: calc(max(1rem, env(safe-area-inset-right)) + 3.25rem);
@@ -191,7 +198,7 @@
 	</div>
 	<button
 		type="button"
-		class="chat-new-toggle button-plain button-blue"
+		class="chat-new-toggle button-plain"
 		x-show="$store.chatView.current"
 		style="display: none"
 		aria-label="New chat"

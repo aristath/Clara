@@ -279,6 +279,8 @@ around the existing conversations, context, response, MCP and process packages.
       abort/cancel handling, shutdown and result publication. Reuse native admission,
       receipts, ledger, dependency and lifecycle decisions. Transfer dispatch only
       after all callers can use the same Go execution owner.
+      [Execution handoff](go-host-handoff.md#m34-execution-owner-qualification)
+      records the native owner, retained physical adapters and qualification status.
 - [ ] **M3.5** Move run state, live activity, event batching, steering queues,
       subscribers, transcript delivery and live transport producers. Preserve user
       and private-run isolation, ordering, acknowledgements and exact-run cancellation.

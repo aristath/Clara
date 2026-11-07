@@ -562,3 +562,25 @@ windows, request/new-thought protection, recipe changes, source immutability,
 evicted media, visibility and unsupported/missing image errors. Actual owner
 replacement during a provider outage retains eligible recalled prose and rejects
 it after a source edit. Working-note recovery preserves unrelated metadata.
+
+## M3.4 execution owner qualification
+
+Go Core composes one `conversations.JobHost` for tool admission, dispatch,
+registrations, waits, supervision, resource leases, cancellation, drain and
+canonical result handoff. All callers use that owner. The Node executor,
+per-profile executor maps, override closures and supervision timers are removed.
+Remaining finite playbook and device adapters retain physical handles and raw
+outcomes until publication is acknowledged; they do not schedule tool jobs.
+
+The comparison baseline is `2e024f781b863d8a42a1160cffb1cd24fb961c27`.
+The registry dependency is `eedf565d3b3efd7f3824c6914bcb9feb4d52f4cd`;
+the combined candidate also includes the committed UI changes through `b436fa16`.
+Actual Core-loss checks cover accepted writes, selected model and MCP identity,
+immediate child receipts, raw result replay, cancellation and publication repair.
+Nested JavaScript playbooks use the same native child admission and leases.
+Canonical records and one-file-per-chat storage remain unchanged.
+
+Integration is in progress: final source reviews, normal commit checks, main integration, deployment and the brief
+production proof must finish before M3.4 is marked complete. Broader live state,
+saved-result handoffs and scheduling remain M3.5–M3.7; JavaScript execution and
+device hosts retain their M4/M5 boundaries.

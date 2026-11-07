@@ -77,7 +77,17 @@
 		margin-top: -8px;
 	}
 	.chat-menu section + section {
-		margin-top: 2rem;
+		margin-top: 1rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--clara-hover);
+	}
+	.chat-menu .app-navigation {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.5rem;
+		margin-bottom: 0.75rem;
+		padding-bottom: 0.75rem;
+		border-bottom: 1px solid var(--clara-hover);
 	}
 	.chat-menu .app-navigation a {
 		display: flex;
@@ -275,10 +285,7 @@
 				:aria-busy="loading || groups.some(group => group.loading)"
 				@scroll="placeSessionMenus()"
 			>
-				<div
-					class="app-navigation"
-					style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin-bottom: 1.5rem"
-				>
+				<div class="app-navigation">
 					<template x-for="item in $store.shell.primary" :key="item.to"
 						><a :href="item.to" :aria-current="$store.shell.path===item.to?'page':null"
 							><svg

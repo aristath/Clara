@@ -111,6 +111,21 @@ it("runs a physical provider through the actual Go host with its canonical resul
 	expect(physical.image).toHaveBeenCalledTimes(1)
 })
 
+it("preserves literal content when dispatching a callback without a registered context", async () => {
+	const original = input()
+	const path = join(CLARA_DIR, "users", "user-1", `literal-${randomUUID()}.txt`)
+	const content = "Literal PLAYBOOK_CWD and Playbook_CWD() in file contents"
+	const result = await dispatchToolJob({
+		...original,
+		name: "write_file",
+		args: { path, content },
+		owner: { ...original.owner, profile: "playbooks" },
+		resources: [],
+	})
+	expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
+	expect(readFileSync(path, "utf8")).toBe(content)
+})
+
 it("dispatches a native registry callback through the same canonical job owner", async () => {
 	const original = input()
 	const request = { ...original, owner: { ...original.owner, profile: "playbooks" } }

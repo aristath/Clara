@@ -35,12 +35,6 @@ export class ToolJobStore {
 	latestCall(callId: string, sessionId: string): ToolJobMetadata | undefined {
 		return this.files.request<ToolJobMetadata | null>("latestCall", callId, sessionId) ?? undefined
 	}
-	recoveryJobs(runId: string, sessionId: string): Pick<ToolJob, "id" | "status" | "owner">[] {
-		return this.files.request("recoveryJobs", runId, sessionId)
-	}
-	recoveryStatus(id: string): Pick<ToolJob, "status"> | undefined {
-		return this.files.request<Pick<ToolJob, "status"> | null>("recoveryStatus", id) ?? undefined
-	}
 	list(statuses?: JobStatus[]): ToolJob[] {
 		return this.files.request("list", statuses)
 	}
@@ -61,12 +55,6 @@ export class ToolJobStore {
 	requestCancellation(id: string): void {
 		this.files.request("requestCancellation", id)
 	}
-	requeue(id: string): void {
-		this.files.request("requeue", id)
-	}
-	progress(id: string, result: ToolResult): void {
-		this.files.request("progress", id, result)
-	}
 	pending(id: string, external: ToolJob["external"], result: ToolResult): void {
 		this.files.request("pending", id, external, result)
 	}
@@ -77,17 +65,11 @@ export class ToolJobStore {
 	): ToolJob {
 		return this.files.request("finish", id, status, result)
 	}
-	complete(id: string, result: ToolResult): ToolJob {
-		return this.files.request("complete", id, result)
-	}
 	undelivered(): ToolJobMetadata[] {
 		return this.files.request("undelivered")
 	}
 	markDelivered(id: string): void {
 		this.files.request("markDelivered", id)
-	}
-	removeFinished(id: string): void {
-		this.files.request("removeFinished", id)
 	}
 	pruneFinished(): void {
 		this.files.request("pruneFinished")

@@ -1,4 +1,3 @@
-import type { AgentToolContextOptions } from "$lib/server/playbooks/agent-tool-context"
 import type { ToolContext } from "$lib/server/tools/types"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
 import type { ToolPermissionScope } from "$lib/server/tools/permissions"
@@ -14,10 +13,7 @@ export interface PlaybookAgentEffect {
 	temperature?: number
 	reasoningEffort?: string | null
 	context: ToolContext & {
-		agentRuntime: Pick<
-			AgentToolContextOptions,
-			"client" | "model" | "mcpHandles" | "playbookCwd" | "reasoningEffort" | "reasoningSettings"
-		>
+		agentRuntime: NonNullable<ToolContext["agentRuntime"]>
 	}
 	scope?: ToolPermissionScope
 }

@@ -20,8 +20,6 @@ func Run(request *Object) (any, error) {
 			values = append(values, MessageContextSource(request.Get("version"), obj(v)))
 		}
 		return values, nil
-	case "job-parse":
-		return parseJob(request.Get("value"))
 	case "job-policy":
 		return jobPolicy(request)
 	case "parse":
