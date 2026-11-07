@@ -6,6 +6,11 @@
 			<template x-for="(item,index) in selectedAdapters(field)" :key="item.id"
 				><div class="adapter-row">
 					<span x-text="adapterChoice(field,item.id)?.name??item.id"></span>
+					<small
+						class="muted"
+						x-show="field.key==='presets'"
+						x-text="adapterChoice(field,item.id)?.kind"
+					></small>
 					<input
 						type="number"
 						:aria-label="(adapterChoice(field,item.id)?.name??item.id)+' strength'"
@@ -58,13 +63,21 @@
 				:value="''"
 			>
 				<option value="">Search and add…</option>
-				<template x-for="choice in adapterChoices(field)" :key="choice.id"
-					><option :value="choice.id" x-text="choice.name"></option
-				></template>
+				<template x-for="group in adapterChoiceGroups(field)" :key="group.kind"
+					><optgroup :label="group.label">
+						<template x-for="choice in group.choices" :key="choice.id"
+							><option :value="choice.id" x-text="choice.name"></option
+						></template>
+					</optgroup>
+					></template
+				>
 			</select>
-			<p class="muted" x-show="!selectedAdapters(field).length">No optional adapters or styles selected.</p>
-		</section></template
-	>
+			<p
+				class="muted"
+				x-show="!selectedAdapters(field).length"
+				x-text="field.key==='presets'?'No presets selected.':'No optional adapters or styles selected.'"
+			></p></section
+	></template>
 	<template x-if="!field.choices&&field.type==='array'"
 		><fieldset>
 			<legend x-text="field.label"></legend>

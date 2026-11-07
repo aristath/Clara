@@ -9,6 +9,7 @@ import type {
 	MediaGenerationModel,
 	MediaGenerationChoice,
 	MediaGenerationValue,
+	MediaGenerationSelection,
 } from "@clara/shared"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
 
@@ -35,6 +36,8 @@ interface ImageChoice extends MediaGenerationChoice {
 	triggers?: string[]
 	pipeline?: string
 	models?: string[]
+	adapters?: MediaGenerationSelection[]
+	strength_adapter?: string
 }
 export function readImageRecipe() {
 	const files = new Map<string, unknown>()
@@ -108,13 +111,18 @@ export function readImageRecipe() {
 						| { type?: string; properties?: { strength?: { minimum?: number; maximum?: number } } }
 						| undefined
 					if (items?.type === "object") {
-						result.choices = choices.map(({ id, name, description, tags, strength }) => ({
-							id,
-							name,
-							description,
-							tags,
-							strength: Number(strength ?? 1),
-						}))
+						result.choices = choices.map(
+							({ id, name, description, tags, strength, kind, adapters, strength_adapter }) => ({
+								id,
+								name,
+								description,
+								tags,
+								kind,
+								strength: Number(
+									strength ?? adapters?.find((item) => item.id === strength_adapter)?.strength ?? 1,
+								),
+							}),
+						)
 						result.min = items.properties?.strength?.minimum
 						result.max = items.properties?.strength?.maximum
 						result.step = 0.05

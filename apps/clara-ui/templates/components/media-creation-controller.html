@@ -405,16 +405,22 @@
 			adapterChoices(field) {
 				const selected = this.selectedAdapters(field),
 					query = (this.adapterSearch[field.key] ?? "").toLowerCase()
-				return (field.choices ?? [])
-					.filter(
-						(choice) =>
-							!selected.some((item) => item.id === choice.id) &&
-							[choice.name, choice.description ?? "", ...(choice.tags ?? [])]
-								.join(" ")
-								.toLowerCase()
-								.includes(query),
-					)
-					.slice(0, 30)
+				return (field.choices ?? []).filter(
+					(choice) =>
+						!selected.some((item) => item.id === choice.id) &&
+						[choice.name, choice.description ?? "", ...(choice.tags ?? [])]
+							.join(" ")
+							.toLowerCase()
+							.includes(query),
+				)
+			},
+			adapterChoiceGroups(field) {
+				const choices = this.adapterChoices(field)
+				return [...new Set(choices.map((choice) => choice.kind ?? "content"))].map((kind) => ({
+					kind,
+					label: kind[0].toUpperCase() + kind.slice(1) + (field.key === "presets" ? " presets" : " adapters"),
+					choices: choices.filter((choice) => (choice.kind ?? "content") === kind),
+				}))
 			},
 			addAdapter(field, id) {
 				if (id) this.update(field, [...this.selectedAdapters(field), { id }])

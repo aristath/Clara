@@ -102,9 +102,9 @@ it("uses configured defaults and respects explicit empty or zero-strength select
 			{ id: "realism-engine", strength: 0.8 },
 			{ id: "softwatercolor", strength: 1 },
 		],
-		parameters: { preset: "watercolor", strength: 1 },
+		parameters: { presets: [{ id: "watercolor" }] },
 	})
-	expect(compose({ prompt: "Scene", strength: 0.6 }).result).toMatchObject({
+	expect(compose({ prompt: "Scene", presets: [{ id: "watercolor", strength: 0.6 }] }).result).toMatchObject({
 		adapters: [
 			{ id: "realism-engine", strength: 0.8 },
 			{ id: "softwatercolor", strength: 0.6 },
@@ -125,24 +125,27 @@ it.each(["krea-kreanima-v2", "krea-kreation-v4"])("uses the default preset with 
 			{ id: "realism-engine", strength: 0.8 },
 			{ id: "softwatercolor", strength: 1 },
 		],
-		parameters: { preset: "watercolor" },
+		parameters: { presets: [{ id: "watercolor" }] },
 	})
 })
 it("resolves presets, applies only their adjustable strength, and adds keywords once", () => {
-	const { result } = compose({ prompt: "Scene\n\nArt Deco watercolor style", preset: "watercolor", strength: "0.7" })
+	const { result } = compose({
+		prompt: "Scene\n\nArt Deco watercolor style",
+		presets: [{ id: "watercolor", strength: "0.7" }],
+	})
 	expect(result).toMatchObject({
 		prompt: "Scene\n\nArt Deco watercolor style",
 		adapters: [
 			{ id: "realism-engine", strength: 0.8 },
 			{ id: "softwatercolor", strength: 0.7 },
 		],
-		parameters: { preset: "watercolor", strength: 0.7 },
+		parameters: { presets: [{ id: "watercolor", strength: 0.7 }] },
 	})
-	expect(compose({ prompt: "Scene", preset: "cel-anime" }).result).toMatchObject({
+	expect(compose({ prompt: "Scene", presets: [{ id: "cel-anime" }] }).result).toMatchObject({
 		prompt: "Scene\n\nPurple retro anime style",
 		adapters: [{ id: "retroanime", strength: 1 }],
 	})
-	expect(compose({ prompt: "Scene", preset: "watercolor", strength: 0 }).result).toMatchObject({
+	expect(compose({ prompt: "Scene", presets: [{ id: "watercolor", strength: 0 }] }).result).toMatchObject({
 		prompt: "Scene",
 		adapters: [{ id: "realism-engine", strength: 0.8 }],
 	})
@@ -153,7 +156,12 @@ it("uses presets for edits and freezes their definitions for queued work and reg
 	const entry = join(folder, "files.mjs")
 	const request = call(
 		"prepare",
-		{ operation: "edit", instruction: "Blue shirt", input_path: "owned", preset: "cel-anime", strength: 0.6 },
+		{
+			operation: "edit",
+			instruction: "Blue shirt",
+			input_path: "owned",
+			presets: [{ id: "cel-anime", strength: 0.6 }],
+		},
 		entry,
 	)
 	writeFileSync(join(folder, "presets.json"), "[]")
@@ -203,7 +211,6 @@ it.each([
 	{ guidance: -1 },
 	{ model: "missing" },
 	{ adapters: [{ id: "missing" }] },
-	{ adapters: [{ id: "retroanime" }, { id: "retroanime" }] },
 	{ adapters: [{ id: "retroanime", strength: 3 }] },
 	{ adapters: "realism-engine" },
 	{ model: "qwen-image-2.1" },
@@ -354,4 +361,96 @@ it("honors model-specific defaults and rejects incompatible selections before re
 			join(folder, "files.mjs"),
 		),
 	).toThrow("incompatible")
+})
+
+it("combines style, content and scene presets, loading shared adapters once with the later strength", () => {
+	const folder = join(cwd, "combinations")
+	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
+	const file = join(folder, "presets.json")
+	const presets = JSON.parse(readFileSync(file, "utf8")) as unknown[]
+	presets.push(
+		{
+			id: "detail",
+			kind: "content",
+			adapters: [{ id: "realism-engine", strength: 0.4 }],
+			keywords: ["fine detail"],
+			strength_adapter: "realism-engine",
+		},
+		{
+			id: "evening",
+			kind: "scene",
+			adapters: [
+				{ id: "retroanime", strength: 0.5 },
+				{ id: "realism-engine", strength: 0.3 },
+			],
+			keywords: ["evening light", "fine detail"],
+			strength_adapter: "retroanime",
+		},
+	)
+	writeFileSync(file, JSON.stringify(presets))
+	const entry = join(folder, "files.mjs")
+	const prepared = call(
+		"prepare",
+		{
+			prompt: "Scene",
+			presets: [
+				{ id: "watercolor", strength: 0.7 },
+				{ id: "detail", strength: 0.9 },
+				{ id: "evening", strength: 0.6 },
+			],
+		},
+		entry,
+	)
+	const sources = (prepared.pipeline as { sources: Record<string, string> }).sources
+	expect(JSON.parse(sources["adapters.json"])).toHaveLength(3)
+	expect(JSON.parse(sources["presets.json"])).toHaveLength(3)
+	writeFileSync(file, "[]")
+	const result = call("compose", { REQUEST: prepared, IDENTITIES: [], RUN_ID: "combination" }, entry)
+	expect(result).toMatchObject({
+		adapters: [
+			{ id: "softwatercolor", strength: 0.7 },
+			{ id: "retroanime", strength: 0.6 },
+			{ id: "realism-engine", strength: 0.3 },
+		],
+	})
+	const prompt = result.prompt as string
+	for (const word of ["Art Deco watercolor style", "Purple retro anime style", "fine detail", "evening light"])
+		expect(prompt.split(word)).toHaveLength(2)
+	expect(compose({ prompt: "Scene", presets: [] }).result).toMatchObject({ adapters: [], prompt: "Scene" })
+})
+
+it("accepts override-only presets and adapters", () => {
+	const folder = join(cwd, "private-overrides")
+	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
+	const adapters = JSON.parse(readFileSync(join(folder, "adapters.json"), "utf8")) as {
+		id: string
+		tags?: string[]
+	}[]
+	const privateAdapter = {
+		id: "private-extra",
+		name: "Private test entry",
+		filename: "private_extra.safetensors",
+		strength: 1,
+		kind: "content",
+	}
+	adapters.push(privateAdapter)
+	writeFileSync(join(folder, "adapters.json"), JSON.stringify(adapters))
+	writeFileSync(
+		join(folder, "presets.json"),
+		JSON.stringify([
+			{
+				id: "private-combination",
+				kind: "scene",
+				adapters: [{ id: "private-extra", strength: 0.6 }],
+				strength_adapter: "private-extra",
+				keywords: ["custom scene"],
+			},
+		]),
+	)
+	const entry = join(folder, "files.mjs")
+	const request = call("prepare", { prompt: "Scene", presets: [{ id: "private-combination", strength: 0.8 }] }, entry)
+	expect(call("compose", { REQUEST: request, IDENTITIES: [], RUN_ID: "override" }, entry)).toMatchObject({
+		prompt: "Scene\n\ncustom scene",
+		adapters: [{ id: "private-extra", strength: 0.8 }],
+	})
 })

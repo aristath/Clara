@@ -27,7 +27,6 @@
     "identities",
     "adapters",
     "image_generation",
-    "preset",
-    "strength"
+    "presets"
   ]
 }

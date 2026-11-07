@@ -27,7 +27,11 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 		if choices == nil {
 			choices = []any{}
 		}
-		preset := text(object(model.Get("defaults")).Get("preset"))
+		defaultPresets := []string{}
+		for _, selection := range array(object(model.Get("defaults")).Get("presets")) {
+			defaultPresets = append(defaultPresets, text(object(selection).Get("id")))
+		}
+		preset := strings.Join(defaultPresets, ", ")
 		key := js(choices) + preset
 		current := byChoices[key]
 		if current == nil {
@@ -47,7 +51,7 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 	for _, current := range groups {
 		lines = append(lines, "Compatible models: "+strings.Join(current.models, ", "))
 		if current.preset != "" {
-			lines = append(lines, "Default preset: "+current.preset+".")
+			lines = append(lines, "Default presets: "+current.preset+".")
 		}
 		fields := []string{}
 		for _, entry := range current.choices {
@@ -57,16 +61,6 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 			}
 		}
 		for _, field := range fields {
-			if field == "preset" {
-				lines = append(lines, "Image presets:")
-				for _, entry := range current.choices {
-					choice := object(entry)
-					if choice.Get("field") == field {
-						lines = append(lines, text(choice.Get("id"))+" | "+text(choice.Get("description")))
-					}
-				}
-				continue
-			}
 			kindOf := func(choice *Object) string {
 				if choice.Get("kind") != nil {
 					return text(choice.Get("kind"))
@@ -81,7 +75,11 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 				}
 			}
 			for _, kind := range kinds {
-				lines = append(lines, kind+" choices for "+field+":")
+				if field == "presets" {
+					lines = append(lines, kind+" presets:")
+				} else {
+					lines = append(lines, kind+" choices for "+field+":")
+				}
 				for _, entry := range current.choices {
 					choice := object(entry)
 					if choice.Get("field") != field || kindOf(choice) != kind {
@@ -92,7 +90,9 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 						description = choice.Get("name")
 					}
 					body := text(choice.Get("id")) + " | "
-					if compact {
+					if field == "presets" {
+						body += text(description)
+					} else if compact {
 						words := pattern(`\s+`).Split(text(description), -1)
 						if len(words) > 3 {
 							words = words[:3]

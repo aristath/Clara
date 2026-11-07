@@ -84,7 +84,7 @@ try {
 			sampler: "euler",
 			enabled: false,
 			modes: ["fast"],
-			adapters: [],
+			presets: [{ id: "watercolor" }],
 		},
 		fields: [
 			{ key: "width", label: "Width", type: "integer", min: 32, max: 4096, step: 32 },
@@ -107,6 +107,20 @@ try {
 				options: ["fast", "quality"],
 				optionLabels: { quality: "Quality mode" },
 			},
+			{
+				key: "presets",
+				label: "Presets",
+				type: "array",
+				min: 0,
+				max: 2,
+				step: 0.05,
+				choices: [
+					{ id: "watercolor", name: "Watercolor", kind: "style", strength: 1 },
+					{ id: "detail", name: "Detail", kind: "content", strength: 0.8 },
+					{ id: "evening", name: "Evening", kind: "scene", strength: 0.6 },
+				],
+			},
+
 			{
 				key: "adapters",
 				label: "Styles",
@@ -507,6 +521,30 @@ try {
 	await creator.getByRole("spinbutton", { name: "Steps", exact: true }).fill("12")
 	await creator.getByRole("checkbox", { name: "Enhance", exact: true }).check()
 	await creator.getByRole("checkbox", { name: "Quality mode", exact: true }).check()
+	const presetSelect = creator.getByRole("combobox", { name: "Add presets", exact: true })
+	// The selected default is listed above; all remaining kinds have separate groups.
+	assert.deepEqual(
+		await presetSelect.locator("optgroup").evaluateAll((groups) => groups.map((group) => group.label)),
+		["Content presets", "Scene presets"],
+	)
+	await presetSelect.selectOption("detail")
+	await presetSelect.selectOption("evening")
+	await creator.getByRole("spinbutton", { name: "Watercolor strength", exact: true }).fill("0.7")
+	await creator.getByRole("button", { name: "Move Evening up", exact: true }).click()
+	assert.deepEqual(await creator.locator(".adapter-row > span").allTextContents(), [
+		"Watercolor",
+		"Evening",
+		"Detail",
+	])
+	await creator.getByRole("button", { name: "Remove Evening", exact: true }).click()
+	await creator.getByRole("button", { name: "Remove Detail", exact: true }).click()
+	await creator.getByRole("button", { name: "Remove Watercolor", exact: true }).click()
+	assert.deepEqual(
+		await presetSelect.locator("optgroup").evaluateAll((groups) => groups.map((group) => group.label)),
+		["Style presets", "Content presets", "Scene presets"],
+	)
+	await presetSelect.selectOption("watercolor")
+
 	await creator.getByRole("searchbox", { name: "Search styles", exact: true }).fill("brush")
 	await creator.getByRole("combobox", { name: "Add styles", exact: true }).selectOption("style1")
 	await creator.getByRole("spinbutton", { name: "Painter strength", exact: true }).fill("0.7")
@@ -518,6 +556,7 @@ try {
 	assert.equal(first.parameters.enabled, true)
 	assert.deepEqual(first.parameters.modes, ["fast", "quality"])
 	assert.deepEqual(first.parameters.adapters, [{ id: "style1", strength: 0.7 }])
+	assert.equal(first.parameters.presets, undefined)
 	await creator.getByRole("button", { name: "Close create media", exact: true }).click()
 	await page.reload()
 	await options("Create media")

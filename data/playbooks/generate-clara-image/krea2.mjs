@@ -25,23 +25,37 @@ const number = (value, field, fallback, min, max, integer = true) => {
 	}
 
 	const model_id = args.model ?? recipe.default_model
-	const manual = args.adapters ?? (args.preset === undefined ? recipe.models[model_id].adapters : undefined)
-	const preset_id =
-		manual === undefined ? (args.preset ?? recipe.models[model_id].preset ?? config.defaults.preset) : undefined
-	const preset =
-		preset_id === undefined
-			? undefined
-			: JSON.parse(pipeline.sources["presets.json"]).find((item) => item.id === preset_id)
-	if (preset_id !== undefined && !preset) throw new Error(`Unknown image preset: ${preset_id}`)
-	const selected = manual ?? preset?.adapters ?? config.defaults.adapters ?? []
+	const manual = args.adapters ?? (args.presets === undefined ? recipe.models[model_id].adapters : undefined)
+	const requested =
+		manual === undefined ? (args.presets ?? recipe.models[model_id].presets ?? config.defaults.presets ?? []) : []
+	const selections = (Array.isArray(requested) ? requested : [requested]).map((value) => {
+		const choice = typeof value === "string" ? { id: value } : value
+		return choice?.strength === undefined
+			? choice
+			: { ...choice, strength: number(choice.strength, "preset strength", 1, 0, 2, false) }
+	})
+	const preset_catalog = JSON.parse(pipeline.sources["presets.json"])
+	const presets = selections.map((choice) => {
+		const preset = preset_catalog.find((item) => item.id === choice?.id)
+		if (!preset) throw new Error(`Unknown image preset: ${choice?.id}`)
+		return preset
+	})
+	const selected =
+		manual ??
+		presets.flatMap((preset, index) =>
+			preset.adapters.map((value) => {
+				const choice = typeof value === "string" ? { id: value } : value
+				return choice.id === preset.strength_adapter
+					? { ...choice, strength: selections[index].strength ?? choice.strength }
+					: choice
+			}),
+		)
 	if (!Array.isArray(selected))
 		throw new Error("adapters must be an ordered array of {id, strength?}; [] disables optional adapters/styles")
-	const seen = new Set()
-	const adapters = selected.map((value) => {
+	const resolved = new Map()
+	for (const value of selected) {
 		const choice = typeof value === "string" ? { id: value } : value
 		if (!choice || typeof choice.id !== "string") throw new Error("Each selected adapter needs an id")
-		if (seen.has(choice.id)) throw new Error(`Adapter ${choice.id} is selected twice; use one strength`)
-		seen.add(choice.id)
 		const matches = adapter_catalog.filter((item) => item.id === choice.id)
 		if (matches.length > 1) throw new Error(`Duplicate catalog ID: ${choice.id}; repair the catalog`)
 		const entry = matches[0]
@@ -50,9 +64,14 @@ const number = (value, field, fallback, min, max, integer = true) => {
 			throw new Error(`Adapter ${choice.id} is incompatible with model ${model_id}`)
 		if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.safetensors$/.test(entry.filename))
 			throw new Error(`Invalid adapter filename: ${choice.id}`)
-		const strength = choice.id === preset?.strength_adapter ? (args.strength ?? choice.strength) : choice.strength
-		return { ...entry, strength: number(strength, "adapter strength", entry.strength, 0, 2, false) }
-	})
+		// A later preset replaces both strength and position of a shared adapter.
+		resolved.delete(choice.id)
+		resolved.set(choice.id, {
+			...entry,
+			strength: number(choice.strength, "adapter strength", entry.strength, 0, 2, false),
+		})
+	}
+	const adapters = [...resolved.values()]
 	if (process.env.OPERATION === "snapshot") {
 		const names = new Set([
 			`diffusion_models/${recipe.models[model_id].filename}`,
@@ -65,7 +84,7 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		output({
 			...pipeline.sources,
 			"adapters.json": JSON.stringify(adapters),
-			"presets.json": JSON.stringify(preset ? [preset] : []),
+			"presets.json": JSON.stringify(presets),
 			"krea2.json": JSON.stringify(config),
 		})
 		process.exit(0)
@@ -90,10 +109,11 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		? number(args.reid_strength, "reid_strength", config.defaults.reid_strength, 0, 2, false)
 		: undefined
 	let prompt = [...identities.map((value) => value.description), edit ? args.instruction : args.prompt].join("\n\n")
-	const keywords =
-		!preset?.strength_adapter || enabled.some((item) => item.id === preset.strength_adapter)
-			? (preset?.keywords ?? [])
-			: []
+	const keywords = presets.flatMap((preset) =>
+		!preset.strength_adapter || enabled.some((item) => item.id === preset.strength_adapter)
+			? (preset.keywords ?? [])
+			: [],
+	)
 	for (const trigger of new Set([...enabled.flatMap((item) => item.triggers ?? []), ...keywords])) {
 		if (typeof trigger !== "string" || !trigger.trim()) throw new Error("Required triggers must be nonempty text")
 		if (!prompt.includes(trigger)) prompt += `\n\n${trigger}`
@@ -133,12 +153,7 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		alt: args.alt?.trim() || filename,
 		parameters: {
 			...args,
-			...(preset
-				? {
-						preset: preset.id,
-						strength: adapters.find((item) => item.id === preset.strength_adapter)?.strength,
-					}
-				: {}),
+			presets: selections,
 			model: defaults.filename,
 			adapters,
 			identities,

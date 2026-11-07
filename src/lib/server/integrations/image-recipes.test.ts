@@ -204,21 +204,32 @@ it("keeps healthy choices visible and reports damaged model definitions", () => 
 	expect(imageCatalogContext()).toContain("Image pipeline broken needs repair")
 })
 
-it("keeps manual adapters in the editor while exposing only presets to the agent", () => {
+it("groups preset combinations while retaining manual adapters only in the editor", () => {
 	put("drawing.json", {
 		operations: ["generate", "edit"],
-		defaults: { preset: "watercolor" },
+		defaults: { presets: [{ id: "watercolor" }] },
 		fields: [
-			{ key: "preset", label: "Preset", catalog: "presets.json" },
+			{ key: "presets", label: "Presets", catalog: "presets.json" },
 			{ key: "adapters", label: "Adapters", catalog: "brushes.json", agent: false },
 		],
 		properties: Object.fromEntries(
 			["generate", "edit"].map((operation) => [
 				operation,
-				{
-					preset: { type: "string" },
-					adapters: { type: "array", items: { type: "object", properties: { id: { type: "string" } } } },
-				},
+				Object.fromEntries(
+					["presets", "adapters"].map((key) => [
+						key,
+						{
+							type: "array",
+							items: {
+								type: "object",
+								properties: {
+									id: { type: "string" },
+									strength: { type: "number", minimum: 0, maximum: 2 },
+								},
+							},
+						},
+					]),
+				),
 			]),
 		),
 	})
@@ -226,21 +237,55 @@ it("keeps manual adapters in the editor while exposing only presets to the agent
 		{
 			id: "watercolor",
 			name: "Watercolor",
+			kind: "style",
 			description: "Soft watercolor with natural faces.",
-			adapters: [{ id: "soft", strength: 1 }],
+			adapters: [{ id: "soft", strength: 0.6 }],
+			strength_adapter: "soft",
 			keywords: ["hidden phrase"],
 		},
+		{ id: "anatomy", name: "Anatomy", kind: "content", description: "Anatomy details." },
+		{ id: "evening", name: "Evening", kind: "scene", description: "An evening scene." },
 	])
 	const catalog = readImageRecipe()
 	expect(catalog.models[0].fields.find((f) => f.key === "adapters")?.choices).toHaveLength(1)
-	const context = imageCatalogContext(catalog)
-	expect(context).toContain("watercolor | Soft watercolor with natural faces.")
-	expect(context).toContain("Default preset: watercolor.")
-	for (const hidden of ["soft |", "hidden phrase", "strength_adapter", "triggers", "content choices for adapters"])
-		expect(context).not.toContain(hidden)
+	expect(catalog.models[0].fields.find((f) => f.key === "presets")?.choices).toMatchObject([
+		{ id: "watercolor", kind: "style", strength: 0.6 },
+		{ id: "anatomy", kind: "content" },
+		{ id: "evening", kind: "scene" },
+	])
+	for (const compact of [false, true]) {
+		const context = imageCatalogContext(catalog, compact)
+		for (const shown of [
+			"style presets:",
+			"content presets:",
+			"scene presets:",
+			"watercolor | Soft watercolor with natural faces.",
+			"Default presets: watercolor.",
+		])
+			expect(context).toContain(shown)
+		for (const hidden of [
+			"soft |",
+			"hidden phrase",
+			"strength_adapter",
+			"Trigger:",
+			"content choices for adapters",
+		])
+			expect(context).not.toContain(hidden)
+	}
 	for (const name of ["generate_image", "edit_image"] as const) {
 		const tool = imageToolDefinition(name)
-		expect(tool).toMatchObject({ function: { parameters: { properties: { preset: { enum: ["watercolor"] } } } } })
+		expect(tool).toMatchObject({
+			function: {
+				parameters: {
+					properties: {
+						presets: {
+							type: "array",
+							items: { properties: { id: { type: "string" }, strength: { minimum: 0, maximum: 2 } } },
+						},
+					},
+				},
+			},
+		})
 		expect(tool.type === "function" && tool.function.parameters?.properties).not.toHaveProperty("adapters")
 	}
 })

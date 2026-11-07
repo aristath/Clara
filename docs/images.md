@@ -29,6 +29,11 @@ An implementation can use a backend other than ComfyUI.
   preparation script composes its resolved request; its render script produces
   the image.
 
+Custom entries belong in `~/.clara/playbooks/generate-clara-image/adapters.json`
+and `presets.json`. Override catalogues
+are authoritative and are preserved during deployment. The engine loads entries
+from either catalogue in the same way.
+
 Effective user overrides take precedence over bundled files. New requests read
 those overrides. Existing runs and saved images retain their selected scripts
 and resolved configuration.
@@ -96,26 +101,42 @@ Defaults are 1344×768, Euler/simple, a random seed, and 8 steps/CFG 1; Krea-2 u
 multiples of 32 unless dimensions are explicit. Current dimensions support
 multiples of 32 from 64 through 4096, subject to available memory.
 
-`preset` selects a named combination from `presets.json`. Optional `strength`
-replaces the strength of its `strength_adapter`; all other adapter strengths stay
-fixed. Omitting strength uses that adapter's configured value. Keywords and
-adapter triggers are appended once automatically. Strength zero disables the
-adjustable adapter and its associated keywords. Editing retains ReID independently.
+`presets` selects an ordered list of named combinations from `presets.json`:
+
+```json
+{
+  "presets": [
+    { "id": "watercolor", "strength": 0.7 },
+    { "id": "cel-anime", "strength": 0.4 }
+  ]
+}
+```
+
+Each strength replaces only its preset's `strength_adapter`; other strengths stay
+fixed. Omitted strengths use the preset's configured values. Keywords and adapter
+triggers are appended once automatically. If presets share an adapter, the later
+preset determines its strength and position; the adapter loads once. Strength
+zero disables an adapter and its associated keywords. Editing retains ReID independently.
 
 ## Image presets
 
-Clara receives preset IDs and short descriptions in context and chooses with
-`preset` and optional `strength`. Raw adapters, strengths and trigger words stay
-out of her selection catalogue and tool schemas. Model selection is unchanged.
-Both image generation and editing use the same presets.
+Each preset has a `kind`: `style`, `content`, or `scene`. A scene preset can combine
+style and content adapters with scene keywords. These kinds group the context
+catalogue and manual editor; any kinds can be combined, including multiple styles.
 
-`presets.json` starts with Watercolor (Realism Engine 0.8 + Softwatercolor 1)
-and Cel Anime (Retroanime 1). Add presets by editing this file:
+Clara receives preset IDs and short descriptions grouped by kind. Her image tools
+accept `presets: [{id, strength?}]`. Raw adapters, strengths and trigger words stay
+out of her selection catalogue. Both image generation and editing use the same list.
+
+`presets.json` starts with two style presets: Watercolor (Realism Engine 0.8 +
+Softwatercolor 1) and Cel Anime (Retroanime 1). Maintain Clara’s catalogue in
+`~/.clara/playbooks/generate-clara-image/presets.json`:
 
 ```json
 {
   "id": "watercolor",
   "name": "Watercolor",
+  "kind": "style",
   "description": "Soft Art Deco watercolor with natural faces and fine detail.",
   "adapters": [
     { "id": "realism-engine", "strength": 0.8 },
@@ -126,17 +147,17 @@ and Cel Anime (Retroanime 1). Add presets by editing this file:
 }
 ```
 
-A request with `preset: "watercolor", strength: 0.7` uses Realism Engine at 0.8
-and Softwatercolor at 0.7. Without a strength override, Softwatercolor stays at 1.
-Watercolor is the default in `krea2.json`; optional model overrides govern omitted choices.
-Each request freezes its selected preset, resolved adapters and weight hashes;
-editing presets later does not reinterpret queued work or regeneration.
+Selecting Watercolor at 0.7 uses Realism Engine at 0.8 and Softwatercolor at 0.7.
+Omitting `presets` uses `krea2.json` defaults (Watercolor), with optional model
+overrides. An explicit `[]` disables presets. Each request freezes its selected
+presets, resolved adapters and weight hashes; later edits do not reinterpret queued
+work or regeneration.
 
 The manual image editor also retains the ordered `adapters` control for experiments.
-Selecting a preset clears manual adapters; changing adapters clears the selected
-preset and strength. An explicit manual adapter list takes precedence; `[]` uses
-no optional adapters. The `agent: false` field flag keeps these controls out of
-Clara's tool schema and context while retaining them in the editor.
+Editing preset selections clears manual adapters; editing adapters clears presets.
+An explicit manual adapter list takes precedence; `[]` uses no optional adapters.
+The `agent: false` field flag keeps manual adapter controls out of Clara's tool
+schema and context while retaining them in the editor.
 
 The single `adapters.json` catalog uses this entry format:
 

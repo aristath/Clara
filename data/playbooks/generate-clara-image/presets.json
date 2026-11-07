@@ -16,7 +16,8 @@
     "keywords": [
       "Art Deco watercolor style"
     ],
-    "strength_adapter": "softwatercolor"
+    "strength_adapter": "softwatercolor",
+    "kind": "style"
   },
   {
     "id": "cel-anime",
@@ -31,6 +32,7 @@
     "keywords": [
       "Purple retro anime style"
     ],
-    "strength_adapter": "retroanime"
+    "strength_adapter": "retroanime",
+    "kind": "style"
   }
 ]
