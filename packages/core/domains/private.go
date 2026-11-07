@@ -94,6 +94,13 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		}()
 		return h.conversationTool(user, input)
 	}
+	if input.Get("domain") == "display-application" {
+		user, err := h.userID(stringValue(input.Get("user")))
+		if err != nil {
+			return fileReply(nil, err)
+		}
+		return h.displayApplication(ctx, user, input)
+	}
 	if input.Get("domain") == "tool-registry" {
 		return h.toolRegistry(input)
 	}

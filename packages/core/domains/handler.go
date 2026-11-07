@@ -231,7 +231,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 			return true
 		}
 		conversation, _ := input.Get("request").(*j.Object)
-		if input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" {
+		if input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" || input.Get("domain") == "display-application" && (input.Get("op") == "prepare" || input.Get("op") == "chat-available") {
 			if err := h.restoreObservations(r.Context()); err != nil {
 				jsonResponse(w, 503, j.New("error", err.Error()))
 				return true

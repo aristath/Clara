@@ -105,6 +105,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if strings.HasPrefix(stringValue(effect.Get("kind")), "mcp-") {
 				return h.mcpEffectOutcome(ctx, q, effect, outcome)
 			}
+			if effect.Get("kind") == "display-request" || effect.Get("kind") == "speech-prepare" || effect.Get("kind") == "display-speech" {
+				return h.displayEffectOutcome(ctx, q, effect, outcome)
+			}
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
 			}
@@ -163,6 +166,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		}
 		if q.Get("stage") == "isolated-prepare" {
 			return h.beginIsolatedTool(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "display-") {
+			return h.displayToolStep(ctx, q)
 		}
 		if strings.HasPrefix(stringValue(q.Get("stage")), "thought-") {
 			return h.thoughtToolStep(ctx, q)
@@ -291,6 +297,8 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 		return h.beginThoughtTool(ctx, q)
 	case "autonomy_rest":
 		return h.beginRestTool(ctx, q)
+	case "display_status", "display_set", "display_attention":
+		return h.beginDisplayTool(ctx, q)
 	case "run_shell":
 		return h.beginShellTool(ctx, q)
 	case "read_url":

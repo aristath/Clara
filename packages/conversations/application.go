@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 	"golang.org/x/text/collate"
@@ -168,6 +170,21 @@ func (a *autonomyRequest) application() (any, error) {
 		return internalSession(privacyMeta(obj(a.q.Get("row")).Get("meta"))), nil
 	case "store-session":
 		return a.storeSession(id)
+	case "phone-target":
+		record, err := a.storeSession(id)
+		if err != nil {
+			return nil, err
+		}
+		if record == nil {
+			known := obj(obj(a.q.Get("sessionSummaries")).Get(directory)).Has(id)
+			deleted := strings.HasPrefix(str(a.guard.Ensure("files").Get(filepath.Join(directory, id+".md"))), "deleted:")
+			if known && !deleted {
+				return nil, stateStorage(errors.New("Conversation metadata is unavailable; restore the record before offering its phone link"))
+			}
+			return false, nil
+		}
+		metadata := privacyRow(record)
+		return !truth(record.Get("archived_at")) && !privacyPrivate(metadata) && !truth(obj(metadata.Get("meta")).Get("system")), nil
 	case "session":
 		return a.applicationSession(id)
 	case "public-session":

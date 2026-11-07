@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs"
+import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from "node:fs"
 import { once } from "node:events"
 import { createServer } from "node:http"
 import { join } from "node:path"
@@ -592,51 +592,169 @@ it("retains native private-thought creation across actual Core loss and source u
 	})
 })
 
-it("retains native rest intent and a known unavailable schedule across actual Core loss", async () => {
+it.each(["schedule", "conversation"] as const)(
+	"retains native rest intent and a known unavailable %s across actual Core loss",
+	async (missing) => {
+		const user = `native-rest-${missing}`
+		await runWithUserContext(user, async () => {
+			const scope = { kind: "user" as const, userId: user }
+			const sessionId = ensureAutonomySession("user", user)
+			const run = createPersistentChatRun(sessionId)
+			const initial = {
+				domain: "tool-invoke",
+				op: "autonomy_rest",
+				user,
+				callId: `native-rest-recovery-${missing}`,
+				args: { minutes: "0.5" },
+				context: { sessionId, invocationId: "rest-recovery" },
+			}
+			const path =
+				missing === "schedule"
+					? join(CLARA_DIR, "users", user, "autonomy/user.json")
+					: chatStore().path(sessionId)
+			try {
+				autonomySchedules.begin(scope, run.id, run.createdAt)
+				await enableTestCoreEffects(CLARA_DIR)
+				const plan = await domainTransport.async<InvocationReply>(initial)
+				expect(plan.error).toBeUndefined()
+				expect(plan.next).toMatchObject({
+					stage: "rest-call",
+					restFields: { runStatus: "running", runCreatedAt: run.createdAt, minutes: 0.5 },
+				})
+				renameSync(path, path + ".held")
+				await restartTestCoreOwner()
+				const held = await domainTransport.async<InvocationReply>({ ...initial, args: { minutes: 480 } })
+				expect(held.error).toBeDefined()
+				expect(held).toMatchObject({ next: { stage: "rest-call" } })
+				expect(held.next?.completed).toBeUndefined()
+				expect(existsSync(path)).toBe(false)
+				renameSync(path + ".held", path)
+				const accepted = await invoke({ ...initial, args: { minutes: 480 } })
+				expect(accepted.error).toBeUndefined()
+				expect(accepted.result).toMatchObject({ ok: true, data: { minutes: 0.5, next_wake_at: null } })
+				const saved = readFileSync(path, "utf8")
+				await restartTestCoreOwner()
+				const replay = await invoke({ ...initial, args: { minutes: 20 } })
+				expect(replay.result).toEqual(accepted.result)
+				expect(readFileSync(path, "utf8")).toBe(saved)
+				expect(autonomySchedules.read(scope)?.cycle?.requests).toEqual([{ id: "rest-recovery", minutes: 0.5 }])
+				await invoke({ ...initial, context: { acknowledged: true } })
+				expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+			} finally {
+				if (existsSync(path + ".held")) renameSync(path + ".held", path)
+				await finishRun(run, "done")
+			}
+		})
+	},
+)
+
+it("retains attention and its speech phases through actual Core loss without another phone request", async () => {
 	await runWithUserContext("user-1", async () => {
-		const scope = { kind: "user" as const, userId: "user-1" }
-		const sessionId = ensureAutonomySession("user", "user-1")
-		const run = createPersistentChatRun(sessionId)
-		autonomySchedules.begin(scope, run.id, run.createdAt)
+		const files = chatStore()
+		const id = "native-display-public-source"
+		fixtureSession(files, id)
+		mkdirSync(join(CLARA_DIR, "shared"), { recursive: true })
 		await enableTestCoreEffects(CLARA_DIR)
 		const initial = {
 			domain: "tool-invoke",
-			op: "autonomy_rest",
+			op: "display_attention",
 			user: "user-1",
-			callId: "native-rest-recovery",
-			args: { minutes: "0.5" },
-			context: { sessionId, invocationId: "rest-recovery" },
+			callId: "native-attention-recovery",
+			args: { message: "Original message", chat_id: id, speak: true, instructions: "Soft voice" },
 		}
-		const path = join(CLARA_DIR, "users/user-1/autonomy/user.json")
+		const request = await invoke(initial)
+		expect(request.error).toBeUndefined()
+		expect(request.next?.effect).toMatchObject({
+			kind: "display-request",
+			path: "/attention",
+			body: { message: "Original message" },
+		})
+		const path = join(CLARA_DIR, "shared/phone-display-link.json")
+		const saved = readFileSync(path, "utf8")
+		await restartTestCoreOwner()
+		const held = await invoke({ ...initial, args: { message: "Changed input" } })
+		expect(held.next?.effect).toEqual(request.next?.effect)
+		expect(readFileSync(path, "utf8")).toBe(saved)
+		const status = {
+			online: true,
+			mode: "face",
+			availability: "available",
+			attention: { id: "accepted", message: "Original message", acknowledged: false },
+		}
+		const accepted = await domainTransport.async<InvocationReply>({
+			...initial,
+			context: { outcome: { result: status } },
+		})
+		expect(accepted.error).toBeUndefined()
+		expect(accepted.next).toMatchObject({ stage: "display-attention-accepted", displayStatus: status })
+		expect(accepted.next?.effect).toBeUndefined()
+		const source = files.path(id)
+		renameSync(source, source + ".held")
 		try {
-			const plan = await domainTransport.async<InvocationReply>(initial)
-			expect(plan.error).toBeUndefined()
-			expect(plan.next).toMatchObject({
-				stage: "rest-call",
-				restFields: { runStatus: "running", runCreatedAt: run.createdAt, minutes: 0.5 },
+			await restartTestCoreOwner()
+			const preparation = await invoke({ ...initial, args: { speak: false } })
+			expect(preparation.error).toBeUndefined()
+			expect(preparation.next?.effect).toEqual({
+				kind: "speech-prepare",
+				input: { input: "Original message", mode: "custom", language: "English", instructions: "Soft voice" },
 			})
-			renameSync(path, path + ".held")
+			const speaking = await invoke({
+				...initial,
+				context: { outcome: { result: { input: "Prepared speech", mode: "custom", language: "English" } } },
+			})
+			expect(speaking.error).toBeUndefined()
+			expect(speaking.next?.effect).toEqual({
+				kind: "display-speech",
+				speech: { text: "Original message", input: "Prepared speech", mode: "custom", language: "English" },
+			})
 			await restartTestCoreOwner()
-			const held = await domainTransport.async<InvocationReply>({ ...initial, args: { minutes: 480 } })
-			expect(held.error).toBeDefined()
-			expect(held).toMatchObject({ next: { stage: "rest-call" } })
-			expect(held.next?.completed).toBeUndefined()
-			expect(existsSync(path)).toBe(false)
-			renameSync(path + ".held", path)
-			const accepted = await invoke({ ...initial, args: { minutes: 480 } })
-			expect(accepted.error).toBeUndefined()
-			expect(accepted.result).toMatchObject({ ok: true, data: { minutes: 0.5, next_wake_at: null } })
-			const saved = readFileSync(path, "utf8")
-			await restartTestCoreOwner()
-			const replay = await invoke({ ...initial, args: { minutes: 20 } })
-			expect(replay.result).toEqual(accepted.result)
+			const done = await invoke({
+				...initial,
+				context: { outcome: { result: { device: "controlled", output: "phone" } } },
+			})
+			expect(done.error).toBeUndefined()
+			expect(done.result).toMatchObject({
+				ok: true,
+				data: { ...status, speech: { played: true, device: "controlled", output: "phone" } },
+			})
 			expect(readFileSync(path, "utf8")).toBe(saved)
-			expect(autonomySchedules.read(scope)?.cycle?.requests).toEqual([{ id: "rest-recovery", minutes: 0.5 }])
+			expect(existsSync(source)).toBe(false)
+			await restartTestCoreOwner()
+			const replay = await invoke({ ...initial, args: {} })
+			expect(replay.result).toEqual(done.result)
+			expect(replay.next?.effect).toBeUndefined()
 			await invoke({ ...initial, context: { acknowledged: true } })
 			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
 		} finally {
+			renameSync(source + ".held", source)
+		}
+	})
+})
+
+it("retains a phone API's known public conversation through actual Core loss and source repair", async () => {
+	await runWithUserContext("user-1", async () => {
+		const files = chatStore(),
+			id = "native-display-api-public"
+		fixtureSession(files, id)
+		await enableTestCoreEffects(CLARA_DIR)
+		const request = { domain: "display-application", op: "chat-available", id }
+		const original = await domainQueryAsync<boolean>(request)
+		expect(original.result).toBe(true)
+		const path = files.path(id)
+		renameSync(path, path + ".held")
+		try {
+			await restartTestCoreOwner()
+			const held = await domainTransport.async<InvocationReply>({ ...request, user: "user-1" })
+			expect(held.error).toBeDefined()
+			expect(held.storage).toBe(true)
+			expect(held.next).toMatchObject({ domain: "display-application", op: "chat-available", id })
+			expect(existsSync(path)).toBe(false)
+			renameSync(path + ".held", path)
+			const repaired = await domainQueryAsync<boolean>(request)
+			expect(repaired.error).toBeUndefined()
+			expect(repaired.result).toBe(true)
+		} finally {
 			if (existsSync(path + ".held")) renameSync(path + ".held", path)
-			await finishRun(run, "done")
 		}
 	})
 })
