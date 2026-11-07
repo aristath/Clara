@@ -269,7 +269,7 @@ func (a *autonomyRequest) restTool() (any, error) {
 	}
 	row, err := Read(str(a.q.Get("directory")), str(a.q.Get("sessionId")))
 	if err != nil {
-		return nil, err
+		return nil, stateStorage(err)
 	}
 	metadata := obj(obj(row.Get("chat")).Get("metadata"))
 	system := obj(parseAutonomyMetadata(string(Encode(metadata.Get("meta")))).Get("system"))
@@ -285,7 +285,7 @@ func (a *autonomyRequest) restTool() (any, error) {
 	defer func() { a.q = previous }()
 	current, err := a.currentSession()
 	if err != nil {
-		return nil, err
+		return nil, stateStorage(err)
 	}
 	if current != str(a.q.Get("sessionId")) {
 		return nil, denied

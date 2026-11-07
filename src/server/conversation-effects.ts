@@ -12,16 +12,31 @@ import { emitActivity } from "$lib/server/observability/activity"
 export async function conversationEffect(action: string, args: Record<string, unknown>): Promise<unknown> {
 	const sessionId = args.sessionId as string
 	switch (action) {
-		case "conversationContext":
+		case "conversationContext": {
 			chatStore().recoverPending()
+			const run = typeof args.sessionId === "string" ? getChatRun(null, args.sessionId) : undefined
 			return {
 				directory: chatStore().directory,
 				notify: chatStore().notificationsEnabled,
 				executionHost: executionHostIdentity,
+				...(typeof args.sessionId === "string"
+					? {
+							run: run
+								? {
+										id: run.id,
+										status: run.status,
+										createdAt: run.createdAt,
+										assistantMessageId: run.assistantMessageId,
+										aborted: run.abort.signal.aborted,
+									}
+								: null,
+						}
+					: {}),
 				running: [...runsById.values()]
 					.filter((run) => run.userId === currentUserId() && run.status === "running")
 					.map((run) => run.sessionId),
 			}
+		}
 		case "conversationRunState":
 			return hasRunningChatRun(sessionId)
 		case "conversationChanges": {

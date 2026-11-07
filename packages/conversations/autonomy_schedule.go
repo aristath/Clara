@@ -49,11 +49,11 @@ func (a *autonomyRequest) schedulePath() (string, error) {
 		return "", err
 	}
 	if err := a.directory(root); err != nil {
-		return "", err
+		return "", stateStorage(err)
 	}
 	dir := filepath.Join(root, "autonomy")
 	if err := a.directory(dir); err != nil {
-		return "", err
+		return "", stateStorage(err)
 	}
 	return filepath.Join(dir, name+".json"), nil
 }
@@ -64,7 +64,8 @@ func autonomyMinutes(v any) bool {
 	return isNumber(v) && !math.IsNaN(num(v)) && !math.IsInf(num(v), 0) && num(v) >= 0 && num(v) <= 480
 }
 
-func (a *autonomyRequest) readSchedule(path string) (*Object, error) {
+func (a *autonomyRequest) readSchedule(path string) (row *Object, err error) {
+	defer func() { err = stateStorage(err) }()
 	data, err := storage.ReadRegularFile(path)
 	if errors.Is(err, storage.ErrNotRegular) || errors.Is(err, syscall.ELOOP) {
 		return nil, errors.New("Chat records must be regular files")
@@ -108,7 +109,8 @@ func decodeSchedule(data []byte) (*Object, error) {
 	return row, nil
 }
 
-func (a *autonomyRequest) saveSchedule(path string, row *Object) error {
+func (a *autonomyRequest) saveSchedule(path string, row *Object) (err error) {
+	defer func() { err = stateStorage(err) }()
 	if err := storage.MkdirAllDurable(filepath.Dir(path), 0700, (*os.File).Sync); err != nil {
 		return err
 	}

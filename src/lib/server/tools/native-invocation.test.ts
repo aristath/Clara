@@ -7,6 +7,11 @@ import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/tes
 import { saveAssetBuffer, renameAsset, getAsset } from "../chat/assets"
 import { testChatFiles, fixtureSession, fixtureMessage } from "../chat/file-test-support"
 import { readChatState } from "../chat/document"
+import { chatStore } from "../chat/file-store"
+import { createPersistentChatRun, finishRun } from "../chat/run-state"
+import { ensureAutonomySession } from "../autonomy/sessions"
+import { autonomySchedules } from "../autonomy/schedule"
+import { thoughtState } from "../inner-voice/store"
 import { domainObservations, domainTransport, domainQueryAsync } from "../core/domain-client"
 import { settingsMutation } from "../core/settings-engine"
 import type { DeviceSettings } from "$lib/types/settings"
@@ -509,6 +514,129 @@ it("retains a media playbook outcome through Core loss and unavailable settings 
 			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
 		} finally {
 			renameSync(path + ".held", path)
+		}
+	})
+})
+
+it("retains native private-thought creation across actual Core loss and source unavailability", async () => {
+	await runWithUserContext("user-1", async () => {
+		const files = chatStore()
+		const sessionId = "native-thought-creation-source"
+		const content = " Original directed private thought 🌿 "
+		fixtureSession(files, sessionId)
+		const messageId = fixtureMessage(files, sessionId, "assistant", {
+			version: 1,
+			parts: [
+				{
+					type: "tool_call",
+					id: "private-create",
+					name: "inner_thought_start",
+					args: JSON.stringify({ content }),
+				},
+			],
+		})
+		await enableTestCoreEffects(CLARA_DIR)
+		const initial = {
+			domain: "tool-invoke",
+			op: "inner_thought_start",
+			user: "user-1",
+			callId: "native-private-create",
+			args: { content },
+			context: { profile: "chat", sessionId, messageId, invocationId: "native-run:private-create" },
+		}
+		const plan = await domainTransport.async<InvocationReply>(initial)
+		expect(plan.error).toBeUndefined()
+		expect(plan.next).toMatchObject({ stage: "thought-call", thoughtFields: { command: "prepare-start", content } })
+		const prepared = await domainTransport.async<InvocationReply>(initial)
+		expect(prepared.error).toBeUndefined()
+		expect(prepared.next).toMatchObject({
+			stage: "thought-call",
+			thoughtFields: { command: "start", recovering: true },
+		})
+		await restartTestCoreOwner()
+		const accepted = await domainTransport.async<InvocationReply>(initial)
+		expect(accepted.error).toBeUndefined()
+		expect(accepted.next?.stage).toBe("thought-notify")
+		const pending = accepted.next?.thoughtReply as { result: { data: { session_id: string } } }
+		const id = pending.result.data.session_id
+		expect(thoughtState(id)?.source).toMatchObject({
+			userId: "user-1",
+			sessionId,
+			messageId,
+			callId: "private-create",
+		})
+		const privateFiles = chatStore("clara")
+		const bytes = readFileSync(privateFiles.path(id), "utf8")
+		const sourcePath = files.path(sessionId)
+		renameSync(sourcePath, sourcePath + ".held")
+		try {
+			await restartTestCoreOwner()
+			const recovered = await invoke({ ...initial, args: { content: "Must not replace accepted thought" } })
+			expect(recovered.error).toBeUndefined()
+			expect(recovered.result).toEqual({
+				ok: true,
+				text: "Thought saved for private reflection.",
+				data: { status: "pending", session_id: id },
+			})
+			expect(readFileSync(privateFiles.path(id), "utf8")).toBe(bytes)
+			expect(existsSync(sourcePath)).toBe(false)
+			await restartTestCoreOwner()
+			const replay = await invoke({ ...initial, args: {} })
+			expect(replay.result).toEqual(recovered.result)
+			expect(readFileSync(privateFiles.path(id), "utf8")).toBe(bytes)
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		} finally {
+			renameSync(sourcePath + ".held", sourcePath)
+		}
+	})
+})
+
+it("retains native rest intent and a known unavailable schedule across actual Core loss", async () => {
+	await runWithUserContext("user-1", async () => {
+		const scope = { kind: "user" as const, userId: "user-1" }
+		const sessionId = ensureAutonomySession("user", "user-1")
+		const run = createPersistentChatRun(sessionId)
+		autonomySchedules.begin(scope, run.id, run.createdAt)
+		await enableTestCoreEffects(CLARA_DIR)
+		const initial = {
+			domain: "tool-invoke",
+			op: "autonomy_rest",
+			user: "user-1",
+			callId: "native-rest-recovery",
+			args: { minutes: "0.5" },
+			context: { sessionId, invocationId: "rest-recovery" },
+		}
+		const path = join(CLARA_DIR, "users/user-1/autonomy/user.json")
+		try {
+			const plan = await domainTransport.async<InvocationReply>(initial)
+			expect(plan.error).toBeUndefined()
+			expect(plan.next).toMatchObject({
+				stage: "rest-call",
+				restFields: { runStatus: "running", runCreatedAt: run.createdAt, minutes: 0.5 },
+			})
+			renameSync(path, path + ".held")
+			await restartTestCoreOwner()
+			const held = await domainTransport.async<InvocationReply>({ ...initial, args: { minutes: 480 } })
+			expect(held.error).toBeDefined()
+			expect(held).toMatchObject({ next: { stage: "rest-call" } })
+			expect(held.next?.completed).toBeUndefined()
+			expect(existsSync(path)).toBe(false)
+			renameSync(path + ".held", path)
+			const accepted = await invoke({ ...initial, args: { minutes: 480 } })
+			expect(accepted.error).toBeUndefined()
+			expect(accepted.result).toMatchObject({ ok: true, data: { minutes: 0.5, next_wake_at: null } })
+			const saved = readFileSync(path, "utf8")
+			await restartTestCoreOwner()
+			const replay = await invoke({ ...initial, args: { minutes: 20 } })
+			expect(replay.result).toEqual(accepted.result)
+			expect(readFileSync(path, "utf8")).toBe(saved)
+			expect(autonomySchedules.read(scope)?.cycle?.requests).toEqual([{ id: "rest-recovery", minutes: 0.5 }])
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		} finally {
+			if (existsSync(path + ".held")) renameSync(path + ".held", path)
+			await finishRun(run, "done")
 		}
 	})
 })

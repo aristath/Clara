@@ -164,6 +164,12 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		if q.Get("stage") == "isolated-prepare" {
 			return h.beginIsolatedTool(ctx, q)
 		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "thought-") {
+			return h.thoughtToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "rest-") {
+			return h.restToolStep(ctx, q)
+		}
 		if q.Get("stage") == "paths" {
 			return h.prepareInvocationPaths(ctx, q)
 		}
@@ -281,6 +287,10 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object {
 	name := stringValue(objectValue(q.Get("toolInvocation")).Get("name"))
 	switch name {
+	case "inner_thought_start", "inner_thought_return", "inner_thought_source", "inner_thought_terminate", "inner_thought_sessions":
+		return h.beginThoughtTool(ctx, q)
+	case "autonomy_rest":
+		return h.beginRestTool(ctx, q)
 	case "run_shell":
 		return h.beginShellTool(ctx, q)
 	case "read_url":
