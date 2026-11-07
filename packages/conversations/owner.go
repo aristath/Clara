@@ -19,6 +19,7 @@ type Owner struct {
 	grants         *Object
 	restored       bool
 	summaries      *Object
+	jobs           *Object
 	summaryVersion uint64
 	push           *pushDeliveryRuntime
 	pushState      *Object
@@ -32,6 +33,7 @@ func (o *Owner) Observe(checkpoint *Object) {
 }
 
 func (o *Owner) observe(checkpoint *Object) {
+	o.observeJobs(checkpoint)
 	if o.push == nil && o.pushState == nil && checkpoint.Get("push") != nil {
 		o.pushState = obj(clone(checkpoint.Get("push")))
 		if o.pushState.Get("running") == false {
@@ -115,12 +117,16 @@ func (o *Owner) Checkpoint() *Object {
 
 func (o *Owner) checkpoint() *Object {
 	o.capturePush()
-	return New("guard", clone(o.guard), "version", float64(o.version), "host", o.host, "grants", clone(o.grants), "push", clone(o.pushState))
+	return New("guard", clone(o.guard), "version", float64(o.version), "host", o.host, "grants", clone(o.grants), "push", clone(o.pushState), "jobs", clone(o.jobs))
 }
 
 // Call retains the original value/error envelope, including special-number
 // encodings inside native transitions. It never invokes execution callbacks.
 func (o *Owner) Call(input *Object, checkpoint *Object) (reply *Object) {
+	return o.call(input, checkpoint, false)
+}
+
+func (o *Owner) call(input *Object, checkpoint *Object, nativeJob bool) (reply *Object) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.capturePush()
@@ -129,12 +135,22 @@ func (o *Owner) Call(input *Object, checkpoint *Object) (reply *Object) {
 		if failure := recover(); failure != nil {
 			reply = New("error", fmt.Sprint(failure))
 		}
+		o.captureJobs(input)
 		o.syncPushGuard(input.Get("action") == "notification" && (input.Get("command") == "post" || input.Get("command") == "register"))
-		reply.Set("checkpoint", o.checkpoint())
+		if !nativeJob {
+			reply.Set("checkpoint", o.checkpoint())
+		}
 	}()
 	q := obj(clone(input))
 	if q == nil {
 		return New("error", "Expected conversation request")
+	}
+	o.restoreJobs(q)
+	if nativeJob && !q.Has("retained") {
+		// A native caller has already restored this owner's observations. Only
+		// an unknown root can lack retained guards; initialize it atomically
+		// with that decision, before another caller can supply newer guards.
+		q.Set("retained", []any{})
 	}
 	o.bindHost(str(q.Get("executionHost")))
 	if q.Get("op") == "access" {
@@ -184,12 +200,13 @@ func (o *Owner) Call(input *Object, checkpoint *Object) (reply *Object) {
 	if o.summaries == nil {
 		o.summaries = New()
 	}
-	cacheRead := q.Get("op") == "read" || q.Get("op") == "autonomy" && q.Get("action") == "application"
+	application := q.Get("op") == "autonomy" && (q.Get("action") == "application" || q.Get("action") == "tool-messages")
+	cacheRead := q.Get("op") == "read" || application
 	var before []byte
 	if cacheRead {
 		before = Encode(o.summaries)
 	}
-	if q.Get("op") == "autonomy" && q.Get("action") == "application" {
+	if application {
 		q.Set("sessionSummaries", o.summaries)
 	}
 	value, err := Run(q)

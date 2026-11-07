@@ -1,0 +1,1311 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"captures": [
+		{
+			"label": "callback-plain",
+			"mode": "callback",
+			"args": {
+				"prompt": " Prompt preserved. "
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": " Answer preserved. "
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"result": " Answer preserved. "
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": " Prompt preserved. "
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "registry-plain",
+			"mode": "registry",
+			"args": {
+				"prompt": " Prompt preserved. "
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": " Answer preserved. "
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"result": " Answer preserved. "
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": " Prompt preserved. "
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "callback-named",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request",
+				"agent": "tester",
+				"reasoning_effort": "high"
+			},
+			"agent": {
+				"id": "tester",
+				"systemPrompt": "Stored Markdown instructions",
+				"temperature": 0.3
+			},
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": "Named answer"
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"result": "Named answer"
+			},
+			"calls": [
+				{
+					"kind": "agent",
+					"id": "tester",
+					"options": {
+						"skills": false
+					}
+				},
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "system",
+								"content": "Stored Markdown instructions"
+							},
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"temperature": 0.3,
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "registry-named",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request",
+				"agent": "tester",
+				"reasoning_effort": "high"
+			},
+			"agent": {
+				"id": "tester",
+				"systemPrompt": "Stored Markdown instructions",
+				"temperature": 0.3
+			},
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": "Named answer"
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"result": "Named answer"
+			},
+			"calls": [
+				{
+					"kind": "agent",
+					"id": "tester",
+					"options": {
+						"skills": false
+					}
+				},
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "system",
+								"content": "Stored Markdown instructions"
+							},
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"temperature": 0.3,
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "callback-empty-agent",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request",
+				"agent": ""
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": "Plain answer"
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"result": "Plain answer"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "registry-empty-agent",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request",
+				"agent": ""
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": "Plain answer"
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"result": "Plain answer"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "callback-missing-prompt",
+			"mode": "callback",
+			"args": {},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "prompt must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-missing-prompt",
+			"mode": "registry",
+			"args": {},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "prompt must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "callback-blank-prompt",
+			"mode": "callback",
+			"args": {
+				"prompt": " "
+			},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "prompt is required"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-blank-prompt",
+			"mode": "registry",
+			"args": {
+				"prompt": " "
+			},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "prompt is required"
+			},
+			"calls": []
+		},
+		{
+			"label": "callback-numeric-prompt",
+			"mode": "callback",
+			"args": {
+				"prompt": 3
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": "Numeric prompt"
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "prompt must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-numeric-prompt",
+			"mode": "registry",
+			"args": {
+				"prompt": 3
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": "Numeric prompt"
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"result": "Numeric prompt"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "3"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "callback-unknown-agent",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request",
+				"agent": "missing"
+			},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Agent 'missing' not found"
+			},
+			"calls": [
+				{
+					"kind": "agent",
+					"id": "missing",
+					"options": {
+						"skills": false
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-unknown-agent",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request",
+				"agent": "missing"
+			},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Agent 'missing' not found"
+			},
+			"calls": [
+				{
+					"kind": "agent",
+					"id": "missing",
+					"options": {
+						"skills": false
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-invalid-agent",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request",
+				"agent": {
+					"id": "tester"
+				}
+			},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "agent must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-invalid-agent",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request",
+				"agent": {
+					"id": "tester"
+				}
+			},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "agent must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "callback-invalid-effort",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request",
+				"reasoning_effort": {
+					"level": "high"
+				}
+			},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "reasoning_effort must be a string"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "registry-invalid-effort",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request",
+				"reasoning_effort": {
+					"level": "high"
+				}
+			},
+			"agent": null,
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "reasoning_effort must be a string"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "callback-empty-answer",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request"
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": "  "
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Agent did not return a complete response; its input remains stored in the job"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "registry-empty-answer",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request"
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "stop",
+						"message": {
+							"content": "  "
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Agent did not return a complete response; its input remains stored in the job"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "callback-unfinished-answer",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request"
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "length",
+						"message": {
+							"content": "Partial"
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Agent did not return a complete response; its input remains stored in the job"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "registry-unfinished-answer",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request"
+			},
+			"agent": null,
+			"completion": {
+				"choices": [
+					{
+						"finish_reason": "length",
+						"message": {
+							"content": "Partial"
+						}
+					}
+				]
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Agent did not return a complete response; its input remains stored in the job"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "callback-missing-choice",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request"
+			},
+			"agent": null,
+			"completion": {
+				"choices": []
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Agent did not return a complete response; its input remains stored in the job"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "registry-missing-choice",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request"
+			},
+			"agent": null,
+			"completion": {
+				"choices": []
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Agent did not return a complete response; its input remains stored in the job"
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "callback-provider-error",
+			"mode": "callback",
+			"args": {
+				"prompt": "Request"
+			},
+			"agent": null,
+			"error": {
+				"message": "Provider interrupted",
+				"code": "CONTROLLED_PROVIDER_ERROR",
+				"outcomeUnknown": true
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Provider interrupted",
+				"code": "CONTROLLED_PROVIDER_ERROR",
+				"outcomeUnknown": true
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		},
+		{
+			"label": "registry-provider-error",
+			"mode": "registry",
+			"args": {
+				"prompt": "Request"
+			},
+			"agent": null,
+			"error": {
+				"message": "Provider interrupted",
+				"code": "CONTROLLED_PROVIDER_ERROR",
+				"outcomeUnknown": true
+			},
+			"settings": {
+				"llmBaseUrl": "http://fixture.invalid/v1",
+				"llmApiKey": "controlled-fixture-key",
+				"defaultModel": "fixture-model"
+			},
+			"contextWindow": 200000,
+			"expected": {
+				"error": "Provider interrupted",
+				"code": "CONTROLLED_PROVIDER_ERROR",
+				"outcomeUnknown": true
+			},
+			"calls": [
+				{
+					"kind": "settings"
+				},
+				{
+					"kind": "busy",
+					"args": ["review", "isolated-agent"]
+				},
+				{
+					"kind": "context",
+					"base": "http://fixture.invalid/v1",
+					"key": "controlled-fixture-key",
+					"model": "fixture-model"
+				},
+				{
+					"kind": "completion",
+					"client": {
+						"baseURL": "http://fixture.invalid/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "normal"
+					},
+					"params": {
+						"model": "fixture-model",
+						"stream": false,
+						"messages": [
+							{
+								"role": "user",
+								"content": "Request"
+							}
+						],
+						"reasoning_effort": "low",
+						"max_tokens": 32768
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				},
+				{
+					"kind": "released"
+				}
+			]
+		}
+	]
+}

@@ -1,15 +1,10 @@
 import { listenToSpeech } from "../audio/listen"
-import { loadDeviceSettings } from "../core/settings"
-import { audioInputs } from "../integrations/audio-input"
-import { recognitionStatus, type RecognitionOptions } from "../integrations/asr"
 import { transcribeAudio } from "../audio/transcription"
-import { optionalStringArg, optionalFiniteNumberArg, type BuiltinTool } from "./types"
-
-const parameters = () => ({
-	language: { type: "string", description: "" },
-	context: { type: "string", description: "" },
-	max_new_tokens: { type: "integer", minimum: 1, description: "" },
-})
+import { loadDeviceSettings } from "../core/settings"
+import { recognitionStatus, type RecognitionOptions } from "../integrations/asr"
+import { audioInputs } from "../integrations/audio-input"
+import { builtinToolDefinition } from "./native-registry.ts"
+import { optionalFiniteNumberArg, optionalStringArg, type BuiltinTool } from "./types"
 
 function options(args: Record<string, unknown>): RecognitionOptions {
 	const language = optionalStringArg(args.language, "language")?.trim()
@@ -27,13 +22,8 @@ function options(args: Record<string, unknown>): RecognitionOptions {
 export const recognitionTools: BuiltinTool[] = [
 	{
 		name: "speech_inputs",
-		definition: {
-			type: "function",
-			function: {
-				name: "speech_inputs",
-				description: "",
-				parameters: { type: "object", properties: {}, additionalProperties: false },
-			},
+		get definition() {
+			return builtinToolDefinition("speech_inputs")
 		},
 		execute: async (_args, ctx) => ({
 			ok: true,
@@ -47,21 +37,8 @@ export const recognitionTools: BuiltinTool[] = [
 	},
 	{
 		name: "transcribe_audio",
-		definition: {
-			type: "function",
-			function: {
-				name: "transcribe_audio",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						audio_path: { type: "string", description: "" },
-						asset_id: { type: "string", description: "" },
-						...parameters(),
-					},
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("transcribe_audio")
 		},
 		execute: async (args, ctx) => {
 			const result = await transcribeAudio(
@@ -77,20 +54,8 @@ export const recognitionTools: BuiltinTool[] = [
 	},
 	{
 		name: "listen_to_speech",
-		definition: {
-			type: "function",
-			function: {
-				name: "listen_to_speech",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						duration_seconds: { type: "integer", minimum: 1, description: "" },
-						...parameters(),
-					},
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("listen_to_speech")
 		},
 		execute: async (args, ctx) => {
 			const recognition = options(args)

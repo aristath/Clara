@@ -8,8 +8,12 @@ import { startClaraServer, type ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
 import { fixtureServiceToken, verifyAuthProfileScenario, type ProfileRequest } from "./test-auth-profile"
 import baseline from "./testdata/auth-profile-baseline.json"
-import { ToolJobExecutor } from "$lib/server/tools/jobs/executor"
-import { testJobStore } from "$lib/server/tools/jobs/test-support"
+import { enqueueToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
+import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
+import { chatStore } from "$lib/server/chat/file-store"
+import { fixtureSession } from "$lib/server/chat/file-test-support"
+const physical = vi.hoisted(() => ({ image: vi.fn() }))
+vi.mock("$lib/server/playbooks/image-render", () => ({ renderImage: physical.image }))
 
 vi.unmock("$lib/server/core/go-engine")
 let core: ClaraServerHandle
@@ -62,31 +66,36 @@ it("preserves the complete predecessor cookie/service/profile scenario through G
 	verifyAuthProfileScenario(request))
 
 it("keeps the real execution owner and resource lease alive across a Go crash and restart", async () => {
-	const store = testJobStore()
+	const store = getToolJobStore()
+	fixtureSession(chatStore(), "execution-fixture")
+	const source = chatStore().appendMessage("execution-fixture", "assistant", "Accepted fixture work")!
 	let release!: () => void
 	const held = new Promise<void>((resolve) => {
 		release = resolve
 	})
-	const execute = vi.fn(async () => {
+	const execute = physical.image.mockImplementation(async () => {
 		await held
 		return { ok: true, text: "accepted fixture output" }
 	})
-	const executor = new ToolJobExecutor(store, { execute })
 	const makeJob = (callId: string) =>
-		store.create({
-			name: "action",
+		enqueueToolJob({
+			name: "image_render",
 			args: {},
 			callId,
-			owner: { userId: "user-1", sessionId: "chat", runId: "run", messageId: 1, workspace: "/tmp" },
+			owner: {
+				userId: "user-1",
+				sessionId: "execution-fixture",
+				runId: "run",
+				messageId: source.id,
+				workspace: "/tmp",
+			},
 			resources: ["test:m1-device"],
 			dependencies: [],
 		})
 	try {
-		const accepted = makeJob("accepted")
-		await executor.tick()
-		await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
-		const waiting = makeJob("waiting-for-same-resource")
-		await executor.tick()
+		const accepted = await makeJob("accepted")
+		await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce(), { timeout: 5000 })
+		const waiting = await makeJob("waiting-for-same-resource")
 		expect(store.get(waiting.id)?.status).toBe("queued")
 		const owner = process.pid,
 			oldFront = front.pid,
@@ -95,7 +104,6 @@ it("keeps the real execution owner and resource lease alive across a Go crash an
 		expect(front.pid).not.toBe(oldFront)
 		expect(front.url).toBe(originalURL)
 		expect(process.pid).toBe(owner)
-		await executor.tick()
 		expect(store.get(accepted.id)?.status).toBe("running")
 		expect(store.get(waiting.id)?.status).toBe("queued")
 		expect(execute).toHaveBeenCalledOnce()
@@ -103,12 +111,12 @@ it("keeps the real execution owner and resource lease alive across a Go crash an
 		expect(response.status).toBe(200)
 		await response.json()
 		release()
-		expect((await executor.wait(accepted.id, undefined, 5000)).result?.text).toBe("accepted fixture output")
-		expect((await executor.wait(waiting.id, undefined, 5000)).status).toBe("succeeded")
+		expect((await waitForToolJob(accepted.id, undefined, 5000)).text).toBe("accepted fixture output")
+		expect((await waitForToolJob(waiting.id, undefined, 5000)).ok).toBe(true)
 		expect(execute).toHaveBeenCalledTimes(2)
 	} finally {
 		release()
-		await executor.shutdown()
+		await stopToolJobs()
 	}
 }, 15000)
 

@@ -399,7 +399,7 @@ async function dispatchMediaGeneration(
 		return output
 	}
 	const settings = await loadSettings()
-	const job = enqueueToolJob({
+	const job = await enqueueToolJob({
 		name,
 		args,
 		callId: "create",

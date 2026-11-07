@@ -1,4 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest"
+import { mkdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { SHARED_DIR } from "../core/paths"
+import { contextPNG, seedContextImage } from "../chat/media-context-test-support"
+import * as speech from "../integrations/tts"
+import { getAssetLocalPath } from "../chat/assets"
 import { normalizeContent } from "@clara/shared"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
@@ -116,8 +122,14 @@ it("forwards every native display and attention control without claiming acknowl
 		attention: { id: "attention", message: "Chosen words", acknowledged: false },
 		audio_playing: false,
 	}
-	const set = vi.spyOn(display, "setDisplay").mockResolvedValue(status)
-	const attention = vi.spyOn(display, "attention").mockResolvedValue(status)
+	const send = vi.spyOn(display, "sendDisplayRequest").mockResolvedValue(status)
+	const prepare = vi
+		.spyOn(speech, "prepareSpeech")
+		.mockResolvedValue({ input: "Chosen words", mode: "custom", language: "English", instructions: "Warm" })
+	const spoken = vi.spyOn(display, "playSpeechOnDisplay").mockResolvedValue({ request_id: "original-speech" })
+	await seedContextImage("saved-media")
+	fixtureSession(chatStore(), "public-chat")
+	mkdirSync(SHARED_DIR, { recursive: true })
 	const run = runIn("native-phone-controls")
 	try {
 		const tools = exposure(run)
@@ -129,7 +141,21 @@ it("forwards every native display and attention control without claiming acknowl
 			brightness: 0.4,
 		}
 		await invoke(run, tools, "display_set", args)
-		expect(set).toHaveBeenCalledExactlyOnceWith(args, expect.any(AbortSignal))
+		expect(send).toHaveBeenCalledExactlyOnceWith(
+			{
+				kind: "display-request",
+				path: "/display",
+				method: "POST",
+				timeoutMs: 120000,
+				file: {
+					path: getAssetLocalPath("saved-media"),
+					size: contextPNG.length,
+					mime: "image/png",
+					metadata: { ...args, mime: "image/png" },
+				},
+			},
+			expect.any(AbortSignal),
+		)
 		const cues = {
 			message: "Chosen words",
 			light: false,
@@ -140,7 +166,42 @@ it("forwards every native display and attention control without claiming acknowl
 			chat_id: "public-chat",
 		}
 		const result = await invoke(run, tools, "display_attention", cues)
-		expect(attention).toHaveBeenCalledExactlyOnceWith(cues, expect.any(AbortSignal))
+		expect(send).toHaveBeenCalledTimes(2)
+		const link = JSON.parse(readFileSync(join(SHARED_DIR, "phone-display-link.json"), "utf8")) as {
+			link: string
+			id: string
+		}
+		expect(link.id).toBe(cues.chat_id)
+		expect(send).toHaveBeenLastCalledWith(
+			{
+				kind: "display-request",
+				path: "/attention",
+				method: "POST",
+				timeoutMs: 15000,
+				body: {
+					message: cues.message,
+					light: cues.light,
+					vibrate: cues.vibrate,
+					sound: cues.sound,
+					link_id: link.link,
+				},
+			},
+			expect.any(AbortSignal),
+		)
+		expect(prepare).toHaveBeenCalledExactlyOnceWith(
+			{ input: cues.message, mode: "custom", language: "English", instructions: cues.instructions },
+			expect.any(AbortSignal),
+		)
+		expect(spoken).toHaveBeenCalledExactlyOnceWith(
+			{
+				text: cues.message,
+				input: cues.message,
+				mode: "custom",
+				language: "English",
+				instructions: cues.instructions,
+			},
+			expect.any(AbortSignal),
+		)
 		expect(result[0].content).toContain("does not mean it was noticed")
 	} finally {
 		await finishRun(run, "done")
@@ -148,7 +209,7 @@ it("forwards every native display and attention control without claiming acknowl
 })
 
 it("does not publish a cancelled native phone request", async () => {
-	const attention = vi.spyOn(display, "attention")
+	const attention = vi.spyOn(display, "sendDisplayRequest")
 	const run = runIn("native-phone-cancel")
 	try {
 		const tools = exposure(run)

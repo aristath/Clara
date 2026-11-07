@@ -5,13 +5,17 @@ import { runWithUserContext, currentUserId } from "../core/users"
 import { chatStore } from "./file-store"
 import { appendChatMessage, createChatSession, updateChatSession } from "./sessions"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { ToolJobExecutor } from "../tools/jobs/executor"
+import { enqueueToolJob, cancelToolJob, startToolJobs, stopToolJobs } from "../tools/jobs/service"
+import type { ToolJob } from "../tools/jobs/model"
 
-const state = vi.hoisted(() => ({ executor: undefined as ToolJobExecutor | undefined }))
-vi.mock("../tools/jobs/service", () => ({ getToolJobExecutor: () => state.executor }))
+const physical = vi.hoisted(() => ({ image: vi.fn(), poll: vi.fn(), cancel: vi.fn() }))
+vi.mock("../playbooks/image-render", () => ({ renderImage: physical.image }))
+vi.mock("../tools/jobs/backend", () => ({ pollVideoJob: physical.poll, cancelVideoJobs: physical.cancel }))
+const releases: (() => void)[] = []
 afterEach(async () => {
-	await state.executor?.shutdown()
-	state.executor = undefined
+	for (const release of releases.splice(0)) release()
+	await stopToolJobs()
+	vi.resetAllMocks()
 })
 
 it.each([false, true])("removes the complete archived=%s file after an active action settles", async (archived) => {
@@ -29,7 +33,7 @@ it.each([false, true])("removes the complete archived=%s file after an active ac
 		const abortObserved = new Promise<void>((resolve) => {
 			acknowledgeAbort = resolve
 		})
-		const execute = vi.fn(async (_job, signal: AbortSignal) => {
+		const execute = physical.image.mockImplementation(async (_job: ToolJob, signal: AbortSignal) => {
 			await new Promise<void>((resolve) =>
 				signal.addEventListener(
 					"abort",
@@ -43,9 +47,9 @@ it.each([false, true])("removes the complete archived=%s file after an active ac
 			await released
 			return { ok: false, text: "Cancelled without another external effect" }
 		})
-		state.executor = new ToolJobExecutor(getToolJobStore(), { execute })
-		state.executor.store.create({
-			name: "read_file",
+		releases.push(release)
+		await enqueueToolJob({
+			name: "image_render",
 			args: { path: "discarded-input" },
 			callId: "accepted",
 			owner: {
@@ -58,8 +62,7 @@ it.each([false, true])("removes the complete archived=%s file after an active ac
 			resources: [],
 			dependencies: [],
 		})
-		await state.executor.tick()
-		await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+		await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce(), { timeout: 5000 })
 		const removed = deleteChatSession(session.id)
 		try {
 			await abortObserved
@@ -89,32 +92,41 @@ it("shares an in-flight external cancellation and preserves the file until cance
 		const cancelExternal = vi.fn(async () => {
 			if (fail) throw new Error("Provider unavailable")
 			await gate
+			cancelled = true
 		})
-		state.executor = new ToolJobExecutor(getToolJobStore(), {
-			execute: () => Promise.resolve({ ok: true, text: "Accepted" }),
-			cancelExternal,
-			poll: () => Promise.resolve({ ok: false, text: "External work cancelled" }),
-		})
-		const job = state.executor.store.create({
-			name: "read_file",
+		physical.cancel.mockImplementation(cancelExternal)
+		let cancelled = false
+		physical.poll.mockImplementation(() =>
+			Promise.resolve(cancelled ? { ok: false, text: "External work cancelled" } : null),
+		)
+		releases.push(release)
+		const store = getToolJobStore()
+		const job = store.create({
+			name: "image_render",
 			args: {},
 			callId: "external",
 			owner: { userId: currentUserId(), sessionId: session.id, runId: "external-test", workspace: "/tmp" },
 			resources: [],
 			dependencies: [],
 		})
-		state.executor.store.claim(job.id)
-		state.executor.store.pending(job.id, [{ kind: "video", id: "accepted-handle" }], { ok: true, text: "Accepted" })
+		store.claim(job.id)
+		store.pending(job.id, [{ kind: "video", id: "accepted-handle" }], { ok: true, text: "Accepted" })
+		startToolJobs()
 		await expect(deleteChatSession(session.id)).rejects.toMatchObject({ status: 503 })
 		expect(existsSync(path)).toBe(true)
 		const failedAttempts = cancelExternal.mock.calls.length
 		fail = false
-		await vi.waitFor(() => expect(cancelExternal.mock.calls.length).toBeGreaterThan(failedAttempts))
+		await vi.waitFor(() => expect(cancelExternal.mock.calls.length).toBeGreaterThan(failedAttempts), {
+			timeout: 5000,
+		})
 		const acceptedAttempt = cancelExternal.mock.calls.length
-		const first = state.executor.cancel(job.id)
-		expect(state.executor.cancel(job.id)).toBe(first)
+		const first = cancelToolJob(job.id)
+		const second = cancelToolJob(job.id)
+		await new Promise((resolve) => setTimeout(resolve, 50))
 		expect(cancelExternal).toHaveBeenCalledTimes(acceptedAttempt)
+		expect(existsSync(path)).toBe(true)
 		release()
-		await vi.waitFor(() => expect(existsSync(path)).toBe(false))
+		await Promise.all([first, second])
+		await vi.waitFor(() => expect(existsSync(path)).toBe(false), { timeout: 5000 })
 	})
 })

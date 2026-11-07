@@ -1,0 +1,293 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"definitions": [
+		{
+			"type": "function",
+			"function": {
+				"name": "z",
+				"description": "Original z"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "Z",
+				"description": "Original Z"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "ä",
+				"description": "Original ä"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "a",
+				"description": "Original a"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "A",
+				"description": "Original A"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "a-b",
+				"description": "Original a-b"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "a_b",
+				"description": "Original a_b"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "a.b",
+				"description": "Original a.b"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "a2",
+				"description": "Original a2"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "a10",
+				"description": "Original a10"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "é",
+				"description": "Original é"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "é",
+				"description": "Original é"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "💗",
+				"description": "Original 💗"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "🐶",
+				"description": "Original 🐶"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "α",
+				"description": "Original α"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "Ω",
+				"description": "Original Ω"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "read_doc",
+				"description": "Original read_doc"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "read_file",
+				"description": "Original read_file"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "led_set",
+				"description": "Original led_set"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "\ud800",
+				"description": "Original \ud800"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "\udc00",
+				"description": "Original \udc00"
+			}
+		},
+		{
+			"type": "function",
+			"function": {
+				"name": "�",
+				"description": "Original �"
+			}
+		}
+	],
+	"expected": [
+		{
+			"name": "read_doc",
+			"description": "Original read_doc",
+			"category": "Documentation",
+			"source": "builtin"
+		},
+		{
+			"name": "read_file",
+			"description": "Original read_file",
+			"category": "Files",
+			"source": "builtin"
+		},
+		{
+			"name": "led_set",
+			"description": "Original led_set",
+			"category": "Lighting",
+			"source": "builtin"
+		},
+		{
+			"name": "🐶",
+			"description": "Original 🐶",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "💗",
+			"description": "Original 💗",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "a",
+			"description": "Original a",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "A",
+			"description": "Original A",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "ä",
+			"description": "Original ä",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "a_b",
+			"description": "Original a_b",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "a-b",
+			"description": "Original a-b",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "a.b",
+			"description": "Original a.b",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "a10",
+			"description": "Original a10",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "a2",
+			"description": "Original a2",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "é",
+			"description": "Original é",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "é",
+			"description": "Original é",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "z",
+			"description": "Original z",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "Z",
+			"description": "Original Z",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "α",
+			"description": "Original α",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "Ω",
+			"description": "Original Ω",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "\ud800",
+			"description": "Original \ud800",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "\udc00",
+			"description": "Original \udc00",
+			"category": "Other",
+			"source": "builtin"
+		},
+		{
+			"name": "�",
+			"description": "Original �",
+			"category": "Other",
+			"source": "builtin"
+		}
+	]
+}

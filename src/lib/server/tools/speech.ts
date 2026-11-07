@@ -1,19 +1,20 @@
+import { isSpeechPlayback, SPEECH_RECIPE_MIME, speechInput, speechSettings } from "@clara/shared/speech"
 import { randomUUID } from "node:crypto"
-import { join } from "node:path"
-import { SPEECH_RECIPE_MIME, speechSettings, speechInput, isSpeechPlayback } from "@clara/shared/speech"
-import { appRoot } from "../core/app-root"
 import { readFile, stat } from "node:fs/promises"
+import { join } from "node:path"
 import { getAsset, getAssetPath, saveAssetBuffer } from "../chat/assets"
+import { appRoot } from "../core/app-root"
+import { loadDeviceSettings } from "../core/settings"
+import { playSpeechOnDisplay } from "../display/client"
+import { playSpeech } from "../integrations/speech-replay"
 import {
+	createSpeechClonePrompt,
 	prepareSpeech,
 	speechAudio,
-	createSpeechClonePrompt,
 	speechVoices,
 	type SpeechInput,
 } from "../integrations/tts"
-import { playSpeechOnDisplay } from "../display/client"
-import { playSpeech } from "../integrations/speech-replay"
-import { loadDeviceSettings } from "../core/settings"
+import { builtinToolDefinition } from "./native-registry.ts"
 import {
 	optionalBooleanArg,
 	optionalStringArg,
@@ -24,82 +25,28 @@ import {
 	type ToolResult,
 } from "./types"
 
-import { speechGenerationOptions, speechGenerationParameters } from "./speech-parameters"
-
-const stringOrBatch = () => ({
-	anyOf: [{ type: "string" }, { type: "array", items: { type: "string" }, minItems: 1, maxItems: 8 }],
-	description: "",
-})
+import { speechGenerationOptions } from "./speech-parameters"
 
 export const speechTools: BuiltinTool[] = [
 	{
 		name: "speech_voices",
-		definition: {
-			type: "function",
-			function: {
-				name: "speech_voices",
-				description: "",
-				parameters: { type: "object", properties: {}, additionalProperties: false },
-			},
+		get definition() {
+			return builtinToolDefinition("speech_voices")
 		},
 		execute: async (_args, ctx) =>
 			`${await readFile(join(appRoot(), "docs", "qwen-tts.md"), "utf8")}\n\n${JSON.stringify(await speechVoices(ctx?.signal))}`,
 	},
 	{
 		name: "generate_speech",
-		definition: {
-			type: "function",
-			function: {
-				name: "generate_speech",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						text: stringOrBatch(),
-						output: { type: "string", enum: ["clara", "phone"], description: "" },
-						mode: { type: "string", enum: ["custom", "design", "clone"], description: "" },
-						language: stringOrBatch(),
-						voice: stringOrBatch(),
-						instructions: stringOrBatch(),
-						voice_description: stringOrBatch(),
-						reference_path: stringOrBatch(),
-						reference_text: stringOrBatch(),
-						filename: stringOrBatch(),
-						voice_clone_prompt: stringOrBatch(),
-						x_vector_only_mode: {
-							anyOf: [
-								{ type: "boolean" },
-								{ type: "array", items: { type: "boolean" }, minItems: 1, maxItems: 8 },
-							],
-							description: "",
-						},
-						...speechGenerationParameters,
-					},
-					required: ["text"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("generate_speech")
 		},
 		execute: executeSpeech,
 	},
 	{
 		name: "create_speech_clone_prompt",
-		definition: {
-			type: "function",
-			function: {
-				name: "create_speech_clone_prompt",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						reference_path: { type: "string", description: "" },
-						reference_text: { type: "string", description: "" },
-						x_vector_only_mode: { type: "boolean", description: "" },
-					},
-					required: ["reference_path"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("create_speech_clone_prompt")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()

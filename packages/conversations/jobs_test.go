@@ -69,7 +69,7 @@ func TestJobPublicationPreservesConcurrentChatEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = f.publish(id, "chat", action, nil, str(snapshot.Get("fingerprint")))
-	var unavailable *jobStorageError
+	var unavailable *JobStorageError
 	if !errors.As(err, &unavailable) {
 		t.Fatalf("conflict is not retryable: %v", err)
 	}

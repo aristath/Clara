@@ -11,7 +11,8 @@ import { createPersistentChatRun, emitRunParts, finishRun } from "../../chat/run
 import { getToolJobStore } from "../jobs/runtime-store"
 import type { ToolJob } from "../jobs/store"
 import type { ToolResult } from "../types"
-import { workflowCoordinator } from "./runtime"
+import { nativeWorkflowFixture } from "./test-support"
+import { startChatMessageQueue } from "../../chat/message-queue"
 import { fixtureIteration } from "./test-support"
 import { parseWorkflow } from "./spec"
 import { workflowCall } from "./engine"
@@ -66,7 +67,10 @@ it("matches actual TypeScript workflow decisions, requests and canonical records
 			fixtureSession(chatStore(), "chat")
 			fixtureMessage(chatStore(), "chat", "assistant", textContent("Parent action"), 10000)
 			const jobs = getToolJobStore(),
-				coordinator = workflowCoordinator(jobs)
+				coordinator = nativeWorkflowFixture(jobs, (changed) => {
+					if (changed) chatStore().notifyNativeSessionChange()
+					startChatMessageQueue()
+				})
 			const job = jobs.create({
 				name: tool,
 				args,

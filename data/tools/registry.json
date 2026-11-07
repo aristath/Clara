@@ -1,0 +1,6596 @@
+[
+	{
+		"name": "chat_follow_up",
+		"category": "Chat",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "chat_follow_up",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"seconds": {
+							"type": "number",
+							"default": 30,
+							"description": ""
+						}
+					},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "autonomy_rest",
+		"category": "Autonomy",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "autonomy_rest",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"minutes": {
+							"type": "number",
+							"default": 5,
+							"description": ""
+						}
+					},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "subconscious_topics",
+		"category": "Subconscious topics",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "subconscious_topics",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"action": {
+							"type": "string",
+							"enum": ["list", "read", "create", "update", "delete"],
+							"description": ""
+						},
+						"name": {
+							"type": "string",
+							"description": ""
+						},
+						"content": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["action"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "inner_thought_sessions",
+		"category": "Inner voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "inner_thought_sessions",
+				"description": "During self-directed time, list my active or technically paused private thought sessions. Supply session_id to resume a paused session. This never copies a transcript or changes an archived session.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"session_id": {
+							"type": "string"
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "inner_thought_start",
+		"category": "Inner voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "inner_thought_start",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"content": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["content"]
+				}
+			}
+		}
+	},
+	{
+		"name": "inner_thought_return",
+		"category": "Inner voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "inner_thought_return",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"content": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["content"]
+				}
+			}
+		}
+	},
+	{
+		"name": "inner_thought_terminate",
+		"category": "Inner voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "inner_thought_terminate",
+				"description": "End and archive this private thought session without returning an answer. No reason, conclusion or arguments are required. Available only in its private thought-specific session.",
+				"parameters": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "inner_thought_source",
+		"category": "Inner voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "inner_thought_source",
+				"description": "Read the originating message and up to two neighboring messages from this thought's bound source conversation. No account or chat selection is accepted.",
+				"parameters": {
+					"type": "object",
+					"properties": {}
+				}
+			}
+		}
+	},
+	{
+		"name": "presence_write",
+		"category": "Presence",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "presence_write",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"text": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["text"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "presence_read",
+		"category": "Presence",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "presence_read",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": ""
+						},
+						"before": {
+							"type": "string",
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "foreach",
+		"category": "Loops",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "foreach",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "object",
+							"description": "",
+							"properties": {
+								"tool": {
+									"type": "string",
+									"description": "Tool name for a direct call. Omit when using prompt."
+								},
+								"args": {
+									"type": "object",
+									"description": "Arguments template. {\"$loop\":\"item\"} inserts the current item with its original JSON type; item.field, index and previous.data.field are also supported."
+								},
+								"prompt": {
+									"type": "string",
+									"description": "Task for a tool-capable agent. Optional placeholders: {{item}}, {{index}}, {{previous}}."
+								},
+								"agent": {
+									"type": "string",
+									"description": "Optional configured agent name."
+								},
+								"reasoning_effort": {
+									"type": "string",
+									"description": "Optional worker reasoning level for a prompt body. Defaults to the lowest configured level. Choose from the model-supported reasoning levels in Settings."
+								},
+								"system_prompt": {
+									"type": "string",
+									"description": "Optional additional worker instructions."
+								}
+							},
+							"allOf": [
+								{
+									"oneOf": [
+										{
+											"required": ["tool"],
+											"not": {
+												"required": ["prompt"]
+											}
+										},
+										{
+											"required": ["prompt"],
+											"not": {
+												"required": ["tool"]
+											}
+										}
+									]
+								}
+							],
+							"additionalProperties": false
+						},
+						"on_error": {
+							"type": "string",
+							"enum": ["stop", "continue"],
+							"description": ""
+						},
+						"items": {
+							"type": "array",
+							"items": {},
+							"description": ""
+						},
+						"concurrency": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 64,
+							"default": 1,
+							"description": ""
+						}
+					},
+					"required": ["body", "items"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "repeat",
+		"category": "Loops",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "repeat",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "object",
+							"description": "",
+							"properties": {
+								"tool": {
+									"type": "string",
+									"description": "Tool name for a direct call. Omit when using prompt."
+								},
+								"args": {
+									"type": "object",
+									"description": "Arguments template. {\"$loop\":\"item\"} inserts the current item with its original JSON type; item.field, index and previous.data.field are also supported."
+								},
+								"prompt": {
+									"type": "string",
+									"description": "Task for a tool-capable agent. Optional placeholders: {{item}}, {{index}}, {{previous}}."
+								},
+								"agent": {
+									"type": "string",
+									"description": "Optional configured agent name."
+								},
+								"reasoning_effort": {
+									"type": "string",
+									"description": "Optional worker reasoning level for a prompt body. Defaults to the lowest configured level. Choose from the model-supported reasoning levels in Settings."
+								},
+								"system_prompt": {
+									"type": "string",
+									"description": "Optional additional worker instructions."
+								}
+							},
+							"allOf": [
+								{
+									"oneOf": [
+										{
+											"required": ["tool"],
+											"not": {
+												"required": ["prompt"]
+											}
+										},
+										{
+											"required": ["prompt"],
+											"not": {
+												"required": ["tool"]
+											}
+										}
+									]
+								}
+							],
+							"additionalProperties": false
+						},
+						"on_error": {
+							"type": "string",
+							"enum": ["stop", "continue"],
+							"description": ""
+						},
+						"count": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						},
+						"until": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"equals": {}
+							},
+							"required": ["path", "equals"],
+							"additionalProperties": false,
+							"description": ""
+						},
+						"max_iterations": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						},
+						"interval_seconds": {
+							"type": "number",
+							"minimum": 0,
+							"description": ""
+						}
+					},
+					"required": ["body"],
+					"allOf": [
+						{
+							"oneOf": [
+								{
+									"required": ["count"],
+									"not": {
+										"required": ["until"]
+									}
+								},
+								{
+									"required": ["until", "max_iterations"],
+									"not": {
+										"required": ["count"]
+									}
+								}
+							]
+						}
+					],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "loop_results",
+		"category": "Loops",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "loop_results",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"job_id": {
+							"type": "string",
+							"description": ""
+						},
+						"offset": {
+							"type": "integer",
+							"minimum": 0,
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 100,
+							"description": ""
+						}
+					},
+					"required": ["job_id"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "control_lighting",
+		"category": "Lighting",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "control_lighting",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"animation": {
+							"type": "object",
+							"description": "",
+							"additionalProperties": false,
+							"required": ["type"],
+							"properties": {
+								"type": {
+									"type": "string",
+									"enum": ["heartbeat", "breathe", "aurora", "rainbow", "sunrise"],
+									"description": "Effect: heartbeat, breathe, aurora, rainbow, or sunrise."
+								},
+								"colors": {
+									"type": "array",
+									"minItems": 1,
+									"maxItems": 24,
+									"items": {
+										"type": "string"
+									},
+									"description": "Animation palette of RGB hex colors, with or without #. Heartbeat/breathe: [background,pulse], e.g. [\"#000000\",\"#aaaaaa\"]. A single color means a pulse over black. Other effects use the supplied ordered palette. Omit to retain that effect's original palette."
+								},
+								"rate": {
+									"type": "number",
+									"exclusiveMinimum": 0,
+									"description": "Positive rate per minute. Heartbeat: BPM, counting each complete paired lub-dub as ONE heartbeat; rate=90 means 90 complete heartbeats per minute. Breathe: breaths per minute. Other effects: complete animation cycles per minute. Omit to retain the effect's original cadence."
+								},
+								"repeat": {
+									"type": "integer",
+									"minimum": 0,
+									"description": "Optional complete cycle count. 0 loops until stopped/replaced. Defaults to looping, except sunrise which plays once."
+								}
+							}
+						},
+						"color": {
+							"type": "string",
+							"description": ""
+						},
+						"colors": {
+							"type": "array",
+							"minItems": 1,
+							"maxItems": 24,
+							"items": {
+								"type": "string"
+							},
+							"description": ""
+						},
+						"target": {
+							"type": "string",
+							"enum": ["all", "top", "bottom"],
+							"description": ""
+						},
+						"transition_ms": {
+							"type": "number",
+							"minimum": 0,
+							"description": ""
+						},
+						"easing": {
+							"type": "string",
+							"enum": ["linear", "smooth", "ease-in", "ease-out"],
+							"description": ""
+						},
+						"action": {
+							"type": "string",
+							"enum": ["status", "stop", "off"],
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "led_status",
+		"category": "Lighting",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "led_status",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "led_set",
+		"category": "Lighting",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "led_set",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"color": {
+							"type": "string",
+							"description": ""
+						},
+						"colors": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"minItems": 1,
+							"maxItems": 24,
+							"description": ""
+						},
+						"target": {
+							"type": "string",
+							"enum": ["all", "top", "bottom"],
+							"description": ""
+						},
+						"transition_ms": {
+							"type": "number",
+							"minimum": 0,
+							"description": ""
+						},
+						"easing": {
+							"type": "string",
+							"enum": ["linear", "smooth", "ease-in", "ease-out"],
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "led_animations",
+		"category": "Lighting",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "led_animations",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"name": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "led_animation_save",
+		"category": "Lighting",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "led_animation_save",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"name": {
+							"type": "string",
+							"pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+							"description": ""
+						},
+						"description": {
+							"type": "string",
+							"description": ""
+						},
+						"steps": {
+							"type": "array",
+							"minItems": 1,
+							"maxItems": 4096,
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"colors": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"minItems": 1,
+										"maxItems": 24,
+										"description": "One RGB hex color fills both fans; two specify top/bottom; 24 address individual LEDs."
+									},
+									"fade_ms": {
+										"type": "number",
+										"minimum": 0,
+										"description": "Fade from the preceding frame over this many milliseconds; default 0."
+									},
+									"hold_ms": {
+										"type": "number",
+										"minimum": 0,
+										"description": "Hold the target frame for this many milliseconds; default 0."
+									},
+									"easing": {
+										"type": "string",
+										"enum": ["linear", "smooth", "ease-in", "ease-out"],
+										"description": "Interpolation curve; default smooth."
+									}
+								},
+								"required": ["colors"]
+							},
+							"description": ""
+						},
+						"repeat": {
+							"type": "integer",
+							"minimum": 0,
+							"description": ""
+						}
+					},
+					"required": ["name", "description", "steps"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "led_animation_play",
+		"category": "Lighting",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "led_animation_play",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"name": {
+							"type": "string",
+							"description": ""
+						},
+						"steps": {
+							"type": "array",
+							"minItems": 1,
+							"maxItems": 4096,
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"colors": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"minItems": 1,
+										"maxItems": 24,
+										"description": "One RGB hex color fills both fans; two specify top/bottom; 24 address individual LEDs."
+									},
+									"fade_ms": {
+										"type": "number",
+										"minimum": 0,
+										"description": "Fade from the preceding frame over this many milliseconds; default 0."
+									},
+									"hold_ms": {
+										"type": "number",
+										"minimum": 0,
+										"description": "Hold the target frame for this many milliseconds; default 0."
+									},
+									"easing": {
+										"type": "string",
+										"enum": ["linear", "smooth", "ease-in", "ease-out"],
+										"description": "Interpolation curve; default smooth."
+									}
+								},
+								"required": ["colors"]
+							},
+							"description": ""
+						},
+						"repeat": {
+							"type": "integer",
+							"minimum": 0,
+							"description": ""
+						}
+					},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "led_stop",
+		"category": "Lighting",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "led_stop",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"off": {
+							"type": "boolean",
+							"description": ""
+						}
+					},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "display_status",
+		"category": "Display",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "display_status",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "display_set",
+		"category": "Display",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "display_set",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"mode": {
+							"type": "string",
+							"enum": ["face", "media", "text", "rest", "gallery"],
+							"description": ""
+						},
+						"expression": {
+							"type": "string",
+							"enum": ["calm", "happy", "curious", "thoughtful", "playful", "sleepy"],
+							"description": ""
+						},
+						"text": {
+							"type": "string",
+							"description": ""
+						},
+						"asset_id": {
+							"type": "string",
+							"description": ""
+						},
+						"brightness": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 1,
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "display_attention",
+		"category": "Display",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "display_attention",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"message": {
+							"type": "string",
+							"description": ""
+						},
+						"light": {
+							"type": "boolean",
+							"description": ""
+						},
+						"vibrate": {
+							"type": "boolean",
+							"description": ""
+						},
+						"sound": {
+							"type": "boolean",
+							"description": ""
+						},
+						"speak": {
+							"type": "boolean",
+							"description": ""
+						},
+						"instructions": {
+							"type": "string",
+							"description": ""
+						},
+						"chat_id": {
+							"type": "string",
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "tool_job_status",
+		"category": "Tool jobs",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "tool_job_status",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"job_id": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["job_id"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "tool_job_wait",
+		"category": "Tool jobs",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "tool_job_wait",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"job_id": {
+							"type": "string",
+							"description": ""
+						},
+						"timeout_seconds": {
+							"type": "number",
+							"minimum": 0,
+							"description": ""
+						}
+					},
+					"required": ["job_id"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "tool_job_cancel",
+		"category": "Tool jobs",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "tool_job_cancel",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"job_id": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["job_id"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "read_tool_result",
+		"category": "Tool jobs",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "read_tool_result",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"result_id": {
+							"type": "string",
+							"description": ""
+						},
+						"offset": {
+							"type": "number",
+							"description": ""
+						},
+						"max_chars": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["result_id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "read_file",
+		"category": "Files",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "read_file",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"offset": {
+							"type": "number",
+							"description": ""
+						},
+						"max_chars": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["path"]
+				}
+			}
+		}
+	},
+	{
+		"name": "write_file",
+		"category": "Files",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "write_file",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"content": {
+							"type": "string",
+							"description": ""
+						},
+						"append": {
+							"type": "boolean",
+							"description": ""
+						}
+					},
+					"required": ["path", "content"]
+				}
+			}
+		}
+	},
+	{
+		"name": "list_directory",
+		"category": "Files",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "list_directory",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["path"]
+				}
+			}
+		}
+	},
+	{
+		"name": "list_docs",
+		"category": "Documentation",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "list_docs",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "read_doc",
+		"category": "Documentation",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "read_doc",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["path"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "scratchpad_read",
+		"category": "Scratchpad",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "scratchpad_read",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"max_bytes": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["path"]
+				}
+			}
+		}
+	},
+	{
+		"name": "scratchpad_write",
+		"category": "Scratchpad",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "scratchpad_write",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"content": {
+							"type": "string",
+							"description": ""
+						},
+						"mode": {
+							"type": "string",
+							"enum": ["overwrite", "append"],
+							"description": ""
+						}
+					},
+					"required": ["path", "content"]
+				}
+			}
+		}
+	},
+	{
+		"name": "scratchpad_list",
+		"category": "Scratchpad",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "scratchpad_list",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"recursive": {
+							"type": "boolean",
+							"description": ""
+						},
+						"limit": {
+							"type": "number",
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "scratchpad_json_read",
+		"category": "Scratchpad",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "scratchpad_json_read",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["path"]
+				}
+			}
+		}
+	},
+	{
+		"name": "scratchpad_json_write",
+		"category": "Scratchpad",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "scratchpad_json_write",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"value": {
+							"description": ""
+						}
+					},
+					"required": ["path", "value"]
+				}
+			}
+		}
+	},
+	{
+		"name": "conversation_memory_read",
+		"category": "Conversation memory",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "conversation_memory_read",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"offset": {
+							"type": "integer",
+							"minimum": 0,
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "conversation_memory_write",
+		"category": "Conversation memory",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "conversation_memory_write",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"content": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["content"]
+				}
+			}
+		}
+	},
+	{
+		"name": "run_shell",
+		"category": "Shell",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "run_shell",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"command": {
+							"type": "string",
+							"description": ""
+						},
+						"cwd": {
+							"type": "string",
+							"description": ""
+						},
+						"timeout": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["command"]
+				}
+			}
+		}
+	},
+	{
+		"name": "read_url",
+		"category": "Web",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "read_url",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"url": {
+							"type": "string",
+							"description": ""
+						},
+						"include_content": {
+							"type": "boolean",
+							"description": ""
+						},
+						"refresh": {
+							"type": "boolean",
+							"description": ""
+						}
+					},
+					"required": ["url"]
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_ingredient_search",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_ingredient_search",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"query": {
+							"type": "string",
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["query"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_ingredient_profile",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_ingredient_profile",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"ingredient": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["ingredient"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_neighbors",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_neighbors",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"ingredient": {
+							"type": "string",
+							"description": ""
+						},
+						"perspective": {
+							"type": "string",
+							"enum": ["recipe_context", "cooc", "practical", "balanced", "core", "chemistry", "chem"],
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["ingredient"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_find_pairings",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_find_pairings",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"ingredients": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"minItems": 1,
+							"description": ""
+						},
+						"perspective": {
+							"type": "string",
+							"enum": [
+								"recipe_context",
+								"cooc",
+								"practical",
+								"balanced",
+								"core",
+								"chemistry",
+								"chem",
+								"all"
+							],
+							"description": ""
+						},
+						"diet": {
+							"type": "string",
+							"enum": ["any", "vegetarian", "vegan"],
+							"description": ""
+						},
+						"include_groups": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"minItems": 1,
+							"description": ""
+						},
+						"exclude_groups": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"minItems": 1,
+							"description": ""
+						},
+						"exclude_ingredients": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"minItems": 1,
+							"description": ""
+						},
+						"candidates": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"minItems": 1,
+							"description": ""
+						},
+						"candidate_query": {
+							"type": "string",
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["ingredients"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_pairing_score",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_pairing_score",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"ingredient_a": {
+							"type": "string",
+							"description": ""
+						},
+						"ingredient_b": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["ingredient_a", "ingredient_b"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_dish_analysis",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_dish_analysis",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"ingredients": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"minItems": 2,
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						},
+						"pair_offset": {
+							"type": "integer",
+							"minimum": 0,
+							"description": ""
+						},
+						"pair_limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["ingredients"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_compare_perspectives",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_compare_perspectives",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"ingredient": {
+							"type": "string",
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["ingredient"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_morph",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_morph",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"seed": {
+							"type": "string",
+							"description": ""
+						},
+						"perspective": {
+							"type": "string",
+							"enum": ["recipe_context", "cooc", "practical", "balanced", "core", "chemistry", "chem"],
+							"description": ""
+						},
+						"target": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": ["ingredient", "direction", "mode"]
+								},
+								"name": {
+									"type": "string"
+								}
+							},
+							"required": ["kind", "name"],
+							"additionalProperties": false,
+							"description": ""
+						},
+						"angle_degrees": {
+							"type": "number",
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["seed", "target"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_pareto_navigate",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_pareto_navigate",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"seed": {
+							"type": "string",
+							"description": ""
+						},
+						"perspective": {
+							"type": "string",
+							"enum": ["recipe_context", "cooc", "practical", "balanced", "core", "chemistry", "chem"],
+							"description": ""
+						},
+						"target": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": ["ingredient", "direction", "mode"]
+								},
+								"name": {
+									"type": "string"
+								}
+							},
+							"required": ["kind", "name"],
+							"additionalProperties": false,
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["seed", "target"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_list_targets",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_list_targets",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"perspective": {
+							"type": "string",
+							"enum": ["recipe_context", "cooc", "practical", "balanced", "core", "chemistry", "chem"],
+							"description": ""
+						},
+						"kind": {
+							"type": "string",
+							"enum": ["direction", "mode"],
+							"description": ""
+						},
+						"query": {
+							"type": "string",
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["kind"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_closest_modes",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_closest_modes",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"ingredient": {
+							"type": "string",
+							"description": ""
+						},
+						"perspective": {
+							"type": "string",
+							"enum": ["recipe_context", "cooc", "practical", "balanced", "core", "chemistry", "chem"],
+							"description": ""
+						},
+						"kind": {
+							"type": "string",
+							"enum": ["binary", "continuous", "factor"],
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"required": ["ingredient"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_cultural_profile",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_cultural_profile",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"ingredient": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["ingredient"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "cooking_compare_targets",
+		"category": "Cooking",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "cooking_compare_targets",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"perspective": {
+							"type": "string",
+							"enum": ["recipe_context", "cooc", "practical", "balanced", "core", "chemistry", "chem"],
+							"description": ""
+						},
+						"target_a": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": ["ingredient", "direction", "mode"]
+								},
+								"name": {
+									"type": "string"
+								}
+							},
+							"required": ["kind", "name"],
+							"additionalProperties": false,
+							"description": ""
+						},
+						"target_b": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": ["ingredient", "direction", "mode"]
+								},
+								"name": {
+									"type": "string"
+								}
+							},
+							"required": ["kind", "name"],
+							"additionalProperties": false,
+							"description": ""
+						}
+					},
+					"required": ["target_a", "target_b"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "select_identity_references",
+		"category": "Media",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "select_identity_references",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"prompt": {
+							"type": "string",
+							"minLength": 1,
+							"description": ""
+						}
+					},
+					"required": ["prompt"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "automation_add",
+		"category": "Automations",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "automation_add",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"name": {
+							"type": "string",
+							"description": ""
+						},
+						"trigger": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": ["time", "calendar", "todo", "clara"]
+								},
+								"at": {
+									"anyOf": [
+										{
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"year": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 9999,
+													"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+												},
+												"month": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 12,
+													"description": "Month number from 1 to 12."
+												},
+												"day": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 31,
+													"description": "Day of month."
+												},
+												"hour": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 23,
+													"description": "Hour from 0 to 23."
+												},
+												"minute": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 59,
+													"description": "Minute from 0 to 59."
+												},
+												"second": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 59,
+													"description": "Second from 0 to 59."
+												},
+												"millisecond": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 999,
+													"description": "Millisecond from 0 to 999."
+												},
+												"timeZone": {
+													"type": "string",
+													"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+												}
+											},
+											"required": ["year", "month", "day"]
+										},
+										{
+											"type": "string",
+											"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+										}
+									]
+								},
+								"recurrence": {
+									"anyOf": [
+										{
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"@type": {
+													"type": "string",
+													"enum": ["RecurrenceRule"],
+													"description": "Must be RecurrenceRule."
+												},
+												"frequency": {
+													"type": "string",
+													"enum": [
+														"yearly",
+														"monthly",
+														"weekly",
+														"daily",
+														"hourly",
+														"minutely",
+														"secondly"
+													],
+													"description": "Repeat frequency."
+												},
+												"interval": {
+													"type": "integer",
+													"minimum": 1,
+													"description": "Repeat every N frequency periods."
+												},
+												"firstDayOfWeek": {
+													"type": "string",
+													"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+													"description": "Week start for weekly rules."
+												},
+												"byDay": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "object",
+														"additionalProperties": false,
+														"properties": {
+															"@type": {
+																"type": "string",
+																"enum": ["NDay"],
+																"description": "Must be NDay."
+															},
+															"day": {
+																"type": "string",
+																"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+																"description": "Weekday code."
+															},
+															"nthOfPeriod": {
+																"type": "integer",
+																"minimum": -53,
+																"maximum": 53,
+																"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+															}
+														},
+														"required": ["@type", "day"]
+													},
+													"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+												},
+												"byMonth": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "string",
+														"enum": [
+															"1",
+															"2",
+															"3",
+															"4",
+															"5",
+															"6",
+															"7",
+															"8",
+															"9",
+															"10",
+															"11",
+															"12"
+														]
+													},
+													"description": "Month filters as JSCalendar month strings."
+												},
+												"byMonthDay": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": -31,
+														"maximum": 31
+													},
+													"description": "Day-of-month filters. Do not use 0."
+												},
+												"byYearDay": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": -366,
+														"maximum": 366
+													},
+													"description": "Day-of-year filters. Do not use 0."
+												},
+												"byWeekNo": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": -53,
+														"maximum": 53
+													},
+													"description": "ISO week-number filters. Do not use 0."
+												},
+												"byHour": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 23
+													},
+													"description": "Hour filters."
+												},
+												"byMinute": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 59
+													},
+													"description": "Minute filters."
+												},
+												"bySecond": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 60
+													},
+													"description": "Second filters."
+												},
+												"bySetPosition": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": -366,
+														"maximum": 366
+													},
+													"description": "Position filter within the generated candidate set. Do not use 0."
+												},
+												"count": {
+													"type": "integer",
+													"minimum": 1,
+													"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+												},
+												"until": {
+													"type": "string",
+													"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+												},
+												"rscale": {
+													"type": "string",
+													"enum": ["gregorian"],
+													"description": "Only gregorian is supported."
+												},
+												"skip": {
+													"type": "string",
+													"enum": ["omit"],
+													"description": "Only omit is supported; invalid generated dates are skipped."
+												}
+											},
+											"required": ["@type", "frequency"]
+										},
+										{
+											"type": "null"
+										}
+									]
+								},
+								"event": {
+									"type": "string",
+									"enum": [
+										"created",
+										"updated",
+										"deleted",
+										"starting",
+										"completed",
+										"reopened",
+										"due"
+									]
+								},
+								"minutesBefore": {
+									"type": "integer"
+								},
+								"todoId": {
+									"type": "integer"
+								},
+								"query": {
+									"type": "string"
+								},
+								"tags": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"eventTypes": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"description": ""
+						},
+						"action": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": ["record", "notify", "todo_create", "ask_clara"]
+								},
+								"title": {
+									"type": "string"
+								},
+								"body": {
+									"type": "string"
+								},
+								"destination": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"prompt": {
+									"type": "string"
+								},
+								"tags": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"description": ""
+						},
+						"authority": {
+							"type": "string",
+							"enum": ["observation", "recommendation", "preparation", "confirmation", "execution"],
+							"description": ""
+						},
+						"enabled": {
+							"type": "boolean",
+							"description": ""
+						},
+						"cooldown_minutes": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 43200,
+							"description": ""
+						},
+						"retention_days": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 3650,
+							"description": ""
+						}
+					},
+					"required": ["name", "trigger", "action", "authority"]
+				}
+			}
+		}
+	},
+	{
+		"name": "automation_change",
+		"category": "Automations",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "automation_change",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": ""
+						},
+						"expected_revision": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						},
+						"name": {
+							"type": "string",
+							"description": ""
+						},
+						"trigger": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": ["time", "calendar", "todo", "clara"]
+								},
+								"at": {
+									"anyOf": [
+										{
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"year": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 9999,
+													"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+												},
+												"month": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 12,
+													"description": "Month number from 1 to 12."
+												},
+												"day": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 31,
+													"description": "Day of month."
+												},
+												"hour": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 23,
+													"description": "Hour from 0 to 23."
+												},
+												"minute": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 59,
+													"description": "Minute from 0 to 59."
+												},
+												"second": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 59,
+													"description": "Second from 0 to 59."
+												},
+												"millisecond": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 999,
+													"description": "Millisecond from 0 to 999."
+												},
+												"timeZone": {
+													"type": "string",
+													"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+												}
+											},
+											"required": ["year", "month", "day"]
+										},
+										{
+											"type": "string",
+											"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+										}
+									]
+								},
+								"recurrence": {
+									"anyOf": [
+										{
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"@type": {
+													"type": "string",
+													"enum": ["RecurrenceRule"],
+													"description": "Must be RecurrenceRule."
+												},
+												"frequency": {
+													"type": "string",
+													"enum": [
+														"yearly",
+														"monthly",
+														"weekly",
+														"daily",
+														"hourly",
+														"minutely",
+														"secondly"
+													],
+													"description": "Repeat frequency."
+												},
+												"interval": {
+													"type": "integer",
+													"minimum": 1,
+													"description": "Repeat every N frequency periods."
+												},
+												"firstDayOfWeek": {
+													"type": "string",
+													"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+													"description": "Week start for weekly rules."
+												},
+												"byDay": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "object",
+														"additionalProperties": false,
+														"properties": {
+															"@type": {
+																"type": "string",
+																"enum": ["NDay"],
+																"description": "Must be NDay."
+															},
+															"day": {
+																"type": "string",
+																"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+																"description": "Weekday code."
+															},
+															"nthOfPeriod": {
+																"type": "integer",
+																"minimum": -53,
+																"maximum": 53,
+																"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+															}
+														},
+														"required": ["@type", "day"]
+													},
+													"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+												},
+												"byMonth": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "string",
+														"enum": [
+															"1",
+															"2",
+															"3",
+															"4",
+															"5",
+															"6",
+															"7",
+															"8",
+															"9",
+															"10",
+															"11",
+															"12"
+														]
+													},
+													"description": "Month filters as JSCalendar month strings."
+												},
+												"byMonthDay": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": -31,
+														"maximum": 31
+													},
+													"description": "Day-of-month filters. Do not use 0."
+												},
+												"byYearDay": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": -366,
+														"maximum": 366
+													},
+													"description": "Day-of-year filters. Do not use 0."
+												},
+												"byWeekNo": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": -53,
+														"maximum": 53
+													},
+													"description": "ISO week-number filters. Do not use 0."
+												},
+												"byHour": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 23
+													},
+													"description": "Hour filters."
+												},
+												"byMinute": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 59
+													},
+													"description": "Minute filters."
+												},
+												"bySecond": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 60
+													},
+													"description": "Second filters."
+												},
+												"bySetPosition": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "integer",
+														"minimum": -366,
+														"maximum": 366
+													},
+													"description": "Position filter within the generated candidate set. Do not use 0."
+												},
+												"count": {
+													"type": "integer",
+													"minimum": 1,
+													"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+												},
+												"until": {
+													"type": "string",
+													"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+												},
+												"rscale": {
+													"type": "string",
+													"enum": ["gregorian"],
+													"description": "Only gregorian is supported."
+												},
+												"skip": {
+													"type": "string",
+													"enum": ["omit"],
+													"description": "Only omit is supported; invalid generated dates are skipped."
+												}
+											},
+											"required": ["@type", "frequency"]
+										},
+										{
+											"type": "null"
+										}
+									]
+								},
+								"event": {
+									"type": "string",
+									"enum": [
+										"created",
+										"updated",
+										"deleted",
+										"starting",
+										"completed",
+										"reopened",
+										"due"
+									]
+								},
+								"minutesBefore": {
+									"type": "integer"
+								},
+								"todoId": {
+									"type": "integer"
+								},
+								"query": {
+									"type": "string"
+								},
+								"tags": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"eventTypes": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"description": ""
+						},
+						"action": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": ["record", "notify", "todo_create", "ask_clara"]
+								},
+								"title": {
+									"type": "string"
+								},
+								"body": {
+									"type": "string"
+								},
+								"destination": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"prompt": {
+									"type": "string"
+								},
+								"tags": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"description": ""
+						},
+						"authority": {
+							"type": "string",
+							"enum": ["observation", "recommendation", "preparation", "confirmation", "execution"],
+							"description": ""
+						},
+						"enabled": {
+							"type": "boolean",
+							"description": ""
+						},
+						"cooldown_minutes": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 43200,
+							"description": ""
+						},
+						"retention_days": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 3650,
+							"description": ""
+						}
+					},
+					"required": ["id", "expected_revision"]
+				}
+			}
+		}
+	},
+	{
+		"name": "automation_archive",
+		"category": "Automations",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "automation_archive",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": ""
+						},
+						"expected_revision": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						},
+						"restore": {
+							"type": "boolean",
+							"description": ""
+						}
+					},
+					"required": ["id", "expected_revision"]
+				}
+			}
+		}
+	},
+	{
+		"name": "automation_query",
+		"category": "Automations",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "automation_query",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"query": {
+							"type": "string",
+							"description": ""
+						},
+						"archived": {
+							"type": "string",
+							"enum": ["active", "archived", "all"],
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "automation_history",
+		"category": "Automations",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "automation_history",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 500,
+							"description": ""
+						},
+						"after_id": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "event_item_add",
+		"category": "Events",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "event_item_add",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"title": {
+							"type": "string",
+							"description": ""
+						},
+						"description": {
+							"type": "string",
+							"description": ""
+						},
+						"all_day": {
+							"type": "boolean",
+							"description": ""
+						},
+						"metadata": {
+							"type": "object",
+							"description": ""
+						},
+						"at": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"year": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 9999,
+											"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+										},
+										"month": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 12,
+											"description": "Month number from 1 to 12."
+										},
+										"day": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 31,
+											"description": "Day of month."
+										},
+										"hour": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 23,
+											"description": "Hour from 0 to 23."
+										},
+										"minute": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59,
+											"description": "Minute from 0 to 59."
+										},
+										"second": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59,
+											"description": "Second from 0 to 59."
+										},
+										"millisecond": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 999,
+											"description": "Millisecond from 0 to 999."
+										},
+										"timeZone": {
+											"type": "string",
+											"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+										}
+									}
+								},
+								{
+									"type": "string",
+									"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+								}
+							],
+							"description": ""
+						},
+						"duration": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": ""
+						},
+						"recurrence": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"@type": {
+											"type": "string",
+											"enum": ["RecurrenceRule"],
+											"description": "Must be RecurrenceRule."
+										},
+										"frequency": {
+											"type": "string",
+											"enum": [
+												"yearly",
+												"monthly",
+												"weekly",
+												"daily",
+												"hourly",
+												"minutely",
+												"secondly"
+											],
+											"description": "Repeat frequency."
+										},
+										"interval": {
+											"type": "integer",
+											"minimum": 1,
+											"description": "Repeat every N frequency periods."
+										},
+										"firstDayOfWeek": {
+											"type": "string",
+											"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+											"description": "Week start for weekly rules."
+										},
+										"byDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"@type": {
+														"type": "string",
+														"enum": ["NDay"],
+														"description": "Must be NDay."
+													},
+													"day": {
+														"type": "string",
+														"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+														"description": "Weekday code."
+													},
+													"nthOfPeriod": {
+														"type": "integer",
+														"minimum": -53,
+														"maximum": 53,
+														"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+													}
+												},
+												"required": ["@type", "day"]
+											},
+											"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+										},
+										"byMonth": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "string",
+												"enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+											},
+											"description": "Month filters as JSCalendar month strings."
+										},
+										"byMonthDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -31,
+												"maximum": 31
+											},
+											"description": "Day-of-month filters. Do not use 0."
+										},
+										"byYearDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -366,
+												"maximum": 366
+											},
+											"description": "Day-of-year filters. Do not use 0."
+										},
+										"byWeekNo": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -53,
+												"maximum": 53
+											},
+											"description": "ISO week-number filters. Do not use 0."
+										},
+										"byHour": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 23
+											},
+											"description": "Hour filters."
+										},
+										"byMinute": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59
+											},
+											"description": "Minute filters."
+										},
+										"bySecond": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 60
+											},
+											"description": "Second filters."
+										},
+										"bySetPosition": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -366,
+												"maximum": 366
+											},
+											"description": "Position filter within the generated candidate set. Do not use 0."
+										},
+										"count": {
+											"type": "integer",
+											"minimum": 1,
+											"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+										},
+										"until": {
+											"type": "string",
+											"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+										},
+										"rscale": {
+											"type": "string",
+											"enum": ["gregorian"],
+											"description": "Only gregorian is supported."
+										},
+										"skip": {
+											"type": "string",
+											"enum": ["omit"],
+											"description": "Only omit is supported; invalid generated dates are skipped."
+										}
+									},
+									"required": ["@type", "frequency"]
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": ""
+						},
+						"inclusion_rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"@type": {
+										"type": "string",
+										"enum": ["RecurrenceRule"],
+										"description": "Must be RecurrenceRule."
+									},
+									"frequency": {
+										"type": "string",
+										"enum": [
+											"yearly",
+											"monthly",
+											"weekly",
+											"daily",
+											"hourly",
+											"minutely",
+											"secondly"
+										],
+										"description": "Repeat frequency."
+									},
+									"interval": {
+										"type": "integer",
+										"minimum": 1,
+										"description": "Repeat every N frequency periods."
+									},
+									"firstDayOfWeek": {
+										"type": "string",
+										"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+										"description": "Week start for weekly rules."
+									},
+									"byDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"@type": {
+													"type": "string",
+													"enum": ["NDay"],
+													"description": "Must be NDay."
+												},
+												"day": {
+													"type": "string",
+													"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+													"description": "Weekday code."
+												},
+												"nthOfPeriod": {
+													"type": "integer",
+													"minimum": -53,
+													"maximum": 53,
+													"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+												}
+											},
+											"required": ["@type", "day"]
+										},
+										"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+									},
+									"byMonth": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "string",
+											"enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+										},
+										"description": "Month filters as JSCalendar month strings."
+									},
+									"byMonthDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -31,
+											"maximum": 31
+										},
+										"description": "Day-of-month filters. Do not use 0."
+									},
+									"byYearDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -366,
+											"maximum": 366
+										},
+										"description": "Day-of-year filters. Do not use 0."
+									},
+									"byWeekNo": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -53,
+											"maximum": 53
+										},
+										"description": "ISO week-number filters. Do not use 0."
+									},
+									"byHour": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 23
+										},
+										"description": "Hour filters."
+									},
+									"byMinute": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59
+										},
+										"description": "Minute filters."
+									},
+									"bySecond": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 60
+										},
+										"description": "Second filters."
+									},
+									"bySetPosition": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -366,
+											"maximum": 366
+										},
+										"description": "Position filter within the generated candidate set. Do not use 0."
+									},
+									"count": {
+										"type": "integer",
+										"minimum": 1,
+										"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+									},
+									"until": {
+										"type": "string",
+										"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+									},
+									"rscale": {
+										"type": "string",
+										"enum": ["gregorian"],
+										"description": "Only gregorian is supported."
+									},
+									"skip": {
+										"type": "string",
+										"enum": ["omit"],
+										"description": "Only omit is supported; invalid generated dates are skipped."
+									}
+								},
+								"required": ["@type", "frequency"]
+							},
+							"description": "Additional recurrence rules, combined with recurrence. Matching dates appear once."
+						},
+						"additional_dates": {
+							"type": "array",
+							"items": {
+								"anyOf": [
+									{
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"year": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 9999,
+												"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+											},
+											"month": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 12,
+												"description": "Month number from 1 to 12."
+											},
+											"day": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 31,
+												"description": "Day of month."
+											},
+											"hour": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 23,
+												"description": "Hour from 0 to 23."
+											},
+											"minute": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59,
+												"description": "Minute from 0 to 59."
+											},
+											"second": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59,
+												"description": "Second from 0 to 59."
+											},
+											"millisecond": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 999,
+												"description": "Millisecond from 0 to 999."
+											},
+											"timeZone": {
+												"type": "string",
+												"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+											}
+										}
+									},
+									{
+										"type": "string",
+										"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+									}
+								]
+							},
+							"description": "Additional explicit occurrences."
+						},
+						"excluded_dates": {
+							"type": "array",
+							"items": {
+								"anyOf": [
+									{
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"year": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 9999,
+												"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+											},
+											"month": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 12,
+												"description": "Month number from 1 to 12."
+											},
+											"day": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 31,
+												"description": "Day of month."
+											},
+											"hour": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 23,
+												"description": "Hour from 0 to 23."
+											},
+											"minute": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59,
+												"description": "Minute from 0 to 59."
+											},
+											"second": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59,
+												"description": "Second from 0 to 59."
+											},
+											"millisecond": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 999,
+												"description": "Millisecond from 0 to 999."
+											},
+											"timeZone": {
+												"type": "string",
+												"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+											}
+										}
+									},
+									{
+										"type": "string",
+										"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+									}
+								]
+							},
+							"description": "Occurrences excluded by their original start date."
+						},
+						"exclusion_rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"@type": {
+										"type": "string",
+										"enum": ["RecurrenceRule"],
+										"description": "Must be RecurrenceRule."
+									},
+									"frequency": {
+										"type": "string",
+										"enum": [
+											"yearly",
+											"monthly",
+											"weekly",
+											"daily",
+											"hourly",
+											"minutely",
+											"secondly"
+										],
+										"description": "Repeat frequency."
+									},
+									"interval": {
+										"type": "integer",
+										"minimum": 1,
+										"description": "Repeat every N frequency periods."
+									},
+									"firstDayOfWeek": {
+										"type": "string",
+										"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+										"description": "Week start for weekly rules."
+									},
+									"byDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"@type": {
+													"type": "string",
+													"enum": ["NDay"],
+													"description": "Must be NDay."
+												},
+												"day": {
+													"type": "string",
+													"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+													"description": "Weekday code."
+												},
+												"nthOfPeriod": {
+													"type": "integer",
+													"minimum": -53,
+													"maximum": 53,
+													"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+												}
+											},
+											"required": ["@type", "day"]
+										},
+										"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+									},
+									"byMonth": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "string",
+											"enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+										},
+										"description": "Month filters as JSCalendar month strings."
+									},
+									"byMonthDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -31,
+											"maximum": 31
+										},
+										"description": "Day-of-month filters. Do not use 0."
+									},
+									"byYearDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -366,
+											"maximum": 366
+										},
+										"description": "Day-of-year filters. Do not use 0."
+									},
+									"byWeekNo": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -53,
+											"maximum": 53
+										},
+										"description": "ISO week-number filters. Do not use 0."
+									},
+									"byHour": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 23
+										},
+										"description": "Hour filters."
+									},
+									"byMinute": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59
+										},
+										"description": "Minute filters."
+									},
+									"bySecond": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 60
+										},
+										"description": "Second filters."
+									},
+									"bySetPosition": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -366,
+											"maximum": 366
+										},
+										"description": "Position filter within the generated candidate set. Do not use 0."
+									},
+									"count": {
+										"type": "integer",
+										"minimum": 1,
+										"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+									},
+									"until": {
+										"type": "string",
+										"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+									},
+									"rscale": {
+										"type": "string",
+										"enum": ["gregorian"],
+										"description": "Only gregorian is supported."
+									},
+									"skip": {
+										"type": "string",
+										"enum": ["omit"],
+										"description": "Only omit is supported; invalid generated dates are skipped."
+									}
+								},
+								"required": ["@type", "frequency"]
+							},
+							"description": "Exclude occurrences matching these recurrence rules."
+						},
+						"exceptions": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"original_start": {
+										"type": "integer",
+										"description": "Original occurrence start in epoch milliseconds, returned by event_query."
+									},
+									"replacement": {
+										"anyOf": [
+											{
+												"type": "null"
+											},
+											{
+												"type": "object",
+												"properties": {
+													"title": {
+														"type": "string"
+													},
+													"description": {
+														"type": "string"
+													},
+													"at": {
+														"anyOf": [
+															{
+																"type": "object",
+																"additionalProperties": false,
+																"properties": {
+																	"year": {
+																		"type": "integer",
+																		"minimum": 1,
+																		"maximum": 9999,
+																		"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+																	},
+																	"month": {
+																		"type": "integer",
+																		"minimum": 1,
+																		"maximum": 12,
+																		"description": "Month number from 1 to 12."
+																	},
+																	"day": {
+																		"type": "integer",
+																		"minimum": 1,
+																		"maximum": 31,
+																		"description": "Day of month."
+																	},
+																	"hour": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 23,
+																		"description": "Hour from 0 to 23."
+																	},
+																	"minute": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 59,
+																		"description": "Minute from 0 to 59."
+																	},
+																	"second": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 59,
+																		"description": "Second from 0 to 59."
+																	},
+																	"millisecond": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 999,
+																		"description": "Millisecond from 0 to 999."
+																	},
+																	"timeZone": {
+																		"type": "string",
+																		"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+																	}
+																}
+															},
+															{
+																"type": "string",
+																"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+															}
+														]
+													},
+													"all_day": {
+														"type": "boolean"
+													},
+													"duration": {
+														"type": "string"
+													},
+													"metadata": {
+														"type": "object"
+													}
+												},
+												"required": ["title", "at"],
+												"additionalProperties": false
+											}
+										]
+									}
+								},
+								"required": ["original_start"],
+								"additionalProperties": false
+							},
+							"description": "A missing/null replacement cancels one occurrence; otherwise it moves or edits it."
+						}
+					},
+					"required": ["title", "at"]
+				}
+			}
+		}
+	},
+	{
+		"name": "event_item_change",
+		"category": "Events",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "event_item_change",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "number",
+							"description": ""
+						},
+						"title": {
+							"type": "string",
+							"description": ""
+						},
+						"description": {
+							"type": "string",
+							"description": ""
+						},
+						"all_day": {
+							"type": "boolean",
+							"description": ""
+						},
+						"metadata": {
+							"type": "object",
+							"description": ""
+						},
+						"at": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"year": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 9999,
+											"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+										},
+										"month": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 12,
+											"description": "Month number from 1 to 12."
+										},
+										"day": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 31,
+											"description": "Day of month."
+										},
+										"hour": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 23,
+											"description": "Hour from 0 to 23."
+										},
+										"minute": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59,
+											"description": "Minute from 0 to 59."
+										},
+										"second": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59,
+											"description": "Second from 0 to 59."
+										},
+										"millisecond": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 999,
+											"description": "Millisecond from 0 to 999."
+										},
+										"timeZone": {
+											"type": "string",
+											"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+										}
+									}
+								},
+								{
+									"type": "string",
+									"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+								}
+							],
+							"description": ""
+						},
+						"duration": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": ""
+						},
+						"recurrence": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"@type": {
+											"type": "string",
+											"enum": ["RecurrenceRule"],
+											"description": "Must be RecurrenceRule."
+										},
+										"frequency": {
+											"type": "string",
+											"enum": [
+												"yearly",
+												"monthly",
+												"weekly",
+												"daily",
+												"hourly",
+												"minutely",
+												"secondly"
+											],
+											"description": "Repeat frequency."
+										},
+										"interval": {
+											"type": "integer",
+											"minimum": 1,
+											"description": "Repeat every N frequency periods."
+										},
+										"firstDayOfWeek": {
+											"type": "string",
+											"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+											"description": "Week start for weekly rules."
+										},
+										"byDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"@type": {
+														"type": "string",
+														"enum": ["NDay"],
+														"description": "Must be NDay."
+													},
+													"day": {
+														"type": "string",
+														"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+														"description": "Weekday code."
+													},
+													"nthOfPeriod": {
+														"type": "integer",
+														"minimum": -53,
+														"maximum": 53,
+														"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+													}
+												},
+												"required": ["@type", "day"]
+											},
+											"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+										},
+										"byMonth": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "string",
+												"enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+											},
+											"description": "Month filters as JSCalendar month strings."
+										},
+										"byMonthDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -31,
+												"maximum": 31
+											},
+											"description": "Day-of-month filters. Do not use 0."
+										},
+										"byYearDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -366,
+												"maximum": 366
+											},
+											"description": "Day-of-year filters. Do not use 0."
+										},
+										"byWeekNo": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -53,
+												"maximum": 53
+											},
+											"description": "ISO week-number filters. Do not use 0."
+										},
+										"byHour": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 23
+											},
+											"description": "Hour filters."
+										},
+										"byMinute": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59
+											},
+											"description": "Minute filters."
+										},
+										"bySecond": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 60
+											},
+											"description": "Second filters."
+										},
+										"bySetPosition": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -366,
+												"maximum": 366
+											},
+											"description": "Position filter within the generated candidate set. Do not use 0."
+										},
+										"count": {
+											"type": "integer",
+											"minimum": 1,
+											"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+										},
+										"until": {
+											"type": "string",
+											"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+										},
+										"rscale": {
+											"type": "string",
+											"enum": ["gregorian"],
+											"description": "Only gregorian is supported."
+										},
+										"skip": {
+											"type": "string",
+											"enum": ["omit"],
+											"description": "Only omit is supported; invalid generated dates are skipped."
+										}
+									},
+									"required": ["@type", "frequency"]
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": ""
+						},
+						"inclusion_rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"@type": {
+										"type": "string",
+										"enum": ["RecurrenceRule"],
+										"description": "Must be RecurrenceRule."
+									},
+									"frequency": {
+										"type": "string",
+										"enum": [
+											"yearly",
+											"monthly",
+											"weekly",
+											"daily",
+											"hourly",
+											"minutely",
+											"secondly"
+										],
+										"description": "Repeat frequency."
+									},
+									"interval": {
+										"type": "integer",
+										"minimum": 1,
+										"description": "Repeat every N frequency periods."
+									},
+									"firstDayOfWeek": {
+										"type": "string",
+										"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+										"description": "Week start for weekly rules."
+									},
+									"byDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"@type": {
+													"type": "string",
+													"enum": ["NDay"],
+													"description": "Must be NDay."
+												},
+												"day": {
+													"type": "string",
+													"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+													"description": "Weekday code."
+												},
+												"nthOfPeriod": {
+													"type": "integer",
+													"minimum": -53,
+													"maximum": 53,
+													"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+												}
+											},
+											"required": ["@type", "day"]
+										},
+										"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+									},
+									"byMonth": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "string",
+											"enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+										},
+										"description": "Month filters as JSCalendar month strings."
+									},
+									"byMonthDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -31,
+											"maximum": 31
+										},
+										"description": "Day-of-month filters. Do not use 0."
+									},
+									"byYearDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -366,
+											"maximum": 366
+										},
+										"description": "Day-of-year filters. Do not use 0."
+									},
+									"byWeekNo": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -53,
+											"maximum": 53
+										},
+										"description": "ISO week-number filters. Do not use 0."
+									},
+									"byHour": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 23
+										},
+										"description": "Hour filters."
+									},
+									"byMinute": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59
+										},
+										"description": "Minute filters."
+									},
+									"bySecond": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 60
+										},
+										"description": "Second filters."
+									},
+									"bySetPosition": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -366,
+											"maximum": 366
+										},
+										"description": "Position filter within the generated candidate set. Do not use 0."
+									},
+									"count": {
+										"type": "integer",
+										"minimum": 1,
+										"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+									},
+									"until": {
+										"type": "string",
+										"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+									},
+									"rscale": {
+										"type": "string",
+										"enum": ["gregorian"],
+										"description": "Only gregorian is supported."
+									},
+									"skip": {
+										"type": "string",
+										"enum": ["omit"],
+										"description": "Only omit is supported; invalid generated dates are skipped."
+									}
+								},
+								"required": ["@type", "frequency"]
+							},
+							"description": "Additional recurrence rules, combined with recurrence. Matching dates appear once."
+						},
+						"additional_dates": {
+							"type": "array",
+							"items": {
+								"anyOf": [
+									{
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"year": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 9999,
+												"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+											},
+											"month": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 12,
+												"description": "Month number from 1 to 12."
+											},
+											"day": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 31,
+												"description": "Day of month."
+											},
+											"hour": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 23,
+												"description": "Hour from 0 to 23."
+											},
+											"minute": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59,
+												"description": "Minute from 0 to 59."
+											},
+											"second": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59,
+												"description": "Second from 0 to 59."
+											},
+											"millisecond": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 999,
+												"description": "Millisecond from 0 to 999."
+											},
+											"timeZone": {
+												"type": "string",
+												"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+											}
+										}
+									},
+									{
+										"type": "string",
+										"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+									}
+								]
+							},
+							"description": "Additional explicit occurrences."
+						},
+						"excluded_dates": {
+							"type": "array",
+							"items": {
+								"anyOf": [
+									{
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"year": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 9999,
+												"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+											},
+											"month": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 12,
+												"description": "Month number from 1 to 12."
+											},
+											"day": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 31,
+												"description": "Day of month."
+											},
+											"hour": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 23,
+												"description": "Hour from 0 to 23."
+											},
+											"minute": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59,
+												"description": "Minute from 0 to 59."
+											},
+											"second": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59,
+												"description": "Second from 0 to 59."
+											},
+											"millisecond": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 999,
+												"description": "Millisecond from 0 to 999."
+											},
+											"timeZone": {
+												"type": "string",
+												"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+											}
+										}
+									},
+									{
+										"type": "string",
+										"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+									}
+								]
+							},
+							"description": "Occurrences excluded by their original start date."
+						},
+						"exclusion_rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"@type": {
+										"type": "string",
+										"enum": ["RecurrenceRule"],
+										"description": "Must be RecurrenceRule."
+									},
+									"frequency": {
+										"type": "string",
+										"enum": [
+											"yearly",
+											"monthly",
+											"weekly",
+											"daily",
+											"hourly",
+											"minutely",
+											"secondly"
+										],
+										"description": "Repeat frequency."
+									},
+									"interval": {
+										"type": "integer",
+										"minimum": 1,
+										"description": "Repeat every N frequency periods."
+									},
+									"firstDayOfWeek": {
+										"type": "string",
+										"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+										"description": "Week start for weekly rules."
+									},
+									"byDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"@type": {
+													"type": "string",
+													"enum": ["NDay"],
+													"description": "Must be NDay."
+												},
+												"day": {
+													"type": "string",
+													"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+													"description": "Weekday code."
+												},
+												"nthOfPeriod": {
+													"type": "integer",
+													"minimum": -53,
+													"maximum": 53,
+													"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+												}
+											},
+											"required": ["@type", "day"]
+										},
+										"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+									},
+									"byMonth": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "string",
+											"enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+										},
+										"description": "Month filters as JSCalendar month strings."
+									},
+									"byMonthDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -31,
+											"maximum": 31
+										},
+										"description": "Day-of-month filters. Do not use 0."
+									},
+									"byYearDay": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -366,
+											"maximum": 366
+										},
+										"description": "Day-of-year filters. Do not use 0."
+									},
+									"byWeekNo": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -53,
+											"maximum": 53
+										},
+										"description": "ISO week-number filters. Do not use 0."
+									},
+									"byHour": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 23
+										},
+										"description": "Hour filters."
+									},
+									"byMinute": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59
+										},
+										"description": "Minute filters."
+									},
+									"bySecond": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 60
+										},
+										"description": "Second filters."
+									},
+									"bySetPosition": {
+										"type": "array",
+										"minItems": 1,
+										"items": {
+											"type": "integer",
+											"minimum": -366,
+											"maximum": 366
+										},
+										"description": "Position filter within the generated candidate set. Do not use 0."
+									},
+									"count": {
+										"type": "integer",
+										"minimum": 1,
+										"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+									},
+									"until": {
+										"type": "string",
+										"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+									},
+									"rscale": {
+										"type": "string",
+										"enum": ["gregorian"],
+										"description": "Only gregorian is supported."
+									},
+									"skip": {
+										"type": "string",
+										"enum": ["omit"],
+										"description": "Only omit is supported; invalid generated dates are skipped."
+									}
+								},
+								"required": ["@type", "frequency"]
+							},
+							"description": "Exclude occurrences matching these recurrence rules."
+						},
+						"exceptions": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"original_start": {
+										"type": "integer",
+										"description": "Original occurrence start in epoch milliseconds, returned by event_query."
+									},
+									"replacement": {
+										"anyOf": [
+											{
+												"type": "null"
+											},
+											{
+												"type": "object",
+												"properties": {
+													"title": {
+														"type": "string"
+													},
+													"description": {
+														"type": "string"
+													},
+													"at": {
+														"anyOf": [
+															{
+																"type": "object",
+																"additionalProperties": false,
+																"properties": {
+																	"year": {
+																		"type": "integer",
+																		"minimum": 1,
+																		"maximum": 9999,
+																		"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+																	},
+																	"month": {
+																		"type": "integer",
+																		"minimum": 1,
+																		"maximum": 12,
+																		"description": "Month number from 1 to 12."
+																	},
+																	"day": {
+																		"type": "integer",
+																		"minimum": 1,
+																		"maximum": 31,
+																		"description": "Day of month."
+																	},
+																	"hour": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 23,
+																		"description": "Hour from 0 to 23."
+																	},
+																	"minute": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 59,
+																		"description": "Minute from 0 to 59."
+																	},
+																	"second": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 59,
+																		"description": "Second from 0 to 59."
+																	},
+																	"millisecond": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 999,
+																		"description": "Millisecond from 0 to 999."
+																	},
+																	"timeZone": {
+																		"type": "string",
+																		"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+																	}
+																}
+															},
+															{
+																"type": "string",
+																"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+															}
+														]
+													},
+													"all_day": {
+														"type": "boolean"
+													},
+													"duration": {
+														"type": "string"
+													},
+													"metadata": {
+														"type": "object"
+													}
+												},
+												"required": ["title", "at"],
+												"additionalProperties": false
+											}
+										]
+									}
+								},
+								"required": ["original_start"],
+								"additionalProperties": false
+							},
+							"description": "A missing/null replacement cancels one occurrence; otherwise it moves or edits it."
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "event_item_remove",
+		"category": "Events",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "event_item_remove",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "event_item_show",
+		"category": "Events",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "event_item_show",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "event_query",
+		"category": "Events",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "event_query",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"query": {
+							"type": "string",
+							"description": ""
+						},
+						"from": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"year": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 9999,
+											"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+										},
+										"month": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 12,
+											"description": "Month number from 1 to 12."
+										},
+										"day": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 31,
+											"description": "Day of month."
+										},
+										"hour": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 23,
+											"description": "Hour from 0 to 23."
+										},
+										"minute": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59,
+											"description": "Minute from 0 to 59."
+										},
+										"second": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59,
+											"description": "Second from 0 to 59."
+										},
+										"millisecond": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 999,
+											"description": "Millisecond from 0 to 999."
+										},
+										"timeZone": {
+											"type": "string",
+											"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+										}
+									}
+								},
+								{
+									"type": "string",
+									"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+								}
+							],
+							"description": ""
+						},
+						"to": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"year": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 9999,
+											"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+										},
+										"month": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 12,
+											"description": "Month number from 1 to 12."
+										},
+										"day": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 31,
+											"description": "Day of month."
+										},
+										"hour": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 23,
+											"description": "Hour from 0 to 23."
+										},
+										"minute": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59,
+											"description": "Minute from 0 to 59."
+										},
+										"second": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 59,
+											"description": "Second from 0 to 59."
+										},
+										"millisecond": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 999,
+											"description": "Millisecond from 0 to 999."
+										},
+										"timeZone": {
+											"type": "string",
+											"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+										}
+									}
+								},
+								{
+									"type": "string",
+									"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+								}
+							],
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"description": "Page size."
+						},
+						"cursor": {
+							"type": "string",
+							"description": "next_cursor from the previous page; keep the range and query unchanged."
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "todo_add",
+		"category": "Todos",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "todo_add",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"title": {
+							"type": "string",
+							"description": ""
+						},
+						"description": {
+							"type": "string",
+							"description": ""
+						},
+						"priority": {
+							"type": "string",
+							"enum": ["low", "normal", "high", "urgent"],
+							"description": ""
+						},
+						"tags": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": ""
+						},
+						"dependency_ids": {
+							"type": "array",
+							"items": {
+								"type": "integer",
+								"minimum": 1
+							},
+							"description": ""
+						},
+						"due_at": {
+							"anyOf": [
+								{
+									"anyOf": [
+										{
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"year": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 9999,
+													"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+												},
+												"month": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 12,
+													"description": "Month number from 1 to 12."
+												},
+												"day": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 31,
+													"description": "Day of month."
+												},
+												"hour": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 23,
+													"description": "Hour from 0 to 23."
+												},
+												"minute": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 59,
+													"description": "Minute from 0 to 59."
+												},
+												"second": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 59,
+													"description": "Second from 0 to 59."
+												},
+												"millisecond": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 999,
+													"description": "Millisecond from 0 to 999."
+												},
+												"timeZone": {
+													"type": "string",
+													"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+												}
+											},
+											"required": ["year", "month", "day"]
+										},
+										{
+											"type": "string",
+											"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+										}
+									]
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": ""
+						},
+						"recurrence": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"@type": {
+											"type": "string",
+											"enum": ["RecurrenceRule"],
+											"description": "Must be RecurrenceRule."
+										},
+										"frequency": {
+											"type": "string",
+											"enum": [
+												"yearly",
+												"monthly",
+												"weekly",
+												"daily",
+												"hourly",
+												"minutely",
+												"secondly"
+											],
+											"description": "Repeat frequency."
+										},
+										"interval": {
+											"type": "integer",
+											"minimum": 1,
+											"description": "Repeat every N frequency periods."
+										},
+										"firstDayOfWeek": {
+											"type": "string",
+											"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+											"description": "Week start for weekly rules."
+										},
+										"byDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"@type": {
+														"type": "string",
+														"enum": ["NDay"],
+														"description": "Must be NDay."
+													},
+													"day": {
+														"type": "string",
+														"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+														"description": "Weekday code."
+													},
+													"nthOfPeriod": {
+														"type": "integer",
+														"minimum": -53,
+														"maximum": 53,
+														"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+													}
+												},
+												"required": ["@type", "day"]
+											},
+											"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+										},
+										"byMonth": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "string",
+												"enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+											},
+											"description": "Month filters as JSCalendar month strings."
+										},
+										"byMonthDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -31,
+												"maximum": 31
+											},
+											"description": "Day-of-month filters. Do not use 0."
+										},
+										"byYearDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -366,
+												"maximum": 366
+											},
+											"description": "Day-of-year filters. Do not use 0."
+										},
+										"byWeekNo": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -53,
+												"maximum": 53
+											},
+											"description": "ISO week-number filters. Do not use 0."
+										},
+										"byHour": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 23
+											},
+											"description": "Hour filters."
+										},
+										"byMinute": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59
+											},
+											"description": "Minute filters."
+										},
+										"bySecond": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 60
+											},
+											"description": "Second filters."
+										},
+										"bySetPosition": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -366,
+												"maximum": 366
+											},
+											"description": "Position filter within the generated candidate set. Do not use 0."
+										},
+										"count": {
+											"type": "integer",
+											"minimum": 1,
+											"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+										},
+										"until": {
+											"type": "string",
+											"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+										},
+										"rscale": {
+											"type": "string",
+											"enum": ["gregorian"],
+											"description": "Only gregorian is supported."
+										},
+										"skip": {
+											"type": "string",
+											"enum": ["omit"],
+											"description": "Only omit is supported; invalid generated dates are skipped."
+										}
+									},
+									"required": ["@type", "frequency"]
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": ""
+						},
+						"metadata": {
+							"type": "object",
+							"description": ""
+						}
+					},
+					"required": ["title"]
+				}
+			}
+		}
+	},
+	{
+		"name": "todo_change",
+		"category": "Todos",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "todo_change",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "number",
+							"description": ""
+						},
+						"title": {
+							"type": "string",
+							"description": ""
+						},
+						"description": {
+							"type": "string",
+							"description": ""
+						},
+						"done": {
+							"type": "boolean",
+							"description": ""
+						},
+						"priority": {
+							"type": "string",
+							"enum": ["low", "normal", "high", "urgent"],
+							"description": ""
+						},
+						"tags": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": ""
+						},
+						"dependency_ids": {
+							"type": "array",
+							"items": {
+								"type": "integer",
+								"minimum": 1
+							},
+							"description": ""
+						},
+						"due_at": {
+							"anyOf": [
+								{
+									"anyOf": [
+										{
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"year": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 9999,
+													"description": "Gregorian year. Required for non-recurring range queries and most recurring items."
+												},
+												"month": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 12,
+													"description": "Month number from 1 to 12."
+												},
+												"day": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 31,
+													"description": "Day of month."
+												},
+												"hour": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 23,
+													"description": "Hour from 0 to 23."
+												},
+												"minute": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 59,
+													"description": "Minute from 0 to 59."
+												},
+												"second": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 59,
+													"description": "Second from 0 to 59."
+												},
+												"millisecond": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 999,
+													"description": "Millisecond from 0 to 999."
+												},
+												"timeZone": {
+													"type": "string",
+													"description": "Optional input timezone. Clara converts it to the application timezone; omit it for local dates."
+												}
+											},
+											"required": ["year", "month", "day"]
+										},
+										{
+											"type": "string",
+											"description": "A date such as 2026-10-29 09:30, 29/10/2026 09:30, or ISO 8601 with an offset. Uses Clara's configured timezone when omitted."
+										}
+									]
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": ""
+						},
+						"recurrence": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"@type": {
+											"type": "string",
+											"enum": ["RecurrenceRule"],
+											"description": "Must be RecurrenceRule."
+										},
+										"frequency": {
+											"type": "string",
+											"enum": [
+												"yearly",
+												"monthly",
+												"weekly",
+												"daily",
+												"hourly",
+												"minutely",
+												"secondly"
+											],
+											"description": "Repeat frequency."
+										},
+										"interval": {
+											"type": "integer",
+											"minimum": 1,
+											"description": "Repeat every N frequency periods."
+										},
+										"firstDayOfWeek": {
+											"type": "string",
+											"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+											"description": "Week start for weekly rules."
+										},
+										"byDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"@type": {
+														"type": "string",
+														"enum": ["NDay"],
+														"description": "Must be NDay."
+													},
+													"day": {
+														"type": "string",
+														"enum": ["mo", "tu", "we", "th", "fr", "sa", "su"],
+														"description": "Weekday code."
+													},
+													"nthOfPeriod": {
+														"type": "integer",
+														"minimum": -53,
+														"maximum": 53,
+														"description": "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0."
+													}
+												},
+												"required": ["@type", "day"]
+											},
+											"description": "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month."
+										},
+										"byMonth": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "string",
+												"enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+											},
+											"description": "Month filters as JSCalendar month strings."
+										},
+										"byMonthDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -31,
+												"maximum": 31
+											},
+											"description": "Day-of-month filters. Do not use 0."
+										},
+										"byYearDay": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -366,
+												"maximum": 366
+											},
+											"description": "Day-of-year filters. Do not use 0."
+										},
+										"byWeekNo": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -53,
+												"maximum": 53
+											},
+											"description": "ISO week-number filters. Do not use 0."
+										},
+										"byHour": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 23
+											},
+											"description": "Hour filters."
+										},
+										"byMinute": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 59
+											},
+											"description": "Minute filters."
+										},
+										"bySecond": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 60
+											},
+											"description": "Second filters."
+										},
+										"bySetPosition": {
+											"type": "array",
+											"minItems": 1,
+											"items": {
+												"type": "integer",
+												"minimum": -366,
+												"maximum": 366
+											},
+											"description": "Position filter within the generated candidate set. Do not use 0."
+										},
+										"count": {
+											"type": "integer",
+											"minimum": 1,
+											"description": "Maximum number of recurrence instances. If until is also supplied, the earlier ending applies."
+										},
+										"until": {
+											"type": "string",
+											"description": "Inclusive local recurrence end. Accepts date parts rendered as YYYY-MM-DDTHH:mm[:ss] or a common date string. If count is also supplied, the earlier ending applies."
+										},
+										"rscale": {
+											"type": "string",
+											"enum": ["gregorian"],
+											"description": "Only gregorian is supported."
+										},
+										"skip": {
+											"type": "string",
+											"enum": ["omit"],
+											"description": "Only omit is supported; invalid generated dates are skipped."
+										}
+									},
+									"required": ["@type", "frequency"]
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": ""
+						},
+						"archived": {
+							"type": "boolean",
+							"description": ""
+						},
+						"metadata": {
+							"type": "object",
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "todo_complete",
+		"category": "Todos",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "todo_complete",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "number",
+							"description": ""
+						},
+						"done": {
+							"type": "boolean",
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "todo_remove",
+		"category": "Todos",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "todo_remove",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "todo_show",
+		"category": "Todos",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "todo_show",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "todo_query",
+		"category": "Todos",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "todo_query",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"query": {
+							"type": "string",
+							"description": ""
+						},
+						"done": {
+							"type": "boolean",
+							"description": ""
+						},
+						"archived": {
+							"type": "string",
+							"enum": ["active", "archived", "all"],
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 500,
+							"description": ""
+						},
+						"cursor": {
+							"type": "string",
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "notify_user",
+		"category": "Notifications",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "notify_user",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"message": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["message"]
+				}
+			}
+		}
+	},
+	{
+		"name": "next_chat_message",
+		"category": "Chat",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "next_chat_message",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"session_id": {
+							"type": "string",
+							"description": ""
+						},
+						"restart": {
+							"type": "boolean",
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "create_chat",
+		"category": "Chat",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "create_chat",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string",
+							"description": ""
+						},
+						"message": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["title", "message"]
+				}
+			}
+		}
+	},
+	{
+		"name": "search_previous_chats",
+		"category": "Chat",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "search_previous_chats",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"include_archived": {
+							"type": "boolean",
+							"description": "Include archived reasoning and tool traces. Defaults to false."
+						},
+						"query": {
+							"type": "string",
+							"description": ""
+						},
+						"limit": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["query"]
+				}
+			}
+		}
+	},
+	{
+		"name": "read_chat_messages",
+		"category": "Chat",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "read_chat_messages",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"include_archived": {
+							"type": "boolean",
+							"description": "Include archived reasoning and tool traces. Defaults to false."
+						},
+						"session_id": {
+							"type": "string",
+							"description": ""
+						},
+						"message_ids": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							},
+							"description": ""
+						},
+						"from_id": {
+							"type": "number",
+							"description": ""
+						},
+						"to_id": {
+							"type": "number",
+							"description": ""
+						},
+						"before": {
+							"type": "number",
+							"description": ""
+						},
+						"after": {
+							"type": "number",
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "chat_read_file",
+		"category": "Chat files",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "chat_read_file",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"message_id": {
+							"type": "integer",
+							"description": "Optional: read or replace one complete message block, retaining the rest of the conversation."
+						},
+						"offset": {
+							"type": "integer",
+							"minimum": 0,
+							"description": ""
+						},
+						"max_chars": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 16000,
+							"description": ""
+						}
+					},
+					"required": ["path"]
+				}
+			}
+		}
+	},
+	{
+		"name": "chat_write_file",
+		"category": "Chat files",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "chat_write_file",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"message_id": {
+							"type": "integer",
+							"description": "Optional: read or replace one complete message block, retaining the rest of the conversation."
+						},
+						"content": {
+							"type": "string",
+							"description": ""
+						},
+						"expected_sha256": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["path", "content", "expected_sha256"]
+				}
+			}
+		}
+	},
+	{
+		"name": "chat_list_files",
+		"category": "Chat files",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "chat_list_files",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {}
+				}
+			}
+		}
+	},
+	{
+		"name": "chat_search_files",
+		"category": "Chat files",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "chat_search_files",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"query": {
+							"type": "string",
+							"description": ""
+						},
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 50,
+							"description": ""
+						}
+					},
+					"required": ["query"]
+				}
+			}
+		}
+	},
+	{
+		"name": "list_playbooks",
+		"category": "Playbooks",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "list_playbooks",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {}
+				}
+			}
+		}
+	},
+	{
+		"name": "run_playbook",
+		"category": "Playbooks",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "run_playbook",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"playbook_id": {
+							"type": "string",
+							"description": ""
+						},
+						"inputs": {
+							"type": "object",
+							"additionalProperties": {},
+							"description": ""
+						},
+						"reasoning_effort": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["playbook_id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "read_playbook_run",
+		"category": "Playbooks",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "read_playbook_run",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"run_id": {
+							"type": "string",
+							"description": ""
+						},
+						"wait_seconds": {
+							"type": "number",
+							"description": ""
+						}
+					},
+					"required": ["run_id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "view_image",
+		"category": "Images",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "view_image",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"asset_id": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"oneOf": [
+						{
+							"required": ["path"]
+						},
+						{
+							"required": ["asset_id"]
+						}
+					]
+				}
+			}
+		}
+	},
+	{
+		"name": "generate_image",
+		"category": "Images",
+		"playbook": "generate-clara-image"
+	},
+	{
+		"name": "edit_image",
+		"category": "Images",
+		"playbook": "generate-clara-image"
+	},
+	{
+		"name": "attach_image",
+		"category": "Images",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "attach_image",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"data_url": {
+							"type": "string",
+							"description": ""
+						},
+						"filename": {
+							"type": "string",
+							"description": ""
+						},
+						"alt": {
+							"type": "string",
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "generate_video",
+		"category": "Videos",
+		"playbook": "generate-clara-video"
+	},
+	{
+		"name": "view_video",
+		"category": "Videos",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "view_video",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["asset_id"],
+					"properties": {
+						"asset_id": {
+							"type": "string",
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "media_stitch_videos",
+		"category": "Media",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "media_stitch_videos",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["ids"],
+					"properties": {
+						"ids": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"minLength": 1
+							},
+							"minItems": 2,
+							"description": ""
+						},
+						"include_audio": {
+							"type": "boolean",
+							"description": ""
+						},
+						"filename": {
+							"type": "string",
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "media_extract_frames",
+		"category": "Media",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "media_extract_frames",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["id"],
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": ""
+						},
+						"frames": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"enum": ["first", "middle", "last"]
+							},
+							"minItems": 1,
+							"maxItems": 3,
+							"uniqueItems": true,
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "media_list",
+		"category": "Media",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "media_list",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"search": {
+							"type": "string",
+							"description": ""
+						},
+						"tags": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": ""
+						},
+						"people": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": ""
+						},
+						"keywords": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": ""
+						},
+						"fields": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"filename",
+									"description",
+									"people",
+									"tags",
+									"path",
+									"url",
+									"width",
+									"height",
+									"mimeType",
+									"sizeBytes",
+									"source",
+									"createdAt",
+									"datetime",
+									"sha256",
+									"tool",
+									"prompt",
+									"job_id",
+									"backend_job_id",
+									"session_id",
+									"generation_parameters",
+									"matched_keywords",
+									"match_count",
+									"all"
+								]
+							},
+							"description": ""
+						},
+						"kind": {
+							"type": "string",
+							"enum": ["all", "image", "audio", "video", "other"],
+							"description": ""
+						},
+						"source": {
+							"type": "string",
+							"enum": ["all", "generated", "uploaded"],
+							"description": ""
+						},
+						"limit": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 100,
+							"description": ""
+						},
+						"offset": {
+							"type": "integer",
+							"minimum": 0,
+							"description": ""
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "get_available_assets_tags",
+		"category": "Media",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "get_available_assets_tags",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"existing_tag": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["existing_tag"]
+				}
+			}
+		}
+	},
+	{
+		"name": "media_get",
+		"category": "Media",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "media_get",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": ""
+						},
+						"include_generation": {
+							"type": "boolean",
+							"description": ""
+						},
+						"fields": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"filename",
+									"description",
+									"people",
+									"tags",
+									"path",
+									"url",
+									"width",
+									"height",
+									"mimeType",
+									"sizeBytes",
+									"source",
+									"createdAt",
+									"datetime",
+									"sha256",
+									"tool",
+									"prompt",
+									"job_id",
+									"backend_job_id",
+									"session_id",
+									"generation_parameters",
+									"all"
+								]
+							},
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "media_update",
+		"category": "Media",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "media_update",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": ""
+						},
+						"description": {
+							"type": "string",
+							"description": ""
+						},
+						"people": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": ""
+						},
+						"tags": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": ""
+						}
+					},
+					"required": ["id"]
+				}
+			}
+		}
+	},
+	{
+		"name": "save_media",
+		"category": "Media",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "save_media",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string",
+							"description": ""
+						},
+						"filename": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["path"]
+				}
+			}
+		}
+	},
+	{
+		"name": "speech_voices",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "speech_voices",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "generate_speech",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "generate_speech",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"text": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"output": {
+							"type": "string",
+							"enum": ["clara", "phone"],
+							"description": ""
+						},
+						"mode": {
+							"type": "string",
+							"enum": ["custom", "design", "clone"],
+							"description": ""
+						},
+						"language": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"voice": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"instructions": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"voice_description": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"reference_path": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"reference_text": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"filename": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"voice_clone_prompt": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"x_vector_only_mode": {
+							"anyOf": [
+								{
+									"type": "boolean"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "boolean"
+									},
+									"minItems": 1,
+									"maxItems": 8
+								}
+							],
+							"description": ""
+						},
+						"seed": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 2147483647,
+							"description": ""
+						},
+						"do_sample": {
+							"type": "boolean",
+							"description": ""
+						},
+						"top_k": {
+							"type": "integer",
+							"minimum": 0,
+							"description": ""
+						},
+						"top_p": {
+							"type": "number",
+							"exclusiveMinimum": 0,
+							"maximum": 1,
+							"description": ""
+						},
+						"temperature": {
+							"type": "number",
+							"exclusiveMinimum": 0,
+							"description": ""
+						},
+						"repetition_penalty": {
+							"type": "number",
+							"exclusiveMinimum": 0,
+							"description": ""
+						},
+						"max_new_tokens": {
+							"type": "integer",
+							"minimum": 2,
+							"maximum": 8192,
+							"description": ""
+						}
+					},
+					"required": ["text"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "create_speech_clone_prompt",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "create_speech_clone_prompt",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"reference_path": {
+							"type": "string",
+							"description": ""
+						},
+						"reference_text": {
+							"type": "string",
+							"description": ""
+						},
+						"x_vector_only_mode": {
+							"type": "boolean",
+							"description": ""
+						}
+					},
+					"required": ["reference_path"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "sound_catalog",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "sound_catalog",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "play_sfx",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "play_sfx",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"sequence": {
+							"type": "string",
+							"minLength": 1,
+							"description": ""
+						},
+						"duration": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["sequence"],
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "stop_sfx",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "stop_sfx",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "speech_inputs",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "speech_inputs",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "transcribe_audio",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "transcribe_audio",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"audio_path": {
+							"type": "string",
+							"description": ""
+						},
+						"asset_id": {
+							"type": "string",
+							"description": ""
+						},
+						"language": {
+							"type": "string",
+							"description": ""
+						},
+						"context": {
+							"type": "string",
+							"description": ""
+						},
+						"max_new_tokens": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "listen_to_speech",
+		"category": "Voice",
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "listen_to_speech",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"duration_seconds": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						},
+						"language": {
+							"type": "string",
+							"description": ""
+						},
+						"context": {
+							"type": "string",
+							"description": ""
+						},
+						"max_new_tokens": {
+							"type": "integer",
+							"minimum": 1,
+							"description": ""
+						}
+					},
+					"additionalProperties": false
+				}
+			}
+		}
+	},
+	{
+		"name": "read_identity",
+		"category": "Identity",
+		"contextual": true,
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "read_identity",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"key": {
+							"type": "string",
+							"enum": ["soul", "user"],
+							"description": ""
+						},
+						"modules": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"minItems": 1,
+							"uniqueItems": true,
+							"description": ""
+						}
+					},
+					"required": ["key"]
+				}
+			}
+		}
+	},
+	{
+		"name": "spawn_agent",
+		"category": "Context",
+		"contextual": true,
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "spawn_agent",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"required": ["prompt"],
+					"properties": {
+						"prompt": {
+							"type": "string",
+							"description": ""
+						},
+						"agent": {
+							"type": "string",
+							"description": ""
+						},
+						"reasoning_effort": {
+							"type": "string",
+							"description": "",
+							"enum": ["low", "high"]
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "consult_magi",
+		"category": "Context",
+		"contextual": true,
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "consult_magi",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"required": ["prompt"],
+					"properties": {
+						"prompt": {
+							"type": "string",
+							"description": ""
+						},
+						"reasoning_effort": {
+							"type": "string",
+							"description": "",
+							"enum": ["low", "high"]
+						}
+					}
+				}
+			}
+		}
+	},
+	{
+		"name": "spawn_clara_agent",
+		"category": "Context",
+		"contextual": true,
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "spawn_clara_agent",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"required": ["prompt"],
+					"properties": {
+						"prompt": {
+							"type": "string",
+							"description": ""
+						},
+						"agent": {
+							"type": "string",
+							"description": ""
+						},
+						"reasoning_effort": {
+							"type": "string",
+							"description": "",
+							"enum": ["low", "high"]
+						},
+						"system_prompt": {
+							"type": "string",
+							"description": ""
+						}
+					}
+				}
+			}
+		},
+		"agentRunner": true
+	},
+	{
+		"name": "propose_identity_edit",
+		"category": "Identity",
+		"contextual": true,
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "propose_identity_edit",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"key": {
+							"type": "string",
+							"enum": ["soul", "user"],
+							"description": ""
+						},
+						"content": {
+							"type": "string",
+							"description": ""
+						},
+						"modules": {
+							"type": "object",
+							"additionalProperties": {
+								"type": ["string", "null"]
+							},
+							"description": ""
+						},
+						"compositions": {
+							"type": "object",
+							"properties": {
+								"chat": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"additionalProperties": false,
+							"description": ""
+						},
+						"rationale": {
+							"type": "string",
+							"description": ""
+						}
+					},
+					"required": ["key", "rationale"]
+				}
+			}
+		},
+		"agentRunner": true
+	},
+	{
+		"name": "load_skill",
+		"category": "Context",
+		"contextual": true,
+		"definition": {
+			"type": "function",
+			"function": {
+				"name": "load_skill",
+				"description": "",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"name": {
+							"type": "string",
+							"enum": ["sample"],
+							"description": ""
+						}
+					},
+					"required": ["name"]
+				}
+			}
+		},
+		"skills": true
+	}
+]

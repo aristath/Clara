@@ -178,7 +178,13 @@ it("recovers a public combined identity save after killing Go before publication
 				user: "Recovered editor USER.",
 				versions: { soul: initial.versions.soul + 1, user: initial.versions.user + 1 },
 			})
-		await vi.waitFor(() => expect(domainObservations().active).toEqual([]))
+		await vi.waitFor(() =>
+			expect(
+				domainObservations().active.filter(
+					(call) => call.domain !== "execution-host" || call.command !== "supervise",
+				),
+			).toEqual([]),
+		)
 	} finally {
 		checkpoint.mockRestore()
 	}

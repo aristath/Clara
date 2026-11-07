@@ -9,11 +9,19 @@ import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 
 const callTool = vi.hoisted(() => vi.fn())
+const physicalPool = vi.hoisted(() => ({ lease: undefined as MCPPoolLease | undefined }))
+vi.mock("../integrations/mcp-pool", async (original) => ({
+	...(await original<typeof import("../integrations/mcp-pool")>()),
+	acquireMcpPool: () => Promise.resolve(physicalPool.lease ?? emptyMcpLease()),
+}))
 vi.mock("../integrations/mcp-engine", async (original) => ({
 	...(await original<typeof import("../integrations/mcp-engine")>()),
 	mcpQueryAsync: callTool,
 }))
-beforeEach(() => callTool.mockReset())
+beforeEach(() => {
+	callTool.mockReset()
+	physicalPool.lease = undefined
+})
 
 function emptyMcpLease(): MCPPoolLease {
 	return {
@@ -153,6 +161,7 @@ describe("streamWithTools", () => {
 				},
 			],
 		}
+		physicalPool.lease = lease
 		for await (const _chunk of streamWithTools(await modelTestClient(create), "model", "Find Orion", lease, {
 			contextWindow: 64_000,
 		})) {
@@ -216,6 +225,7 @@ describe("streamWithTools", () => {
 			ensureConnected: () => Promise.resolve(null),
 			release: () => Promise.resolve(),
 		}
+		physicalPool.lease = lease
 		for await (const _chunk of streamWithTools(client, "model", "Read the saved data", lease, {
 			contextWindow: 64_000,
 			toolCtx: { sessionId: "legacy-result-owner" },
@@ -325,6 +335,7 @@ describe("streamWithTools", () => {
 		}
 		const client = await modelTestClient(create)
 		const chunks = []
+		physicalPool.lease = mcpLease
 
 		for await (const chunk of streamWithTools(client, "model", "Search", mcpLease, {
 			mcpServers: [{ name: "search", command: "server" }],
@@ -602,6 +613,7 @@ it("retains a real tool job receipt when the native loop dies during its physica
 			},
 		],
 	}
+	physicalPool.lease = lease
 	const client = await modelTestClient(provider)
 	await expect(async () => {
 		for await (const chunk of streamWithTools(client, "configured", "Perform the fixture", lease, {

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { expandToolArguments } from "./argument-paths"
 import { expandPaths } from "../core/workspace"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { PLAYBOOKS_DIR } from "../core/paths"
 
 describe("verbatim memory arguments", () => {
 	const literal = "I wrote ~/notes, @/archive, PLAYBOOK_CWD and Playbook_CWD('old-notes')."
@@ -41,6 +44,41 @@ describe("verbatim memory arguments", () => {
 			expect(expandToolArguments("run_playbook", { playbook_id, inputs: { prompt: "~/notes" } }, "/tmp")).toEqual(
 				expandPaths({ playbook_id, inputs: { prompt: "~/notes" } }, "/tmp"),
 			)
+	})
+	it("retains the chosen verbatim fields while the host resolves a cwd and metadata changes", () => {
+		const id = "m33-verbatim-round-trip"
+		const folder = join(PLAYBOOKS_DIR, id)
+		mkdirSync(folder, { recursive: true })
+		writeFileSync(join(folder, "playbook.js"), "// Disposable metadata fixture")
+		writeFileSync(
+			join(folder, "playbook.json"),
+			JSON.stringify({ name: "M33 verbatim", verbatimInputs: ["prompt"] }),
+		)
+		const resolved: string[] = []
+		try {
+			const result = expandToolArguments(
+				"run_playbook",
+				{ playbook_id: id, inputs: { prompt: "~/literal scene", destination: "Playbook_CWD('target')" } },
+				{
+					workspace: "/tmp",
+					playbookCwdResolver: (id) => {
+						resolved.push(id)
+						writeFileSync(
+							join(folder, "playbook.json"),
+							JSON.stringify({ name: "M33 verbatim", verbatimInputs: [] }),
+						)
+						return "/tmp/chosen"
+					},
+				},
+			)
+			expect(result).toEqual({
+				playbook_id: id,
+				inputs: { prompt: "~/literal scene", destination: "/tmp/chosen" },
+			})
+			expect(resolved).toEqual(["target"])
+		} finally {
+			rmSync(folder, { recursive: true, force: true })
+		}
 	})
 	it("keeps scene text and native entity arrays literal through every generation entry point", () => {
 		for (const playbook_id of [

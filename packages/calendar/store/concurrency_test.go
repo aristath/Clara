@@ -134,6 +134,80 @@ func TestEditsRecheckRevisionAfterNormalization(t *testing.T) {
 		})
 	}
 }
+
+func TestCreationAllowsReadsBeforeNormalizationFinishes(t *testing.T) {
+	engine := NewEngine()
+	root := t.TempDir()
+	config, err := filepath.Abs("../../../data/calendar.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	original := calendarExecute
+	calendarExecute = func(ctx context.Context, request calendar.Request, config calendar.Config) (any, error) {
+		close(entered)
+		<-release
+		return original(ctx, request, config)
+	}
+	released := false
+	var creation <-chan []byte
+	creationFinished := false
+	type readReply struct {
+		value any
+		err   error
+	}
+	var read chan readReply
+	readPending := false
+	t.Cleanup(func() {
+		if !released {
+			close(release)
+		}
+		if creation != nil && !creationFinished {
+			<-creation
+		}
+		if readPending {
+			<-read
+		}
+		calendarExecute = original
+	})
+	data, err := jsonBytes(Object{"op": "create", "directory": root, "calendarConfig": config, "input": testInput()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	creation = engine.Dispatch(data)
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Creation normalization did not start")
+	}
+	read = make(chan readReply, 1)
+	readPending = true
+	go func() {
+		value, err := engine.Run(Object{"op": "get", "directory": root, "id": float64(1)})
+		read <- readReply{value, err}
+	}()
+	select {
+	case reply := <-read:
+		readPending = false
+		if reply.err != nil || reply.value != nil {
+			t.Fatalf("Unpublished creation was visible: %v %v", reply.value, reply.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Creation normalization prevented a synchronous read")
+	}
+	close(release)
+	released = true
+	var reply Object
+	data = <-creation
+	creationFinished = true
+	if err := decode(data, &reply); err != nil || reply["error"] != nil {
+		t.Fatalf("Creation failed: %v %v", reply, err)
+	}
+	item, err := engine.Run(Object{"op": "get", "directory": root, "id": float64(1)})
+	if err != nil || object(item)["title"] != "Appointment" {
+		t.Fatalf("Completed creation was not visible: %v %v", item, err)
+	}
+}
 func TestOutboxValidation(t *testing.T) {
 	for _, field := range []string{"id", "targetRuleId", "lineageRuleIds"} {
 		input := Object{"id": "valid", "kind": "calendar", "occurredAt": float64(1), "payload": Object{}}

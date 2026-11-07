@@ -20,7 +20,7 @@ import { FileChatStore } from "../chat/file-store"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { parseWorkflow } from "../tools/workflows/spec"
 import { parseMagiVote } from "../instructions/magi"
-import { WorkflowCoordinator } from "../tools/workflows/coordinator"
+import { nativeWorkflowFixture } from "../tools/workflows/test-support"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { cycleCompletedAt } from "./cycle-work"
@@ -433,7 +433,7 @@ for (const phase of ["before", "after"]) {
 			fixtureSession(chatStore(), "chat")
 			const jobs = getToolJobStore()
 			const wake = vi.fn()
-			const workflow = new WorkflowCoordinator(jobs, wake)
+			const workflow = nativeWorkflowFixture(jobs, wake)
 			const job = jobs.create({
 				name: "spawn_clara_agent",
 				args: { prompt: "One accepted worker" },
@@ -496,7 +496,7 @@ for (const phase of ["before", "after"]) {
 		await runWithUserContext(`workflow-direct-${phase}`, async () => {
 			fixtureSession(chatStore(), "chat")
 			const jobs = getToolJobStore()
-			const workflow = new WorkflowCoordinator(jobs)
+			const workflow = nativeWorkflowFixture(jobs)
 			const job = jobs.create({
 				name: "repeat",
 				args: {
@@ -533,7 +533,7 @@ for (const phase of ["before", "after"]) {
 		await runWithUserContext(`workflow-cancellation-${phase}`, async () => {
 			fixtureSession(chatStore(), "chat")
 			const jobs = getToolJobStore()
-			const workflow = new WorkflowCoordinator(jobs)
+			const workflow = nativeWorkflowFixture(jobs)
 			const parent = jobs.create({
 				name: "repeat",
 				args: { count: 2, body: { prompt: "Never execute after cancellation" } },

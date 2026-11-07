@@ -19,21 +19,20 @@ import (
 // The conversation engine is the single writer for both messages and their actions.
 // Standalone work retains its existing one-action Markdown file.
 type jobFiles struct {
-	root, chats     string
-	owners          map[string]string
-	known           map[string]*Object
-	ids             []string
-	active          map[string]bool
-	calls           map[string]string
-	unreadable      map[string]bool
-	unavailable     map[string]jobUnavailable
-	failedPaths     []string
-	loaded, unsafe  bool
-	restored        bool
-	retained        map[string]*Object
-	retainedChanges *Object
-	allocation      float64
-	now             float64
+	root, chats    string
+	owners         map[string]string
+	known          map[string]*Object
+	ids            []string
+	active         map[string]bool
+	calls          map[string]string
+	unreadable     map[string]bool
+	unavailable    map[string]jobUnavailable
+	failedPaths    []string
+	loaded, unsafe bool
+	restored       bool
+	retained       map[string]*Object
+	allocation     float64
+	now            float64
 }
 type jobUnavailable struct{ owner, fingerprint string }
 
@@ -47,7 +46,7 @@ func openJobFiles(root string) (*jobFiles, error) {
 	if f := jobEngines[root]; f != nil {
 		return f, nil
 	}
-	f := &jobFiles{root: root, chats: filepath.Join(filepath.Dir(root), "chats"), owners: map[string]string{}, known: map[string]*Object{}, active: map[string]bool{}, calls: map[string]string{}, unreadable: map[string]bool{}, unavailable: map[string]jobUnavailable{}, retained: map[string]*Object{}, retainedChanges: New()}
+	f := &jobFiles{root: root, chats: filepath.Join(filepath.Dir(root), "chats"), owners: map[string]string{}, known: map[string]*Object{}, active: map[string]bool{}, calls: map[string]string{}, unreadable: map[string]bool{}, unavailable: map[string]jobUnavailable{}, retained: map[string]*Object{}}
 	jobEngines[root] = f
 	return f, nil
 }
@@ -75,7 +74,7 @@ func actionMaps(chat *Object) []*Object {
 func (f *jobFiles) chat(id string) (*Object, error) {
 	row, err := Read(f.chats, id)
 	if err != nil {
-		return nil, &jobStorageError{err}
+		return nil, &JobStorageError{err}
 	}
 	if row == nil {
 		return nil, nil
@@ -238,7 +237,7 @@ func (f *jobFiles) readStandalone(id string) (*Object, error) {
 	}
 	blocks, err := Blocks(text)
 	if err != nil {
-		return nil, &jobStorageError{err}
+		return nil, &JobStorageError{err}
 	}
 	if len(blocks) != 1 || obj(blocks[0]).Get("kind") != "action" {
 		return nil, jobStorage("Invalid standalone action")
@@ -246,7 +245,7 @@ func (f *jobFiles) readStandalone(id string) (*Object, error) {
 	b := obj(blocks[0])
 	action, err := ParseAction(obj(b.Get("metadata")), str(b.Get("body")))
 	if err != nil {
-		return nil, &jobStorageError{err}
+		return nil, &JobStorageError{err}
 	}
 	return action, nil
 }
@@ -304,13 +303,16 @@ func (f *jobFiles) get(id string) (row *Object, err error) {
 			directory = f.chats
 		}
 		if _, err := storage.ReadDirectory(directory); err != nil {
-			return nil, &jobStorageError{err}
+			return nil, &JobStorageError{err}
+		}
+		if f.owners[id] == "" {
+			return nil, jobStorage("Undelivered action record is missing; restore it before retrieving its result")
 		}
 	}
 	if action != nil {
 		row, err = parseJob(action.Get("meta"))
 		if err != nil {
-			return nil, &jobStorageError{err}
+			return nil, &JobStorageError{err}
 		}
 		f.remember(row)
 	}
@@ -374,7 +376,7 @@ func (f *jobFiles) read(id, relative string) (*Object, error) {
 	}
 	row, err := parseJob(action.Get("meta"))
 	if err != nil {
-		return nil, &jobStorageError{err}
+		return nil, &JobStorageError{err}
 	}
 	var message *Object
 	if owner := f.owners[id]; owner != "" {
@@ -416,7 +418,7 @@ func (f *jobFiles) read(id, relative string) (*Object, error) {
 			if field != "text" {
 				decoded, err = Decode([]byte(text))
 				if err != nil {
-					return nil, &jobStorageError{err}
+					return nil, &JobStorageError{err}
 				}
 			}
 			obj(value.Get("value")).Set(field, decoded)
@@ -475,7 +477,7 @@ func (f *jobFiles) publish(id, owner string, action *Object, messageID any, obse
 	if owner != "" {
 		snapshot, err := Read(f.chats, owner)
 		if err != nil {
-			return &jobStorageError{err}
+			return &JobStorageError{err}
 		}
 		chat := obj(snapshot.Get("chat"))
 		if chat == nil {
@@ -524,7 +526,7 @@ func (f *jobFiles) removeCompleted(id string) error {
 	action := obj(clone(stored))
 	row, err := parseJob(action.Get("meta"))
 	if err != nil {
-		return &jobStorageError{err}
+		return &JobStorageError{err}
 	}
 	if jobPending(row) {
 		return fmt.Errorf("Only finished actions can be retired")
@@ -551,7 +553,7 @@ func (f *jobFiles) removeCompleted(id string) error {
 	}
 	snapshot, err := Read(f.chats, owner)
 	if err != nil {
-		return &jobStorageError{err}
+		return &JobStorageError{err}
 	}
 	chat := obj(snapshot.Get("chat"))
 	messageID := obj(row.Get("owner")).Get("messageId")

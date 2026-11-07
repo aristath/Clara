@@ -9,7 +9,7 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn) {
 	const directory = mkdtempSync(join(tmpdir(), "clara-core-owner-fixture-"))
 	const socketPath = join(directory, "owner.sock")
 	const effectSocket = join(directory, "effects.sock")
-	const roots = new Map<string, string>()
+	const roots = new Map<string, { appRoot: string; effectSocket?: string }>()
 	const effects = createServer((incoming, outgoing) => {
 		void (async () => {
 			try {
@@ -64,12 +64,13 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn) {
 	const create = () =>
 		createProcess(resolve(".bin/core-test-owner"), ["--socket", socketPath], { stdio: ["pipe", "pipe", "pipe"] })
 	let child: ReturnType<typeof create>
+	let diagnostic = ""
 	async function launch() {
 		child = create()
-		let diagnostic = "",
-			output = ""
+		diagnostic = ""
+		let output = ""
 		child.stderr.on("data", (data: Buffer) => {
-			diagnostic = (diagnostic + data.toString()).slice(-2000)
+			diagnostic = (diagnostic + data.toString()).slice(-20000)
 		})
 		await new Promise<void>((resolve, reject) => {
 			const timer = setTimeout(() => reject(new Error(`Core test owner did not listen: ${diagnostic}`)), 10000)
@@ -106,17 +107,17 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn) {
 	const fixture = {
 		socketPath,
 		rememberRoot(root: string, appRoot: string) {
-			roots.set(root, appRoot)
+			roots.set(root, { ...roots.get(root), appRoot })
 		},
 		forgetRoot(root: string) {
 			roots.delete(root)
 		},
 		async openRoot(root: string, appRoot: string) {
-			roots.set(root, appRoot)
+			roots.set(root, { ...roots.get(root), appRoot })
 			await send({ op: "_test_open_root", _testRoot: root, appRoot })
 		},
-		async enableEffects(root: string) {
-			if (!servingEffects) {
+		async enableEffects(root: string, callbackSocket = effectSocket) {
+			if (!servingEffects && callbackSocket === effectSocket) {
 				await new Promise<void>((resolve, reject) => {
 					effects.once("error", reject)
 					effects.listen(effectSocket, () => {
@@ -127,7 +128,12 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn) {
 				effects.unref()
 				servingEffects = true
 			}
-			await send({ op: "_test_enable_effects", _testRoot: root, effectSocket })
+			await send({ op: "_test_enable_effects", _testRoot: root, effectSocket: callbackSocket })
+			const known = roots.get(root)
+			if (known) known.effectSocket = callbackSocket
+		},
+		get diagnostic() {
+			return diagnostic
 		},
 		get pid() {
 			return child.pid
@@ -137,10 +143,11 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn) {
 			rmSync(socketPath, { force: true })
 			try {
 				await launch()
-				for (const [root, appRoot] of roots) await send({ op: "_test_open_root", _testRoot: root, appRoot })
-				if (servingEffects)
-					for (const root of roots.keys())
-						await send({ op: "_test_enable_effects", _testRoot: root, effectSocket })
+				for (const [root, known] of roots) {
+					await send({ op: "_test_open_root", _testRoot: root, appRoot: known.appRoot })
+					if (known.effectSocket)
+						await send({ op: "_test_enable_effects", _testRoot: root, effectSocket: known.effectSocket })
+				}
 			} catch (error) {
 				await stop("SIGKILL")
 				throw error
@@ -166,8 +173,9 @@ export function interceptTestCoreEffect(reply?: (request: Record<string, unknown
 }
 
 interface ActiveFixture {
+	readonly diagnostic: string
 	restart(signal?: NodeJS.Signals): Promise<void>
-	enableEffects(root: string): Promise<void>
+	enableEffects(root: string, callbackSocket?: string): Promise<void>
 	forgetRoot(root: string): void
 	openRoot(root: string, appRoot: string): Promise<void>
 	readonly pid: number | undefined
@@ -178,16 +186,16 @@ function currentFixture(): ActiveFixture {
 	if (!owner) throw new Error("Core fixture is not running")
 	return owner
 }
-export async function restartTestCoreOwner() {
+export async function restartTestCoreOwner(signal: NodeJS.Signals = "SIGKILL") {
 	const owner = currentFixture()
 	const before = owner.pid
-	await owner.restart("SIGKILL")
+	await owner.restart(signal)
 	return { before, after: owner.pid }
 }
-export async function enableTestCoreEffects(root: string): Promise<void> {
+export async function enableTestCoreEffects(root: string, callbackSocket?: string): Promise<void> {
 	const { registerExecutionHost } = await import("../lib/server/core/domain-client")
 	registerExecutionHost()
-	await currentFixture().enableEffects(root)
+	await currentFixture().enableEffects(root, callbackSocket)
 }
 
 export async function openTestCoreRoot(root: string): Promise<void> {
@@ -201,4 +209,8 @@ export function testCoreOwnerPID(): number {
 
 export function forgetTestCoreRoot(root: string): void {
 	currentFixture().forgetRoot(root)
+}
+
+export function testCoreOwnerDiagnostic(): string {
+	return currentFixture().diagnostic
 }

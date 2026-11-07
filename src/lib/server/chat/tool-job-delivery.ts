@@ -7,7 +7,6 @@ import { getChatRun } from "./run-state"
 import { getAsset } from "./assets"
 import { toolResultToText } from "../tools/types"
 import type { ToolJobMetadata } from "../tools/jobs/store"
-import { existingToolJobExecutor } from "../tools/jobs/service"
 import { emitActivity, emitTransientActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 
@@ -118,6 +117,5 @@ function queueOrphanedWaitContinuation(job: ToolJobMetadata): void {
 	)
 	if (resumed) return
 	const record = getChatRunRecord(job.owner.runId, true)
-	if (record?.status === "interrupted" || record?.status === "error")
-		existingToolJobExecutor()?.store.enqueueResume(job.id)
+	if (record?.status === "interrupted" || record?.status === "error") getToolJobStore().enqueueResume(job.id)
 }

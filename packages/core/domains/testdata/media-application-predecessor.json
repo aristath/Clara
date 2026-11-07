@@ -1,0 +1,964 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"bytes": "image",
+	"now": 1700000000000,
+	"seeds": [
+		{
+			"id": "owned",
+			"filename": "Κόσμος.png",
+			"mimeType": "image/png",
+			"source": "tool",
+			"provenance": {
+				"tool": "generate_image",
+				"prompt": "Blue sea",
+				"job_id": "job",
+				"backend_job_id": "backend",
+				"session_id": "chat",
+				"parameters": {
+					"seed": 42
+				}
+			}
+		},
+		{
+			"id": "video",
+			"filename": "movie.mp4",
+			"mimeType": "video/mp4",
+			"source": "tool"
+		},
+		{
+			"id": "gif",
+			"filename": "animation.gif",
+			"mimeType": "image/gif",
+			"source": "tool"
+		},
+		{
+			"id": "other",
+			"filename": "notes.txt",
+			"mimeType": "text/plain",
+			"source": "tool"
+		},
+		{
+			"id": "upload",
+			"filename": "uploaded.txt",
+			"mimeType": "text/plain",
+			"source": "upload"
+		}
+	],
+	"captures": [
+		{
+			"name": "media_list",
+			"args": {},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Found 5 media items; returned 5. Choose fields to retrieve other metadata, or use media_get for one item.",
+					"data": {
+						"items": [
+							{
+								"id": "gif",
+								"filename": "animation.gif"
+							},
+							{
+								"id": "other",
+								"filename": "notes.txt"
+							},
+							{
+								"id": "owned",
+								"filename": "Κόσμος.png"
+							},
+							{
+								"id": "upload",
+								"filename": "uploaded.txt"
+							},
+							{
+								"id": "video",
+								"filename": "movie.mp4"
+							}
+						],
+						"total": 5,
+						"next_offset": null
+					}
+				}
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"keywords": ["Blue"]
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Found 5 media items; returned 5. Choose fields to retrieve other metadata, or use media_get for one item.",
+					"data": {
+						"items": [
+							{
+								"id": "gif",
+								"filename": "animation.gif",
+								"matched_keywords": ["blue"],
+								"match_count": 1
+							},
+							{
+								"id": "other",
+								"filename": "notes.txt",
+								"matched_keywords": ["blue"],
+								"match_count": 1
+							},
+							{
+								"id": "owned",
+								"filename": "Κόσμος.png",
+								"matched_keywords": ["blue"],
+								"match_count": 1
+							},
+							{
+								"id": "upload",
+								"filename": "uploaded.txt",
+								"matched_keywords": ["blue"],
+								"match_count": 1
+							},
+							{
+								"id": "video",
+								"filename": "movie.mp4",
+								"matched_keywords": ["blue"],
+								"match_count": 1
+							}
+						],
+						"total": 5,
+						"next_offset": null
+					}
+				}
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"fields": ["all"]
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Found 5 media items; returned 5. Choose fields to retrieve other metadata, or use media_get for one item.",
+					"data": {
+						"items": [
+							{
+								"id": "gif",
+								"filename": "animation.gif",
+								"description": "A blue sea",
+								"people": ["Clara"],
+								"tags": ["Blue"],
+								"path": "$ASSETS/gif.gif",
+								"url": "/api/assets/gif",
+								"width": null,
+								"height": null,
+								"mimeType": "image/gif",
+								"sizeBytes": 5,
+								"source": "tool",
+								"createdAt": 1700000000000,
+								"datetime": "2023-11-14T22:13:20.000Z",
+								"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+								"tool": null,
+								"prompt": null,
+								"job_id": null,
+								"backend_job_id": null,
+								"session_id": null,
+								"generation_parameters": null
+							},
+							{
+								"id": "other",
+								"filename": "notes.txt",
+								"description": "A blue sea",
+								"people": ["Clara"],
+								"tags": ["Blue"],
+								"path": "$ASSETS/other.txt",
+								"url": "/api/assets/other",
+								"width": null,
+								"height": null,
+								"mimeType": "text/plain",
+								"sizeBytes": 5,
+								"source": "tool",
+								"createdAt": 1700000000000,
+								"datetime": "2023-11-14T22:13:20.000Z",
+								"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+								"tool": null,
+								"prompt": null,
+								"job_id": null,
+								"backend_job_id": null,
+								"session_id": null,
+								"generation_parameters": null
+							},
+							{
+								"id": "owned",
+								"filename": "Κόσμος.png",
+								"description": "A blue sea",
+								"people": ["Clara"],
+								"tags": ["Blue"],
+								"path": "$ASSETS/owned.png",
+								"url": "/api/assets/owned",
+								"width": null,
+								"height": null,
+								"mimeType": "image/png",
+								"sizeBytes": 5,
+								"source": "tool",
+								"createdAt": 1700000000000,
+								"datetime": "2023-11-14T22:13:20.000Z",
+								"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+								"tool": "generate_image",
+								"prompt": "Blue sea",
+								"job_id": "job",
+								"backend_job_id": "backend",
+								"session_id": "chat",
+								"generation_parameters": {
+									"seed": 42
+								}
+							},
+							{
+								"id": "upload",
+								"filename": "uploaded.txt",
+								"description": "A blue sea",
+								"people": ["Clara"],
+								"tags": ["Blue"],
+								"path": "$ASSETS/upload.txt",
+								"url": "/api/assets/upload",
+								"width": null,
+								"height": null,
+								"mimeType": "text/plain",
+								"sizeBytes": 5,
+								"source": "upload",
+								"createdAt": 1700000000000,
+								"datetime": "2023-11-14T22:13:20.000Z",
+								"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+								"tool": null,
+								"prompt": null,
+								"job_id": null,
+								"backend_job_id": null,
+								"session_id": null,
+								"generation_parameters": null
+							},
+							{
+								"id": "video",
+								"filename": "movie.mp4",
+								"description": "A blue sea",
+								"people": ["Clara"],
+								"tags": ["Blue"],
+								"path": "$ASSETS/video.mp4",
+								"url": "/api/assets/video",
+								"width": null,
+								"height": null,
+								"mimeType": "video/mp4",
+								"sizeBytes": 5,
+								"source": "tool",
+								"createdAt": 1700000000000,
+								"datetime": "2023-11-14T22:13:20.000Z",
+								"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+								"tool": null,
+								"prompt": null,
+								"job_id": null,
+								"backend_job_id": null,
+								"session_id": null,
+								"generation_parameters": null
+							}
+						],
+						"total": 5,
+						"next_offset": null
+					}
+				}
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"fields": ["id", "id", "path", "prompt"]
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Found 5 media items; returned 5. Choose fields to retrieve other metadata, or use media_get for one item.",
+					"data": {
+						"items": [
+							{
+								"id": "gif",
+								"path": "$ASSETS/gif.gif",
+								"prompt": null
+							},
+							{
+								"id": "other",
+								"path": "$ASSETS/other.txt",
+								"prompt": null
+							},
+							{
+								"id": "owned",
+								"path": "$ASSETS/owned.png",
+								"prompt": "Blue sea"
+							},
+							{
+								"id": "upload",
+								"path": "$ASSETS/upload.txt",
+								"prompt": null
+							},
+							{
+								"id": "video",
+								"path": "$ASSETS/video.mp4",
+								"prompt": null
+							}
+						],
+						"total": 5,
+						"next_offset": null
+					}
+				}
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"keywords": ["Blue"],
+				"fields": ["all"],
+				"offset": 2
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Found 5 media items; returned 3. Choose fields to retrieve other metadata, or use media_get for one item.",
+					"data": {
+						"items": [
+							{
+								"id": "owned",
+								"filename": "Κόσμος.png",
+								"description": "A blue sea",
+								"people": ["Clara"],
+								"tags": ["Blue"],
+								"path": "$ASSETS/owned.png",
+								"url": "/api/assets/owned",
+								"width": null,
+								"height": null,
+								"mimeType": "image/png",
+								"sizeBytes": 5,
+								"source": "tool",
+								"createdAt": 1700000000000,
+								"datetime": "2023-11-14T22:13:20.000Z",
+								"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+								"tool": "generate_image",
+								"prompt": "Blue sea",
+								"job_id": "job",
+								"backend_job_id": "backend",
+								"session_id": "chat",
+								"generation_parameters": {
+									"seed": 42
+								},
+								"matched_keywords": ["blue"],
+								"match_count": 1
+							},
+							{
+								"id": "upload",
+								"filename": "uploaded.txt",
+								"description": "A blue sea",
+								"people": ["Clara"],
+								"tags": ["Blue"],
+								"path": "$ASSETS/upload.txt",
+								"url": "/api/assets/upload",
+								"width": null,
+								"height": null,
+								"mimeType": "text/plain",
+								"sizeBytes": 5,
+								"source": "upload",
+								"createdAt": 1700000000000,
+								"datetime": "2023-11-14T22:13:20.000Z",
+								"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+								"tool": null,
+								"prompt": null,
+								"job_id": null,
+								"backend_job_id": null,
+								"session_id": null,
+								"generation_parameters": null,
+								"matched_keywords": ["blue"],
+								"match_count": 1
+							},
+							{
+								"id": "video",
+								"filename": "movie.mp4",
+								"description": "A blue sea",
+								"people": ["Clara"],
+								"tags": ["Blue"],
+								"path": "$ASSETS/video.mp4",
+								"url": "/api/assets/video",
+								"width": null,
+								"height": null,
+								"mimeType": "video/mp4",
+								"sizeBytes": 5,
+								"source": "tool",
+								"createdAt": 1700000000000,
+								"datetime": "2023-11-14T22:13:20.000Z",
+								"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+								"tool": null,
+								"prompt": null,
+								"job_id": null,
+								"backend_job_id": null,
+								"session_id": null,
+								"generation_parameters": null,
+								"matched_keywords": ["blue"],
+								"match_count": 1
+							}
+						],
+						"total": 5,
+						"next_offset": null
+					}
+				}
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"limit": "2",
+				"offset": "1",
+				"search": " Sea ",
+				"tags": [" Blue ", "Blue"],
+				"people": ["Clara"],
+				"kind": "image",
+				"source": "generated"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Found 2 media items; returned 1. Choose fields to retrieve other metadata, or use media_get for one item.",
+					"data": {
+						"items": [
+							{
+								"id": "owned",
+								"filename": "Κόσμος.png"
+							}
+						],
+						"total": 2,
+						"next_offset": null
+					}
+				}
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"kind": "bad"
+			},
+			"expected": {
+				"error": "Invalid media kind"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"source": "bad"
+			},
+			"expected": {
+				"error": "Invalid media source"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"kind": 42
+			},
+			"expected": {
+				"error": "kind must be a string"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"source": 42
+			},
+			"expected": {
+				"error": "source must be a string"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"keywords": null
+			},
+			"expected": {
+				"error": "keywords must be an array of nonempty strings"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"tags": null
+			},
+			"expected": {
+				"error": "tags must be an array of nonempty strings"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"people": null
+			},
+			"expected": {
+				"error": "people must be an array of nonempty strings"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"keywords": [42]
+			},
+			"expected": {
+				"error": "keywords must be an array of nonempty strings"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"keywords": [""]
+			},
+			"expected": {
+				"error": "keywords must be an array of nonempty strings"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"fields": []
+			},
+			"expected": {
+				"error": "fields must be a nonempty array of media field names, or [\"all\"]"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"fields": ["bad"]
+			},
+			"expected": {
+				"error": "fields must be a nonempty array of media field names, or [\"all\"]"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"fields": ["all", "id"]
+			},
+			"expected": {
+				"error": "Use [\"all\"] alone to select every field"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"fields": ["matched_keywords"]
+			},
+			"expected": {
+				"error": "fields must be a nonempty array of media field names, or [\"all\"]"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"limit": 0
+			},
+			"expected": {
+				"error": "limit must be an integer from 1 to 100"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"limit": 101
+			},
+			"expected": {
+				"error": "limit must be an integer from 1 to 100"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"limit": 1.5
+			},
+			"expected": {
+				"error": "limit must be an integer from 1 to 100"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"limit": "bad"
+			},
+			"expected": {
+				"error": "limit must be a finite number"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"offset": -1
+			},
+			"expected": {
+				"error": "offset must be an integer from 0 to 9007199254740991"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"offset": 9007199254740992
+			},
+			"expected": {
+				"error": "offset must be an integer from 0 to 9007199254740991"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"offset": "bad"
+			},
+			"expected": {
+				"error": "offset must be a finite number"
+			}
+		},
+		{
+			"name": "media_list",
+			"args": {
+				"search": 42
+			},
+			"expected": {
+				"error": "search must be a string"
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": "owned"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Media details for Κόσμος.png.",
+					"data": {
+						"id": "owned",
+						"filename": "Κόσμος.png",
+						"description": "A blue sea",
+						"people": ["Clara"],
+						"tags": ["Blue"],
+						"path": "$ASSETS/owned.png",
+						"url": "/api/assets/owned"
+					}
+				}
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": "owned",
+				"include_generation": "on"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Media details for Κόσμος.png.",
+					"data": {
+						"id": "owned",
+						"filename": "Κόσμος.png",
+						"description": "A blue sea",
+						"people": ["Clara"],
+						"tags": ["Blue"],
+						"path": "$ASSETS/owned.png",
+						"url": "/api/assets/owned",
+						"datetime": "2023-11-14T22:13:20.000Z",
+						"tool": "generate_image",
+						"prompt": "Blue sea",
+						"job_id": "job",
+						"session_id": "chat",
+						"generation_parameters": {
+							"seed": 42
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": "owned",
+				"fields": ["all"]
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Media details for Κόσμος.png.",
+					"data": {
+						"id": "owned",
+						"filename": "Κόσμος.png",
+						"description": "A blue sea",
+						"people": ["Clara"],
+						"tags": ["Blue"],
+						"path": "$ASSETS/owned.png",
+						"url": "/api/assets/owned",
+						"width": null,
+						"height": null,
+						"mimeType": "image/png",
+						"sizeBytes": 5,
+						"source": "tool",
+						"createdAt": 1700000000000,
+						"datetime": "2023-11-14T22:13:20.000Z",
+						"sha256": "6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+						"tool": "generate_image",
+						"prompt": "Blue sea",
+						"job_id": "job",
+						"backend_job_id": "backend",
+						"session_id": "chat",
+						"generation_parameters": {
+							"seed": 42
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": "owned",
+				"fields": ["path", "prompt", "tags"]
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Media details for Κόσμος.png.",
+					"data": {
+						"path": "$ASSETS/owned.png",
+						"prompt": "Blue sea",
+						"tags": ["Blue"]
+					}
+				}
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": "missing"
+			},
+			"expected": {
+				"result": {
+					"ok": false,
+					"text": "Media 'missing' not found.",
+					"data": {
+						"id": "missing"
+					}
+				}
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {},
+			"expected": {
+				"error": "id must be a string"
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": ""
+			},
+			"expected": {
+				"error": "id is required"
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": 42
+			},
+			"expected": {
+				"error": "id must be a string"
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": "owned",
+				"fields": ["match_count"]
+			},
+			"expected": {
+				"error": "fields must be a nonempty array of media field names, or [\"all\"]"
+			}
+		},
+		{
+			"name": "media_get",
+			"args": {
+				"id": "owned",
+				"include_generation": "bad"
+			},
+			"expected": {
+				"error": "include_generation must be a boolean"
+			}
+		},
+		{
+			"name": "media_update",
+			"args": {
+				"id": "owned",
+				"description": "A blue sea",
+				"people": ["Clara"],
+				"tags": ["Blue"],
+				"ignored": "gone"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Updated metadata for Κόσμος.png.",
+					"data": {
+						"id": "owned",
+						"description": "A blue sea",
+						"people": ["Clara"],
+						"tags": ["Blue"]
+					}
+				}
+			}
+		},
+		{
+			"name": "media_update",
+			"args": {
+				"id": "owned"
+			},
+			"expected": {
+				"error": "Provide filename, description, people or tags"
+			}
+		},
+		{
+			"name": "media_update",
+			"args": {
+				"id": "missing"
+			},
+			"expected": {
+				"error": "Provide filename, description, people or tags"
+			}
+		},
+		{
+			"name": "media_update",
+			"args": {},
+			"expected": {
+				"error": "id must be a string"
+			}
+		},
+		{
+			"name": "get_available_assets_tags",
+			"args": {
+				"existing_tag": "Blue"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Found 1 available tags.",
+					"data": {
+						"tags": ["blue"]
+					}
+				}
+			}
+		},
+		{
+			"name": "get_available_assets_tags",
+			"args": {
+				"existing_tag": " Blue "
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Found 1 available tags.",
+					"data": {
+						"tags": ["blue"]
+					}
+				}
+			}
+		},
+		{
+			"name": "get_available_assets_tags",
+			"args": {},
+			"expected": {
+				"error": "existing_tag must be a string"
+			}
+		},
+		{
+			"name": "get_available_assets_tags",
+			"args": {
+				"existing_tag": 42
+			},
+			"expected": {
+				"error": "existing_tag must be a string"
+			}
+		},
+		{
+			"name": "view_video",
+			"args": {
+				"asset_id": "video"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Video loaded for visual inspection: movie.mp4 (asset_id: video).",
+					"attachments": [
+						{
+							"assetId": "video",
+							"alt": "movie.mp4"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "view_video",
+			"args": {
+				"asset_id": "gif"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Video loaded for visual inspection: animation.gif (asset_id: gif).",
+					"attachments": [
+						{
+							"assetId": "gif",
+							"alt": "animation.gif"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "view_video",
+			"args": {
+				"asset_id": "owned"
+			},
+			"expected": {
+				"error": "view_video requires an owned video or GIF asset"
+			}
+		},
+		{
+			"name": "view_video",
+			"args": {
+				"asset_id": "missing"
+			},
+			"expected": {
+				"error": "view_video requires an owned video or GIF asset"
+			}
+		},
+		{
+			"name": "view_video",
+			"args": {},
+			"expected": {
+				"error": "asset_id must be a string"
+			}
+		},
+		{
+			"name": "view_video",
+			"args": {
+				"asset_id": 42
+			},
+			"expected": {
+				"error": "asset_id must be a string"
+			}
+		},
+		{
+			"name": "view_video",
+			"args": {
+				"asset_id": ""
+			},
+			"expected": {
+				"error": "asset_id is required"
+			}
+		}
+	]
+}

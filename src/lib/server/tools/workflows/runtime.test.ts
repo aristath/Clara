@@ -2,6 +2,12 @@ import { seedContextImage } from "../../chat/media-context-test-support"
 import { coreSoul } from "@clara/shared"
 import { modelTestClient } from "../../llm/http-test-support"
 import { fixtureIteration } from "./test-support"
+import { WorkflowStore } from "./store"
+import { workflowErrors } from "./engine"
+import policies from "../../../../../data/tools/execution.json"
+import { restartTestCoreOwner } from "../../../../server/test-core-owner"
+import { settingsMutation } from "../../core/settings-engine"
+import { loadDeviceSettings, loadSettings } from "../../core/settings"
 import { isRuntimeObservation } from "@clara/shared"
 import { getToolJobStore } from "../jobs/runtime-store"
 import { resetTestChatFiles } from "../../chat/file-test-support"
@@ -85,10 +91,20 @@ vi.mock("../../integrations/mcp-engine", () => ({
 		mocks.call({ name: fields.name, arguments: fields.args }),
 }))
 vi.mock("../../chat/search", () => ({ queueChatEmbeddingIndex: () => undefined }))
-vi.mock("../playbooks", async (original) => ({
-	...(await original<typeof import("../playbooks")>()),
-	executeToolPlaybook: () =>
-		Promise.resolve({ ok: true, text: "Generated image", attachments: [{ assetId: "worker-image" }] }),
+vi.mock("../../../../server/tool-playbook-effect", () => ({
+	toolPlaybookEffect: () =>
+		Promise.resolve({
+			run: { id: "controlled-image-run", status: "succeeded" },
+			output: {
+				stepId: "render",
+				label: "Image",
+				output: JSON.stringify({
+					type: "playbook-result",
+					result: { ok: true, text: "Generated image", attachments: [{ assetId: "worker-image" }] },
+				}),
+			},
+			waitedMs: 0,
+		}),
 }))
 function testHandle(): MCPClientHandle {
 	return {
@@ -139,10 +155,12 @@ beforeEach(async () => {
 		requests.push(structuredClone(request))
 		return Promise.resolve(response(request))
 	})
+	await configureNativeSettings()
 })
 afterEach(async () => {
 	queue.stopChatMessageQueue()
 	await service.stopToolJobs()
+	vi.restoreAllMocks()
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	rmSync(mocks.dir, { recursive: true, force: true })
 })
@@ -235,6 +253,7 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 	}
 }
 async function dispatch(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+	await configureNativeSettings()
 	return service.dispatchToolJob({
 		name,
 		args,
@@ -250,7 +269,11 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<To
 		dependencies: [],
 	})
 }
-function enqueue(name: string, args: Record<string, unknown>) {
+async function configureNativeSettings() {
+	await settingsMutation("write-device", { value: { ...loadDeviceSettings(), ...(await loadSettings()) } })
+}
+async function enqueue(name: string, args: Record<string, unknown>) {
+	await configureNativeSettings()
 	return service.enqueueToolJob({
 		name,
 		args,
@@ -268,7 +291,7 @@ function enqueue(name: string, args: Record<string, unknown>) {
 }
 it("reuses a pending accepted mutation during recovery without repeating admission", async () => {
 	const path = join(mocks.dir, "recovery-write.txt")
-	const store = service.getToolJobExecutor().store
+	const store = getToolJobStore()
 	const job = store.create({
 		name: "write_file",
 		args: { path, content: "original" },
@@ -311,7 +334,9 @@ it("reuses a pending accepted mutation during recovery without repeating admissi
 	holdDelivery.mockRestore()
 })
 it("bounds job controls and loop pages while keeping canonical results available", async () => {
-	const store = service.getToolJobExecutor().store
+	const delivery = await import("../../chat/tool-job-delivery")
+	vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
+	const store = getToolJobStore()
 	const owner = { userId: currentUserId(), sessionId: "parent", runId: "context-controls", workspace: mocks.dir }
 	const job = store.create({
 		name: "foreach",
@@ -403,11 +428,12 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 			),
 		),
 	).toBe(true)
+	const agentJobs = getToolJobStore()
+		.list()
+		.filter((job) => job.name === "spawn_clara_agent")
 	expect(
-		service
-			.getToolJobExecutor()
-			.store.list()
-			.filter((job) => job.name === "spawn_clara_agent"),
+		agentJobs,
+		JSON.stringify(agentJobs.map(({ id, owner, status, deliveredAt }) => ({ id, owner, status, deliveredAt }))),
 	).toHaveLength(1)
 	expect(
 		chatStore()
@@ -416,7 +442,7 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 			.map((chat) => ({ id: chat.metadata.id })),
 	).toMatchObject([{ id: "parent" }])
 	expect(allChatRunRecords().filter((run) => !run.refId?.startsWith("system_worker_"))).toHaveLength(0)
-	expect(service.getToolJobExecutor().store.failures()).toHaveLength(0)
+	expect(getToolJobStore().failures()).toHaveLength(0)
 }, 30000)
 it("executes direct tool loops with no model inference and returns paginated stored results", async () => {
 	const result = await dispatch("foreach", {
@@ -447,8 +473,8 @@ it("continues repeated agent work after an error while retaining its conversatio
 		body: { prompt: "repeat-failure {{index}}" },
 	})
 	expect(result).toMatchObject({ ok: false, data: { completed: 2, failed: 1 } })
-	const store = service.getToolJobExecutor().store
-	const rows = runtime.workflowCoordinator(store).iterations.list(String(result.data?.job_id))
+	const store = getToolJobStore()
+	const rows = new WorkflowStore(store).list(String(result.data?.job_id))
 	expect(rows.map((row) => row.status)).toEqual(["failed", "succeeded"])
 	expect(rows[0].sessionId).toBe(rows[1].sessionId)
 	expect(rows[1].result?.data?.json).toEqual({ done: true, continued: true })
@@ -469,8 +495,10 @@ it("keeps a worker waiting until its tool has actually finished", async () => {
 	expect((await waiting).ok).toBe(true)
 	expect(requests).toHaveLength(3)
 }, 15000)
-it("resumes an accepted worker after executor restart without running the model twice", async () => {
-	const admitted = enqueue("spawn_clara_agent", { prompt: "simple-result" })
+it("resumes an accepted worker after Core replacement without running the model twice", async () => {
+	const delivery = await import("../../chat/tool-job-delivery")
+	vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
+	const admitted = await enqueue("spawn_clara_agent", { prompt: "simple-result" })
 	await vi.waitFor(
 		() =>
 			expect(
@@ -483,8 +511,10 @@ it("resumes an accepted worker after executor restart without running the model 
 	queue.stopChatMessageQueue()
 	await service.stopToolJobs()
 	queue.startChatMessageQueue()
-	const completed = await service.getToolJobExecutor().wait(admitted.id)
-	expect(completed.status).toBe("succeeded")
+	await restartTestCoreOwner()
+	const completed = await service.waitForToolJob(admitted.id)
+	expect(completed.ok).toBe(true)
+	expect(getToolJobStore().getMetadata(admitted.id)?.status).toBe("succeeded")
 	expect(mocks.create).toHaveBeenCalledOnce()
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
 }, 15000)
@@ -507,8 +537,13 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 	store.claim(job.id)
 	store.pending(job.id, [{ kind: "workflow", id: job.id }], { ok: true, text: "accepted" })
 	const wake = vi.spyOn(queue, "startChatMessageQueue").mockImplementation(() => undefined)
-	const first = runtime.workflowCoordinator(store)
-	await first.poll(store.get(job.id)!, new AbortController().signal)
+	store.files.request("workflowPlan", {
+		id: job.id,
+		running: [],
+		userId: currentUserId(),
+		policies,
+		errors: workflowErrors(),
+	})
 	wake.mockRestore()
 	// Recreate the canonical state left between worker acceptance and the parent
 	// checkpoint publication. The accepted receipt remains authoritative.
@@ -525,7 +560,7 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 		},
 	})
 	queue.startChatMessageQueue()
-	expect(first.iterations.list(job.id)[0].status).toBe("queued")
+	expect(new WorkflowStore(store).list(job.id)[0].status).toBe("queued")
 	await vi.waitFor(() =>
 		expect(
 			queuedRecords()
@@ -534,12 +569,9 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 		).toEqual({ status: "done" }),
 	)
 	queue.stopChatMessageQueue()
-	const resumed = runtime.workflowCoordinator(getToolJobStore())
-	expect(await resumed.poll(store.get(job.id)!, new AbortController().signal)).toBeNull()
-	expect(await resumed.poll(store.get(job.id)!, new AbortController().signal)).toMatchObject({
-		ok: true,
-		data: { json: { done: true } },
-	})
+	const delivery = await import("../../chat/tool-job-delivery")
+	vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
+	expect(await service.waitForToolJob(job.id)).toMatchObject({ ok: true, data: { json: { done: true } } })
 	expect(mocks.create).toHaveBeenCalledOnce()
 	expect({ n: queuedRecords().length }).toEqual({ n: 1 })
 }, 15000)
@@ -553,6 +585,8 @@ it("inherits the caller's tool permissions in direct loop actions", async () => 
 	expect(readFileSync(join(mocks.dir, "source.txt"), "utf8")).toBe("FILE_MARKER")
 }, 15000)
 it("cancels a running agent loop and does not start later iterations", async () => {
+	const delivery = await import("../../chat/tool-job-delivery")
+	vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
 	mocks.create.mockImplementation(
 		(
 			request: Request,
@@ -568,14 +602,14 @@ it("cancels a running agent loop and does not start later iterations", async () 
 			})
 		},
 	)
-	const admitted = enqueue("foreach", { items: [1, 2, 3], body: { prompt: "blocked {{index}}" } })
+	const admitted = await enqueue("foreach", { items: [1, 2, 3], body: { prompt: "blocked {{index}}" } })
 	const id = admitted.id
 	await vi.waitFor(() => expect(requests).toHaveLength(1), { timeout: 5000 })
 	await service.cancelToolJob(id)
-	const completed = await service.getToolJobExecutor().wait(id, undefined, 5000)
-	expect(completed.status).toBe("cancelled")
+	await service.waitForToolJob(id, undefined, 5000)
+	expect(getToolJobStore().getMetadata(id)?.status).toBe("cancelled")
 	expect(requests).toHaveLength(1)
-	expect(runtime.workflowCoordinator(service.getToolJobExecutor().store).iterations.list(id)).toHaveLength(1)
+	expect(new WorkflowStore(getToolJobStore()).list(id)).toHaveLength(1)
 }, 15000)
 it("carries a worker's generated image back to its caller", async () => {
 	const result = await dispatch("spawn_clara_agent", { prompt: "media-worker" })
@@ -626,7 +660,7 @@ it("keeps jobs from a failure follow-up in their originating repeat iteration", 
 		await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce(), { timeout: 10_000 })
 		expect(requests).toHaveLength(2)
 		finish({ isError: true, text: "test action failed", images: [] })
-		const store = service.getToolJobExecutor().store
+		const store = getToolJobStore()
 		const completed = await waiting
 		expect(completed.ok).toBe(true)
 		const rows = completed.data?.results as { result?: import("../types").ToolResult }[]
@@ -655,11 +689,10 @@ it("returns a child failure in the worker context without an extra failure conti
 	mocks.call.mockResolvedValue({ isError: true, text: "test action failed", images: [] })
 	const result = await dispatch("spawn_clara_agent", { prompt: "waiting-child" })
 	expect(result.ok).toBe(true)
-	const rows = service
-		.getToolJobExecutor()
-		.store.listMetadata()
+	const rows = getToolJobStore()
+		.listMetadata()
 		.flatMap((job) => {
-			const event = service.getToolJobExecutor().store.files.get(job.id)?.event
+			const event = getToolJobStore().files.get(job.id)?.event
 			return event ? [{ session_id: event.sessionId, status: event.status }] : []
 		})
 	expect(rows).toEqual([])
@@ -670,7 +703,7 @@ it("returns a child failure in the worker context without an extra failure conti
 			),
 		),
 	).toBe(true)
-	expect(service.getToolJobExecutor().store.failures("parent")).toHaveLength(0)
+	expect(getToolJobStore().failures("parent")).toHaveLength(0)
 }, 15000)
 it("defaults subagents to the lowest configured level rather than the parent's choice", async () => {
 	fixtureSessionChange(chatStore(), "parent", {
@@ -680,7 +713,7 @@ it("defaults subagents to the lowest configured level rather than the parent's c
 	mocks.reasoningLevels = ["quick", "deep"]
 	mocks.defaultReasoningEffort = "deep"
 	const result = await dispatch("spawn_clara_agent", { prompt: "effort-default" })
-	expect(result.ok).toBe(true)
+	expect(result.ok, result.text).toBe(true)
 	expect(requests[0].reasoning_effort).toBe("quick")
 })
 it("persists an explicit reasoning level in repeated workers and uses it on every request", async () => {

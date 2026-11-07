@@ -6,12 +6,20 @@ state requires separate verification. [execution-policy.ts](../src/lib/server/to
 [policy data](../data/tools/execution.json), and [job service](../src/lib/server/tools/jobs/service.ts)
 own the contract.
 
-The [Go conversations package](../packages/conversations/README.md) owns durable
-admission and lifecycle policy: queue selection, concurrency, coordinator exemptions,
-dependencies, resource decisions, polling deadlines, interruption/recovery,
-cancellation and outcome classification. Core retains execution, live registrations,
-host-wide resource leases, abort controllers, timers and delivery callbacks.
-Replacing the calculation worker preserves those live registrations and leases.
+The [Go execution host](../packages/conversations/job_executor.go) owns admission,
+dispatch, live registrations, host-wide resource leases, waits, supervision,
+cancellation, shutdown and result handoff. It reuses the conversations owner's
+durable lifecycle decisions and canonical records. Necessary physical callbacks
+to retained playbook and device owners keep their raw handles and returned outcomes
+until Go acknowledges settlement. Replacing Core preserves those physical calls
+and restores execution ownership from the existing retained observations.
+
+Direct application callers use that same native driver and canonical admission
+for ordinary callbacks, including the shared resource leases. Immediate job,
+result and conversation controls stay runnable when ordinary slots are full.
+The original string or typed callback reply remains in its existing invocation
+receipt until the caller acknowledges canonical publication. A lost request
+connection stops observation; explicit cancellation addresses the same invocation.
 
 ## Completion and prerequisites
 
@@ -55,7 +63,7 @@ that parent's progress checkpoint and disappears with the parent. A chat respons
 still awaiting dispatch is a separate minimal pending continuation; it retains
 only routing and a bounded outcome hint, and is removed after acknowledgement.
 
-[Executor](../src/lib/server/tools/jobs/executor.ts) and
+[Executor](../packages/conversations/job_executor.go) and
 [backend](../src/lib/server/tools/jobs/backend.ts) distinguish local completion
 from external phone/email/research acceptance. Startup recovery reconciles
 persisted state; uncertain actions are not treated as completed success.
@@ -68,6 +76,12 @@ returns, retries retain that exact outcome and repair publication without execut
 again. Accepted delivery acknowledgements and resource release also recover without
 repeating the callback. Shutdown waits for retained publication work and applies
 native recovery policy without turning shutdown into an explicit user cancellation.
+Interrupted status observations keep their original invocation and physical receipts
+for recovery; shutdown does not wait for an acknowledgement of an unfinished lookup.
+An undelivered standalone result remains protected if its known action record
+disappears: retrieval waits for repair instead of treating it as retired history.
+Delivered records can retire normally. Shutdown mirrors the final owner checkpoint
+before its observation listener closes.
 [Chat delivery](../src/lib/server/chat/tool-job-delivery.ts) attaches owned
 assets/results to the originating conversation; the
 [failure outbox](../src/lib/server/chat/tool-job-failures.ts) supports later failure handling.
@@ -150,6 +164,9 @@ Completed results already belong to the conversation; unknown outcomes require
 target inspection. This guard applies after normal
 schema coercion and execution-option removal, under the existing permission scope.
 Job control and result retrieval remain available for fresh status and output reads.
+The [native callbacks](../packages/core/domains/tool_result_readers.go) use the
+existing conversation, action and workflow owners. Ordinary saved conversation
+results remain readable during an unrelated action-store outage.
 The queue uses metadata-only queries during restart admission, avoiding full-result
 loads. Manual Retry atomically retains all jobs accepted by the failed run, unions
 those IDs with earlier recovery IDs, and preserves the original user message row.

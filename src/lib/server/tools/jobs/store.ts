@@ -11,9 +11,6 @@ export class ToolJobStore {
 		this.root = root
 		this.files = jobFiles(root)
 	}
-	onCompletion(id: string, listener: (job: ToolJob) => void): () => void {
-		return this.files.onCompletion(id, listener)
-	}
 	getMetadata(id: string): ToolJobMetadata | null {
 		return this.files.request("getMetadata", id)
 	}

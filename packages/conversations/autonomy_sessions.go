@@ -269,7 +269,20 @@ func (a *autonomyRequest) restTool() (any, error) {
 	}
 	row, err := Read(str(a.q.Get("directory")), str(a.q.Get("sessionId")))
 	if err != nil {
-		return nil, err
+		return nil, stateStorage(err)
+	}
+	if row == nil {
+		// A current session observed by the same owner cannot become a fresh
+		// foreground denial merely because its record is temporarily unavailable.
+		directory, e := filepath.Abs(str(a.q.Get("directory")))
+		if e != nil {
+			return nil, stateStorage(e)
+		}
+		for _, key := range a.guard.Ensure("sessions").Keys() {
+			if strings.HasPrefix(key, directory+"\x00") && a.guard.Ensure("sessions").Get(key) == a.q.Get("sessionId") {
+				return nil, stateStorage(errors.New("Autonomy conversation is unavailable; restore it before changing its cadence"))
+			}
+		}
 	}
 	metadata := obj(obj(row.Get("chat")).Get("metadata"))
 	system := obj(parseAutonomyMetadata(string(Encode(metadata.Get("meta")))).Get("system"))
@@ -285,7 +298,7 @@ func (a *autonomyRequest) restTool() (any, error) {
 	defer func() { a.q = previous }()
 	current, err := a.currentSession()
 	if err != nil {
-		return nil, err
+		return nil, stateStorage(err)
 	}
 	if current != str(a.q.Get("sessionId")) {
 		return nil, denied

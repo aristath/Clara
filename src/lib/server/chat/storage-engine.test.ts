@@ -3,11 +3,15 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 import { textContent } from "@clara/shared"
-import { FileChatStore } from "./file-store"
+import { FileChatStore, chatStore } from "./file-store"
 import { readDocument, updateDocument, writeDocument } from "./document"
 import { fixtureSession } from "./file-test-support"
 import { ToolJobStore } from "../tools/jobs/store"
-import { ToolJobExecutor } from "../tools/jobs/executor"
+import { startToolJobs, stopToolJobs } from "../tools/jobs/service"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
+import { runWithUserContext, currentUserId } from "../core/users"
+const physical = vi.hoisted(() => ({ image: vi.fn() }))
+vi.mock("../playbooks/image-render", () => ({ renderImage: physical.image }))
 import { recoverFileChats } from "./recovery"
 import { closeJobFiles } from "../tools/jobs/files"
 import { readCompactRecord, writeCompactRecord, compactSource } from "./compact-view"
@@ -84,27 +88,41 @@ it("retains unfinished canonical text and accepted actions on a cold restart", (
 	expect(readFileSync(files.path("chat"), "utf8")).toContain("Uncommitted words")
 })
 it("cancels accepted work after reverting its source without executing it or retaining removed context", async () => {
-	const { files, jobs } = setup()
-	const source = files.appendMessage("chat", "assistant", "Words being removed")!
-	const job = jobs.create({
-		name: "generate_image",
-		callId: "pending",
-		args: { prompt: "garden" },
-		owner: { userId: "user-1", sessionId: "chat", messageId: source.id, runId: "cancel", workspace: "/tmp" },
-		resources: [],
-		dependencies: [],
+	await runWithUserContext("reverted-source", async () => {
+		const files = chatStore()
+		fixtureSession(files, "chat")
+		const jobs = getToolJobStore()
+		const source = files.appendMessage("chat", "assistant", "Words being removed")!
+		const job = jobs.create({
+			name: "image_render",
+			callId: "pending",
+			args: { prompt: "garden" },
+			owner: {
+				userId: currentUserId(),
+				sessionId: "chat",
+				messageId: source.id,
+				runId: "cancel",
+				workspace: "/tmp",
+			},
+			resources: [],
+			dependencies: [],
+		})
+		files.deleteMessage("chat", source.id)
+		expect(jobs.getMetadata(job.id)?.cancelRequested).toBe(true)
+		expect(readFileSync(files.path("chat"), "utf8")).not.toContain("Words being removed")
+		physical.image.mockResolvedValue({ ok: true, text: "Must not execute" })
+		try {
+			startToolJobs()
+			await vi.waitFor(() => expect(jobs.listMetadata()).toEqual([]), { timeout: 5000 })
+			expect(physical.image).not.toHaveBeenCalled()
+			expect(files.read("chat")?.messages).toEqual([])
+			expect(readFileSync(files.path("chat"), "utf8")).not.toContain("garden")
+		} finally {
+			await stopToolJobs()
+		}
 	})
-	files.deleteMessage("chat", source.id)
-	expect(jobs.getMetadata(job.id)?.cancelRequested).toBe(true)
-	expect(readFileSync(files.path("chat"), "utf8")).not.toContain("Words being removed")
-	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Must not execute" }))
-	const executor = new ToolJobExecutor(jobs, { execute, deliver: () => Promise.resolve(true) })
-	await executor.tick()
-	expect(execute).not.toHaveBeenCalled()
-	expect(jobs.listMetadata()).toEqual([])
-	expect(files.read("chat")?.messages).toEqual([])
-	await executor.shutdown()
 })
+
 it("stores accepted actions atomically with their source message and keeps the outcome after retirement", () => {
 	const { files, jobs, root } = setup()
 	const source = files.appendMessage("chat", "assistant", "Making an image.")!

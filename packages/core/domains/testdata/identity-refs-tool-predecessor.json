@@ -1,0 +1,1787 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"captures": [
+		{
+			"label": "callback-basic",
+			"mode": "callback",
+			"args": {
+				"prompt": " Original prompt 🌿 "
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Exact selected references",
+						"finish_reason": "stop",
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": " Original prompt 🌿 "
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-basic",
+			"mode": "registry",
+			"args": {
+				"prompt": " Original prompt 🌿 "
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Exact selected references",
+						"finish_reason": "stop",
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": " Original prompt 🌿 "
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-missing",
+			"mode": "callback",
+			"args": {},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"error": "prompt must be a string"
+			},
+			"calls": [],
+			"reads": 0,
+			"released": 0
+		},
+		{
+			"label": "registry-missing",
+			"mode": "registry",
+			"args": {},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"error": "prompt must be a string"
+			},
+			"calls": [],
+			"reads": 0,
+			"released": 0
+		},
+		{
+			"label": "callback-blank",
+			"mode": "callback",
+			"args": {
+				"prompt": " "
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"error": "prompt is required"
+			},
+			"calls": [],
+			"reads": 0,
+			"released": 0
+		},
+		{
+			"label": "registry-blank",
+			"mode": "registry",
+			"args": {
+				"prompt": " "
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"error": "prompt is required"
+			},
+			"calls": [],
+			"reads": 0,
+			"released": 0
+		},
+		{
+			"label": "callback-numeric",
+			"mode": "callback",
+			"args": {
+				"prompt": 3
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"error": "prompt must be a string"
+			},
+			"calls": [],
+			"reads": 0,
+			"released": 0
+		},
+		{
+			"label": "registry-numeric",
+			"mode": "registry",
+			"args": {
+				"prompt": 3
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Exact selected references",
+						"finish_reason": "stop",
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "3"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-boolean",
+			"mode": "callback",
+			"args": {
+				"prompt": true
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"error": "prompt must be a string"
+			},
+			"calls": [],
+			"reads": 0,
+			"released": 0
+		},
+		{
+			"label": "registry-boolean",
+			"mode": "registry",
+			"args": {
+				"prompt": true
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Exact selected references",
+						"finish_reason": "stop",
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "true"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-fixed-options",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select",
+				"model": "ignored",
+				"temperature": 1,
+				"thinking": true,
+				"max_tokens": 4
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Exact selected references",
+						"finish_reason": "stop",
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-fixed-options",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select",
+				"model": "ignored",
+				"temperature": 1,
+				"thinking": true,
+				"max_tokens": 4
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Exact selected references",
+						"finish_reason": "stop",
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-empty",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"choices": [
+					{
+						"message": {
+							"content": null
+						},
+						"finish_reason": null
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "subconcious",
+						"output": "",
+						"finish_reason": null,
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-empty",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"choices": [
+					{
+						"message": {
+							"content": null
+						},
+						"finish_reason": null
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "subconcious",
+						"output": "",
+						"finish_reason": null,
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-reasoning",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Answer",
+							"reasoning_content": "Private reasoning",
+							"reasoning": "Ignored"
+						},
+						"finish_reason": "length"
+					}
+				],
+				"usage": {
+					"prompt_tokens": 4,
+					"completion_tokens": 2,
+					"total_tokens": 6,
+					"extra": "preserved"
+				}
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Answer",
+						"finish_reason": "length",
+						"reasoning": "Private reasoning",
+						"usage": {
+							"prompt_tokens": 4,
+							"completion_tokens": 2,
+							"total_tokens": 6,
+							"extra": "preserved"
+						},
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-reasoning",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Answer",
+							"reasoning_content": "Private reasoning",
+							"reasoning": "Ignored"
+						},
+						"finish_reason": "length"
+					}
+				],
+				"usage": {
+					"prompt_tokens": 4,
+					"completion_tokens": 2,
+					"total_tokens": 6,
+					"extra": "preserved"
+				}
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Answer",
+						"finish_reason": "length",
+						"reasoning": "Private reasoning",
+						"usage": {
+							"prompt_tokens": 4,
+							"completion_tokens": 2,
+							"total_tokens": 6,
+							"extra": "preserved"
+						},
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-alternate-reasoning",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Answer",
+							"reasoning_content": null,
+							"reasoning": "Alternate"
+						},
+						"finish_reason": "stop"
+					}
+				],
+				"usage": {}
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Answer",
+						"finish_reason": "stop",
+						"reasoning": "Alternate",
+						"usage": {},
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-alternate-reasoning",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Answer",
+							"reasoning_content": null,
+							"reasoning": "Alternate"
+						},
+						"finish_reason": "stop"
+					}
+				],
+				"usage": {}
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Answer",
+						"finish_reason": "stop",
+						"reasoning": "Alternate",
+						"usage": {},
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-nonstring-reasoning",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Answer",
+							"reasoning_content": false,
+							"reasoning": "Ignored"
+						}
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Answer",
+						"finish_reason": null,
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-nonstring-reasoning",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Answer",
+							"reasoning_content": false,
+							"reasoning": "Ignored"
+						}
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Identity reference selection completed.",
+					"data": {
+						"model": "controlled-model",
+						"output": "Answer",
+						"finish_reason": null,
+						"elapsed_ms": 25.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-missing-choice",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"choices": []
+			},
+			"error": null,
+			"expected": {
+				"error": "Invalid subconscious model chat-completions response"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-missing-choice",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"choices": []
+			},
+			"error": null,
+			"expected": {
+				"error": "Invalid subconscious model chat-completions response"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-missing-message",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"choices": [{}]
+			},
+			"error": null,
+			"expected": {
+				"error": "Invalid subconscious model chat-completions response"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-missing-message",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"choices": [{}]
+			},
+			"error": null,
+			"expected": {
+				"error": "Invalid subconscious model chat-completions response"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-nonstring-content",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"choices": [
+					{
+						"message": {
+							"content": 4
+						}
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"error": "Invalid subconscious model chat-completions response"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-nonstring-content",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"choices": [
+					{
+						"message": {
+							"content": 4
+						}
+					}
+				]
+			},
+			"error": null,
+			"expected": {
+				"error": "Invalid subconscious model chat-completions response"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-http",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": {
+				"message": "Controlled provider failure",
+				"status": 429,
+				"body": "x🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶"
+			},
+			"expected": {
+				"error": "subconscious model router HTTP 429: x🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶\ud83d"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-http",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": {
+				"message": "Controlled provider failure",
+				"status": 429,
+				"body": "x🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶"
+			},
+			"expected": {
+				"error": "subconscious model router HTTP 429: x🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶🐶\ud83d"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-http-no-body",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": {
+				"message": "Controlled provider failure",
+				"status": 503
+			},
+			"expected": {
+				"error": "subconscious model router HTTP 503: "
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-http-no-body",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": {
+				"message": "Controlled provider failure",
+				"status": 503
+			},
+			"expected": {
+				"error": "subconscious model router HTTP 503: "
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "callback-connection",
+			"mode": "callback",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": {
+				"message": "Controlled connection failed"
+			},
+			"expected": {
+				"error": "Controlled connection failed"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		},
+		{
+			"label": "registry-connection",
+			"mode": "registry",
+			"args": {
+				"prompt": "Select"
+			},
+			"settings": {
+				"llmBaseUrl": "http://controlled-router:8080/v1/",
+				"llmApiKey": "controlled-fixture-key"
+			},
+			"raw": {
+				"model": "controlled-model",
+				"choices": [
+					{
+						"message": {
+							"content": "Exact selected references"
+						},
+						"finish_reason": "stop"
+					}
+				]
+			},
+			"error": {
+				"message": "Controlled connection failed"
+			},
+			"expected": {
+				"error": "Controlled connection failed"
+			},
+			"calls": [
+				{
+					"client": {
+						"baseURL": "http://controlled-router:8080/v1",
+						"apiKey": "controlled-fixture-key",
+						"priority": "background",
+						"idleTimeoutMs": 0
+					},
+					"params": {
+						"model": "subconcious",
+						"messages": [
+							{
+								"role": "user",
+								"content": "Select"
+							}
+						],
+						"stream": false,
+						"max_tokens": 512,
+						"temperature": 0,
+						"chat_template_kwargs": {
+							"enable_thinking": false
+						}
+					},
+					"options": {
+						"maxRetries": 0
+					}
+				}
+			],
+			"reads": 1,
+			"released": 1
+		}
+	]
+}

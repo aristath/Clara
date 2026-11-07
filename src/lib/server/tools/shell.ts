@@ -1,8 +1,9 @@
-import { runCommand } from "../integrations/shell-exec"
-import { currentUserId } from "../core/users"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
-import { llmString } from "../llm/strings"
+import { currentUserId } from "../core/users"
+import { runCommand } from "../integrations/shell-exec"
+import { persistConversationState } from "../chat/state-engine"
+import { builtinToolDefinition, toolRegistry } from "./native-registry.ts"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export async function runExec(
@@ -27,12 +28,8 @@ export async function runExec(
 	}
 }
 
-export function formatExecResult(stdout: string, stderr: string, exitCode: number | null): string {
-	const parts: string[] = []
-	if (stdout.trim()) parts.push(stdout.trim())
-	if (stderr.trim()) parts.push(`${llmString("tool_results.stderr_header")}\n${stderr.trim()}`)
-	if (exitCode !== null && exitCode !== 0) parts.push(llmString("tool_results.exit_header", { exit_code: exitCode }))
-	return parts.join("\n") || llmString("tool_results.empty")
+export function formatExecResult(stdout: string, stderr: string, exitCode: number | null): Promise<string> {
+	return persistConversationState(() => toolRegistry("shell-output", { stdout, stderr, exitCode }))
 }
 
 export function shellQuote(value: string): string {
@@ -48,21 +45,8 @@ function shellToolTimeoutMs(value: unknown): number | undefined {
 export const shellTools: BuiltinTool[] = [
 	{
 		name: "run_shell",
-		definition: {
-			type: "function",
-			function: {
-				name: "run_shell",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						command: { type: "string", description: "" },
-						cwd: { type: "string", description: "" },
-						timeout: { type: "number", description: "" },
-					},
-					required: ["command"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("run_shell")
 		},
 		execute: async ({ command, cwd, timeout }, ctx) => {
 			const { stdout, stderr, exitCode, cancelled } = await runExec(requiredStringArg(command, "command"), {
@@ -72,7 +56,7 @@ export const shellTools: BuiltinTool[] = [
 			})
 			return {
 				ok: exitCode === 0,
-				text: formatExecResult(stdout, stderr, exitCode),
+				text: await formatExecResult(stdout, stderr, exitCode),
 				data: { stdout, stderr, exitCode, ...(cancelled ? { cancelled: true } : {}) },
 			}
 		},

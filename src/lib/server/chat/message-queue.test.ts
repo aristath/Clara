@@ -16,7 +16,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { textContent } from "@clara/shared"
 import type { ChatRun, SteeredMessage } from "./run-state"
-import { ToolJobExecutor } from "../tools/jobs/executor"
 const mocks = vi.hoisted(() => ({
 	start: vi.fn(),
 	steerable: vi.fn(),
@@ -386,65 +385,7 @@ it("retains the recovery checkpoint if the resumed run is itself interrupted", a
 	)
 	expect(store.get(job.id)?.status).toBe("succeeded")
 })
-it("observes a pending external action across a disk restart without submitting it again", async () => {
-	diskDir = mkdtempSync(join(tmpdir(), "clara-queue-job-recovery-"))
-	recoverFileChats(chatStore())
-	if (!chatStore().session("a")) fixtureSession(chatStore(), "a", "a", 1, 1, null)
-	const item = enqueue("send once")
-	const messageId = Number(fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("send once")), 1))
-	fixtureRunRecord(chatStore(), "origin", "Origin", "a", "running", 1, 1)
-	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "origin" })
-	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Accepted" }))
-	const firstStore = getToolJobStore()
-	const job = firstStore.create({
-		name: "mcp__sentinel__task_runs_enqueue",
-		args: {},
-		callId: "send",
-		owner: {
-			userId: currentUserId(),
-			sessionId: "a",
-			runId: "origin",
-			workspace: "/tmp",
-			continuation: { agentId: "mail-agent", skillId: "mail-skill", temperature: 0.4 },
-		},
-		resources: [],
-		dependencies: [],
-	})
-	const first = new ToolJobExecutor(firstStore, {
-		execute,
-		track: () => [{ kind: "sentinel_run", id: "remote-process" }],
-		poll: () => Promise.resolve(null),
-	})
-	await first.tick()
-	await vi.waitFor(() => expect(firstStore.get(job.id)?.status).toBe("pending"))
-	await first.shutdown()
-	recoverFileChats(chatStore())
-	const secondStore = getToolJobStore()
-	const second = new ToolJobExecutor(secondStore, {
-		execute,
-		poll: () => Promise.resolve({ ok: true, text: "Sent" }),
-	})
-	try {
-		await queue.processChatMessageQueue()
-		expect(mocks.start).not.toHaveBeenCalled()
-		await second.recover()
-		await second.wait(job.id)
-		await queue.processChatMessageQueue()
-		expect(execute).toHaveBeenCalledOnce()
-		expect(mocks.start).toHaveBeenCalledWith(
-			expect.objectContaining({
-				messages: [],
-				resumeJobIds: [job.id],
-				agentId: "mail-agent",
-				skillId: "mail-skill",
-				temperature: 0.4,
-			}),
-			expect.any(String),
-		)
-	} finally {
-		await second.shutdown()
-	}
-})
+
 it("reports active work even when no user queue receipt is visible", async () => {
 	enqueue("background turn")
 	await queue.processChatMessageQueue()

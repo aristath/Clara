@@ -1,6 +1,7 @@
 package domains
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -9,6 +10,21 @@ import (
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+type missingLlmString struct{ key, path string }
+
+func (e *missingLlmString) Error() string {
+	return fmt.Sprintf("Missing LLM string %q in %s", e.key, e.path)
+}
+
+func (h *Handler) maybeLlmString(key string, vars map[string]any) (string, bool, error) {
+	value, err := h.llmString(key, vars)
+	var missing *missingLlmString
+	if errors.As(err, &missing) {
+		return "", false, nil
+	}
+	return value, err == nil, err
+}
 
 type llmStrings struct {
 	sync.Mutex
@@ -53,7 +69,7 @@ func (h *Handler) llmString(key string, vars map[string]any) (string, error) {
 	}
 	template, ok := h.strings.values.Get(key).(string)
 	if !ok {
-		return "", fmt.Errorf("Missing LLM string %q in %s", key, path)
+		return "", &missingLlmString{key, path}
 	}
 	rendered := stringVariable.ReplaceAllStringFunc(template, func(match string) string {
 		name := stringVariable.FindStringSubmatch(match)[1]

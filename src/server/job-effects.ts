@@ -1,0 +1,385 @@
+import { randomUUID } from "node:crypto"
+import { errorMessage } from "@clara/shared"
+import { encodeGoValues, decodeGoValues } from "$lib/server/core/go-values"
+import { executionHostIdentity, registerExecutionHost } from "$lib/server/core/domain-client"
+import { currentUserId } from "$lib/server/core/users"
+import { RuntimeShutdownError } from "$lib/server/core/shutdown"
+import { invocationFingerprint } from "$lib/server/tools/jobs/invocation"
+import type { ToolJob } from "$lib/server/tools/jobs/model"
+import { JobStorageError } from "$lib/server/tools/jobs/records"
+import { MediaPublishedError } from "$lib/server/chat/media-records"
+
+interface ProviderInput {
+	operation: "render-image" | "render-video" | "poll" | "cancel" | "deliver" | "tool-effect"
+	job: ToolJob & { direct?: boolean }
+	effect?: Record<string, unknown>
+}
+interface ProviderReply {
+	status: "missing" | "running" | "done"
+	receipt?: string
+	value?: unknown
+	failure?: {
+		message: string
+		storage: boolean
+		outcomeUnknown: boolean
+		status?: number | string
+		body?: string
+		published?: boolean
+		code?: string
+		errno?: number
+		timeout?: boolean
+		reason?: string
+	}
+}
+interface ProviderCall {
+	user: string
+	id: string
+	input: ProviderInput
+	fingerprint: string
+	abort: AbortController
+	reply: ProviderReply
+	release?: () => Promise<void>
+	releasing?: Promise<void>
+}
+
+/** Retained physical calls. Go owns job policy, scheduling and resource leases.
+ * Disconnecting or replacing Core leaves these handles and raw outcomes alive.
+ */
+export class JobProviderCalls {
+	private calls = new Map<string, ProviderCall>()
+	constructor(
+		private execute: (
+			input: ProviderInput,
+			signal: AbortSignal,
+			retain: (release: () => Promise<void>) => void,
+		) => Promise<unknown>,
+	) {}
+
+	inventory(user: string) {
+		return [...this.calls.values()]
+			.filter((call) => call.user === user)
+			.map((call) => structuredClone({ id: call.id, input: call.input, ...call.reply }))
+	}
+
+	async request(user: string, args: Record<string, unknown>): Promise<ProviderReply> {
+		if (typeof args.id !== "string" || !args.id) throw new Error("Provider invocation identity is required")
+		const key = JSON.stringify([user, args.id])
+		let call = this.calls.get(key)
+		if (args.command === "start") {
+			const input = structuredClone(args.input) as ProviderInput
+			if (input?.job?.owner?.userId !== user) throw new Error("Provider invocation owner does not match")
+			const fingerprint = invocationFingerprint(encodeGoValues(input as unknown as Record<string, unknown>))
+			if (call && call.fingerprint !== fingerprint)
+				throw new Error("Provider invocation identity already belongs to another action")
+			if (!call) {
+				const entry: ProviderCall = {
+					user,
+					id: args.id,
+					input,
+					fingerprint,
+					abort: new AbortController(),
+					reply: { status: "running" },
+				}
+				// Register before invoking a provider, including one that throws synchronously.
+				this.calls.set(key, (call = entry))
+				void Promise.resolve()
+					.then(() => {
+						entry.abort.signal.throwIfAborted()
+						return this.execute(structuredClone(input), entry.abort.signal, (release) => {
+							entry.release = release
+						})
+					})
+					.then(
+						(value) => {
+							entry.reply = { status: "done", receipt: randomUUID(), value }
+						},
+						(error: unknown) => {
+							const details =
+								error && typeof error === "object"
+									? (error as {
+											status?: unknown
+											body?: unknown
+											code?: unknown
+											errno?: unknown
+											timeout?: unknown
+											reason?: unknown
+											outcomeUnknown?: unknown
+											published?: unknown
+										})
+									: {}
+							const cause = error instanceof MediaPublishedError ? error.cause : undefined
+							const published =
+								typeof details.published === "boolean"
+									? details.published
+									: cause &&
+										  typeof cause === "object" &&
+										  "published" in cause &&
+										  typeof cause.published === "boolean"
+										? cause.published
+										: undefined
+							entry.reply = {
+								status: "done",
+								receipt: randomUUID(),
+								failure: {
+									message: errorMessage(error),
+									storage: error instanceof JobStorageError,
+									...(typeof details.status === "number" || typeof details.status === "string"
+										? { status: details.status }
+										: {}),
+									...(typeof details.body === "string" ? { body: details.body } : {}),
+									...(published === undefined ? {} : { published }),
+									...(typeof details.code === "string" ? { code: details.code } : {}),
+									...(typeof details.errno === "number" ? { errno: details.errno } : {}),
+									...(typeof details.timeout === "boolean" ? { timeout: details.timeout } : {}),
+									...(typeof details.reason === "string" ? { reason: details.reason } : {}),
+									outcomeUnknown: !!details.outcomeUnknown,
+								},
+							}
+						},
+					)
+			}
+			if (args.cancelled === true)
+				call.abort.abort(
+					args.shutdown === true ? new RuntimeShutdownError() : new Error("Tool invocation cancelled"),
+				)
+		} else if (args.command === "cancel") {
+			// Abort is a request, not proof that an uninterruptible action was undone.
+			call?.abort.abort(
+				args.shutdown === true ? new RuntimeShutdownError() : new Error("Tool invocation cancelled"),
+			)
+		} else if (args.command === "ack") {
+			if (call?.reply.status === "done" && args.receipt === call.reply.receipt) {
+				if (call.release) {
+					const entry = call
+					await (entry.releasing ??= Promise.resolve()
+						.then(entry.release)
+						.catch((error: unknown) => {
+							entry.releasing = undefined
+							throw error
+						}))
+				}
+				if (this.calls.get(key) === call) this.calls.delete(key)
+				call = undefined
+			}
+		} else if (args.command !== "status") throw new Error("Unknown provider invocation operation")
+		return structuredClone(call?.reply ?? { status: "missing" })
+	}
+}
+
+const providers = new JobProviderCalls(async ({ operation, job, effect }, signal, retain) => {
+	signal.throwIfAborted()
+	switch (operation) {
+		case "render-image":
+			return (await import("$lib/server/playbooks/image-render")).renderImage(job, signal)
+		case "render-video":
+			return (await import("$lib/server/playbooks/video-render")).renderVideo(job, signal)
+		case "poll":
+			return (await import("$lib/server/tools/jobs/backend")).pollVideoJob(job, signal)
+		case "cancel":
+			return (await import("$lib/server/tools/jobs/backend")).cancelVideoJobs(job)
+		case "tool-effect": {
+			if (effect?.kind === "audio-request") {
+				const { audioRequest } = await import("$lib/server/audio/engine")
+				const { op, ...args } = effect.request as { op: string; [key: string]: unknown }
+				return audioRequest(op, args, signal)
+			}
+			if (effect?.kind === "audio-capture") {
+				const { captureAudio } = await import("$lib/server/audio/capture")
+				return captureAudio(
+					effect.seconds as number,
+					undefined,
+					signal,
+					effect.options as Parameters<typeof captureAudio>[3],
+				)
+			}
+			if (effect?.kind === "speech-playback") {
+				const { playSpeech } = await import("$lib/server/integrations/speech-replay")
+				return playSpeech(
+					effect.speech as Parameters<typeof playSpeech>[0],
+					signal,
+					effect.controls as Parameters<typeof playSpeech>[2],
+				)
+			}
+			if (effect?.kind === "playbook-read") {
+				const { readPlaybookRun } = await import("$lib/server/playbooks/read-run")
+				return readPlaybookRun(effect.runId as string, effect.waitSeconds as number, signal)
+			}
+			if (effect?.kind === "playbook-run") {
+				const { manualPlaybookEffect } = await import("./tool-playbook-effect")
+				return manualPlaybookEffect(effect as Parameters<typeof manualPlaybookEffect>[0], job, signal)
+			}
+			if (effect?.kind === "media-process") {
+				const { stitchVideos, extractVideoFrame } = await import("$lib/server/chat/video-frames")
+				const request = effect.request as Record<string, unknown>
+				if (request.op === "stitch-videos")
+					return stitchVideos(
+						request.ids as string[],
+						request.includeAudio as boolean,
+						request.filename as string,
+						signal,
+					)
+				if (request.op === "extract-frame")
+					return extractVideoFrame(
+						request.id as string,
+						request.frame as Parameters<typeof extractVideoFrame>[1],
+						signal,
+					)
+				throw new Error("Unknown media processing operation")
+			}
+			if (effect?.kind === "media-preset-update") {
+				const { editBreathingPresets, getBreathingMediaFile, updateBreathingMedia } =
+					await import("$lib/server/integrations/breathing-presets")
+				return editBreathingPresets(async () => {
+					const id = effect.id as string
+					if (!(await getBreathingMediaFile(id))) return null
+					await updateBreathingMedia(id, effect.patch as Parameters<typeof updateBreathingMedia>[1])
+					return getBreathingMediaFile(id)
+				})
+			}
+			if (effect?.kind === "shell") {
+				const { runCommand } = await import("$lib/server/integrations/shell-exec")
+				return runCommand(effect.command as string, {
+					cwd: effect.cwd as string | undefined,
+					timeoutMs: effect.timeoutMs as number | undefined,
+					env: effect.env as Record<string, string>,
+					signal,
+				})
+			}
+			if (effect?.kind === "url-summarizer") {
+				const baseURL = new URL(effect.baseURL as string).toString().replace(/\/$/, "")
+				const response = await fetch(`${baseURL}/v1/articles/read`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(effect.body),
+				})
+				const body: unknown = response.ok ? await response.json() : await response.text().catch(() => "")
+				return { status: response.status, body }
+			}
+			if (effect?.kind === "tool-playbook") {
+				const { toolPlaybookEffect } = await import("./tool-playbook-effect")
+				return toolPlaybookEffect(effect as Parameters<typeof toolPlaybookEffect>[0], job, signal)
+			}
+			if (effect?.kind === "mcp-connect") {
+				const selected = effect.selectedMcp as { serverName: string } | undefined
+				const { loadSettings } = await import("$lib/server/core/settings")
+				const { expandSettings } = await import("$lib/server/core/workspace")
+				const { acquireMcpPool } = await import("$lib/server/integrations/mcp-pool")
+				const settings = expandSettings(await loadSettings())
+				const lease = await acquireMcpPool(settings.mcpServers ?? [], { waitForInitial: !selected, signal })
+				// This physical handle owns the existing lease until canonical job
+				// settlement, including permission repair between connect and call.
+				retain(() => lease.release())
+				if (!selected) return { handles: lease.handles() }
+				const handle =
+					lease.handles().find((handle) => handle.name === selected.serverName) ??
+					(await lease.ensureConnected(selected.serverName, { wait: true, signal }))
+				signal.throwIfAborted()
+				return handle
+			}
+			if (effect?.kind === "mcp-call" || effect?.kind === "mcp-search") {
+				const { mcpQueryAsync } = await import("$lib/server/integrations/mcp-engine")
+				if (effect.kind === "mcp-search")
+					return mcpQueryAsync(
+						"search",
+						{ args: effect.args, cause: effect.cause, baseURL: effect.baseURL },
+						signal,
+					)
+				const selected = effect.selectedMcp as {
+					rawToolName: string
+					handle: import("$lib/server/integrations/mcp").MCPClientHandle
+				}
+				return mcpQueryAsync(
+					"call",
+					{
+						generation: selected.handle.generation,
+						name: selected.rawToolName,
+						args: effect.args,
+						callKey: `${job.owner.runId}:${job.callId}`,
+					},
+					signal,
+				)
+			}
+			if (effect?.kind === "display-request") {
+				const { sendDisplayRequest } = await import("$lib/server/display/client")
+				return sendDisplayRequest(effect as unknown as Parameters<typeof sendDisplayRequest>[0], signal)
+			}
+			if (effect?.kind === "speech-prepare") {
+				const { prepareSpeech } = await import("$lib/server/integrations/tts")
+				return prepareSpeech(effect.input as Parameters<typeof prepareSpeech>[0], signal)
+			}
+			if (effect?.kind === "display-speech") {
+				const { playSpeechOnDisplay } = await import("$lib/server/display/client")
+				const speech = effect.speech as Parameters<typeof playSpeechOnDisplay>[0]
+				return effect.controls === undefined
+					? playSpeechOnDisplay(speech, signal)
+					: playSpeechOnDisplay(speech, signal, effect.controls as Parameters<typeof playSpeechOnDisplay>[2])
+			}
+			if (effect?.kind === "sound") {
+				if (effect.method === "catalog")
+					return (await import("$lib/server/integrations/sound-library")).availableSounds()
+				const { playSoundSequence, stopSoundPlayback } = await import("$lib/server/integrations/sound-renderer")
+				if (effect.method === "stop") return stopSoundPlayback()
+				if (effect.method === "play") {
+					const { waitForResponseSoundLoop } = await import("$lib/server/integrations/breathing")
+					await waitForResponseSoundLoop(effect.messageId as number | undefined, signal)
+					return playSoundSequence(effect.sequence as string, signal, {
+						duration: effect.duration as string | undefined,
+						messageId: effect.messageId as number | undefined,
+					})
+				}
+				throw new Error(`Unknown sound operation ${String(effect.method)}`)
+			}
+			if (effect?.kind === "lighting") {
+				const { lightingEffect } = await import("./lighting-effect")
+				return lightingEffect(effect as { method: unknown; args?: unknown[] }, signal)
+			}
+
+			if (effect?.kind === "model-completion" || effect?.kind === "subconscious-completion") {
+				const { createChatCompletion } = await import("$lib/server/llm/native-request")
+				const subconscious = effect.kind === "subconscious-completion"
+				const release = subconscious
+					? (await import("$lib/server/integrations/subconcious-activity")).trackSubconciousInference()
+					: (await import("$lib/server/core/agent-busy")).beginAgentWork("review", "isolated-agent")
+				const started = subconscious ? performance.now() : 0
+				try {
+					const completion = await createChatCompletion(
+						effect.client as Parameters<typeof createChatCompletion>[0],
+						effect.params as Parameters<typeof createChatCompletion>[1],
+						{ signal, maxRetries: 0 },
+					)
+					return subconscious ? { completion, elapsed_ms: performance.now() - started } : completion
+				} finally {
+					release()
+				}
+			}
+
+			if (effect?.kind !== "agent" || typeof effect.prompt !== "string")
+				throw new Error(`Physical tool effect ${String(effect?.kind)} is unavailable`)
+			const { runSubAgent } = await import("$lib/server/chat/context")
+			return runSubAgent({
+				prompt: effect.prompt,
+				opts: {
+					...(effect.options as import("$lib/server/tools/types").AgentRunOpts),
+					parentSessionId: job.owner.sessionId,
+					parentJobId: job.direct ? job.owner.parentJobId : job.id,
+					profile: job.owner.profile,
+					workspace: job.owner.workspace,
+				},
+				signal,
+			})
+		}
+		case "deliver":
+			return (await import("$lib/server/chat/tool-job-delivery")).deliverToolJob(job)
+		default:
+			throw new Error("Unknown physical job provider")
+	}
+})
+
+export async function jobProviderEffect(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+	registerExecutionHost()
+	if (args.host && args.host !== executionHostIdentity) return { status: "replaced", host: executionHostIdentity }
+	decodeGoValues(args)
+	if (args.command === "list")
+		return encodeGoValues({ host: executionHostIdentity, calls: providers.inventory(currentUserId()) })
+	return encodeGoValues({ host: executionHostIdentity, ...(await providers.request(currentUserId(), args)) })
+}

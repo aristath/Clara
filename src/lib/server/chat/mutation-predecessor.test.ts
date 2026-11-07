@@ -42,15 +42,14 @@ vi.mock("node:crypto", async (original) => ({
 	randomUUID: () => `11111111-1111-4111-8111-${String(++controlled.intent).padStart(12, "0")}`,
 }))
 vi.mock("../tools/jobs/service", () => ({
-	getToolJobExecutor: () => ({
-		cancel: (id: string) => {
-			controlled.effects.push({ cancel: id })
-			if (currentUserId().startsWith("mutation-fixture-delete-")) {
-				return Promise.resolve(getToolJobStore().finish(id, "cancelled", { ok: false, text: "Cancelled" }))
-			}
-			return Promise.resolve()
-		},
-	}),
+	waitForToolJob: () => Promise.reject(new Error("Fixture cancellation should already have settled")),
+	cancelToolJob: (id: string) => {
+		controlled.effects.push({ cancel: id })
+		if (currentUserId().startsWith("mutation-fixture-delete-")) {
+			return Promise.resolve(getToolJobStore().finish(id, "cancelled", { ok: false, text: "Cancelled" }))
+		}
+		return Promise.resolve()
+	},
 	cancelRunToolJobs: (id: string) => {
 		controlled.effects.push({ cancelRun: id })
 		return Promise.resolve()

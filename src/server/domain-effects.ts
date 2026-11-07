@@ -13,7 +13,16 @@ import { domainObservations } from "$lib/server/core/domain-client"
 // These effects stay with the existing execution/resource owner. Persistence and
 // ordering belong to Go; callbacks run only after its record lock is released.
 export const domainEffects = {
-	async agendaChanged() {
+	async automationContext() {
+		const { getAutomationStore } = await import("$lib/server/automations/store")
+		return getAutomationStore().files.runtimeContext()
+	},
+	async agendaChanged(args?: { automationOnly?: unknown }) {
+		if (args?.automationOnly === true) {
+			const { requestAutomationScheduleRefresh } = await import("$lib/server/automations/reschedule-signal")
+			requestAutomationScheduleRefresh()
+			return null
+		}
 		const { notifyEventChange } = await import("$lib/server/events/store")
 		notifyEventChange()
 		return null
@@ -25,7 +34,15 @@ export const domainEffects = {
 		return (await import("$lib/server/calendar/sync")).runCalendarSync()
 	},
 	domainObservations(args?: unknown) {
-		return domainObservations(args as Parameters<typeof domainObservations>[0])
+		const state = args as Parameters<typeof domainObservations>[0]
+		const pending = state?.pending
+		if (pending?.domain === "execution-host" && pending.command === "result") {
+			const previous = domainObservations().active.find((call) => call.callId === pending.callId)
+			// Retain a Go-authored reply only for a still-waiting caller. A late
+			// publisher cannot resurrect a finished request or replace its receipt.
+			if (!previous || previous.command === "result") return domainObservations()
+		}
+		return domainObservations(state)
 	},
 	async settingsDeviceApplied(args: unknown): Promise<null> {
 		const { previous, saved } = args as SettingsChange<DeviceSettings>

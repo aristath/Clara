@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 import { ToolJobStore } from "../jobs/store"
-import { WorkflowCoordinator } from "./coordinator"
+import { nativeWorkflowFixture } from "./test-support"
 import { FileChatStore } from "../../chat/file-store"
 import { fixtureRunRecord } from "../../chat/file-test-support"
 import { conversationStateQuery } from "../../chat/state-engine"
@@ -21,7 +21,7 @@ const dirs: string[] = []
 const signal = new AbortController().signal
 function setup(path = ":memory:") {
 	const jobs = testJobStore(path)
-	const workflow = new WorkflowCoordinator(jobs)
+	const workflow = nativeWorkflowFixture(jobs)
 	return { jobs, workflow }
 }
 function completeWorker(jobs: ToolJobStore, row: Iteration, text = "done") {
@@ -412,7 +412,7 @@ it("runs independent MAGI reviews sequentially, then sends their complete respon
 			text: index < 3 ? responses[index] : "CONSENSUS: approve\nTALLY: 2/3\nDISSENT: A source detail was lost.",
 		})
 	}
-	const resumed = new WorkflowCoordinator(jobs)
+	const resumed = nativeWorkflowFixture(jobs)
 	expect(await resumed.poll(job, signal)).toMatchObject({ ok: true, data: { decision: "approve" } })
 	expect(jobs.children(job.id)).toHaveLength(4)
 })
@@ -458,7 +458,7 @@ it("resumes MAGI after an intermediate checkpoint without rerunning completed re
 		ok: true,
 		text: "VOTE: APPROVE\r\nREASONING: Original details retained.",
 	})
-	const resumed = new WorkflowCoordinator(jobs)
+	const resumed = nativeWorkflowFixture(jobs)
 	await resumed.poll(job, signal)
 	const rows = resumed.iterations.list(job.id)
 	expect(rows).toHaveLength(2)

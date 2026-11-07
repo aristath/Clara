@@ -446,3 +446,12 @@ func checked(f func() any) (result any, err error) {
 	result = f()
 	return
 }
+
+// URLSummarizerBaseURL resolves the client's existing blank-value fallback from
+// the same defaults as persisted settings.
+func URLSummarizerBaseURL(value any) string {
+	if text, ok := value.(string); ok && j.Trim(text) != "" {
+		return j.Trim(text)
+	}
+	return defaults.Get("urlSummarizerBaseUrl").(string)
+}

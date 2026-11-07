@@ -1,0 +1,2295 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"captures": [
+		{
+			"label": "topics-callback-0",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "list"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "0 subconscious topics.",
+					"data": {
+						"topics": []
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-1",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "action must be a string"
+			}
+		},
+		{
+			"label": "topics-callback-2",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "create"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "name must be a string"
+			}
+		},
+		{
+			"label": "topics-callback-3",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "read",
+				"name": "../bad.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "A topic name must be a Markdown filename without a directory"
+			}
+		},
+		{
+			"label": "topics-callback-4",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "create",
+				"name": "garden-callback.md",
+				"content": "# Garden 🌿\nExact words.\n"
+			},
+			"before": {},
+			"after": {
+				"garden-callback.md": "# Garden 🌿\nExact words.\n"
+			},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Saved topic 'garden-callback.md'. Its current Markdown will be used on its next turn.",
+					"data": {
+						"name": "garden-callback.md",
+						"path": "$TOPICS/garden-callback.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-5",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "list"
+			},
+			"before": {
+				"garden-callback.md": "# Garden 🌿\nExact words.\n"
+			},
+			"after": {
+				"garden-callback.md": "# Garden 🌿\nExact words.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "1 subconscious topics.",
+					"data": {
+						"topics": [
+							{
+								"name": "garden-callback.md",
+								"path": "$TOPICS/garden-callback.md"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-6",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "read",
+				"name": "garden-callback.md"
+			},
+			"before": {
+				"garden-callback.md": "# Garden 🌿\nExact words.\n"
+			},
+			"after": {
+				"garden-callback.md": "# Garden 🌿\nExact words.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "# Garden 🌿\nExact words.\n",
+					"data": {
+						"name": "garden-callback.md",
+						"path": "$TOPICS/garden-callback.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-7",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "create",
+				"name": "garden-callback.md",
+				"content": "Cannot overwrite"
+			},
+			"before": {
+				"garden-callback.md": "# Garden 🌿\nExact words.\n"
+			},
+			"after": {
+				"garden-callback.md": "# Garden 🌿\nExact words.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"error": "create $TOPICS/garden-callback.md: file exists"
+			}
+		},
+		{
+			"label": "topics-callback-8",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "update",
+				"name": "garden-callback.md",
+				"content": "New questions.\n"
+			},
+			"before": {
+				"garden-callback.md": "# Garden 🌿\nExact words.\n"
+			},
+			"after": {
+				"garden-callback.md": "New questions.\n"
+			},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Saved topic 'garden-callback.md'. Its current Markdown will be used on its next turn.",
+					"data": {
+						"name": "garden-callback.md",
+						"path": "$TOPICS/garden-callback.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-9",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "read",
+				"name": "garden-callback.md"
+			},
+			"before": {
+				"garden-callback.md": "New questions.\n"
+			},
+			"after": {
+				"garden-callback.md": "New questions.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "New questions.\n",
+					"data": {
+						"name": "garden-callback.md",
+						"path": "$TOPICS/garden-callback.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-10",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "update",
+				"name": "garden-callback.md",
+				"content": 3
+			},
+			"before": {
+				"garden-callback.md": "New questions.\n"
+			},
+			"after": {
+				"garden-callback.md": "New questions.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"error": "content must be a string"
+			}
+		},
+		{
+			"label": "topics-callback-11",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "read",
+				"name": "garden-callback.md"
+			},
+			"before": {
+				"garden-callback.md": "New questions.\n"
+			},
+			"after": {
+				"garden-callback.md": "New questions.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "New questions.\n",
+					"data": {
+						"name": "garden-callback.md",
+						"path": "$TOPICS/garden-callback.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-12",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "update",
+				"name": "garden-callback.md",
+				"content": ""
+			},
+			"before": {
+				"garden-callback.md": "New questions.\n"
+			},
+			"after": {
+				"garden-callback.md": ""
+			},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Saved topic 'garden-callback.md'. Its current Markdown will be used on its next turn.",
+					"data": {
+						"name": "garden-callback.md",
+						"path": "$TOPICS/garden-callback.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-13",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "delete",
+				"name": "garden-callback.md"
+			},
+			"before": {
+				"garden-callback.md": ""
+			},
+			"after": {},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Deleted topic 'garden-callback.md'.",
+					"data": {
+						"name": "garden-callback.md",
+						"path": "$TOPICS/garden-callback.md",
+						"deleted": true
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-14",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "delete",
+				"name": "garden-callback.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Topic 'garden-callback.md' does not exist.",
+					"data": {
+						"name": "garden-callback.md",
+						"path": "$TOPICS/garden-callback.md",
+						"deleted": false
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-callback-15",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "read",
+				"name": "garden-callback.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "Subconscious topic 'garden-callback.md' does not exist"
+			}
+		},
+		{
+			"label": "topics-callback-16",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "unknown",
+				"name": "garden-callback.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "Unknown subconscious topic action"
+			}
+		},
+		{
+			"label": "topics-callback-17",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "create",
+				"name": "../escape.md",
+				"content": "No"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "A topic name must be a Markdown filename without a directory"
+			}
+		},
+		{
+			"label": "topics-callback-18",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": 3,
+				"name": "garden-callback.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "action must be a string"
+			}
+		},
+		{
+			"label": "topics-callback-19",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "create",
+				"name": " ",
+				"content": "No"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "name is required"
+			}
+		},
+		{
+			"label": "topics-callback-20",
+			"name": "subconscious_topics",
+			"mode": "callback",
+			"args": {
+				"action": "list"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "0 subconscious topics.",
+					"data": {
+						"topics": []
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-0",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "list"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "0 subconscious topics.",
+					"data": {
+						"topics": []
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-1",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "action must be a string"
+			}
+		},
+		{
+			"label": "topics-registry-2",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "create"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "name must be a string"
+			}
+		},
+		{
+			"label": "topics-registry-3",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "read",
+				"name": "../bad.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "A topic name must be a Markdown filename without a directory"
+			}
+		},
+		{
+			"label": "topics-registry-4",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "create",
+				"name": "garden-registry.md",
+				"content": "# Garden 🌿\nExact words.\n"
+			},
+			"before": {},
+			"after": {
+				"garden-registry.md": "# Garden 🌿\nExact words.\n"
+			},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Saved topic 'garden-registry.md'. Its current Markdown will be used on its next turn.",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-5",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "list"
+			},
+			"before": {
+				"garden-registry.md": "# Garden 🌿\nExact words.\n"
+			},
+			"after": {
+				"garden-registry.md": "# Garden 🌿\nExact words.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "1 subconscious topics.",
+					"data": {
+						"topics": [
+							{
+								"name": "garden-registry.md",
+								"path": "$TOPICS/garden-registry.md"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-6",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "read",
+				"name": "garden-registry.md"
+			},
+			"before": {
+				"garden-registry.md": "# Garden 🌿\nExact words.\n"
+			},
+			"after": {
+				"garden-registry.md": "# Garden 🌿\nExact words.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "# Garden 🌿\nExact words.\n",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-7",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "create",
+				"name": "garden-registry.md",
+				"content": "Cannot overwrite"
+			},
+			"before": {
+				"garden-registry.md": "# Garden 🌿\nExact words.\n"
+			},
+			"after": {
+				"garden-registry.md": "# Garden 🌿\nExact words.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"error": "create $TOPICS/garden-registry.md: file exists"
+			}
+		},
+		{
+			"label": "topics-registry-8",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "update",
+				"name": "garden-registry.md",
+				"content": "New questions.\n"
+			},
+			"before": {
+				"garden-registry.md": "# Garden 🌿\nExact words.\n"
+			},
+			"after": {
+				"garden-registry.md": "New questions.\n"
+			},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Saved topic 'garden-registry.md'. Its current Markdown will be used on its next turn.",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-9",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "read",
+				"name": "garden-registry.md"
+			},
+			"before": {
+				"garden-registry.md": "New questions.\n"
+			},
+			"after": {
+				"garden-registry.md": "New questions.\n"
+			},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "New questions.\n",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-10",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "update",
+				"name": "garden-registry.md",
+				"content": 3
+			},
+			"before": {
+				"garden-registry.md": "New questions.\n"
+			},
+			"after": {
+				"garden-registry.md": "3"
+			},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Saved topic 'garden-registry.md'. Its current Markdown will be used on its next turn.",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-11",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "read",
+				"name": "garden-registry.md"
+			},
+			"before": {
+				"garden-registry.md": "3"
+			},
+			"after": {
+				"garden-registry.md": "3"
+			},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "3",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-12",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "update",
+				"name": "garden-registry.md",
+				"content": ""
+			},
+			"before": {
+				"garden-registry.md": "3"
+			},
+			"after": {
+				"garden-registry.md": ""
+			},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Saved topic 'garden-registry.md'. Its current Markdown will be used on its next turn.",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md"
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-13",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "delete",
+				"name": "garden-registry.md"
+			},
+			"before": {
+				"garden-registry.md": ""
+			},
+			"after": {},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Deleted topic 'garden-registry.md'.",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md",
+						"deleted": true
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-14",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "delete",
+				"name": "garden-registry.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 1,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Topic 'garden-registry.md' does not exist.",
+					"data": {
+						"name": "garden-registry.md",
+						"path": "$TOPICS/garden-registry.md",
+						"deleted": false
+					}
+				}
+			}
+		},
+		{
+			"label": "topics-registry-15",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "read",
+				"name": "garden-registry.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "Subconscious topic 'garden-registry.md' does not exist"
+			}
+		},
+		{
+			"label": "topics-registry-16",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "unknown",
+				"name": "garden-registry.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "Unknown subconscious topic action"
+			}
+		},
+		{
+			"label": "topics-registry-17",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "create",
+				"name": "../escape.md",
+				"content": "No"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "A topic name must be a Markdown filename without a directory"
+			}
+		},
+		{
+			"label": "topics-registry-18",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": 3,
+				"name": "garden-registry.md"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "Unknown subconscious topic action"
+			}
+		},
+		{
+			"label": "topics-registry-19",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "create",
+				"name": " ",
+				"content": "No"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"error": "name is required"
+			}
+		},
+		{
+			"label": "topics-registry-20",
+			"name": "subconscious_topics",
+			"mode": "registry",
+			"args": {
+				"action": "list"
+			},
+			"before": {},
+			"after": {},
+			"reloads": 0,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "0 subconscious topics.",
+					"data": {
+						"topics": []
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-default",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-callback-0",
+				"messageId": 2,
+				"invocationId": "follow-callback-0"
+			},
+			"run": {
+				"id": "0a1ec602-1e71-45f2-9d26-cbf233dda3f9",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 2,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-0\",\"name\":\"follow-capture-callback-0\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"0a1ec602-1e71-45f2-9d26-cbf233dda3f9\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-0\",\"refId\":\"follow-capture-callback-0\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":3}\n\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:c863d9c2-83ef-4be1-8771-1bbf28eb2c6d\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:0a1ec602-1e71-45f2-9d26-cbf233dda3f9\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-0\",\"name\":\"follow-capture-callback-0\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-0\",\"sourceRunId\":\"0a1ec602-1e71-45f2-9d26-cbf233dda3f9\",\"sourceMessageId\":2,\"startedAt\":1700000000000,\"lastUserId\":1,\"requests\":[{\"id\":\"follow-callback-0\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"0a1ec602-1e71-45f2-9d26-cbf233dda3f9\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-0\",\"refId\":\"follow-capture-callback-0\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":3}\n\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:c863d9c2-83ef-4be1-8771-1bbf28eb2c6d\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:0a1ec602-1e71-45f2-9d26-cbf233dda3f9\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-zero",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": 0
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-1",
+				"messageId": 5,
+				"invocationId": "follow-callback-1"
+			},
+			"run": {
+				"id": "75f24a1f-9b06-4526-9c3a-150cc097b18f",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 5,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-1\",\"name\":\"follow-capture-callback-1\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"75f24a1f-9b06-4526-9c3a-150cc097b18f\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-1\",\"refId\":\"follow-capture-callback-1\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":6}\n\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:a9d38a32-6167-4127-bd0a-0367684af010\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":5,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:75f24a1f-9b06-4526-9c3a-150cc097b18f\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-1\",\"name\":\"follow-capture-callback-1\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-1\",\"sourceRunId\":\"75f24a1f-9b06-4526-9c3a-150cc097b18f\",\"sourceMessageId\":5,\"startedAt\":1700000000000,\"lastUserId\":4,\"requests\":[{\"id\":\"follow-callback-1\",\"seconds\":0}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"75f24a1f-9b06-4526-9c3a-150cc097b18f\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-1\",\"refId\":\"follow-capture-callback-1\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":6}\n\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:a9d38a32-6167-4127-bd0a-0367684af010\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":5,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:75f24a1f-9b06-4526-9c3a-150cc097b18f\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 0s after this turn finishes.",
+					"data": {
+						"seconds": 0,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-fraction",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": 0.5
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-2",
+				"messageId": 8,
+				"invocationId": "follow-callback-2"
+			},
+			"run": {
+				"id": "7e26c3a7-5c88-4085-8ab7-f5773bf81bec",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 8,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-2\",\"name\":\"follow-capture-callback-2\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"7e26c3a7-5c88-4085-8ab7-f5773bf81bec\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-2\",\"refId\":\"follow-capture-callback-2\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":9}\n\n<!-- clara:message -->\n{\"id\":7,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:427fe5d6-a19f-4583-84db-86c4d38ca61b\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":8,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:7e26c3a7-5c88-4085-8ab7-f5773bf81bec\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-2\",\"name\":\"follow-capture-callback-2\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-2\",\"sourceRunId\":\"7e26c3a7-5c88-4085-8ab7-f5773bf81bec\",\"sourceMessageId\":8,\"startedAt\":1700000000000,\"lastUserId\":7,\"requests\":[{\"id\":\"follow-callback-2\",\"seconds\":0.5}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"7e26c3a7-5c88-4085-8ab7-f5773bf81bec\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-2\",\"refId\":\"follow-capture-callback-2\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":9}\n\n<!-- clara:message -->\n{\"id\":7,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:427fe5d6-a19f-4583-84db-86c4d38ca61b\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":8,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:7e26c3a7-5c88-4085-8ab7-f5773bf81bec\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 0.5s after this turn finishes.",
+					"data": {
+						"seconds": 0.5,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-number",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": "3"
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-3",
+				"messageId": 11,
+				"invocationId": "follow-callback-3"
+			},
+			"run": {
+				"id": "1cca2011-04d3-43c1-b9ea-e7063ca4154a",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 11,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-3\",\"name\":\"follow-capture-callback-3\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"1cca2011-04d3-43c1-b9ea-e7063ca4154a\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-3\",\"refId\":\"follow-capture-callback-3\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":12}\n\n<!-- clara:message -->\n{\"id\":10,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:f18b47c5-7eb1-41d2-b21c-5a747247944c\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":11,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:1cca2011-04d3-43c1-b9ea-e7063ca4154a\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-3\",\"name\":\"follow-capture-callback-3\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-3\",\"sourceRunId\":\"1cca2011-04d3-43c1-b9ea-e7063ca4154a\",\"sourceMessageId\":11,\"startedAt\":1700000000000,\"lastUserId\":10,\"requests\":[{\"id\":\"follow-callback-3\",\"seconds\":3}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"1cca2011-04d3-43c1-b9ea-e7063ca4154a\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-3\",\"refId\":\"follow-capture-callback-3\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":12}\n\n<!-- clara:message -->\n{\"id\":10,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:f18b47c5-7eb1-41d2-b21c-5a747247944c\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":11,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:1cca2011-04d3-43c1-b9ea-e7063ca4154a\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 3s after this turn finishes.",
+					"data": {
+						"seconds": 3,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-invalid",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": "confused"
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-4",
+				"messageId": 14,
+				"invocationId": "follow-callback-4"
+			},
+			"run": {
+				"id": "2a4fff73-cdb5-4b83-90af-9e87a0925ccb",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 14,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-4\",\"name\":\"follow-capture-callback-4\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"2a4fff73-cdb5-4b83-90af-9e87a0925ccb\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-4\",\"refId\":\"follow-capture-callback-4\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":15}\n\n<!-- clara:message -->\n{\"id\":13,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:5f898c24-f9d7-4af4-a8c9-dc26fbf3495f\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":14,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:2a4fff73-cdb5-4b83-90af-9e87a0925ccb\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-4\",\"name\":\"follow-capture-callback-4\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-4\",\"sourceRunId\":\"2a4fff73-cdb5-4b83-90af-9e87a0925ccb\",\"sourceMessageId\":14,\"startedAt\":1700000000000,\"lastUserId\":13,\"requests\":[{\"id\":\"follow-callback-4\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"2a4fff73-cdb5-4b83-90af-9e87a0925ccb\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-4\",\"refId\":\"follow-capture-callback-4\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":15}\n\n<!-- clara:message -->\n{\"id\":13,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:5f898c24-f9d7-4af4-a8c9-dc26fbf3495f\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":14,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:2a4fff73-cdb5-4b83-90af-9e87a0925ccb\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-negative",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": -2
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-5",
+				"messageId": 17,
+				"invocationId": "follow-callback-5"
+			},
+			"run": {
+				"id": "4a3e6e32-1c3a-4d54-b9cd-2980d6738a70",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 17,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-5\",\"name\":\"follow-capture-callback-5\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"4a3e6e32-1c3a-4d54-b9cd-2980d6738a70\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-5\",\"refId\":\"follow-capture-callback-5\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":18}\n\n<!-- clara:message -->\n{\"id\":16,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:0b86ee9d-827f-4e8a-8791-e06878e2e041\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":17,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:4a3e6e32-1c3a-4d54-b9cd-2980d6738a70\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-5\",\"name\":\"follow-capture-callback-5\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-5\",\"sourceRunId\":\"4a3e6e32-1c3a-4d54-b9cd-2980d6738a70\",\"sourceMessageId\":17,\"startedAt\":1700000000000,\"lastUserId\":16,\"requests\":[{\"id\":\"follow-callback-5\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"4a3e6e32-1c3a-4d54-b9cd-2980d6738a70\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-5\",\"refId\":\"follow-capture-callback-5\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":18}\n\n<!-- clara:message -->\n{\"id\":16,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:0b86ee9d-827f-4e8a-8791-e06878e2e041\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":17,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:4a3e6e32-1c3a-4d54-b9cd-2980d6738a70\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-large",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": 1000000000
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-6",
+				"messageId": 20,
+				"invocationId": "follow-callback-6"
+			},
+			"run": {
+				"id": "b3581f01-30f5-4a1b-a9d6-42be742eeca2",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 20,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-6\",\"name\":\"follow-capture-callback-6\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"b3581f01-30f5-4a1b-a9d6-42be742eeca2\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-6\",\"refId\":\"follow-capture-callback-6\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":21}\n\n<!-- clara:message -->\n{\"id\":19,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:a0261ab2-fbd5-4e49-a7f3-bf2e2efc1fec\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":20,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:b3581f01-30f5-4a1b-a9d6-42be742eeca2\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-6\",\"name\":\"follow-capture-callback-6\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-6\",\"sourceRunId\":\"b3581f01-30f5-4a1b-a9d6-42be742eeca2\",\"sourceMessageId\":20,\"startedAt\":1700000000000,\"lastUserId\":19,\"requests\":[{\"id\":\"follow-callback-6\",\"seconds\":1000000000}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"b3581f01-30f5-4a1b-a9d6-42be742eeca2\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-6\",\"refId\":\"follow-capture-callback-6\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":21}\n\n<!-- clara:message -->\n{\"id\":19,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:a0261ab2-fbd5-4e49-a7f3-bf2e2efc1fec\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":20,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:b3581f01-30f5-4a1b-a9d6-42be742eeca2\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 1000000000s after this turn finishes.",
+					"data": {
+						"seconds": 1000000000,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-null",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": null
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-7",
+				"messageId": 23,
+				"invocationId": "follow-callback-7"
+			},
+			"run": {
+				"id": "2b27c98f-0b78-4ae7-b642-05c10ca389cd",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 23,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-7\",\"name\":\"follow-capture-callback-7\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"2b27c98f-0b78-4ae7-b642-05c10ca389cd\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-7\",\"refId\":\"follow-capture-callback-7\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":24}\n\n<!-- clara:message -->\n{\"id\":22,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:f39b2ece-483c-47e8-bef9-f593eb3076b3\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":23,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:2b27c98f-0b78-4ae7-b642-05c10ca389cd\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-7\",\"name\":\"follow-capture-callback-7\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-7\",\"sourceRunId\":\"2b27c98f-0b78-4ae7-b642-05c10ca389cd\",\"sourceMessageId\":23,\"startedAt\":1700000000000,\"lastUserId\":22,\"requests\":[{\"id\":\"follow-callback-7\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"2b27c98f-0b78-4ae7-b642-05c10ca389cd\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-7\",\"refId\":\"follow-capture-callback-7\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":24}\n\n<!-- clara:message -->\n{\"id\":22,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:f39b2ece-483c-47e8-bef9-f593eb3076b3\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":23,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:2b27c98f-0b78-4ae7-b642-05c10ca389cd\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-boolean",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": true
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-8",
+				"messageId": 26,
+				"invocationId": "follow-callback-8"
+			},
+			"run": {
+				"id": "a6e7d287-d42b-4a87-b826-0b6b4479120e",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 26,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-8\",\"name\":\"follow-capture-callback-8\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"a6e7d287-d42b-4a87-b826-0b6b4479120e\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-8\",\"refId\":\"follow-capture-callback-8\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":27}\n\n<!-- clara:message -->\n{\"id\":25,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:3828cb29-fcb1-445f-9a26-46b3cc860946\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":26,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:a6e7d287-d42b-4a87-b826-0b6b4479120e\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-8\",\"name\":\"follow-capture-callback-8\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-8\",\"sourceRunId\":\"a6e7d287-d42b-4a87-b826-0b6b4479120e\",\"sourceMessageId\":26,\"startedAt\":1700000000000,\"lastUserId\":25,\"requests\":[{\"id\":\"follow-callback-8\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"a6e7d287-d42b-4a87-b826-0b6b4479120e\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-8\",\"refId\":\"follow-capture-callback-8\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":27}\n\n<!-- clara:message -->\n{\"id\":25,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:3828cb29-fcb1-445f-9a26-46b3cc860946\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":26,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:a6e7d287-d42b-4a87-b826-0b6b4479120e\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-blank",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {
+				"seconds": " "
+			},
+			"context": {
+				"sessionId": "follow-capture-callback-9",
+				"messageId": 29,
+				"invocationId": "follow-callback-9"
+			},
+			"run": {
+				"id": "eeb92126-9975-49f1-b651-d3910b628aac",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 29,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-9\",\"name\":\"follow-capture-callback-9\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"eeb92126-9975-49f1-b651-d3910b628aac\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-9\",\"refId\":\"follow-capture-callback-9\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":30}\n\n<!-- clara:message -->\n{\"id\":28,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:b7e2c0e4-1893-4c18-b8cd-ecf584b48eb2\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":29,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:eeb92126-9975-49f1-b651-d3910b628aac\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-9\",\"name\":\"follow-capture-callback-9\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-callback-9\",\"sourceRunId\":\"eeb92126-9975-49f1-b651-d3910b628aac\",\"sourceMessageId\":29,\"startedAt\":1700000000000,\"lastUserId\":28,\"requests\":[{\"id\":\"follow-callback-9\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"eeb92126-9975-49f1-b651-d3910b628aac\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-9\",\"refId\":\"follow-capture-callback-9\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":30}\n\n<!-- clara:message -->\n{\"id\":28,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:b7e2c0e4-1893-4c18-b8cd-ecf584b48eb2\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":29,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:eeb92126-9975-49f1-b651-d3910b628aac\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-callback-no-source",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {},
+			"context": {},
+			"run": {
+				"id": "26e0576d-6cab-43cf-adf8-1ba5fd09d5b5",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 32,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-10\",\"name\":\"follow-capture-callback-10\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"26e0576d-6cab-43cf-adf8-1ba5fd09d5b5\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-10\",\"refId\":\"follow-capture-callback-10\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":33}\n\n<!-- clara:message -->\n{\"id\":31,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:6ff2352a-2d48-4bb5-b93b-d5042e381653\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":32,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:26e0576d-6cab-43cf-adf8-1ba5fd09d5b5\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-10\",\"name\":\"follow-capture-callback-10\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"26e0576d-6cab-43cf-adf8-1ba5fd09d5b5\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-10\",\"refId\":\"follow-capture-callback-10\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":33}\n\n<!-- clara:message -->\n{\"id\":31,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:6ff2352a-2d48-4bb5-b93b-d5042e381653\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":32,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:26e0576d-6cab-43cf-adf8-1ba5fd09d5b5\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-up requires its source response and runtime invocation identity"
+			}
+		},
+		{
+			"label": "follow-callback-zero-source",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-callback-11",
+				"messageId": 0,
+				"invocationId": "follow-callback-11"
+			},
+			"run": {
+				"id": "f6ff8d9d-05f5-41da-a8ed-e54cf72841fb",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 35,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-11\",\"name\":\"follow-capture-callback-11\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"f6ff8d9d-05f5-41da-a8ed-e54cf72841fb\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-11\",\"refId\":\"follow-capture-callback-11\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":36}\n\n<!-- clara:message -->\n{\"id\":34,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:f36ba2b7-7d21-4958-8750-1280bf723bb4\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":35,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:f6ff8d9d-05f5-41da-a8ed-e54cf72841fb\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-11\",\"name\":\"follow-capture-callback-11\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"f6ff8d9d-05f5-41da-a8ed-e54cf72841fb\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-11\",\"refId\":\"follow-capture-callback-11\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":36}\n\n<!-- clara:message -->\n{\"id\":34,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:f36ba2b7-7d21-4958-8750-1280bf723bb4\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":35,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:f6ff8d9d-05f5-41da-a8ed-e54cf72841fb\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-up requires its source response and runtime invocation identity"
+			}
+		},
+		{
+			"label": "follow-callback-no-invocation",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-callback-12",
+				"messageId": 38,
+				"invocationId": ""
+			},
+			"run": {
+				"id": "b35b6d75-631f-4775-aefd-dbae5f1f3e2b",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 38,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-12\",\"name\":\"follow-capture-callback-12\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"b35b6d75-631f-4775-aefd-dbae5f1f3e2b\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-12\",\"refId\":\"follow-capture-callback-12\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":39}\n\n<!-- clara:message -->\n{\"id\":37,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:7b13f59b-5108-4f8d-8211-a1070cc2f944\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":38,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:b35b6d75-631f-4775-aefd-dbae5f1f3e2b\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-12\",\"name\":\"follow-capture-callback-12\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"b35b6d75-631f-4775-aefd-dbae5f1f3e2b\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-12\",\"refId\":\"follow-capture-callback-12\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":39}\n\n<!-- clara:message -->\n{\"id\":37,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:7b13f59b-5108-4f8d-8211-a1070cc2f944\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":38,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:b35b6d75-631f-4775-aefd-dbae5f1f3e2b\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-up requires its source response and runtime invocation identity"
+			}
+		},
+		{
+			"label": "follow-callback-wrong-message",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-callback-13",
+				"messageId": 999,
+				"invocationId": "follow-callback-13"
+			},
+			"run": {
+				"id": "2fcd5914-9e13-4b4e-bf9a-9857f4ea4ba0",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 41,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-13\",\"name\":\"follow-capture-callback-13\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"2fcd5914-9e13-4b4e-bf9a-9857f4ea4ba0\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-13\",\"refId\":\"follow-capture-callback-13\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":42}\n\n<!-- clara:message -->\n{\"id\":40,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:40e62fef-991f-414c-a835-b729f82c8e56\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":41,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:2fcd5914-9e13-4b4e-bf9a-9857f4ea4ba0\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-13\",\"name\":\"follow-capture-callback-13\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"2fcd5914-9e13-4b4e-bf9a-9857f4ea4ba0\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-13\",\"refId\":\"follow-capture-callback-13\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":42}\n\n<!-- clara:message -->\n{\"id\":40,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:40e62fef-991f-414c-a835-b729f82c8e56\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":41,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:2fcd5914-9e13-4b4e-bf9a-9857f4ea4ba0\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "A follow-up requires its current response and active run"
+			}
+		},
+		{
+			"label": "follow-callback-worker",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-callback-14",
+				"messageId": 44,
+				"invocationId": "follow-callback-14"
+			},
+			"run": {
+				"id": "b9189003-36b6-4759-b6ca-c40622375a35",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 44,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-14\",\"name\":\"follow-capture-callback-14\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"system\":{\"kind\":\"worker\",\"ownerUserId\":\"user-1\",\"jobId\":\"fixture\",\"profile\":\"chat\"}},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"b9189003-36b6-4759-b6ca-c40622375a35\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-14\",\"refId\":\"follow-capture-callback-14\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":45}\n\n<!-- clara:message -->\n{\"id\":43,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:b172c918-1a50-4288-92b2-e2e915bc0372\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":44,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:b9189003-36b6-4759-b6ca-c40622375a35\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-14\",\"name\":\"follow-capture-callback-14\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"system\":{\"kind\":\"worker\",\"ownerUserId\":\"user-1\",\"jobId\":\"fixture\",\"profile\":\"chat\"}},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"b9189003-36b6-4759-b6ca-c40622375a35\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-14\",\"refId\":\"follow-capture-callback-14\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":45}\n\n<!-- clara:message -->\n{\"id\":43,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:b172c918-1a50-4288-92b2-e2e915bc0372\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":44,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:b9189003-36b6-4759-b6ca-c40622375a35\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-ups are available only in normal, unlocked foreground chats"
+			}
+		},
+		{
+			"label": "follow-callback-locked",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-callback-15",
+				"messageId": 47,
+				"invocationId": "follow-callback-15"
+			},
+			"run": {
+				"id": "151fee91-54a2-470d-9c8e-b70f1108834f",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 47,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-15\",\"name\":\"follow-capture-callback-15\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"U-9pThB48BUAtvE1SsRp0g\",\"hash\":\"N7k9Yue0HZ-u126Ow9BHVx91LrS0YR1Po2hL3JZo2mkSzVqEvu8WDqDZ6Ip3569zVYseIBcCX4dnat3i4hvL1w\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"151fee91-54a2-470d-9c8e-b70f1108834f\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-15\",\"refId\":\"follow-capture-callback-15\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":48}\n\n<!-- clara:message -->\n{\"id\":46,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:937aa030-7a5b-4214-9b50-e461fa7b9760\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":47,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:151fee91-54a2-470d-9c8e-b70f1108834f\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-15\",\"name\":\"follow-capture-callback-15\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"U-9pThB48BUAtvE1SsRp0g\",\"hash\":\"N7k9Yue0HZ-u126Ow9BHVx91LrS0YR1Po2hL3JZo2mkSzVqEvu8WDqDZ6Ip3569zVYseIBcCX4dnat3i4hvL1w\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"151fee91-54a2-470d-9c8e-b70f1108834f\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-15\",\"refId\":\"follow-capture-callback-15\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":48}\n\n<!-- clara:message -->\n{\"id\":46,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:937aa030-7a5b-4214-9b50-e461fa7b9760\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":47,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:151fee91-54a2-470d-9c8e-b70f1108834f\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-ups are available only in normal, unlocked foreground chats"
+			}
+		},
+		{
+			"label": "follow-callback-inactive",
+			"name": "chat_follow_up",
+			"mode": "callback",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-callback-16",
+				"messageId": 50,
+				"invocationId": "follow-callback-16"
+			},
+			"run": {
+				"id": "741ad1f8-6743-4c95-9b18-d6e50d4c43f7",
+				"status": "done",
+				"aborted": false,
+				"assistantMessageId": 50,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-16\",\"name\":\"follow-capture-callback-16\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"741ad1f8-6743-4c95-9b18-d6e50d4c43f7\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-16\",\"refId\":\"follow-capture-callback-16\",\"status\":\"done\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":51}\n\n<!-- clara:message -->\n{\"id\":49,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:0ce3fd81-60cf-4216-867b-441cb5f01d35\"}\nOriginal request\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-callback-16\",\"name\":\"follow-capture-callback-16\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"741ad1f8-6743-4c95-9b18-d6e50d4c43f7\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-callback-16\",\"refId\":\"follow-capture-callback-16\",\"status\":\"done\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":51}\n\n<!-- clara:message -->\n{\"id\":49,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:0ce3fd81-60cf-4216-867b-441cb5f01d35\"}\nOriginal request\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "A follow-up requires its current response and active run"
+			}
+		},
+		{
+			"label": "follow-registry-default",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-registry-0",
+				"messageId": 53,
+				"invocationId": "follow-registry-0"
+			},
+			"run": {
+				"id": "db87fcdc-40c1-40bd-961c-a8325ba2e826",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 53,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-0\",\"name\":\"follow-capture-registry-0\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"db87fcdc-40c1-40bd-961c-a8325ba2e826\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-0\",\"refId\":\"follow-capture-registry-0\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":54}\n\n<!-- clara:message -->\n{\"id\":52,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:59dca126-6d5f-4f4c-907a-07adb943cd4a\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":53,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:db87fcdc-40c1-40bd-961c-a8325ba2e826\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-0\",\"name\":\"follow-capture-registry-0\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-0\",\"sourceRunId\":\"db87fcdc-40c1-40bd-961c-a8325ba2e826\",\"sourceMessageId\":53,\"startedAt\":1700000000000,\"lastUserId\":52,\"requests\":[{\"id\":\"follow-registry-0\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"db87fcdc-40c1-40bd-961c-a8325ba2e826\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-0\",\"refId\":\"follow-capture-registry-0\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":54}\n\n<!-- clara:message -->\n{\"id\":52,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:59dca126-6d5f-4f4c-907a-07adb943cd4a\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":53,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:db87fcdc-40c1-40bd-961c-a8325ba2e826\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-zero",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": 0
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-1",
+				"messageId": 56,
+				"invocationId": "follow-registry-1"
+			},
+			"run": {
+				"id": "e8651bc6-a959-4b04-8988-e786b25d90c1",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 56,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-1\",\"name\":\"follow-capture-registry-1\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"e8651bc6-a959-4b04-8988-e786b25d90c1\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-1\",\"refId\":\"follow-capture-registry-1\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":57}\n\n<!-- clara:message -->\n{\"id\":55,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:6caf41f3-4716-4e9b-9335-829d1fc60a62\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":56,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:e8651bc6-a959-4b04-8988-e786b25d90c1\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-1\",\"name\":\"follow-capture-registry-1\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-1\",\"sourceRunId\":\"e8651bc6-a959-4b04-8988-e786b25d90c1\",\"sourceMessageId\":56,\"startedAt\":1700000000000,\"lastUserId\":55,\"requests\":[{\"id\":\"follow-registry-1\",\"seconds\":0}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"e8651bc6-a959-4b04-8988-e786b25d90c1\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-1\",\"refId\":\"follow-capture-registry-1\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":57}\n\n<!-- clara:message -->\n{\"id\":55,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:6caf41f3-4716-4e9b-9335-829d1fc60a62\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":56,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:e8651bc6-a959-4b04-8988-e786b25d90c1\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 0s after this turn finishes.",
+					"data": {
+						"seconds": 0,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-fraction",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": 0.5
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-2",
+				"messageId": 59,
+				"invocationId": "follow-registry-2"
+			},
+			"run": {
+				"id": "e70332c2-6a4e-4bc9-81bb-f4ede2984281",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 59,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-2\",\"name\":\"follow-capture-registry-2\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"e70332c2-6a4e-4bc9-81bb-f4ede2984281\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-2\",\"refId\":\"follow-capture-registry-2\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":60}\n\n<!-- clara:message -->\n{\"id\":58,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:03243556-0f0a-4ff8-83b3-283ccb4cf6de\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":59,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:e70332c2-6a4e-4bc9-81bb-f4ede2984281\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-2\",\"name\":\"follow-capture-registry-2\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-2\",\"sourceRunId\":\"e70332c2-6a4e-4bc9-81bb-f4ede2984281\",\"sourceMessageId\":59,\"startedAt\":1700000000000,\"lastUserId\":58,\"requests\":[{\"id\":\"follow-registry-2\",\"seconds\":0.5}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"e70332c2-6a4e-4bc9-81bb-f4ede2984281\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-2\",\"refId\":\"follow-capture-registry-2\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":60}\n\n<!-- clara:message -->\n{\"id\":58,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:03243556-0f0a-4ff8-83b3-283ccb4cf6de\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":59,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:e70332c2-6a4e-4bc9-81bb-f4ede2984281\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 0.5s after this turn finishes.",
+					"data": {
+						"seconds": 0.5,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-number",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": "3"
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-3",
+				"messageId": 62,
+				"invocationId": "follow-registry-3"
+			},
+			"run": {
+				"id": "92e31faa-5d1d-404a-bf3b-ebcc959c7b2e",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 62,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-3\",\"name\":\"follow-capture-registry-3\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"92e31faa-5d1d-404a-bf3b-ebcc959c7b2e\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-3\",\"refId\":\"follow-capture-registry-3\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":63}\n\n<!-- clara:message -->\n{\"id\":61,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:79d4df92-de98-4022-9ec0-3aff865db675\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":62,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:92e31faa-5d1d-404a-bf3b-ebcc959c7b2e\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-3\",\"name\":\"follow-capture-registry-3\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-3\",\"sourceRunId\":\"92e31faa-5d1d-404a-bf3b-ebcc959c7b2e\",\"sourceMessageId\":62,\"startedAt\":1700000000000,\"lastUserId\":61,\"requests\":[{\"id\":\"follow-registry-3\",\"seconds\":3}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"92e31faa-5d1d-404a-bf3b-ebcc959c7b2e\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-3\",\"refId\":\"follow-capture-registry-3\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":63}\n\n<!-- clara:message -->\n{\"id\":61,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:79d4df92-de98-4022-9ec0-3aff865db675\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":62,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:92e31faa-5d1d-404a-bf3b-ebcc959c7b2e\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 3s after this turn finishes.",
+					"data": {
+						"seconds": 3,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-invalid",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": "confused"
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-4",
+				"messageId": 65,
+				"invocationId": "follow-registry-4"
+			},
+			"run": {
+				"id": "c0b86d19-cebf-4261-ba68-23b99541e248",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 65,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-4\",\"name\":\"follow-capture-registry-4\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"c0b86d19-cebf-4261-ba68-23b99541e248\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-4\",\"refId\":\"follow-capture-registry-4\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":66}\n\n<!-- clara:message -->\n{\"id\":64,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:d95b8681-abe6-4502-a069-1e1f4260ecf0\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":65,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:c0b86d19-cebf-4261-ba68-23b99541e248\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-4\",\"name\":\"follow-capture-registry-4\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-4\",\"sourceRunId\":\"c0b86d19-cebf-4261-ba68-23b99541e248\",\"sourceMessageId\":65,\"startedAt\":1700000000000,\"lastUserId\":64,\"requests\":[{\"id\":\"follow-registry-4\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"c0b86d19-cebf-4261-ba68-23b99541e248\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-4\",\"refId\":\"follow-capture-registry-4\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":66}\n\n<!-- clara:message -->\n{\"id\":64,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:d95b8681-abe6-4502-a069-1e1f4260ecf0\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":65,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:c0b86d19-cebf-4261-ba68-23b99541e248\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-negative",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": -2
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-5",
+				"messageId": 68,
+				"invocationId": "follow-registry-5"
+			},
+			"run": {
+				"id": "2fa3d10c-0bc2-417f-8d0b-4cc4c3712d9e",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 68,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-5\",\"name\":\"follow-capture-registry-5\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"2fa3d10c-0bc2-417f-8d0b-4cc4c3712d9e\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-5\",\"refId\":\"follow-capture-registry-5\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":69}\n\n<!-- clara:message -->\n{\"id\":67,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:2b2917af-ba2b-4398-bd88-463e618dd5a8\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":68,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:2fa3d10c-0bc2-417f-8d0b-4cc4c3712d9e\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-5\",\"name\":\"follow-capture-registry-5\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-5\",\"sourceRunId\":\"2fa3d10c-0bc2-417f-8d0b-4cc4c3712d9e\",\"sourceMessageId\":68,\"startedAt\":1700000000000,\"lastUserId\":67,\"requests\":[{\"id\":\"follow-registry-5\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"2fa3d10c-0bc2-417f-8d0b-4cc4c3712d9e\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-5\",\"refId\":\"follow-capture-registry-5\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":69}\n\n<!-- clara:message -->\n{\"id\":67,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:2b2917af-ba2b-4398-bd88-463e618dd5a8\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":68,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:2fa3d10c-0bc2-417f-8d0b-4cc4c3712d9e\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-large",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": 1000000000
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-6",
+				"messageId": 71,
+				"invocationId": "follow-registry-6"
+			},
+			"run": {
+				"id": "c4a4a30e-e880-44b3-9609-b6dfa2699f57",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 71,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-6\",\"name\":\"follow-capture-registry-6\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"c4a4a30e-e880-44b3-9609-b6dfa2699f57\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-6\",\"refId\":\"follow-capture-registry-6\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":72}\n\n<!-- clara:message -->\n{\"id\":70,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:0252d738-d9dc-4d33-9710-933ec640232e\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":71,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:c4a4a30e-e880-44b3-9609-b6dfa2699f57\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-6\",\"name\":\"follow-capture-registry-6\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-6\",\"sourceRunId\":\"c4a4a30e-e880-44b3-9609-b6dfa2699f57\",\"sourceMessageId\":71,\"startedAt\":1700000000000,\"lastUserId\":70,\"requests\":[{\"id\":\"follow-registry-6\",\"seconds\":1000000000}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"c4a4a30e-e880-44b3-9609-b6dfa2699f57\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-6\",\"refId\":\"follow-capture-registry-6\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":72}\n\n<!-- clara:message -->\n{\"id\":70,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:0252d738-d9dc-4d33-9710-933ec640232e\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":71,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:c4a4a30e-e880-44b3-9609-b6dfa2699f57\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 1000000000s after this turn finishes.",
+					"data": {
+						"seconds": 1000000000,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-null",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": null
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-7",
+				"messageId": 74,
+				"invocationId": "follow-registry-7"
+			},
+			"run": {
+				"id": "fb400768-90f6-44e5-a48a-f301f97d22bc",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 74,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-7\",\"name\":\"follow-capture-registry-7\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"fb400768-90f6-44e5-a48a-f301f97d22bc\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-7\",\"refId\":\"follow-capture-registry-7\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":75}\n\n<!-- clara:message -->\n{\"id\":73,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:c59f209c-8085-4593-9636-25d8dea73287\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":74,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:fb400768-90f6-44e5-a48a-f301f97d22bc\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-7\",\"name\":\"follow-capture-registry-7\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-7\",\"sourceRunId\":\"fb400768-90f6-44e5-a48a-f301f97d22bc\",\"sourceMessageId\":74,\"startedAt\":1700000000000,\"lastUserId\":73,\"requests\":[{\"id\":\"follow-registry-7\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"fb400768-90f6-44e5-a48a-f301f97d22bc\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-7\",\"refId\":\"follow-capture-registry-7\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":75}\n\n<!-- clara:message -->\n{\"id\":73,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:c59f209c-8085-4593-9636-25d8dea73287\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":74,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:fb400768-90f6-44e5-a48a-f301f97d22bc\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-boolean",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": true
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-8",
+				"messageId": 77,
+				"invocationId": "follow-registry-8"
+			},
+			"run": {
+				"id": "98a71f9d-1561-4a01-a75b-3a0a385f22b1",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 77,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-8\",\"name\":\"follow-capture-registry-8\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"98a71f9d-1561-4a01-a75b-3a0a385f22b1\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-8\",\"refId\":\"follow-capture-registry-8\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":78}\n\n<!-- clara:message -->\n{\"id\":76,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:8ce118d8-55b4-412d-a1eb-384e515888d4\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":77,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:98a71f9d-1561-4a01-a75b-3a0a385f22b1\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-8\",\"name\":\"follow-capture-registry-8\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-8\",\"sourceRunId\":\"98a71f9d-1561-4a01-a75b-3a0a385f22b1\",\"sourceMessageId\":77,\"startedAt\":1700000000000,\"lastUserId\":76,\"requests\":[{\"id\":\"follow-registry-8\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"98a71f9d-1561-4a01-a75b-3a0a385f22b1\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-8\",\"refId\":\"follow-capture-registry-8\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":78}\n\n<!-- clara:message -->\n{\"id\":76,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:8ce118d8-55b4-412d-a1eb-384e515888d4\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":77,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:98a71f9d-1561-4a01-a75b-3a0a385f22b1\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-blank",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {
+				"seconds": " "
+			},
+			"context": {
+				"sessionId": "follow-capture-registry-9",
+				"messageId": 80,
+				"invocationId": "follow-registry-9"
+			},
+			"run": {
+				"id": "330e5330-eb67-4d72-b486-329367f9c61b",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 80,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-9\",\"name\":\"follow-capture-registry-9\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"330e5330-eb67-4d72-b486-329367f9c61b\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-9\",\"refId\":\"follow-capture-registry-9\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":81}\n\n<!-- clara:message -->\n{\"id\":79,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:75be623c-2f76-48be-a0d2-70445bbcff91\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":80,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:330e5330-eb67-4d72-b486-329367f9c61b\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-9\",\"name\":\"follow-capture-registry-9\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:state -->\n{\"followUp\":{\"sessionId\":\"follow-capture-registry-9\",\"sourceRunId\":\"330e5330-eb67-4d72-b486-329367f9c61b\",\"sourceMessageId\":80,\"startedAt\":1700000000000,\"lastUserId\":79,\"requests\":[{\"id\":\"follow-registry-9\",\"seconds\":30}],\"dueAt\":null,\"sourceHash\":null,\"status\":\"pending\"}}\n\n<!-- clara:run -->\n{\"id\":\"330e5330-eb67-4d72-b486-329367f9c61b\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-9\",\"refId\":\"follow-capture-registry-9\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":81}\n\n<!-- clara:message -->\n{\"id\":79,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:75be623c-2f76-48be-a0d2-70445bbcff91\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":80,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:330e5330-eb67-4d72-b486-329367f9c61b\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Follow-up scheduled: 30s after this turn finishes.",
+					"data": {
+						"seconds": 30,
+						"due_at": null
+					}
+				}
+			}
+		},
+		{
+			"label": "follow-registry-no-source",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {},
+			"context": {},
+			"run": {
+				"id": "0cb13fd2-544a-4598-8a5e-8af440cb7001",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 83,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-10\",\"name\":\"follow-capture-registry-10\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"0cb13fd2-544a-4598-8a5e-8af440cb7001\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-10\",\"refId\":\"follow-capture-registry-10\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":84}\n\n<!-- clara:message -->\n{\"id\":82,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:0b54c670-c7a5-4974-b52f-ba23c888419d\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":83,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:0cb13fd2-544a-4598-8a5e-8af440cb7001\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-10\",\"name\":\"follow-capture-registry-10\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"0cb13fd2-544a-4598-8a5e-8af440cb7001\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-10\",\"refId\":\"follow-capture-registry-10\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":84}\n\n<!-- clara:message -->\n{\"id\":82,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:0b54c670-c7a5-4974-b52f-ba23c888419d\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":83,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:0cb13fd2-544a-4598-8a5e-8af440cb7001\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-up requires its source response and runtime invocation identity"
+			}
+		},
+		{
+			"label": "follow-registry-zero-source",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-registry-11",
+				"messageId": 0,
+				"invocationId": "follow-registry-11"
+			},
+			"run": {
+				"id": "bb0ebe3d-158e-497d-ad51-ce71c4ed87b8",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 86,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-11\",\"name\":\"follow-capture-registry-11\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"bb0ebe3d-158e-497d-ad51-ce71c4ed87b8\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-11\",\"refId\":\"follow-capture-registry-11\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":87}\n\n<!-- clara:message -->\n{\"id\":85,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:a3c5b4dc-e46a-4116-a15e-eaa3c71cec5f\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":86,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:bb0ebe3d-158e-497d-ad51-ce71c4ed87b8\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-11\",\"name\":\"follow-capture-registry-11\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"bb0ebe3d-158e-497d-ad51-ce71c4ed87b8\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-11\",\"refId\":\"follow-capture-registry-11\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":87}\n\n<!-- clara:message -->\n{\"id\":85,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:a3c5b4dc-e46a-4116-a15e-eaa3c71cec5f\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":86,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:bb0ebe3d-158e-497d-ad51-ce71c4ed87b8\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-up requires its source response and runtime invocation identity"
+			}
+		},
+		{
+			"label": "follow-registry-no-invocation",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-registry-12",
+				"messageId": 89,
+				"invocationId": ""
+			},
+			"run": {
+				"id": "fa0d0c45-cc19-4aae-ae35-4322cbef3929",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 89,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-12\",\"name\":\"follow-capture-registry-12\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"fa0d0c45-cc19-4aae-ae35-4322cbef3929\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-12\",\"refId\":\"follow-capture-registry-12\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":90}\n\n<!-- clara:message -->\n{\"id\":88,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:65e8be7e-60ba-4810-9270-6e14e4088af1\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":89,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:fa0d0c45-cc19-4aae-ae35-4322cbef3929\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-12\",\"name\":\"follow-capture-registry-12\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"fa0d0c45-cc19-4aae-ae35-4322cbef3929\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-12\",\"refId\":\"follow-capture-registry-12\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":90}\n\n<!-- clara:message -->\n{\"id\":88,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:65e8be7e-60ba-4810-9270-6e14e4088af1\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":89,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:fa0d0c45-cc19-4aae-ae35-4322cbef3929\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-up requires its source response and runtime invocation identity"
+			}
+		},
+		{
+			"label": "follow-registry-wrong-message",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-registry-13",
+				"messageId": 999,
+				"invocationId": "follow-registry-13"
+			},
+			"run": {
+				"id": "7f8f15e3-b7ea-4286-86bd-9706f6b87243",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 92,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-13\",\"name\":\"follow-capture-registry-13\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"7f8f15e3-b7ea-4286-86bd-9706f6b87243\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-13\",\"refId\":\"follow-capture-registry-13\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":93}\n\n<!-- clara:message -->\n{\"id\":91,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:fa714795-ebc9-4878-95ce-f6d897b285cf\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":92,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:7f8f15e3-b7ea-4286-86bd-9706f6b87243\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-13\",\"name\":\"follow-capture-registry-13\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":3}\n\n<!-- clara:run -->\n{\"id\":\"7f8f15e3-b7ea-4286-86bd-9706f6b87243\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-13\",\"refId\":\"follow-capture-registry-13\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":93}\n\n<!-- clara:message -->\n{\"id\":91,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:fa714795-ebc9-4878-95ce-f6d897b285cf\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":92,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:7f8f15e3-b7ea-4286-86bd-9706f6b87243\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "A follow-up requires its current response and active run"
+			}
+		},
+		{
+			"label": "follow-registry-worker",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-registry-14",
+				"messageId": 95,
+				"invocationId": "follow-registry-14"
+			},
+			"run": {
+				"id": "5384a371-00ee-432a-8480-c69ab0490cb4",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 95,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-14\",\"name\":\"follow-capture-registry-14\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"system\":{\"kind\":\"worker\",\"ownerUserId\":\"user-1\",\"jobId\":\"fixture\",\"profile\":\"chat\"}},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"5384a371-00ee-432a-8480-c69ab0490cb4\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-14\",\"refId\":\"follow-capture-registry-14\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":96}\n\n<!-- clara:message -->\n{\"id\":94,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:52f5ceaf-b1f6-4fda-84d9-099ac3264d44\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":95,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:5384a371-00ee-432a-8480-c69ab0490cb4\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-14\",\"name\":\"follow-capture-registry-14\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"system\":{\"kind\":\"worker\",\"ownerUserId\":\"user-1\",\"jobId\":\"fixture\",\"profile\":\"chat\"}},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"5384a371-00ee-432a-8480-c69ab0490cb4\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-14\",\"refId\":\"follow-capture-registry-14\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":96}\n\n<!-- clara:message -->\n{\"id\":94,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:52f5ceaf-b1f6-4fda-84d9-099ac3264d44\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":95,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:5384a371-00ee-432a-8480-c69ab0490cb4\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-ups are available only in normal, unlocked foreground chats"
+			}
+		},
+		{
+			"label": "follow-registry-locked",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-registry-15",
+				"messageId": 98,
+				"invocationId": "follow-registry-15"
+			},
+			"run": {
+				"id": "9d39e27a-a16b-460d-bedd-578928638bfa",
+				"status": "running",
+				"aborted": false,
+				"assistantMessageId": 98,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-15\",\"name\":\"follow-capture-registry-15\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"ajB1P4nqsVLqP_VcZAg3Hw\",\"hash\":\"NKHVch4ys3ekFbekePENuoys1dcMTeiU-a2i3YxZkY-Hxsd4cYA-WSagSA-iCbLxshv_W6YpzmHRzl0e0GfYcg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"9d39e27a-a16b-460d-bedd-578928638bfa\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-15\",\"refId\":\"follow-capture-registry-15\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":99}\n\n<!-- clara:message -->\n{\"id\":97,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:a58cf95d-bfe5-49e7-b3e9-0e78dfc3346f\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":98,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:9d39e27a-a16b-460d-bedd-578928638bfa\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-15\",\"name\":\"follow-capture-registry-15\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"ajB1P4nqsVLqP_VcZAg3Hw\",\"hash\":\"NKHVch4ys3ekFbekePENuoys1dcMTeiU-a2i3YxZkY-Hxsd4cYA-WSagSA-iCbLxshv_W6YpzmHRzl0e0GfYcg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"9d39e27a-a16b-460d-bedd-578928638bfa\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-15\",\"refId\":\"follow-capture-registry-15\",\"status\":\"running\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":99}\n\n<!-- clara:message -->\n{\"id\":97,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:a58cf95d-bfe5-49e7-b3e9-0e78dfc3346f\"}\nOriginal request\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":98,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":null,\"request_id\":\"run:9d39e27a-a16b-460d-bedd-578928638bfa\",\"state\":\"streaming\",\"simple\":false}\n\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "Follow-ups are available only in normal, unlocked foreground chats"
+			}
+		},
+		{
+			"label": "follow-registry-inactive",
+			"name": "chat_follow_up",
+			"mode": "registry",
+			"args": {},
+			"context": {
+				"sessionId": "follow-capture-registry-16",
+				"messageId": 101,
+				"invocationId": "follow-registry-16"
+			},
+			"run": {
+				"id": "b1a5e1ac-94c2-46bf-9e49-f4454fc102c4",
+				"status": "done",
+				"aborted": false,
+				"assistantMessageId": 101,
+				"createdAt": 1700000000000
+			},
+			"before": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-16\",\"name\":\"follow-capture-registry-16\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"b1a5e1ac-94c2-46bf-9e49-f4454fc102c4\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-16\",\"refId\":\"follow-capture-registry-16\",\"status\":\"done\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":102}\n\n<!-- clara:message -->\n{\"id\":100,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:4b84877f-f4e3-41d0-8f8f-8a1ba6a7d09d\"}\nOriginal request\n<!-- clara:end-message -->\n",
+			"after": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"follow-capture-registry-16\",\"name\":\"follow-capture-registry-16\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":4}\n\n<!-- clara:run -->\n{\"id\":\"b1a5e1ac-94c2-46bf-9e49-f4454fc102c4\",\"kind\":\"chat\",\"title\":\"Chat follow-capture-registry-16\",\"refId\":\"follow-capture-registry-16\",\"status\":\"done\",\"summary\":null,\"error\":null,\"createdAt\":1700000000000,\"updatedAt\":1700000000000,\"sequenceId\":102}\n\n<!-- clara:message -->\n{\"id\":100,\"role\":\"user\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000,\"request_id\":\"mutation:4b84877f-f4e3-41d0-8f8f-8a1ba6a7d09d\"}\nOriginal request\n<!-- clara:end-message -->\n",
+			"expected": {
+				"error": "A follow-up requires its current response and active run"
+			}
+		},
+		{
+			"label": "notify-callback-0",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {
+				"message": " Hello 🌿 "
+			},
+			"context": {
+				"invocationId": "notify-callback-0"
+			},
+			"now": 1700000000000,
+			"before": {
+				".message-sequence": "102\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103}},\"revision\":2}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "103\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 103
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-callback-1",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {
+				"message": " Hello 🌿 "
+			},
+			"context": {
+				"invocationId": "notify-callback-0"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103}},\"revision\":2}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "103\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103}},\"revision\":3}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "103\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 103
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-callback-2",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {
+				"message": "Different same key"
+			},
+			"context": {
+				"invocationId": "notify-callback-0"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103}},\"revision\":3}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "103\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103}},\"revision\":3}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "103\n"
+			},
+			"expected": {
+				"error": "Notification idempotency conflict"
+			}
+		},
+		{
+			"label": "notify-callback-3",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {
+				"message": "Second message"
+			},
+			"context": {
+				"invocationId": "notify-callback-3"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103}},\"revision\":3}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "103\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 104
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-callback-4",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {
+				"message": " "
+			},
+			"context": {
+				"invocationId": "notify-callback-4"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"expected": {
+				"error": "message is required"
+			}
+		},
+		{
+			"label": "notify-callback-5",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {},
+			"context": {
+				"invocationId": "notify-callback-5"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"expected": {
+				"error": "message must be a string"
+			}
+		},
+		{
+			"label": "notify-callback-6",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {
+				"message": 3
+			},
+			"context": {
+				"invocationId": "notify-callback-6"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"expected": {
+				"error": "message must be a string"
+			}
+		},
+		{
+			"label": "notify-callback-7",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {
+				"message": false
+			},
+			"context": {
+				"invocationId": "notify-callback-7"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"expected": {
+				"error": "message must be a string"
+			}
+		},
+		{
+			"label": "notify-callback-8",
+			"name": "notify_user",
+			"mode": "callback",
+			"args": {
+				"message": "Exact\nline"
+			},
+			"context": {
+				"invocationId": "notify-callback-8"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104}},\"revision\":4}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "104\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105}},\"revision\":5}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n",
+				".message-sequence": "105\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 105
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-registry-0",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {
+				"message": " Hello 🌿 "
+			},
+			"context": {
+				"invocationId": "notify-registry-0"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105}},\"revision\":5}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n",
+				".message-sequence": "105\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106}},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "106\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 106
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-registry-1",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {
+				"message": " Hello 🌿 "
+			},
+			"context": {
+				"invocationId": "notify-registry-0"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106}},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "106\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106}},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "106\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 106
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-registry-2",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {
+				"message": "Different same key"
+			},
+			"context": {
+				"invocationId": "notify-registry-0"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106}},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "106\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106}},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "106\n"
+			},
+			"expected": {
+				"error": "Notification idempotency conflict"
+			}
+		},
+		{
+			"label": "notify-registry-3",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {
+				"message": "Second message"
+			},
+			"context": {
+				"invocationId": "notify-registry-3"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106}},\"revision\":7}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n",
+				".message-sequence": "106\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107}},\"revision\":8}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "107\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 107
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-registry-4",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {
+				"message": " "
+			},
+			"context": {
+				"invocationId": "notify-registry-4"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107}},\"revision\":8}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "107\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107}},\"revision\":8}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "107\n"
+			},
+			"expected": {
+				"error": "message is required"
+			}
+		},
+		{
+			"label": "notify-registry-5",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {},
+			"context": {
+				"invocationId": "notify-registry-5"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107}},\"revision\":8}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "107\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107}},\"revision\":8}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "107\n"
+			},
+			"expected": {
+				"error": "message must be a string"
+			}
+		},
+		{
+			"label": "notify-registry-6",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {
+				"message": 3
+			},
+			"context": {
+				"invocationId": "notify-registry-6"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107}},\"revision\":8}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n",
+				".message-sequence": "107\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107,\"89cfa45fc5ea7cc8a3125dcac231d11e62b0e89ddfa5ec74cf12e267dc30328d\":108}},\"revision\":9}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"108\",\"token\":\"5ce16b885ccbc6a7297b3c0c4a8fc78e55443c648b43fcbb74de2faff349d72d\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":108,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\n3\n<!-- clara:end-message -->\n",
+				".message-sequence": "108\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 108
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-registry-7",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {
+				"message": false
+			},
+			"context": {
+				"invocationId": "notify-registry-7"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107,\"89cfa45fc5ea7cc8a3125dcac231d11e62b0e89ddfa5ec74cf12e267dc30328d\":108}},\"revision\":9}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"108\",\"token\":\"5ce16b885ccbc6a7297b3c0c4a8fc78e55443c648b43fcbb74de2faff349d72d\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":108,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\n3\n<!-- clara:end-message -->\n",
+				".message-sequence": "108\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107,\"89cfa45fc5ea7cc8a3125dcac231d11e62b0e89ddfa5ec74cf12e267dc30328d\":108,\"701b31094ed33885aab53a2994caf71062ca3e6e5b1ff7ddc498ef3d55e2cfdd\":109}},\"revision\":10}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"108\",\"token\":\"5ce16b885ccbc6a7297b3c0c4a8fc78e55443c648b43fcbb74de2faff349d72d\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"109\",\"token\":\"e228d2f21ea5ed3d3070807e1362d2f3351611d645dcfbab3b9ee72debc7739a\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":108,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\n3\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":109,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nfalse\n<!-- clara:end-message -->\n",
+				".message-sequence": "109\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 109
+					}
+				}
+			}
+		},
+		{
+			"label": "notify-registry-8",
+			"name": "notify_user",
+			"mode": "registry",
+			"args": {
+				"message": "Exact\nline"
+			},
+			"context": {
+				"invocationId": "notify-registry-8"
+			},
+			"now": 1700000000000,
+			"before": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107,\"89cfa45fc5ea7cc8a3125dcac231d11e62b0e89ddfa5ec74cf12e267dc30328d\":108,\"701b31094ed33885aab53a2994caf71062ca3e6e5b1ff7ddc498ef3d55e2cfdd\":109}},\"revision\":10}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"108\",\"token\":\"5ce16b885ccbc6a7297b3c0c4a8fc78e55443c648b43fcbb74de2faff349d72d\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"109\",\"token\":\"e228d2f21ea5ed3d3070807e1362d2f3351611d645dcfbab3b9ee72debc7739a\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":108,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\n3\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":109,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nfalse\n<!-- clara:end-message -->\n",
+				".message-sequence": "109\n"
+			},
+			"after": {
+				"system_notifications.md": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"system_notifications\",\"name\":\"Notifications\",\"name_source\":\"manual\",\"created_at\":\"2023-11-14T22:13:20Z\",\"updated_at\":\"2023-11-14T22:13:20Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"notification_keys\":{\"ccd87f82b49eed8b1d2f2c85f49044f5c9b3c812f6f3c91436fc174735db77fa\":103,\"20bf91fb5d2f08217a4f909dbc37d99670ed0b8a0951be1cded0f4cd992524b9\":104,\"f55c82f22d13fba21f35cfa6e07fa0bc6f54b437a795487d53fc9f5e216ba7ec\":105,\"7ceb1f5ef9f9465fd0d47f95c4116ef13a812a6c5fb53403887e2a9a48bb1f7c\":106,\"bcf3c8b957c2a16b5c9d7fe6fdff865b02a4f09b078b061429c59382d77ab1d8\":107,\"89cfa45fc5ea7cc8a3125dcac231d11e62b0e89ddfa5ec74cf12e267dc30328d\":108,\"701b31094ed33885aab53a2994caf71062ca3e6e5b1ff7ddc498ef3d55e2cfdd\":109,\"5529d677fee94c617640209bc0114c003e03506f9bd21da0a0f4a0c3dfacb1fd\":110}},\"revision\":11}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"103\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"104\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"105\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"106\",\"token\":\"e64601fb6c6ca1511d6877b2b5ec00a5f832c3437cba18e837cceacdc7dbad29\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"107\",\"token\":\"218451b5e9c4d575c3a6fc7de1b0eb8a4055d2f9e56874397c629effad30ca2f\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"108\",\"token\":\"5ce16b885ccbc6a7297b3c0c4a8fc78e55443c648b43fcbb74de2faff349d72d\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"109\",\"token\":\"e228d2f21ea5ed3d3070807e1362d2f3351611d645dcfbab3b9ee72debc7739a\"}\n\n<!-- clara:read-pending -->\n{\"id\":\"110\",\"token\":\"590ed6ddd332482975b9537d3a70047f39a2bbe7b9db80f1a2d7ba17939a1b2b\"}\n\n<!-- clara:message -->\n{\"id\":103,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":104,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":105,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":106,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nHello 🌿\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":107,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nSecond message\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":108,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\n3\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":109,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nfalse\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":110,\"role\":\"assistant\",\"created_at\":\"2023-11-14T22:13:20Z\",\"finalized_at\":1700000000000}\nExact\nline\n<!-- clara:end-message -->\n",
+				".message-sequence": "110\n"
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Posted to the Notifications conversation.",
+					"data": {
+						"messageId": 110
+					}
+				}
+			}
+		}
+	]
+}

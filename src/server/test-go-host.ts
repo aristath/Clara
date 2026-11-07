@@ -20,6 +20,8 @@ export async function startTestGoHost(
 	for (const name of [
 		"agents",
 		"skills",
+		"tools",
+		"playbooks",
 		"audio.json",
 		"calendar.json",
 		"cooking.json",

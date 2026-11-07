@@ -6,6 +6,14 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
+)
+
+const (
+	jobPollDelay    = time.Second
+	jobStorageDelay = 3 * time.Second
+	jobWaitDelay    = 25 * time.Millisecond
+	jobCleanupDelay = 30 * time.Second
 )
 
 func jobProfiles(input *Object) ([]any, error) {
@@ -51,17 +59,25 @@ func jobRuntimeError(input, facts *Object) *Object {
 	}
 	class := jobPolicyClass(job, facts)
 	if truth(input.Get("storage")) && (pending || truth(class.Get("resumable"))) {
-		return New("action", "retry", "requeue", !pending, "retryAt", num(input.Get("now"))+3000)
+		return New("action", "retry", "requeue", !pending, "retryAt", num(input.Get("now"))+float64(jobStorageDelay.Milliseconds()))
 	}
 	protected := jobMediaName(job.Get("name")) || slices.Contains(arr(facts.Get("songyaWrites")), job.Get("name"))
 	if protected && truth(input.Get("shutdown")) && !truth(input.Get("cancelRequested")) {
 		return New("action", "keep")
 	}
 	result := New("ok", false, "text", input.Get("message"))
+	if partial := obj(input.Get("partial")); partial != nil {
+		result = partial.Copy()
+		result.Set("ok", false)
+		if str(result.Get("text")) == "" {
+			result.Set("text", input.Get("message"))
+		}
+	}
+	data := obj(result.Get("data")).Copy()
 	if truth(input.Get("outcomeUnknown")) {
-		result.Set("data", New("outcomeUnknown", true))
+		result.Set("data", data.Merge(New("outcomeUnknown", true)))
 	} else if truth(input.Get("aborted")) {
-		result.Set("data", New("cancelled", true))
+		result.Set("data", data.Merge(New("cancelled", true)))
 	}
 	return New("action", "finish", "result", result, "status", jobResultStatus(result, truth(input.Get("aborted"))))
 }
@@ -241,7 +257,7 @@ func jobPolicy(q *Object) (any, error) {
 	case "error":
 		return jobRuntimeError(input, facts), nil
 	case "delays":
-		return New("poll", 1000, "storage", 3000, "wait", 25, "cleanup", 30000), nil
+		return New("poll", jobPollDelay.Milliseconds(), "storage", jobStorageDelay.Milliseconds(), "wait", jobWaitDelay.Milliseconds(), "cleanup", jobCleanupDelay.Milliseconds()), nil
 	case "profiles":
 		return jobProfiles(input)
 	case "cancel":

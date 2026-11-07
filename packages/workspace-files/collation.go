@@ -3,7 +3,9 @@ package workspacefiles
 import (
 	"fmt"
 	"sync"
+	"unsafe"
 
+	j "github.com/aristath/go-storage/jsonvalue"
 	"github.com/ebitengine/purego"
 )
 
@@ -13,7 +15,7 @@ import (
 type icuFunctions struct {
 	open      func(string, *int32) uintptr
 	close     func(uintptr)
-	compare   func(uintptr, string, int32, string, int32, *int32) int32
+	compare   func(uintptr, *uint16, int32, *uint16, int32) int32
 	attribute func(uintptr, int32, int32, *int32)
 }
 
@@ -28,7 +30,8 @@ type localeOrder struct {
 	status    int32
 }
 
-func newLocaleOrder() (*localeOrder, error) {
+// NewLocaleOrder shares the deployed JavaScript locale ordering with native callers.
+func NewLocaleOrder() (*localeOrder, error) {
 	icu.Lock()
 	defer icu.Unlock()
 	if icu.functions == nil {
@@ -37,7 +40,7 @@ func newLocaleOrder() (*localeOrder, error) {
 			return nil, fmt.Errorf("Filename ordering unavailable: %w", err)
 		}
 		f := &icuFunctions{}
-		for symbol, target := range map[string]any{"ucol_open_78": &f.open, "ucol_close_78": &f.close, "ucol_strcollUTF8_78": &f.compare, "ucol_setAttribute_78": &f.attribute} {
+		for symbol, target := range map[string]any{"ucol_open_78": &f.open, "ucol_close_78": &f.close, "ucol_strcoll_78": &f.compare, "ucol_setAttribute_78": &f.attribute} {
 			address, err := purego.Dlsym(library, symbol)
 			if err != nil {
 				_ = purego.Dlclose(library)
@@ -69,7 +72,8 @@ func (o *localeOrder) Close() {
 	}
 }
 func (o *localeOrder) CompareString(left, right string) int {
-	return int(o.functions.compare(o.collator, left, int32(len(left)), right, int32(len(right)), &o.status))
+	a, b := j.CodeUnits(left), j.CodeUnits(right)
+	return int(o.functions.compare(o.collator, unsafe.SliceData(a), int32(len(a)), unsafe.SliceData(b), int32(len(b))))
 }
 func (o *localeOrder) Err() error {
 	if o.status > 0 {

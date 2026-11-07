@@ -17,8 +17,12 @@ it("lets a synchronous read follow a first async write without deadlock", async 
 	const events = createEventStore(":memory:")
 	try {
 		const created = events.createItem({ title: "First", at: "2026-01-01 09:00" })
-		expect(events.getItem(1)?.title).toBe("First")
+		// Normalization yields to reads. The creation's promise is its publication
+		// boundary; reading before it settles must remain usable without waiting.
+		const duringCreation = events.getItem(1)
+		expect(duringCreation === null || duringCreation.title === "First").toBe(true)
 		await created
+		expect(events.getItem(1)?.title).toBe("First")
 	} finally {
 		events.close()
 	}

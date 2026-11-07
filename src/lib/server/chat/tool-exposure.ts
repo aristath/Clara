@@ -16,6 +16,7 @@ import { splitExecutionArguments, normalizedExecutionArguments, executionResourc
 import { reuseAcceptedToolJob } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { workflowNames } from "../tools/workflows/spec"
 import { toolPolicy } from "./tool-policy"
 import { WORKING_MEMORY_TOOLS } from "./working-memory"
@@ -29,6 +30,7 @@ interface ResolvedToolBinding {
 	name: string
 	definition: OpenAI.Chat.ChatCompletionTool
 	catalog: ToolCatalogItem
+	mcp?: { serverName: string; rawToolName: string }
 	execute(
 		args: Record<string, unknown>,
 		signal?: AbortSignal,
@@ -180,8 +182,7 @@ export function createRunToolExposure(input: {
 				if (options.depends_on?.length)
 					throw new Error("This tool requires an immediate result without dependencies")
 				if (["tool_job_wait", "tool_job_cancel"].includes(name) && input.toolContext?.parentJobId) {
-					const { getToolJobExecutor } = await import("../tools/jobs/service")
-					getToolJobExecutor().store.assertNotAncestor(input.toolContext.parentJobId, normalized.job_id)
+					getToolJobStore().assertNotAncestor(input.toolContext.parentJobId, normalized.job_id)
 				}
 				if (
 					name === "read_tool_result" ||
@@ -199,10 +200,10 @@ export function createRunToolExposure(input: {
 				}
 				return binding.execute(normalized, input.signal)
 			}
-			const { dispatchToolJob, getToolJobExecutor, waitForToolJob } = await import("../tools/jobs/service")
+			const { dispatchToolJob, waitForToolJob } = await import("../tools/jobs/service")
 			const accepted = recoveryJobIds?.length
 				? reuseAcceptedToolJob(
-						getToolJobExecutor().store,
+						getToolJobStore(),
 						recoveryJobIds,
 						owner.sessionId ?? "",
 						currentUserId(),
@@ -233,10 +234,25 @@ export function createRunToolExposure(input: {
 				resources: executionResources(name, userId),
 				dependencies: options.depends_on ?? [],
 				signal: input.signal,
-				execute:
+				toolContext:
 					!workflowNames.has(name) &&
 					!["run_playbook", "propose_identity_edit", "generate_image", "edit_image"].includes(name)
-						? (signal) => binding.execute(normalized, signal, `${owner.runId}:${callId}`, owner.messageId)
+						? {
+								...input.toolContext,
+								signal: undefined,
+								agentRunner: !!input.toolContext?.agentRunner,
+								profile: input.permissionScope?.profile ?? input.toolContext?.profile,
+								permissionScope: input.permissionScope,
+								modelFacing: true,
+								messageId: owner.messageId,
+								selectedMcp: binding.mcp && {
+									...binding.mcp,
+									handle: input.mcpLease
+										.handles()
+										.find((handle) => handle.name === binding.mcp!.serverName),
+									definition: binding.definition,
+								},
+							}
 						: undefined,
 			})
 		},
@@ -404,6 +420,7 @@ function bindingForMcp(
 		name,
 		definition,
 		catalog,
+		mcp: { serverName, rawToolName },
 		execute: async (args, executionSignal, invocationId) => {
 			const handle =
 				lease.handles().find((candidate) => candidate.name === serverName) ??

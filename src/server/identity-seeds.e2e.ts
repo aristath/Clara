@@ -1078,11 +1078,11 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		expect(Object.keys(cache).length).toBeGreaterThan(1)
-		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
 		await expect
 			.poll(() =>
-				getToolJobExecutor()
-					.store.listMetadata()
+				getToolJobStore()
+					.listMetadata()
 					.filter((job) => job.owner.runId === runId),
 			)
 			.toEqual([])
@@ -1124,11 +1124,11 @@ it("retains an uncertain image receipt after its inner job is retired", async ()
 	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
-		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
 		await expect
 			.poll(() =>
-				getToolJobExecutor()
-					.store.listMetadata()
+				getToolJobStore()
+					.listMetadata()
 					.filter((job) => job.owner.runId === failed.runId),
 			)
 			.toEqual([])
@@ -1422,11 +1422,11 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		expect(Object.keys(cache).length).toBeGreaterThan(1)
-		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
 		await expect
 			.poll(() =>
-				getToolJobExecutor()
-					.store.listMetadata()
+				getToolJobStore()
+					.listMetadata()
 					.filter((job) => job.owner.runId === runId),
 			)
 			.toEqual([])
@@ -1455,11 +1455,11 @@ it("retains an uncertain video receipt after its inner job is retired", async ()
 	expect(failed.result.data?.output).toMatchObject({ outcomeUnknown: true })
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
-		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
 		await expect
 			.poll(() =>
-				getToolJobExecutor()
-					.store.listMetadata()
+				getToolJobStore()
+					.listMetadata()
 					.filter((job) => job.owner.runId === failed.runId),
 			)
 			.toEqual([])
@@ -1494,7 +1494,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 	try {
 		await runWithUserContext("user-1", async () => {
 			const { callBuiltinTool } = await import("$lib/server/tools/registry")
-			const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+			const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
 			const { cancelManualPlaybookRun, startManualPlaybookRun } =
 				await import("$lib/server/playbooks/manual-runs")
 			const { playbookRunId: runId } = await startManualPlaybookRun({
@@ -1502,10 +1502,10 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 				triggeringUserId: "user-1",
 				body: { inputs: { prompt: scene, entities: ["Clara"] } },
 			})
-			const executor = getToolJobExecutor()
+			const jobs = getToolJobStore()
 			let job: import("$lib/server/tools/jobs/store").ToolJob | undefined
 			for (let attempt = 0; attempt < 500; attempt++) {
-				job = executor.store.list().find((item) => item.name === "video_render" && item.owner.runId === runId)
+				job = jobs.list().find((item) => item.name === "video_render" && item.owner.runId === runId)
 				if (job?.status === "pending") break
 				await new Promise((resolve) => setTimeout(resolve, 10))
 			}

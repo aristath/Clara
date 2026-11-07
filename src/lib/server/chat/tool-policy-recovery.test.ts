@@ -27,12 +27,6 @@ import { assertToolAllowed, permittedTools, type ToolPermissionScope } from "../
 import { sessionAdvancedToolsEnabled } from "./advanced-tools"
 import { markSessionPrivate, unlockSession, lockSession } from "./privacy"
 import * as mcp from "../integrations/mcp"
-import * as registry from "../tools/registry"
-import * as skills from "../instructions/skills"
-import * as settingsStore from "../core/settings"
-import * as mcpPool from "../integrations/mcp-pool"
-import { executeDetachedTool } from "../tools/jobs/backend"
-import type { ToolJob } from "../tools/jobs/store"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 let files: ReturnType<typeof testChatFiles>
 const emptyLease = (): MCPPoolLease => ({
@@ -258,108 +252,6 @@ it("uses readable metadata despite damaged message history without rewriting the
 	expect(readFileSync(path, "utf8")).toBe(damaged)
 })
 
-it("retains an accepted job through unavailable authorization metadata and invokes its callback once after recovery", async () => {
-	const path = files.path("parent"),
-		before = readFileSync(path)
-	renameSync(path, path + ".held")
-	const invoked = vi.spyOn(registry, "callBuiltinTool").mockResolvedValue("controlled")
-	vi.spyOn(skills, "listSkills").mockResolvedValue([])
-	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	const job = {
-		name: "inner_thought_return",
-		args: {},
-		callId: "controlled",
-		owner: { profile: "inner_thought", sessionId: "parent", runId: "controlled", userId: currentUserId() },
-	} as ToolJob
-	const pending = executeDetachedTool(job, new AbortController().signal)
-	try {
-		await vi.waitFor(() => expect(warning).toHaveBeenCalled())
-		expect(invoked).not.toHaveBeenCalled()
-	} finally {
-		renameSync(path + ".held", path)
-	}
-	expect(await pending).toBe("controlled")
-	expect(invoked).toHaveBeenCalledOnce()
-	expect(readFileSync(path)).toEqual(before)
-})
-it("cancels metadata recovery for an accepted job without invoking its callback", async () => {
-	const path = files.path("parent")
-	renameSync(path, path + ".held")
-	const invoked = vi.spyOn(registry, "callBuiltinTool").mockResolvedValue("controlled")
-	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	const controller = new AbortController(),
-		job = {
-			name: "inner_thought_return",
-			args: {},
-			callId: "controlled",
-			owner: { profile: "inner_thought", sessionId: "parent", runId: "controlled", userId: currentUserId() },
-		} as ToolJob
-	const pending = executeDetachedTool(job, controller.signal)
-	try {
-		await vi.waitFor(() => expect(warning).toHaveBeenCalled())
-		controller.abort()
-		await expect(pending).rejects.toMatchObject({ name: "AbortError" })
-		expect(invoked).not.toHaveBeenCalled()
-	} finally {
-		renameSync(path + ".held", path)
-	}
-})
-it.each(["pool", "reconnect"])("rechecks a recovered MCP job after its %s wait before invoking it", async (stage) => {
-	const settings = await settingsStore.loadSettings()
-	settings.mcpServers = [{ name: "fixture", command: "controlled" }]
-	settings.toolPermissions = { profiles: { chat: { default: "allow", tools: {} } } }
-	vi.spyOn(settingsStore, "loadSettings").mockResolvedValue(settings)
-	vi.spyOn(settingsStore, "loadDeviceSettings").mockImplementation(() => settings)
-	const handle: mcp.MCPClientHandle = { name: "fixture", tools: [{ name: "read", inputSchema: { type: "object" } }] }
-	let handles = stage === "pool" ? [handle] : []
-	const revoke = () => {
-		settings.toolPermissions!.profiles.chat!.tools.mcp__fixture__read = "deny"
-	}
-	const release = vi.fn().mockResolvedValue(undefined)
-	const lease: MCPPoolLease = {
-		...emptyLease(),
-		handles: () => handles,
-		ensureConnected: () => {
-			revoke()
-			handles = [handle]
-			return Promise.resolve(handle)
-		},
-		release,
-	}
-	vi.spyOn(mcpPool, "acquireMcpPool").mockImplementation(() => {
-		if (stage === "pool") revoke()
-		return Promise.resolve(lease)
-	})
-	const invoked = vi.spyOn(mcp, "callMCPToolByRawName").mockResolvedValue("controlled")
-	const job = {
-		name: "mcp__fixture__read",
-		args: {},
-		callId: "controlled",
-		owner: { profile: "chat", sessionId: "parent", runId: "controlled", userId: currentUserId() },
-	} as ToolJob
-	await expect(executeDetachedTool(job, new AbortController().signal)).rejects.toThrow("denied")
-	expect(invoked).not.toHaveBeenCalled()
-	expect(release).toHaveBeenCalledOnce()
-})
-it("rechecks a recovered builtin job after loading skills before invoking it", async () => {
-	const settings = await settingsStore.loadSettings()
-	settings.toolPermissions = { profiles: { chat: { default: "allow", tools: {} } } }
-	vi.spyOn(settingsStore, "loadSettings").mockResolvedValue(settings)
-	vi.spyOn(settingsStore, "loadDeviceSettings").mockImplementation(() => settings)
-	vi.spyOn(skills, "listSkills").mockImplementation(() => {
-		settings.toolPermissions!.profiles.chat!.tools.read_doc = "deny"
-		return Promise.resolve([])
-	})
-	const invoked = vi.spyOn(registry, "callBuiltinTool").mockResolvedValue("controlled")
-	const job = {
-		name: "read_doc",
-		args: {},
-		callId: "controlled",
-		owner: { profile: "chat", sessionId: "parent", runId: "controlled", userId: currentUserId() },
-	} as ToolJob
-	await expect(executeDetachedTool(job, new AbortController().signal)).rejects.toThrow("denied")
-	expect(invoked).not.toHaveBeenCalled()
-})
 it("retries a lost authorization reply before executing a controlled MCP callback once", async () => {
 	const handle: mcp.MCPClientHandle = { name: "fixture", tools: [{ name: "read", inputSchema: { type: "object" } }] }
 	const lease: MCPPoolLease = { ...emptyLease(), handles: () => [handle] },

@@ -2,8 +2,7 @@ import { conversationApplication } from "./application-engine.ts"
 import { conversationQuery } from "./conversation-engine.ts"
 import type { Settings } from "$lib/types/settings"
 import { chatStore, type FileChatStore } from "./file-store"
-import { formatLocalDateTime, type MessageContent } from "@clara/shared"
-import { llmString } from "../llm/strings"
+import type { MessageContent } from "@clara/shared"
 
 export interface PreviousChatSearchResult {
 	messageId: number
@@ -39,24 +38,4 @@ export async function searchPreviousChats(
 			includeArchived: options.includeArchived,
 		},
 	})
-}
-
-export function formatPreviousChatResults(results: PreviousChatSearchResult[]): string {
-	if (!results.length) return llmString("tool_results.previous_chats.none")
-	const parts = results.map((result, index) => {
-		const date = formatLocalDateTime(result.createdAt)
-		return (
-			`Speaker: ${result.role}\n` +
-			llmString("tool_results.previous_chats.item", {
-				index: index + 1,
-				date,
-				session_name: result.sessionName,
-				message_id: result.messageId,
-				session_id: result.sessionId,
-				score: result.score.toFixed(3),
-				snippet: result.snippet,
-			})
-		)
-	})
-	return [llmString("tool_results.previous_chats.heading"), "", ...parts].join("\n\n")
 }

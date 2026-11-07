@@ -4,7 +4,7 @@ import { fixtureAllRows } from ".//file-test-support"
 import { chatStore } from ".//file-store"
 import { fixtureSession, fixtureMessage } from ".//file-test-support"
 import { beforeEach, expect, it, vi } from "vitest"
-import type { ToolJobMetadata } from "../tools/jobs/store"
+import { ToolJobStore, type ToolJobMetadata } from "../tools/jobs/store"
 import { textContent, normalizeContent } from "@clara/shared"
 const mocks = vi.hoisted(() => ({
 	run: null as {
@@ -25,14 +25,12 @@ vi.mock("./tool-result-files", () => ({
 	materializeToolResult: (input: { result: string }) => ({ contextResult: input.result }),
 }))
 vi.mock("./assets", () => ({ getAsset: () => null }))
-vi.mock("../tools/jobs/service", () => ({
-	existingToolJobExecutor: () => ({ store: { enqueueResume: mocks.resume } }),
-}))
 const { deliverToolJob } = await import("./tool-job-delivery")
 let messageId: number
 beforeEach(() => {
 	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()
+	vi.spyOn(ToolJobStore.prototype, "enqueueResume").mockImplementation(mocks.resume)
 	getToolJobStore()
 	mocks.run = null
 	fixtureSession(chatStore(), "a", "a", 1, 1, null)

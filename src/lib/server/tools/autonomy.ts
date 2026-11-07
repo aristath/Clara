@@ -1,23 +1,15 @@
-import { conversationStateQuery } from "../chat/state-engine.ts"
 import { chatStore } from "../chat/file-store"
 import { getChatRun } from "../chat/run-state"
+import { conversationStateQuery } from "../chat/state-engine.ts"
 import { currentUserId, userDataDir } from "../core/users"
+import { builtinToolDefinition } from "./native-registry.ts"
 import type { BuiltinTool } from "./types"
 
 export const autonomyTools: BuiltinTool[] = [
 	{
 		name: "autonomy_rest",
-		definition: {
-			type: "function",
-			function: {
-				name: "autonomy_rest",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { minutes: { type: "number", default: 5, description: "" } },
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("autonomy_rest")
 		},
 		execute: (args, ctx) => {
 			const run = ctx?.sessionId ? getChatRun(null, ctx.sessionId) : undefined

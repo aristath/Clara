@@ -14,7 +14,7 @@ func (o *Owner) List(w Workspace, path string) (Listing, error) {
 	if err != nil {
 		return listing, err
 	}
-	order, err := newLocaleOrder()
+	order, err := NewLocaleOrder()
 	if err != nil {
 		return listing, err
 	}
@@ -49,7 +49,7 @@ func (o *Owner) ListScratchpad(q Request, recursive bool) ([]any, error) {
 	base := listing.Get("base").(string)
 	limit := int(listing.Get("limit").(float64))
 	rows := []any{}
-	order, err := newLocaleOrder()
+	order, err := NewLocaleOrder()
 	if err != nil {
 		return nil, err
 	}

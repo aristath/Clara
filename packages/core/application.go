@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	ui "github.com/aristath/Clara/apps/clara-ui"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"net/http"
@@ -33,6 +34,25 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy *url.U
 		reply := authentication.owner.Call(op, fields)
 		return reply, authentication.remember(ctx)
 	})
+	domain.ConfigureExecution(func(ctx context.Context) ([]any, error) {
+		if err := authentication.restore(ctx); err != nil {
+			return nil, err
+		}
+		reply := authentication.owner.Call("profiles", nil)
+		if reply.Has("error") {
+			return nil, errors.New(j.String(reply.Get("error")))
+		}
+		if err := authentication.remember(ctx); err != nil {
+			return nil, err
+		}
+		profiles, _ := reply.Get("result").([]any)
+		ids := []any{}
+		for _, value := range profiles {
+			profile, _ := value.(*j.Object)
+			ids = append(ids, profile.Get("id"))
+		}
+		return ids, nil
+	})
 	authentication.logoutPush = domain.RemoveBrowserPush
 	domain.SetStreamEffect(func(ctx context.Context, action, user string, args any) (*http.Response, error) {
 		return OpenLegacyEffect(ctx, legacy, credential, action, user, args)
@@ -53,4 +73,8 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy *url.U
 func (a *Application) Close() {
 	a.domains.Close()
 	a.authentication.Close()
+}
+
+func (a *Application) DetachExecution(ctx context.Context) error {
+	return a.domains.DetachExecution(ctx)
 }

@@ -1,0 +1,961 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"captures": [
+		{
+			"label": "callback-catalog",
+			"mode": "callback",
+			"name": "sound_catalog",
+			"args": {},
+			"context": {},
+			"raw": {
+				"sounds": [
+					{
+						"name": "κ",
+						"description": "Original",
+						"performers": ["Clara"],
+						"takes": 2
+					}
+				],
+				"presets": [
+					{
+						"name": "saved",
+						"loop": true,
+						"enabled": true,
+						"private": "preserved"
+					}
+				]
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Available vocal sounds and presets. Pass exact names to play_sfx in sequence, for example \"sound-name pause-500ms another-sound\". Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. Direct calls and their alternatives must use available names; saved presets may contain private components. A preset with loop:true starts temporary breathing playback when called alone, for 30s by default. Set duration, for example \"20s\", to override. A loop result confirms startup; a one-shot result confirms finished playback. Expiry fades back to saved default breathing; speech, a one-shot, a replacement loop or stop_sfx ends the temporary state sooner.",
+					"data": {
+						"sounds": [
+							{
+								"name": "κ",
+								"description": "Original",
+								"performers": ["Clara"],
+								"takes": 2
+							}
+						],
+						"presets": [
+							{
+								"name": "saved",
+								"loop": true,
+								"enabled": true,
+								"private": "preserved"
+							}
+						]
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "catalog"
+				}
+			]
+		},
+		{
+			"label": "registry-catalog",
+			"mode": "registry",
+			"name": "sound_catalog",
+			"args": {},
+			"context": {},
+			"raw": {
+				"sounds": [
+					{
+						"name": "κ",
+						"description": "Original",
+						"performers": ["Clara"],
+						"takes": 2
+					}
+				],
+				"presets": [
+					{
+						"name": "saved",
+						"loop": true,
+						"enabled": true,
+						"private": "preserved"
+					}
+				]
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Available vocal sounds and presets. Pass exact names to play_sfx in sequence, for example \"sound-name pause-500ms another-sound\". Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. Direct calls and their alternatives must use available names; saved presets may contain private components. A preset with loop:true starts temporary breathing playback when called alone, for 30s by default. Set duration, for example \"20s\", to override. A loop result confirms startup; a one-shot result confirms finished playback. Expiry fades back to saved default breathing; speech, a one-shot, a replacement loop or stop_sfx ends the temporary state sooner.",
+					"data": {
+						"sounds": [
+							{
+								"name": "κ",
+								"description": "Original",
+								"performers": ["Clara"],
+								"takes": 2
+							}
+						],
+						"presets": [
+							{
+								"name": "saved",
+								"loop": true,
+								"enabled": true,
+								"private": "preserved"
+							}
+						]
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "catalog"
+				}
+			]
+		},
+		{
+			"label": "callback-empty-catalog",
+			"mode": "callback",
+			"name": "sound_catalog",
+			"args": {},
+			"context": {},
+			"raw": {
+				"sounds": [],
+				"presets": []
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Available vocal sounds and presets. Pass exact names to play_sfx in sequence, for example \"sound-name pause-500ms another-sound\". Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. Direct calls and their alternatives must use available names; saved presets may contain private components. A preset with loop:true starts temporary breathing playback when called alone, for 30s by default. Set duration, for example \"20s\", to override. A loop result confirms startup; a one-shot result confirms finished playback. Expiry fades back to saved default breathing; speech, a one-shot, a replacement loop or stop_sfx ends the temporary state sooner.",
+					"data": {
+						"sounds": [],
+						"presets": []
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "catalog"
+				}
+			]
+		},
+		{
+			"label": "registry-empty-catalog",
+			"mode": "registry",
+			"name": "sound_catalog",
+			"args": {},
+			"context": {},
+			"raw": {
+				"sounds": [],
+				"presets": []
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Available vocal sounds and presets. Pass exact names to play_sfx in sequence, for example \"sound-name pause-500ms another-sound\". Use oneOf(name-a,name-b) to choose one recording or preset at random for a step; use commas without spaces. Direct calls and their alternatives must use available names; saved presets may contain private components. A preset with loop:true starts temporary breathing playback when called alone, for 30s by default. Set duration, for example \"20s\", to override. A loop result confirms startup; a one-shot result confirms finished playback. Expiry fades back to saved default breathing; speech, a one-shot, a replacement loop or stop_sfx ends the temporary state sooner.",
+					"data": {
+						"sounds": [],
+						"presets": []
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "catalog"
+				}
+			]
+		},
+		{
+			"label": "callback-catalog-error",
+			"mode": "callback",
+			"name": "sound_catalog",
+			"args": {},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "Catalog source unavailable"
+			},
+			"calls": [
+				{
+					"method": "catalog"
+				}
+			]
+		},
+		{
+			"label": "registry-catalog-error",
+			"mode": "registry",
+			"name": "sound_catalog",
+			"args": {},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "Catalog source unavailable"
+			},
+			"calls": [
+				{
+					"method": "catalog"
+				}
+			]
+		},
+		{
+			"label": "callback-one-shot",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": " sound-one pause-500ms sound-two "
+			},
+			"context": {},
+			"raw": {
+				"durationSeconds": 2.5,
+				"steps": [
+					{
+						"sound": "one"
+					},
+					{
+						"pause": 0.5
+					}
+				],
+				"original": true
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Sound performance finished on Clara's selected audio output.",
+					"data": {
+						"durationSeconds": 2.5,
+						"steps": [
+							{
+								"sound": "one"
+							},
+							{
+								"pause": 0.5
+							}
+						],
+						"original": true
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": " sound-one pause-500ms sound-two ",
+					"options": {}
+				}
+			]
+		},
+		{
+			"label": "registry-one-shot",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": " sound-one pause-500ms sound-two "
+			},
+			"context": {},
+			"raw": {
+				"durationSeconds": 2.5,
+				"steps": [
+					{
+						"sound": "one"
+					},
+					{
+						"pause": 0.5
+					}
+				],
+				"original": true
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Sound performance finished on Clara's selected audio output.",
+					"data": {
+						"durationSeconds": 2.5,
+						"steps": [
+							{
+								"sound": "one"
+							},
+							{
+								"pause": 0.5
+							}
+						],
+						"original": true
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": " sound-one pause-500ms sound-two ",
+					"options": {}
+				}
+			]
+		},
+		{
+			"label": "callback-loop",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "breathing",
+				"duration": "20s"
+			},
+			"context": {
+				"messageId": 42
+			},
+			"raw": {
+				"looping": true,
+				"name": "breathing",
+				"durationSeconds": 20
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Looping breathing for 20s unless replaced sooner; then the saved default breathing resumes.",
+					"data": {
+						"looping": true,
+						"name": "breathing",
+						"durationSeconds": 20
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": 42
+				},
+				{
+					"method": "play",
+					"sequence": "breathing",
+					"options": {
+						"duration": "20s",
+						"messageId": 42
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-loop",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "breathing",
+				"duration": "20s"
+			},
+			"context": {
+				"messageId": 42
+			},
+			"raw": {
+				"looping": true,
+				"name": "breathing",
+				"durationSeconds": 20
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Looping breathing for 20s unless replaced sooner; then the saved default breathing resumes.",
+					"data": {
+						"looping": true,
+						"name": "breathing",
+						"durationSeconds": 20
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": 42
+				},
+				{
+					"method": "play",
+					"sequence": "breathing",
+					"options": {
+						"duration": "20s",
+						"messageId": 42
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-zero-message-id",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "breathing",
+				"duration": ""
+			},
+			"context": {
+				"messageId": 0
+			},
+			"raw": {
+				"looping": true,
+				"name": "breathing",
+				"durationSeconds": 30
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Looping breathing for 30s unless replaced sooner; then the saved default breathing resumes.",
+					"data": {
+						"looping": true,
+						"name": "breathing",
+						"durationSeconds": 30
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": 0
+				},
+				{
+					"method": "play",
+					"sequence": "breathing",
+					"options": {
+						"duration": "",
+						"messageId": 0
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-zero-message-id",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "breathing",
+				"duration": ""
+			},
+			"context": {
+				"messageId": 0
+			},
+			"raw": {
+				"looping": true,
+				"name": "breathing",
+				"durationSeconds": 30
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Looping breathing for 30s unless replaced sooner; then the saved default breathing resumes.",
+					"data": {
+						"looping": true,
+						"name": "breathing",
+						"durationSeconds": 30
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": 0
+				},
+				{
+					"method": "play",
+					"sequence": "breathing",
+					"options": {
+						"duration": "",
+						"messageId": 0
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-fractional-loop",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "breathing",
+				"duration": "1.5s"
+			},
+			"context": {},
+			"raw": {
+				"looping": true,
+				"name": "Clara 🌿",
+				"durationSeconds": 1.5
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Looping Clara 🌿 for 1.5s unless replaced sooner; then the saved default breathing resumes.",
+					"data": {
+						"looping": true,
+						"name": "Clara 🌿",
+						"durationSeconds": 1.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": "breathing",
+					"options": {
+						"duration": "1.5s"
+					}
+				}
+			]
+		},
+		{
+			"label": "registry-fractional-loop",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "breathing",
+				"duration": "1.5s"
+			},
+			"context": {},
+			"raw": {
+				"looping": true,
+				"name": "Clara 🌿",
+				"durationSeconds": 1.5
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Looping Clara 🌿 for 1.5s unless replaced sooner; then the saved default breathing resumes.",
+					"data": {
+						"looping": true,
+						"name": "Clara 🌿",
+						"durationSeconds": 1.5
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": "breathing",
+					"options": {
+						"duration": "1.5s"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-missing-sequence",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "sequence must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-missing-sequence",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "sequence must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "callback-blank-sequence",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": " "
+			},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "sequence is required"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-blank-sequence",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": " "
+			},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "sequence is required"
+			},
+			"calls": []
+		},
+		{
+			"label": "callback-numeric-sequence",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": 3
+			},
+			"context": {},
+			"raw": {
+				"durationSeconds": 1,
+				"steps": []
+			},
+			"expected": {
+				"error": "sequence must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-numeric-sequence",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": 3
+			},
+			"context": {},
+			"raw": {
+				"durationSeconds": 1,
+				"steps": []
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Sound performance finished on Clara's selected audio output.",
+					"data": {
+						"durationSeconds": 1,
+						"steps": []
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": "3",
+					"options": {}
+				}
+			]
+		},
+		{
+			"label": "callback-invalid-duration",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one",
+				"duration": {
+					"seconds": 2
+				}
+			},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "duration must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-invalid-duration",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one",
+				"duration": {
+					"seconds": 2
+				}
+			},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "duration must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "callback-numeric-duration",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one",
+				"duration": 3
+			},
+			"context": {},
+			"raw": {
+				"durationSeconds": 1,
+				"steps": []
+			},
+			"expected": {
+				"error": "duration must be a string"
+			},
+			"calls": []
+		},
+		{
+			"label": "registry-numeric-duration",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one",
+				"duration": 3
+			},
+			"context": {},
+			"raw": {
+				"durationSeconds": 1,
+				"steps": []
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Sound performance finished on Clara's selected audio output.",
+					"data": {
+						"durationSeconds": 1,
+						"steps": []
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": "one",
+					"options": {
+						"duration": "3"
+					}
+				}
+			]
+		},
+		{
+			"label": "callback-null-duration",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one",
+				"duration": null
+			},
+			"context": {},
+			"raw": {
+				"durationSeconds": 1,
+				"steps": []
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Sound performance finished on Clara's selected audio output.",
+					"data": {
+						"durationSeconds": 1,
+						"steps": []
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": "one",
+					"options": {}
+				}
+			]
+		},
+		{
+			"label": "registry-null-duration",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one",
+				"duration": null
+			},
+			"context": {},
+			"raw": {
+				"durationSeconds": 1,
+				"steps": []
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Sound performance finished on Clara's selected audio output.",
+					"data": {
+						"durationSeconds": 1,
+						"steps": []
+					}
+				}
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": "one",
+					"options": {}
+				}
+			]
+		},
+		{
+			"label": "callback-wait-error",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one"
+			},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "Response loop unavailable"
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				}
+			]
+		},
+		{
+			"label": "registry-wait-error",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one"
+			},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "Response loop unavailable"
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				}
+			]
+		},
+		{
+			"label": "callback-play-error",
+			"mode": "callback",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one"
+			},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "Playback device unavailable"
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": "one",
+					"options": {}
+				}
+			]
+		},
+		{
+			"label": "registry-play-error",
+			"mode": "registry",
+			"name": "play_sfx",
+			"args": {
+				"sequence": "one"
+			},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "Playback device unavailable"
+			},
+			"calls": [
+				{
+					"method": "wait",
+					"messageId": null
+				},
+				{
+					"method": "play",
+					"sequence": "one",
+					"options": {}
+				}
+			]
+		},
+		{
+			"label": "callback-stop",
+			"mode": "callback",
+			"name": "stop_sfx",
+			"args": {},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Stopped the current sound performance or temporary loop; the saved default breathing resumes."
+				}
+			},
+			"calls": [
+				{
+					"method": "stop"
+				}
+			]
+		},
+		{
+			"label": "registry-stop",
+			"mode": "registry",
+			"name": "stop_sfx",
+			"args": {},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Stopped the current sound performance or temporary loop; the saved default breathing resumes."
+				}
+			},
+			"calls": [
+				{
+					"method": "stop"
+				}
+			]
+		},
+		{
+			"label": "callback-stop-error",
+			"mode": "callback",
+			"name": "stop_sfx",
+			"args": {},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "Playback cleanup pending"
+			},
+			"calls": [
+				{
+					"method": "stop"
+				}
+			]
+		},
+		{
+			"label": "registry-stop-error",
+			"mode": "registry",
+			"name": "stop_sfx",
+			"args": {},
+			"context": {},
+			"raw": null,
+			"expected": {
+				"error": "Playback cleanup pending"
+			},
+			"calls": [
+				{
+					"method": "stop"
+				}
+			]
+		}
+	]
+}

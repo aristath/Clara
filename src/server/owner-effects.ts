@@ -17,6 +17,14 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
+				case "jobContext": {
+					const { jobContextEffect } = await import("./job-context")
+					return Response.json({ value: jobContextEffect(args) })
+				}
+				case "jobProvider": {
+					const { jobProviderEffect } = await import("./job-effects")
+					return Response.json({ value: await jobProviderEffect(args) })
+				}
 				case "contextProvider": {
 					const { contextProvider } = await import("./context-providers")
 					return Response.json({ value: await contextProvider(args) })
@@ -44,6 +52,7 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					const { mediaEffect } = await import("./media-effects")
 					return mediaEffect(body.action, args, request)
 				}
+				case "conversationAutonomyTimers":
 				case "conversationContext":
 				case "conversationRunState":
 				case "conversationChanges":
@@ -53,8 +62,10 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					return Response.json({ value: await conversationEffect(body.action, args) })
 				case "domainObservations":
 					return Response.json({ value: domainEffects.domainObservations(body.args) })
+				case "automationContext":
+					return Response.json({ value: await domainEffects.automationContext() })
 				case "agendaChanged":
-					return Response.json({ value: await domainEffects.agendaChanged() })
+					return Response.json({ value: await domainEffects.agendaChanged(args) })
 				case "calendarSyncStatus":
 					return Response.json({ value: await domainEffects.calendarSyncStatus() })
 				case "runCalendarSync":

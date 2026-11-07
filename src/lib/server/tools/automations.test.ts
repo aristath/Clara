@@ -1,5 +1,11 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import * as agendaEngine from "../core/agenda-engine"
+import { AutomationStorageError, closeAutomationFiles } from "../automations/files"
+import { domainTransport } from "../core/domain-client"
+import { GoTransportError } from "../core/go-engine"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { callBuiltinTool } from "./registry"
 import { type AutomationStore } from "$lib/server/automations/store"
 import { addAutomation, archiveAutomation, automationHistory, changeAutomation, queryAutomations } from "./automations"
 import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
@@ -129,6 +135,98 @@ describe("automation tools", () => {
 		}
 		for (const item of getBuiltinToolCatalog().filter((item) => names.has(item.name))) {
 			expect(item.category).toBe("Automations")
+		}
+	})
+
+	it.each(["prepared", "published"])(
+		"retains a %s native rule through lost replies and actual Core replacement",
+		async (phase) => {
+			const original = domainTransport.async
+			const applicationCalls = vi.spyOn(agendaEngine, "automationApplicationQuery")
+			let lost = false
+			let originalId: string | undefined
+			const spy = vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
+				const reply = await original<Record<string, unknown>>(request, signal)
+				const next = reply.next as { savedValue?: { id: string } } | undefined
+				const result = reply.result as { data?: { rule?: { id: string } } } | undefined
+				if (
+					!lost &&
+					request.op === "automation_add" &&
+					(phase === "prepared"
+						? !!next?.savedValue
+						: request.domain === "automation-tool" && !next && !reply.error)
+				) {
+					originalId = next?.savedValue?.id ?? result?.data?.rule?.id
+					expect(originalId).toEqual(expect.any(String))
+					lost = true
+					if (phase === "published") {
+						await changeAutomation(
+							{ id: originalId, expected_revision: 1, name: "A newer independent edit" },
+							store,
+						)
+					}
+					await restartTestCoreOwner()
+					throw new GoTransportError("Accepted automation reply lost")
+				}
+				return reply
+			})
+			try {
+				const accepted = await callBuiltinTool("automation_add", {
+					name: "Retained result",
+					trigger: { kind: "clara", eventTypes: ["chat.finished"] },
+					action: { kind: "record" },
+					authority: "observation",
+				})
+				expect(lost).toBe(true)
+				expect(accepted).toMatchObject({
+					ok: true,
+					data: { rule: { id: originalId, name: "Retained result", revision: 1 } },
+				})
+				expect(queryAutomations({}, store)).toEqual([
+					expect.objectContaining({
+						id: originalId,
+						name: phase === "published" ? "A newer independent edit" : "Retained result",
+					}),
+				])
+				// The actual tool no longer invokes the old TS transaction callback.
+				expect(applicationCalls.mock.calls.filter(([request]) => request.op === "add")).toHaveLength(0)
+			} finally {
+				spy.mockRestore()
+				vi.restoreAllMocks()
+				closeAutomationFiles()
+			}
+		},
+	)
+
+	it("does not replay a staged application callback after its reply is lost", async () => {
+		const original = agendaEngine.automationApplicationQuery
+		let calls = 0
+		vi.spyOn(agendaEngine, "automationApplicationQuery").mockImplementation((request) => {
+			const reply = original(request)
+			if (request.op === "add") {
+				calls++
+				expect(store.listRules()).toHaveLength(1) // The native transaction has staged the rule.
+				throw new Error("Staged application reply lost")
+			}
+			return reply
+		})
+		try {
+			await expect(
+				addAutomation(
+					{
+						name: "Unpublished rule",
+						trigger: { kind: "clara", eventTypes: ["chat.finished"] },
+						action: { kind: "record" },
+						authority: "observation",
+					},
+					store,
+				),
+			).rejects.toBeInstanceOf(AutomationStorageError)
+			await new Promise<void>((resolve) => setImmediate(resolve))
+			expect(calls).toBe(1)
+			expect(queryAutomations({}, store)).toEqual([])
+		} finally {
+			vi.restoreAllMocks()
 		}
 	})
 })

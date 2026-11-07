@@ -1,4 +1,3 @@
-import { existingToolJobExecutor } from "../tools/jobs/service"
 import { chatsDirectory } from "./file-store"
 import type { ToolJobStore } from "../tools/jobs/store"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -77,7 +76,7 @@ export function materializeToolResult(
 			record?: Omit<StoredToolResult, "content">
 			existing?: boolean
 			cleaned?: boolean
-		}>("materialize", { ...fields, ...(id === undefined ? {} : { id }) }, existingToolJobExecutor()?.store)
+		}>("materialize", { ...fields, ...(id === undefined ? {} : { id }) }, getToolJobStore())
 		if (saved.cleaned) lastCleanup.set(root, now)
 		if (saved.kind === "inline") return { contextResult: input.result, file: null }
 		// Core already holds these exact bytes; do not copy them back over the pipe.

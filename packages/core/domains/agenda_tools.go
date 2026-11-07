@@ -163,15 +163,7 @@ func (h *Handler) toolBoolean(value any, field string) (any, error) {
 	if value == nil {
 		return nil, nil
 	}
-	normalized := j.Bool(value)
-	if text, ok := normalized.(string); ok {
-		switch strings.ToLower(j.Trim(text)) {
-		case "on":
-			normalized = true
-		case "off":
-			normalized = false
-		}
-	}
+	normalized := normalizeToolBoolean(value)
 	if _, ok := normalized.(bool); ok {
 		return normalized, nil
 	}

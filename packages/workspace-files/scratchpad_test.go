@@ -3,6 +3,7 @@ package workspacefiles
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 
@@ -59,7 +60,7 @@ func TestScratchpadParallelReadsRetainCallerInput(t *testing.T) {
 		})
 	}
 	group.Wait()
-	if request != before {
+	if !reflect.DeepEqual(request, before) {
 		t.Fatal("caller request was mutated")
 	}
 }

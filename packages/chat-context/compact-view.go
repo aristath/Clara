@@ -49,8 +49,6 @@ func preExecutionRejection(call *Object, s string) bool {
 	return false
 }
 
-var continuation = pattern(`(?i)^(?:(?:ok(?:ay)?|yes|sure)[,.!\s]*)?(?:please\s+)?(?:continue|proceed|go on|keep going|carry on)(?:\s+please)?[.!\s]*$`)
-
 func ResolvedFailures(messages []any) map[string]bool {
 	resolved := map[string]bool{}
 	rejected := map[string][]string{}
@@ -65,7 +63,7 @@ func ResolvedFailures(messages []any) map[string]bool {
 					prose.WriteString(text(p.Get("text")))
 				}
 			}
-			if !continuation.MatchString(trim(prose.String())) {
+			if !IsContinuation(prose.String()) {
 				rejected = map[string][]string{}
 			}
 		}

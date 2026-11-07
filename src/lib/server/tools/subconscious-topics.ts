@@ -1,29 +1,12 @@
 import { deleteTopic, listTopics, readTopic, topicPath, writeTopic } from "../autonomy/topics"
+import { builtinToolDefinition } from "./native-registry.ts"
 import { requiredStringArg, stringArg, type BuiltinTool } from "./types"
 
 export const subconsciousTopicTools: BuiltinTool[] = [
 	{
 		name: "subconscious_topics",
-		definition: {
-			type: "function",
-			function: {
-				name: "subconscious_topics",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						action: {
-							type: "string",
-							enum: ["list", "read", "create", "update", "delete"],
-							description: "",
-						},
-						name: { type: "string", description: "" },
-						content: { type: "string", description: "" },
-					},
-					required: ["action"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("subconscious_topics")
 		},
 		execute: async (args) => {
 			const action = requiredStringArg(args.action, "action")

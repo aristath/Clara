@@ -2,6 +2,8 @@ package domains
 
 import (
 	"context"
+	"errors"
+	"log"
 	"sync"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 )
 
 type consumerKey struct{}
+type advancingWriteKey struct{}
 
 // WithConsumer receives the process identity established by the Unix transport,
 // never a PID supplied in request JSON (which may use another PID namespace).
@@ -31,14 +34,23 @@ type pendingWrite struct {
 
 func retainedWrite(input *j.Object) bool {
 	switch input.Get("domain") {
+	case "automation-tool":
+		return true
+	case "tool-invoke":
+		return true
+	case "conversation-tool":
+		return input.Get("op") == "conversation_memory_write" || input.Get("op") == "chat_write_file" || input.Get("op") == "create_chat"
 	case "conversation-write":
 		return true
 	case "identity":
 		return input.Get("op") == "mutate" || input.Get("op") == "publish"
-	case "scratchpad":
+	case "scratchpad", "file-write":
 		return input.Get("op") == "write" || input.Get("op") == "write-json"
 	case "tool":
-		return input.Get("op") == "scratchpad_write" || input.Get("op") == "scratchpad_json_write"
+		if automationToolRequest(input) {
+			return true
+		}
+		return input.Get("op") == "scratchpad_write" || input.Get("op") == "scratchpad_json_write" || input.Get("op") == "write_file" || input.Get("op") == "finish_identity_edit"
 	case "settings":
 		switch input.Get("op") {
 		case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish":
@@ -48,9 +60,9 @@ func retainedWrite(input *j.Object) bool {
 	return false
 }
 
-// privateRequest retains only actual local write continuations. A live caller
-// advances its own plan; if it exits, the surviving owner completes that plan so
-// the native per-file/profile queue cannot remain reserved forever.
+// privateRequest retains local writes and native invocation outcomes in the
+// existing receipt. A live caller advances its plan; if it exits, the surviving
+// owner finishes accepted work so a native file/profile queue cannot stay held.
 func (h *Handler) privateRequest(ctx context.Context, input *j.Object) *j.Object {
 	if err := ctx.Err(); err != nil {
 		return j.New("error", err.Error())
@@ -97,10 +109,13 @@ func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *
 	}
 	// Orphan recovery uses the latest Go-authored continuation. A live caller
 	// may still be obtaining a lost preparation reply before it can retain it.
-	if input == nil {
+	if input == nil || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
+		// Automation frames have no caller-authored outcomes or codecs. A
+		// lost preparation reply must resume the retained publication, even
+		// when the still-live caller only knows its earlier request.
 		input = call.input
 	}
-	reply := h.privateCall(input)
+	reply := h.privateCallContext(context.WithValue(h.done, advancingWriteKey{}, call), input)
 	call.reply = reply
 	call.input, _ = reply.Get("next").(*j.Object)
 	if call.input != nil {
@@ -115,6 +130,36 @@ func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *
 		h.pendingMu.Unlock()
 	}
 	return j.Clone(reply).(*j.Object)
+}
+
+// Direct Go invocations share the same restored recovery entry as private HTTP
+// callers. Serialize acknowledgement with any orphan advancement before clearing
+// its surviving receipt, so an in-flight publisher cannot recreate that receipt.
+func (h *Handler) forgetToolInvocation(ctx context.Context, user, id string) error {
+	if id == "" {
+		return nil
+	}
+	h.pendingMu.Lock()
+	call := h.pending[id]
+	h.pendingMu.Unlock()
+	if call == nil || ctx.Value(advancingWriteKey{}) == call {
+		return h.forgetPublicWrite(ctx, user, id)
+	}
+	call.Lock()
+	defer call.Unlock()
+	if call.user != user {
+		return errors.New("Tool acknowledgement belongs to its original invocation")
+	}
+	if err := h.forgetPublicWrite(ctx, user, id); err != nil {
+		return err
+	}
+	call.finished, call.input, call.reply = true, nil, j.New("acknowledged", true)
+	h.pendingMu.Lock()
+	if h.pending[id] == call {
+		delete(h.pending, id)
+	}
+	h.pendingMu.Unlock()
+	return nil
 }
 
 func (h *Handler) watchCallers() {
@@ -168,6 +213,11 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	if err := h.DetachExecution(ctx); err != nil {
+		log.Printf("Execution replacement retains its original provider outcomes: %v", err)
+	}
+	cancel()
 	h.cancel()
 	if h.notificationDone != nil {
 		<-h.notificationDone

@@ -1,4 +1,7 @@
-import { imageTools } from "./images"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { PLAYBOOKS_DIR } from "../core/paths"
+import { appRoot } from "../core/app-root"
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 import { createRunToolExposure } from "../chat/tool-exposure"
@@ -204,18 +207,20 @@ describe("contextual tools", () => {
 })
 
 it("isolates a damaged editable image schema from other tools", () => {
-	const tool = imageTools.find((t) => t.name === "generate_image")!
-	const getter = vi.spyOn(tool, "definition", "get").mockImplementation(() => {
-		throw new Error("Damaged image schema")
-	})
-	const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	const folder = join(PLAYBOOKS_DIR, "generate-clara-image")
+	const path = join(folder, "tools.json")
+	const definitions = JSON.parse(
+		readFileSync(join(appRoot(), "data/playbooks/generate-clara-image/tools.json"), "utf8"),
+	) as Record<string, unknown>
+	delete definitions.generate_image
+	mkdirSync(folder, { recursive: true })
+	writeFileSync(path, JSON.stringify(definitions))
 	try {
 		const names = getBuiltinToolDefinitions().map((t) => (t.type === "function" ? t.function.name : ""))
 		expect(names).not.toContain("generate_image")
 		expect(names).toContain("edit_image")
 		expect(names).toContain("read_doc")
 	} finally {
-		getter.mockRestore()
-		warn.mockRestore()
+		rmSync(folder, { recursive: true, force: true })
 	}
 })

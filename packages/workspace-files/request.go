@@ -21,6 +21,8 @@ type Request struct {
 	Content    string         `json:"content"`
 	Mode       any            `json:"mode"`
 	Limit      any            `json:"limit"`
+	// The application owner rebinds authorization after decoding a retained write.
+	Authorize func(string) error `json:"-"`
 }
 
 func Run(q Request) (any, error) {

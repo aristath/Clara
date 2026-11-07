@@ -1,100 +1,12 @@
-import { llmString } from "../llm/strings"
 import { lightingController } from "../lighting/engine"
-import LIGHTING_TYPES from "../../../../packages/lighting/types.json"
+import { builtinToolDefinition } from "./native-registry.ts"
 import { optionalBooleanArg, optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
-
-const stepSchema = {
-	type: "array",
-	minItems: 1,
-	maxItems: 4096,
-	items: {
-		type: "object",
-		additionalProperties: false,
-		properties: {
-			colors: {
-				type: "array",
-				items: { type: "string" },
-				minItems: 1,
-				maxItems: 24,
-				description: llmString("lighting.step.colors"),
-			},
-			fade_ms: {
-				type: "number",
-				minimum: 0,
-				description: llmString("lighting.step.fade_ms"),
-			},
-			hold_ms: {
-				type: "number",
-				minimum: 0,
-				description: llmString("lighting.step.hold_ms"),
-			},
-			easing: {
-				type: "string",
-				enum: ["linear", "smooth", "ease-in", "ease-out"],
-				description: llmString("lighting.step.easing"),
-			},
-		},
-		required: ["colors"],
-	},
-}
 
 export const lightingTools: BuiltinTool[] = [
 	{
 		name: "control_lighting",
-		definition: {
-			type: "function",
-			function: {
-				name: "control_lighting",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						animation: {
-							type: "object",
-							description: "",
-							additionalProperties: false,
-							required: ["type"],
-							properties: {
-								type: {
-									type: "string",
-									enum: [...LIGHTING_TYPES],
-									description: llmString("lighting.control.type"),
-								},
-								colors: {
-									type: "array",
-									minItems: 1,
-									maxItems: 24,
-									items: { type: "string" },
-									description: llmString("lighting.control.colors"),
-								},
-								rate: {
-									type: "number",
-									exclusiveMinimum: 0,
-									description: llmString("lighting.control.rate"),
-								},
-								repeat: {
-									type: "integer",
-									minimum: 0,
-									description: llmString("lighting.control.repeat"),
-								},
-							},
-						},
-						color: { type: "string", description: "" },
-						colors: {
-							type: "array",
-							minItems: 1,
-							maxItems: 24,
-							items: { type: "string" },
-							description: "",
-						},
-						target: { type: "string", enum: ["all", "top", "bottom"], description: "" },
-						transition_ms: { type: "number", minimum: 0, description: "" },
-						easing: { type: "string", enum: ["linear", "smooth", "ease-in", "ease-out"], description: "" },
-						action: { type: "string", enum: ["status", "stop", "off"], description: "" },
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("control_lighting")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -116,13 +28,8 @@ export const lightingTools: BuiltinTool[] = [
 	},
 	{
 		name: "led_status",
-		definition: {
-			type: "function",
-			function: {
-				name: "led_status",
-				description: "",
-				parameters: { type: "object", properties: {}, additionalProperties: false },
-			},
+		get definition() {
+			return builtinToolDefinition("led_status")
 		},
 		execute: async () => {
 			const status = await lightingController.status()
@@ -131,29 +38,8 @@ export const lightingTools: BuiltinTool[] = [
 	},
 	{
 		name: "led_set",
-		definition: {
-			type: "function",
-			function: {
-				name: "led_set",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						color: { type: "string", description: "" },
-						colors: {
-							type: "array",
-							items: { type: "string" },
-							minItems: 1,
-							maxItems: 24,
-							description: "",
-						},
-						target: { type: "string", enum: ["all", "top", "bottom"], description: "" },
-						transition_ms: { type: "number", minimum: 0, description: "" },
-						easing: { type: "string", enum: ["linear", "smooth", "ease-in", "ease-out"], description: "" },
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("led_set")
 		},
 		execute: async (args, ctx) => {
 			const state = await lightingController.set(args, ctx?.signal)
@@ -166,17 +52,8 @@ export const lightingTools: BuiltinTool[] = [
 	},
 	{
 		name: "led_animations",
-		definition: {
-			type: "function",
-			function: {
-				name: "led_animations",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { name: { type: "string", description: "" } },
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("led_animations")
 		},
 		execute: async (args) => {
 			if (args.name !== undefined) {
@@ -198,23 +75,8 @@ export const lightingTools: BuiltinTool[] = [
 	},
 	{
 		name: "led_animation_save",
-		definition: {
-			type: "function",
-			function: {
-				name: "led_animation_save",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						name: { type: "string", pattern: "^[a-z0-9][a-z0-9-]{0,63}$", description: "" },
-						description: { type: "string", description: "" },
-						steps: { ...stepSchema, description: "" },
-						repeat: { type: "integer", minimum: 0, description: "" },
-					},
-					required: ["name", "description", "steps"],
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("led_animation_save")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -228,21 +90,8 @@ export const lightingTools: BuiltinTool[] = [
 	},
 	{
 		name: "led_animation_play",
-		definition: {
-			type: "function",
-			function: {
-				name: "led_animation_play",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						name: { type: "string", description: "" },
-						steps: { ...stepSchema, description: "" },
-						repeat: { type: "integer", minimum: 0, description: "" },
-					},
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("led_animation_play")
 		},
 		execute: async (args, ctx) => {
 			const state = await lightingController.playNamed(
@@ -262,17 +111,8 @@ export const lightingTools: BuiltinTool[] = [
 	},
 	{
 		name: "led_stop",
-		definition: {
-			type: "function",
-			function: {
-				name: "led_stop",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: { off: { type: "boolean", description: "" } },
-					additionalProperties: false,
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("led_stop")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()

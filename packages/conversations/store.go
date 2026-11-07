@@ -237,19 +237,23 @@ func worker(meta *Object) bool {
 	}
 	return true
 }
-func Place(directory string, m *Object) error {
-	id := str(m.Get("id"))
-	source, e := Path(directory, id)
-	if e != nil {
-		return e
-	}
+func conversationDestination(directory string, m *Object) string {
 	folder := ""
 	if worker(obj(m.Get("meta"))) {
 		folder = "workers"
 	} else if m.Get("archived_at") != nil {
 		folder = "archived"
 	}
-	target := filepath.Join(directory, folder, id+".md")
+	return filepath.Join(directory, folder, str(m.Get("id"))+".md")
+}
+
+func Place(directory string, m *Object) error {
+	id := str(m.Get("id"))
+	source, e := Path(directory, id)
+	if e != nil {
+		return e
+	}
+	target := conversationDestination(directory, m)
 	if source == target {
 		return nil
 	}
@@ -321,47 +325,16 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 	if previous == nil && !create && m.Has("revision") {
 		return nil, fmt.Errorf("Conversation was deleted; a stale snapshot cannot restore it")
 	}
-	var revision any = float64(0)
-	if previous != nil {
-		revision = fallback(obj(obj(previous.Get("chat")).Get("metadata")).Get("revision"), float64(0))
-		if !strictEqual(revision, fallback(m.Get("revision"), float64(0))) {
+	if previous != nil && observed != "" {
+		current, err := Fingerprint(path)
+		if err != nil {
+			return nil, err
+		}
+		if current != observed {
 			return nil, errConversationChanged
 		}
-		if observed != "" {
-			current, e := Fingerprint(path)
-			if e != nil {
-				return nil, e
-			}
-			if current != observed {
-				return nil, errConversationChanged
-			}
-		}
 	}
-	next := chat.Copy()
-	nextRevision := incrementRevision(revision)
-	nextMetadata := m.Copy()
-	nextMetadata.Set("revision", nextRevision)
-	next.Set("metadata", nextMetadata)
-	beforePolicy := next
-	if updateReadState || mutationPolicy {
-		next = obj(clone(next))
-	}
-	if mutationPolicy {
-		mutationCleanup(obj(previous.Get("chat")), next)
-	}
-	next, e = invalidateQueue(next, obj(previous.Get("chat")))
-	if e != nil {
-		return nil, e
-	}
-	next = invalidateFollowUp(next, obj(previous.Get("chat")))
-	if updateReadState {
-		chatRunReadChanges(obj(previous.Get("chat")), next)
-	}
-	text, e := Serialize(next)
-	if e != nil {
-		return nil, e
-	}
-	persisted, e := Parse(jsonvalue.UTF8(text))
+	prepared, e := prepareDocumentWrite(chat, previous, updateReadState, mutationPolicy)
 	if e != nil {
 		return nil, e
 	}
@@ -379,10 +352,10 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 			return nil, errConversationChanged
 		}
 	}
-	if e = Atomic(path, text, create); e != nil {
+	if e = Atomic(path, prepared.text, create); e != nil {
 		return nil, e
 	}
-	if e = Place(directory, obj(next.Get("metadata"))); e != nil {
+	if e = Place(directory, obj(prepared.next.Get("metadata"))); e != nil {
 		return nil, e
 	}
 	path, e = Path(directory, id)
@@ -394,9 +367,9 @@ func Write(directory string, chat *Object, create bool, expectedSha, observed st
 		return nil, e
 	}
 	documentCache.Lock()
-	rememberDocumentLocked(path, fingerprint, persisted)
+	rememberDocumentLocked(path, fingerprint, prepared.persisted)
 	documentCache.Unlock()
-	return New("revision", nextRevision, "fingerprint", fingerprint, "canonical", Changes(beforePolicy, persisted)), nil
+	return New("revision", obj(prepared.next.Get("metadata")).Get("revision"), "fingerprint", fingerprint, "canonical", prepared.changes), nil
 }
 func sequence(directory string) (float64, error) {
 	path := filepath.Join(directory, ".message-sequence")

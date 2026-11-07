@@ -99,7 +99,7 @@ user messages. Damaged unrelated chats do not block healthy work.
 [queue-invariants.test.ts](../src/lib/server/chat/queue-invariants.test.ts) and
 [history-edits.test.ts](../src/lib/server/chat/history-edits.test.ts) retain newer
 accepted input and the source-bound history cutoff.
-[job profile recovery](../src/lib/server/tools/jobs/profile-recovery.test.ts)
+[native job profile recovery](../packages/conversations/job_supervision_test.go)
 checks resource reservations during failed profile discovery.
 
 The native [queue capture](../packages/conversations/testdata/queue-predecessor.json)

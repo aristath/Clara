@@ -48,7 +48,7 @@ func (s *jobStore) workflowPlan(q *Object) (any, error) {
 	id := str(q.Get("id"))
 	job, spec, err := s.workflowDefinition(id, obj(q.Get("errors")))
 	if err != nil {
-		return nil, &jobStorageError{err}
+		return nil, &JobStorageError{err}
 	}
 	if q.Has("userId") && obj(job.Get("owner")).Get("userId") != q.Get("userId") {
 		return nil, jobStorage("Workflow belongs to another account")
@@ -211,7 +211,7 @@ func (s *jobStore) workflowPlan(q *Object) (any, error) {
 				changed = changed || err == nil
 			}
 			if err != nil {
-				var storage *jobStorageError
+				var storage *JobStorageError
 				if errors.As(err, &storage) {
 					return nil, err
 				}
@@ -318,7 +318,7 @@ func (s *jobStore) workflowAdmitTool(job, spec, row, context, policies *Object, 
 	if dependencies == nil {
 		dependencies = []any{}
 	}
-	child, err := s.create(New("name", body.Get("tool"), "args", args, "callId", "iteration:"+string(Encode(row.Get("index"))), "owner", owner, "resources", workflowResources(obj(policies.Get(str(body.Get("tool")))), str(owner.Get("userId"))), "dependencies", dependencies))
+	child, err := s.create(New("name", body.Get("tool"), "args", args, "callId", "iteration:"+string(Encode(row.Get("index"))), "owner", owner, "resources", ExecutionResources(obj(policies.Get(str(body.Get("tool")))), str(owner.Get("userId"))), "dependencies", dependencies))
 	if err != nil {
 		return err
 	}

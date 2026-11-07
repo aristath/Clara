@@ -18,7 +18,7 @@ func TestFilenameOrderingMatchesActualNodeICU(t *testing.T) {
 	if err := json.Unmarshal(data, &capture); err != nil {
 		t.Fatal(err)
 	}
-	order, err := newLocaleOrder()
+	order, err := NewLocaleOrder()
 	if err != nil {
 		t.Fatal(err)
 	}

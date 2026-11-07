@@ -33,6 +33,7 @@ export interface DomainReply<T> {
 	errno?: number
 	published?: boolean
 	retryable?: boolean
+	storage?: boolean
 	status?: number
 	syntax?: string
 	dates?: string[]
@@ -44,11 +45,13 @@ export interface DomainReply<T> {
 	agenda?: unknown
 	media?: unknown
 	conversation?: ConversationObservation
+	sessionSummaries?: { version: number; records: unknown }
 	observation?: Observation
 	numbers?: SpecialNumber[]
 	json?: boolean
 	codec?: Record<string, unknown>
 	cwd?: string
+	verbatimInputs?: string[]
 }
 
 export function domainOwnerAddress() {
@@ -59,6 +62,8 @@ export const domainTransport = createGoQuery(
 	() => join(appRoot(), "scripts/core-owner-client.mjs"),
 )
 interface AgendaObservation {
+	automations?: Record<string, unknown>
+	automationRecords?: Record<string, Record<string, boolean>>
 	owner: string
 	version: number
 	eventRecords: Record<string, number[]>
@@ -111,9 +116,10 @@ export function domainObservations(
 		conversation?: ConversationObservation
 		pending?: Record<string, unknown>
 		settled?: string
+		lookupCall?: string
 	},
 ) {
-	if (state)
+	if (state && !state.lookupCall) {
 		remember({
 			result: undefined,
 			source: state.source,
@@ -121,13 +127,16 @@ export function domainObservations(
 			agenda: state.agenda,
 			media: state.media,
 		})
-	if (state?.pending && typeof state.pending.callId === "string") active.set(state.pending.callId, state.pending)
-	if (state?.settled) active.delete(state.settled)
-	if (state?.sessionSummaries && (!sessionSummaries || state.sessionSummaries.version >= sessionSummaries.version))
-		sessionSummaries = state.sessionSummaries
-	if (state?.conversation && (!conversation || state.conversation.version >= conversation.version))
-		conversation = state.conversation
-	return { source, observation, agenda, media, conversation, sessionSummaries, active: [...active.values()] }
+		if (state.pending && typeof state.pending.callId === "string") active.set(state.pending.callId, state.pending)
+		if (state.settled) active.delete(state.settled)
+		if (state.sessionSummaries && (!sessionSummaries || state.sessionSummaries.version >= sessionSummaries.version))
+			sessionSummaries = state.sessionSummaries
+		if (state.conversation && (!conversation || state.conversation.version >= conversation.version))
+			conversation = state.conversation
+	}
+	const checkpoint = state?.lookupCall ? {} : { source, observation, agenda, media, conversation, sessionSummaries }
+	const selected = state?.lookupCall ? active.get(state.lookupCall) : undefined
+	return { ...checkpoint, active: state?.lookupCall ? (selected ? [selected] : []) : [...active.values()] }
 }
 
 function newerObservation(
@@ -143,12 +152,18 @@ function newerObservation(
 
 function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 	decodeGoValues(reply)
+	if (reply.conversation && (!conversation || reply.conversation.version >= conversation.version))
+		conversation = reply.conversation
+	if (reply.sessionSummaries && (!sessionSummaries || reply.sessionSummaries.version >= sessionSummaries.version))
+		sessionSummaries = reply.sessionSummaries
 	source ??= reply.source
 	if (reply.agenda) {
 		const incoming = reply.agenda as AgendaObservation
 		if (newerObservation(incoming, agenda)) {
 			agenda = {
 				...incoming,
+				automations: { ...incoming.automations, ...agenda?.automations },
+				automationRecords: { ...agenda?.automationRecords, ...incoming.automationRecords },
 				events: { ...incoming.events, ...agenda?.events },
 				todos: { ...incoming.todos, ...agenda?.todos },
 			}
@@ -168,7 +183,12 @@ function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 }
 
 function input(request: Record<string, unknown>) {
-	return encodeGoValues({ ...request, source, ...(request.domain === "settings" ? { observation } : {}) })
+	return encodeGoValues({
+		...request,
+		source,
+		...(request.domain === "settings" ? { observation } : {}),
+		...(request.domain === "conversation-tool" ? { conversation, sessionSummaries } : {}),
+	})
 }
 
 function snapshot(request: Record<string, unknown>) {
@@ -181,6 +201,7 @@ function snapshot(request: Record<string, unknown>) {
 export async function domainQueryAsync<T>(
 	request: Record<string, unknown>,
 	deferred?: () => void,
+	signal?: AbortSignal,
 ): Promise<DomainReply<T>> {
 	const callId = typeof request.callId === "string" ? request.callId : randomUUID()
 	request = snapshot({ ...request, user: request.user ?? currentUserId(), callId })
@@ -188,24 +209,28 @@ export async function domainQueryAsync<T>(
 	if (admission) await admission.previous
 	try {
 		for (;;) {
+			signal?.throwIfAborted()
 			active.set(callId, input(request))
 			try {
-				const reply = remember(await domainTransport.async<DomainReply<T>>(input(request)))
+				const reply = remember(await domainTransport.async<DomainReply<T>>(input(request), signal))
 				if (!reply.next) return reply
 				if (reply.next.op === "publish") admission?.release()
 				request = { ...reply.next, callId }
 				active.set(callId, input(request))
 				if (reply.delay) {
 					deferred?.()
-					await sleep(reply.delay)
+					await sleep(reply.delay, undefined, { signal })
 				}
 			} catch (error) {
+				signal?.throwIfAborted()
 				if (!(error instanceof GoTransportError && error.recoverable)) throw error
-				// Retain the exact Go continuation before attempting publication.
-				request = { ...request, recovering: true }
+				// An async owner can mirror an accepted continuation while this
+				// transport is awaiting its reply. Keep that newer native receipt.
+
+				request = { ...snapshot(active.get(callId) ?? request), recovering: true }
 				active.set(callId, input(request))
 				deferred?.()
-				await sleep(250)
+				await sleep(250, undefined, { signal })
 			}
 		}
 	} finally {

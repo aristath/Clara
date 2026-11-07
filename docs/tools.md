@@ -5,11 +5,58 @@ run-scoped discovery. The [generated tool inventory](tool-catalog.md) lists ever
 current built-in/contextual name and links to its schema/implementation.
 Configured MCP children depend on live server discovery and are not a fixed repo catalog.
 
-The thin [registry](../src/lib/server/tools/registry.ts) composes domain tool
-modules, checks duplicate names, and applies descriptions from
-[data/llm-strings.json](../data/llm-strings.json). Definitions and execution do not
-belong in a separate UI-owned registry. `GET /api/tools` exposes catalog metadata
-and MCP status to administration clients.
+The Go [registry](../packages/core/domains/tool_registry.go) reads canonical
+[tool schemas and categories](../data/tools/registry.json), applies descriptions
+from [data/llm-strings.json](../data/llm-strings.json), and prepares contextual
+and editable media definitions. Remaining TypeScript callers use that owner;
+there is no separate UI registry. Callback migration is in progress under M3.3;
+the existing execution host still owns dispatch, cancellation and resource leases
+until M3.4. `GET /api/tools` exposes catalog metadata and MCP status to
+administration clients.
+
+The native file callbacks reuse shared storage and the workspace owner's retained
+write queue. Ordinary writes preserve links, inodes and permissions, and recover
+interrupted appends without repeating accepted bytes. Identity checks apply to
+the requested path and opened target. Documentation and directory reads remain
+available during unrelated profile-storage outages.
+
+Conversation message/file reads, listings, literal file searches and working-memory
+read paging use the existing conversation owner. Its source observations and
+unlock grants survive Go replacement; missing known storage is not an empty result.
+Conversation-note writes, chat-file edits and assistant-first chat creation use
+that same writer and the existing retained-write receipts. Reply loss and result
+repair preserve accepted outcomes without overwriting newer edits or duplicating
+an opening message. Creation keeps recipient routing and invocation-derived IDs
+in Go; the remaining execution host supplies its live store scope and subscriptions.
+
+Media listing, selected-field detail projection, related-tag discovery and video
+inspection use the same native media owner as the application APIs. These tool
+reads preserve their accepted results across Core replacement and later catalog
+edits. Archived breathing-preset inventory remains with its current M5 owner.
+
+Automation tool validation, rule staging, publication and result formatting use
+the existing native automation owner. Prepared results survive lost replies and
+Core replacement without allocating another rule or overwriting newer edits.
+The execution host supplies its existing runtime scope and scheduler refresh;
+source observations prevent a missing or replaced store becoming empty rules.
+
+Original-message reader selection, privacy, paging and bookmark publication now
+share the native conversation owner. Retrying an accepted page preserves newer
+reader progress instead of advancing it again.
+
+MCP presentation uses the native registry for names, descriptions and schemas.
+Its native invocation path retains the connected generation and raw result before
+permission rechecks and local media publication, respectively. Physical execution
+and production callback cutover remain coordinated with M3.4; existing internal
+MCP consumers retain their current adapter until those callers move.
+
+Native invocation also prepares identity-reference selection with the existing
+model request builder and shared response parser. Its physical completion remains
+a retained M3.4 callback; background callers use that same parser. Topic, follow-up
+and notification callbacks use the conversation owner. Accepted topic mutations
+are retained before the M5 autonomy timer refresh; notification publication is
+retained before live subscriptions and result formatting. Missing known records
+wait for repair, while canonical deletion remains authoritative.
 
 The `subconscious-topics` group exposes `subconscious_topics` for listing, reading,
 creating, updating and deleting Clara's plain Markdown autonomy topics. Each file

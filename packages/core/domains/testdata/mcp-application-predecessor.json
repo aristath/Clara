@@ -1,0 +1,1814 @@
+[
+	{
+		"label": "text",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "Exact text α 🌿",
+					"isError": false,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"result": "Exact text α 🌿"
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "empty-text",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "",
+					"isError": false,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"result": ""
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "missing-generation",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [],
+		"expected": {
+			"result": "Tool \"mcp__fixture__read\" not found in any connected MCP server"
+		},
+		"assets": [],
+		"calls": []
+	},
+	{
+		"label": "removed-tool",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": []
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [],
+		"expected": {
+			"result": "Tool \"mcp__fixture__read\" not found in any connected MCP server"
+		},
+		"assets": [],
+		"calls": []
+	},
+	{
+		"label": "returned-error",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "Exact provider refusal",
+					"isError": true,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"error": "Exact provider refusal"
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "empty-error",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "",
+					"isError": true,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"error": "Tool \"mcp__fixture__read\" returned an error"
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "images",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "",
+					"isError": false,
+					"images": ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"]
+				}
+			}
+		],
+		"expected": {
+			"result": {
+				"ok": true,
+				"text": "Image observation captured.",
+				"attachments": [
+					{
+						"assetId": "<asset-id>",
+						"alt": "Image from mcp__fixture__read"
+					},
+					{
+						"assetId": "<asset-id>",
+						"alt": "Image from mcp__fixture__read"
+					}
+				]
+			}
+		},
+		"assets": [
+			{
+				"filename": "mcp__fixture__read-1.png",
+				"mimeType": "image/png",
+				"sizeBytes": 24,
+				"source": "tool"
+			},
+			{
+				"filename": "mcp__fixture__read-2.png",
+				"mimeType": "image/png",
+				"sizeBytes": 24,
+				"source": "tool"
+			}
+		],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "image-and-text",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "Image text",
+					"isError": false,
+					"images": ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"]
+				}
+			}
+		],
+		"expected": {
+			"result": {
+				"ok": true,
+				"text": "Image text",
+				"attachments": [
+					{
+						"assetId": "<asset-id>",
+						"alt": "Image from mcp__fixture__read"
+					}
+				]
+			}
+		},
+		"assets": [
+			{
+				"filename": "mcp__fixture__read-1.png",
+				"mimeType": "image/png",
+				"sizeBytes": 24,
+				"source": "tool"
+			}
+		],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "unsupported-image",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "",
+					"isError": false,
+					"images": ["R0lGODlh"]
+				}
+			}
+		],
+		"expected": {
+			"error": "Media publication <asset-id> needs repair: Unsupported MCP image format. The producing action has finished; do not repeat it to fix saving."
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "fallback",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "",
+					"isError": false,
+					"images": [],
+					"fallback": "Service busy"
+				}
+			},
+			{
+				"value": {
+					"text": "Fallback result",
+					"isError": false,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"result": "Fallback result"
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			},
+			{
+				"op": "search",
+				"fields": {
+					"args": {
+						"n": 2
+					},
+					"cause": "Service busy",
+					"baseURL": "http://127.0.0.1:8891"
+				}
+			}
+		]
+	},
+	{
+		"label": "songya-default",
+		"name": "mcp__songya__search",
+		"selectedMcp": {
+			"serverName": "songya",
+			"rawToolName": "search",
+			"handle": {
+				"name": "songya",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "search",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__songya__search",
+					"description": "External MCP tool search from songya.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "songya",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "search",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "Memory",
+					"isError": false,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"result": "Memory"
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "search",
+					"args": {
+						"n": 2,
+						"user": "user-1"
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "songya-existing-memory",
+		"name": "mcp__songya__save_memory",
+		"selectedMcp": {
+			"serverName": "songya",
+			"rawToolName": "save_memory",
+			"handle": {
+				"name": "songya",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "save_memory",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__songya__save_memory",
+					"description": "External MCP tool save_memory from songya.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "songya",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "save_memory",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"id": "existing",
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "Updated",
+					"isError": false,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"result": "Updated"
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "save_memory",
+					"args": {
+						"id": "existing",
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "songya-new-story",
+		"name": "mcp__songya__save_story",
+		"selectedMcp": {
+			"serverName": "songya",
+			"rawToolName": "save_story",
+			"handle": {
+				"name": "songya",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "save_story",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__songya__save_story",
+					"description": "External MCP tool save_story from songya.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "songya",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "save_story",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "Saved",
+					"isError": false,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"result": "Saved"
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "save_story",
+					"args": {
+						"n": 2,
+						"user": "user-1"
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "songya-explicit-user",
+		"name": "mcp__songya__search",
+		"selectedMcp": {
+			"serverName": "songya",
+			"rawToolName": "search",
+			"handle": {
+				"name": "songya",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "search",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__songya__search",
+					"description": "External MCP tool search from songya.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "songya",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "search",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"user": null,
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "Explicit",
+					"isError": false,
+					"images": []
+				}
+			}
+		],
+		"expected": {
+			"result": "Explicit"
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "search",
+					"args": {
+						"user": null,
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "timeout",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"error": {
+					"message": "native timeout",
+					"timeout": true,
+					"outcomeUnknown": true
+				}
+			}
+		],
+		"expected": {
+			"error": "MCP tool \"mcp__fixture__read\" timed out after 60s",
+			"outcomeUnknown": true
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	},
+	{
+		"label": "fallback-timeout",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"value": {
+					"text": "",
+					"isError": false,
+					"images": [],
+					"fallback": "Service busy"
+				}
+			},
+			{
+				"error": {
+					"message": "native timeout",
+					"timeout": true,
+					"outcomeUnknown": false
+				}
+			}
+		],
+		"expected": {
+			"error": "MCP tool \"mcp__fixture__read\" timed out after 60s",
+			"outcomeUnknown": false
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			},
+			{
+				"op": "search",
+				"fields": {
+					"args": {
+						"n": 2
+					},
+					"cause": "Service busy",
+					"baseURL": "http://127.0.0.1:8891"
+				}
+			}
+		]
+	},
+	{
+		"label": "unknown-outcome",
+		"name": "mcp__fixture__read",
+		"selectedMcp": {
+			"serverName": "fixture",
+			"rawToolName": "read",
+			"handle": {
+				"name": "fixture",
+				"generation": "capture-selected",
+				"tools": [
+					{
+						"name": "read",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"n": {
+									"type": "number"
+								},
+								"user": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				]
+			},
+			"definition": {
+				"type": "function",
+				"function": {
+					"name": "mcp__fixture__read",
+					"description": "External MCP tool read from fixture.",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"handle": {
+			"name": "fixture",
+			"generation": "capture-live",
+			"tools": [
+				{
+					"name": "read",
+					"inputSchema": {
+						"type": "object",
+						"properties": {
+							"n": {
+								"type": "number"
+							},
+							"user": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
+		"args": {
+			"n": "2"
+		},
+		"user": "user-1",
+		"steps": [
+			{
+				"error": {
+					"message": "Provider was interrupted",
+					"outcomeUnknown": true
+				}
+			}
+		],
+		"expected": {
+			"error": "Provider was interrupted",
+			"outcomeUnknown": true
+		},
+		"assets": [],
+		"calls": [
+			{
+				"op": "call",
+				"fields": {
+					"generation": "capture-live",
+					"name": "read",
+					"args": {
+						"n": 2
+					},
+					"callKey": "capture-call"
+				}
+			}
+		]
+	}
+]

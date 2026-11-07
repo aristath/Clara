@@ -1,0 +1,178 @@
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { randomUUID } from "node:crypto"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { CLARA_DIR, PLAYBOOKS_DIR } from "$lib/server/core/paths"
+import { getAppHandle } from "$lib/server/core/app-store"
+import { settingsMutation } from "$lib/server/core/settings-engine"
+import { loadDeviceSettings } from "$lib/server/core/settings"
+import { enqueueToolJob, waitForToolJob, stopToolJobs, cancelToolJob } from "$lib/server/tools/jobs/service"
+import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
+import type { ToolJob } from "$lib/server/tools/jobs/model"
+import { restartTestCoreOwner, testCoreOwnerDiagnostic } from "./test-core-owner"
+
+const physical = vi.hoisted(() => ({ video: vi.fn(), image: vi.fn() }))
+vi.mock("$lib/server/playbooks/image-render", () => ({ renderImage: physical.image }))
+vi.mock("$lib/server/playbooks/video-render", () => ({ renderVideo: physical.video }))
+let finish: (() => void) | undefined
+const releases: (() => void)[] = []
+beforeEach(() => {
+	physical.video.mockReset()
+	physical.image.mockReset()
+	finish = undefined
+})
+afterEach(async () => {
+	finish?.()
+	for (const release of releases.splice(0)) release()
+	await stopToolJobs()
+	vi.restoreAllMocks()
+})
+
+async function parentRun() {
+	const work = join(CLARA_DIR, "nested-work")
+	const definition = join(PLAYBOOKS_DIR, "generate-clara-video")
+	mkdirSync(definition, { recursive: true })
+	mkdirSync(work, { recursive: true })
+	writeFileSync(
+		join(definition, "playbook.json"),
+		JSON.stringify({ name: "Controlled video", runAs: "caller", cwd: work }),
+	)
+	writeFileSync(
+		join(definition, "playbook.js"),
+		'const result = await renderVideo({prompt:"Original nested video"}); await finish(result);',
+	)
+	await settingsMutation("write-device", {
+		value: { ...loadDeviceSettings(), defaultModel: "fixture-model", mcpServers: [] },
+	})
+	const app = getAppHandle()
+	const parent = `parent-${randomUUID()}`
+	app.createPlaybookRun({
+		id: parent,
+		playbookId: "outer-playbook",
+		mode: "manual",
+		runAsUserId: "user-1",
+		triggeringUserId: "user-1",
+		status: "running",
+	})
+	return { work, app, parent }
+}
+
+it("keeps nested JavaScript and its Go child alive across Core replacement", async () => {
+	const { work, app, parent } = await parentRun()
+	const result = { ok: true, text: "Original nested output", data: { providerId: "accepted-once" } }
+	physical.video.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				finish = () => resolve(result)
+			}),
+	)
+	const root = await enqueueToolJob({
+		name: "generate_video",
+		args: { prompt: "Original nested video" },
+		callId: "nested-video",
+		owner: { userId: "user-1", runId: parent, playbookRunId: parent, profile: "playbooks", workspace: work },
+		resources: [],
+		dependencies: [],
+	})
+	const outcome = waitForToolJob(root.id)
+	await vi.waitFor(() => expect(physical.video, testCoreOwnerDiagnostic()).toHaveBeenCalledOnce(), { timeout: 5000 })
+	const child = physical.video.mock.calls[0][0] as ToolJob
+	const nested = app.getPlaybookRun(child.owner.runId)
+	expect(child.name).toBe("video_render")
+	expect(child.resources).toEqual(["host:gpu-b60"])
+	expect(nested).toMatchObject({ playbookId: "generate-clara-video", status: "running" })
+	expect(app.listPlaybookRunEvents(parent)).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({
+				eventType: "child_run",
+				payload: { runId: child.owner.runId, playbookId: "generate-clara-video", callId: root.id },
+			}),
+		]),
+	)
+	expect(app.listPlaybookRunEvents(child.owner.runId)).toEqual(
+		expect.arrayContaining([expect.objectContaining({ eventType: "tool_origin", payload: { jobId: root.id } })]),
+	)
+	expect(getToolJobStore().get(root.id)?.status).toBe("running")
+	await restartTestCoreOwner()
+	expect(physical.video).toHaveBeenCalledOnce()
+	finish!()
+	expect(await outcome).toEqual(result)
+	expect(app.getPlaybookRun(child.owner.runId)?.status).toBe("succeeded")
+	expect(physical.video).toHaveBeenCalledOnce()
+}, 15000)
+
+it("cancels the nested child without releasing its resource before the physical call settles", async () => {
+	const { work, parent } = await parentRun()
+	const raw = { ok: true, text: "Original provider settled" }
+	physical.video
+		.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve(raw)
+				}),
+		)
+		.mockResolvedValue(raw)
+	const root = await enqueueToolJob({
+		name: "generate_video",
+		args: { prompt: "Original nested video" },
+		callId: "nested-cancel",
+		owner: { userId: "user-1", runId: parent, playbookRunId: parent, profile: "playbooks", workspace: work },
+		resources: [],
+		dependencies: [],
+	})
+	const outcome = waitForToolJob(root.id)
+	await vi.waitFor(() => expect(physical.video, testCoreOwnerDiagnostic()).toHaveBeenCalledOnce(), { timeout: 5000 })
+	const signal = physical.video.mock.calls[0][1] as AbortSignal
+	const competitor = await enqueueToolJob({
+		name: "video_render",
+		args: { prompt: "Next independent video" },
+		callId: "next-video",
+		owner: { userId: "user-1", runId: randomUUID(), workspace: work },
+		resources: ["host:gpu-b60"],
+		dependencies: [],
+	})
+	const next = waitForToolJob(competitor.id)
+	expect(getToolJobStore().get(competitor.id)?.status).toBe("queued")
+	await cancelToolJob(root.id)
+	await vi.waitFor(() => expect(signal.aborted).toBe(true), { timeout: 5000 })
+	expect(physical.video).toHaveBeenCalledOnce()
+	expect(getToolJobStore().get(competitor.id)?.status).toBe("queued")
+	finish!()
+	expect(await next).toEqual(raw)
+	expect(await outcome).toMatchObject({ ok: false })
+	expect(physical.video).toHaveBeenCalledTimes(2)
+}, 15000)
+
+it("leaves a worker slot for its nested child while ordinary native jobs fill the other slots", async () => {
+	const { work, parent } = await parentRun()
+	physical.image.mockImplementation(
+		() => new Promise((resolve) => releases.push(() => resolve({ ok: true, text: "Ordinary job complete" }))),
+	)
+	const ordinary = []
+	for (let index = 0; index < 7; index++) {
+		ordinary.push(
+			await enqueueToolJob({
+				name: "image_render",
+				args: {},
+				callId: `ordinary-${index}`,
+				owner: { userId: "user-1", runId: randomUUID(), workspace: work },
+				resources: [],
+				dependencies: [],
+			}),
+		)
+	}
+	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledTimes(7), { timeout: 5000 })
+	const raw = { ok: true, text: "Nested child used the available worker slot" }
+	physical.video.mockResolvedValue(raw)
+	const root = await enqueueToolJob({
+		name: "generate_video",
+		args: { prompt: "Original nested video" },
+		callId: "nested-slot",
+		owner: { userId: "user-1", runId: parent, playbookRunId: parent, profile: "playbooks", workspace: work },
+		resources: [],
+		dependencies: [],
+	})
+	expect(await waitForToolJob(root.id)).toEqual(raw)
+	expect(physical.video).toHaveBeenCalledOnce()
+	for (const job of ordinary) expect(getToolJobStore().get(job.id)?.status).toBe("running")
+}, 15000)

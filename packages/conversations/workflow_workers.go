@@ -17,7 +17,7 @@ func (s *jobStore) workflowAdmitAgent(job, body, row, context *Object) error {
 	}
 	document, err := Read(s.files.chats, session)
 	if err != nil {
-		return &jobStorageError{err}
+		return &JobStorageError{err}
 	}
 	if document == nil {
 		root, _ := filepath.Abs(s.files.chats)
@@ -67,7 +67,7 @@ func (s *jobStore) workflowAdmitAgent(job, body, row, context *Object) error {
 		chat = New("metadata", New("format", 2, "id", session, "name", "Worker: "+str(job.Get("name")), "name_source", "manual", "created_at", s.files.now, "updated_at", s.files.now, "agent_id", body.Get("agent"), "archived_at", nil, "meta", meta), "messages", []any{})
 	}
 	if _, err = Write(s.files.chats, chat, document == nil, "", str(document.Get("fingerprint"))); err != nil {
-		return &jobStorageError{err}
+		return &JobStorageError{err}
 	}
 	prompt := str(body.Get("prompt"))
 	if job.Get("name") != "spawn_clara_agent" {
@@ -84,7 +84,7 @@ func (s *jobStore) workflowAdmitAgent(job, body, row, context *Object) error {
 	a := &autonomyRequest{q: New("directory", s.files.chats, "command", "accept", "requestId", "workflow:"+str(job.Get("id"))+":"+string(Encode(row.Get("index"))), "sessionId", session, "content", string(Encode(New("version", 1, "parts", []any{New("type", "text", "text", prompt)}))), "options", string(Encode(options)), "now", s.files.now), guard: s.queueGuard}
 	accepted, err := a.queue()
 	if err != nil {
-		return &jobStorageError{err}
+		return &JobStorageError{err}
 	}
 	return s.workflowLink(str(job.Get("id")), row.Get("index"), New("sessionId", session, "queueId", obj(accepted).Get("id")))
 }
@@ -95,14 +95,14 @@ func (s *jobStore) workflowQueue(row *Object) (*Object, *Object, error) {
 	}
 	document, err := Read(s.files.chats, str(row.Get("sessionId")))
 	if err != nil {
-		return nil, nil, &jobStorageError{err}
+		return nil, nil, &JobStorageError{err}
 	}
 	if document == nil {
 		return nil, nil, jobStorage("Worker conversation is unavailable; recovery will retry")
 	}
 	rows, err := queueRows(obj(document.Get("chat")))
 	if err != nil {
-		return nil, nil, &jobStorageError{err}
+		return nil, nil, &JobStorageError{err}
 	}
 	queue := queueFind(rows, New("id", row.Get("queueId")))
 	if queue == nil {

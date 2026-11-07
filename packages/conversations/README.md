@@ -23,6 +23,24 @@ and retains their last readable header facts without treating damaged history
 as empty. File paging and literal searches retain their character offsets and
 byte budgets. Search creates no persistent index or historical embeddings.
 
+The same owner supplies exact-message and Markdown-file read/list/search tool
+callbacks. Privacy checks, message selection and result projection share one
+native request; remaining Node callers carry its directory, observations and
+unlock grants as opaque data. Core renders editable argument diagnostics.
+
+Conversation-note writes, Markdown-file edits and assistant-first `create_chat`
+calls also use this owner. Native preparations and saved outcomes travel through
+the execution host's existing retained-write receipt. Recovery preserves newer
+notes and transcripts, and delayed work cannot recreate a deleted conversation.
+File edits share the canonical writer's revision, cleanup and read-state policy;
+creation shares its allocator, exclusive publication and stable invocation IDs.
+
+`next_chat_message` also selects and pages original user messages in this owner.
+Its privacy checks, source hashes and reader bookmark use the same serialized
+request and canonical document. Accepted pages survive Core replacement without
+moving a newer bookmark. Continuation-phrase classification is shared with chat
+context; TypeScript no longer maintains its own reader or phrase policy.
+
 Read acknowledgements are tied to the exact public reply version. A stale read
 cannot acknowledge newer output. Read acknowledgements do not invalidate prepared
 edits; changes to their source content still do. Privacy masking, parent-chain locking and

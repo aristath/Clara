@@ -1,10 +1,9 @@
 import { join } from "node:path"
 import { expect, it, vi } from "vitest"
-import { existsSync, rmSync } from "node:fs"
-import { testJobStore, patchJob } from "./test-support"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { testJobStore, patchJob, readJobStoreInFreshProcess } from "./test-support"
 import { closeJobFiles, jobResourceStateAvailable } from "./files"
 import { ToolJobStore } from "./store"
-import { ToolJobExecutor } from "./executor"
 const input = (callId: string) => ({
 	name: "generate_image",
 	args: { prompt: callId },
@@ -27,10 +26,20 @@ it("removes every completed job's files and call index after its result is hande
 	closeJobFiles(store.root)
 	expect(new ToolJobStore(store.root).listMetadata().map((x) => x.id)).toEqual([pending.id])
 })
-it("reconciles externally removed completed entries without weakening protection for unfinished jobs", () => {
+it("reconciles retired entries while preserving undelivered results and unfinished jobs", () => {
 	const store = testJobStore(),
 		old = store.create(input("old"))
 	store.finish(old.id, "succeeded", { ok: true, text: "Saved asset" })
+	const path = join(store.root, old.id + ".md")
+	const saved = readFileSync(path)
+	rmSync(path)
+	expect(() => store.getMetadata(old.id)).toThrow("Undelivered action record is missing")
+	expect(jobResourceStateAvailable()).toBe(false)
+	writeFileSync(path, saved)
+	expect(store.get(old.id)?.result).toEqual({ ok: true, text: "Saved asset" })
+	// A delivered result may be retired by another owner; an accepted result
+	// awaiting delivery above must remain available for repair.
+	patchJob(store, old.id, { deliveredAt: Date.now() })
 	rmSync(join(store.root, old.id + ".md"), { recursive: true })
 	expect(store.getMetadata(old.id)).toBeNull()
 	expect(store.create(input("new")).status).toBe("queued")
@@ -61,43 +70,6 @@ it("keeps child outcomes only in unfinished parent progress, including across re
 	reopened.markDelivered(parent.id)
 	expect(reopened.listMetadata()).toEqual([])
 	expect(reopened.get(child.id)).toBeNull()
-})
-it("resolves existing waiters before retiring a job and preserves retryable result delivery", async () => {
-	const store = testJobStore(),
-		job = store.create(input("wait")),
-		deliver = vi.fn().mockRejectedValueOnce(new Error("temporary delivery failure")).mockResolvedValue(true)
-	const executor = new ToolJobExecutor(store, {
-		execute: () => Promise.resolve({ ok: true, text: "One generation" }),
-		deliver,
-	})
-	const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
-	try {
-		expect((await executor.wait(job.id)).result?.text).toBe("One generation")
-		await vi.waitFor(async () => {
-			await executor.tick()
-			expect(store.getMetadata(job.id)).toBeNull()
-		})
-		expect(deliver).toHaveBeenCalledTimes(2)
-		expect(existsSync(join(store.root, job.id + ".md"))).toBe(false)
-	} finally {
-		await executor.shutdown()
-		log.mockRestore()
-	}
-})
-it("settles dependencies into unfinished work before removing the prerequisite", async () => {
-	const store = testJobStore(),
-		first = store.create(input("first")),
-		next = store.create({ ...input("next"), dependencies: [first.id] })
-	store.finish(first.id, "succeeded", { ok: true, text: "done" })
-	store.markDelivered(first.id)
-	expect(store.getMetadata(first.id)).toBeNull()
-	expect(store.getMetadata(next.id)?.dependencies).toEqual([])
-	const executor = new ToolJobExecutor(store, { execute: () => Promise.resolve({ ok: true, text: "Next" }) })
-	try {
-		expect((await executor.wait(next.id)).result?.text).toBe("Next")
-	} finally {
-		await executor.shutdown()
-	}
 })
 it("prunes old completed records without reading their retired payloads", () => {
 	const store = testJobStore(),
@@ -133,4 +105,33 @@ it("removes the completed action while retaining only its unfinished chat contin
 	store.claimFailures("chat", "react")
 	store.ackFailures([notifications[0].id], "react")
 	expect(store.listMetadata()).toEqual([])
+})
+
+it("requeues an unacknowledged failure after model failure with backoff", () => {
+	const store = testJobStore()
+	const request = input("backoff")
+	const job = store.create({ ...request, owner: { ...request.owner, sessionId: "chat" } })
+	store.finish(job.id, "failed", { ok: false, text: "failed" })
+	expect(store.claimFailures("chat", "continuation")).toHaveLength(1)
+	store.releaseFailures("continuation")
+	expect(store.failures()).toEqual([])
+	expect(store.files.get(job.id)?.event).toMatchObject({
+		status: "queued",
+		attempts: 1,
+		nextAttemptAt: expect.any(Number) as unknown,
+	})
+})
+
+it("preserves queued and started admission records in a fresh storage process", () => {
+	const store = testJobStore()
+	const queued = store.create({ ...input("queued"), args: { value: 1 } })
+	const started = store.create({ ...input("started"), args: { value: 1 } })
+	store.claim(started.id)
+	closeJobFiles(store.root)
+	expect(readJobStoreInFreshProcess(store.root).jobs).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: queued.id, status: "queued", args: { value: 1 } }),
+			expect.objectContaining({ id: started.id, status: "running", args: { value: 1 } }),
+		]),
+	)
 })

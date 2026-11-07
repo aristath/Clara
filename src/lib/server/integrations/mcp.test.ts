@@ -8,6 +8,7 @@ import {
 	callMCPToolByRawName,
 	canonicalMcpToolName,
 	getMcpToolCatalog,
+	getResolvedMcpTools,
 	toOpenAITools,
 	type MCPClientHandle,
 } from "./mcp"
@@ -113,6 +114,14 @@ describe("MCP Core integration", () => {
 		expect(exposed).toEqual(handles.map((h) => canonicalMcpToolName(h.name, h.tools[0].name, true)))
 		await callMCPTool(handles, exposed[1], {})
 		expect(native).toHaveBeenCalledWith("call", { generation: "a__b", name: "c", args: {} }, undefined)
+	})
+	it("preserves the exact live handle when exposing native MCP bindings", () => {
+		const first = handle("duplicate"),
+			second = handle("duplicate")
+		const bindings = getResolvedMcpTools([first, second])
+		expect(bindings[0].handle).toBe(first)
+		expect(bindings[1].handle).toBe(second)
+		expect(bindings[0].name).toBe(bindings[1].name)
 	})
 	it("preserves provider guidance in model descriptions and parameter schemas", () => {
 		const h = handle("demo", "external_search", {

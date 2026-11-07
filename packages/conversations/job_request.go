@@ -123,14 +123,13 @@ func runJobRequest(request *Object) (any, error) {
 			value, err = s.run(method, arr(request.Get("args")))
 		}
 	}
-	reply := New("value", value, "completed", s.completed, "retained", f.retainedChanges, "allocation", f.allocation)
+	reply := New("value", value, "completed", s.completed)
 	if method == "workflowPlan" || method == "toolContext" {
 		reply.Set("guard", guard)
 	}
-	f.retainedChanges = New()
 	if err != nil {
 		reply.Set("error", err.Error())
-		var storage *jobStorageError
+		var storage *JobStorageError
 		if errors.As(err, &storage) {
 			reply.Set("storage", true)
 		}
@@ -155,6 +154,17 @@ func (s *jobStore) run(method string, args []any) (any, error) {
 	f := s.files
 	switch method {
 	case "schedule":
+		if at(4) == true {
+			current, err := f.get(str(obj(at(0)).Get("id")))
+			if err != nil {
+				return nil, err
+			}
+			// A lost admission reply may still acknowledge its original claim,
+			// but closing admission cannot grant a new claim on retry.
+			if !jsonvalue.DeepEqual(current, obj(at(2)).Get("after")) {
+				return false, nil
+			}
+		}
 		if at(3) == false && obj(at(0)).Get("status") == "queued" && len(arr(obj(at(0)).Get("resources"))) > 0 {
 			current, err := f.get(str(obj(at(0)).Get("id")))
 			if err != nil {

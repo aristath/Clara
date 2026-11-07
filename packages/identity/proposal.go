@@ -113,6 +113,24 @@ func proposalCore(content string) *j.Object {
 	return j.New("modules", j.New(Core, content, InnerCore, content), "compositions", j.New("chat", []any{Core}, "subconscious", []any{InnerCore}, "autonomy", []any{InnerCore}))
 }
 
+// ReadSoulView shares the proposal owner's canonical module ordering and voice
+// projection. Legacy stored text remains readable through its core modules.
+func ReadSoulView(original *j.Object, voice string) (*j.Object, error) {
+	if voice != "front" && voice != "subconscious" {
+		return nil, errors.New("Unknown SOUL voice")
+	}
+	value := original.Get("soulDefinition")
+	if value == nil {
+		content, _ := original.Get("content").(string)
+		value = proposalCore(content)
+	}
+	definition, err := CanonicalDefinition(value)
+	if err != nil {
+		return nil, err
+	}
+	return proposalView(definition, voice), nil
+}
+
 func prepareSoulProposal(q *j.Object) (any, error) {
 	voice, _ := q.Get("voice").(string)
 	if voice == "" {

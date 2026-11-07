@@ -115,6 +115,18 @@ func main() {
 					}
 					return core.CallLegacyEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", action, user, args)
 				})
+				domain.ConfigureExecution(func(context.Context) ([]any, error) {
+					reply := owner.Call("profiles", nil)
+					if reply.Has("error") {
+						return nil, fmt.Errorf("%v", reply.Get("error"))
+					}
+					profiles, _ := reply.Get("result").([]any)
+					ids := []any{}
+					for _, value := range profiles {
+						ids = append(ids, object(value).Get("id"))
+					}
+					return ids, nil
+				})
 				listener, err := core.ListenOwnerSocket(filepath.Join(root, core.OwnerSocketName))
 				if err != nil {
 					mu.Unlock()
@@ -214,26 +226,47 @@ func main() {
 		<-ctx.Done()
 		deadline, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
+		mu.Lock()
+		active := []*domains.Handler{}
+		for _, domain := range applications {
+			active = append(active, domain)
+		}
+		mu.Unlock()
+		for _, domain := range active {
+			_ = domain.DetachExecution(deadline)
+		}
 		_ = server.Shutdown(deadline)
 	}()
 	fmt.Println("CORE_TEST_OWNER " + *socketPath)
 	if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 		panic(err)
 	}
+	// All request servers have stopped before teardown. Callback listeners can
+	// still reenter the fixture while native owners retain their final state.
 	mu.Lock()
-	for _, server := range servers {
-		_ = server.Close()
-	}
-	for _, listener := range listeners {
-		_ = listener.Close()
-	}
+	closingServers := append([]*core.Server{}, servers...)
+	closingListeners := append([]net.Listener{}, listeners...)
+	closingDomains := []*domains.Handler{}
+	closingOwners := []*auth.Owner{}
 	for _, domain := range applications {
-		domain.Close()
+		closingDomains = append(closingDomains, domain)
 	}
 	for _, owner := range owners {
-		owner.Close()
+		closingOwners = append(closingOwners, owner)
 	}
 	mu.Unlock()
+	for _, server := range closingServers {
+		_ = server.Close()
+	}
+	for _, listener := range closingListeners {
+		_ = listener.Close()
+	}
+	for _, domain := range closingDomains {
+		domain.Close()
+	}
+	for _, owner := range closingOwners {
+		owner.Close()
+	}
 }
 
 func serveDomain(w http.ResponseWriter, r *http.Request, domain *domains.Handler) {

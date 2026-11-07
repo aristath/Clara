@@ -70,6 +70,17 @@ describe("tool argument normalization", () => {
 		expect(args).toEqual(original)
 	})
 
+	it("preserves JS-only values for the existing execution-host codecs", () => {
+		const value = new Date("2026-11-06T06:00:00Z")
+		const callback = () => "host callback"
+		const args = { value, callback, missing: undefined, numbers: [NaN, Infinity, -0] }
+		const normalized = normalizeToolArguments(args, { type: "object", properties: {} })
+		expect(normalized.value).toBe(value)
+		expect(normalized.callback).toBe(callback)
+		expect(Object.hasOwn(normalized, "missing")).toBe(true)
+		expect(normalized.numbers).toEqual([NaN, Infinity, -0])
+	})
+
 	it("preserves valid union representations and refuses conflicting conversions", () => {
 		const unionSchema = {
 			type: "object",

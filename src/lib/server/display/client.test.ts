@@ -2,38 +2,40 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const state = vi.hoisted(() => ({
 	token: "test-dedicated-token-that-is-long-enough",
 	config: { url: "http://phone:8789", token: "test-dedicated-token-that-is-long-enough" },
-	session: null as Record<string, unknown> | null,
 	link: { link: "approved", id: "public-chat" },
 	status: { online: true, mode: "face", availability: "available", audio_playing: false },
 }))
-vi.mock("node:fs/promises", () => ({
+vi.mock("node:fs/promises", async (original) => ({
+	...(await original<typeof import("node:fs/promises")>()),
 	readFile: vi.fn((path: string) =>
 		Promise.resolve(JSON.stringify(path.endsWith("phone-display-link.json") ? state.link : state.config)),
 	),
-	stat: vi.fn(() => Promise.resolve({ size: 3 })),
 }))
-vi.mock("node:fs", () => ({ existsSync: vi.fn(() => false), createReadStream: vi.fn(() => new ReadableStream()) }))
-vi.mock("node:child_process", () => ({
+vi.mock("node:fs", async (original) => {
+	const actual = await original<typeof import("node:fs")>()
+	return {
+		...actual,
+		existsSync: vi.fn((path: string) => (path === "/usr/bin/flatpak-spawn" ? false : actual.existsSync(path))),
+		createReadStream: vi.fn(() => new ReadableStream()),
+	}
+})
+vi.mock("node:child_process", async (original) => ({
+	...(await original<typeof import("node:child_process")>()),
 	execFile: vi.fn(
 		(_cmd: string, _args: string[], _opts: object, cb: (err: null, out: string, stderr: string) => void) =>
 			cb(null, "", ""),
 	),
 }))
-vi.mock("../files/atomic", () => ({ writeAtomicFile: vi.fn() }))
-vi.mock("../chat/file-store", () => ({ chatStore: () => ({ session: vi.fn(() => state.session) }) }))
-vi.mock("../chat/privacy", () => ({ sessionIsPrivate: (s: Record<string, unknown>) => s.private === true }))
-vi.mock("../core/users", () => ({
-	DEFAULT_USER_ID: "user-1",
-	runWithUserContext: (_user: string, fn: () => unknown) => fn(),
-}))
-vi.mock("../core/paths", () => ({ SHARED_DIR: "/state/shared" }))
-vi.mock("../chat/assets", () => ({ getAsset: vi.fn(), getAssetLocalPath: vi.fn(() => "/owned-asset") }))
 vi.mock("../integrations/tts", () => ({
 	prepareSpeech: vi.fn((x: unknown) => Promise.resolve(x)),
 	speechAudio: vi.fn(),
 }))
 import { execFile } from "node:child_process"
-import { getAsset } from "../chat/assets"
+import { saveAssetBuffer } from "../chat/assets"
+import { chatStore } from "../chat/file-store"
+import { fixtureSession } from "../chat/file-test-support"
+import { mkdirSync } from "node:fs"
+import { SHARED_DIR } from "../core/paths"
 import { prepareSpeech, speechAudio } from "../integrations/tts"
 import {
 	attention,
@@ -44,11 +46,14 @@ import {
 	setDisplay,
 } from "./client"
 const fetcher = vi.fn<typeof fetch>()
+let sessionSequence = 0
 beforeEach(() => {
 	vi.stubGlobal("fetch", fetcher)
 	fetcher.mockImplementation(() => Promise.resolve(new Response(JSON.stringify(state.status))))
 	state.config = { url: "http://phone:8789", token: state.token }
-	state.session = { id: "public-chat", archived_at: null, meta: null }
+	state.link = { link: "approved", id: `display-public-${sessionSequence++}` }
+	mkdirSync(SHARED_DIR, { recursive: true })
+	fixtureSession(chatStore(), state.link.id)
 	state.status.availability = "available"
 })
 afterEach(() => {
@@ -68,11 +73,12 @@ describe("physical display boundaries", () => {
 		expect(fetcher).not.toHaveBeenCalled()
 	})
 	it("only transfers accessible saved media", async () => {
-		vi.mocked(getAsset).mockReturnValue(null)
 		await expect(setDisplay({ mode: "media", asset_id: "missing" })).rejects.toThrow("accessible")
-		vi.mocked(getAsset).mockReturnValue({ id: "saved", mimeType: "image/png" } as ReturnType<
-			typeof getAsset
-		>)
+		await saveAssetBuffer(Buffer.from([1, 2, 3]), {
+			id: "saved",
+			filename: "saved.png",
+			mimeType: "image/png",
+		})
 		await expect(setDisplay({ mode: "media", asset_id: "saved", unexpected: true })).rejects.toThrow(
 			"Unknown display property",
 		)
@@ -103,8 +109,14 @@ describe("physical display boundaries", () => {
 	it.each([{ private: true }, { meta: JSON.stringify({ system: true }) }, { archived_at: "yesterday" }])(
 		"cannot offer private or archived chats: %j",
 		async (patch) => {
-			state.session = { id: "private", ...patch }
-			await expect(attention({ message: "Hello", chat_id: "private" })).rejects.toThrow("public")
+			const id = `display-inaccessible-${sessionSequence++}`
+			fixtureSession(chatStore(), id)
+			chatStore().update(id, (chat) => {
+				if ("private" in patch) chat.metadata.meta.privacy = { private: true }
+				if ("meta" in patch) chat.metadata.meta.system = true
+				if ("archived_at" in patch) chat.metadata.archived_at = Date.now()
+			})
+			await expect(attention({ message: "Hello", chat_id: id })).rejects.toThrow("public")
 			expect(fetcher).not.toHaveBeenCalled()
 		},
 	)
@@ -125,11 +137,13 @@ describe("physical display boundaries", () => {
 		expect(await openDisplayChat(request("approved"))).toEqual({ ok: true })
 		expect(execFile).toHaveBeenCalledWith(
 			"xdg-open",
-			["http://127.0.0.1:3000/app/chat?session=public-chat"],
+			[`http://127.0.0.1:3000/app/chat?session=${state.link.id}`],
 			expect.any(Object),
 			expect.any(Function),
 		)
-		state.session = { id: "public-chat", meta: '{"system":true}' }
+		chatStore().update(state.link.id, (chat) => {
+			chat.metadata.meta.system = true
+		})
 		await expect(openDisplayChat(request("approved"))).rejects.toMatchObject({ status: 404 })
 	})
 	it("streams audio once, waits for playback completion, and aborts the producer on completion", async () => {

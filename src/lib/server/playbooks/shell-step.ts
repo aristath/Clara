@@ -62,7 +62,7 @@ export async function runPreparedShellStep(
 		},
 		signal,
 	)
-	const output = formatExecResult(stdout, stderr, exitCode)
+	const output = await formatExecResult(stdout, stderr, exitCode)
 	return { output, exitCode }
 }
 

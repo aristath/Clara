@@ -19,6 +19,16 @@ func (a *autonomyRequest) deletedConversation(directory, id string) string {
 	return ""
 }
 
+// The existing source observations distinguish separate deletions of a system
+// channel that an explicit later post is allowed to reopen.
+func (a *autonomyRequest) deletionObservation(directory, id string) any {
+	path := filepath.Join(directory, id+".md")
+	if value := a.guard.Ensure("files").Get("deletion:" + path); value != nil {
+		return value
+	}
+	return a.deletedConversation(directory, id)
+}
+
 func deletionKey(directory, id string) string {
 	if absolute, err := filepath.Abs(directory); err == nil {
 		directory = absolute
@@ -78,7 +88,18 @@ func (a *autonomyRequest) deleteConversation(directory, id string) (any, error) 
 			return nil, historyConflict("Conversation changed; refresh it before deleting")
 		}
 	}
-	a.guard.Ensure("files").Set(filepath.Join(directory, id+".md"), "deleted:"+path)
+	files := a.guard.Ensure("files")
+	key := filepath.Join(directory, id+".md")
+	if id == notificationsID {
+		observed := str(a.q.Get("observed"))
+		if observed == "" {
+			observed, _ = Fingerprint(path)
+		}
+		if observed != "" {
+			files.Set("deletion:"+key, observed)
+		}
+	}
+	files.Set(key, "deleted:"+path)
 	a.changed, a.retry = true, true
 	if err = storage.RemoveRegular(path, storage.Remove, (*os.File).Sync); err != nil {
 		return nil, stateStorage(err)

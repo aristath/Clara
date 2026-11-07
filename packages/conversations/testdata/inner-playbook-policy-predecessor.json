@@ -1,0 +1,743 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"captures": [
+		{
+			"label": "no-scope",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "chat",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "user-1",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"type": "orchestrator",
+						"file": "arbitrary.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "chat",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"chat": {
+								"default": "allow",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "playbooks",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "user-1",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "playbooks",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"playbooks": {
+								"default": "allow",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "image-allowed",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "edit-allowed",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {
+									"edit_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "image-denied",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Tool \"generate_image\" is denied for Inner thoughts."
+			}
+		},
+		{
+			"label": "video-allowed",
+			"playbook": {
+				"id": "generate-clara-video",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {
+									"generate_video": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "video-image-allowed",
+			"playbook": {
+				"id": "generate-clara-video",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "visual-allowed",
+			"playbook": {
+				"id": "visual-identity",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {
+									"generate_video": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "visual-edit-denied",
+			"playbook": {
+				"id": "visual-identity",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {
+									"edit_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Tool \"generate_image\" is denied for Inner thoughts."
+			}
+		},
+		{
+			"label": "unrecognized-id",
+			"playbook": {
+				"id": "custom",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Arbitrary script playbooks are unavailable to the inner voice."
+			}
+		},
+		{
+			"label": "missing-directory",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Arbitrary script playbooks are unavailable to the inner voice."
+			}
+		},
+		{
+			"label": "wrong-script",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"type": "orchestrator",
+						"file": "other.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Arbitrary script playbooks are unavailable to the inner voice."
+			}
+		},
+		{
+			"label": "other-user",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "user-1",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Inner playbooks must retain Clara as their execution user."
+			}
+		},
+		{
+			"label": "no-run-as",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"playbookDir": "/controlled/copy",
+				"steps": []
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "shell-allowed",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"type": "shell"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {
+									"run_shell": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "shell-denied",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"type": "shell"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"run_shell": "deny"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Tool \"run_shell\" is denied for Inner thoughts."
+			}
+		},
+		{
+			"label": "tool-allowed",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"type": "tool",
+						"config": {
+							"tool": "read_file"
+						}
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "deny",
+								"tools": {
+									"read_file": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "tool-denied",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"type": "tool",
+						"config": {
+							"tool": "write_file"
+						}
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"write_file": "deny"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Tool \"write_file\" is denied for Inner thoughts."
+			}
+		},
+		{
+			"label": "tool-without-name",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"type": "tool",
+						"config": {
+							"prompt": "Model step"
+						}
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"generate_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		},
+		{
+			"label": "nested-condition",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"type": "condition",
+						"yes": [],
+						"no": [
+							{
+								"type": "loop",
+								"body": [
+									{
+										"type": "until",
+										"body": [
+											{
+												"type": "tool",
+												"config": {
+													"tool": "write_file"
+												}
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_thought",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_thought": {
+								"default": "allow",
+								"tools": {
+									"write_file": "deny"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"error": "Tool \"write_file\" is denied for Inner thoughts."
+			}
+		},
+		{
+			"label": "autonomy-permission",
+			"playbook": {
+				"id": "generate-clara-image",
+				"name": "Generate an image",
+				"runAs": "caller",
+				"playbookDir": "/controlled/copy",
+				"steps": [
+					{
+						"id": "orchestrator",
+						"type": "orchestrator",
+						"file": "playbook.js"
+					}
+				]
+			},
+			"scope": {
+				"profile": "inner_autonomy",
+				"settings": {
+					"toolPermissions": {
+						"profiles": {
+							"inner_autonomy": {
+								"default": "deny",
+								"tools": {
+									"edit_image": "allow"
+								}
+							}
+						}
+					}
+				}
+			},
+			"expected": {
+				"value": null
+			}
+		}
+	]
+}

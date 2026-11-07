@@ -90,6 +90,9 @@ func readNames(path string) ([]string, error) {
 	return r, nil
 }
 func (f *fileStore) ensure() (err error) {
+	if err := f.engine.guards.Check(f.root); err != nil {
+		return unavailable("Established automation storage is unavailable", err)
+	}
 	if f.ready || f.established {
 		info, err := storage.Lstat(filepath.Join(f.root, "initialized"))
 		if err != nil || !info.Mode().IsRegular() {
@@ -196,6 +199,9 @@ func (f *fileStore) ensure() (err error) {
 	if value == nil || !safe(value.Get("nextRevision")) || num(value.Get("nextRevision")) < 1 {
 		return unavailable("Automation allocation is unavailable", nil)
 	}
+	if err = f.engine.guards.Remember(f.root, append(collections, "pending")...); err != nil {
+		return err
+	}
 	f.ready = true
 	f.established = true
 	return f.recover()
@@ -286,6 +292,10 @@ func (f *fileStore) indexOne(path string, v any) error {
 		return unavailable("Invalid automation metadata identity", nil)
 	}
 	id := text(meta.Get("id"))
+	if f.engine.known[f.root] == nil {
+		f.engine.known[f.root] = map[string]bool{}
+	}
+	f.engine.known[f.root][path] = true
 	if f.index[kind] == nil {
 		f.index[kind] = map[string]*Object{}
 		f.active[kind] = map[string]*Object{}
@@ -392,6 +402,14 @@ func (f *fileStore) load() error {
 					}
 				}
 			}
+		}
+	}
+	// A missing previously observed record is not an empty collection. Retain
+	// its identity and isolate it until the original files become available.
+	for path := range f.engine.known[f.root] {
+		if _, err := records.Read(filepath.Join(f.root, path)); err != nil {
+			f.broken[path] = true
+			f.retry()
 		}
 	}
 	f.indexed = true
@@ -503,7 +521,7 @@ func (f *fileStore) read(kind, id string) (*Object, error) {
 		record, e := records.Read(absolute)
 		if e != nil {
 			if errors.Is(e, os.ErrNotExist) {
-				if f.index[kind][id] != nil || exists(filepath.Dir(absolute)) {
+				if f.engine.known[f.root][path] || f.index[kind][id] != nil || exists(filepath.Dir(absolute)) {
 					return nil, unavailable("Existing automation metadata is missing", e)
 				}
 				return nil, nil
@@ -704,6 +722,15 @@ func (f *fileStore) close() error {
 		f.timer = nil
 	}
 	if f.owned {
+		// Releasing this writer needs its original root, not healthy child
+		// collections. A pending-directory outage must still allow shutdown.
+		for _, identity := range f.engine.guards[f.root] {
+			if identity.Path == f.root {
+				if err := identity.Check(); err != nil {
+					return unavailable("Automation writer release requires its original storage", err)
+				}
+			}
+		}
 		if err := storage.Remove(filepath.Join(f.root, "writer.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return unavailable("Automation writer release unavailable", err)
 		}

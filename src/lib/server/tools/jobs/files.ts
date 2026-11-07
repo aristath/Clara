@@ -4,28 +4,19 @@ import { conversationQuery } from "../../chat/conversation-engine.ts"
 import { JobStorageError } from "./records.ts"
 import { GoTransportError } from "../../core/go-engine.ts"
 import type { Payload } from "./records.ts"
-import type { JobRecord, JobStatus, ToolJob, JobOwner } from "./model.ts"
+import type { JobRecord, JobStatus } from "./model.ts"
 
 const registryKey = Symbol.for("clara.markdown-actions")
 const shared = globalThis as typeof globalThis & { [registryKey]?: Map<string, JobFiles> }
 const engines = (shared[registryKey] ??= new Map<string, JobFiles>())
-interface JobGuard {
-	id: string
-	callKey: string
-	status: JobStatus
-	owner: Pick<JobOwner, "sessionId" | "runId" | "parentJobId">
-}
 interface JobReply<T> {
 	guard?: unknown
 	value: T
-	completed?: ToolJob[]
 	error?: string
 	storage?: boolean
 	errno?: number
 	restore?: boolean
 	restoreRoots?: string[]
-	retained?: Record<string, JobGuard | null>
-	allocation?: number
 }
 export function jobResourceStateAvailable(): boolean {
 	try {
@@ -53,13 +44,10 @@ export function closeJobFiles(root?: string): void {
 			engines.delete(key)
 		}
 }
-/** Go owns the inventory and writes; JS retains waiters and worker-recovery guards. */
+/** Data-only access to the native action store and its recovery observations. */
 export class JobFiles {
 	readonly root: string
 	readonly chats: string
-	private completionListeners = new Map<string, Set<(job: ToolJob) => void>>()
-	private retained = new Map<string, JobGuard>()
-	private allocation = 0
 	constructor(root: string) {
 		this.root = root
 		this.chats = join(dirname(root), "chats")
@@ -74,8 +62,7 @@ export class JobFiles {
 				return response.restore
 					? query<JobReply<T>>({
 							...request,
-							retained: [...this.retained.values()],
-							allocation: this.allocation,
+							retained: [],
 						})
 					: response
 			}
@@ -93,12 +80,6 @@ export class JobFiles {
 		} catch (error) {
 			throw new JobStorageError(error instanceof Error ? error.message : String(error))
 		}
-		for (const [id, guard] of Object.entries(reply.retained ?? {})) {
-			if (guard) this.retained.set(id, guard)
-			else this.retained.delete(id)
-		}
-		this.allocation = Math.max(this.allocation, reply.allocation ?? 0)
-		for (const job of reply.completed ?? []) this.notifyCompletion(job)
 		if (reply.error !== undefined) {
 			const error = reply.storage ? new JobStorageError(reply.error) : new Error(reply.error)
 			if (reply.errno !== undefined)
@@ -131,20 +112,7 @@ export class JobFiles {
 	iterationIds(id: string): number[] {
 		return this.request("files.iterationIds", id)
 	}
-	onCompletion(id: string, listener: (job: ToolJob) => void): () => void {
-		let listeners = this.completionListeners.get(id)
-		if (!listeners) this.completionListeners.set(id, (listeners = new Set()))
-		listeners.add(listener)
-		return () => {
-			listeners.delete(listener)
-			if (!listeners.size && this.completionListeners.get(id) === listeners) this.completionListeners.delete(id)
-		}
-	}
-	notifyCompletion(job: ToolJob): void {
-		for (const listener of this.completionListeners.get(job.id) ?? []) listener(structuredClone(job))
-	}
 	close(): void {
-		this.completionListeners.clear()
 		this.request("close")
 	}
 }

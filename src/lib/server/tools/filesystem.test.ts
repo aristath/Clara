@@ -1,10 +1,54 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { domainTransport } from "../core/domain-client"
+import { GoTransportError } from "../core/go-engine"
 import { filesystemTools, readFileChunk } from "./filesystem"
 
 describe("read_file", () => {
+	it("retains accepted append bytes and links after a lost reply and actual Core loss", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "clara-write-recovery-"))
+		const path = join(directory, "target")
+		const alias = join(directory, "alias")
+		const write = filesystemTools.find((entry) => entry.name === "write_file")!
+		const original = domainTransport.async
+		writeFileSync(path, "start", { mode: 0o640 })
+		linkSync(path, alias)
+		const before = statSync(path)
+		let lost = false
+		const spy = vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
+			const reply = await original<Record<string, unknown>>(request, signal)
+			if (!lost && request.domain === "tool" && request.op === "write_file" && !reply.next && !reply.error) {
+				lost = true
+				await restartTestCoreOwner()
+				throw new GoTransportError("Accepted append completion reply lost")
+			}
+			return reply
+		})
+		try {
+			expect(await write.execute({ path, content: "α🐶", append: true })).toBe(`OK - wrote 3 bytes to ${path}`)
+			expect(lost).toBe(true)
+			expect(readFileSync(alias, "utf8")).toBe("startα🐶")
+			expect(statSync(path).ino).toBe(before.ino)
+			expect(statSync(path).mode).toBe(before.mode)
+		} finally {
+			spy.mockRestore()
+			rmSync(directory, { recursive: true, force: true })
+		}
+	})
+	it("keeps Node's filename encoding while preserving the requested path metadata", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "clara-file-name-"))
+		const path = join(directory, "\ud800.txt")
+		const read = filesystemTools.find((entry) => entry.name === "read_file")!
+		try {
+			writeFileSync(path, "α🐶")
+			expect(await read.execute({ path })).toMatchObject({ text: "α🐶", data: { path } })
+		} finally {
+			rmSync(directory, { recursive: true, force: true })
+		}
+	})
 	it("protects saved identity revisions from unreviewed file writes", async () => {
 		const { identityDirectory, saveIdentity, getIdentity } = await import("../core/identity-test-support")
 		await saveIdentity("soul", "approved identity", 0)

@@ -2,8 +2,8 @@ package conversations
 
 import "slices"
 
-// Go owns these guards. The JS host retains only their deltas in memory so a
-// worker restart cannot turn accepted work into an authoritative absence.
+// The native owner checkpoints these guards so its replacement cannot turn
+// accepted work into an authoritative absence.
 func (f *jobFiles) remember(row *Object) {
 	id := str(row.Get("id"))
 	f.known[id] = row
@@ -18,16 +18,10 @@ func (f *jobFiles) remember(row *Object) {
 		}
 	}
 	guard := New("id", id, "callKey", row.Get("callKey"), "status", row.Get("status"), "owner", owner)
-	if string(Encode(f.retained[id])) != string(Encode(guard)) {
-		f.retained[id] = guard
-		f.retainedChanges.Set(id, guard)
-	}
+	f.retained[id] = guard
 }
 func (f *jobFiles) forgetRetained(id string) {
-	if _, exists := f.retained[id]; exists {
-		delete(f.retained, id)
-		f.retainedChanges.Set(id, nil)
-	}
+	delete(f.retained, id)
 }
 func (f *jobFiles) restore(guards []any, allocation float64) error {
 	for _, v := range guards {

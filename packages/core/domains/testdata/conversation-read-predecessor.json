@@ -1,0 +1,1787 @@
+{
+	"sourceRevision": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"documents": {
+		"d0": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+		"d1": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"other\",\"name\":\"other\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":2}\n\n<!-- clara:message -->\n{\"id\":5,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\nprivate other text\n<!-- clara:end-message -->\n",
+		"d2": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"3N7zhZZxqW8CezkumJ_KAA\",\"hash\":\"wgUCXHpq_6xpsFId5O8zE9KieAZCHtieFxc3V6MZmcLZxb_KK_bVgqDP-FhKqK9rJpn-24Nlsc3VsLAwa3fxpw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d3": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"archived\",\"name\":\"archived\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":\"1970-01-01T00:00:00Z\",\"meta\":{},\"revision\":2}\n\n",
+		"d4": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"QNFGsLjYwmh2yLO5SMoh6Q\",\"hash\":\"6MKCSnLFEY5GijsE26Jo6hrGh-5PADbGg2kXNQ3JGrK1aH_zbxOMN2VoIRhTgfZT0mG7GfAet53hgVGmAAdg2w\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d5": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"zj_zrz1uJV8XufvUDoiiqQ\",\"hash\":\"5GYQYrBwFHcU_E9dbZGYu5ALc8oHUjuAJe3P3ZZyyVqSFlHCxX8dBPnih1TLAYIzFnujQk-mNTrChJ_O4XtUGw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d6": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"WjYo_6El94qQcUqdov1zqQ\",\"hash\":\"NWG7XBiWrOodUIGfq8GK3XzWmCCjeYjXBcj6S9ODuwsqBeTC8lxbzRhnphlSJKzaJn8SxBliwQU55pOoZFpr1w\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d7": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"A4leaUD7t-B79etnlG4NFg\",\"hash\":\"GPmkc5T8CrJgR9WiM63HfG6MBJmTJRieofDM4iZKZ6OuY34SKjeyqrpzzUmE7uzAnLQmYJjS95SAq5_6EYfkOg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d8": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"PXav5pCxjpwWGME4jmJz9Q\",\"hash\":\"Db_oq3cLoADtaGg9AdVs7HBsVHSH9kIccwOHORtobB9UWjfhFz-nX0boFlUt4pybCPr95bYzlNVtK-fEbbagJA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d9": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"_pUw13eIYGeFcRNQ2IBwBA\",\"hash\":\"Nu0pzvlX4cvfZ7Y0hYQ-HRxHCNMTftpn9xN64JQmgWJHR6pSYGJ5EB-v6KKRifO9mFFgY7gK4DRXY4sHwSyNTw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d10": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"4WwnClnTKatWclN9i9Ou5Q\",\"hash\":\"CpIAyZTFZu85HH4w1TygHLcebvMMtV4uIguNvGMW-RLESMqPIhI275W-cRaDD4IVPVagXaFyigjhxOsO0mPjvg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d11": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:07Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"IXGhFRB_Nb7c_u9toYEOIQ\",\"hash\":\"xoPmsbxHQiYftFMZIfLrAff5olaVgguUGu3BJXGpgM3HFIFeWWBFiJmI7lxflnOBLSJna-ksjpkE2qlShLyP_w\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d12": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"W26tsMegVhI8UCnL9NX-aQ\",\"hash\":\"BA6Q7VncRL6upnCKB4uY7lzL-_2gjR_mp74CArMl9dVgDIaY86oF0fmSZkjMcw4G0U8rBoMdEqmvJa3urqyc_A\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d13": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"1HvsSmqvKfy1qDZSreQLqA\",\"hash\":\"dRX5djRpbsbomUMjlHDsRN6wwgscIUobNnKADzfMJzVGlzwy3A7vdHFL8MR9Ooag7D33SSuYJNrgpGGhLP61qw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d14": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"gl3N76s69_iGB39zhifP3A\",\"hash\":\"sIfDq8jK_F5hWOFgdqBLXU7sgNsU-ptbuhhtqr9k-pSL9PJ6-D9sO0BKr4E9FsZwlWOcG-mCubHcVmyv6S2kbQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d15": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"usjYChwhD1LrRkxlZ-2gUA\",\"hash\":\"p9v0pEuCPKVJhaxftd08N6qa225msAJ1kiMQiu5XW4iJ-pWTkpZ39nOyc5Ui268InwjlqbtX_NVLFaG4JGtRZg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d16": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"jUUVwT8MOPyAhPrhaJOajQ\",\"hash\":\"chKODyBh9_dAbkjfRM5-DrxWWh3zCvLfiMFKSgYY0KNlsWWEQiWtctC3XCGGyCsqcDqmn6ivVfCESLDGffL4bA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d17": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"PWA2TjMJxrpGbH3q_4OJ5g\",\"hash\":\"2Q0mhSr5byQF2nmx2YKX_-aTgWlkMJDLSF2YkvcrIlLGJhrYniaTX-8Lqj3sWI16qSNdA5Bz-wJQmVDoHJ-6Uw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d18": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"4A3fXVscpX42BJICuZb0nw\",\"hash\":\"DVIL9hXX5H2AyN5wKSB88avGRMUJ3AzMYjBjSBVZzmLRY3ywpU5t3xisqAkqOeXbr45mOUldQ-niSS1bLWkxVA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d19": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"myL-jks2AeV-0AP5wApi-g\",\"hash\":\"46solEFpMZL-clNj6LALKEDsWR6De2pnPbVxoi6rh9FpdZlQqghmSwJmsE4_J785xwrPeCX5LGZ5syLIzKBCew\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d20": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"APBZA4OepU0AvgOb_zCEhg\",\"hash\":\"6eCd6z35XleTSiqEQj5adUxZ-AsDsidL6FOSUTlG8DiWq4uqoG5mw-CxjkYYZJURzeSByvcITbLZjE9bFJgeCg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d21": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"dQXaqTtHyhcfDStmmUlvDQ\",\"hash\":\"J1waOksLxS53fHsXiV1Kyua9DiDVy5PC59rSe0LR67H_XPtVmmrGHdoRUABvaIkIJFKtr8wpL-I7NUek7uRqPA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d22": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"DMZaTwGRuhaLp3_3hR5hbg\",\"hash\":\"xNJYA070NXcyrY17yxgs4af4QYljYHaXyAhlRCR1MzUFhzwYSun8rPPHMLw8Sky2F7rF82SIWRnxIRBMcPi9Cw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d23": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"IUC0ead8KZ0NTDrjAceK8g\",\"hash\":\"u-bcIHPS2FIzA1_aswDXZgIvNylT-q1PTepdysTP6D6RcXkP0tI3LsAGR4YvZI0JSOfAPUfOOgOL_X7T2o3hpQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d24": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"XN6_lxKWtF-DQ5UdeKXn_A\",\"hash\":\"A5H7ndO081k_YZqeBd7QwUlgwqQ-Exka5myyZTzruH35G0barO6bCdoc6zETroLCo5fuKPWZ2dLNZTy0V9tNng\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d25": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:08Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"t2CCdEQVZeHRfE9dvb2OCw\",\"hash\":\"QVmqM3CigtnQNhmsF-AfoosZcHQvCWER89l_qaz93jK1OvmnSHqmmde8AMz0YkwfZPMm1bDtp_rLbM2S8Ge6Aw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d26": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"Ykrk3sts4Wh5TKyMP6Zlcg\",\"hash\":\"T_BVaQVbEPgK3eDWAPQWYIM2ZiN4F1gEqFes8LwgjTSUpxaU1EOBTUDTc6c8RSWaUWxlR85nSK0Sz-Ea6wcToQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d27": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"nF-lg0gAy7WyGaVCPpUlbw\",\"hash\":\"mm55D641mqfOZ6wVB4-6Ssn4DVubHxTRbPiOIaviePrDJ5xNgfp_-vMIS-sqay6FH_mpFS6qf4r4tJcXqkn7-g\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d28": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"meEf7b__jfL6KE3oKmBc0w\",\"hash\":\"SAGWVDwVBOKmzTWfJ61dnXE2ZCjp15jln7eMuBGkMGFzktrIErxJ0rxbJeWf0rrGx9dJ9tBg__1KxQl7Gcyv8w\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d29": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"YcWd86jm0nP0jPVvPjoSNg\",\"hash\":\"LQ8aHOiIeGvYbsZkFhcHNMPiPhkpuNvIk-CxLVKlSlkfixkee3b6anlY_XMXVqrl17hV21hZB9FyrdBAE7JZWw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d30": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"rxBxrEqtBO7ApY5gvSJgWA\",\"hash\":\"NlLRbdwmgsh0CsHd9u2V93mnRMBwHuwwLZNYpCD8JNVNs9KhZ_GOyTNNtD6m6Ljbfz6E2EZRHfXbzB_QJ8Q0rA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d31": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"0rU7fdH0X5S7Df5pZW4GhA\",\"hash\":\"tBo9tYsw51chJzLwtjbdqK1-EG6lkvat6cfrMtq6cdu5hqfk45GdVKsFGhgj_Im_o9bG4VMz81ug1qgGOKZnSQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d32": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"7CrKqYzj2amRC-5SwtiYAQ\",\"hash\":\"7_JLgUhkXswUxR-1gz0kTVUNBT3wCB-a9hOZzX1w0V_V0Ajym8edWasd_dVvzE0bUHSG6RC7votcUOWdiwJ8gw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d33": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"yrPF0u8xLs0HRwa7p9NEyw\",\"hash\":\"z0cmN1UZRbmjCW-ulfMvWYuW_nkgNChDD4MknEsCWdMgZcOcui_6oFH-uM_k6Bcg3C18FIQddYo-5JAwDw30bg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d34": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"8UwXnPG2uY6lJsSlZvQSjA\",\"hash\":\"46FJz1L4nFC_r_i5JNzMJ_JLZY-KmlELxQP6elSXHrSk_gOoP55J5tPE_vQ9eujOGtehzGmNxyvRXqUFONnGkw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d35": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"gBiGkGiRq5prRXH9ms2Lww\",\"hash\":\"1UJN7QqQu8xxbas5IoLaz5k6OvfCeeRPeEXL1IKNIoLDKbrTFuXEm2ghEYvKS97uR4yNCusoaSCK8cQx55HKhw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d36": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"nVkHPo_3FCx-98zkVGNCsA\",\"hash\":\"Z0ZRBnyB5f7yPQfE0cYaM987lJlMAR7da4X7Yzs-iPRANnk14BJkoyQQj8llRdd3R0ZitVjAYmX-tR5RuqBYow\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d37": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:09Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"ROZwkohVktzdmgiCm2jlaw\",\"hash\":\"1A0xkIPEaclpG4jiQ7JrPHQW1C2Nafg5lACJ3KW4AoQ2DUMpUijBt5ZMWUrUTD2m-d3IfhJVJcEIav8Vffo8AQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d38": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"BKOq8hpgcP3__5cfbbUCeA\",\"hash\":\"2N8p_O4z6Uhl6z9k0VtOWDzKu7c7Typ-WwnM4AoUO45dxN_hfDJfFRiBzSq8qE0XLytlz3zXBcW0sU0I72hEjQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d39": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"CjCXfT3WGv9YLNjd4WxTYw\",\"hash\":\"DZxaX2AH1BhUnB3obEbfetcAXWV-GnZHMZ8XKQ5f93aN4rxbWZ1BsRGWqUHWmN4ASbDzsOMsaN-8Nm_K1Zh2TA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d40": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"VBgBmgU1Vm2jpIssN-gOEg\",\"hash\":\"lkkfqff-qGbDJ3-IXfiYkV3KsAGIP28O8E3g1F25ktU1Zbyx8fVQBb4kwxg5QDGjKGKFEYSgfcJOQ0S8fMSdVA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d41": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"dgp5XTcyr32Rd8wobPqi-A\",\"hash\":\"VBKfxnMzLWv5UYCbtqhRmk-B8DGnADsI83Weiqx6Uj8x0Zv3H2zehhBp9GX1AFPsH_5K3J_AAnHwYO4Z7WneEw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d42": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"4ZZmwqqxijBYHEnxhPyfTA\",\"hash\":\"4d2u7Ce4imoDoCW-yOVy7tLXcnvF8CFnEm090wXY81OR2K1KfKbQOqiUBPlF0VUX6i9RqDoG1bT6ZrRSZ8hR0g\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d43": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"ro556KrXmVI6wiOrJ_wZzA\",\"hash\":\"6F-NajLP1_lIPmxU6Nx9gK_ATSwi4gK2NIJ8cVEUzchH8q72k8ePg0LCawJz5WqM9gW91lKYjiTPr6StNkfWVQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d44": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"x8UjIIJn3d3NMjA31xgqag\",\"hash\":\"UJhTmZOp2_wV-CY-sZBFbX0Pfl8ufX_O2JyROhObci9U8DTsJT_ZUTAKy6uYNw0mkG5OhvcamJD9PiLZqCAxfg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d45": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"cCanXttDc9NaqhdGqNPvpg\",\"hash\":\"cKQCVa8GNeneLvbDtGeS9Uxw_njsXVRmf9rj4VGO8gWc3vhE2gCRJR7ymJ1YyWzavBRGihEVLiax6pyZggNM5g\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d46": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"pwGHTWFFFhVsslC9EP01eQ\",\"hash\":\"JZy_2uaUnBME_wKjm-po66t_KGrRKNwiJj3mO2HWyxcsU9-90btr3aPvjixLcMjojtLIfk9k3LraKLl82psCWw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d47": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"McDeGZtsa2aAAhztX58y-A\",\"hash\":\"SW-xDODs17UVdBE6xCaZ8BM_2ggdkteRGm92ttzX1XZu8HqpvQB8nbRnl45OfnJmFYEcJj5j9ojpnL-wAGJdGA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d48": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:10Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"yDzS9KXydpvWtnE4n7gDrg\",\"hash\":\"W2cPunkrpKgREW5UMajI_8uHR2WIPbUjeiVwvnMOB8IeivxCgXasBam7CN8MGjoaJKAGgFq7jnSqyYdWMfZgfQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d49": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"5ekFyWLFKxSlVMmq0O9PSw\",\"hash\":\"4DiUWQnMnfYXnbOAhBih9lh5Q78QX9D_DNKoqHnbUB894tYVoZfT0vlPSFTeUQU0r58HbLY40rxQLm1hmTgsig\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d50": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"HsSlESUZxVnS6AxyQENATw\",\"hash\":\"3X__qP_gOZxP3r-1sWOLWaaftbXPDt1i5Nv3Z4cBP8stAKWrd0cGRevplI94n8jFuaL6CcG6XuKVMslXAk3MZg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d51": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"ylD6msuIViSwII8VFaSMbw\",\"hash\":\"DxJGZ8-RAec41BGxFiZquI3PAfnWfyd5XAD09Pwrm3TOlX-1parg3j6QSxyE5tuJ58BECpID0I3WSguZQFp5SQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d52": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"bwEANG5CrHf0unLfwiYoSg\",\"hash\":\"ZZmkwL2t57TzRAvlkg1w6M1gEfbUX1kC08j_Zqc_UgTmpJHgkmLfFChGAQyLlyOG6Jgo5rJl-1Q24jZULgpwRg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d53": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"SmS9wV-fvwE-CDMgIbeJIQ\",\"hash\":\"dH4vDSIqi0GLbRced9P1h6IIqyPBmB-dwtKq5eY69K2nEtZT0kAGAO9ftAvrw6csYis_tiT0K53vjrubGWXKoA\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d54": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"vRsOdwA_JESJkuAT246S1g\",\"hash\":\"n33o2TOnqIBwfOywu3fkZ215I7Of4jg_ID5nlTwz-9vym4BpJ8t_sBjWp_etcQ9FTAqdU3-IvnsMlWa8vVHbPw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d55": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"a_zS0GWGmbolX-LiNBh4ow\",\"hash\":\"-VMfqOz0H3ULm7yucIpBj9suK9lOu9h4KztRDlH5yDu6wPxHXt94eWrVlzbLND01R-5I9vsSpB61yKPwYspDwg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d56": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"rH2HdljPN6rFdRCTKYt6Cw\",\"hash\":\"5KTPrkDCUBFEJpoxSCV3_mRN9HDr5a_CitkvH5B-JXv4zYhUtZn8I7bB7VKl75fJnqs4Bci_gzUlI4otQFxM6g\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d57": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:11Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"K8emnwRdgbxvIKE2il5ZTw\",\"hash\":\"JE9gIaE0c9BRuQx6Zu_Ny1pD7K3PG5qnEpiScZ8Opu__vgeP8uE8KgVP7gMPfxudFobps-82j9SIkZ1LB87mEg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d58": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:12Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"GynlJFuxlNMIiX09s45-MA\",\"hash\":\"VZlnDZz0zY7R4c8vx6cjtBtlZ9vIQbPgftLGRaCT82uq8iq-8kTolwgnnw8bYFWBd_rSiNv9jZkTS4cSAzjcrg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d59": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:12Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"TkIkgfhMZWB9k2zt_2orRw\",\"hash\":\"oC6a8yDj4HFMg1SDz7vpenJPWfLYatQMbBYcKU2ExKOUXYZWNfD4H2QTx0R-toP3azaslgeRa-OUEIYefbOZ8Q\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d60": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:12Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"0BRd0X6JgrBp7jHUkEcLDw\",\"hash\":\"uF5w3ZWwz6bkI_0lkjRHRpgB-JK8s7Z11ZvcLj_iBnG1Fs_kdRd-rzwDqnFzzdGAPgoppltQCrMfPGFYiFcBTQ\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d61": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:12Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"3acmkaem5BBwUlJOW1timQ\",\"hash\":\"MsrHn9aIWRnm8h7P-Tt0ZlVfeqnMjLgnxdXiQUvbPHqan9EYRHGaC3Rh0JAj5rqQq8-ka8k-kQkmU-EO_QjWYg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d62": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:12Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"4rRaQzNZfZ4LAcF0ngWPCQ\",\"hash\":\"deqWia85BDkohvgKp_ZW_VPGMEmaxxG-WN8eYWfls15pjD-r_Sm5tv3Kt3byeiVGO2IOqgosH4gBDZr9X9l1lw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d63": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:12Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"DLc81qAKzcXK_hwutQ1y_Q\",\"hash\":\"cdMLNkUmju9huXWhOA3XNsXTGJdVg0upss6O--6yDS4SSaj6UNkAm1LigNczmedcPhA4Cv5nS5ZOnXj_4-CUUw\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d64": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:12Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"Fvn0xs6eA7p8rdRiENjTCQ\",\"hash\":\"1bsX1YX3ZAjVEDsBDEy8aHh_rxMaXdSlgYnvA2EP9jkBDPJqSO8dsMiXC4HcCREfjWg9f5bwdyDRq4su4zyhxg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n",
+		"d65": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"private\",\"name\":\"private\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"2026-11-06T18:56:12Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{\"privacy\":{\"private\":true,\"password\":{\"algorithm\":\"scrypt\",\"version\":1,\"salt\":\"sjZTt-mx6kaWs_qj9yen_A\",\"hash\":\"4s2POc1re_69h9Gzg-W1Uk7Xr7loqlzzA2LzWaoOTC7yXlshl5ByOq6xqse2Pf-Hy44bAjjZJJdr0A9dQaLWhg\",\"parameters\":{\"N\":16384,\"r\":8,\"p\":1,\"keyLength\":64}}}},\"revision\":2}\n\n"
+	},
+	"cases": [
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "literal"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Previous chat snippets for this profile only. These are prior conversation excerpts, not curated long-term memories.\n\n\n\nSpeaker: user\n[1] 1970-01-01 02:00:00 - session \"chat\" - similarity 1.000\nSession ID: chat\nExact message ID: #1\nRetrieve with read_chat_messages(session_id=\"chat\", message_ids=[1]).\n\ud83d\ude00\u03b1 Literal <think>example</think>",
+					"data": {
+						"count": 1,
+						"results": [
+							{
+								"messageId": 1,
+								"sessionId": "chat",
+								"sessionName": "chat",
+								"createdAt": 0,
+								"role": "user",
+								"attachments": [],
+								"score": 1,
+								"snippet": "\ud83d\ude00\u03b1 Literal <think>example</think>"
+							}
+						]
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d2",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "trace"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "No relevant previous chat snippets found.",
+					"data": {
+						"count": 0,
+						"results": []
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d4",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "trace",
+				"include_archived": true
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Previous chat snippets for this profile only. These are prior conversation excerpts, not curated long-term memories.\n\n\n\nSpeaker: assistant\n[1] 1970-01-01 02:00:00 - session \"chat\" - similarity 1.000\nSession ID: chat\nExact message ID: #2\nRetrieve with read_chat_messages(session_id=\"chat\", message_ids=[2]).\n<think>Hidden</think>Visible \ud83d\ude00\nread_file {\"path\":\"hidden\"}\nread_file trace\nphoto.png asset",
+					"data": {
+						"count": 1,
+						"results": [
+							{
+								"messageId": 2,
+								"sessionId": "chat",
+								"sessionName": "chat",
+								"createdAt": 0,
+								"role": "assistant",
+								"attachments": [
+									{
+										"type": "image",
+										"assetId": "asset",
+										"filename": "photo.png",
+										"mimeType": "image/png"
+									}
+								],
+								"score": 1,
+								"snippet": "<think>Hidden</think>Visible \ud83d\ude00\nread_file {\"path\":\"hidden\"}\nread_file trace\nphoto.png asset"
+							}
+						]
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d5",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "literal",
+				"limit": "1"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Previous chat snippets for this profile only. These are prior conversation excerpts, not curated long-term memories.\n\n\n\nSpeaker: user\n[1] 1970-01-01 02:00:00 - session \"chat\" - similarity 1.000\nSession ID: chat\nExact message ID: #1\nRetrieve with read_chat_messages(session_id=\"chat\", message_ids=[1]).\n\ud83d\ude00\u03b1 Literal <think>example</think>",
+					"data": {
+						"count": 1,
+						"results": [
+							{
+								"messageId": 1,
+								"sessionId": "chat",
+								"sessionName": "chat",
+								"createdAt": 0,
+								"role": "user",
+								"attachments": [],
+								"score": 1,
+								"snippet": "\ud83d\ude00\u03b1 Literal <think>example</think>"
+							}
+						]
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d6",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "literal",
+				"limit": 0
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Previous chat snippets for this profile only. These are prior conversation excerpts, not curated long-term memories.\n\n\n\nSpeaker: user\n[1] 1970-01-01 02:00:00 - session \"chat\" - similarity 1.000\nSession ID: chat\nExact message ID: #1\nRetrieve with read_chat_messages(session_id=\"chat\", message_ids=[1]).\n\ud83d\ude00\u03b1 Literal <think>example</think>",
+					"data": {
+						"count": 1,
+						"results": [
+							{
+								"messageId": 1,
+								"sessionId": "chat",
+								"sessionName": "chat",
+								"createdAt": 0,
+								"role": "user",
+								"attachments": [],
+								"score": 1,
+								"snippet": "\ud83d\ude00\u03b1 Literal <think>example</think>"
+							}
+						]
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d7",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "literal",
+				"limit": -2
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Previous chat snippets for this profile only. These are prior conversation excerpts, not curated long-term memories.\n\n\n\nSpeaker: user\n[1] 1970-01-01 02:00:00 - session \"chat\" - similarity 1.000\nSession ID: chat\nExact message ID: #1\nRetrieve with read_chat_messages(session_id=\"chat\", message_ids=[1]).\n\ud83d\ude00\u03b1 Literal <think>example</think>",
+					"data": {
+						"count": 1,
+						"results": [
+							{
+								"messageId": 1,
+								"sessionId": "chat",
+								"sessionName": "chat",
+								"createdAt": 0,
+								"role": "user",
+								"attachments": [],
+								"score": 1,
+								"snippet": "\ud83d\ude00\u03b1 Literal <think>example</think>"
+							}
+						]
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d8",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "literal",
+				"limit": "bad"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "limit must be a finite number"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d9",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "literal",
+				"include_archived": "bad"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "include_archived must be a boolean"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d10",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "not-found"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "No relevant previous chat snippets found.",
+					"data": {
+						"count": 0,
+						"results": []
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d11",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "\ud83d\ude00"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "No relevant previous chat snippets found.",
+					"data": {
+						"count": 0,
+						"results": []
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d12",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": ""
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "query is required"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d13",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "search_previous_chats",
+			"args": {
+				"query": "literal missing0 missing1 missing2 missing3 missing4 missing5 missing6 missing7 missing8 missing9 missing10 missing11 missing12 missing13 missing14"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Previous chat snippets for this profile only. These are prior conversation excerpts, not curated long-term memories.\n\n\n\nSpeaker: user\n[1] 1970-01-01 02:00:00 - session \"chat\" - similarity 0.063\nSession ID: chat\nExact message ID: #1\nRetrieve with read_chat_messages(session_id=\"chat\", message_ids=[1]).\n\ud83d\ude00\u03b1 Literal <think>example</think>",
+					"data": {
+						"count": 1,
+						"results": [
+							{
+								"messageId": 1,
+								"sessionId": "chat",
+								"sessionName": "chat",
+								"createdAt": 0,
+								"role": "user",
+								"attachments": [],
+								"score": 0.0625,
+								"snippet": "\ud83d\ude00\u03b1 Literal <think>example</think>"
+							}
+						]
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d14",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [1]
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Message #1 (user): \ud83d\ude00\u03b1 Literal <think>example</think>",
+					"data": {
+						"messages": [
+							{
+								"sessionId": "chat",
+								"messageId": 1,
+								"role": "user",
+								"createdAt": 0,
+								"attachments": []
+							}
+						],
+						"messageIds": [1],
+						"count": 1,
+						"sessionId": "chat"
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d15",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [2],
+				"include_archived": true
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Message #2 (assistant): <think>Hidden</think>Visible \ud83d\ude00\nread_file {\"path\":\"hidden\"}\nread_file trace\nphoto.png asset",
+					"data": {
+						"messages": [
+							{
+								"sessionId": "chat",
+								"messageId": 2,
+								"role": "assistant",
+								"createdAt": 0,
+								"attachments": [
+									{
+										"type": "image",
+										"assetId": "asset",
+										"filename": "photo.png",
+										"mimeType": "image/png"
+									}
+								]
+							}
+						],
+						"messageIds": [2],
+						"count": 1,
+						"sessionId": "chat"
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d16",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [2],
+				"include_archived": "yes"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Message #2 (assistant): <think>Hidden</think>Visible \ud83d\ude00\nread_file {\"path\":\"hidden\"}\nread_file trace\nphoto.png asset",
+					"data": {
+						"messages": [
+							{
+								"sessionId": "chat",
+								"messageId": 2,
+								"role": "assistant",
+								"createdAt": 0,
+								"attachments": [
+									{
+										"type": "image",
+										"assetId": "asset",
+										"filename": "photo.png",
+										"mimeType": "image/png"
+									}
+								]
+							}
+						],
+						"messageIds": [2],
+						"count": 1,
+						"sessionId": "chat"
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d17",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [2, 1, 2],
+				"before": 1,
+				"after": 2
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Message #1 (user): \ud83d\ude00\u03b1 Literal <think>example</think>\n\nMessage #2 (assistant): Visible \ud83d\ude00\nphoto.png asset\n\nMessage #4 (user): ",
+					"data": {
+						"messages": [
+							{
+								"sessionId": "chat",
+								"messageId": 1,
+								"role": "user",
+								"createdAt": 0,
+								"attachments": []
+							},
+							{
+								"sessionId": "chat",
+								"messageId": 2,
+								"role": "assistant",
+								"createdAt": 0,
+								"attachments": [
+									{
+										"type": "image",
+										"assetId": "asset",
+										"filename": "photo.png",
+										"mimeType": "image/png"
+									}
+								]
+							},
+							{
+								"sessionId": "chat",
+								"messageId": 4,
+								"role": "user",
+								"createdAt": 0,
+								"attachments": []
+							}
+						],
+						"messageIds": [1, 2, 4],
+						"count": 3,
+						"sessionId": "chat"
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d18",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"from_id": 1,
+				"to_id": 4
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Message #1 (user): \ud83d\ude00\u03b1 Literal <think>example</think>\n\nMessage #2 (assistant): Visible \ud83d\ude00\nphoto.png asset\n\nMessage #4 (user): ",
+					"data": {
+						"messages": [
+							{
+								"sessionId": "chat",
+								"messageId": 1,
+								"role": "user",
+								"createdAt": 0,
+								"attachments": []
+							},
+							{
+								"sessionId": "chat",
+								"messageId": 2,
+								"role": "assistant",
+								"createdAt": 0,
+								"attachments": [
+									{
+										"type": "image",
+										"assetId": "asset",
+										"filename": "photo.png",
+										"mimeType": "image/png"
+									}
+								]
+							},
+							{
+								"sessionId": "chat",
+								"messageId": 4,
+								"role": "user",
+								"createdAt": 0,
+								"attachments": []
+							}
+						],
+						"messageIds": [1, 2, 4],
+						"count": 3,
+						"sessionId": "chat"
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d19",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [4]
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Message #4 (user): ",
+					"data": {
+						"messages": [
+							{
+								"sessionId": "chat",
+								"messageId": 4,
+								"role": "user",
+								"createdAt": 0,
+								"attachments": []
+							}
+						],
+						"messageIds": [4],
+						"count": 1,
+						"sessionId": "chat"
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d20",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [5],
+				"session_id": "other"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "Message #5 (user): private other text",
+					"data": {
+						"messages": [
+							{
+								"sessionId": "other",
+								"messageId": 5,
+								"role": "user",
+								"createdAt": 0,
+								"attachments": []
+							}
+						],
+						"messageIds": [5],
+						"count": 1,
+						"sessionId": "other"
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d21",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [5]
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "One or more requested messages do not belong to session 'chat'"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d22",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"from_id": 6,
+				"to_id": 7
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "One or more requested messages do not belong to session 'chat'"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d23",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"from_id": 3,
+				"to_id": 1
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Provide message_ids or an inclusive from_id/to_id range"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d24",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": ["1"]
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "message_ids must be an integer between 1 and 9007199254740991"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d25",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [0]
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "message_ids must be an integer between 1 and 9007199254740991"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d26",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [1],
+				"before": 21
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "before must be an integer between 0 and 20"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d27",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [1],
+				"after": null
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "after must be an integer between 0 and 20"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d28",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Provide message_ids or an inclusive from_id/to_id range"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d29",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [1]
+			},
+			"context": {
+				"sessionId": " "
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "read_chat_messages requires an active chat session"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d30",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [1],
+				"session_id": "missing"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Conversation not found"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d31",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "read_chat_messages",
+			"args": {
+				"message_ids": [1],
+				"session_id": "private"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Session is locked"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d32",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+					"data": {
+						"path": "chat.md",
+						"sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce",
+						"offset": 0,
+						"endOffset": 1460,
+						"totalCharacters": 1460,
+						"nextOffset": null
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d33",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md",
+				"offset": "1",
+				"max_chars": "8"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "!-- clar",
+					"data": {
+						"path": "chat.md",
+						"sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce",
+						"offset": 1,
+						"endOffset": 9,
+						"totalCharacters": 1460,
+						"nextOffset": 9
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d34",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md",
+				"message_id": 2
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n",
+					"data": {
+						"path": "chat.md",
+						"sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce",
+						"offset": 0,
+						"endOffset": 789,
+						"totalCharacters": 789,
+						"nextOffset": null
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d35",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md",
+				"message_id": 5
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Message not found; read raw pages to inspect damaged metadata"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d36",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md",
+				"message_id": 1.2
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "message_id must be a message ID"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d37",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md",
+				"offset": -1
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Invalid file page"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d38",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md",
+				"offset": "bad"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "offset must be a finite number"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d39",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md",
+				"max_chars": 16001
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Invalid file page"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d40",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "chat.md",
+				"max_chars": null
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"chat\",\"name\":\"chat\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":null,\"meta\":{},\"revision\":6}\n\n<!-- clara:read -->\n{\"version\":1,\"throughId\":0}\n\n<!-- clara:read-pending -->\n{\"id\":\"2\",\"token\":\"e28ca360058c23faa73e31db853032c4b9f5f0b7b66e6e107066c2ac1684b771\"}\n\n<!-- clara:note -->\n{}\n\u03b1\ud83d\udc36 A retained note\n<!-- clara:message -->\n{\"id\":1,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0}\n\ud83d\ude00\u03b1 Literal <think>example</think>\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":2,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"version\":2,\"simple\":false}\n\n<!-- clara:part -->\n{\"type\":\"text\"}\n<think>Hidden</think>Visible \ud83d\ude00\n<!-- clara:part -->\n{\"type\":\"tool_call\",\"id\":\"call\",\"name\":\"read_file\",\"args\":{\"path\":\"hidden\"}}\n\n<!-- clara:part -->\n{\"type\":\"tool_result\",\"id\":\"call\",\"name\":\"read_file\"}\ntrace\n<!-- clara:part -->\n{\"type\":\"image\",\"assetId\":\"asset\",\"mimeType\":\"image/png\",\"filename\":\"photo.png\",\"url\":\"/api/assets/asset\",\"width\":null,\"height\":null,\"sizeBytes\":null}\n\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":3,\"role\":\"assistant\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":null,\"state\":\"streaming\"}\ninflight\n<!-- clara:end-message -->\n<!-- clara:message -->\n{\"id\":4,\"role\":\"user\",\"created_at\":\"1970-01-01T00:00:00Z\",\"finalized_at\":0,\"simple\":false}\n\n<!-- clara:end-message -->\n",
+					"data": {
+						"path": "chat.md",
+						"sha256": "e0e519c15983d5d51db2ec61823768466fa52f58e3f6ea0b0d96e342506171ce",
+						"offset": 0,
+						"endOffset": 1460,
+						"totalCharacters": 1460,
+						"nextOffset": null
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d41",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "../outside.md"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Path must be a chat Markdown file inside your chats folder"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d42",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "wrong/chat.md"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Only chat Markdown files are accessible"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d43",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "missing.md"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Conversation not found"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d44",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "private.md"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Session is locked"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d45",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": ""
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "path is required"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d46",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_read_file",
+			"args": {
+				"path": "archived/archived.md"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "<!-- clara:chat -->\n{\"format\":2,\"id\":\"archived\",\"name\":\"archived\",\"name_source\":\"manual\",\"created_at\":\"1970-01-01T00:00:00Z\",\"updated_at\":\"1970-01-01T00:00:00Z\",\"agent_id\":null,\"archived_at\":\"1970-01-01T00:00:00Z\",\"meta\":{},\"revision\":2}\n\n",
+					"data": {
+						"path": "archived/archived.md",
+						"sha256": "b641db55439404794289758c5f36b504089fc85c6a0c22caad1eff2f3666c6d5",
+						"offset": 0,
+						"endOffset": 239,
+						"totalCharacters": 239,
+						"nextOffset": null
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d47",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_list_files",
+			"args": {},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "[{\"path\":\"archived/archived.md\",\"title\":\"archived\",\"archived\":true,\"locked\":false},{\"path\":\"chat.md\",\"title\":\"chat\",\"archived\":false,\"locked\":false},{\"path\":\"other.md\",\"title\":\"other\",\"archived\":false,\"locked\":false},{\"path\":\"private.md\",\"title\":\"9fa1bfc06056cd1bbc6dec9cdc989cdc95edfc4fb06711106212e6e80f1019c5\",\"archived\":false,\"locked\":true}]"
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d48",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_search_files",
+			"args": {
+				"query": "\ud83d\ude00"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "[{\"path\":\"chat.md\",\"offset\":359,\"text\":\"66c2ac1684b771\\\"}\\n\\n<!-- clara:note -->\\n{}\\n\u03b1\ud83d\udc36 A retained note\\n<!-- clara:message -->\\n{\\\"id\\\":1,\\\"role\\\":\\\"user\\\",\\\"created_at\\\":\\\"1970-01-01T00:00:00Z\\\",\\\"finalized_at\\\":0}\\n\ud83d\ude00\u03b1 Literal <think>example</think>\\n<!-- clara:end-message -->\\n<!-- clara:message -->\\n{\\\"id\\\":2,\\\"role\\\":\\\"assistant\\\",\\\"created_at\\\":\\\"1970-01-01T00:00:00Z\\\",\\\"finalized_at\\\":0,\\\"version\\\":2,\\\"simple\\\":false}\\n\\n<!-- clara:part -->\\n{\\\"type\\\":\\\"text\\\"}\\n<think>Hidde\"},{\"path\":\"chat.md\",\"offset\":616,\"text\":\":\\\"assistant\\\",\\\"created_at\\\":\\\"1970-01-01T00:00:00Z\\\",\\\"finalized_at\\\":0,\\\"version\\\":2,\\\"simple\\\":false}\\n\\n<!-- clara:part -->\\n{\\\"type\\\":\\\"text\\\"}\\n<think>Hidden</think>Visible \ud83d\ude00\\n<!-- clara:part -->\\n{\\\"type\\\":\\\"tool_call\\\",\\\"id\\\":\\\"call\\\",\\\"name\\\":\\\"read_file\\\",\\\"args\\\":{\\\"path\\\":\\\"hidden\\\"}}\\n\\n<!-- clara:part -->\\n{\\\"type\\\":\\\"tool_result\\\",\\\"id\\\":\\\"call\\\",\\\"name\\\":\\\"read_file\\\"}\\ntrace\\n<!-- clara:part -->\\n{\\\"type\\\":\\\"image\\\",\\\"assetId\\\":\\\"asset\\\",\\\"mimeTy\"}]",
+					"data": {
+						"count": 2
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d49",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_search_files",
+			"args": {
+				"query": "\ud83d\ude00",
+				"path": "chat.md",
+				"limit": "1"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "[{\"path\":\"chat.md\",\"offset\":359,\"text\":\"66c2ac1684b771\\\"}\\n\\n<!-- clara:note -->\\n{}\\n\u03b1\ud83d\udc36 A retained note\\n<!-- clara:message -->\\n{\\\"id\\\":1,\\\"role\\\":\\\"user\\\",\\\"created_at\\\":\\\"1970-01-01T00:00:00Z\\\",\\\"finalized_at\\\":0}\\n\ud83d\ude00\u03b1 Literal <think>example</think>\\n<!-- clara:end-message -->\\n<!-- clara:message -->\\n{\\\"id\\\":2,\\\"role\\\":\\\"assistant\\\",\\\"created_at\\\":\\\"1970-01-01T00:00:00Z\\\",\\\"finalized_at\\\":0,\\\"version\\\":2,\\\"simple\\\":false}\\n\\n<!-- clara:part -->\\n{\\\"type\\\":\\\"text\\\"}\\n<think>Hidde\"}]",
+					"data": {
+						"count": 1
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d50",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_search_files",
+			"args": {
+				"query": "not-found"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "[]",
+					"data": {
+						"count": 0
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d51",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_search_files",
+			"args": {
+				"query": "chat",
+				"path": "private.md"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Session is locked"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d52",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_search_files",
+			"args": {
+				"query": "chat",
+				"limit": 0
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Invalid search limit"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d53",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_search_files",
+			"args": {
+				"query": "chat",
+				"limit": 51
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Invalid search limit"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d54",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_search_files",
+			"args": {
+				"query": "chat",
+				"limit": "bad"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "limit must be a finite number"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d55",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "chat_search_files",
+			"args": {
+				"query": ""
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "query is required"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d56",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "\u03b1\ud83d\udc36 A retained note",
+					"data": {
+						"offset": 0,
+						"endOffset": 18,
+						"totalCharacters": 18,
+						"nextOffset": null
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d57",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {
+				"offset": "3"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "A retained note",
+					"data": {
+						"offset": 3,
+						"endOffset": 18,
+						"totalCharacters": 18,
+						"nextOffset": null
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d58",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {
+				"offset": 30000
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "",
+					"data": {
+						"offset": 30000,
+						"endOffset": 18,
+						"totalCharacters": 18,
+						"nextOffset": null
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d59",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {
+				"offset": -1
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "offset must be a nonnegative integer"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d60",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {
+				"offset": 1.2
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "offset must be a nonnegative integer"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d61",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {
+				"offset": "bad"
+			},
+			"context": {
+				"sessionId": "chat"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "offset must be a finite number"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d62",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {},
+			"context": {
+				"sessionId": ""
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"error": "Conversation memory requires an active chat session"
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d63",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {},
+			"context": {
+				"sessionId": "missing"
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "",
+					"data": {
+						"offset": 0,
+						"endOffset": 0,
+						"totalCharacters": 0,
+						"nextOffset": null
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d64",
+				"archived/archived.md": "d3"
+			}
+		},
+		{
+			"name": "conversation_memory_read",
+			"args": {},
+			"context": {
+				"sessionId": "chat",
+				"maxResultBytes": 1030
+			},
+			"user": "user-1",
+			"executionTimeZone": "Europe/Athens",
+			"predecessor": {
+				"result": {
+					"ok": true,
+					"text": "\u03b1\ud83d\udc36",
+					"data": {
+						"offset": 0,
+						"endOffset": 2,
+						"totalCharacters": 18,
+						"nextOffset": 2
+					}
+				}
+			},
+			"files": {
+				"chat.md": "d0",
+				"other.md": "d1",
+				"private.md": "d65",
+				"archived/archived.md": "d3"
+			}
+		}
+	]
+}

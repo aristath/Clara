@@ -13,10 +13,13 @@ const completionNotice = "_continue_chat_after_tool_result"
 var jobIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,200}$`)
 var jobPayloadPattern = regexp.MustCompile(`^(args|result|call-results|image-submission|video-submission)\.json$|^iterations/\d+/(meta|result)\.json$`)
 
-type jobStorageError struct{ error }
+type JobStorageError struct{ error }
 
-func (e *jobStorageError) Unwrap() error { return e.error }
-func jobStorage(message string) error    { return &jobStorageError{errors.New(message)} }
+func (e *JobStorageError) Unwrap() error { return e.error }
+func jobStorage(message string) error    { return &JobStorageError{errors.New(message)} }
+
+// JobStorageUnavailable keeps adapter failures on the native recovery path.
+func JobStorageUnavailable(message string) error { return jobStorage(message) }
 func jobPending(row *Object) bool {
 	return slices.Contains([]string{"queued", "running", "pending"}, str(row.Get("status")))
 }

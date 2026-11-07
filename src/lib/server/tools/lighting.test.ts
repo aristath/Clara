@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { LightingEngine, lightingController } from "../lighting/engine"
 import { sdkServer } from "../lighting/test-sdk"
 import { lightingTools } from "./lighting"
+import { lightingEffect } from "../../../server/lighting-effect.ts"
 import { normalizeToolArguments } from "./argument-normalization"
 let engine: LightingEngine, sdk: Awaited<ReturnType<typeof sdkServer>>, directory: string
 beforeEach(async () => {
@@ -107,4 +108,29 @@ it("preserves legacy saved-program, listing, direct-set and stop receipts", asyn
 	expect(sdk.colors()).toEqual([...Array<string>(12).fill("112233"), ...Array<string>(12).fill("445566")])
 	await call("led_stop", { off: true })
 	expect(sdk.colors()).toEqual(Array<string>(24).fill("000000"))
+})
+
+it("uses the existing lighting owner for finite native effect requests", async () => {
+	const value = {
+		name: "native-authored",
+		description: "Native effect",
+		repeat: 1,
+		steps: [{ colors: ["112233"], hold_ms: 1 }],
+	}
+	expect(await lightingEffect({ method: "save", args: [value] })).toMatchObject({ name: value.name })
+	expect(await lightingEffect({ method: "get", args: [value.name] })).toMatchObject({
+		name: value.name,
+		source: "saved",
+	})
+	const listing = (await lightingEffect({ method: "list" })) as { animations: { name: string }[] }
+	expect(listing.animations.some((animation) => animation.name === value.name)).toBe(true)
+	expect(await lightingEffect({ method: "playNamed", args: [{ name: value.name }] })).toMatchObject({ playing: true })
+	await lightingEffect({ method: "stop" })
+	await lightingEffect({ method: "set", args: [{ color: "112233" }] })
+	expect(await lightingEffect({ method: "status" })).toMatchObject({ connected: true })
+	expect(await lightingEffect({ method: "control", args: [{ action: "off" }] })).toMatchObject({ kind: "off" })
+	expect(sdk.colors()).toEqual(Array<string>(24).fill("000000"))
+	const writes = sdk.writes.length
+	await expect(lightingEffect({ method: "not-a-controller-method" })).rejects.toThrow("Unknown lighting effect")
+	expect(sdk.writes).toHaveLength(writes)
 })

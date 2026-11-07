@@ -236,7 +236,7 @@ func workflowCalculate(command string, q *Object) (value any, err error) {
 	case "split-execution":
 		return workflowSplit(q.Get("args")), nil
 	case "resources":
-		return workflowResources(obj(q.Get("policy")), str(q.Get("userId"))), nil
+		return ExecutionResources(obj(q.Get("policy")), str(q.Get("userId"))), nil
 	case "outputs":
 		return workflowOutputs(arr(q.Get("results"))), nil
 	case "magi":

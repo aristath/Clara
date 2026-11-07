@@ -10,6 +10,8 @@ require (
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/emersion/go-ical v0.0.0-20250609112844-439c63cef608 // indirect
+	github.com/go-json-experiment/json v0.0.0-20260601182631-00ed12fed2a6 // indirect
+	github.com/kaptinlin/jsonrepair v0.4.10 // indirect
 	github.com/teambition/rrule-go v1.8.2 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
@@ -46,6 +48,7 @@ require (
 	github.com/aristath/go-instructions v0.0.0
 	github.com/aristath/go-llm-response v0.0.0
 	github.com/aristath/go-media v0.0.0
+	github.com/aristath/go-playbook-runtime v0.0.0
 	github.com/aristath/go-process-runtime v0.0.0
 	github.com/aristath/go-settings v0.0.0
 	github.com/aristath/go-storage v0.0.0
@@ -73,3 +76,5 @@ replace github.com/aristath/go-conversations => ../conversations
 replace github.com/aristath/go-chat-context => ../chat-context
 
 replace github.com/aristath/go-process-runtime => ../process-runtime
+
+replace github.com/aristath/go-playbook-runtime => ../playbook-runtime

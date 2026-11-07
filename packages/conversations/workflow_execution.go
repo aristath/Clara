@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-func workflowResources(policy *Object, user string) []any {
+func ExecutionResources(policy *Object, user string) []any {
 	resource := str(policy.Get("resource"))
 	if resource == "" {
 		return []any{}

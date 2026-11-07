@@ -1,7 +1,7 @@
 import { abortChatRun, getActiveOrRecentChatRun, getChatRun, hasRunningChatRun } from "$lib/server/chat/run-state"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { executionHostIdentity } from "$lib/server/core/domain-client"
-import { chatStore } from "$lib/server/chat/file-store"
+import { chatStore, chatsDirectory, FileChatStore } from "$lib/server/chat/file-store"
 import { publishConversationMutation, type MutationResult } from "$lib/server/chat/mutation-engine"
 import { runsById } from "$lib/server/chat/run-registry"
 import { configureVoiceListener } from "$lib/server/audio/voice-listener"
@@ -12,23 +12,50 @@ import { emitActivity } from "$lib/server/observability/activity"
 export async function conversationEffect(action: string, args: Record<string, unknown>): Promise<unknown> {
 	const sessionId = args.sessionId as string
 	switch (action) {
-		case "conversationContext":
+		case "conversationAutonomyTimers": {
+			const { reloadAutonomyTimers } = await import("$lib/server/autonomy/service")
+			await reloadAutonomyTimers()
+			return null
+		}
+		case "conversationContext": {
 			chatStore().recoverPending()
+			const run = typeof args.sessionId === "string" ? getChatRun(null, args.sessionId) : undefined
 			return {
+				directory: chatStore().directory,
+				notify: chatStore().notificationsEnabled,
 				executionHost: executionHostIdentity,
+				...(typeof args.sessionId === "string"
+					? {
+							run: run
+								? {
+										id: run.id,
+										status: run.status,
+										createdAt: run.createdAt,
+										assistantMessageId: run.assistantMessageId,
+										aborted: run.abort.signal.aborted,
+									}
+								: null,
+						}
+					: {}),
 				running: [...runsById.values()]
 					.filter((run) => run.userId === currentUserId() && run.status === "running")
 					.map((run) => run.sessionId),
 			}
+		}
 		case "conversationRunState":
 			return hasRunningChatRun(sessionId)
-		case "conversationChanges":
-			publishConversationMutation(
-				chatStore(),
-				args.fields as Record<string, unknown>,
-				args.result as MutationResult<unknown>,
-			)
+		case "conversationChanges": {
+			const fields = args.fields as Record<string, unknown>
+			// This is a transport/subscription facade; its mutations still use
+			// the same native owner. Keep explicit operator/test store scopes.
+			const files =
+				typeof fields.directory === "string" &&
+				(fields.directory !== chatsDirectory() || fields.updateReadState === false)
+					? new FileChatStore(fields.directory, currentUserId(), fields.updateReadState !== false)
+					: chatStore()
+			publishConversationMutation(files, fields, args.result as MutationResult<unknown>)
 			return null
+		}
 		case "conversationStop":
 			if (args.capture === true) return conversationStopTarget(sessionId)
 			if (args.wait !== true) {
@@ -42,12 +69,11 @@ export async function conversationEffect(action: string, args: Record<string, un
 				abortStopTarget(sessionId, target)
 				const jobs = target.jobs
 				if (!jobs.length) return null
-				const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
-				const executor = getToolJobExecutor()
+				const { cancelToolJob, waitForToolJob } = await import("$lib/server/tools/jobs/service")
 				await Promise.all(
 					jobs.map(async (id) => {
-						const job = await executor.cancel(id)
-						if (["queued", "running", "pending"].includes(job.status)) await executor.wait(id)
+						const job = await cancelToolJob(id)
+						if (["queued", "running", "pending"].includes(job.status)) await waitForToolJob(id)
 					}),
 				)
 			}
@@ -88,6 +114,6 @@ function abortStopTarget(sessionId: string, target: StopTarget, cleared = false)
 function cancelConversationJobs(ids: string[]): void {
 	if (!ids.length) return
 	void import("$lib/server/tools/jobs/service")
-		.then(({ getToolJobExecutor }) => Promise.all(ids.map((id) => getToolJobExecutor().cancel(id))))
+		.then(({ cancelToolJob }) => Promise.all(ids.map((id) => cancelToolJob(id))))
 		.catch((error: unknown) => console.error("Conversation job cancellation failed:", error))
 }

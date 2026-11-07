@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runPreparedShellStep } from "./shell-step"
+import * as registry from "../tools/native-registry"
+import { GoTransportError } from "../core/go-engine"
 
 const workspace = vi.hoisted(() => ({ wait: undefined as Promise<void> | undefined }))
 vi.mock("./durable-run-state", async (importOriginal) => {
@@ -44,6 +46,27 @@ it("checks authorization after a workspace wait before starting an actual shell 
 		expect(existsSync(join(cwd, "effect"))).toBe(false)
 	} finally {
 		ready()
+		rmSync(cwd, { recursive: true, force: true })
+	}
+})
+
+it("repairs native output formatting without repeating an accepted playbook shell command", async () => {
+	const cwd = mkdtempSync(join(tmpdir(), "clara-shell-format-recovery-"))
+	const format = vi.spyOn(registry, "toolRegistry").mockImplementationOnce(() => {
+		throw new GoTransportError("Core replaced after the process completed")
+	})
+	try {
+		const result = await runPreparedShellStep({
+			command: "printf x >> effect; printf 'Accepted output'",
+			cwd,
+			timeout: 0,
+			playbookCwd: cwd,
+		})
+		expect(result).toEqual({ output: "Accepted output", exitCode: 0 })
+		expect(format).toHaveBeenCalledTimes(2)
+		expect(readFileSync(join(cwd, "effect"), "utf8")).toBe("x")
+	} finally {
+		format.mockRestore()
 		rmSync(cwd, { recursive: true, force: true })
 	}
 })

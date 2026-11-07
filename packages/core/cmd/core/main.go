@@ -77,6 +77,9 @@ func main() {
 	}
 	deadline, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
+	if err := application.DetachExecution(deadline); err != nil {
+		log.Printf("Execution replacement retains accepted work with its original provider: %v", err)
+	}
 	if err := server.Shutdown(deadline); err != nil {
 		log.Printf("Closing remaining front-door connections: %v", err)
 		_ = server.Close()

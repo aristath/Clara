@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 
 	auth "github.com/aristath/go-auth"
 	identity "github.com/aristath/go-identity"
@@ -37,6 +38,24 @@ func (h *Handler) userID(raw string) (string, error) {
 
 func (h *Handler) privateCall(input *j.Object) *j.Object { return h.privateCallContext(h.done, input) }
 func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if numbers, ok := input.Get("numbers").([]any); ok {
+		if _, err := j.DecodeSpecialNumbers(input, numbers); err != nil {
+			return j.New("error", err.Error())
+		}
+	}
+	if origin := objectValue(input.Get("toolInvocation")); origin != nil {
+		return h.InvokeTool(ctx, stringValue(origin.Get("user")), stringValue(origin.Get("name")), nil, j.New("next", input))
+	}
+	return h.privateDomainCall(ctx, input)
+}
+
+// Native invocation resumes enter above; their internal application step uses
+// this same domain dispatcher without recursively starting another invocation.
+func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "execution-host" {
+		return h.executionCall(ctx, input)
+	}
+
 	if input.Get("domain") == "chat-context" && input.Get("op") == "word-counts" {
 		return contextWordCounts(input)
 	}
@@ -56,10 +75,59 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 		checkpoint, _ := input.Get("checkpoint").(*j.Object)
 		return h.conversations.Call(request, checkpoint)
 	}
-	if numbers, ok := input.Get("numbers").([]any); ok {
-		if _, err := j.DecodeSpecialNumbers(input, numbers); err != nil {
-			return j.New("error", err.Error())
+	if input.Get("domain") == "tool-invoke" {
+		toolContext := objectValue(input.Get("context")).Copy()
+		for _, field := range []string{"callId", "invocationId", "now", "executionCwd", "executionTimeZone", "executionHost", "source", "conversation", "sessionSummaries", "directory", "notify", "public", "agenda", "media", "scope", "handle", "json", "next", "outcome", "permissionScope", "acknowledged", "prepareOnly", "dispatch"} {
+			if input.Has(field) {
+				toolContext.Set(field, input.Get(field))
+			}
 		}
+		return h.InvokeTool(ctx, stringValue(input.Get("user")), stringValue(input.Get("op")), objectValue(input.Get("args")), toolContext)
+	}
+	if input.Get("domain") == "conversation-tool" {
+		user, err := h.userID(stringValue(input.Get("user")))
+		if err != nil {
+			return fileReply(nil, err)
+		}
+		h.conversations.Observe(objectValue(input.Get("conversation")))
+		h.conversations.ObserveSummaries(objectValue(input.Get("sessionSummaries")))
+		h.conversations.BindHost(stringValue(input.Get("executionHost")))
+		defer func() {
+			reply.Set("conversation", h.conversations.Checkpoint())
+			reply.Set("sessionSummaries", h.conversations.SummaryCheckpoint())
+		}()
+		return h.conversationTool(user, input)
+	}
+	if input.Get("domain") == "display-application" {
+		user, err := h.userID(stringValue(input.Get("user")))
+		if err != nil {
+			return fileReply(nil, err)
+		}
+		return h.displayApplication(ctx, user, input)
+	}
+	if input.Get("domain") == "tool-registry" {
+		return h.toolRegistry(input)
+	}
+	if input.Get("domain") == "tool" {
+		independent := false
+		switch input.Get("op") {
+		case "load_skill", "list_docs", "read_doc", "list_directory", "file-page":
+			independent = true
+		case "propose_identity_edit":
+			independent = objectValue(input.Get("context")).Get("agentRunner") != true
+		}
+		if independent {
+			// These operations do not read profile storage. An unrelated source
+			// outage must not prevent documentation, directory or supplied-text work.
+			user, err := h.userID(stringValue(input.Get("user")))
+			if err != nil {
+				return j.New("error", err.Error())
+			}
+			return h.tool(user, input)
+		}
+	}
+	if input.Get("domain") == "automation-application" && input.Get("op") == "public-run" {
+		return h.automationApplication("", input)
 	}
 	if input.Get("domain") == "instructions" && input.Get("op") == "sanitize-id" {
 		return wireObject(h.instructions.Call(instructions.Request{Op: "sanitize-id", ID: stringValue(input.Get("id"))}))
@@ -76,6 +144,9 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 		if q.Get("home") == nil {
 			q.Set("home", filepath.Dir(h.root))
 		}
+		if q.Get("op") == "expandToolArguments" {
+			return h.toolArgumentPaths(q)
+		}
 		return workspace.Expand(q)
 	}
 	if input.Get("domain") == "workspace" && (input.Get("op") == "mime-type" || input.Get("op") == "clean-path") {
@@ -91,7 +162,7 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 	if err != nil {
 		reply := j.New("error", err.Error(), "retryable", true)
 		switch stringValue(input.Get("op")) {
-		case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish", "mutate", "confirm", "write", "write-json", "prepare-write", "prepare", "scratchpad_write", "scratchpad_json_write", "presence_write":
+		case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish", "mutate", "confirm", "write", "write-json", "prepare-write", "prepare", "scratchpad_write", "scratchpad_json_write", "write_file", "presence_write", "finish_identity_edit":
 			reply.Set("next", input.Copy())
 			reply.Set("delay", 250)
 		}
@@ -100,7 +171,7 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 	defer func() {
 		identity := wireObject(source)
 		reply.Set("source", identity)
-		if input.Get("domain") == "agenda" || input.Get("domain") == "agenda-tool" {
+		if input.Get("domain") == "agenda" || input.Get("domain") == "agenda-tool" || input.Get("domain") == "automation-application" || input.Get("domain") == "automation-tool" || input.Get("domain") == "tool" && strings.HasPrefix(stringValue(input.Get("op")), "automation_") {
 			reply.Set("agenda", h.agendaCheckpoint())
 		}
 		if input.Get("domain") == "media" {
@@ -133,6 +204,13 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 		h.conversations.Observe(objectValue(input.Get("conversation")))
 		h.conversations.BindHost(stringValue(input.Get("executionHost")))
 		return h.contextCall(ctx, user, input)
+	case "automation-tool":
+		return h.automationToolStep(ctx, user, input)
+	case "automation-application":
+		if err := h.observeAgenda(input.Get("agenda")); err != nil {
+			return fileReply(nil, err)
+		}
+		return h.automationApplication(user, input)
 	case "media":
 		return h.mediaCall(ctx, input)
 	case "agenda-tool":
@@ -147,7 +225,7 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 		return h.tool(user, input)
 	case "settings":
 		return h.privateSettings(user, input)
-	case "scratchpad":
+	case "scratchpad", "file-write":
 		q, err := h.scratchpadRequest(user, input)
 		if err != nil {
 			return j.New("error", err.Error())
@@ -288,6 +366,9 @@ func (h *Handler) scratchpadRequest(user string, input *j.Object) (workspace.Req
 	}
 	if call := stringValue(input.Get("callId")); call != "" {
 		q.Invocation = call
+	}
+	if q.Domain == "file-write" {
+		q.Authorize = h.fileAccess(user, stringValue(input.Get("profile")), true)
 	}
 	return q, nil
 }

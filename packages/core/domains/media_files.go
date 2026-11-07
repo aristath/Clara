@@ -294,7 +294,13 @@ func (h *Handler) publishMedia(ctx context.Context, directory string, input io.R
 		return nil, err
 	}
 	if err := h.rememberObservations(context.WithoutCancel(ctx)); err != nil {
-		return nil, err
+		return nil, mediaObservationError{err}
 	}
 	return h.media.Publish(directory, input, options, now)
 }
+
+// An unavailable receipt mirror precedes publication. Keep accepted producer
+// bytes for repair instead of reporting this as a definitive media failure.
+type mediaObservationError struct{ error }
+
+func (e mediaObservationError) Unwrap() error { return e.error }

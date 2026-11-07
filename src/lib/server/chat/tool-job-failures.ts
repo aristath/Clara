@@ -1,5 +1,4 @@
 import { queuedRecords } from "./queue-store"
-import { existingToolJobExecutor } from "../tools/jobs/service"
 import { getChatSession, chatSessionIsLocked } from "./sessions"
 import { hasRunningChatRun, startPersistentChatRun } from "./runner"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -13,16 +12,16 @@ import { getChatRunRecord } from "../observability/chat-run-history"
 
 /** Keep the result in the archive, but do not restart deliberately stopped work. */
 function activeFailures(sessionId?: string) {
-	const store = existingToolJobExecutor()?.store
-	return (store?.failures(sessionId) ?? []).filter((event) => {
-		const job = store!.getMetadata(event.jobId)
+	const store = getToolJobStore()
+	return store.failures(sessionId).filter((event) => {
+		const job = store.getMetadata(event.jobId)
 		const origin = job?.owner.runId
 		if (
 			origin &&
 			(getChatRun(origin, event.sessionId)?.status === "cancelled" ||
 				getChatRunRecord(origin, true)?.status === "cancelled")
 		) {
-			store!.dismissFailure(event.id)
+			store.dismissFailure(event.id)
 			return false
 		}
 		return true
@@ -36,7 +35,7 @@ export function toolJobResumeMessages(
 	budget = MODEL_RESULT_BYTES,
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	if (!ids.length) return []
-	const store = existingToolJobExecutor()?.store ?? getToolJobStore()
+	const store = getToolJobStore()
 	return [
 		{
 			role: "system",
@@ -59,8 +58,8 @@ export function takeToolJobFailures(
 	messages: OpenAI.Chat.ChatCompletionMessageParam[]
 	jobIds?: string[]
 } {
-	const store = existingToolJobExecutor()?.store
-	if (!store || !run.sessionId) return { ids: [], messages: [] }
+	const store = getToolJobStore()
+	if (!run.sessionId) return { ids: [], messages: [] }
 	const available = activeFailures(run.sessionId).filter((event) => !ids || ids.includes(event.id))
 	const events = store.claimFailures(
 		run.sessionId,
@@ -95,16 +94,15 @@ export function takeToolJobFailures(
 }
 
 export function acknowledgeToolJobFailures(ids: number[], runId: string): void {
-	existingToolJobExecutor()?.store.ackFailures(ids, runId)
+	getToolJobStore().ackFailures(ids, runId)
 }
 export function releaseToolJobFailures(runId: string): void {
-	existingToolJobExecutor()?.store.releaseFailures(runId)
+	getToolJobStore().releaseFailures(runId)
 }
 
 /** Idle conversations are resumed through the same single-run dispatcher. */
 export function dispatchToolFailures(): void {
-	const store = existingToolJobExecutor()?.store
-	if (!store) return
+	const store = getToolJobStore()
 	for (const sessionId of new Set(activeFailures().map((e) => e.sessionId))) {
 		if (hasRunningChatRun(sessionId)) continue
 		const session = getChatSession(sessionId)

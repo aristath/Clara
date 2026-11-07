@@ -6,12 +6,10 @@ vi.mock("../tools/jobs/service", () => ({
 		effects.runs.push(id)
 		return Promise.resolve()
 	},
-	getToolJobExecutor: () => ({
-		cancel: (id: string) => {
-			effects.jobs.push(id)
-			return Promise.resolve()
-		},
-	}),
+	cancelToolJob: (id: string) => {
+		effects.jobs.push(id)
+		return Promise.resolve()
+	},
 }))
 import { runWithUserContext, currentUserId } from "../core/users"
 import { createChatSession, appendChatMessage } from "./sessions"

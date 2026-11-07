@@ -1,149 +1,38 @@
 import { basename } from "node:path"
-import { access } from "node:fs/promises"
-import { saveAssetFile, validAssetFilename } from "../chat/assets"
-import { getAsset, getAssetLocalPath } from "../chat/assets"
+import { getAsset, getAssetLocalPath, saveAssetFile, validAssetFilename } from "../chat/assets"
+import { updateMedia } from "../chat/media-library"
 import { extractVideoFrame, stitchVideos, type VideoFrame } from "../chat/video-frames"
 import { mimeTypeFor } from "../files/workspace"
-import {
-	getAvailableAssetTags,
-	getMedia,
-	getMediaDetails,
-	listMedia,
-	mediaLabels,
-	updateMedia,
-} from "../chat/media-library"
-import type { MediaLibraryItem, MediaLibraryOptions } from "@clara/shared"
-import { isTemporalVisualMimeType } from "@clara/shared"
-import {
-	optionalBooleanArg,
-	optionalFiniteNumberArg,
-	optionalStringArg,
-	requiredStringArg,
-	type BuiltinTool,
-} from "./types"
+import { builtinToolDefinition } from "./native-registry.ts"
+import { optionalBooleanArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import { executeDomainTool } from "../core/domain-tools"
+import { domainObservations } from "../core/domain-client"
+import { mediaScope } from "../chat/media-catalog"
+import { breathingPresetDir } from "../integrations/breathing-presets"
 
-function pagination(value: unknown, field: string, fallback: number, max: number): number {
-	const number = optionalFiniteNumberArg(value, field) ?? fallback
-	if (!Number.isInteger(number) || number < (field === "limit" ? 1 : 0) || number > max)
-		throw new Error(`${field} must be an integer from ${field === "limit" ? 1 : 0} to ${max}`)
-	return number
-}
-
-const generationFields = [
-	"datetime",
-	"sha256",
-	"tool",
-	"prompt",
-	"job_id",
-	"backend_job_id",
-	"session_id",
-	"generation_parameters",
-] as const
-const mediaFields = [
-	"id",
-	"filename",
-	"description",
-	"people",
-	"tags",
-	"path",
-	"url",
-	"width",
-	"height",
-	"mimeType",
-	"sizeBytes",
-	"source",
-	"createdAt",
-	...generationFields,
-] as const
-const rankingFields = ["matched_keywords", "match_count"] as const
-type MediaField = (typeof mediaFields)[number] | (typeof rankingFields)[number]
-const fieldsSchema = {
-	type: "array",
-	minItems: 1,
-	items: { type: "string", enum: [...mediaFields, "all"] },
-	description: "",
-}
-
-function requestedFields(value: unknown, ranked = false): MediaField[] | undefined {
-	const available = ranked ? [...mediaFields, ...rankingFields] : [...mediaFields]
-	if (value === undefined) return undefined
-	if (
-		!Array.isArray(value) ||
-		!value.length ||
-		value.some((field) => typeof field !== "string" || ![...available, "all"].includes(field))
-	)
-		throw new Error('fields must be a nonempty array of media field names, or ["all"]')
-	if (value.includes("all")) {
-		if (value.length !== 1) throw new Error('Use ["all"] alone to select every field')
-		return available
+function nativeMediaTool(name: string): BuiltinTool {
+	return {
+		name,
+		get definition() {
+			return builtinToolDefinition(name)
+		},
+		async execute(args, ctx) {
+			ctx?.signal?.throwIfAborted()
+			return await executeDomainTool(name, args, ctx, {
+				scope: mediaScope(),
+				media: domainObservations().media,
+				context: { breathingDirectory: breathingPresetDir() },
+			})
+		},
 	}
-	return [...new Set(value)] as MediaField[]
-}
-
-async function mediaResult(
-	asset: MediaLibraryItem,
-	fields: MediaField[],
-	path?: string,
-): Promise<Record<string, unknown>> {
-	const data: Record<string, unknown> = {
-		...asset,
-		description: asset.description ?? "",
-		people: asset.people ?? [],
-		tags: asset.tags ?? [],
-	}
-	if (fields.some((field) => (generationFields as readonly string[]).includes(field)))
-		Object.assign(data, await getMediaDetails(asset.id))
-	else if (fields.includes("path")) data.path = path ?? (await getMedia(asset.id))?.path ?? null
-	return Object.fromEntries(fields.map((field) => [field, data[field] ?? null]))
 }
 
 export const mediaTools: BuiltinTool[] = [
-	{
-		name: "view_video",
-		definition: {
-			type: "function",
-			function: {
-				name: "view_video",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					required: ["asset_id"],
-					properties: { asset_id: { type: "string", description: "" } },
-				},
-			},
-		},
-		execute: async (args, ctx) => {
-			ctx?.signal?.throwIfAborted()
-			const asset = getAsset(requiredStringArg(args.asset_id, "asset_id"))
-			if (!asset || !isTemporalVisualMimeType(asset.mimeType))
-				throw new Error("view_video requires an owned video or GIF asset")
-			await access(getAssetLocalPath(asset.id))
-			return {
-				ok: true,
-				text: `Video loaded for visual inspection: ${asset.filename} (asset_id: ${asset.id}).`,
-				attachments: [{ assetId: asset.id, alt: asset.filename }],
-			}
-		},
-	},
+	nativeMediaTool("view_video"),
 	{
 		name: "media_stitch_videos",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_stitch_videos",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					required: ["ids"],
-					properties: {
-						ids: { type: "array", items: { type: "string", minLength: 1 }, minItems: 2, description: "" },
-						include_audio: { type: "boolean", description: "" },
-						filename: { type: "string", description: "" },
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("media_stitch_videos")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -173,28 +62,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "media_extract_frames",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_extract_frames",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					required: ["id"],
-					properties: {
-						id: { type: "string", description: "" },
-						frames: {
-							type: "array",
-							items: { type: "string", enum: ["first", "middle", "last"] },
-							minItems: 1,
-							maxItems: 3,
-							uniqueItems: true,
-							description: "",
-						},
-					},
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("media_extract_frames")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -231,157 +100,13 @@ export const mediaTools: BuiltinTool[] = [
 			}
 		},
 	},
-	{
-		name: "media_list",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_list",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						search: { type: "string", description: "" },
-						tags: { type: "array", items: { type: "string" }, description: "" },
-						people: { type: "array", items: { type: "string" }, description: "" },
-						keywords: { type: "array", items: { type: "string" }, description: "" },
-						fields: {
-							...fieldsSchema,
-							items: { type: "string", enum: [...mediaFields, ...rankingFields, "all"] },
-						},
-						kind: { type: "string", enum: ["all", "image", "audio", "video", "other"], description: "" },
-						source: { type: "string", enum: ["all", "generated", "uploaded"], description: "" },
-						limit: { type: "integer", minimum: 1, maximum: 100, description: "" },
-						offset: { type: "integer", minimum: 0, description: "" },
-					},
-				},
-			},
-		},
-		execute: async (args, ctx) => {
-			ctx?.signal?.throwIfAborted()
-			const kind = optionalStringArg(args.kind, "kind") ?? "all"
-			const source = optionalStringArg(args.source, "source") ?? "all"
-			if (!["all", "image", "audio", "video", "other"].includes(kind)) throw new Error("Invalid media kind")
-			if (!["all", "generated", "uploaded"].includes(source)) throw new Error("Invalid media source")
-			const keywords = mediaLabels(args.keywords, "keywords")
-			const ranked = keywords.length > 0
-			const fields =
-				requestedFields(args.fields, ranked) ??
-				(ranked ? ["id", "filename", ...rankingFields] : ["id", "filename"])
-			const tags = mediaLabels(args.tags, "tags")
-			const people = mediaLabels(args.people, "people")
-			const limit = pagination(args.limit, "limit", ranked ? 10 : 48, 100)
-			const offset = pagination(args.offset, "offset", 0, Number.MAX_SAFE_INTEGER)
-			const page = await listMedia({
-				search: optionalStringArg(args.search, "search"),
-				tags,
-				people,
-				keywords,
-				kind: kind as MediaLibraryOptions["kind"],
-				source: source as MediaLibraryOptions["source"],
-				limit,
-				offset,
-			})
-			return {
-				ok: true,
-				text: `Found ${page.total} media items; returned ${page.items.length}. Choose fields to retrieve other metadata, or use media_get for one item.`,
-				data: {
-					items: await Promise.all(page.items.map((asset) => mediaResult(asset, fields))),
-					total: page.total,
-					next_offset: offset + page.items.length < page.total ? offset + page.items.length : null,
-				},
-			}
-		},
-	},
-	{
-		name: "get_available_assets_tags",
-		definition: {
-			type: "function",
-			function: {
-				name: "get_available_assets_tags",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: { existing_tag: { type: "string", description: "" } },
-					required: ["existing_tag"],
-				},
-			},
-		},
-		execute: async (args, ctx) => {
-			ctx?.signal?.throwIfAborted()
-			const existingTag = requiredStringArg(args.existing_tag, "existing_tag")
-			const tags = await getAvailableAssetTags(existingTag)
-			return { ok: true, text: `Found ${tags.length} available tags.`, data: { tags } }
-		},
-	},
-	{
-		name: "media_get",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_get",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						id: { type: "string", description: "" },
-						include_generation: { type: "boolean", description: "" },
-						fields: fieldsSchema,
-					},
-					required: ["id"],
-				},
-			},
-		},
-		execute: async (args, ctx) => {
-			ctx?.signal?.throwIfAborted()
-			const id = requiredStringArg(args.id, "id")
-			const selected = requestedFields(args.fields)
-			const includeGeneration = optionalBooleanArg(args.include_generation, "include_generation") ?? false
-			const media = await getMedia(id)
-			if (!media) return { ok: false, text: `Media '${id}' not found.`, data: { id } }
-			const { asset, path } = media
-			const defaults: MediaField[] = [
-				"id",
-				"filename",
-				"description",
-				"people",
-				"tags",
-				"path",
-				"url",
-				...(asset.width == null ? [] : ["width" as const]),
-				...(asset.height == null ? [] : ["height" as const]),
-			]
-			if (includeGeneration)
-				defaults.push("datetime", "tool", "prompt", "job_id", "session_id", "generation_parameters")
-			return {
-				ok: true,
-				text: `Media details for ${asset.filename}.`,
-				data: await mediaResult(asset, selected ?? defaults, path),
-			}
-		},
-	},
+	nativeMediaTool("media_list"),
+	nativeMediaTool("get_available_assets_tags"),
+	nativeMediaTool("media_get"),
 	{
 		name: "media_update",
-		definition: {
-			type: "function",
-			function: {
-				name: "media_update",
-				description: "",
-				parameters: {
-					type: "object",
-					additionalProperties: false,
-					properties: {
-						id: { type: "string", description: "" },
-						description: { type: "string", description: "" },
-						people: { type: "array", items: { type: "string" }, description: "" },
-						tags: { type: "array", items: { type: "string" }, description: "" },
-					},
-					required: ["id"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("media_update")
 		},
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
@@ -407,20 +132,8 @@ export const mediaTools: BuiltinTool[] = [
 	},
 	{
 		name: "save_media",
-		definition: {
-			type: "function",
-			function: {
-				name: "save_media",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						path: { type: "string", description: "" },
-						filename: { type: "string", description: "" },
-					},
-					required: ["path"],
-				},
-			},
+		get definition() {
+			return builtinToolDefinition("save_media")
 		},
 		execute: async ({ path, filename }, ctx) => {
 			const source = requiredStringArg(path, "path")
