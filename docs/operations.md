@@ -15,7 +15,8 @@ queries use `~/.clara/core.sock`; both sockets have mode 0600. Go composes the
 auth/profile, settings, identity, instructions, workspace, agenda, cooking and
 conversation owners. Go also owns tool dispatch, live job registrations,
 host-wide resource leases, supervision, cancellation and result settlement.
-Node retains JavaScript playbooks, background/device hosts and subscriptions.
+Node retains JavaScript playbooks, background/device hosts and physical callbacks.
+Go owns live chat state, activity, transcript delivery and public subscriptions.
 Its physical callback handles retain accepted invocations and raw outcomes
 until the Go owner and result caller acknowledge canonical publication.
 A Go-only restart never runs Node's explicit pre-start/stop/post-stop commands.

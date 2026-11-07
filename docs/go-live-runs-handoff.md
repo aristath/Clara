@@ -1,8 +1,11 @@
 # Live chat runs and transport ownership
 
-The working tree routes run mutations, transcript HTTP, activity SSE, WebSocket,
+M3.5 is complete.
+
+Go routes run mutations, transcript HTTP, activity SSE, WebSocket,
 run views and inspector live projections through Go. Remaining Node callers use
 data facades and retain only their physical model handles and M4/M5 callbacks.
+Node retains scheduling and physical model handles, while Go owns live state and activity.
 
 ## Existing owners and callers
 
@@ -18,7 +21,7 @@ data facades and retain only their physical model handles and M4/M5 callbacks.
 | Browser and HTTP transports                                         | Native HTTP/WebSocket producers; `chat/run-stream.ts` byte forwarding               | Preserve NDJSON, SSE and all five multiplexed WebSocket channels, replay/reset, acknowledgements, chunking, backpressure and observer cleanup. |
 | Non-chat live producers                                             | Playbook streams, microphone and playback meters                                    | Keep the finite M4/M5 producer adapters; moving the shared transport must not remove their channels.                                           |
 
-## Native components under implementation
+## Native ownership
 
 `packages/conversations/live_runs.go` adds `LiveRuns` beside the existing
 conversation writer. It owns per-run state, pending batches, steering, replay,
@@ -50,7 +53,7 @@ Core's `live-runs` and `activity` private domain calls expose these owners throu
 the existing authenticated owner socket. Native run observations travel through
 the existing `domainObservations` endpoint and restore before live operations.
 The retained Node values are opaque native observations, without a second run
-lifecycle evaluator. The working tree also has native transcript HTTP and
+lifecycle evaluator. Core also has native transcript HTTP and
 activity SSE producers. The public multiplexed WebSocket, run-list/detail endpoints and inspector live
 phase/event projections now use these same native owners.
 
@@ -63,7 +66,7 @@ profile isolation, exact cancellation and out-of-order observation acknowledgeme
 Activity checks cover replay/live continuity, privacy, transient delivery,
 concurrent ordering, history expiry and disconnected-observer cleanup.
 
-The full unit suite passed 3,742 tests, and all 28 chat browser cases passed,
+The full unit suite passed 3,742 tests, and all 164 browser cases passed,
 including restart, reconnect and partial reply recovery. Actual Node CLI and
 Go-owner replacement checks passed. Native inspector qualification compares 58
 unchanged predecessor captures. Type checking and full source lint passed.
@@ -76,9 +79,18 @@ retention replies; publication receipts are released after successful retirement
 
 After those repairs, a complete source review round against the pinned TS
 predecessor, in isolation, across the application and for simplification found
-no further issues. The full all-module Go race/vet/filesystem gate and type
-check passed. The normal commit gate, integration, cleanup and deployment still
-require qualification on the final unchanged candidate. In particular, the
-retention callback boundary uses asynchronous native mutations so Node can
+no further issues on tree `5c461f7149e5f087eb724db41ac0e66b8f74d3a2`.
+The normal Node 24.22.2 commit gate passed all-module Go race/vet/filesystem,
+types/shared types, lint, formatting, documentation, production build, unit and
+browser checks without changing that tree. The three unit skips and one browser
+skip predate this work.
+
+The retention callback boundary uses asynchronous native mutations so Node can
 answer its data-retention callback; a synchronous Node mutation must not block
 the callback needed to acknowledge that same mutation.
+
+Recoverable publication failures keep accepted output pending until it can be
+saved. A Go-only replacement reattaches to the surviving model handles; a new
+physical model host settles abandoned runs as interrupted. Activity replay uses
+the Go owner's instance, so its replacement uses the existing restart/reset
+protocol. Transcript replay is restored from retained native observations.

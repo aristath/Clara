@@ -281,9 +281,10 @@ around the existing conversations, context, response, MCP and process packages.
       after all callers can use the same Go execution owner.
       [Execution handoff](go-host-handoff.md#m34-execution-owner-qualification)
       records the native owner, retained physical adapters and release evidence.
-- [ ] **M3.5** Move run state, live activity, event batching, steering queues,
+- [x] **M3.5** Move run state, live activity, event batching, steering queues,
       subscribers, transcript delivery and live transport producers. Preserve user
       and private-run isolation, ordering, acknowledgements and exact-run cancellation.
+      [Live ownership handoff](go-live-runs-handoff.md).
 - [ ] **M3.6** Move saved tool-result retrieval, attachments, checkpoint recovery,
       failed-run resume and delivery acknowledgements. Reuse accepted job results;
       test lost replies, delayed publication, host/worker restart and unavailable
@@ -296,8 +297,8 @@ around the existing conversations, context, response, MCP and process packages.
       edit/delete during a run, reconnect, cancellation and recovery in the release.
 
 Do not serialize TS function closures into a Go scheduler. The Go execution host
-now owns tool dispatch and resource leases; Node retains live chat state and
-queue coordination until the remaining M3 handoffs. Any temporary Go/legacy
+now owns tool dispatch, resource leases and live run state; Node retains model
+handles and broader chat scheduling until the remaining M3 handoffs. Any temporary Go/legacy
 invocation boundary uses data, stable invocation IDs and outcomes.
 For nested Go jobs → legacy playbooks → Go child jobs, preserve parent linkage,
 coordinator exemptions, cancellation and result receipts; test for deadlock and
@@ -496,7 +497,7 @@ release record; this document should remain a usable checklist.
 | M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
-| M3 | M3.1-M3.4 complete; M3.5-M3.8 remain | `19fa708a` (M3.3/M3.4) | Native race, unit and browser checks | Native tool execution, publication acknowledgement and recovery |
+| M3 | M3.1-M3.5 complete; M3.6-M3.8 remain | `c97c0e24` (M3.5) | Native race, unit and browser checks | Native run state, transcript replay and activity recovery |
 | M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                           |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
