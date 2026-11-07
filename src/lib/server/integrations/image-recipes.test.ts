@@ -203,3 +203,44 @@ it("keeps healthy choices visible and reports damaged model definitions", () => 
 	expect(imageCatalogContext()).toContain("soft | Soft brush")
 	expect(imageCatalogContext()).toContain("Image pipeline broken needs repair")
 })
+
+it("keeps manual adapters in the editor while exposing only presets to the agent", () => {
+	put("drawing.json", {
+		operations: ["generate", "edit"],
+		defaults: { preset: "watercolor" },
+		fields: [
+			{ key: "preset", label: "Preset", catalog: "presets.json" },
+			{ key: "adapters", label: "Adapters", catalog: "brushes.json", agent: false },
+		],
+		properties: Object.fromEntries(
+			["generate", "edit"].map((operation) => [
+				operation,
+				{
+					preset: { type: "string" },
+					adapters: { type: "array", items: { type: "object", properties: { id: { type: "string" } } } },
+				},
+			]),
+		),
+	})
+	put("presets.json", [
+		{
+			id: "watercolor",
+			name: "Watercolor",
+			description: "Soft watercolor with natural faces.",
+			adapters: [{ id: "soft", strength: 1 }],
+			keywords: ["hidden phrase"],
+		},
+	])
+	const catalog = readImageRecipe()
+	expect(catalog.models[0].fields.find((f) => f.key === "adapters")?.choices).toHaveLength(1)
+	const context = imageCatalogContext(catalog)
+	expect(context).toContain("watercolor | Soft watercolor with natural faces.")
+	expect(context).toContain("Default preset: watercolor.")
+	for (const hidden of ["soft |", "hidden phrase", "strength_adapter", "triggers", "content choices for adapters"])
+		expect(context).not.toContain(hidden)
+	for (const name of ["generate_image", "edit_image"] as const) {
+		const tool = imageToolDefinition(name)
+		expect(tool).toMatchObject({ function: { parameters: { properties: { preset: { enum: ["watercolor"] } } } } })
+		expect(tool.type === "function" && tool.function.parameters?.properties).not.toHaveProperty("adapters")
+	}
+})

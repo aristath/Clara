@@ -79,18 +79,27 @@
       ]
     },
     {
+      "key": "preset",
+      "label": "Preset",
+      "catalog": "presets.json"
+    },
+    {
+      "key": "strength",
+      "label": "Preset strength",
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+    },
+    {
       "key": "adapters",
       "label": "Adapters and styles",
-      "catalog": "adapters.json"
+      "catalog": "adapters.json",
+      "agent": false
     }
   ],
   "defaults": {
-    "adapters": [
-      {
-        "id": "softwatercolor"
-      }
-    ],
-    "reid_strength": 1
+    "reid_strength": 1,
+    "preset": "watercolor"
   },
   "properties": {
     "generate": {
@@ -139,6 +148,16 @@
           ],
           "additionalProperties": false
         }
+      },
+      "preset": {
+        "type": "string",
+        "description": "Image preset ID from the context catalogue. Omit for the configured default."
+      },
+      "strength": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 2,
+        "description": "Optional strength for the preset’s adjustable adapter. Other adapter strengths stay fixed."
       }
     },
     "edit": {
@@ -190,6 +209,16 @@
           ],
           "additionalProperties": false
         }
+      },
+      "preset": {
+        "type": "string",
+        "description": "Image preset ID from the context catalogue. Omit for the configured default."
+      },
+      "strength": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 2,
+        "description": "Optional strength for the preset’s adjustable adapter. Other adapter strengths stay fixed."
       }
     }
   },

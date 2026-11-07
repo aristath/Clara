@@ -47,16 +47,17 @@ it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
 		const execute = vi.spyOn(exposure, "execute")
 		const frame = await prepareSystemContext({ settings, workspace: "/tmp", exposure })
 		const prompt = frame.render()
-		for (const item of ["emotion-smirk | ", "darkbrush | ", "softwatercolor | ", "Art Deco watercolor style"])
-			expect(prompt).toContain(item)
-		expect(prompt.split("emotion-smirk | ")).toHaveLength(2)
+		for (const item of ["watercolor | ", "cel-anime | "]) expect(prompt).toContain(item)
+		expect(prompt.split("watercolor | ")).toHaveLength(2)
+		for (const raw of ["realism-engine |", "softwatercolor |", "Art Deco watercolor style", "Trigger:"])
+			expect(prompt).not.toContain(raw)
 		expect(exposure.visibleTools().map((tool) => (tool.type === "function" ? tool.function.name : ""))).toEqual(
 			expect.arrayContaining(["generate_image", "edit_image"]),
 		)
 		expect(execute).not.toHaveBeenCalled()
 		expect(
 			(await prepareSystemContext({ settings, workspace: "/tmp", exposure, toolsEnabled: false })).render(),
-		).not.toContain("emotion-smirk | ")
+		).not.toContain("watercolor | ")
 	},
 )
 
@@ -80,11 +81,11 @@ it("omits image selection data when both image tools are denied and keeps it for
 			},
 		})
 		const prompt = (await prepareSystemContext({ settings, workspace: "/tmp", exposure })).render()
-		expect(prompt.includes("emotion-smirk | ")).toBe(edit === "allow")
+		expect(prompt.includes("watercolor | ")).toBe(edit === "allow")
 	}
 })
 
-it("keeps every image choice visible when the detailed catalog cannot fit the context budget", async () => {
+it("keeps every image preset visible within the context budget", async () => {
 	const { readImageRecipe } = await import("../integrations/image-recipes")
 	const exposure = createRunToolExposure({
 		mcpServers: [],
@@ -109,7 +110,7 @@ it("keeps every image choice visible when the detailed catalog cannot fit the co
 		},
 	)
 	const header = selected.messages[0].content as string
-	expect(header.length).toBeLessThan(frame.render().length)
+	expect(header.length).toBeLessThanOrEqual(frame.render().length)
 	for (const choice of readImageRecipe().choices.krea) expect(header, choice.id).toContain(`${choice.id} | `)
 	expect(selected.messages.findLast((message) => message.role === "user")).toMatchObject({
 		role: "user",

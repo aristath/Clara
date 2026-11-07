@@ -16,6 +16,7 @@ export function imageToolDefinition(name: "generate_image" | "edit_image"): Open
 	for (const pipeline of Object.values(catalog.pipelines)) {
 		if (!pipeline.config.operations.includes(operation)) continue
 		Object.assign(parameters.properties, pipeline.config.properties[operation])
+		for (const field of pipeline.config.fields) if (field.agent === false) delete parameters.properties[field.key]
 	}
 	const modelIds = catalog.models
 		.filter(

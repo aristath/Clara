@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "generate_image",
-      "description": "Generate, save and attach an image. Select matching content/styles from the catalog in context; combine adapters [{id, strength?}]. Default strengths and triggers are automatic. Omit entities for Clara; [] for no saved identity. Other settings have defaults. Never resubmit accepted or uncertain work. Seed -1 is random.",
+      "description": "Generate, save and attach an image. Choose a preset from context. Optional strength adjusts its designated adapter; other strengths and keywords are automatic. Omit entities for Clara; [] for no saved identity. Other settings have defaults. Never resubmit accepted or uncertain work. Seed -1 is random.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -38,7 +38,7 @@
     "type": "function",
     "function": {
       "name": "edit_image",
-      "description": "Edit, save and attach one image using instruction and input_path. Select content/styles from the catalog in context; combine adapters [{id, strength?}]. Default strengths and triggers are automatic. The source establishes appearance. Other settings have defaults. Never resubmit accepted or uncertain work. Seed -1 is random. input_path is an asset ID or local path.",
+      "description": "Edit, save and attach one image using instruction and input_path. Choose a preset from context. Optional strength adjusts its designated adapter; other strengths and keywords are automatic. The source establishes appearance. Other settings have defaults. Never resubmit accepted or uncertain work. Seed -1 is random. input_path is an asset ID or local path.",
       "parameters": {
         "type": "object",
         "properties": {

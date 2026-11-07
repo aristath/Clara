@@ -97,9 +97,19 @@ it("derives edit sizing while keeping styles independent of ReID", () => {
 
 })
 it("uses configured defaults and respects explicit empty or zero-strength selections", () => {
-	expect((compose({ prompt: "Scene" }).result.adapters as { id: string }[]).map((item) => item.id)).toEqual([
-		"softwatercolor",
-	])
+	expect(compose({ prompt: "Scene" }).result).toMatchObject({
+		adapters: [
+			{ id: "realism-engine", strength: 0.8 },
+			{ id: "softwatercolor", strength: 1 },
+		],
+		parameters: { preset: "watercolor", strength: 1 },
+	})
+	expect(compose({ prompt: "Scene", strength: 0.6 }).result).toMatchObject({
+		adapters: [
+			{ id: "realism-engine", strength: 0.8 },
+			{ id: "softwatercolor", strength: 0.6 },
+		],
+	})
 	expect(compose({ prompt: "Scene", adapters: [] }).result).toMatchObject({ prompt: "Scene", adapters: [] })
 	expect(compose({ prompt: "Scene", adapters: [{ id: "retroanime", strength: 0 }] }).result).toMatchObject({
 		prompt: "Scene",
@@ -108,6 +118,65 @@ it("uses configured defaults and respects explicit empty or zero-strength select
 	expect(compose({ prompt: "Scene", adapters: [{ id: "retroanime", strength: 0 }] }).result.parameters).toMatchObject(
 		{ adapters: [{ id: "retroanime", strength: 0 }], styles: [] },
 	)
+})
+it.each(["krea-kreanima-v2", "krea-kreation-v4"])("uses the default preset with %s too", (model) => {
+	expect(compose({ prompt: "Scene", model }).result).toMatchObject({
+		adapters: [
+			{ id: "realism-engine", strength: 0.8 },
+			{ id: "softwatercolor", strength: 1 },
+		],
+		parameters: { preset: "watercolor" },
+	})
+})
+it("resolves presets, applies only their adjustable strength, and adds keywords once", () => {
+	const { result } = compose({ prompt: "Scene\n\nArt Deco watercolor style", preset: "watercolor", strength: "0.7" })
+	expect(result).toMatchObject({
+		prompt: "Scene\n\nArt Deco watercolor style",
+		adapters: [
+			{ id: "realism-engine", strength: 0.8 },
+			{ id: "softwatercolor", strength: 0.7 },
+		],
+		parameters: { preset: "watercolor", strength: 0.7 },
+	})
+	expect(compose({ prompt: "Scene", preset: "cel-anime" }).result).toMatchObject({
+		prompt: "Scene\n\nPurple retro anime style",
+		adapters: [{ id: "retroanime", strength: 1 }],
+	})
+	expect(compose({ prompt: "Scene", preset: "watercolor", strength: 0 }).result).toMatchObject({
+		prompt: "Scene",
+		adapters: [{ id: "realism-engine", strength: 0.8 }],
+	})
+})
+it("uses presets for edits and freezes their definitions for queued work and regeneration", () => {
+	const folder = join(cwd, "presets")
+	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
+	const entry = join(folder, "files.mjs")
+	const request = call(
+		"prepare",
+		{ operation: "edit", instruction: "Blue shirt", input_path: "owned", preset: "cel-anime", strength: 0.6 },
+		entry,
+	)
+	writeFileSync(join(folder, "presets.json"), "[]")
+	writeFileSync(join(folder, "adapters.json"), "[]")
+	const result = call(
+		"compose",
+		{
+			REQUEST: request,
+			IDENTITIES: [],
+			IMAGE_SOURCE: { path: "/owned.png", width: 256, height: 256 },
+			RUN_ID: "preset",
+		},
+		entry,
+	)
+	expect(result).toMatchObject({
+		prompt: "Blue shirt\n\nPurple retro anime style",
+		adapters: [{ id: "retroanime", strength: 0.6 }],
+	})
+	const generation = (result.parameters as Record<string, unknown>).image_generation
+	expect(
+		compose({ operation: "edit", instruction: "Ignored", input_path: "owned", image_generation: generation })
+			.result,
+	).toMatchObject({ prompt: result.prompt, adapters: result.adapters })
 })
 it.each([
 	["krea", "krea2_moody_v3_fp8.safetensors"],
@@ -250,8 +319,8 @@ it("freezes only selected definitions and weights from a large editable catalog"
 	writeFileSync(join(folder, "krea2.json"), JSON.stringify(config))
 	const prepared = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
 	const pipeline = prepared.pipeline as { sources: Record<string, string> }
-	expect(JSON.parse(pipeline.sources["adapters.json"])).toHaveLength(1)
-	expect(Object.keys((JSON.parse(pipeline.sources["krea2.json"]) as typeof config).weights)).toHaveLength(4)
+	expect(JSON.parse(pipeline.sources["adapters.json"])).toHaveLength(2)
+	expect(Object.keys((JSON.parse(pipeline.sources["krea2.json"]) as typeof config).weights)).toHaveLength(5)
 	expect(JSON.stringify(prepared).length).toBeLessThan(100000)
 	// A selected entry cannot change after preparation, even when its catalog is edited.
 	writeFileSync(join(folder, "adapters.json"), "[]")

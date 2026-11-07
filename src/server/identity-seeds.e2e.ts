@@ -1599,17 +1599,41 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_get")).toEqual([])
 })
 
-it("supplies the entire bundled catalog before the first image call, without generating an image", async () => {
+it("supplies only the preset catalogue before the first image call, without generating an image", async () => {
 	const { imageCatalogContext } = await import("$lib/server/integrations/image-recipes")
 	const { readFolderPlaybookFile } = await import("$lib/server/playbooks/folder-files")
 	const before = generations.length
-	const entries = JSON.parse(readFolderPlaybookFile("generate-clara-image", "adapters.json").content) as {
+	const entries = JSON.parse(readFolderPlaybookFile("generate-clara-image", "presets.json").content) as {
 		id: string
 	}[]
-	expect(entries.length).toBeGreaterThan(70)
+	expect(entries).toHaveLength(2)
 	const context = imageCatalogContext()
 	for (const entry of entries) expect(context, entry.id).toContain(`${entry.id} | `)
-	expect(context).toContain("Art Deco watercolor style")
+	expect(context).not.toContain("Art Deco watercolor style")
+	expect(context).not.toContain("realism-engine |")
 	expect(context).not.toContain("safetensors")
 	expect(generations).toHaveLength(before)
+})
+
+it.each(["generate_image", "edit_image"] as const)("resolves a preset through the native %s tool", async (name) => {
+	const result = await nativeImage(
+		name,
+		name === "generate_image"
+			? { prompt: "A teapot", entities: [], preset: "watercolor", strength: 0.7 }
+			: { instruction: "Blue shirt", input_path: ids.best, preset: "cel-anime", strength: 0.7 },
+	)
+	expect(result.ok, result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject(
+		name === "generate_image"
+			? {
+					adapters: [
+						{ id: "realism-engine", strength: 0.8 },
+						{ id: "softwatercolor", strength: 0.7 },
+					],
+				}
+			: { adapters: [{ id: "retroanime", strength: 0.7 }] },
+	)
+	expect(generations.at(-1)!.prompt).toContain(
+		name === "generate_image" ? "Art Deco watercolor style" : "Purple retro anime style",
+	)
 })

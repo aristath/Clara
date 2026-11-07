@@ -1,0 +1,36 @@
+[
+  {
+    "id": "watercolor",
+    "name": "Watercolor",
+    "description": "Soft Art Deco watercolor with natural faces and fine detail.",
+    "adapters": [
+      {
+        "id": "realism-engine",
+        "strength": 0.8
+      },
+      {
+        "id": "softwatercolor",
+        "strength": 1
+      }
+    ],
+    "keywords": [
+      "Art Deco watercolor style"
+    ],
+    "strength_adapter": "softwatercolor"
+  },
+  {
+    "id": "cel-anime",
+    "name": "Cel Anime",
+    "description": "Retro cel anime with strong outlines, painted backgrounds and a violet-purple palette.",
+    "adapters": [
+      {
+        "id": "retroanime",
+        "strength": 1
+      }
+    ],
+    "keywords": [
+      "Purple retro anime style"
+    ],
+    "strength_adapter": "retroanime"
+  }
+]
