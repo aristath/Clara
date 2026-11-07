@@ -137,10 +137,14 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 		Retain:  x.handler.retainExecution,
 		Publish: x.publishPendingResults,
 		Acknowledge: func(ctx context.Context, job *j.Object) error {
+			callerPublication := false
 			if job.Get("name") != "image_render" && job.Get("name") != "video_render" {
 				if next, err := x.toolContinuation(ctx, job); err != nil {
 					return err
-				} else if next.Get("publicationJobId") != nil {
+				} else {
+					callerPublication = next.Get("publicationJobId") != nil
+				}
+				if callerPublication && rawWorkflowResultMode(stringValue(job.Get("name")), nil) == "" {
 					// The raw callback's caller acknowledges its own canonical
 					// publication. Job settlement already releases its resources.
 					return nil
@@ -157,6 +161,9 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 						return err
 					}
 				}
+			}
+			if callerPublication {
+				return nil
 			}
 			if ready, err := x.acknowledgeTool(ctx, job); err != nil || !ready {
 				return err
@@ -274,8 +281,9 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 	if stopRequested {
 		x.host.StopAdmission()
 	}
+	observing := x.host.ObservationContext()
 	if input.Get("command") == "invoke" || input.Get("command") == "ack-invoke" || input.Get("command") == "cancel-invoke" {
-		return x.directInvocation(ctx, user, input)
+		return x.directInvocation(user, input)
 	}
 	profile, err := x.profile(user)
 	if err != nil {
@@ -303,7 +311,7 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 			}()
 		}
 	case "dispatch":
-		value, err = profile.Dispatch(h.done, objectValue(input.Get("input")))
+		value, err = profile.Dispatch(observing, objectValue(input.Get("input")))
 	case "wait":
 		wait := ctx
 		var cancel context.CancelFunc
@@ -313,13 +321,13 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 		}
 		value, err = profile.Wait(wait, stringValue(input.Get("id")))
 	case "cancel":
-		value, err = profile.Cancel(h.done, stringValue(input.Get("id")))
+		value, err = profile.Cancel(observing, stringValue(input.Get("id")))
 	case "cancel-input":
 		job, problem := profile.Enqueue(objectValue(input.Get("input")).Copy().Merge(j.New("cancelRequested", true)))
 		if problem != nil {
 			err = problem
 		} else {
-			value, err = profile.Cancel(h.done, stringValue(job.Get("id")))
+			value, err = profile.Cancel(observing, stringValue(job.Get("id")))
 		}
 	case "start", "supervise":
 		if h.executionProfiles == nil {
@@ -327,7 +335,7 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 		} else {
 			if !stopRequested && !x.stopped.Load() {
 				x.started.Do(func() {
-					go x.host.Run(h.done, filepath.Join(h.root, "users"), func(ready context.Context) ([]any, error) {
+					go x.host.Run(observing, filepath.Join(h.root, "users"), func(ready context.Context) ([]any, error) {
 						if err := h.restoreObservations(ready); err != nil {
 							return nil, err
 						}
@@ -384,20 +392,20 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 	if err != nil {
 		var unavailable *conversations.JobStorageError
 		if selected != nil && !errors.As(err, &unavailable) && !errors.Is(err, conversations.ErrJobDetached) {
-			if _, cleanup := x.acknowledgeTool(h.done, objectValue(input.Get("input"))); cleanup != nil {
+			if _, cleanup := x.acknowledgeTool(observing, objectValue(input.Get("input"))); cleanup != nil {
 				return executionFailure(input, cleanup)
 			}
 		}
 		return executionFailure(input, err)
 	}
 	if selected != nil && executionTerminal(objectValue(value)) {
-		if _, err := x.acknowledgeTool(h.done, objectValue(value)); err != nil {
+		if _, err := x.acknowledgeTool(observing, objectValue(value)); err != nil {
 			return executionFailure(input, err)
 		}
 	}
 	if id := stringValue(input.Get("callId")); id != "" && input.Get("command") != "start" && input.Get("command") != "supervise" && input.Get("command") != "stop" {
 		next := j.New("domain", "execution-host", "command", "result", "user", user, "callId", id, "value", value)
-		if _, err := h.callback(h.done, "domainObservations", user, j.New("pending", next)); err != nil {
+		if _, err := h.callback(observing, "domainObservations", user, j.New("pending", next)); err != nil {
 			return executionFailure(input, conversations.JobStorageUnavailable(err.Error()))
 		}
 		return j.New("result", value, "next", next)
@@ -434,6 +442,19 @@ func (x *executionRuntime) publishPendingResults(ctx context.Context, job *j.Obj
 	owner := objectValue(job.Get("owner"))
 	for _, value := range active {
 		request := objectValue(value)
+		origin := objectValue(request.Get("toolInvocation"))
+		if executionTerminal(job) && request.Get("publicationJobId") == job.Get("id") && request.Get("callId") == jobInvocation(job) &&
+			origin.Get("user") == user && origin.Get("name") == job.Get("name") && request.Get("stage") != "workflow-result" {
+			if mode := rawWorkflowResultMode(stringValue(job.Get("name")), objectValue(request.Get("completed"))); mode != "" {
+				result := rawWorkflowResult(mode, objectValue(job.Get("result")))
+				next := request.Copy().Merge(j.New("stage", "workflow-result", "completed", result.Copy()))
+				publication := context.WithValue(ctx, executionObservationKey{}, x.host.ObservationContext())
+				reply := x.handler.retainToolReply(publication, request, result.Copy().Merge(j.New("next", next)))
+				if reply.Get("receiptPending") == true {
+					return conversations.JobStorageUnavailable(stringValue(reply.Get("error")))
+				}
+			}
+		}
 		if request.Get("domain") != "execution-host" || request.Get("user") != user || request.Get("command") == "result" {
 			continue
 		}

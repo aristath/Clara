@@ -6,7 +6,9 @@ Model settings and chat interfaces use their existing configuration owners.
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 The Go conversation package owns durable chat-run lifecycle and restart recovery.
-Core retains live run objects, tool execution, stream replay, and event delivery.
+Node retains live chat-run objects, stream replay and event delivery. The Go
+execution host owns tool registrations, dispatch, resource leases, cancellation
+and result settlement; chat publication uses that same owner.
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.

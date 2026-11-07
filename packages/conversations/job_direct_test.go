@@ -9,6 +9,84 @@ import (
 	"time"
 )
 
+func TestJobHostCallbackAndModelWaitForTheirOwnResultBoundary(t *testing.T) {
+	var calls atomic.Int32
+	var completed atomic.Bool
+	_, profile := executionFixture(t, JobEffects{
+		Execute: func(context.Context, *Object) (any, error) {
+			calls.Add(1)
+			return New("ok", true, "text", "Accepted once", "data", New("items", []any{New("id", "original-target")})), nil
+		},
+		Poll: func(context.Context, *Object) (*Object, error) {
+			if completed.Load() {
+				return New("ok", true, "text", "Observed completion"), nil
+			}
+			return nil, nil
+		},
+	}, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	input := executionInput("callback-boundary").Merge(New("name", "mcp__sentinel__task_runs_enqueue"))
+	accepted, err := profile.DispatchCallback(ctx, input)
+	if err != nil || accepted.Get("status") != "pending" || obj(accepted.Get("result")).Get("text") != "Accepted once" {
+		t.Fatal("raw callback waited for the external action or lost its accepted result", string(Encode(accepted)), err)
+	}
+	model := make(chan *Object, 1)
+	go func() {
+		result, err := profile.Dispatch(ctx, input)
+		if err != nil {
+			result = New("error", err.Error())
+		}
+		model <- result
+	}()
+	select {
+	case result := <-model:
+		t.Fatal("model-facing caller returned external acceptance as completion", string(Encode(result)))
+	default:
+	}
+	completed.Store(true)
+	select {
+	case result := <-model:
+		if result.Get("status") != "succeeded" || obj(result.Get("result")).Get("text") != "Observed completion" || calls.Load() != 1 {
+			t.Fatal("model-facing caller lost the single actual completion", string(Encode(result)), calls.Load())
+		}
+	case <-ctx.Done():
+		t.Fatal("model-facing caller did not observe completion")
+	}
+}
+
+func TestJobHostStopReleasesPendingWaitersWithoutCancellingAcceptedWork(t *testing.T) {
+	host, profile := executionFixture(t, JobEffects{
+		Execute: func(context.Context, *Object) (any, error) {
+			return New("ok", true, "text", "Accepted once", "data", New("items", []any{New("id", "original-target")})), nil
+		},
+		Poll: func(context.Context, *Object) (*Object, error) { return nil, nil },
+	}, 1)
+	input := executionInput("pending-stop").Merge(New("name", "mcp__sentinel__task_runs_enqueue"))
+	job := enqueueExecution(t, profile, input)
+	finished := make(chan error, 1)
+	go func() { _, err := profile.Dispatch(context.Background(), input); finished <- err }()
+	executionStatus(t, profile, str(job.Get("id")), "pending")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	defer host.Detach(context.Background())
+	if err := host.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-finished:
+		if !errors.Is(err, ErrJobShutdown) {
+			t.Fatal("pending waiter lost its shutdown cause", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("pending waiter remained with a stopped execution host")
+	}
+	current, err := profile.call("getMetadata", job.Get("id"))
+	if err != nil || obj(current).Get("status") != "pending" || obj(current).Get("cancelRequested") == true {
+		t.Fatal("shutdown cancelled or discarded accepted external work", string(Encode(current)), err)
+	}
+}
+
 func TestDirectCallbacksShareDrainAndDoNotTakeAnOrdinarySlot(t *testing.T) {
 	for _, detach := range []bool{false, true} {
 		t.Run(map[bool]string{false: "stop", true: "detach"}[detach], func(t *testing.T) {

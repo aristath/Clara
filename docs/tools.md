@@ -9,9 +9,9 @@ The Go [registry](../packages/core/domains/tool_registry.go) reads canonical
 [tool schemas and categories](../data/tools/registry.json), applies descriptions
 from [data/llm-strings.json](../data/llm-strings.json), and prepares contextual
 and editable media definitions. Remaining TypeScript callers use that owner;
-there is no separate UI registry. Callback migration is in progress under M3.3;
-the existing execution host still owns dispatch, cancellation and resource leases
-until M3.4. `GET /api/tools` exposes catalog metadata and MCP status to
+there is no separate UI registry. The [Go execution host](tool-jobs.md) owns
+dispatch, cancellation, resource leases and result settlement. `GET /api/tools`
+exposes catalog metadata and MCP status to
 administration clients.
 
 The native file callbacks reuse shared storage and the workspace owner's retained
@@ -46,8 +46,8 @@ reader progress instead of advancing it again.
 
 MCP presentation uses the native registry for names, descriptions and schemas.
 Its native invocation path retains the connected generation and raw result before
-permission rechecks and local media publication, respectively. Physical execution
-and production callback cutover remain coordinated with M3.4; existing internal
+permission rechecks and local media publication, respectively. The Go driver
+dispatches physical calls through retained provider handles; existing internal
 MCP consumers retain their current adapter until those callers move.
 
 Native invocation also prepares identity-reference selection with the existing
@@ -105,9 +105,9 @@ existing conversations bridge. Permission defaults reuse the settings package. E
 calculation shares a normalized profile and its conversation reads; no policy cache
 survives between requests.
 
-Core retains executable bindings, MCP connections, cancellation, and the run-local
-discovered/used tool names. Calculation-worker replacement preserves those names
-without replaying effects. A new Core run starts fresh. Execution checks current
+The calling run retains selected MCP handles and discovered/used tool names.
+Go owns callback dispatch and cancellation; the retained physical handle preserves
+an accepted call across Go replacement. A new run starts fresh. Execution checks current
 authorization again, including after an awaited MCP reconnect.
 
 Permissions filter exact operational names before advertising. Revealing schemas does

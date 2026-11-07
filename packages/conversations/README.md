@@ -88,12 +88,16 @@ and damaged checkpoints defer recovery or cleanup rather than authorize another
 action. Inventory discovery finishes before shared resources become available;
 independent work can continue while an affected inventory awaits repair.
 
-The execution host retains physical tool/provider calls, model requests, live
-registrations, promises, timers, abort controllers, host-wide resource leases,
-context inference, memory recall and subscription delivery. Go replacement cannot
-forget an executing action or release its lease. Returned outcomes and accepted
+The Go `JobHost` owns live tool registrations, dispatch, waits, supervision,
+host-wide resource leases, cancellation, shutdown and canonical result handoff.
+Retained playbook/device hosts keep physical handles and raw outcomes; remaining
+chat/background hosts supply model requests, recall and subscription delivery.
+Go replacement detaches its observers and reattaches accepted actions without
+releasing their leases or executing them again. Returned outcomes and accepted
 deliveries remain retained until local publication is confirmed, including during
 shutdown. Local acknowledgement failures do not repeat accepted external effects.
+Raw callback dispatch returns canonical external acceptance; model-facing dispatch
+waits for external completion. Both use the same admission, leases and waiters.
 
 Tool permissions, contextual eligibility and catalog/exposure calculations reuse
 native settings and privacy rules. The host retains schemas, connections and

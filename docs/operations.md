@@ -13,15 +13,21 @@ owner. Its main PID is the public Go listener. It wants/orders the temporary
 Node Core inside the toolbox on private `~/.clara/legacy-core.sock`. Go owner
 queries use `~/.clara/core.sock`; both sockets have mode 0600. Go composes the
 auth/profile, settings, identity, instructions, workspace, agenda, cooking and
-conversation owners. Node retains
-background execution, other native workers, subscriptions and host-wide resource leases.
+conversation owners. Go also owns tool dispatch, live job registrations,
+host-wide resource leases, supervision, cancellation and result settlement.
+Node retains JavaScript playbooks, background/device hosts and subscriptions.
+Its physical callback handles retain accepted invocations and raw outcomes
+until the Go owner and result caller acknowledge canonical publication.
 A Go-only restart never runs Node's explicit pre-start/stop/post-stop commands.
 The legacy unit is static and is pulled in by Go, rather than independently enabled.
 
-Go drains ordinary HTTP and closes upgraded tunnels; persistent execution stays
-in Node. Both processes have a 25-second application shutdown budget within their
-30-second service stop timeout. A full release waits for useful work and restarts
-both owners; a replaced Go connection is not an application cancellation command.
+Go drains ordinary HTTP and closes upgraded tunnels. A Go-only restart detaches
+execution observers and checkpoints native state; the replacement reattaches to
+the surviving physical handles without redispatching accepted actions or releasing
+their resources. Both processes have a 25-second application shutdown budget
+within their 30-second service stop timeout. A full release waits for useful work
+and drains execution before stopping both owners; a replaced connection is not
+an application cancellation command.
 Readiness comes from the authenticated application health contract through Go.
 An unavailable legacy listener returns an unavailable response, not fake health.
 
@@ -172,10 +178,12 @@ When deployment is authorized:
 systemctl --user restart clara-legacy-core.service clara.service
 ```
 
-The units start Go before the legacy execution host and stop legacy first.
+The units start Go before the Node callback host and stop Node first.
 Keep Go's stores and Node's private callback listener alive until accepted work
 has settled. Install both updated unit templates and reload the user daemon
-when changing this ordering; restarting Go alone leaves Node jobs running.
+when changing this ordering. Node shutdown stops admissions and drains the Go
+execution host before closing its callback listener and integrations. Restarting
+Go alone preserves physical invocations for the replacement execution owner.
 
 Then prove the effective unit/process started the intended build, authenticated
 health/affected API behavior, and the web bundle actually served. Build success,
@@ -183,32 +191,17 @@ Git SHA, and running service status each prove different things. Perform this on
 affected capability and served artifact, then stop when it passes. Android packaging/install and model provisioners are
 separate release operations; see their guides.
 
-### First M1 cutover and rollback
-
-Qualify the combined candidate against disposable data and controlled providers
-first. After obtaining the release slot and a fresh full idle observation, stop
-the old `clara.service` **while its old Node unit is still installed**. Wait for
-the actual Node process to exit. Changing the unit before that stop can lose its
-container-process cleanup command.
-
-Install the versioned Go and legacy unit templates and update self-update ordering.
-Inspect and retire the obsolete Node-only
-`clara.service.d/single-gpu.conf` ExecStart override; the media configuration helper
-no longer installs it. Preserve unrelated embeddings, inference and system
-configuration. Reload the manager, then start legacy and Go in order. Keep the
-same home, checkout, public address, credential and canonical data. Prove the
-public listener is the new Go process and exactly one private Node owner remains.
+### Restart and rollback
 
 For an ordinary full application release, the two-unit restart command above
 stops Node before Go and starts Go before Node. This also ensures a changed TS
 build is actually loaded. `systemctl --user restart clara.service` is a Go-only
-operation: accepted legacy jobs keep running and clients reconnect. Do not use
+operation: accepted physical actions keep their handles and clients reconnect. Do not use
 that operation as a substitute for activating a changed legacy build.
 
 Rollback first quiesces/stops both units and waits for their actual processes.
-Restore the chosen versioned code and prior Node unit with its correct Node24
-ExecStart/public bind; remove Go's legacy activation dependency before starting
-one old Core. The static legacy unit must remain stopped. Restore code/config,
+Restore the chosen versioned code and its matching unit templates, reload the
+manager and start the services in their declared order. Restore code/config,
 not user data or inference tuning. Existing formats and receipts remain valid;
 there is no request-time TS fallback or new deployment backup scheme.
 

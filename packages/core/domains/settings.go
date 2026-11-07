@@ -48,6 +48,16 @@ func (h *Handler) callback(ctx context.Context, action, user string, args any) (
 	if h.effect == nil {
 		return nil, failure{503, "Execution Core is temporarily unavailable"}
 	}
+	if observation, ok := ctx.Value(executionObservationKey{}).(context.Context); ok {
+		watching, cancel := context.WithCancelCause(ctx)
+		stop := context.AfterFunc(observation, func() { cancel(context.Cause(observation)) })
+		defer stop()
+		defer cancel(nil)
+		if observation.Err() != nil {
+			cancel(context.Cause(observation))
+		}
+		ctx = watching
+	}
 	return h.effect(ctx, action, user, args)
 }
 

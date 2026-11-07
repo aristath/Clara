@@ -20,8 +20,8 @@ and can be retried.
 
 Remaining TypeScript adapters carry serializable data and restore object-identity
 metadata. The execution host still supplies current tool definitions and selected
-MCP handles, model metadata and later-milestone provider/physical callbacks. It
-retains live jobs, cancellation and resource leases until their owner handoffs.
+MCP handles, model metadata and later-milestone provider/physical callbacks.
+Go's execution host owns live tool jobs, cancellation and resource leases.
 No context failure dispatches a fallback TypeScript action.
 
 The supervised `chat-context` executable remains for pure calculations with

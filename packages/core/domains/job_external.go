@@ -21,7 +21,7 @@ func externalToolJob(job, external *j.Object, operation string) *j.Object {
 // An explicit rejection can recover on a later stop attempt. Retire only that
 // failed observation, preserving confirmed stops for other items in the batch.
 func (x *executionRuntime) retireRejectedStop(ctx context.Context, job, next *j.Object) error {
-	ack := x.handler.InvokeTool(ctx, jobUser(job), stringValue(job.Get("name")), nil,
+	ack := x.registryTool(ctx, job, nil,
 		j.New("callId", jobInvocation(job), "next", next, "acknowledged", true))
 	if ack.Get("acknowledged") != true {
 		return fmt.Errorf("Rejected stop acknowledgement needs recovery: %s", stringValue(ack.Get("error")))

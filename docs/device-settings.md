@@ -9,7 +9,7 @@ derived from Core's home, not its workspace. The existing settings editor, tools
 background services, manual SOUL-update script, and phone bridge all use the same
 settings loader. Device settings use the shared JSON record, owned by the
 [Go settings package](../packages/settings/README.md). Go Core owns HTTP and
-request context; the existing Node resource executor applies published settings
+request context; callbacks to the remaining Node service hosts apply published settings
 to live services.
 
 User preferences remain in `users/<user-id>/settings.json`. Authentication and pairing use their [security files](authentication-storage.md);

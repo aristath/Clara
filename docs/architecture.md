@@ -6,7 +6,8 @@ Node execution Core. Go owns the public listener, connection lifecycle and authe
 application boundary. Go also owns settings, identity, instructions, workspace files, scratchpad and
 presence application APIs, together with events, todos, calendar projections and
 cooking tool policy. One embedded agenda composition serves their remaining
-Node callers. Node retains execution and domain owners scheduled for
+Node callers. Go owns tool execution and host-wide resource leases. Node retains
+live chat publication, playbooks and service/device hosts scheduled for
 later handoffs. Clients share the same contracts. Inference and auxiliary
 services keep their separate process lifecycles.
 
@@ -20,7 +21,9 @@ services keep their separate process lifecycles.
   opaque observations before admitting public work after restart.
 - [src/server/index.ts](../src/server/index.ts) listens on private
   `~/.clara/legacy-core.sock`. It consumes Go's trusted context and remains the
-  execution owner for chat, tools, leases and unmigrated services.
+  host for live chat publication, JavaScript playbooks and unmigrated services.
+  [Go tool execution](../packages/conversations/job_executor.go) owns tool admission,
+  dispatch, resource leases, supervision, cancellation and canonical settlement.
 - [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
   and bounds shutdown to 25 seconds before an unsuccessful exit.
 - [runtime.ts](../src/server/runtime.ts) owns legacy binding, body limits, admission shutdown,
@@ -41,7 +44,8 @@ services keep their separate process lifecycles.
 for Go and private Node, recovering each child independently. Production uses
 [clara.service](../systemd/clara.service) for the native Go process and
 [clara-legacy-core.service](../systemd/clara-legacy-core.service) for Node inside
-the toolbox. A Go-only restart leaves Node jobs and leases alive. Full application
+the toolbox. A Go-only restart detaches tool observers and reattaches the replacement
+to retained physical calls, preserving accepted work and its resource ownership. Full application
 releases coordinate both units. See [operations](operations.md) and the
 [host handoff](go-host-handoff.md).
 Go starts before legacy and remains available until legacy finishes draining.
@@ -94,7 +98,7 @@ Go starts before legacy and remains available until legacy finishes draining.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
   planning, shared codec publication, reference discovery and HTTP streaming in
-  Go Core. Node retains generation/playbook execution, job leases, speech, preset
+  Go Core. Node retains generation/playbook execution, speech, preset
   editing/playback and the physical cleanup executor until their later handoffs.
 
 Routes validate HTTP input and delegate to services. Tools wrap those services;

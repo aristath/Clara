@@ -13,7 +13,8 @@ import (
 // Immediate callers share the same driver, live host and invocation receipts.
 // Their original raw result is not a queued job outcome, and only the caller's
 // publication acknowledgement may retire its receipt.
-func (x *executionRuntime) directInvocation(ctx context.Context, user string, input *j.Object) *j.Object {
+func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Object {
+	ctx := x.host.ObservationContext()
 	request := objectValue(input.Get("input"))
 	if jobUser(request) != user {
 		return fileReply(nil, errors.New("Tool job owner does not match the execution context"))
@@ -33,8 +34,20 @@ func (x *executionRuntime) directInvocation(ctx context.Context, user string, in
 		if next != nil && next.Get("completed") == nil {
 			return fileReply(nil, errors.New("Tool outcome is not ready for publication acknowledgement"))
 		}
+		if next.Get("stage") != "workflow-result" && rawWorkflowResultMode(name, objectValue(next.Get("completed"))) != "" {
+			return executionFailure(input, conversations.JobStorageUnavailable("Workflow result awaits terminal publication"))
+		}
 		if next.Get("publicationJobId") != nil {
 			job.Set("id", next.Get("publicationJobId"))
+			current, err := x.jobCall(user, "getMetadata", job.Get("id"))
+			if err != nil {
+				return executionFailure(input, err)
+			}
+			if status := objectValue(current).Get("status"); status == "queued" || status == "running" {
+				// A replay can reach its caller before the original driver has
+				// saved the outcome. Keep its adoption receipt until that save.
+				return executionFailure(input, conversations.JobStorageUnavailable("Accepted tool result awaits canonical job settlement"))
+			}
 		}
 		ready, err := x.acknowledgeTool(ctx, job)
 		if err == nil && !ready {
@@ -51,7 +64,9 @@ func (x *executionRuntime) directInvocation(ctx context.Context, user string, in
 	}
 	if completed := objectValue(next.Get("completed")); completed != nil {
 		// This read survives stopped admission and needs no callback or slot.
-		return completed.Copy()
+		if next.Get("stage") == "workflow-result" || rawWorkflowResultMode(name, completed) == "" {
+			return completed.Copy()
+		}
 	}
 	profile, err := x.profile(user)
 	if err != nil {
@@ -80,7 +95,7 @@ func (x *executionRuntime) directInvocation(ctx context.Context, user string, in
 			// Even null/unavailable or preparation errors have a stable direct
 			// reply. Retain them in the existing receipt before returning.
 			q := toolInvocationFrame(user, name, objectValue(request.Get("args")), selected.Copy().Merge(j.New("callId", key)))
-			reply = x.handler.retainToolReply(context.WithoutCancel(call), q, reply)
+			reply = x.handler.retainToolReply(x.host.ObservationContext(), q, reply)
 			if reply.Get("receiptPending") == true {
 				return nil, conversations.JobStorageUnavailable(stringValue(reply.Get("error")))
 			}
@@ -93,7 +108,7 @@ func (x *executionRuntime) directInvocation(ctx context.Context, user string, in
 		if input.Get("shutdown") == true {
 			cause = conversations.ErrJobShutdown
 		}
-		value, err = profile.CancelDirect(x.handler.done, key, cause, func(call context.Context) (any, error) {
+		value, err = profile.CancelDirect(x.host.ObservationContext(), key, cause, func(call context.Context) (any, error) {
 			cancelled, stop := context.WithCancelCause(call)
 			stop(cause)
 			return invoke(cancelled)
@@ -107,7 +122,7 @@ func (x *executionRuntime) directInvocation(ctx context.Context, user string, in
 	} else {
 		// A transport disconnect only stops observation. Explicit cancellation
 		// and host drain address this same live entry by its stable identity.
-		value, err = profile.RunDirect(x.handler.done, key, invoke)
+		value, err = profile.RunDirect(x.host.ObservationContext(), key, invoke)
 	}
 	if err != nil {
 		return executionFailure(input, err)
@@ -120,12 +135,15 @@ func (x *executionRuntime) directInvocation(ctx context.Context, user string, in
 
 func (x *executionRuntime) queuedRawInvocation(ctx context.Context, user string, input, request, observation *j.Object, profile *conversations.JobExecutor, selected *j.Object) *j.Object {
 	name, key := stringValue(request.Get("name")), jobInvocation(request)
-	next, err := x.toolContinuation(x.handler.done, observation)
+	observing := x.host.ObservationContext()
+	next, err := x.toolContinuation(observing, observation)
 	if err != nil {
 		return executionFailure(input, err)
 	}
 	if completed := objectValue(next.Get("completed")); completed != nil {
-		return completed.Copy()
+		if next.Get("stage") == "workflow-result" || rawWorkflowResultMode(name, completed) == "" {
+			return completed.Copy()
+		}
 	}
 	entries, err := x.handler.toolEntries()
 	if err != nil {
@@ -137,7 +155,7 @@ func (x *executionRuntime) queuedRawInvocation(ctx context.Context, user string,
 	}
 	if !known {
 		q := toolInvocationFrame(user, name, objectValue(request.Get("args")), selected.Copy().Merge(j.New("callId", key)))
-		reply := x.handler.retainToolReply(x.handler.done, q, j.New("result", nil))
+		reply := x.handler.retainToolReply(observing, q, j.New("result", nil))
 		if reply.Get("receiptPending") == true {
 			return executionFailure(input, conversations.JobStorageUnavailable(stringValue(reply.Get("error"))))
 		}
@@ -152,12 +170,12 @@ func (x *executionRuntime) queuedRawInvocation(ctx context.Context, user string,
 	if input.Get("command") == "cancel-invoke" {
 		job, err := profile.Enqueue(request.Copy().Merge(j.New("cancelRequested", true)))
 		if err == nil {
-			job, err = profile.Cancel(x.handler.done, stringValue(job.Get("id")))
+			job, err = profile.Cancel(observing, stringValue(job.Get("id")))
 		}
 		if err != nil {
 			return executionFailure(input, err)
 		}
-		next, err := x.toolContinuation(x.handler.done, observation)
+		next, err := x.toolContinuation(observing, observation)
 		if err != nil {
 			return executionFailure(input, err)
 		}
@@ -166,7 +184,7 @@ func (x *executionRuntime) queuedRawInvocation(ctx context.Context, user string,
 				next = toolInvocationFrame(user, name, objectValue(request.Get("args")), selected.Copy().Merge(j.New("callId", key)))
 			}
 			next.Set("publicationJobId", job.Get("id"))
-			reply := x.handler.retainToolReply(x.handler.done, next, fileReply(job.Get("result"), nil))
+			reply := x.handler.retainToolReply(observing, next, fileReply(job.Get("result"), nil))
 			if reply.Get("receiptPending") == true {
 				return executionFailure(input, conversations.JobStorageUnavailable(stringValue(reply.Get("error"))))
 			}
@@ -174,14 +192,19 @@ func (x *executionRuntime) queuedRawInvocation(ctx context.Context, user string,
 		return j.New("result", true)
 	}
 	selected.Set("callerPublication", true)
-	if err := x.registerToolContext(x.handler.done, request, selected); err != nil {
+	if err := x.registerToolContext(observing, request, selected); err != nil {
 		return executionFailure(input, err)
 	}
-	job, err := profile.Dispatch(ctx, request)
+	var job *j.Object
+	if rawWorkflowResultMode(name, nil) != "" {
+		job, err = profile.Dispatch(ctx, request)
+	} else {
+		job, err = profile.DispatchCallback(ctx, request)
+	}
 	if err != nil {
 		return executionFailure(input, err)
 	}
-	next, err = x.toolContinuation(x.handler.done, observation)
+	next, err = x.toolContinuation(observing, observation)
 	if err != nil {
 		return executionFailure(input, err)
 	}
@@ -194,7 +217,7 @@ func (x *executionRuntime) queuedRawInvocation(ctx context.Context, user string,
 		next = toolInvocationFrame(user, name, objectValue(request.Get("args")), selected.Copy().Merge(j.New("callId", key)))
 	}
 	next.Set("publicationJobId", job.Get("id"))
-	reply := x.handler.retainToolReply(x.handler.done, next, fileReply(job.Get("result"), nil))
+	reply := x.handler.retainToolReply(observing, next, fileReply(job.Get("result"), nil))
 	if reply.Get("receiptPending") == true {
 		return executionFailure(input, conversations.JobStorageUnavailable(stringValue(reply.Get("error"))))
 	}

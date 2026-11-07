@@ -258,7 +258,10 @@ func TestNativeExecutionAcknowledgesAFailedReceiptWithoutTreatingItsOutcomeAsAck
 		return j.New("active", []any{receipt}), nil
 	})
 	t.Cleanup(h.Close)
-	x := &executionRuntime{handler: h}
+	x, err := h.executionOwner(context.Background(), j.New("executionHost", "ack-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	job := j.New("name", "read_file", "callId", "call", "owner", j.New("userId", "user-1", "runId", "run"))
 	if ready, err := x.acknowledgeTool(context.Background(), job); err != nil || !ready || !retired {
 		t.Fatal("accepted failure was confused with failed acknowledgement", err, retired)
@@ -388,7 +391,10 @@ func TestNativeExecutionKeepsAnInterruptedPendingObservationForRecovery(t *testi
 		return j.New("active", active), nil
 	})
 	t.Cleanup(h.Close)
-	x := &executionRuntime{handler: h}
+	x, err := h.executionOwner(context.Background(), j.New("executionHost", "ack-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	job := j.New("name", "mcp__sentinel__task_runs_enqueue", "status", "pending", "callId", "call", "owner", j.New("userId", "user-1", "runId", "run"), "external", []any{j.New("kind", "sentinel_run", "id", "remote")})
 	for range 2 {
 		if ready, err := x.acknowledgeTool(context.Background(), job); err != nil || ready || len(retired) != 0 {

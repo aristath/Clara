@@ -16,6 +16,9 @@ func TestJobProviderPreservesShutdownAsDistinctFromUserCancellation(t *testing.T
 			defer cancel(nil)
 			starts, stops := 0, 0
 			h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, user string, args any) (any, error) {
+				if action == "domainObservations" {
+					return j.New("active", []any{}), nil
+				}
 				if action != "jobProvider" || user != "user-1" {
 					return nil, errors.New("unexpected physical callback")
 				}
@@ -42,7 +45,10 @@ func TestJobProviderPreservesShutdownAsDistinctFromUserCancellation(t *testing.T
 				}
 			})
 			t.Cleanup(h.Close)
-			x := &executionRuntime{handler: h, node: "test-provider"}
+			x, err := h.executionOwner(context.Background(), j.New("executionHost", "test-provider"))
+			if err != nil {
+				t.Fatal(err)
+			}
 			job := j.New("id", "original", "owner", j.New("userId", "user-1"))
 			reply, err := x.waitProvider(ctx, job, "tool-effect:tool-playbook:0", j.New("job", job))
 			if err != nil || reply.Get("value") != "Saved output" || starts != 1 || stops != 1 {
@@ -60,6 +66,9 @@ func TestJobProviderDeferredObservationCanAdvance(t *testing.T) {
 			var retained *j.Object
 			starts, acknowledgements := 0, 0
 			h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, user string, args any) (any, error) {
+				if action == "domainObservations" {
+					return j.New("active", []any{}), nil
+				}
 				if action != "jobProvider" || user != "user-1" {
 					return nil, errors.New("unexpected physical callback")
 				}
@@ -91,7 +100,10 @@ func TestJobProviderDeferredObservationCanAdvance(t *testing.T) {
 				return retained.Copy().Merge(j.New("host", "test-provider")), nil
 			})
 			t.Cleanup(h.Close)
-			x := &executionRuntime{handler: h, node: "test-provider"}
+			x, err := h.executionOwner(context.Background(), j.New("executionHost", "test-provider"))
+			if err != nil {
+				t.Fatal(err)
+			}
 			job := j.New("id", "original", "owner", j.New("userId", "user-1"))
 			first, err := x.media(context.Background(), job, operation)
 			if err != nil || operation == "poll" && first != nil || operation == "deliver" && first != false {

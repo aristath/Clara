@@ -14,6 +14,9 @@ func TestJobProviderRetiresRejectedStopsButKeepsConfirmedOrUncertainOnes(t *test
 			var retained *j.Object
 			starts, acknowledgements := 0, 0
 			h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, user string, args any) (any, error) {
+				if action == "domainObservations" {
+					return j.New("active", []any{}), nil
+				}
 				if action != "jobProvider" {
 					return nil, errors.New("unexpected callback")
 				}
@@ -48,7 +51,10 @@ func TestJobProviderRetiresRejectedStopsButKeepsConfirmedOrUncertainOnes(t *test
 				return retained.Copy(), nil
 			})
 			t.Cleanup(h.Close)
-			x := &executionRuntime{handler: h, node: "test-provider"}
+			x, err := h.executionOwner(context.Background(), j.New("executionHost", "test-provider"))
+			if err != nil {
+				t.Fatal(err)
+			}
 			job := j.New("id", "original", "name", "video_render", "status", "pending", "owner", j.New("userId", "user-1"), "external", []any{j.New("kind", "video", "id", "accepted-video")})
 			ctx := context.Background()
 			if err := x.effects().Cancel(ctx, job); err == nil {

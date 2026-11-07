@@ -181,6 +181,17 @@ func (p *JobExecutor) subscribe(id string) (chan *Object, func()) {
 // Dispatch installs its waiter before any supervisor can claim the new action.
 // This retains immediate completions even if delivery retires the saved result.
 func (p *JobExecutor) Dispatch(ctx context.Context, input *Object) (*Object, error) {
+	return p.dispatch(ctx, input, false)
+}
+
+// DispatchCallback waits for the callback's canonical outcome. An accepted
+// external action stays pending under this same host's supervision; model-facing
+// Dispatch continues waiting for that action's terminal outcome.
+func (p *JobExecutor) DispatchCallback(ctx context.Context, input *Object) (*Object, error) {
+	return p.dispatch(ctx, input, true)
+}
+
+func (p *JobExecutor) dispatch(ctx context.Context, input *Object, callback bool) (*Object, error) {
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
 	}
@@ -198,10 +209,6 @@ func (p *JobExecutor) Dispatch(ctx context.Context, input *Object) (*Object, err
 	completed, unsubscribe := p.subscribe(id)
 	p.admitMu.Unlock()
 	defer unsubscribe()
-	if jobTerminal(job) {
-		p.acknowledgeFailure(id)
-		return job, nil
-	}
 	stopCancellation := context.AfterFunc(ctx, func() {
 		if errors.Is(context.Cause(ctx), ErrJobShutdown) || errors.Is(context.Cause(ctx), ErrJobDetached) {
 			return
@@ -211,7 +218,7 @@ func (p *JobExecutor) Dispatch(ctx context.Context, input *Object) (*Object, err
 		}
 	})
 	defer stopCancellation()
-	return p.wait(ctx, id, completed)
+	return p.wait(ctx, id, completed, callback)
 }
 
 func (p *JobExecutor) Wait(ctx context.Context, id string) (*Object, error) {
@@ -220,11 +227,11 @@ func (p *JobExecutor) Wait(ctx context.Context, id string) (*Object, error) {
 	}
 	completed, unsubscribe := p.subscribe(id)
 	defer unsubscribe()
-	return p.wait(ctx, id, completed)
+	return p.wait(ctx, id, completed, false)
 }
 
-func (p *JobExecutor) wait(ctx context.Context, id string, completed <-chan *Object) (*Object, error) {
-	job, err := p.waitCompletion(ctx, id, completed)
+func (p *JobExecutor) wait(ctx context.Context, id string, completed <-chan *Object, callback bool) (*Object, error) {
+	job, err := p.waitCompletion(ctx, id, completed, callback)
 	if err == nil {
 		p.acknowledgeFailure(id)
 		if p.host.effects.Publish != nil {
@@ -249,6 +256,9 @@ func (p *JobExecutor) wait(ctx context.Context, id string, completed <-chan *Obj
 						return nil, errors.New("Tool job is still running; waiting timed out. Do not submit a duplicate.")
 					}
 					return nil, context.Cause(ctx)
+				case <-p.host.stopDone:
+					timer.Stop()
+					return nil, ErrJobShutdown
 				case <-timer.C:
 				}
 			}
@@ -271,7 +281,7 @@ func (p *JobExecutor) acknowledgeFailure(id string) {
 	})
 }
 
-func (p *JobExecutor) waitCompletion(ctx context.Context, id string, completed <-chan *Object) (*Object, error) {
+func (p *JobExecutor) waitCompletion(ctx context.Context, id string, completed <-chan *Object, callback bool) (*Object, error) {
 	for {
 		select {
 		case job := <-completed:
@@ -286,7 +296,7 @@ func (p *JobExecutor) waitCompletion(ctx context.Context, id string, completed <
 		if err != nil && !errors.As(err, &unavailable) {
 			return nil, err
 		}
-		if err == nil && (value == nil || jobTerminal(obj(value))) {
+		if err == nil && (value == nil || jobTerminal(obj(value)) || callback && obj(value).Get("status") == "pending") {
 			var job any
 			if value != nil {
 				job, err = p.call("get", id)
@@ -318,6 +328,9 @@ func (p *JobExecutor) waitCompletion(ctx context.Context, id string, completed <
 		case <-p.host.detached.Done():
 			timer.Stop()
 			return nil, ErrJobDetached
+		case <-p.host.stopDone:
+			timer.Stop()
+			return nil, ErrJobShutdown
 		case <-timer.C:
 		}
 	}

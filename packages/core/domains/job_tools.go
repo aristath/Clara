@@ -13,6 +13,15 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
+type executionObservationKey struct{}
+
+// Registry publication survives user cancellation, but not replacement of this
+// owner. WithoutCancel preserves this value through accepted-write callbacks.
+func (x *executionRuntime) registryTool(ctx context.Context, job, args, fields *j.Object) *j.Object {
+	ctx = context.WithValue(ctx, executionObservationKey{}, x.host.ObservationContext())
+	return x.handler.InvokeTool(ctx, jobUser(job), stringValue(job.Get("name")), args, fields)
+}
+
 func jobInvocation(job *j.Object) string {
 	if job.Get("direct") == true {
 		return stringValue(job.Get("callId"))
@@ -92,7 +101,7 @@ func (x *executionRuntime) invokePreparedTool(ctx context.Context, job *j.Object
 }
 
 func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, maintenance bool) (*j.Object, error) {
-	publication, stop := context.WithCancel(x.handler.done)
+	publication, stop := context.WithCancel(x.host.ObservationContext())
 	defer stop()
 	unwatch := context.AfterFunc(ctx, func() {
 		if errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
@@ -104,6 +113,9 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 	var err error
 	for fields == nil {
 		next, observeErr := x.toolContinuation(publication, job)
+		if publication.Err() != nil || errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
+			return nil, conversations.ErrJobDetached
+		}
 		err = observeErr
 		if err == nil {
 			if next != nil {
@@ -134,6 +146,9 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 		}
 	}
 	for {
+		if publication.Err() != nil || errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
+			return nil, conversations.ErrJobDetached
+		}
 		if held := objectValue(fields.Get("next")); held.Get("completed") == nil && objectValue(held.Get("context")).Get("callerPublication") == true {
 			held = held.Copy()
 			held.Set("context", objectValue(held.Get("context")).Copy().Merge(j.New("publicationJobId", job.Get("id"))))
@@ -160,7 +175,10 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 			// abort cannot discard an accepted result during local publication.
 			observing = publication
 		}
-		reply := x.handler.InvokeTool(observing, jobUser(job), stringValue(job.Get("name")), objectValue(job.Get("args")), fields)
+		reply := x.registryTool(observing, job, objectValue(job.Get("args")), fields)
+		if publication.Err() != nil || errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
+			return nil, conversations.ErrJobDetached
+		}
 		next := objectValue(reply.Get("next"))
 		if next != nil {
 			fields.Set("next", next)
@@ -268,7 +286,7 @@ func (x *executionRuntime) acknowledgeTool(ctx context.Context, job *j.Object) (
 		}
 	}
 	for _, job := range jobs {
-		reply := x.handler.InvokeTool(ctx, jobUser(job), stringValue(job.Get("name")), nil, j.New("callId", jobInvocation(job), "acknowledged", true))
+		reply := x.registryTool(ctx, job, nil, j.New("callId", jobInvocation(job), "acknowledged", true))
 		if reply.Get("acknowledged") != true && reply.Get("error") != nil {
 			return false, conversations.JobStorageUnavailable(stringValue(reply.Get("error")))
 		}
@@ -287,7 +305,7 @@ func (x *executionRuntime) registerToolContext(ctx context.Context, input, selec
 	if input.Get("direct") == true && selected.Has("invocationId") {
 		fields.Set("invocationId", selected.Get("invocationId"))
 	}
-	reply := x.handler.InvokeTool(ctx, jobUser(input), stringValue(input.Get("name")), objectValue(input.Get("args")), fields)
+	reply := x.registryTool(ctx, input, objectValue(input.Get("args")), fields)
 	if objectValue(reply.Get("next")) != nil && reply.Get("receiptPending") != true {
 		return nil
 	}

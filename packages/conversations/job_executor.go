@@ -114,6 +114,10 @@ func NewJobHost(owner *Owner, effects JobEffects, facts *Object, concurrency int
 		profiles: map[string]*JobExecutor{}, resources: map[string]jobLease{}, stopDone: make(chan struct{}), detached: detached, detachCancel: detachCancel, detachDone: make(chan struct{})}
 }
 
+// ObservationContext ends when this execution owner is detached, independently
+// of an invocation's earlier user cancellation. Physical work keeps its handle.
+func (h *JobHost) ObservationContext() context.Context { return h.detached }
+
 // StopAdmission freezes new work while existing invocations are reattached and
 // drained. Discovery/adoption stays available; it cannot dispatch queued jobs.
 func (h *JobHost) StopAdmission() {

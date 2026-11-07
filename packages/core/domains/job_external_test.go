@@ -75,7 +75,11 @@ func externalRuntime(t *testing.T, answer func(string, string) (any, error)) (*e
 		return j.New("host", "external-test", "status", "missing"), nil
 	})
 	t.Cleanup(h.Close)
-	return &executionRuntime{handler: h, node: "external-test"}, j.New("id", "accepted", "name", "mcp__sentinel__task_runs_enqueue", "callId", "original-call",
+	x, err := h.executionOwner(context.Background(), j.New("executionHost", "external-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return x, j.New("id", "accepted", "name", "mcp__sentinel__task_runs_enqueue", "callId", "original-call",
 		"owner", j.New("userId", "user-1", "runId", "original-run", "profile", "chat"), "result", j.New("ok", true, "text", "queued", "data", j.New("accepted", true)))
 }
 

@@ -14,7 +14,7 @@ import {
 import { GoTransportError } from "$lib/server/core/go-engine"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import type { ToolResult } from "$lib/server/tools/types"
-import { enableTestCoreEffects, restartTestCoreOwner } from "./test-core-owner"
+import { enableTestCoreEffects, interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 
 const physical = vi.hoisted(() => ({ shell: vi.fn(), image: vi.fn() }))
 vi.mock("$lib/server/integrations/shell-exec", () => ({ runCommand: physical.shell }))
@@ -260,3 +260,74 @@ it.each(["SIGKILL", "SIGTERM"] as const)(
 		await acknowledgeNativeTool(request)
 	},
 )
+
+it("reattaches a user-cancelled physical callback through graceful Core replacement", async () => {
+	physical.shell.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				finish = () => resolve({ stdout: "Accepted despite cancellation", stderr: "", exitCode: 0 })
+			}),
+	)
+	const request = input("run_shell", { command: "controlled cancellation then replacement" })
+	const controller = new AbortController()
+	const pending = invokeNativeTool({ ...request, signal: controller.signal })
+	await vi.waitFor(() => expect(physical.shell).toHaveBeenCalledOnce())
+	const physicalSignal = (physical.shell.mock.calls[0][1] as { signal: AbortSignal }).signal
+	controller.abort(new Error("Explicit user cancellation before replacement"))
+	await expect(pending).rejects.toThrow("Explicit user cancellation before replacement")
+	await vi.waitFor(() => expect(physicalSignal.aborted).toBe(true))
+	const replacement = await restartTestCoreOwner("SIGTERM")
+	expect(replacement.after).not.toBe(replacement.before)
+	expect(physical.shell).toHaveBeenCalledOnce()
+	finish!()
+	expect(await invokeNativeTool(request)).toMatchObject({ ok: true, text: "Accepted despite cancellation" })
+	expect(physical.shell).toHaveBeenCalledOnce()
+	await acknowledgeNativeTool(request)
+})
+
+it("retains an accepted append when graceful replacement interrupts its registry reply", async () => {
+	const path = targetPath()
+	const request = input("write_file", { path, content: "Accepted once", append: true })
+	let blocked = false
+	let acknowledgementDeferred = false
+	const original = domainTransport.async
+	vi.spyOn(domainTransport, "async").mockImplementation(async (packet, signal) => {
+		const reply = await original<{ retryable?: boolean }>(packet, signal)
+		if (packet.domain === "execution-host" && packet.command === "ack-invoke" && reply.retryable)
+			acknowledgementDeferred = true
+		return reply
+	})
+	const released = new Promise<void>((resolve) => {
+		finish = resolve
+	})
+	interceptTestCoreEffect(async (packet) => {
+		const retained = (packet.args as { pending?: { callId?: string; completed?: unknown } })?.pending
+		if (
+			!blocked &&
+			packet.action === "domainObservations" &&
+			retained?.callId === key(request) &&
+			retained.completed
+		) {
+			blocked = true
+			await released
+		}
+	})
+	try {
+		const pending = invokeNativeTool(request)
+		await vi.waitFor(() => expect(blocked).toBe(true))
+		expect(readFileSync(path, "utf8")).toBe("Accepted once")
+		expect(typeof (await invokeNativeTool(request))).toBe("string")
+		const acknowledged = acknowledgeNativeTool(request)
+		await vi.waitFor(() => expect(acknowledgementDeferred).toBe(true))
+		expect(domainObservations().active.some((pending) => pending.callId === key(request))).toBe(true)
+		const replacement = await restartTestCoreOwner("SIGTERM")
+		expect(replacement.after).not.toBe(replacement.before)
+		finish!()
+		expect(typeof (await pending)).toBe("string")
+		expect(readFileSync(path, "utf8")).toBe("Accepted once")
+		await acknowledged
+	} finally {
+		finish!()
+		interceptTestCoreEffect()
+	}
+})

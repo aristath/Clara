@@ -28,29 +28,14 @@
 	@click="$store.voice.configure(chat, $store.voice.target?.id === chat.selectedId ? 'disabled' : $store.voice.target?.listening_mode === 'wake' ? 'wake' : 'always-on')"
 	x-text="$store.voice.target?.id === chat.selectedId ? 'Disable listening on this chat' : 'Enable listening on this chat'"
 ></button>
-{{end}} {{define "voice-composer"}}
+{{end}} {{define "voice-meters"}}
 <style>
-	.chat-input {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		align-items: center;
-	}
-	.chat-input > [role="status"] {
-		grid-area: 1 / 1 / auto / -1;
-	}
-	.chat-input > .voice-preview {
-		grid-area: 2 / 1 / auto / -1;
-	}
-	.chat-input > textarea {
-		grid-area: 3 / 2;
-	}
 	.voice-meters {
-		grid-area: 3 / 1;
+		position: absolute;
+		inset: 1px auto auto 0.5rem;
 		display: flex;
 		gap: 3px;
-		padding: 0 0.25rem;
+		pointer-events: none;
 	}
 	.voice-meter {
 		display: flex;
@@ -76,27 +61,6 @@
 	}
 	.voice-led[data-lit="true"][data-color="red"] {
 		background: var(--clara-negative);
-	}
-	.chat-composer-actions .voice-status {
-		display: block;
-		width: auto;
-		max-width: 100%;
-		height: auto;
-		min-height: 32px;
-		padding: 0.25rem 0.5rem;
-		border-radius: 0.4rem;
-		font-size: 0.75rem;
-		text-align: left;
-		overflow-wrap: anywhere;
-	}
-	.voice-preview {
-		display: block;
-		padding: 0 0.5rem;
-		font-size: 0.75rem;
-		color: var(--clara-text-subtle);
-		overflow-wrap: anywhere;
-		max-height: 5rem;
-		overflow: auto;
 	}
 </style>
 <div
@@ -149,6 +113,34 @@
 			</svg></div
 	></template>
 </div>
+{{end}} {{define "voice-composer"}}
+<style>
+	.chat-input {
+		flex: 1;
+		min-width: 0;
+	}
+	.chat-composer-actions .voice-status {
+		display: block;
+		width: auto;
+		max-width: 100%;
+		height: auto;
+		min-height: 32px;
+		padding: 0.25rem 0.5rem;
+		border-radius: 0.4rem;
+		font-size: 0.75rem;
+		text-align: left;
+		overflow-wrap: anywhere;
+	}
+	.voice-preview {
+		display: block;
+		padding: 0 0.5rem;
+		font-size: 0.75rem;
+		color: var(--clara-text-subtle);
+		overflow-wrap: anywhere;
+		max-height: 5rem;
+		overflow: auto;
+	}
+</style>
 <div role="status" aria-live="polite" x-show="$store.voice.label(session)">
 	<button
 		type="button"

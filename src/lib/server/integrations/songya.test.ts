@@ -75,7 +75,7 @@ it("registers sōngyā alongside existing memories and exposes complete real MCP
 			}
 			return envelope.data
 		}
-		const john = await call("user-1", "save_entity", { name: "John", type: "person" })
+		const john = await call("user-1", "save_entity", { create: true, name: "John", type: "person" })
 		const userOne = await call("user-1", "save_memory", {
 			text: "A coffee with John",
 			relations: [{ type: "related_to", target: john.id }],

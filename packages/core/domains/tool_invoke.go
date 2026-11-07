@@ -549,7 +549,6 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 		reply.Set("error", err.Error())
 		reply.Set("receiptPending", true)
 		reply.Set("delay", 250)
-		reply.Set("receiptPending", true)
 	}
 	reply.Set("next", next)
 	if next.Get("completed") != nil && !reply.Has("delay") {

@@ -249,7 +249,7 @@ func TestJobHostPartialFailureWaitsForItsDurableAcknowledgement(t *testing.T) {
 	defer cancel()
 	received, failed := make(chan *Object, 1), make(chan error, 1)
 	go func() {
-		value, err := profile.wait(ctx, id, completed)
+		value, err := profile.wait(ctx, id, completed, false)
 		if err != nil {
 			failed <- err
 		} else {

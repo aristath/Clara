@@ -30,6 +30,7 @@
 		margin: auto;
 		height: 43px;
 		padding: 0 0.65rem;
+		padding-inline-start: 3rem;
 		padding-inline-end: 2.5rem;
 		border: 0;
 		background: transparent;
@@ -209,6 +210,7 @@
 	@clara-authenticated.window="authenticate()"
 	@system-inspector-error.window="inspectorError = $event.detail; open()"
 >
+	{{template "voice-meters" .}}
 	<button
 		type="button"
 		class="system-summary button-plain"

@@ -88,7 +88,7 @@ try {
 		["Chat", "Calendar", "Todos", "More"],
 	)
 	assert.equal(await navigation.getByRole("link", { name: "More", exact: true }).getAttribute("aria-current"), "page")
-	const footer = navigation.getByRole("group", { name: "Display controls", exact: true })
+	const footer = navigation.getByRole("group", { name: "Sidebar controls", exact: true })
 	for (const viewport of [
 		{ width: 320, height: 400 },
 		{ width: 390, height: 844 },

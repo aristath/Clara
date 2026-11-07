@@ -20,10 +20,14 @@ result and conversation controls stay runnable when ordinary slots are full.
 The original string or typed callback reply remains in its existing invocation
 receipt until the caller acknowledges canonical publication. A lost request
 connection stops observation; explicit cancellation addresses the same invocation.
+Raw application callbacks preserve external acceptance replies. Go saves that
+acceptance and continues supervising the external action; model-facing dispatch
+waits for its terminal outcome. A raw acknowledgement cannot retire the recovery
+receipt while its canonical job is still queued or running.
 
 ## Completion and prerequisites
 
-Every native tool call waits for its actual result before the
+Every model-facing native tool call waits for its actual result before the
 next model generation. There is no execution mode and no accepted-job response
 from a tool call. Long-running provider work is polled by the harness until it
 finishes. For `run_playbook`, the result means the durable playbook finished,

@@ -70,7 +70,7 @@ func executionPause(ctx context.Context, delay time.Duration, cancelled <-chan s
 func (x *executionRuntime) waitProvider(ctx context.Context, job *j.Object, operation string, effect *j.Object) (*j.Object, error) {
 	user := stringValue(objectValue(job.Get("owner")).Get("userId"))
 	id := x.providerID(job, operation)
-	transport, stop := context.WithCancel(x.handler.done)
+	transport, stop := context.WithCancel(x.host.ObservationContext())
 	defer stop()
 	unwatch := context.AfterFunc(ctx, func() {
 		if errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
@@ -81,7 +81,7 @@ func (x *executionRuntime) waitProvider(ctx context.Context, job *j.Object, oper
 	observed, attempted, cancelled := false, false, false
 	warning := ""
 	for {
-		if transport.Err() != nil {
+		if transport.Err() != nil || errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
 			return nil, conversations.ErrJobDetached
 		}
 		command := "status"
