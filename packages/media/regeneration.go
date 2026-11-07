@@ -42,11 +42,7 @@ func RegenerationInput(mime string, provenance Record) (Record, error) {
 		if tool == "edit_image" && trim(text(p["input_path"])) == "" {
 			return nil, errors.New("The source image is unavailable")
 		}
-		identities := p["identities"]
-		if identities == nil {
-			identities = []any{}
-		}
-		args := Record{"model": model, key: prompt, "identities": identities, "image_generation": cloneRecord(generation)}
+		args := Record{"model": model, key: prompt, "image_generation": cloneRecord(generation)}
 		if tool == "edit_image" {
 			args["input_path"] = p["input_path"]
 		}
@@ -68,7 +64,7 @@ func RegenerationInput(mime string, provenance Record) (Record, error) {
 	if !ok || trim(prompt) == "" {
 		return nil, errors.New("The original generation prompt is unavailable")
 	}
-	args := Record{"model": model, "prompt": prompt, "seed": -1, "entities": []any{}}
+	args := Record{"model": model, "prompt": prompt, "seed": -1}
 	keys := append([]string{"width", "height", "steps", "guidance", "negative_prompt", "sampler", "scheduler", "duration_seconds", "include_audio", "include_reference_video_audio", "reference_image_size", "start_frame", "end_frame", "reference_images", "reference_videos", "reference_audios"}, wanOptions...)
 	for _, key := range keys {
 		if value, exists := p[key]; exists {

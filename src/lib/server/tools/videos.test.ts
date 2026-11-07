@@ -10,7 +10,7 @@ it("forwards one public video tool to its editable playbook without reserving a 
 			(tool) => tool.type === "function" && tool.function.name === "generate_video",
 		),
 	).toHaveLength(1)
-	const args = { prompt: "A boat", entities: [], include_audio: false, start_frame_options: { style: "retroanime" } }
+	const args = { prompt: "A boat", include_audio: false, start_frame_options: { style: "retroanime" } }
 	const ctx = testToolContext({ parentJobId: "stable-job" })
 	ctx.invocation!.owner.parentJobId = "stable-job"
 	physical.mockResolvedValue({
@@ -34,7 +34,6 @@ it("forwards one public video tool to its editable playbook without reserving a 
 	expect(Object.keys(definition.function.parameters!.properties!)).toEqual(
 		expect.arrayContaining([
 			"prompt",
-			"entities",
 			"start_frame",
 			"end_frame",
 			"reference_images",

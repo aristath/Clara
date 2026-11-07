@@ -162,7 +162,6 @@ try {
 	const catalog = {
 		models: [imageModel, wan, video, { ...imageModel, id: "offline", name: "Unavailable model", available: false }],
 		defaults: { image: "image-model", video: "wan-remix" },
-		identities: ["John", "Mary"],
 		warnings: ["Fixture catalog warning"],
 	}
 	await page.routeWebSocket("**/api/live/ws", (remote) => {
@@ -721,9 +720,6 @@ try {
 	assert.equal(assets.filter((item) => item.filename === "reference.png").length, 1)
 	await creator.getByRole("textbox", { name: "Prompt", exact: true }).fill("General video")
 	await expand("Generation options")
-	await expand("People (optional)")
-	await creator.getByRole("searchbox", { name: "Search people", exact: true }).fill("Mary")
-	await creator.getByRole("checkbox", { name: "Mary", exact: true }).check()
 	await creator.getByRole("button", { name: "Create video", exact: true }).click()
 	await creator.waitFor({ state: "hidden" })
 	assert.deepEqual(generated.at(-1).references, {
@@ -731,7 +727,7 @@ try {
 		videos: ["video"],
 		audios: [],
 	})
-	assert.deepEqual(generated.at(-1).identities, ["Mary"])
+	assert.equal("identities" in generated.at(-1), false)
 
 	// Catalog failure is independent and retry preserves the draft.
 	failCatalog = true

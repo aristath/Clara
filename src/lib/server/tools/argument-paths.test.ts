@@ -30,12 +30,10 @@ describe("verbatim memory arguments", () => {
 			const args = {
 				prompt: literal,
 				...(name === "edit_image" ? { instruction: literal } : {}),
-				entities: ["~/subject"],
 				negative_prompt: literal,
 			}
 			const actual = expandToolArguments(name, args, "/tmp")
 			expect(actual.prompt).toBe(literal)
-			expect(actual.entities).toEqual(["~/subject"])
 			expect(actual.negative_prompt).toBe(literal)
 		},
 	)
@@ -81,28 +79,22 @@ describe("verbatim memory arguments", () => {
 			expect(deletePlaybook(id)).toBe(true)
 		}
 	})
-	it("keeps scene text and native entity arrays literal through every generation entry point", () => {
+	it("keeps scene text literal through every generation entry point", () => {
 		for (const playbook_id of [
 			"generate-clara-image",
 			"Generate an image",
 			"generate-clara-video",
 			"Generate a video",
 			"generation-references",
-		])
+		]) {
+			const inputs = {
+				prompt: literal,
+				...(playbook_id === "generation-references" ? { entities: [literal, "@/dog"] } : {}),
+			}
 			expect(
-				expandToolArguments(
-					"run_playbook",
-					{ playbook_id, inputs: { prompt: literal, entities: [literal, "@/dog"], other: "@/archive" } },
-					"/tmp",
-				),
-			).toEqual({
-				playbook_id,
-				inputs: {
-					prompt: literal,
-					entities: [literal, "@/dog"],
-					...expandPaths({ other: "@/archive" }, "/tmp"),
-				},
-			})
+				expandToolArguments("run_playbook", { playbook_id, inputs: { ...inputs, other: "@/archive" } }, "/tmp"),
+			).toEqual({ playbook_id, inputs: { ...inputs, ...expandPaths({ other: "@/archive" }, "/tmp") } })
+		}
 		expect(
 			expandToolArguments(
 				"run_playbook",

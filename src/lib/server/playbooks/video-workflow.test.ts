@@ -36,15 +36,7 @@ beforeEach(() => {
 		tool: "generate_image",
 		styles: [{ id: "saved", triggers: ["Frozen watercolor style"], strength: 1 }],
 	})
-	mocks.nested.mockImplementation(({ playbookId }: { playbookId: string }) =>
-		Promise.resolve(
-			JSON.stringify(
-				playbookId === "visual-identity"
-					? { subject: "Clara", description: "Saved appearance", recipe_sha256: "a".repeat(64) }
-					: { result: { ok: true, attachments: [{ assetId: "opening" }] } },
-			),
-		),
-	)
+	mocks.nested.mockResolvedValue(JSON.stringify({ result: { ok: true, attachments: [{ assetId: "opening" }] } }))
 })
 function setup(inputs: Record<string, unknown>) {
 	const cwd = mkdtempSync(join(tmpdir(), "clara-video-orchestrator-"))
@@ -103,7 +95,6 @@ it("runs its shell preparation, creates one opening image and replays checkpoint
 		inputs: {
 			prompt: "Standing by a window",
 			adapters: [{ id: "retroanime" }, { id: "darkbrush", strength: 0.3 }],
-			entities: '["Clara"]',
 		},
 	})
 	expect(mocks.render).toHaveBeenCalledTimes(1)
@@ -115,7 +106,7 @@ it("runs its shell preparation, creates one opening image and replays checkpoint
 			frames: 17,
 			duration_seconds: 17 / 12,
 			prompt: "She waves\n\nFrozen watercolor style",
-			provenance: { identities: [] },
+			provenance: { video_recipe_sha256: expect.any(String) as unknown },
 		},
 	})
 	const args = mocks.render.mock.calls[0][0].args
@@ -133,25 +124,15 @@ it("animates an existing image without creating another or adding text identity"
 	expect(mocks.render.mock.calls[0][0].args).toMatchObject({
 		start_frame: "owned",
 		end_frame: "ending",
-		provenance: { identities: [] },
+		provenance: { video_recipe_sha256: expect.any(String) as unknown },
 	})
 })
-it("adds configured identity only to text-only MiniMax, and honors an explicit empty subject list", async () => {
+it("uses the exact prompt for text-only MiniMax without identity lookups", async () => {
 	await setup({ model: "minimax-h3", prompt: "She waves", seed: "42" })()
-	expect(mocks.nested).toHaveBeenCalledWith(
-		expect.objectContaining({ playbookId: "visual-identity", inputs: { subject: "Clara" } }),
-	)
-	expect(mocks.render.mock.calls[0][0].args).toMatchObject({
-		prompt: "Saved appearance\n\nShe waves",
-		seed: 42,
-		include_audio: true,
-	})
-	mocks.nested.mockClear()
-	mocks.render.mockClear()
-	await setup({ model: "minimax-h3", prompt: "A boat", entities: [] })()
 	expect(mocks.nested).not.toHaveBeenCalled()
-	expect(mocks.render.mock.calls[0][0].args.prompt).toBe("A boat")
+	expect(mocks.render.mock.calls[0][0].args).toMatchObject({ prompt: "She waves", seed: 42, include_audio: true })
 })
+
 it.each([{ id: "none", trigger: "Ignored", strength: 1 }, { id: "paint", trigger: "Ignored", strength: 0 }, null])(
 	"does not invent a style for an unstyled starting image: %j",
 	async (style) => {

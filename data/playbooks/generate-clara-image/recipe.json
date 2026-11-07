@@ -110,9 +110,6 @@
       }
     }
   },
-  "default_subjects": [
-    "Clara"
-  ],
   "pipelines": {
     "krea2": {
       "prepare": "krea2.mjs",

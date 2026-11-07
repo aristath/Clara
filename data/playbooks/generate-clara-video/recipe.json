@@ -1,6 +1,5 @@
 {
 	"default_model": "wan-remix",
-	"default_subjects": ["Clara"],
 	"models": {
 		"wan-remix": {
 			"width": 576,

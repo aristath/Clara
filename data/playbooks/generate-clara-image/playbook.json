@@ -9,7 +9,6 @@
   "verbatimInputs": [
     "prompt",
     "model",
-    "entities",
     "width",
     "height",
     "steps",
@@ -24,7 +23,6 @@
     "input_path",
     "reid_strength",
     "operation",
-    "identities",
     "adapters",
     "image_generation",
     "presets"

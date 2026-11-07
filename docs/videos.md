@@ -26,10 +26,7 @@ override these defaults. The initial default is `wan-remix`: 576×320, 49 frames
 clip at 16 fps lasts 3.0625 seconds. `model: "minimax-h3"` selects the existing
 Q4_K_M MiniMax model, initially 576×320, four seconds, five steps and audio.
 
-Subjects come from the same editable `visual-identity/recipe.json` text used by
-image generation. Text identity is injected into text-only video, or into image
-generation when the playbook creates a starting frame. Video with a starting
-frame or image/video references omits automatic appearance text. For WAN, the
+The prompt supplies the scene and any appearance details. For WAN, the
 starting image's saved, enabled styles contribute their exact trigger lines at the
 end of the scene/action prompt (for example `Art Deco watercolor style` or
 `Purple retro anime style`). Existing copies of that line are not duplicated.
@@ -37,13 +34,7 @@ This uses the image's saved style definitions, including combinations, independe
 unstyled images, strength-zero styles and sources without saved generation-style
 metadata add no line. Both asset IDs and saved asset paths are supported. The
 chosen source styles are recorded in video provenance as `start_frame_styles`.
-Omitted `entities` inherits the video recipe's subjects;
-`entities: []` inserts no identity. Additional subjects must first be configured
-in `visual-identity`. No identity/home images, fixed anime style, safety negatives
-or rewritten scene prompts are added.
-
-The tool instructions tell Clara that the pipeline supplies her configured
-appearance. With an existing starting frame, the image establishes the appearance
+With an existing starting frame, the image establishes the appearance
 and starting scene; the prompt describes what happens next and how the camera
 moves. Ordinary breathing and incidental motion stay implicit unless she wants
 to emphasize them. For example: “She sleeps peacefully. The camera remains still.”
@@ -122,10 +113,9 @@ exact duration.
 
 ## Runtime and provenance
 
-`generate_video` is the single public generation tool. Its playbook owns subject
-selection, automatic starting images, prompt composition, recipe defaults and
-sampling controls. Omit `entities` to use the configured default subjects; use
-`entities: []` for a scene without saved identity text. Core resolves owned media,
+`generate_video` is the single public generation tool. Its playbook owns
+automatic starting images, prompt composition, recipe defaults and sampling
+controls. Core resolves owned media,
 submits the frozen request, observes the backend job and saves its output. Use
 job status/wait/cancel to follow accepted work; never submit a duplicate to poll.
 

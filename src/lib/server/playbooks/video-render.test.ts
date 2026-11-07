@@ -83,22 +83,8 @@ function shell<T = Record<string, unknown>>(operation: string, inputs: Record<st
 async function execute(args: Record<string, unknown>, ctx: { parentJobId?: string; signal?: AbortSignal } = {}) {
 	const cwd = mkdtempSync(join(tmpdir(), "video-workflow-"))
 	try {
-		const request = shell<{ model: string; entities: string[] }>("prepare", args, cwd)
-		const visual =
-			request.model === "wan-remix" ||
-			[args.reference_images, args.reference_videos].some((v) => Array.isArray(v) && v.length)
-		const identities = visual
-			? []
-			: request.entities.map(
-					(subject: string) =>
-						JSON.parse(
-							execFileSync(process.execPath, [resolve("data/playbooks/visual-identity/identity.mjs")], {
-								env: { ...process.env, subject },
-								encoding: "utf8",
-							}),
-						) as unknown,
-				)
-		const composed = shell("compose", { REQUEST: request, IDENTITIES: identities }, cwd)
+		const request = shell("prepare", args, cwd)
+		const composed = shell("compose", { REQUEST: request }, cwd)
 		return renderVideo(
 			{
 				id: ctx.parentJobId ?? "render",
@@ -165,7 +151,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.resetAllMocks())
 
-it("snapshots Clara's shared text identity while leaving expression and setting to the caller", async () => {
+it("renders the supplied scene without injecting appearance", async () => {
 	const signal = new AbortController().signal
 	const result = await execute(
 		{ model: "minimax-h3", prompt: "Smiling, she waves beneath an olive tree.", seed: 42 },
@@ -180,20 +166,10 @@ it("snapshots Clara's shared text identity while leaving expression and setting 
 		steps: 5,
 		seed: 42,
 		include_audio: true,
-		provenance: {
-			identities: [
-				{
-					subject: "Clara",
-					description: expect.any(String) as unknown,
-					recipe_sha256: expect.any(String) as unknown,
-				},
-			],
-		},
+		provenance: { video_recipe_sha256: expect.any(String) as unknown },
 	})
-	expect(input.prompt).toContain("Smiling, she waves beneath an olive tree.")
+	expect(input.prompt).toBe("Smiling, she waves beneath an olive tree.")
 	expect(input.reference).toBeUndefined()
-	expect(input.prompt).toContain("35-year-old")
-	expect(input.prompt).toContain("textured tousled bob")
 	expect(input.prompt).not.toContain("open book")
 	expect(forwarded).toBe(signal)
 	expect(result).toMatchObject({ ok: true, data: { video_job_id: "stable-job" } })
@@ -216,7 +192,6 @@ it("supports a generic text-only clip without adding Clara's appearance or style
 		{
 			model: "minimax-h3",
 			prompt: "A paper boat drifts across a puddle.",
-			entities: [],
 			width: 608,
 			height: 1024,
 			duration_seconds: 1,
@@ -274,7 +249,7 @@ it("uses image references without automatically injecting Clara's text identity"
 	const input = vi.mocked(submitVideo).mock.calls[0][0]
 	expect(input.reference_images).toHaveLength(1)
 	expect(input.prompt).toBe("Clara beside another character from <Picture 2>")
-	expect(input.provenance).toMatchObject({ identities: [] })
+	expect(input.provenance).not.toHaveProperty("identities")
 })
 it("uses a WAN starting image without automatically injecting Clara's text identity", async () => {
 	await execute(
@@ -284,7 +259,7 @@ it("uses a WAN starting image without automatically injecting Clara's text ident
 	expect(vi.mocked(submitVideo).mock.calls[0][0]).toMatchObject({
 		prompt: "Clara walks beside her dog.",
 		start_frame: { mime: "image/webp" },
-		provenance: { identities: [] },
+		provenance: { video_recipe_sha256: expect.any(String) as unknown },
 	})
 })
 it("passes all nine image references in order for generic generation", async () => {
@@ -607,7 +582,7 @@ it("resumes a crash before POST with frozen bytes even when the source has disap
 })
 it("reuses the exact request and ID after an uncertain submission that was never accepted", async () => {
 	vi.mocked(submitVideo).mockRejectedValueOnce(Object.assign(new Error("Lost response"), { outcomeUnknown: true }))
-	await execute({ prompt: "A boat", model: "minimax-h3", entities: [], seed: 42 }, { parentJobId: "accepted" })
+	await execute({ prompt: "A boat", model: "minimax-h3", seed: 42 }, { parentJobId: "accepted" })
 	const frozen = vi.mocked(submitVideo).mock.calls[0][0]
 	expect(await renderVideo(renderJob(), signal)).toMatchObject({ ok: true })
 	expect(submitVideo).toHaveBeenCalledTimes(2)

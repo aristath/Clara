@@ -121,15 +121,11 @@ switch (process.env.OPERATION) {
 			)
 				throw new Error("MiniMax supports at most 12 reference files total")
 		}
-		const entities = args.entities ?? recipe.default_subjects
-		if (!Array.isArray(entities) || entities.some((name) => typeof name !== "string" || !name.trim()))
-			throw new Error("entities must be visual-identity subject names or []")
 		const requestedSeed = settings.seed
 		if (settings.seed === -1) settings.seed = randomInt(2147483648)
 		output("request.json", {
 			args: settings,
 			model,
-			entities: [...new Set(entities)],
 			recipe,
 			recipe_sha256: createHash("sha256").update(source).digest("hex"),
 			requested_seed: requestedSeed,
@@ -144,30 +140,9 @@ switch (process.env.OPERATION) {
 	}
 	case "compose": {
 		const request = JSON.parse(process.env.REQUEST)
-		const identities = JSON.parse(process.env.IDENTITIES)
 		const source = JSON.parse(process.env.VIDEO_SOURCE ?? "null")
-		const {
-			entities: _entities,
-			start_frame_prompt: _prompt,
-			start_frame_options: _options,
-			...args
-		} = request.args
+		const { start_frame_prompt: _prompt, start_frame_options: _options, ...args } = request.args
 		if (process.env.START_FRAME) args.start_frame = process.env.START_FRAME
-		const hasVisualReference =
-			args.start_frame || [args.reference_images, args.reference_videos].some((value) => value?.length)
-		if (!Array.isArray(identities) || identities.length !== (hasVisualReference ? 0 : request.entities.length))
-			throw new Error("Identity count differs from the frozen video request")
-		const descriptions = identities.map((identity) => {
-			if (
-				typeof identity.subject !== "string" ||
-				!identity.subject.trim() ||
-				typeof identity.description !== "string" ||
-				!identity.description.trim()
-			)
-				throw new Error("Invalid text identity")
-			return identity.description
-		})
-		args.prompt = [...descriptions, args.prompt].join("\n\n")
 		const savedStyles = source?.styles ?? (source?.style ? [source.style] : [])
 		const styles =
 			request.model === "wan-remix" &&
@@ -202,13 +177,12 @@ switch (process.env.OPERATION) {
 
 		if (args.prompt.length > 16000) throw new Error("Combined prompt must be at most 16000 characters")
 		args.provenance = {
-			identities,
 			video_recipe: request.recipe,
 			video_recipe_sha256: request.recipe_sha256,
 			requested_seed: request.requested_seed,
 			...(sourceStyles.length ? { start_frame_styles: sourceStyles } : {}),
 		}
-		output("generation-request.json", { ...args, parameters: { ...args, entities: request.entities } })
+		output("generation-request.json", { ...args, parameters: { ...args } })
 		break
 	}
 	default:

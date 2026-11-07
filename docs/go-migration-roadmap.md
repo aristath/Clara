@@ -326,7 +326,7 @@ execution-driver callbacks, manual runs and the actual JavaScript engine.
       while a Node subprocess still runs the scripts.
 - [ ] **M4.3** Replace Node dependencies in bundled `.mjs` helpers for
       `generate-clara-image`, `generate-clara-video`, `generation-references`,
-      `identity-seeds` and `visual-identity`. Preserve user-customized copied recipes
+      `identity-seeds`. Preserve user-customized copied recipes
       and helper settings; coordinate with their owner before updating live copies.
 - [ ] **M4.4** Move image/video recipe/provider orchestration, generation and
       regeneration, output/asset publication and retained-reference cleanup. Keep

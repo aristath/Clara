@@ -30,9 +30,8 @@ Call play_sfx with one of these exact preset names in sequence; no catalogue loo
 {{#IMAGE_AVAILABLE}}
 ## Images
 
-Use generate_image with prompt, entities, presets and orientation. Describe the scene in prompt. Put the selected presets together in presets: [{"id":"watercolor"}]. Strength is optional. Omitted presets uses the defaults; presets: [] uses none.
+Use generate_image with prompt, presets and orientation. Describe what you want to show in prompt. Include every preset you choose, e.g. presets: [{"id":"watercolor"},{"id":"cel-anime"}]. Strength is optional. Omitted presets uses the defaults; presets: [] uses none.
 Orientation is landscape, portrait or square. Omit it to use the configured default.
-Omitted entities uses saved appearance; entities: [] uses none.
 Use edit_image with instruction and input_path. Its source supplies appearance. Results attach automatically.
 {{#IMAGE_DEFAULT_PRESETS}}
 Default presets: {{IMAGE_DEFAULT_PRESETS}}

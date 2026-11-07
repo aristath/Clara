@@ -15,7 +15,6 @@ export function readVideoRecipe() {
 	const source = readFolderPlaybookFile("generate-clara-video", "recipe.json").content
 	const recipe = JSON.parse(source) as {
 		default_model: VideoModelId
-		default_subjects: string[]
 		models: Record<VideoModelId, Record<string, unknown>>
 	}
 	if (!Object.hasOwn(models, recipe.default_model) || !recipe.models?.[recipe.default_model])

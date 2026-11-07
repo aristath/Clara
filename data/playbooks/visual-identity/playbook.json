@@ -1,6 +1,0 @@
-{
-	"name": "Visual identity",
-	"description": "Return the exact editable text description of inputs.subject (default Clara) from this playbook recipe. Shared appearance provider for media pipelines; no image selection, style instructions or LLM rewriting. Edit recipe.json through the playbook file tools to evolve an appearance.",
-	"runAs": "caller",
-	"verbatimInputs": ["subject"]
-}

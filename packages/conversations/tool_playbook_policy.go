@@ -28,7 +28,6 @@ func (p *toolAccess) authorizePlaybook(playbook *Object) error {
 				}
 			case "orchestrator":
 				capabilities := map[string][]string{
-					"visual-identity":      {"generate_image", "generate_video"},
 					"generate-clara-image": {"generate_image", "edit_image"},
 					"generate-clara-video": {"generate_image", "generate_video"},
 				}[str(playbook.Get("id"))]

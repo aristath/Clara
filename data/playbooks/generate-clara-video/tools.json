@@ -3,7 +3,7 @@
 		"type": "function",
 		"function": {
 			"name": "generate_video",
-			"description": "Generate and attach a video through the editable video playbook. Omit entities to use the configured default subjects (Clara); entities: [] adds no saved identity. WAN is silent and animates a starting image, generated automatically with the image playbook if start_frame is omitted. Existing images establish appearance; describe motion and camera rather than repeating identity. MiniMax supports generated audio and ordered image/video/audio references. The playbook owns model defaults and prompt preparation. Successful generation attaches the video and sends it to the phone display automatically. Never resubmit an accepted or uncertain job to poll.",
+			"description": "Generate and attach a video through the editable video playbook. WAN is silent and animates a starting image, generated automatically with the image playbook if start_frame is omitted. Existing images establish appearance; describe motion and camera rather than repeating identity. MiniMax supports generated audio and ordered image/video/audio references. The playbook owns model defaults and prompt preparation. Successful generation attaches the video and sends it to the phone display automatically. Never resubmit an accepted or uncertain job to poll.",
 			"parameters": {
 				"type": "object",
 				"additionalProperties": false,
@@ -30,13 +30,6 @@
 					"end_frame": {
 						"type": "string",
 						"description": "Optional WAN ending PNG/JPEG/WebP: owned asset ID or local path. Uses native first/last-frame conditioning."
-					},
-					"entities": {
-						"type": "array",
-						"description": "Subjects from shared visual-identity. Omit for recipe subjects; [] adds no identity text.",
-						"items": {
-							"type": "string"
-						}
 					},
 					"start_frame_prompt": {
 						"type": "string",

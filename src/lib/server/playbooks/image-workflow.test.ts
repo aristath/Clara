@@ -28,32 +28,31 @@ function call(operation: string, env: Record<string, unknown>, file = script) {
 		}),
 	) as Record<string, unknown>
 }
-function compose(input: Record<string, unknown>, identities: unknown[] = [], source: unknown = null) {
+function compose(input: Record<string, unknown>, source: unknown = null) {
 	const request = call("prepare", input)
 	return {
 		request,
-		result: call("compose", { REQUEST: request, IDENTITIES: identities, IMAGE_SOURCE: source, RUN_ID: "run" }),
+		result: call("compose", { REQUEST: request, IMAGE_SOURCE: source, RUN_ID: "run" }),
 	}
 }
-it("uses Clara by default and permits an explicit scene without identity", () => {
-	expect(compose({ prompt: "A scene" }).request.entities).toEqual(["Clara"])
-	expect(compose({ prompt: "A scene", entities: [] }).request.entities).toEqual([])
+it("uses the supplied prompt without automatic appearance text", () => {
+	const { request, result } = compose({ prompt: "A scene", presets: [] })
+	expect(request).not.toHaveProperty("entities")
+	expect(result).toMatchObject({ prompt: "A scene" })
+	expect(result.parameters).not.toHaveProperty("identities")
 })
-it("freezes identities and an ordered combination of content adapters and styles", () => {
-	const identities = [{ subject: "Clara", description: "  Exact appearance.\nUnchanged.  " }]
-	const { result } = compose(
-		{
-			prompt: "Scene",
-			adapters: [
-				{ id: "retroanime", strength: "0.4" },
-				{ id: "realism-engine", strength: 0.6 },
-				{ id: "darkbrush", strength: 0.3 },
-			],
-		},
-		identities,
-	)
+it("preserves the supplied description and an ordered combination of adapters", () => {
+	const description = "  Exact appearance.\nUnchanged.  "
+	const { result } = compose({
+		prompt: description + "\n\nScene",
+		adapters: [
+			{ id: "retroanime", strength: "0.4" },
+			{ id: "realism-engine", strength: 0.6 },
+			{ id: "darkbrush", strength: 0.3 },
+		],
+	})
 	expect(result).toMatchObject({
-		prompt: identities[0].description + "\n\nScene\n\nPurple retro anime style\n\nmonochrome ink wash style",
+		prompt: description + "\n\nScene\n\nPurple retro anime style\n\nmonochrome ink wash style",
 		width: 1344,
 		height: 768,
 		steps: 8,
@@ -79,10 +78,9 @@ it("derives edit sizing while keeping styles independent of ReID", () => {
 				{ id: "darkbrush", strength: 0.4 },
 			],
 		},
-		[],
 		{ path: "/owned.png", width: 1800, height: 1200 },
 	)
-	expect(request.entities).toEqual([])
+	expect(request).not.toHaveProperty("entities")
 	expect(result).toMatchObject({
 		operation: "edit",
 		input_path: "/owned.png",
@@ -170,7 +168,6 @@ it("uses presets for edits and freezes their definitions for queued work and reg
 		"compose",
 		{
 			REQUEST: request,
-			IDENTITIES: [],
 			IMAGE_SOURCE: { path: "/owned.png", width: 256, height: 256 },
 			RUN_ID: "preset",
 		},
@@ -194,6 +191,29 @@ it.each([
 ])("selects %s without changing the adapter choice", (model, filename) => {
 	expect(compose({ prompt: "Teapot", model, adapters: [] }).result).toMatchObject({ model: filename, adapters: [] })
 })
+it.each(["generate", "edit"])("accepts strengths above two for %s", (operation) => {
+	const { result } = compose(
+		{
+			operation,
+			prompt: "Scene",
+			instruction: "Blue shirt",
+			input_path: "owned",
+			presets: [{ id: "watercolor", strength: "3.5" }],
+			reid_strength: 4.25,
+		},
+		operation === "edit" ? { path: "/owned.png", width: 1024, height: 1024 } : null,
+	)
+	expect(result).toMatchObject({
+		adapters: [
+			{ id: "realism-engine", strength: 0.8 },
+			{ id: "softwatercolor", strength: 3.5 },
+		],
+	})
+	if (operation === "edit") expect(result.reid_strength).toBe(4.25)
+	expect(compose({ prompt: "Scene", adapters: [{ id: "retroanime", strength: "4.25" }] }).result).toMatchObject({
+		adapters: [{ id: "retroanime", strength: 4.25 }],
+	})
+})
 it("replays the complete saved pipeline after today's config and adapter choices change", () => {
 	const first = compose({ prompt: "Scene", adapters: [{ id: "realism-engine" }, { id: "retroanime" }] }).result
 	const generation = (first.parameters as Record<string, unknown>).image_generation
@@ -211,17 +231,15 @@ it.each([
 	{ guidance: -1 },
 	{ model: "missing" },
 	{ adapters: [{ id: "missing" }] },
-	{ adapters: [{ id: "retroanime", strength: 3 }] },
+	{ adapters: [{ id: "retroanime", strength: -1 }] },
 	{ adapters: "realism-engine" },
 	{ model: "qwen-image-2.1" },
 ])("rejects unusable settings before rendering: %j", (input) => {
 	expect(() => compose({ prompt: "Scene", ...input })).toThrow()
 })
-it("uses frozen identity inputs for regeneration without looking up today's appearance", () => {
-	const identities = [{ subject: "Clara", description: "Saved appearance" }]
-	const { request, result } = compose({ prompt: "Scene", identities }, identities)
-	expect(request.entities).toEqual([])
-	expect(result.prompt).toContain("Saved appearance\n\nScene")
+it("preserves appearance details supplied in the prompt", () => {
+	const prompt = "Saved appearance.\n\nScene"
+	expect(compose({ prompt, presets: [] }).result.prompt).toBe(prompt)
 })
 
 it("selects a different implementation entirely through playbook files", async () => {
@@ -233,7 +251,6 @@ it("selects a different implementation entirely through playbook files", async (
 		join(folder, "recipe.json"),
 		JSON.stringify({
 			default_model: "fixture",
-			default_subjects: [],
 			models: { fixture: { name: "Fixture", pipeline: "fixture" } },
 			pipelines: {
 				fixture: {
@@ -259,7 +276,7 @@ it("selects a different implementation entirely through playbook files", async (
 	)
 	const entry = join(folder, "files.mjs")
 	const request = call("prepare", { prompt: "Alternate" }, entry)
-	const result = call("compose", { REQUEST: request, IDENTITIES: [] }, entry)
+	const result = call("compose", { REQUEST: request }, entry)
 	const { generateImage } = await import("../integrations/imagegen")
 	const output = await generateImage(result as unknown as Parameters<typeof generateImage>[0], {
 		directory: join(cwd, "render"),
@@ -282,21 +299,23 @@ it("keeps queued preparation bound to its frozen scripts and definitions", () =>
 	}
 	recipe.models.krea.steps = 31
 	writeFileSync(join(folder, "recipe.json"), JSON.stringify(recipe))
-	const result = call("compose", { REQUEST: request, IDENTITIES: [], RUN_ID: "queued" }, entry)
+	const result = call("compose", { REQUEST: request, RUN_ID: "queued" }, entry)
 	expect(result).toMatchObject({ prompt: "Frozen scene", steps: 8 })
 })
 
 it("preserves source identity on regeneration", () => {
-	const first = compose({ operation: "edit", instruction: "Blue shirt", input_path: "owned" }, [], {
-		path: "/owned.png",
-		width: 256,
-		height: 256,
-		sha256: "original-source",
-	}).result
+	const first = compose(
+		{ operation: "edit", instruction: "Blue shirt", input_path: "owned" },
+		{
+			path: "/owned.png",
+			width: 256,
+			height: 256,
+			sha256: "original-source",
+		},
+	).result
 	const generation = (first.parameters as Record<string, unknown>).image_generation
 	const replay = compose(
 		{ operation: "edit", instruction: "Blue shirt", input_path: "owned", image_generation: generation },
-		[],
 		{ path: "/owned.png", width: 256, height: 256, sha256: "changed-source" },
 	).result
 	expect(first.source_sha256).toBe("original-source")
@@ -331,9 +350,9 @@ it("freezes only selected definitions and weights from a large editable catalog"
 	expect(JSON.stringify(prepared).length).toBeLessThan(100000)
 	// A selected entry cannot change after preparation, even when its catalog is edited.
 	writeFileSync(join(folder, "adapters.json"), "[]")
-	expect(
-		call("compose", { REQUEST: prepared, IDENTITIES: [], RUN_ID: "large" }, join(folder, "files.mjs")),
-	).toMatchObject({ prompt: "Scene\n\nArt Deco watercolor style" })
+	expect(call("compose", { REQUEST: prepared, RUN_ID: "large" }, join(folder, "files.mjs"))).toMatchObject({
+		prompt: "Scene\n\nArt Deco watercolor style",
+	})
 })
 
 it("honors model-specific defaults and rejects incompatible selections before rendering", () => {
@@ -351,9 +370,9 @@ it("honors model-specific defaults and rejects incompatible selections before re
 	catalog.find((entry) => entry.id === "darkbrush")!.models = ["krea"]
 	writeFileSync(join(folder, "adapters.json"), JSON.stringify(catalog))
 	const request = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
-	expect(
-		call("compose", { REQUEST: request, IDENTITIES: [], RUN_ID: "model" }, join(folder, "files.mjs")),
-	).toMatchObject({ adapters: [{ id: "darkbrush", strength: 0.6 }] })
+	expect(call("compose", { REQUEST: request, RUN_ID: "model" }, join(folder, "files.mjs"))).toMatchObject({
+		adapters: [{ id: "darkbrush", strength: 0.6 }],
+	})
 	expect(() =>
 		call(
 			"prepare",
@@ -405,7 +424,7 @@ it("combines style, content and scene presets, loading shared adapters once with
 	expect(JSON.parse(sources["adapters.json"])).toHaveLength(3)
 	expect(JSON.parse(sources["presets.json"])).toHaveLength(3)
 	writeFileSync(file, "[]")
-	const result = call("compose", { REQUEST: prepared, IDENTITIES: [], RUN_ID: "combination" }, entry)
+	const result = call("compose", { REQUEST: prepared, RUN_ID: "combination" }, entry)
 	expect(result).toMatchObject({
 		adapters: [
 			{ id: "softwatercolor", strength: 0.7 },
@@ -449,7 +468,7 @@ it("accepts override-only presets and adapters", () => {
 	)
 	const entry = join(folder, "files.mjs")
 	const request = call("prepare", { prompt: "Scene", presets: [{ id: "private-combination", strength: 0.8 }] }, entry)
-	expect(call("compose", { REQUEST: request, IDENTITIES: [], RUN_ID: "override" }, entry)).toMatchObject({
+	expect(call("compose", { REQUEST: request, RUN_ID: "override" }, entry)).toMatchObject({
 		prompt: "Scene\n\ncustom scene",
 		adapters: [{ id: "private-extra", strength: 0.8 }],
 	})
@@ -486,15 +505,11 @@ it("reads orientation sizes and their default from editable frozen JSON", () => 
 	const request = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
 	config.orientations.portrait = { width: 768, height: 1344 }
 	writeFileSync(file, JSON.stringify(config))
-	const result = call(
-		"compose",
-		{ REQUEST: request, IDENTITIES: [], RUN_ID: "orientation" },
-		join(folder, "files.mjs"),
-	)
+	const result = call("compose", { REQUEST: request, RUN_ID: "orientation" }, join(folder, "files.mjs"))
 	expect(result).toMatchObject({ width: 800, height: 1280 })
 	const restored = call(
 		"compose",
-		{ REQUEST: { ...request, saved: result }, IDENTITIES: [], RUN_ID: "again" },
+		{ REQUEST: { ...request, saved: result }, RUN_ID: "again" },
 		join(folder, "files.mjs"),
 	)
 	expect(restored).toMatchObject({ width: 800, height: 1280 })

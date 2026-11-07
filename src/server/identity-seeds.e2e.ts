@@ -757,7 +757,7 @@ async function nativeImage(name: "generate_image" | "edit_image", args: Record<s
 	return runWithUserContext("user-1", () => callBuiltinTool(name, args)) as Promise<ToolResult>
 }
 
-it("runs native generation through text identity and editable recipe defaults", async () => {
+it("runs native generation with the supplied prompt and editable recipe defaults", async () => {
 	const result = await nativeImage("generate_image", { prompt: "Clara reading by a window" })
 	expect(result.ok, result.text).toBe(true)
 	expect(result.attachments).toHaveLength(1)
@@ -765,10 +765,9 @@ it("runs native generation through text identity and editable recipe defaults", 
 		model: "krea2_moody_v3_fp8.safetensors",
 		steps: 8,
 	})
-	expect(generations.at(-1)!.prompt).toContain("Clara, a 35-year-old woman.")
+	expect(generations.at(-1)!.prompt).toBe("Clara reading by a window\n\nArt Deco watercolor style")
 	const originalTurbo = await nativeImage("generate_image", {
 		prompt: "A teapot",
-		entities: [],
 		model: "krea-2-turbo-original-fp8",
 		adapters: [],
 		seed: 0,
@@ -815,7 +814,7 @@ it.each([true, false])(
 		writeFileSync(join(parent, "playbook.json"), JSON.stringify({ name: "Native image parent", runAs: "caller" }))
 		writeFileSync(
 			join(parent, "playbook.js"),
-			`await finish(await toolResult("generate_image", {prompt:"A nested teapot", entities:[]}, {durable:${durable}}))`,
+			`await finish(await toolResult("generate_image", {prompt:"A nested teapot"}, {durable:${durable}}))`,
 		)
 		const completed = await generateClara({}, "user-1", undefined, parentId)
 		expect(completed.result.ok, completed.result.text).toBe(true)
@@ -828,10 +827,7 @@ it("runs the image tool through the plain JavaScript tool helper", async () => {
 	const folder = join(root, "playbooks/native-image-text-parent")
 	mkdirSync(folder, { recursive: true })
 	writeFileSync(join(folder, "playbook.json"), JSON.stringify({ name: "Text image parent", runAs: "caller" }))
-	writeFileSync(
-		join(folder, "playbook.js"),
-		'await tool("generate_image", {prompt:"Plain helper teapot", entities:[]})',
-	)
+	writeFileSync(join(folder, "playbook.js"), 'await tool("generate_image", {prompt:"Plain helper teapot"})')
 	const before = generations.length
 	const completed = await generateClara({}, "user-1", undefined, "native-image-text-parent")
 	expect(completed.result.ok, completed.result.text).toBe(true)
@@ -848,7 +844,7 @@ it("queues independent native image jobs and retains their own receipts", async 
 			["First teapot", "Second teapot"].map((prompt, index) =>
 				dispatchToolJob({
 					name: "generate_image",
-					args: { prompt, entities: [] },
+					args: { prompt },
 					callId: String(index),
 					owner: { userId: "user-1", runId: "media-library:parallel", workspace: root },
 					resources: [],
@@ -870,7 +866,7 @@ it("queues independent native image jobs and retains their own receipts", async 
 it("cancels only the requested queued image while another image is running", async () => {
 	holdImage = true
 	const before = generations.length
-	const first = nativeImage("generate_image", { prompt: "Keep this image", entities: [] })
+	const first = nativeImage("generate_image", { prompt: "Keep this image" })
 	try {
 		await expect.poll(() => Boolean(releaseImage)).toBe(true)
 		const { startManualPlaybookRun, cancelManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
@@ -879,7 +875,7 @@ it("cancels only the requested queued image while another image is running", asy
 			playbookId: "generate-clara-image",
 			triggeringUserId: "user-1",
 			queue: true,
-			body: { inputs: { prompt: "Cancelled image", entities: [] } },
+			body: { inputs: { prompt: "Cancelled image" } },
 		})
 		expect(cancelManualPlaybookRun("generate-clara-image", second.playbookRunId)).toBe(true)
 		expect(getAppHandle().getPlaybookRun(second.playbookRunId)?.status).toBe("cancelled")
@@ -894,7 +890,7 @@ it("cancels only the requested queued image while another image is running", asy
 	}
 })
 
-it("generates Clara from the shared text identity without querying seed or home images", async () => {
+it("uses the supplied image prompt without automatic appearance or seed lookups", async () => {
 	const scene = "  Clara writes in a notebook.\nKeep this scene verbatim.  "
 	const before = generations.length,
 		agentBefore = requests.length
@@ -904,26 +900,15 @@ it("generates Clara from the shared text identity without querying seed or home 
 		{ assetId: expect.any(String) as unknown, alt: expect.any(String) as unknown },
 	])
 	expect(requests).toHaveLength(agentBefore)
-	const appearance = (
-		JSON.parse(readFileSync(join(process.cwd(), "data/playbooks/visual-identity/recipe.json"), "utf8")) as {
-			identities: { description: string }[]
-		}
-	).identities[0].description
 	expect(generations[before]).toMatchObject({
 		model: "krea2_moody_v3_fp8.safetensors",
-		prompt: appearance + "\n\n" + scene + "\n\nArt Deco watercolor style",
+		prompt: scene + "\n\nArt Deco watercolor style",
 		steps: 8,
 		guidance: 1,
 	})
 	expect(generations[before].adapters).toEqual(
 		expect.arrayContaining([expect.objectContaining({ id: "softwatercolor", strength: 1 })]),
 	)
-	const { getAppHandle } = await import("$lib/server/core/app-store")
-	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
-		playbookId: "visual-identity",
-		status: "succeeded",
-		inputs: { subject: "Clara" },
-	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { getAsset, getAssetPath, getAssetProvenance } = await import("$lib/server/chat/assets")
 	const assetId = completed.result.attachments![0].assetId
@@ -931,7 +916,6 @@ it("generates Clara from the shared text identity without querying seed or home 
 		expect(readFileSync(getAssetPath(assetId)!)).toEqual(png)
 		const parameters = getAssetProvenance(assetId)!.parameters!
 		expect(parameters).toMatchObject({
-			identities: [{ subject: "Clara", description: appearance }],
 			model_id: "krea",
 			image_recipe_sha256: expect.any(String) as unknown,
 			reid: null,
@@ -961,7 +945,6 @@ it("forwards model and style overrides and sampling options", async () => {
 	expect(String(generations.at(-1)!.prompt).endsWith(scene + "\n\nPurple retro anime style")).toBe(true)
 	const originalTurbo = await generateClara({
 		prompt: "An empty beach",
-		entities: [],
 		model: "krea-2-turbo-original-fp8",
 		adapters: ["realism-engine"],
 	})
@@ -974,14 +957,8 @@ it("forwards model and style overrides and sampling options", async () => {
 })
 it("uses edited tool instructions, recipes and scripts without changing Core", async () => {
 	const { ensureUserFolderCopy } = await import("$lib/server/playbooks/folder-files")
-	const identityFolder = ensureUserFolderCopy("visual-identity"),
-		imageFolder = ensureUserFolderCopy("generate-clara-image")
+	const imageFolder = ensureUserFolderCopy("generate-clara-image")
 	try {
-		const identity = JSON.parse(readFileSync(join(identityFolder, "recipe.json"), "utf8")) as {
-			identities: { description: string }[]
-		}
-		identity.identities[0].description = "  Clara’s edited appearance.\nExact text.  "
-		writeFileSync(join(identityFolder, "recipe.json"), JSON.stringify(identity))
 		const recipe = JSON.parse(readFileSync(join(imageFolder, "recipe.json"), "utf8")) as {
 			default_model: string
 			models: Record<string, { steps: number }>
@@ -1014,11 +991,10 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 		expect(generations.at(-1)).toMatchObject({
 			model: "krea2_turbo_fp8_scaled.safetensors",
 			steps: 31,
-			prompt: identity.identities[0].description + "\n\nScene Custom workflow.",
+			prompt: "Scene Custom workflow.",
 		})
 	} finally {
 		const { deletePlaybook } = await import("$lib/server/playbooks/definitions")
-		deletePlaybook("visual-identity")
 		deletePlaybook("generate-clara-image")
 	}
 })
@@ -1034,15 +1010,6 @@ it.each(["watercolor", "../../video/clara-visual-profile"])(
 		expect(requests).toHaveLength(agentBefore)
 	},
 )
-it("rejects unconfigured text identities without inference", async () => {
-	const before = generations.length,
-		agentBefore = requests.length
-	const missing = await generateClara({ prompt: "Someone reads", entities: ["Unconfigured"] })
-	expect(missing.result.ok).toBe(false)
-	expect(missing.result.text).toContain("text identity")
-	expect(generations).toHaveLength(before)
-	expect(requests).toHaveLength(agentBefore)
-})
 
 it("honors generation permissions and rejects missing input before backend submission", async () => {
 	const before = generations.length
@@ -1082,20 +1049,12 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 			playbookId: definition.id,
 			mode: "manual",
 			runAsUserId: "user-1",
-			inputs: { prompt: scene, entities: JSON.stringify(["Clara"]) },
+			inputs: { prompt: scene },
 		})
 		const invokeEngine = () =>
-			executePlaybook(
-				definition,
-				settings,
-				undefined,
-				{ prompt: scene, entities: JSON.stringify(["Clara"]) },
-				"medium",
-				undefined,
-				{
-					runId,
-				},
-			)
+			executePlaybook(definition, settings, undefined, { prompt: scene }, "medium", undefined, {
+				runId,
+			})
 		const first = invokeEngine()
 		let event = await first.next()
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
@@ -1145,7 +1104,7 @@ it("retains an uncertain image receipt after its inner job is retired", async ()
 	unknownGeneration = true
 	let failed: Awaited<ReturnType<typeof generateClara>>
 	try {
-		failed = await generateClara({ prompt: "Clara walks", entities: ["Clara"] })
+		failed = await generateClara({ prompt: "Clara walks" })
 	} finally {
 		unknownGeneration = false
 	}
@@ -1181,7 +1140,7 @@ async function generateClaraVideo(inputs: Record<string, unknown>) {
 	return generateClara(inputs, "user-1", "low", "generate-clara-video")
 }
 
-it("uses text identity for the Krea starting frame and its saved style without identity for WAN", async () => {
+it("uses the supplied starting-frame prompt and its saved style for WAN", async () => {
 	const scene = "  Clara slowly writes in her notebook.\nA quiet, wistful evening.  "
 	const videoBefore = videoGenerations.length,
 		imageBefore = generations.length,
@@ -1202,12 +1161,11 @@ it("uses text identity for the Krea starting frame and its saved style without i
 		start_frame: { mime: "image/png" },
 	})
 	expect(video.prompt).toBe(scene.trimEnd() + "\n\nArt Deco watercolor style")
-	expect(image.prompt).toContain("35-year-old")
+	expect(image.prompt).toBe(scene + "\n\nArt Deco watercolor style")
 	expect(image.prompt).toContain("Art Deco watercolor style")
 	expect(video.reference_images).toBeUndefined()
 	expect(video.negative_prompt).toBeUndefined()
 	expect(video.provenance).toMatchObject({
-		identities: [],
 		start_frame_styles: [{ id: "softwatercolor", triggers: ["Art Deco watercolor style"], strength: 1 }],
 	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
@@ -1237,7 +1195,7 @@ it.each([
 	expect(completed.result.ok, completed.result.text).toBe(true)
 	expect(videoGenerations.at(-1)).toMatchObject({
 		prompt: "She keeps walking.\n\n" + trigger,
-		provenance: { identities: [], start_frame_styles: [{ id: style, triggers: [trigger], strength: 1 }] },
+		provenance: { start_frame_styles: [{ id: style, triggers: [trigger], strength: 1 }] },
 	})
 })
 
@@ -1278,7 +1236,6 @@ it("appends the source image's saved custom trigger exactly once instead of usin
 	expect(completed.result.ok, completed.result.text).toBe(true)
 	expect(videoGenerations.at(-1)!.prompt.trim()).toBe("She keeps walking.\n\n" + trigger)
 	expect(videoGenerations.at(-1)!.provenance).toMatchObject({
-		identities: [],
 		start_frame_styles: [{ asset_id: image.id, id: "retroanime", trigger, strength: 0.7 }],
 	})
 })
@@ -1333,7 +1290,7 @@ it("forwards numeric duration and resolution, explicit silent audio, and existin
 		reference_image_size: "max",
 	})
 	expect(completed.result.ok).toBe(true)
-	expect(videoGenerations.at(-1)!.prompt).toContain("35-year-old")
+	expect(videoGenerations.at(-1)!.prompt).toBe("Clara waves")
 	expect(videoGenerations.at(-1)).toMatchObject({
 		duration_seconds: 6,
 		width: 768,
@@ -1367,7 +1324,7 @@ it("uses MiniMax image references without resolving or injecting default text id
 	expect(videoGenerations.at(-1)).toMatchObject({
 		prompt: scene,
 		reference_images: [{ mime: "image/png" }],
-		provenance: { identities: [] },
+		provenance: { video_recipe_sha256: expect.any(String) as unknown },
 	})
 })
 
@@ -1423,20 +1380,12 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 			playbookId: definition.id,
 			mode: "manual",
 			runAsUserId: "user-1",
-			inputs: { prompt: scene, entities: JSON.stringify(["Clara"]) },
+			inputs: { prompt: scene },
 		})
 		const invoke = () =>
-			executePlaybook(
-				definition,
-				settings,
-				undefined,
-				{ prompt: scene, entities: JSON.stringify(["Clara"]) },
-				"medium",
-				undefined,
-				{
-					runId,
-				},
-			)
+			executePlaybook(definition, settings, undefined, { prompt: scene }, "medium", undefined, {
+				runId,
+			})
 		const first = invoke()
 		let event = await first.next()
 		while (!event.done && event.value.type !== "node:complete") {
@@ -1479,7 +1428,7 @@ it("retains an uncertain video receipt after its inner job is retired", async ()
 	unknownVideo = true
 	let failed: Awaited<ReturnType<typeof generateClaraVideo>>
 	try {
-		failed = await generateClaraVideo({ prompt: "Clara walks", entities: ["Clara"] })
+		failed = await generateClaraVideo({ prompt: "Clara walks" })
 	} finally {
 		unknownVideo = false
 	}
@@ -1532,7 +1481,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 			const { playbookRunId: runId } = await startManualPlaybookRun({
 				playbookId: "generate-clara-video",
 				triggeringUserId: "user-1",
-				body: { inputs: { prompt: scene, entities: ["Clara"] } },
+				body: { inputs: { prompt: scene } },
 			})
 			const jobs = getToolJobStore()
 			let job: import("$lib/server/tools/jobs/store").ToolJob | undefined
@@ -1653,7 +1602,6 @@ it.each(["generate_image", "edit_image"] as const)("resolves a preset through th
 		name === "generate_image"
 			? {
 					prompt: "A teapot",
-					entities: [],
 					presets: [
 						{ id: "watercolor", strength: 0.7 },
 						{ id: "cel-anime", strength: 0.4 },
@@ -1685,7 +1633,6 @@ it.each([
 ])("runs native image generation with orientation %s", async (orientation, width, height) => {
 	const result = await nativeImage("generate_image", {
 		prompt: "A teapot",
-		entities: [],
 		presets: [{ id: "watercolor", strength: 0.7 }],
 		orientation,
 	})

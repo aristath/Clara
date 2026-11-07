@@ -31,7 +31,6 @@ it("uses available defaults and preserves false/zero parameter defaults without 
 	const catalog: MediaGenerationCatalog = {
 		models: [{ ...image, id: "offline", available: false }, image, wan],
 		defaults: { image: "offline", video: "wan-remix" },
-		identities: [],
 		warnings: [],
 	}
 	expect(defaultGenerationModel(catalog, "image")?.id).toBe("image")
@@ -61,19 +60,18 @@ it("checks individual and total reference limits while requiring a starting fram
 	expect(generationReferenceError("video", model, { ...refs, images: ["one"], videos: ["two"] })).toBe(false)
 })
 it("serializes the predecessor's image, framed-video and general-video requests", () => {
-	expect(generationPayload("image", image, "image prompt", { guidance: 0 }, ["John"], refs)).toEqual({
+	expect(generationPayload("image", image, "image prompt", { guidance: 0 }, refs)).toEqual({
 		kind: "image",
 		model: "image",
 		prompt: "image prompt",
 		parameters: { guidance: 0 },
-		identities: ["John"],
 		references: undefined,
 	})
-	expect(generationPayload("video", wan, "motion", {}, [], { ...refs, endFrame: ["last"] })).toMatchObject({
+	expect(generationPayload("video", wan, "motion", {}, { ...refs, endFrame: ["last"] })).toMatchObject({
 		references: { startFrame: "image-1", endFrame: "last" },
 	})
 	const general = { ...wan, id: "general", references: { images: 2, videos: 1, audios: 1, total: 3 } }
-	expect(generationPayload("video", general, "motion", {}, [], refs)).toMatchObject({
+	expect(generationPayload("video", general, "motion", {}, refs)).toMatchObject({
 		references: { images: ["image-1"], videos: [], audios: [] },
 	})
 })

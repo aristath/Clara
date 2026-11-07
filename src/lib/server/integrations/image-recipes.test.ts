@@ -36,7 +36,6 @@ beforeEach(() => {
 	putRaw("playbook.js", "// Controlled recipe fixture.\n")
 	put("recipe.json", {
 		default_model: "sketch",
-		default_subjects: [],
 		models: { sketch: { name: "Sketch", pipeline: "drawing", brush: "soft" } },
 		pipelines: { drawing: { prepare: "prepare.sh", render: "render.sh", config: "drawing.json", files: [] } },
 	})

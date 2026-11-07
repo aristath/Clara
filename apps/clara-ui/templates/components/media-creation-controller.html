@@ -44,7 +44,6 @@
 			modelId: "",
 			prompt: "",
 			parameters: {},
-			identities: [],
 			refs: { images: [], videos: [], audios: [], startFrame: [], endFrame: [] },
 			receipts: {},
 			sections: [],
@@ -58,7 +57,6 @@
 			referenceUploads: {},
 			adapterSearch: {},
 			fieldSearch: {},
-			identitySearch: "",
 			returnFocus: null,
 			get model() {
 				return this.catalog?.models.find((model) => model.id === this.modelId && model.kind === this.kind)
@@ -111,7 +109,6 @@
 					"modelId",
 					"prompt",
 					"parameters",
-					"identities",
 					"refs",
 					"sections",
 					"receipts",
@@ -146,7 +143,6 @@
 				this.kind = this.reference ? "video" : "image"
 				this.modelId = this.prompt = ""
 				this.parameters = {}
-				this.identities = []
 				this.refs = {
 					images: this.reference ? [this.reference.id] : [],
 					videos: [],
@@ -165,7 +161,6 @@
 				this.referenceUploads = {}
 				this.adapterSearch = {}
 				this.fieldSearch = {}
-				this.identitySearch = ""
 			},
 			open({ reference = null, profile = null } = {}) {
 				if (this.busy) return
@@ -226,7 +221,6 @@
 							modelId: this.modelId,
 							prompt: this.prompt,
 							parameters: this.parameters,
-							identities: this.identities,
 							refs: this.refs,
 							sections: this.sections,
 							receipts: this.receipts,
@@ -260,16 +254,13 @@
 						["images", "videos", "audios", "startFrame", "endFrame"].some(
 							(key) =>
 								!Array.isArray(saved.refs[key]) || saved.refs[key].some((id) => typeof id !== "string"),
-						) ||
-						!Array.isArray(saved.identities) ||
-						saved.identities.some((id) => typeof id !== "string")
+						)
 					)
 						throw Error("Unreadable creation draft")
 					this.kind = saved.kind
 					this.modelId = typeof saved.modelId === "string" ? saved.modelId : ""
 					this.prompt = saved.prompt
 					this.parameters = saved.parameters
-					this.identities = saved.identities
 					this.refs = Object.fromEntries(
 						Object.entries(saved.refs)
 							.filter(([key]) => ["images", "videos", "audios", "startFrame", "endFrame"].includes(key))
@@ -592,7 +583,6 @@
 							this.model,
 							this.prompt,
 							this.parameters,
-							this.identities,
 							this.refs,
 						),
 					fingerprint = JSON.stringify(payload)

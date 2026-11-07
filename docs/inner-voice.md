@@ -121,8 +121,7 @@ Only thought sessions can return/terminate. Only normal chat can start a thought
 
 Delegated workers and loops inherit the originating inner profile. Playbooks also
 inherit it, including nested and durable tool calls after restart. General script
-playbooks cannot provide shell access. The caller-owned image, video and
-visual-identity workflows remain editable, including their scripts. Their actual
+playbooks cannot provide shell access. The caller-owned image and video workflows remain editable, including their scripts. Their actual
 tool calls and private image render operations enforce the originating profile's
 permissions. Other arbitrary script playbooks remain unavailable to inner sessions.
 Declarative playbook tool and shell steps remain subject to the inner tool policy.

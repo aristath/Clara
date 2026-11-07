@@ -452,15 +452,14 @@ orchestrator-runner reads selected playbook.js, creates require relative to that
 
 **Target:** M4.2–M4.4. **Existing owner/boundary:** playbook-runtime/media; external Krea/video workers.
 
-Five playbook.js entries and six .mjs helpers are read or invoked by folder recipes, not normal TS imports. files/identity helpers perform filesystem, argv/stdin/output and provider orchestration; image helpers invoke the Python backend. Rehost actual Node dependencies while preserving editable workflows, saved outputs and user overrides.
+Four playbook.js entries and five .mjs helpers are read or invoked by folder recipes, not normal TS imports. File helpers perform filesystem, argv/stdin/output and provider orchestration; image helpers invoke the Python backend. Rehost actual Node dependencies while preserving editable workflows, saved outputs and user overrides.
 
-**Directory:** `data/playbooks/`. **Files (11):**
+**Directory:** `data/playbooks/`. **Files (9):**
 
 `generate-clara-image/files.mjs`, `generate-clara-image/krea2.mjs`,
 `generate-clara-image/playbook.js`, `generate-clara-video/files.mjs`,
 `generate-clara-video/playbook.js`, `generation-references/files.mjs`,
-`generation-references/playbook.js`, `identity-seeds/files.mjs`, `identity-seeds/playbook.js`,
-`visual-identity/identity.mjs`, `visual-identity/playbook.js`
+`generation-references/playbook.js`, `identity-seeds/files.mjs`, `identity-seeds/playbook.js`
 
 ### G26 — Autonomy, follow-ups and inner voice
 

@@ -29,9 +29,7 @@ it.each(["generate_image", "edit_image"])(
 	"delegates %s to the editable playbook without changing caller inputs",
 	async (name) => {
 		const args =
-			name === "generate_image"
-				? { prompt: "Scene", entities: [] }
-				: { instruction: "Blue shirt", input_path: "owned-image" }
+			name === "generate_image" ? { prompt: "Scene" } : { instruction: "Blue shirt", input_path: "owned-image" }
 		const before = structuredClone(args)
 		const ctx = testToolContext({ parentJobId: "accepted-job", signal: new AbortController().signal })
 		ctx.invocation!.owner.parentJobId = "accepted-job"

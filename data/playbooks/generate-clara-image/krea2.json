@@ -145,8 +145,7 @@
             },
             "strength": {
               "type": "number",
-              "minimum": 0,
-              "maximum": 2
+              "minimum": 0
             }
           },
           "required": [
@@ -169,7 +168,6 @@
             "strength": {
               "type": "number",
               "minimum": 0,
-              "maximum": 2,
               "description": "Optional. Omit to use the preset strength."
             }
           },
@@ -229,8 +227,7 @@
             },
             "strength": {
               "type": "number",
-              "minimum": 0,
-              "maximum": 2
+              "minimum": 0
             }
           },
           "required": [
@@ -250,8 +247,7 @@
             },
             "strength": {
               "type": "number",
-              "minimum": 0,
-              "maximum": 2
+              "minimum": 0
             }
           },
           "required": [

@@ -32,7 +32,7 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		const choice = typeof value === "string" ? { id: value } : value
 		return choice?.strength === undefined
 			? choice
-			: { ...choice, strength: number(choice.strength, "preset strength", 1, 0, 2, false) }
+			: { ...choice, strength: number(choice.strength, "preset strength", 1, 0, Infinity, false) }
 	})
 	const preset_catalog = JSON.parse(pipeline.sources["presets.json"])
 	const presets = selections.map((choice) => {
@@ -68,7 +68,7 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		resolved.delete(choice.id)
 		resolved.set(choice.id, {
 			...entry,
-			strength: number(choice.strength, "adapter strength", entry.strength, 0, 2, false),
+			strength: number(choice.strength, "adapter strength", entry.strength, 0, Infinity, false),
 		})
 	}
 	const adapters = [...resolved.values()]
@@ -90,25 +90,14 @@ const number = (value, field, fallback, min, max, integer = true) => {
 		process.exit(0)
 	}
 	const enabled = adapters.filter((item) => item.strength > 0)
-	const identities = JSON.parse(process.env.IDENTITIES)
-	if (
-		!Array.isArray(identities) ||
-		identities.some(
-			(value) =>
-				typeof value?.subject !== "string" ||
-				typeof value.description !== "string" ||
-				!value.description.trim(),
-		)
-	)
-		throw new Error("Invalid text identity")
 	const edit = operation === "edit"
 	const source = JSON.parse(process.env.IMAGE_SOURCE ?? "null")
 	const defaults = recipe.models[model_id]
 	if (!defaults?.filename) throw new Error(`Unknown image model: ${model_id}`)
 	const reid_strength = edit
-		? number(args.reid_strength, "reid_strength", config.defaults.reid_strength, 0, 2, false)
+		? number(args.reid_strength, "reid_strength", config.defaults.reid_strength, 0, Infinity, false)
 		: undefined
-	let prompt = [...identities.map((value) => value.description), edit ? args.instruction : args.prompt].join("\n\n")
+	let prompt = edit ? args.instruction : args.prompt
 	const keywords = presets.flatMap((preset) =>
 		!preset.strength_adapter || enabled.some((item) => item.id === preset.strength_adapter)
 			? (preset.keywords ?? [])
@@ -163,7 +152,6 @@ const number = (value, field, fallback, min, max, integer = true) => {
 			presets: selections,
 			model: defaults.filename,
 			adapters,
-			identities,
 			image_recipe: recipe,
 			image_recipe_sha256: recipe_sha256,
 			styles: enabled.filter((item) => item.kind === "style"),

@@ -45,7 +45,7 @@ background work. Never resubmit an accepted or uncertain request to poll it.
 
 ## Script boundary and recovery
 
-Preparation receives `REQUEST`, `IDENTITIES`, and optional `IMAGE_SOURCE` JSON.
+Preparation receives `REQUEST` and optional `IMAGE_SOURCE` JSON.
 It returns the operation, prompt, model ID, optional source path, filename,
 alt text, pipeline inputs, and provenance parameters.
 
@@ -86,7 +86,7 @@ repair message; they are never replaced with today's defaults.
 
 ## Current Krea2 behavior
 
-Generation exposes four arguments: `prompt`, `entities`, `presets` and
+Generation exposes three arguments: `prompt`, `presets` and
 `orientation`. Only `prompt` is required. `presets` retains the existing ordered
 `{id, strength?}` objects. `orientation` accepts `landscape`, `portrait` or `square`;
 omitting it uses `krea2.json`'s configured default. Models, filenames,
@@ -108,10 +108,7 @@ The orientation mapping is editable in `krea2.json`:
 
 Explicit numeric dimensions from manual editing take precedence over this mapping.
 Image editing keeps its existing tool arguments and source-derived sizing.
-Generation accepts text inputs. Omitted `entities` resolves
-the recipe's saved text subjects through `visual-identity` (initially Clara).
-Use `entities: []` for general images. Identity descriptions are preserved
-verbatim. Editing requires `instruction` and one `input_path`, an owned asset or
+Generation uses the supplied prompt. Include appearance details in that prompt when wanted. Editing requires `instruction` and one `input_path`, an owned asset or
 local PNG/JPEG/WebP image of at most 32 MiB. Editing derives appearance from that
 source and adds no automatic text identity.
 

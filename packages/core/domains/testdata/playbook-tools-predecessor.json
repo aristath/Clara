@@ -378,9 +378,9 @@
 			"expected": {
 				"result": {
 					"ok": true,
-					"text": "Available playbooks (3):\n- generate-clara-video: Generate a video - Generate and attach a video from inputs.prompt. Called by generate_video. The editable tools.json defines its public schema; recipe.json supplies model defaults and subjects. playbook.js and files.mjs prepare identity, motion prompts, inherited source style, timing and sampling before a private durable render job handles transport and saves the result. WAN is silent, uses start_frame and optional end_frame, and generates a starting image through generate-clara-image when omitted. start_frame_prompt and start_frame_options customize that image. Existing visual references establish appearance; only text-only MiniMax video receives shared visual-identity descriptions. entities defaults to the recipe subjects; [] adds no saved identity. MiniMax supports generated audio and ordered image/video/audio references. Successful generation returns one saved video attachment and sends it to the phone display. Never resubmit an accepted job to poll.\n- generate-clara-image: Generate an image - Internal image backend for generate_image and edit_image. Use those native tools to create images. The available models, content and styles are supplied in context automatically. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration.\n- visual-identity: Visual identity - Return the exact editable text description of inputs.subject (default Clara) from this playbook recipe. Shared appearance provider for media pipelines; no image selection, style instructions or LLM rewriting. Edit recipe.json through the playbook file tools to evolve an appearance.",
+					"text": "Available playbooks (2):\n- generate-clara-video: Generate a video - Generate and attach a video from inputs.prompt. Called by generate_video. The editable tools.json defines its public schema; recipe.json supplies model defaults and subjects. playbook.js and files.mjs prepare identity, motion prompts, inherited source style, timing and sampling before a private durable render job handles transport and saves the result. WAN is silent, uses start_frame and optional end_frame, and generates a starting image through generate-clara-image when omitted. start_frame_prompt and start_frame_options customize that image. Existing visual references establish appearance; only text-only MiniMax video receives shared visual-identity descriptions. entities defaults to the recipe subjects; [] adds no saved identity. MiniMax supports generated audio and ordered image/video/audio references. Successful generation returns one saved video attachment and sends it to the phone display. Never resubmit an accepted job to poll.\n- generate-clara-image: Generate an image - Internal image backend for generate_image and edit_image. Use those native tools to create images. The available models, content and styles are supplied in context automatically. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration.",
 					"data": {
-						"count": 3,
+						"count": 2,
 						"playbooks": [
 							{
 								"id": "generate-clara-video",
@@ -391,11 +391,6 @@
 								"id": "generate-clara-image",
 								"name": "Generate an image",
 								"description": "Internal image backend for generate_image and edit_image. Use those native tools to create images. The available models, content and styles are supplied in context automatically. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration."
-							},
-							{
-								"id": "visual-identity",
-								"name": "Visual identity",
-								"description": "Return the exact editable text description of inputs.subject (default Clara) from this playbook recipe. Shared appearance provider for media pipelines; no image selection, style instructions or LLM rewriting. Edit recipe.json through the playbook file tools to evolve an appearance."
 							}
 						]
 					}
@@ -4125,9 +4120,9 @@
 			"expected": {
 				"result": {
 					"ok": true,
-					"text": "Available playbooks (3):\n- generate-clara-video: Generate a video - Generate and attach a video from inputs.prompt. Called by generate_video. The editable tools.json defines its public schema; recipe.json supplies model defaults and subjects. playbook.js and files.mjs prepare identity, motion prompts, inherited source style, timing and sampling before a private durable render job handles transport and saves the result. WAN is silent, uses start_frame and optional end_frame, and generates a starting image through generate-clara-image when omitted. start_frame_prompt and start_frame_options customize that image. Existing visual references establish appearance; only text-only MiniMax video receives shared visual-identity descriptions. entities defaults to the recipe subjects; [] adds no saved identity. MiniMax supports generated audio and ordered image/video/audio references. Successful generation returns one saved video attachment and sends it to the phone display. Never resubmit an accepted job to poll.\n- generate-clara-image: Generate an image - Internal image backend for generate_image and edit_image. Use those native tools to create images. The available models, content and styles are supplied in context automatically. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration.\n- visual-identity: Visual identity - Return the exact editable text description of inputs.subject (default Clara) from this playbook recipe. Shared appearance provider for media pipelines; no image selection, style instructions or LLM rewriting. Edit recipe.json through the playbook file tools to evolve an appearance.",
+					"text": "Available playbooks (2):\n- generate-clara-video: Generate a video - Generate and attach a video from inputs.prompt. Called by generate_video. The editable tools.json defines its public schema; recipe.json supplies model defaults and subjects. playbook.js and files.mjs prepare identity, motion prompts, inherited source style, timing and sampling before a private durable render job handles transport and saves the result. WAN is silent, uses start_frame and optional end_frame, and generates a starting image through generate-clara-image when omitted. start_frame_prompt and start_frame_options customize that image. Existing visual references establish appearance; only text-only MiniMax video receives shared visual-identity descriptions. entities defaults to the recipe subjects; [] adds no saved identity. MiniMax supports generated audio and ordered image/video/audio references. Successful generation returns one saved video attachment and sends it to the phone display. Never resubmit an accepted job to poll.\n- generate-clara-image: Generate an image - Internal image backend for generate_image and edit_image. Use those native tools to create images. The available models, content and styles are supplied in context automatically. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration.",
 					"data": {
-						"count": 3,
+						"count": 2,
 						"playbooks": [
 							{
 								"id": "generate-clara-video",
@@ -4138,11 +4133,6 @@
 								"id": "generate-clara-image",
 								"name": "Generate an image",
 								"description": "Internal image backend for generate_image and edit_image. Use those native tools to create images. The available models, content and styles are supplied in context automatically. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration."
-							},
-							{
-								"id": "visual-identity",
-								"name": "Visual identity",
-								"description": "Return the exact editable text description of inputs.subject (default Clara) from this playbook recipe. Shared appearance provider for media pipelines; no image selection, style instructions or LLM rewriting. Edit recipe.json through the playbook file tools to evolve an appearance."
 							}
 						]
 					}

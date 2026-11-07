@@ -52,8 +52,7 @@ prompt. The dialog uses the same image/video tools, editable recipe defaults and
 shared generation queue as Clara. Available image models are Krea, Krea-2 and
 Qwen Image 2.1; video models are WAN Remix and MiniMax H3.
 
-Add saved visual identities under **People**. Image generation uses text inputs
-only. For videos, select library files or upload them under **Reference files**.
+Describe the scene and any appearance details in the prompt. For videos, select library files or upload them under **Reference files**.
 Image cards offer **Create video from this image**. WAN requires a starting image
 and supports an optional ending image;
 MiniMax supports image, video and audio references. Each model's reference limits
@@ -82,7 +81,7 @@ silently generating a duplicate.
 
 Generated images and videos with complete saved settings offer **Regenerate with
 new seed** on their card and in the preview. This queues a new asset using the
-saved model, prompt, identity/style settings, dimensions and sampling controls,
+saved model, prompt, style settings, dimensions and sampling controls,
 with a fresh random seed. Image edits reuse their one original source through
 `edit_image`; videos retain their frame/reference inputs. It does not replace the original or
 create a chat. Follow progress, cancel, and open the new result under **Creations**.
@@ -330,9 +329,9 @@ See [migration and recovery](media-metadata.md) before deploying this storage ch
 - `DELETE /api/media/:id` returns `{ok:true}` after deletion.
 
 - `GET /api/media-generations?catalog=1` returns supported models, live availability,
-  recipe defaults, controls, styles and saved identity names.
+  recipe defaults, controls, and styles.
 - `POST /api/media-generations` accepts `{requestId, kind, model, prompt, parameters,
-identities?, references?}` and returns a durable job receipt with HTTP 202.
+references?}` and returns a durable job receipt with HTTP 202.
   References are owned asset IDs, never client-supplied filesystem paths.
 - `GET /api/media-generations` lists your pending library creations; `GET` or `DELETE`
   `/api/media-generations/:id` reads or cancels one. After successful completion,

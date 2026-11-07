@@ -1,25 +1,9 @@
 # Image and video generation playbooks
 
 `generate_image` runs `generate-clara-image`; `generate_video` runs
-`generate-clara-video`. Both workflows accept an original `prompt`,
-optional model controls and `entities`. They use the same editable text identity.
-Call `list_playbooks` to inspect the effective installed definitions; user
-playbook overrides take precedence over bundled files.
-
-## Shared text visual identity
-
-`visual-identity` returns `{subject, description, recipe_sha256}` for `subject`
-(default Clara). It reads the exact description from its editable `recipe.json`,
-without selecting images or asking an LLM to rewrite it. Both generation
-playbooks call this provider when text identity is needed. Video with visual
-references does not automatically add identity text to its prompt. Edit the recipe through the playbook file editor;
-add subjects and aliases there before using their names in `entities`.
-
-Each generation recipe defines `default_subjects`. Omitted `entities` inherits
-that list; explicit `[]` adds no identity text. When text identity is needed,
-unknown subjects fail rather than
-borrowing Clara's identity. Images and videos save the actual identity description
-and recipe hash used.
+`generate-clara-video`. Both workflows accept an original `prompt` and
+optional model controls. Describe the scene and any appearance details in the prompt.
+User playbook overrides take precedence over bundled files.
 
 ## Images
 
@@ -34,22 +18,19 @@ media library derive choices from the same playbook definitions. See
 ## Videos
 
 The video folder's `tools.json` supplies the public schema and instructions.
-`playbook.js` runs the editable `files.mjs` script for defaults, identity, prompt
+`playbook.js` runs the editable `files.mjs` script for defaults, prompt
 preparation and timing; Core handles the private durable render job, media
 access, backend transport and saved-video delivery.
 
-The editable `generate-clara-video/recipe.json` defines `default_model`, subjects
+The editable `generate-clara-video/recipe.json` defines `default_model`
 and separate defaults for `wan-remix` and `minimax-h3`. WAN accepts `start_frame`
 and optional `end_frame` as owned images or local paths. Without a starting
 frame, the playbook calls `generate-clara-image`; `start_frame_prompt` and an
 object of `start_frame_options` customize the opening image. Image and video
-steps have separate durable checkpoints. Text identity is applied to the generated
-starting image only; WAN receives the scene/action prompt without the appearance
-description, followed by the starting image's saved style trigger when enabled.
-The saved trigger is reused even if the current image style default or catalogue
-has changed; no trigger is added for an unstyled or strength-zero source.
-Existing starting frames and MiniMax visual references also suppress
-automatic text identity; text-only video retains it.
+steps have separate durable checkpoints. WAN receives the scene/action prompt followed by the starting image's saved style
+trigger when enabled. The saved trigger is reused even if the current image style
+default or catalogue has changed; no trigger is added for an unstyled or
+strength-zero source.
 
 WAN exposes frame count/playback rate, resolution, seed, negative prompt,
 steps/switch boundary, common and per-expert CFG/samplers/schedulers/shifts,
@@ -79,8 +60,7 @@ caller’s ordering preserved. It never borrows another user’s assets.
 `generation-references` resolves explicit reference entities configured in
 [data/reference-entities.json](../data/reference-entities.json) and caller-owned
 overrides, plans up to nine image slots for a video, optionally selects a home reference, and returns
-ordered reference IDs and prompt roles. These explicit reference contracts are
-separate from `visual-identity` text recipes.
+ordered reference IDs and prompt roles. These references are selected explicitly.
 
 ## Delivery and recovery
 

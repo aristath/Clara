@@ -67,7 +67,6 @@ export function generationPayload(
 	model: MediaGenerationModel,
 	prompt: string,
 	parameters: Record<string, MediaGenerationValue>,
-	identities: string[],
 	refs: GenerationReferences,
 ): Omit<MediaGenerationRequest, "requestId"> {
 	return {
@@ -75,7 +74,6 @@ export function generationPayload(
 		model: model.id,
 		prompt,
 		parameters,
-		identities,
 		references:
 			kind === "image"
 				? undefined

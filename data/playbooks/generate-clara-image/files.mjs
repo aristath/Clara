@@ -63,11 +63,6 @@ if (process.env.OPERATION === "prepare") {
 	for (const field of required)
 		if (args[field] === undefined || (typeof args[field] === "string" && !args[field].trim()))
 			throw new Error(`${field} is required`)
-	const identities = process.env.identities === undefined ? undefined : JSON.parse(process.env.identities)
-	const entities =
-		identities === undefined && operation === "generate" ? (args.entities ?? recipe.default_subjects) : []
-	if (!Array.isArray(entities) || entities.some((name) => typeof name !== "string" || !name.trim()))
-		throw new Error("entities must be an array of visual-identity subjects, or []")
 	if (!saved && pipeline.snapshot) {
 		if (!pipeline.sources[pipeline.snapshot]) throw new Error("Missing pipeline snapshot script")
 		const file = resolve("snapshot-input.json")
@@ -97,8 +92,6 @@ if (process.env.OPERATION === "prepare") {
 		recipe,
 		pipeline,
 		saved: saved ? previous : null,
-		entities: [...new Set(entities)],
-		identities,
 		recipe_sha256: createHash("sha256").update(JSON.stringify(recipe)).digest("hex"),
 	})
 } else if (process.env.OPERATION === "compose") {

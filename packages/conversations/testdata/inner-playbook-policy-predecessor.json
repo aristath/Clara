@@ -286,7 +286,7 @@
 				}
 			},
 			"expected": {
-				"value": null
+				"error": "Arbitrary script playbooks are unavailable to the inner voice."
 			}
 		},
 		{
@@ -320,7 +320,7 @@
 				}
 			},
 			"expected": {
-				"error": "Tool \"generate_image\" is denied for Inner thoughts."
+				"error": "Arbitrary script playbooks are unavailable to the inner voice."
 			}
 		},
 		{

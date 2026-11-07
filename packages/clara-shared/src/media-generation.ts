@@ -43,7 +43,6 @@ export interface MediaGenerationModel {
 export interface MediaGenerationCatalog {
 	models: MediaGenerationModel[]
 	defaults: Record<MediaGenerationKind, string>
-	identities: string[]
 	warnings: string[]
 }
 export interface MediaGenerationRequest {
@@ -52,7 +51,6 @@ export interface MediaGenerationRequest {
 	model: string
 	prompt: string
 	parameters: Record<string, unknown>
-	identities?: string[]
 	references?: { images?: string[]; videos?: string[]; audios?: string[]; startFrame?: string; endFrame?: string }
 }
 export interface MediaGenerationJob {

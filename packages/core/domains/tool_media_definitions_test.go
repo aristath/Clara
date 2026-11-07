@@ -8,7 +8,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestGenerationExposesFourChoicesAndLeavesEditingUnchanged(t *testing.T) {
+func TestGenerationExposesThreeChoicesAndLeavesEditingUnchanged(t *testing.T) {
 	app, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -21,7 +21,7 @@ func TestGenerationExposesFourChoicesAndLeavesEditingUnchanged(t *testing.T) {
 	}
 	definition := objectValue(reply.Get("result"))
 	properties := toolProperties(definition)
-	if got := strings.Join(properties.Keys(), ","); got != "prompt,entities,presets,orientation" {
+	if got := strings.Join(properties.Keys(), ","); got != "prompt,presets,orientation" {
 		t.Fatal(got)
 	}
 	choices := arrayValue(objectValue(properties.Get("orientation")).Get("enum"))

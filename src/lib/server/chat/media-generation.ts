@@ -1,6 +1,5 @@
 import { normalizeNumber } from "../tools/argument-normalization"
 import runtime from "../core/runtime-config.ts"
-import { createHash } from "node:crypto"
 import type {
 	MediaGenerationCatalog,
 	MediaGenerationModel,
@@ -10,7 +9,6 @@ import type {
 } from "@clara/shared"
 import { readVideoRecipe } from "../integrations/video-config"
 import { readImageRecipe, imageAvailability } from "../integrations/image-recipes"
-import { readFolderPlaybookFile } from "../playbooks/folder-files"
 import { builtinToolDefinition } from "../tools/native-registry"
 import { enqueueToolJob, cancelToolJob } from "../tools/jobs/service"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
@@ -120,13 +118,6 @@ async function capabilities<T>(url: string): Promise<T> {
 	if (!r.ok) throw new Error(`HTTP ${r.status}`)
 	return (await r.json()) as T
 }
-function identityCatalog() {
-	const source = readFolderPlaybookFile("visual-identity", "recipe.json").content
-	const value = JSON.parse(source) as { identities?: { subject: string; description: string }[] }
-	return (value.identities ?? [])
-		.filter((i) => typeof i.subject === "string" && typeof i.description === "string")
-		.map((i) => ({ ...i, recipe_sha256: createHash("sha256").update(source).digest("hex") }))
-}
 export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> {
 	const image = readImageRecipe(),
 		video = readVideoRecipe(),
@@ -180,16 +171,9 @@ export async function mediaGenerationCatalog(): Promise<MediaGenerationCatalog> 
 			available: videos.status === "fulfilled" ? Boolean(live && live.ready !== false) : null,
 		})
 	}
-	let identities: string[] = []
-	try {
-		identities = identityCatalog().map((i) => i.subject)
-	} catch {
-		warnings.push("Saved visual identities could not be read.")
-	}
 	return {
 		models,
 		defaults: { image: image.recipe.default_model, video: video.recipe.default_model },
-		identities,
 		warnings,
 	}
 }
@@ -337,11 +321,6 @@ export async function createMediaGeneration(input: MediaGenerationRequest): Prom
 		args[key] = Array.isArray(value) ? [...new Set(value)] : value
 	}
 
-	if (input.identities !== undefined) {
-		if (!Array.isArray(input.identities) || input.identities.some((i) => typeof i !== "string"))
-			throw new Error("Invalid identities")
-		args.entities = input.identities
-	}
 	if (
 		input.references !== undefined &&
 		(!input.references ||

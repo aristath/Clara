@@ -551,7 +551,7 @@ it.each(["run_playbook", "read_playbook_run"])(
 				op: name,
 				user: `native-${name}-recovery`,
 				callId: `accepted-${name}`,
-				args: name === "run_playbook" ? { playbook_id: "visual-identity" } : { run_id: "existing-run" },
+				args: name === "run_playbook" ? { playbook_id: "generate-clara-image" } : { run_id: "existing-run" },
 			}
 			try {
 				const prepared = await invoke(initial)
@@ -562,7 +562,7 @@ it.each(["run_playbook", "read_playbook_run"])(
 				const raw = {
 					run: {
 						id: "existing-run",
-						playbookId: "visual-identity",
+						playbookId: "generate-clara-image",
 						title: "Accepted workflow",
 						status: "succeeded",
 						currentStepId: null,

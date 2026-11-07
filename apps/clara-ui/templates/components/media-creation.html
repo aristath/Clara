@@ -185,10 +185,6 @@
 		gap: 0.5rem;
 		flex-wrap: wrap;
 	}
-	.media-create-dialog .identity-options {
-		max-height: 14rem;
-		overflow: auto;
-	}
 	.media-create-dialog .receipt {
 		border: 1px solid var(--clara-border-strong);
 		padding: 0.5rem;
@@ -260,27 +256,6 @@
 							@input="prompt=$event.target.value"
 						></textarea>
 					</label>
-					<details x-show="catalog?.identities?.length">
-						<summary>People (optional)</summary>
-						<p class="muted">Use a saved visual identity.</p>
-						<label
-							>Search people<input type="search" aria-label="Search people" x-model="identitySearch"
-						/></label>
-						<div class="identity-options">
-							<template
-								x-for="identity in (catalog?.identities??[]).filter(identity=>identity.toLowerCase().includes(identitySearch.toLowerCase())||identities.includes(identity))"
-								:key="identity"
-								><label class="check-label"
-									><input
-										type="checkbox"
-										:checked="identities.includes(identity)"
-										@change="identities=$event.target.checked?[...identities,identity]:identities.filter(value=>value!==identity)" /><span
-										x-text="identity"
-									></span></label
-							></template>
-						</div>
-						<button type="button" x-show="identities.length" @click="identities=[]">Clear people</button>
-					</details>
 					<div class="basic-fields">
 						<template x-for="field in basicFields" :key="field.key"
 							><div>{{template "media-generation-field" .}}</div></template

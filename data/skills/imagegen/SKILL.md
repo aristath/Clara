@@ -1,23 +1,16 @@
 ---
 name: imagegen
-description: Generate or edit images directly. Available models, content and styles are already in context; choose suitable IDs and combine them in the image tool.
+description: Generate or edit images. Choose presets from context and describe what you want to show.
 ---
 
-Choose content and styles from the available image catalog in context. Use the
-short descriptions and tags to match the scene yourself, then call `generate_image`
-with `prompt` and `adapters: [{id: "chosen-id"}]`. Combine content and styles
-freely. No discovery or catalog lookup is needed. Strengths have defaults and
-required triggers are automatic.
+Call `generate_image` with `prompt`, optional `presets: [{id: "chosen-id"}]`
+and optional `orientation` (`landscape`, `portrait` or `square`). Combine style,
+content and scene presets as needed. Strengths have defaults; keywords are automatic.
 
-Describe concrete visible subject, pose, clothing, lighting and framing.
-Omit `entities` for Clara's saved appearance; `entities: []` uses none.
-For edits, call `edit_image` with `instruction` and `input_path` (image asset ID
-or local path). The source establishes appearance. Both tools save and attach
-results automatically.
+Describe the subject, pose, clothing, lighting, framing and any appearance details
+you want. For edits, call `edit_image` with `instruction` and `input_path` (image
+asset ID or local path). The source establishes appearance. Results attach automatically.
 
-Omit `adapters` for configured defaults; `[]` disables optional items. Each item
-may override `strength`; zero disables it. Required editing adapters remain
-independent.
-
-Wait for accepted background work with `tool_job_status`/`tool_job_wait`.
-Never resubmit an accepted or uncertain generation to poll it.
+Omit `presets` for configured defaults; `[]` disables optional presets.
+Wait for accepted work with `tool_job_status`/`tool_job_wait`.
+Never resubmit accepted or uncertain work to poll it.

@@ -36,7 +36,6 @@ it("replays the frozen image implementation and inputs without mutating the orig
 			model: "krea",
 			prompt: "Olive tree",
 			image_generation: p.parameters!.image_generation,
-			identities: [{ subject: "Clara", description: "Saved identity" }],
 		},
 	})
 	expect(p).toEqual(before)
@@ -91,7 +90,6 @@ it("preserves exact video timing and frames without inserting identity twice", (
 		args: {
 			model: "wan-remix",
 			prompt: "Saved identity\n\nWaving",
-			entities: [],
 			seed: -1,
 			frames: 49,
 			fps: 16,

@@ -47,7 +47,6 @@ export function readImageRecipe() {
 	}
 	const recipe = read("recipe.json") as {
 		default_model: string
-		default_subjects: string[]
 		models: Record<string, { name: string; pipeline: string; [key: string]: unknown }>
 		pipelines: Record<string, PipelineDefinition>
 	}
