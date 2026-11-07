@@ -77,15 +77,22 @@ vi.mock("../../integrations/llm", async (original) => ({
 	...(await original<typeof import("../../integrations/llm")>()),
 	fetchModelContextWindow: () => Promise.resolve(262144),
 }))
-vi.mock("../../integrations/mcp-pool", () => ({
-	acquireMcpPool: () =>
-		Promise.resolve({
-			handles: () => [testHandle()],
-			states: () => [{ name: "test", status: "available" }],
-			ensureConnected: () => Promise.resolve(testHandle()),
-			release: () => Promise.resolve(),
-		}),
-}))
+vi.mock("../../integrations/mcp-pool", () => {
+	const lease = () => ({
+		handles: () => [testHandle()],
+		states: () => [{ name: "test", status: "available" }],
+		ensureConnected: () => Promise.resolve(testHandle()),
+		release: () => Promise.resolve(),
+	})
+	return {
+		acquireMcpPool: () => Promise.resolve(lease()),
+		retainMcpGeneration: (generation: string) => {
+			expect(generation).toBe(testHandle().generation)
+			return lease()
+		},
+	}
+})
+
 vi.mock("../../integrations/mcp-engine", () => ({
 	mcpQueryAsync: (_op: string, fields: { name: string; args: unknown }) =>
 		mocks.call({ name: fields.name, arguments: fields.args }),

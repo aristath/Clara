@@ -79,6 +79,11 @@ func (s *Server) Accept(data []byte) func() []byte {
 			case "acquire":
 				s.Pool.Acquire(q.ID, q.Configs)
 				value = s.Pool.Snapshot(q.ID)
+			case "retain-generation":
+				err = s.Pool.RetainGeneration(q.ID, q.Generation)
+				if err == nil {
+					value = s.Pool.Snapshot(q.ID)
+				}
 			case "snapshot":
 				s.Pool.Supervise()
 				value = s.Pool.Snapshot(q.ID)

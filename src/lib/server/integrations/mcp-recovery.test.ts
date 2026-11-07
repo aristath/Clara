@@ -30,7 +30,8 @@ vi.spyOn(goEngine, "createGoQuery").mockImplementation((...args) => {
 	})
 })
 
-const { acquireMcpPool, shutdownPool } = await import("./mcp-pool")
+const { acquireMcpPool, retainMcpGeneration, shutdownPool } = await import("./mcp-pool")
+const { mcpQueryAsync } = await import("./mcp-engine")
 const { callMCPToolByRawName } = await import("./mcp")
 const media = await import("../chat/media-engine")
 const { GoTransportError } = goEngine
@@ -96,6 +97,42 @@ it("restores connection/lease control after owner loss before dispatch", async (
 	await expect(callMCPToolByRawName(restored!, "echo", { limit: 3 })).resolves.toBe('{"limit":3}')
 	expect(invocationCount()).toBe(1)
 	await lease.release()
+})
+it("restores a retired selected connection after its caller releases and the actual owner is killed", async () => {
+	const { lease, handle, processes } = await fixture()
+	const selected = retainMcpGeneration(handle.generation!)
+	const replacementLog = join(directory, "replacement-calls.jsonl")
+	const current = await acquireMcpPool([
+		{
+			name: "fixture",
+			command: process.execPath,
+			args: [resolve("packages/mcp-client/testdata/server.mjs"), replacementLog],
+		},
+	])
+	try {
+		await lease.release()
+		process.kill(processes.owner, "SIGKILL")
+		await vi.waitFor(() => expect(running(processes.child)).toBe(false))
+		const restored = await selected.ensureConnected("fixture", { wait: true })
+		expect(restored?.generation).toBe(handle.generation)
+		expect(restored?.id).not.toBe(handle.id)
+		await expect(
+			mcpQueryAsync("call", { generation: restored!.generation, name: "echo", args: { source: "selected" } }),
+		).resolves.toMatchObject({ text: '{"source":"selected"}' })
+		expect(invocationCount()).toBe(1)
+		expect(() => readFileSync(replacementLog, "utf8")).toThrow(expect.objectContaining({ code: "ENOENT" }))
+		await selected.release()
+		expect(() => retainMcpGeneration(handle.generation!)).toThrow("Selected MCP connection is unavailable")
+		const replacement = await current.ensureConnected("fixture", { wait: true })
+		expect(replacement?.generation).not.toBe(handle.generation)
+		await mcpQueryAsync("call", { generation: replacement!.generation, name: "echo", args: { source: "current" } })
+		expect(readFileSync(replacementLog, "utf8").trim().split("\n")).toHaveLength(1)
+		expect(invocationCount()).toBe(1)
+	} finally {
+		await selected.release()
+		await current.release()
+		await lease.release()
+	}
 })
 it.each(["during call", "after result"] as const)(
 	"never replays an external action when the owner is lost %s",

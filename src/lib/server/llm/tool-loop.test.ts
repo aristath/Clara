@@ -13,6 +13,15 @@ const physicalPool = vi.hoisted(() => ({ lease: undefined as MCPPoolLease | unde
 vi.mock("../integrations/mcp-pool", async (original) => ({
 	...(await original<typeof import("../integrations/mcp-pool")>()),
 	acquireMcpPool: () => Promise.resolve(physicalPool.lease ?? emptyMcpLease()),
+	retainMcpGeneration: (generation: string) => {
+		const handles = physicalPool.lease?.handles().filter((handle) => handle.generation === generation) ?? []
+		if (!handles.length) throw new Error("Selected MCP connection is unavailable")
+		return {
+			...physicalPool.lease!,
+			handles: () => handles,
+			ensureConnected: (name: string) => Promise.resolve(handles.find((handle) => handle.name === name) ?? null),
+		}
+	},
 }))
 vi.mock("../integrations/mcp-engine", async (original) => ({
 	...(await original<typeof import("../integrations/mcp-engine")>()),

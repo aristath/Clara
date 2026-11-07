@@ -1,6 +1,7 @@
 import { createServer } from "node:http"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { acquireMcpPool, shutdownPool } from "./mcp-pool"
+import { acquireMcpPool, retainMcpGeneration, shutdownPool } from "./mcp-pool"
+import { mcpQueryAsync } from "./mcp-engine"
 import { callMCPToolByRawName } from "./mcp"
 
 let server: ReturnType<typeof createServer>,
@@ -9,6 +10,7 @@ let server: ReturnType<typeof createServer>,
 	calls: number,
 	failures: number,
 	dropCall: boolean
+let callSources: unknown[]
 let gate: Promise<void> | undefined, open: (() => void) | undefined
 function block() {
 	gate = new Promise<void>((resolve) => {
@@ -19,6 +21,7 @@ beforeEach(async () => {
 	await shutdownPool()
 	lists = 0
 	calls = 0
+	callSources = []
 	failures = 0
 	dropCall = false
 	gate = undefined
@@ -39,6 +42,7 @@ beforeEach(async () => {
 			}
 			if (request.url === "/call") {
 				calls++
+				callSources.push(request.headers["x-fixture-connection"])
 				if (dropCall) {
 					request.socket.destroy()
 					return
@@ -88,6 +92,31 @@ describe("native shared MCP pool", () => {
 		expect(second.handles()).toHaveLength(0)
 		await expect(callMCPToolByRawName(previous, "echo", {})).rejects.toThrow("reconnecting")
 		await third.release()
+	})
+	it("pins the selected configuration after settings change and the original caller releases", async () => {
+		const source = await acquireMcpPool([{ ...config(), headers: { "X-Fixture-Connection": "original" } }])
+		const selected = source.handles()[0]
+		const current = await acquireMcpPool([{ ...config(), headers: { "X-Fixture-Connection": "replacement" } }])
+		const invocation = retainMcpGeneration(selected.generation!)
+		try {
+			await source.release()
+			expect(current.handles()[0].generation).not.toBe(selected.generation)
+			expect(invocation.handles()[0]).toBe(selected)
+			const connected = await invocation.ensureConnected("fixture", { wait: true })
+			expect(connected?.generation).toBe(selected.generation)
+			await expect(
+				mcpQueryAsync("call", { generation: connected!.generation, name: "echo", args: {} }),
+			).resolves.toMatchObject({ text: "Completed" })
+			expect(callSources).toEqual(["original"])
+			await invocation.release()
+			expect(() => retainMcpGeneration(selected.generation!)).toThrow("Selected MCP connection is unavailable")
+			await mcpQueryAsync("call", { generation: current.handles()[0].generation, name: "echo", args: {} })
+			expect(callSources).toEqual(["original", "replacement"])
+		} finally {
+			await invocation.release()
+			await source.release()
+			await current.release()
+		}
 	})
 	it("keeps failures visible without secrets and retries on explicit exploration", async () => {
 		failures = 2

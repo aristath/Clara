@@ -17,25 +17,37 @@ const physical = vi.hoisted(() => ({
 	mcp: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 	poll: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 }))
-vi.mock("../integrations/mcp-pool", () => ({
-	acquireMcpPool: () =>
-		Promise.resolve({
-			handles: () => [
-				{
-					name: "sentinel",
-					generation: "accepted-generation",
-					tools: [
-						{ name: "task_runs_enqueue", inputSchema: { type: "object", properties: {} } },
-						{
-							name: "task_run_get",
-							inputSchema: { type: "object", properties: { run_id: { type: "string" } } },
-						},
-					],
-				},
-			],
-			release: () => Promise.resolve(),
-		}),
-}))
+vi.mock("../integrations/mcp-pool", () => {
+	const lease = () => ({
+		handles: () => [
+			{
+				name: "sentinel",
+				generation: "accepted-generation",
+				tools: [
+					{ name: "task_runs_enqueue", inputSchema: { type: "object", properties: {} } },
+					{
+						name: "task_run_get",
+						inputSchema: { type: "object", properties: { run_id: { type: "string" } } },
+					},
+				],
+			},
+		],
+		release: () => Promise.resolve(),
+	})
+	return {
+		acquireMcpPool: () => Promise.resolve(lease()),
+		retainMcpGeneration: (generation: string) => {
+			expect(generation).toBe("accepted-generation")
+			const selected = lease()
+			return {
+				...selected,
+				states: () => [{ name: "sentinel", status: "available" }],
+				ensureConnected: () => Promise.resolve(selected.handles()[0]),
+			}
+		},
+	}
+})
+
 vi.mock("../integrations/mcp-engine", () => ({
 	mcpQueryAsync: (operation: unknown, fields: { name: string }, signal: AbortSignal) =>
 		(fields.name === "task_runs_enqueue" ? physical.mcp : physical.poll)(operation, fields, signal),

@@ -12,10 +12,17 @@ import { domainObservations } from "$lib/server/core/domain-client"
 import { getResolvedMcpTools, type MCPClientHandle } from "$lib/server/integrations/mcp"
 import { enableTestCoreEffects, interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 
-const physical = vi.hoisted(() => ({ acquire: vi.fn(), ensure: vi.fn(), release: vi.fn(), call: vi.fn() }))
+const physical = vi.hoisted(() => ({
+	acquire: vi.fn(),
+	retain: vi.fn(),
+	ensure: vi.fn(),
+	release: vi.fn(),
+	call: vi.fn(),
+}))
 vi.mock("$lib/server/integrations/mcp-pool", async (original) => ({
 	...(await original<typeof import("$lib/server/integrations/mcp-pool")>()),
 	acquireMcpPool: physical.acquire,
+	retainMcpGeneration: physical.retain,
 }))
 vi.mock("$lib/server/integrations/mcp-engine", async (original) => ({
 	...(await original<typeof import("$lib/server/integrations/mcp-engine")>()),
@@ -72,9 +79,9 @@ beforeEach(async () => {
 	handles = [handle]
 	physical.release.mockResolvedValue(undefined)
 	physical.ensure.mockResolvedValue(handle)
-	physical.acquire.mockImplementation(() =>
-		Promise.resolve({ handles: () => handles, ensureConnected: physical.ensure, release: physical.release }),
-	)
+	const lease = () => ({ handles: () => handles, ensureConnected: physical.ensure, release: physical.release })
+	physical.acquire.mockImplementation(() => Promise.resolve(lease()))
+	physical.retain.mockImplementation(lease)
 	physical.call.mockResolvedValue({ text: "Original provider result", images: [], isError: false })
 	await enableTestCoreEffects(CLARA_DIR)
 })
@@ -89,6 +96,9 @@ it.each(["pool", "reconnect"])("rechecks native permissions after the recovered 
 	const request = await input()
 	const lease = { handles: () => handles, ensureConnected: physical.ensure, release: physical.release }
 	if (stage === "pool") {
+		// Queued calls discover current settings; selected calls retain their
+		// original generation and may await only its own reconnect.
+		delete (request.toolContext as { selectedMcp?: unknown }).selectedMcp
 		physical.acquire.mockImplementation(async () => {
 			await permissions(true)
 			return lease
@@ -129,7 +139,8 @@ it("keeps the acquired generation and original invocation across Core loss durin
 	})
 	const waiting = dispatchToolJob(request)
 	await vi.waitFor(() => expect(held).toBe(true), { timeout: 5000 })
-	expect(physical.acquire).toHaveBeenCalledOnce()
+	expect(physical.retain).toHaveBeenCalledExactlyOnceWith("original-generation")
+	expect(physical.acquire).not.toHaveBeenCalled()
 	expect(physical.call).not.toHaveBeenCalled()
 	expect(physical.release).not.toHaveBeenCalled()
 	handles = [{ ...handle, generation: "newer-unrelated-generation" }]
@@ -139,7 +150,8 @@ it("keeps the acquired generation and original invocation across Core loss durin
 	interceptTestCoreEffect()
 	restore()
 	expect(await waiting).toMatchObject({ ok: true, text: "Original provider result" })
-	expect(physical.acquire).toHaveBeenCalledOnce()
+	expect(physical.retain).toHaveBeenCalledExactlyOnceWith("original-generation")
+	expect(physical.acquire).not.toHaveBeenCalled()
 	expect(physical.call).toHaveBeenCalledExactlyOnceWith(
 		"call",
 		{
@@ -318,7 +330,13 @@ it("keeps a confirmed external stop through Core loss while awaiting its final o
 	expect(
 		physical.call.mock.calls.filter(([, fields]) => (fields as { name: string }).name === "task_run_stop"),
 	).toHaveLength(1)
-	await vi.waitFor(() => expect(physical.release).toHaveBeenCalledTimes(physical.acquire.mock.calls.length), {
-		timeout: 5000,
-	})
+	await vi.waitFor(
+		() =>
+			expect(physical.release).toHaveBeenCalledTimes(
+				physical.acquire.mock.calls.length + physical.retain.mock.calls.length,
+			),
+		{
+			timeout: 5000,
+		},
+	)
 }, 15000)

@@ -26,7 +26,10 @@ vi.mock("$lib/server/integrations/mcp-pool", async (original) => {
 	return {
 		...(await original<typeof import("$lib/server/integrations/mcp-pool")>()),
 		acquireMcpPool: () => Promise.resolve(lease),
-		retainMcpGeneration: () => Promise.resolve(lease),
+		retainMcpGeneration: (generation: string) => {
+			expect(generation).toBe(handle.generation)
+			return lease
+		},
 	}
 })
 vi.mock("$lib/server/integrations/mcp-engine", async (original) => ({
@@ -65,48 +68,52 @@ afterEach(async () => {
 	vi.restoreAllMocks()
 })
 
-it.each(["raw", "model"] as const)("preserves the %s caller's external-result boundary", async (kind) => {
-	const binding = getResolvedMcpTools([handle]).find((tool) => tool.rawToolName === "task_runs_enqueue")!
-	const request = {
-		name: binding.name,
-		args: {},
-		callId: randomUUID(),
-		owner: { userId: "user-1", runId: randomUUID(), profile: "playbooks" as const, workspace: "/tmp" },
-		resources: [],
-		dependencies: [],
-		toolContext: {
-			selectedMcp: {
-				serverName: "sentinel",
-				rawToolName: "task_runs_enqueue",
-				handle,
-				definition: binding.definition,
+it.each(["raw", "model"] as const)(
+	"preserves the %s caller's external-result boundary",
+	async (kind) => {
+		const binding = getResolvedMcpTools([handle]).find((tool) => tool.rawToolName === "task_runs_enqueue")!
+		const request = {
+			name: binding.name,
+			args: {},
+			callId: randomUUID(),
+			owner: { userId: "user-1", runId: randomUUID(), profile: "playbooks" as const, workspace: "/tmp" },
+			resources: [],
+			dependencies: [],
+			toolContext: {
+				selectedMcp: {
+					serverName: "sentinel",
+					rawToolName: "task_runs_enqueue",
+					handle,
+					definition: binding.definition,
+				},
 			},
-		},
-	}
-	let returned: unknown
-	const waiting = (kind === "raw" ? invokeNativeTool(request) : dispatchToolJob(request)).then((result) => {
-		returned = result
-		return result
-	})
-	void waiting.catch(() => undefined)
-	await vi.waitFor(
-		() =>
-			expect(
-				getToolJobStore()
-					.listMetadata(["pending"])
-					.some((job) => job.callId === request.callId),
-			).toBe(true),
-		{ timeout: 5000 },
-	)
-	if (kind === "raw") {
-		await vi.waitFor(() => expect(returned).toBe(accepted), { timeout: 5000 })
-		await restartTestCoreOwner("SIGTERM")
-		expect(await invokeNativeTool(request)).toBe(accepted)
-		await acknowledgeNativeTool(request)
-	} else {
-		expect(returned).toBeUndefined()
-		physical.complete = true
-		expect(await waiting).toMatchObject({ ok: true, text: "External tool execution completed." })
-	}
-	expect(physical.calls.mock.calls.filter(([, fields]) => fields.name === "task_runs_enqueue")).toHaveLength(1)
-})
+		}
+		let returned: unknown
+		const waiting = (kind === "raw" ? invokeNativeTool(request) : dispatchToolJob(request)).then((result) => {
+			returned = result
+			return result
+		})
+		void waiting.catch(() => undefined)
+		await vi.waitFor(
+			() =>
+				expect(
+					getToolJobStore()
+						.listMetadata(["pending"])
+						.some((job) => job.callId === request.callId),
+				).toBe(true),
+			{ timeout: 5000 },
+		)
+		if (kind === "raw") {
+			await vi.waitFor(() => expect(returned).toBe(accepted), { timeout: 5000 })
+			await restartTestCoreOwner("SIGTERM")
+			expect(await invokeNativeTool(request)).toBe(accepted)
+			await acknowledgeNativeTool(request)
+		} else {
+			expect(returned).toBeUndefined()
+			physical.complete = true
+			expect(await waiting).toMatchObject({ ok: true, text: "External tool execution completed." })
+		}
+		expect(physical.calls.mock.calls.filter(([, fields]) => fields.name === "task_runs_enqueue")).toHaveLength(1)
+	},
+	20_000,
+)

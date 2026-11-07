@@ -53,6 +53,17 @@ export async function acquireMcpPool(
 	mcpQuery("acquire", { id, configs: configs ?? [] })
 	if (options.waitForInitial !== false && !options.signal?.aborted)
 		await mcpQueryAsync("initial", { id }, options.signal)
+	return poolLease(id)
+}
+
+/** Keep a selected connection alive through tool-result publication and repair. */
+export function retainMcpGeneration(generation: string): MCPPoolLease {
+	const id = randomUUID()
+	mcpQuery("retain-generation", { id, generation })
+	return poolLease(id)
+}
+
+function poolLease(id: string): MCPPoolLease {
 	const snapshot = () => {
 		const value = mcpQuery<Snapshot>("snapshot", { id })
 		pruneHandles()

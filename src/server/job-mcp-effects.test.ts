@@ -9,6 +9,7 @@ const physical = vi.hoisted(() => ({
 	ensure: vi.fn(),
 	release: vi.fn(),
 	acquire: vi.fn(),
+	retain: vi.fn(),
 	call: vi.fn(),
 }))
 vi.mock("$lib/server/core/settings", async (original) => ({
@@ -18,6 +19,7 @@ vi.mock("$lib/server/core/settings", async (original) => ({
 vi.mock("$lib/server/integrations/mcp-pool", async (original) => ({
 	...(await original<typeof import("$lib/server/integrations/mcp-pool")>()),
 	acquireMcpPool: physical.acquire,
+	retainMcpGeneration: physical.retain,
 }))
 vi.mock("$lib/server/integrations/mcp-engine", async (original) => ({
 	...(await original<typeof import("$lib/server/integrations/mcp-engine")>()),
@@ -66,27 +68,34 @@ beforeEach(() => {
 	physical.handles = []
 	physical.ensure.mockResolvedValue(null)
 	physical.release.mockResolvedValue(undefined)
-	physical.acquire.mockImplementation(() =>
-		Promise.resolve({
-			handles: () => physical.handles,
-			ensureConnected: physical.ensure,
-			release: physical.release,
-		}),
-	)
+	const lease = () => ({
+		handles: () => physical.handles,
+		ensureConnected: physical.ensure,
+		release: physical.release,
+	})
+	physical.acquire.mockImplementation(() => Promise.resolve(lease()))
+	physical.retain.mockImplementation(lease)
 })
 afterEach(async () => {
 	for (const { id, receipt } of retained.splice(0)) await request({ command: "ack", id, receipt })
 })
 
-it("resolves only the selected MCP server and returns its current plain handle", async () => {
-	const current = { name: "fixture", generation: "latest-generation", tools: [{ name: "read", inputSchema: {} }] }
+it("retains the selected MCP configuration and returns its current plain handle", async () => {
+	const current = {
+		name: "fixture",
+		id: "reconnected-handle",
+		generation: "selected-generation",
+		tools: [{ name: "read", inputSchema: {} }],
+	}
 	physical.handles = [{ name: "unrelated", generation: "other", tools: current.tools }]
 	physical.ensure.mockResolvedValue(current)
 	const { args, reply } = await complete({
 		kind: "mcp-connect",
-		selectedMcp: { serverName: "fixture", handle: { ...current, generation: "stale-generation" } },
+		selectedMcp: { serverName: "fixture", handle: { ...current, id: "previous-handle" } },
 	})
 	expect(reply.value).toEqual(current)
+	expect(physical.retain).toHaveBeenCalledExactlyOnceWith("selected-generation")
+	expect(physical.acquire).not.toHaveBeenCalled()
 	expect(physical.ensure).toHaveBeenCalledExactlyOnceWith("fixture", {
 		wait: true,
 		signal: expect.any(AbortSignal) as AbortSignal,
@@ -102,7 +111,7 @@ it("resolves only the selected MCP server and returns its current plain handle",
 	})
 	expect(physical.call).toHaveBeenCalledWith(
 		"call",
-		expect.objectContaining({ generation: "latest-generation" }),
+		expect.objectContaining({ generation: "selected-generation" }),
 		expect.any(AbortSignal),
 	)
 	expect(physical.release).not.toHaveBeenCalled()
@@ -112,7 +121,10 @@ it("resolves only the selected MCP server and returns its current plain handle",
 
 it("returns a missing selected source without borrowing another server's tool", async () => {
 	physical.handles = [{ name: "unrelated", generation: "other", tools: [{ name: "read", inputSchema: {} }] }]
-	const { reply } = await complete({ kind: "mcp-connect", selectedMcp: { serverName: "fixture" } })
+	const { reply } = await complete({
+		kind: "mcp-connect",
+		selectedMcp: { serverName: "fixture", handle: { generation: "selected-generation" } },
+	})
 	expect(reply.value).toBeNull()
 	expect(physical.release).not.toHaveBeenCalled()
 	expect(physical.call).not.toHaveBeenCalled()

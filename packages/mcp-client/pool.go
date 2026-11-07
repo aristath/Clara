@@ -247,6 +247,31 @@ func (p *Pool) Acquire(id string, configs []Config) {
 	p.mu.Unlock()
 	p.Supervise()
 }
+
+// RetainGeneration borrows the connection selected by a live caller without
+// reconciling it against settings which may have changed since discovery.
+func (p *Pool) RetainGeneration(id, generation string) error {
+	p.mu.Lock()
+	if ids, exists := p.leases[id]; exists {
+		p.mu.Unlock()
+		if len(ids) == 1 && ids[0] == generation {
+			return nil
+		}
+		return fmt.Errorf("MCP lease already belongs to another connection")
+	}
+	g := p.generations[generation]
+	if g == nil || g.closed {
+		p.mu.Unlock()
+		return fmt.Errorf("Selected MCP connection is unavailable")
+	}
+	p.leases[id] = []string{generation}
+	g.refs++
+	p.version++
+	p.mu.Unlock()
+	p.Supervise()
+	return nil
+}
+
 func (p *Pool) Release(id string) {
 	p.mu.Lock()
 	ids, exists := p.leases[id]

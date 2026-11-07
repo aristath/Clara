@@ -275,12 +275,19 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 				return toolPlaybookEffect(effect as Parameters<typeof toolPlaybookEffect>[0], job, signal)
 			}
 			if (effect?.kind === "mcp-connect") {
-				const selected = effect.selectedMcp as { serverName: string } | undefined
-				const { loadSettings } = await import("$lib/server/core/settings")
-				const { expandSettings } = await import("$lib/server/core/workspace")
-				const { acquireMcpPool } = await import("$lib/server/integrations/mcp-pool")
-				const settings = expandSettings(await loadSettings())
-				const lease = await acquireMcpPool(settings.mcpServers ?? [], { waitForInitial: !selected, signal })
+				const selected = effect.selectedMcp as
+					{ serverName: string; handle?: { generation?: string } } | undefined
+				const { acquireMcpPool, retainMcpGeneration } = await import("$lib/server/integrations/mcp-pool")
+				let lease: import("$lib/server/integrations/mcp-pool").MCPPoolLease
+				if (selected) {
+					if (!selected.handle?.generation) throw new Error("Selected MCP connection is unavailable")
+					lease = retainMcpGeneration(selected.handle.generation)
+				} else {
+					const { loadSettings } = await import("$lib/server/core/settings")
+					const { expandSettings } = await import("$lib/server/core/workspace")
+					const settings = expandSettings(await loadSettings())
+					lease = await acquireMcpPool(settings.mcpServers ?? [], { waitForInitial: true, signal })
+				}
 				// This physical handle owns the existing lease until canonical job
 				// settlement, including permission repair between connect and call.
 				retain(() => lease.release())
