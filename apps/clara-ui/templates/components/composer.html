@@ -582,6 +582,7 @@
 		live,
 		chatActivityLabel,
 		attachmentDetail,
+		preserveBrowserRecord,
 	} from "/generated/client.min.js"
 	const clara = createClaraClient()
 	Alpine.data("chatComposer", () => ({
@@ -603,6 +604,7 @@
 		sessionBusy: false,
 		transcriptGeneration: 0,
 		draft: "",
+		draftStorageReady: false,
 		attachments: [],
 		outbox: [],
 		queue: { messages: [], run: null },
@@ -1042,6 +1044,7 @@
 			this.$watch("attachments", () => this.persist())
 			this.$watch("temperature", (value) => localStorage.setItem("clara.chatTemperature.v2", String(value)))
 			this.wakeHandler = () => {
+				this.persist()
 				if (document.visibilityState === "visible") {
 					this.historyRevision = null
 					void this.refresh()
@@ -1050,6 +1053,8 @@
 			}
 			window.addEventListener("focus", this.wakeHandler)
 			window.addEventListener("online", this.wakeHandler)
+			this.saveDraftHandler = () => this.persist()
+			window.addEventListener("pagehide", this.saveDraftHandler)
 			document.addEventListener("visibilitychange", this.wakeHandler)
 			await this.authenticate()
 			if (this.disposed) return
@@ -1058,6 +1063,7 @@
 			}, 1000)
 		},
 		destroy() {
+			this.persist()
 			this.disposed = true
 			if (this.$store.chatView.element === this.$el) {
 				this.$store.chatView.current = null
@@ -1076,6 +1082,7 @@
 			this.stopLiveReset?.()
 			window.removeEventListener("focus", this.wakeHandler)
 			window.removeEventListener("online", this.wakeHandler)
+			window.removeEventListener("pagehide", this.saveDraftHandler)
 			document.removeEventListener("visibilitychange", this.wakeHandler)
 		},
 		async authenticate() {
@@ -1094,20 +1101,7 @@
 					this.$dispatch("chat-sessions-changed")
 				})
 				void this.loadChatSettings()
-				const saved = JSON.parse(sessionStorage.getItem(this.storageKey) || "null")
-				if (saved && !this.draft && !this.attachments.length) {
-					this.draft = saved.draft
-					this.attachments = saved.attachments.map((part) => ({
-						key: clientUuid(),
-						name: part.filename || part.label,
-						part,
-					}))
-					this.outbox = saved.outbox.map((item) => ({
-						...item,
-						files: [],
-						error: item.error || "Send not confirmed. Retry to check delivery.",
-					}))
-				}
+				this.restoreSavedDraft()
 				if (!this.selectedId && !this.draft && !this.attachments.length && !this.outbox.length) {
 					const profile = this.profile
 					const sessions = await clara.sessions.list(false, 1)
@@ -1127,10 +1121,55 @@
 				this.fail(error)
 			}
 		},
-		persist() {
-			if (!this.profile) return
+		readSavedDraft() {
+			return localStorage.getItem(this.storageKey) ?? sessionStorage.getItem(this.storageKey)
+		},
+		restoreSavedDraft() {
 			try {
-				sessionStorage.setItem(
+				const saved = JSON.parse(this.readSavedDraft() || "null")
+				if (saved !== null) {
+					if (
+						typeof saved.draft !== "string" ||
+						![saved.attachments ?? [], saved.outbox ?? []].every(
+							(items) => Array.isArray(items) && items.every((item) => item && typeof item === "object"),
+						)
+					)
+						throw Error("Unreadable saved draft")
+					if (!this.draft && !this.attachments.length) {
+						this.draft = saved.draft
+						this.attachments = (saved.attachments ?? []).map((part) => ({
+							key: clientUuid(),
+							name: part.filename || part.label,
+							part,
+						}))
+						this.outbox = (saved.outbox ?? []).map((item) => ({
+							...item,
+							files: [],
+							error: item.error || "Send not confirmed. Retry to check delivery.",
+						}))
+					}
+				}
+				this.draftStorageReady = true
+				this.persist()
+			} catch {
+				this.error = "Saved draft could not be read. Its original is retained while you keep using chat."
+			}
+		},
+		removeSavedDraft(key) {
+			try {
+				localStorage.removeItem(key)
+				sessionStorage.removeItem(key)
+			} catch {}
+		},
+		persist() {
+			if (!this.profile || this.disposed) return
+			try {
+				if (!this.draftStorageReady) {
+					if (!preserveBrowserRecord(this.storageKey, this.readSavedDraft(), localStorage))
+						throw Error("Saved draft needs recovery")
+					this.draftStorageReady = true
+				}
+				localStorage.setItem(
 					this.storageKey,
 					JSON.stringify({
 						draft: this.draft,
@@ -1150,6 +1189,8 @@
 						})),
 					}),
 				)
+				// Retire the tab-only copy only after its persistent replacement exists.
+				sessionStorage.removeItem(this.storageKey)
 			} catch {
 				this.error = "Browser could not save this draft. Keep this tab open until it is sent."
 			}
@@ -1378,6 +1419,8 @@
 			})
 		},
 		inputChanged() {
+			this.draft = this.inputElement.value
+			this.persist()
 			this.commandsDismissed = false
 			this.panel = null
 			this.resizeInput()
@@ -1564,7 +1607,7 @@
 							for (const queued of this.outbox) queued.sessionId ||= sessionId
 							history.replaceState(history.state, "", "/chat?session=" + encodeURIComponent(sessionId))
 							window.dispatchEvent(new Event("clara-location-updated"))
-							sessionStorage.removeItem(previous)
+							this.removeSavedDraft(previous)
 						}
 						this.outbox = this.outbox.filter((entry) => entry !== item)
 						this.persist()
@@ -1646,7 +1689,7 @@
 					this.session = created
 					history.replaceState(history.state, "", "/chat?session=" + encodeURIComponent(created.id))
 					window.dispatchEvent(new Event("clara-location-updated"))
-					sessionStorage.removeItem(previous)
+					this.removeSavedDraft(previous)
 					this.queue = { messages: [], run: null }
 					this.reactions = {}
 					this.recallRevision = null
