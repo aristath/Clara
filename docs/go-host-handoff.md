@@ -580,7 +580,5 @@ immediate child receipts, raw result replay, cancellation and publication repair
 Nested JavaScript playbooks use the same native child admission and leases.
 Canonical records and one-file-per-chat storage remain unchanged.
 
-Integration is in progress: final source reviews, normal commit checks, main integration, deployment and the brief
-production proof must finish before M3.4 is marked complete. Broader live state,
-saved-result handoffs and scheduling remain M3.5–M3.7; JavaScript execution and
-device hosts retain their M4/M5 boundaries.
+M3.4 is complete. Broader live state, saved-result handoffs and scheduling remain
+M3.5–M3.7; JavaScript execution and device hosts retain their M4/M5 boundaries.

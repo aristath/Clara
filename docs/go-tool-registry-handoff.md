@@ -46,8 +46,8 @@ They retain physical handles and raw outcomes, not complete TS tool policy.
 | `sound`, `lighting`                                                   | Existing playback/controller handles                                                                  | M5.6                         |
 | `presence-dates`, `json-error`                                        | JavaScript date/value and diagnostic compatibility                                                    | M7.3                         |
 
-The M3.4 execution host is integrated for qualification with this registry. Broader live subscriptions and delivery remain M3.5–M3.6.
-The combined source still requires its final checks and coordinated idle cutover.
+The M3.4 execution host is integrated with this registry. Broader live
+subscriptions and delivery remain M3.5–M3.6.
 
 The committed image-preset and Songya classification features are included.
 Image schemas retain the captured TypeScript contract for ordered preset
@@ -66,5 +66,5 @@ profile permissions, saved results and media. Recovery tests kill the real Core
 process with accepted writes/model/MCP results retained, repair unavailable copied
 definitions and presentation sources, and check that accepted effects occur once.
 
-Focused checks are not the final gate. Record the final unchanged four-review round, normal-hook results,
-integrated/deployed revision and brief production proof here before completion.
+Twenty-nine obsolete TS callback modules and the replaced agenda/domain bridges
+are removed; remaining physical effects are listed above.

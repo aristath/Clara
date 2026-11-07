@@ -268,19 +268,19 @@ around the existing conversations, context, response, MCP and process packages.
       memory and media materialization. Reuse native projection and response parsing;
       preserve Unicode/word-boundary behavior currently supplied by `Intl.Segmenter`.
       [Context handoff](go-host-handoff.md#m32-context-ownership-and-qualification).
-- [ ] **M3.3** Move the actual tool registry, schemas and callback implementations,
+- [x] **M3.3** Move the actual tool registry, schemas and callback implementations,
       argument/path preparation and result shaping. Reuse domain packages instead of
       retaining duplicate file access or policy. Trace built-in, contextual and
       dynamically discovered MCP tools against the current tool catalog.
-      [Tool handoff](go-tool-registry-handoff.md) records the implemented boundary,
-      remaining physical adapters and qualification status.
-- [ ] **M3.4** Move the execution host: physical callback dispatch, live job
+      [Tool handoff](go-tool-registry-handoff.md) records the boundary and finite
+      physical adapters remaining for later milestones.
+- [x] **M3.4** Move the execution host: physical callback dispatch, live job
       registrations, promises/continuations, host-wide resource leases, timers,
       abort/cancel handling, shutdown and result publication. Reuse native admission,
       receipts, ledger, dependency and lifecycle decisions. Transfer dispatch only
       after all callers can use the same Go execution owner.
       [Execution handoff](go-host-handoff.md#m34-execution-owner-qualification)
-      records the native owner, retained physical adapters and qualification status.
+      records the native owner, retained physical adapters and release evidence.
 - [ ] **M3.5** Move run state, live activity, event batching, steering queues,
       subscribers, transcript delivery and live transport producers. Preserve user
       and private-run isolation, ordering, acknowledgements and exact-run cancellation.
@@ -295,9 +295,10 @@ around the existing conversations, context, response, MCP and process packages.
       drained boundary. Exercise foreground chat, delegated work, queued sends,
       edit/delete during a run, reconnect, cancellation and recovery in the release.
 
-Do not serialize TS function closures into a Go scheduler. Until this slice is
-ready, keep the TS job host and its resource leases authoritative. Any temporary
-Go/legacy invocation boundary uses data, stable invocation IDs and outcomes.
+Do not serialize TS function closures into a Go scheduler. The Go execution host
+now owns tool dispatch and resource leases; Node retains live chat state and
+queue coordination until the remaining M3 handoffs. Any temporary Go/legacy
+invocation boundary uses data, stable invocation IDs and outcomes.
 For nested Go jobs → legacy playbooks → Go child jobs, preserve parent linkage,
 coordinator exemptions, cancellation and result receipts; test for deadlock and
 duplicate effects. Retire that boundary when M4 completes.
@@ -495,7 +496,7 @@ release record; this document should remain a usable checklist.
 | M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
-| M3 | M3.1-M3.2 complete; M3.3 next | `6c311b78` | Native race, unit and browser checks | Native context preview and recovery |
+| M3 | M3.1-M3.4 complete; M3.5-M3.8 remain | `19fa708a` (M3.3/M3.4) | Native race, unit and browser checks | Native tool execution, publication acknowledgement and recovery |
 | M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                           |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
