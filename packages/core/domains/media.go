@@ -15,12 +15,13 @@ func (h *Handler) mediaCheckpoint() *j.Object {
 	h.mediaStateMu.Lock()
 	defer h.mediaStateMu.Unlock()
 	directories := wireObject(h.media.Checkpoint())
-	encoded := string(j.Encode(directories))
+	records := wireObject(h.media.RecordObservations())
+	encoded := string(j.Encode(j.New("directories", directories, "records", records)))
 	if encoded != h.mediaStateJSON {
 		h.mediaVersion++
 		h.mediaStateJSON = encoded
 	}
-	return j.New("owner", h.mediaOwner, "version", h.mediaVersion, "directories", directories)
+	return j.New("owner", h.mediaOwner, "version", h.mediaVersion, "directories", directories, "records", records)
 }
 
 func (h *Handler) observeMedia(value any) error {
@@ -33,6 +34,11 @@ func (h *Handler) observeMedia(value any) error {
 		return err
 	}
 	h.media.Observe(directories)
+	var records map[string]map[string]string
+	if err := decode(state.Get("records"), &records); err != nil {
+		return err
+	}
+	h.media.ObserveRecords(records)
 	return nil
 }
 

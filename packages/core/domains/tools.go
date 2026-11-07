@@ -32,6 +32,14 @@ func (h *Handler) toolString(args *j.Object, field string, required bool) (strin
 	return text, nil
 }
 
+func (h *Handler) toolStringOr(args *j.Object, field, fallback string) (string, error) {
+	value, err := h.toolString(args, field, false)
+	if value = j.Trim(value); value == "" {
+		value = fallback
+	}
+	return value, err
+}
+
 func (h *Handler) toolNumber(args *j.Object, field string) (any, error) {
 	value := args.Get(field)
 	if value == nil || value == "" {

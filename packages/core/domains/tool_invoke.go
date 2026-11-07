@@ -105,8 +105,20 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if strings.HasPrefix(stringValue(effect.Get("kind")), "mcp-") {
 				return h.mcpEffectOutcome(ctx, q, effect, outcome)
 			}
+			if q.Has("speechNext") {
+				return h.speechEffectOutcome(ctx, q, effect, outcome)
+			}
 			if effect.Get("kind") == "display-request" || effect.Get("kind") == "speech-prepare" || effect.Get("kind") == "display-speech" {
 				return h.displayEffectOutcome(ctx, q, effect, outcome)
+			}
+			if effect.Get("kind") == "media-process" || effect.Get("kind") == "media-preset-update" {
+				return h.assetEffectOutcome(ctx, q, effect, outcome)
+			}
+			if effect.Get("kind") == "playbook-run" || effect.Get("kind") == "playbook-read" {
+				return h.playbookEffectOutcome(ctx, q, outcome)
+			}
+			if effect.Get("kind") == "audio-request" || effect.Get("kind") == "audio-capture" {
+				return h.audioEffectOutcome(ctx, q, outcome)
 			}
 			if effect.Get("kind") == "subconscious-completion" {
 				return h.retainToolReply(ctx, q, subconsciousToolResult(outcome))
@@ -158,6 +170,15 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		if q.Get("stage") == "tool-playbook-prepare" {
 			return h.beginMediaPlaybookTool(ctx, q)
 		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "playbook-tool-") {
+			return h.playbookToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "audio-") {
+			return h.audioToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "speech-") {
+			return h.speechToolStep(ctx, q)
+		}
 		if q.Get("stage") == "url-summarizer-prepare" {
 			return h.beginURLTool(ctx, q)
 		}
@@ -178,6 +199,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		}
 		if strings.HasPrefix(stringValue(q.Get("stage")), "thought-") {
 			return h.thoughtToolStep(ctx, q)
+		}
+		if strings.HasPrefix(stringValue(q.Get("stage")), "asset-") {
+			return h.assetToolStep(ctx, q)
 		}
 		if strings.HasPrefix(stringValue(q.Get("stage")), "notification-") {
 			return h.notificationToolStep(ctx, q)
@@ -335,8 +359,16 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 		}
 		q.Set("effect", j.New("kind", "workflow", "name", name, "args", q.Get("args"), "context", q.Get("context")))
 		return h.retainToolReply(ctx, q, j.New("next", q))
+	case "view_image", "attach_image", "media_stitch_videos", "media_extract_frames", "media_update", "save_media":
+		return h.beginAssetTool(ctx, q)
 	case "generate_image", "edit_image", "generate_video":
 		return h.beginMediaPlaybookTool(ctx, q)
+	case "list_playbooks", "run_playbook", "read_playbook_run":
+		return h.beginPlaybookTool(ctx, q)
+	case "speech_inputs", "transcribe_audio", "listen_to_speech":
+		return h.beginAudioTool(ctx, q)
+	case "speech_voices", "generate_speech", "create_speech_clone_prompt":
+		return h.beginSpeechTool(ctx, q)
 	case "select_identity_references":
 		return h.beginSubconsciousTool(ctx, q)
 	case "spawn_agent":

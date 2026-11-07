@@ -30,7 +30,7 @@ func TestInterpretationPredecessor(t *testing.T) {
 		var err error
 		if c.Get("op") == "inputs" {
 			a := array(c.Get("args"))
-			actual, err = normalizeInputs(a[0], text(a[1]))
+			actual, err = NormalizeInputs(a[0], text(a[1]))
 		} else {
 			actual, err = interpretationRequest(q)
 		}

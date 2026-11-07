@@ -89,6 +89,10 @@ func (e *Engine) Run(q Record) (any, error) {
 	id := text(q["id"])
 	now := number(q["now"])
 	switch op {
+	case "find-reusable":
+		return c.FindReusable(text(q["hash"]), int64(number(q["size"])), text(q["mimeType"]), text(q["sourcePath"]), now)
+	case "publication-record":
+		return c.observedRecord(id)
 	case "get":
 		return c.Get(id)
 	case "update":

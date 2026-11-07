@@ -119,7 +119,7 @@ func (f *Files) getWork(id string) (any, error) {
 	return f.work(object(value))
 }
 func inputs(value any) (*Object, error) {
-	o, err := normalizeInputs(value, "inputs")
+	o, err := NormalizeInputs(value, "inputs")
 	if o == nil && err == nil {
 		o = j.New()
 	}

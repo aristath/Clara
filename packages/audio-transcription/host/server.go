@@ -199,6 +199,8 @@ func (r *Runtime) dispatch(ctx context.Context, q *j.Object) (any, error) {
 		return r.SpeechVoices(ctx)
 	case "prepare-speech":
 		return r.PrepareSpeech(ctx, q.Get("input"))
+	case "speech-reference-wav":
+		return r.SpeechReferenceWAV(ctx, q.Get("input"))
 	case "clone-prompt":
 		v, err := r.SpeechClonePrompt(ctx, q.Get("input"))
 		return base64.StdEncoding.EncodeToString(v), err

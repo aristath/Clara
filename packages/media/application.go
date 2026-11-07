@@ -6,11 +6,13 @@ import (
 	"math"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/aristath/go-media/filetype"
+	storage "github.com/aristath/go-storage"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 )
@@ -216,6 +218,8 @@ func TemporalVisual(mime string) bool {
 	return strings.HasPrefix(mime, "video/") || mime == "image/gif"
 }
 
+var ErrMetadataChanged = errors.New("Media changed while the metadata edit was pending; current metadata was preserved")
+
 func (e *Engine) Asset(q Record) (any, error) {
 	op := text(q["op"])
 	var patch Record
@@ -229,6 +233,10 @@ func (e *Engine) Asset(q Record) (any, error) {
 	if text(q["id"]) == "" {
 		return nil, nil
 	}
+	if _, retained := q["before"]; retained {
+		q = cloneRecord(q)
+		q["observed"] = true
+	}
 	rows, err := e.Visible(q, text(q["id"]))
 	if err != nil || len(rows) == 0 {
 		return nil, err
@@ -240,6 +248,33 @@ func (e *Engine) Asset(q Record) (any, error) {
 	}
 	r := visible.Record
 	if op == "asset-update" {
+		if before, retained := q["before"]; retained {
+			original := object(before)
+			if text(q["beforeOwner"]) != visible.Owner {
+				return nil, ErrMetadataChanged
+			}
+			for _, field := range []string{"id", "storageKey", "sha256", "createdAt"} {
+				same := reflect.DeepEqual(r[field], original[field])
+				if field == "createdAt" {
+					same = number(r[field]) == number(original[field])
+				}
+				if !same {
+					return nil, ErrMetadataChanged
+				}
+			}
+			applied := true
+			for field, intended := range patch {
+				applied = applied && reflect.DeepEqual(r[field], intended)
+			}
+			if applied {
+				return AssetFromRecord(r, visible.Shared), storage.ConfirmPublication(filepath.Join(directory, text(r["id"])+".meta.json"))
+			}
+			for field := range patch {
+				if !reflect.DeepEqual(r[field], original[field]) {
+					return nil, ErrMetadataChanged
+				}
+			}
+		}
 		r, err = e.Catalog(directory).Update(text(r["id"]), patch)
 		if err != nil || r == nil {
 			return nil, err

@@ -9,6 +9,7 @@ import { testChatFiles, fixtureSession, fixtureMessage } from "../chat/file-test
 import { postUserNotification } from "../notifications/system-channel"
 import { readChatState } from "../chat/document"
 import { chatStore } from "../chat/file-store"
+import { mediaReferences } from "../chat/media-references"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { ensureAutonomySession } from "../autonomy/sessions"
 import { autonomySchedules } from "../autonomy/schedule"
@@ -393,6 +394,277 @@ it("retains the original media result across actual Core loss and a newer catalo
 		expect(getAsset(asset.id)?.filename).toBe("Newer.png")
 	})
 })
+
+it("retains a native file import through Core loss without reopening its removed source", async () => {
+	await runWithUserContext("native-media-import-recovery", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const files = testChatFiles()
+		const source = join(files.directory, "source.txt")
+		writeFileSync(source, "Original import bytes")
+		const initial = {
+			domain: "tool-invoke",
+			op: "save_media",
+			user: files.userId,
+			callId: "native-media-import",
+			args: { path: source },
+		}
+		const prepared = await domainTransport.async<InvocationReply>(initial)
+		expect(prepared.next?.stage).toBe("asset-publish")
+		const published = await domainTransport.async<InvocationReply>(initial)
+		expect(published.error).toBeUndefined()
+		expect(published.next).toMatchObject({ stage: "asset-result", assetResult: { filename: "source.txt" } })
+		const asset = published.next?.assetResult as { id: string }
+		expect(renameAsset(asset.id, "Later.txt")?.filename).toBe("Later.txt")
+		renameSync(source, source + ".held")
+		await restartTestCoreOwner()
+		const accepted = await invoke({ ...initial, args: { path: "missing" } })
+		expect(accepted.error).toBeUndefined()
+		expect(accepted.result).toMatchObject({ ok: true, data: { id: asset.id, filename: "source.txt" } })
+		expect(getAsset(asset.id)?.filename).toBe("Later.txt")
+		await restartTestCoreOwner()
+		expect((await invoke({ ...initial, args: {} })).result).toEqual(accepted.result)
+		await invoke({ ...initial, context: { acknowledged: true } })
+		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+	})
+})
+
+it("keeps a prepared native metadata edit pending through missing sidecar and Core replacement", async () => {
+	await runWithUserContext("native-media-edit-recovery", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const asset = await saveAssetBuffer(Buffer.from("image"), {
+			id: "native-pending-edit",
+			filename: "Original.png",
+			mimeType: "image/png",
+			source: "tool",
+		})
+		const path = join(CLARA_DIR, "users/native-media-edit-recovery/assets", asset.id + ".meta.json")
+		const initial = {
+			domain: "tool-invoke",
+			op: "media_update",
+			user: "native-media-edit-recovery",
+			callId: "native-media-edit",
+			args: { id: asset.id, description: "Original pending description" },
+		}
+		try {
+			const prepared = await domainTransport.async<InvocationReply>(initial)
+			expect(prepared.next?.stage).toBe("asset-update")
+			renameSync(path, path + ".held")
+			await restartTestCoreOwner()
+			const pending = await domainTransport.async<InvocationReply>(initial)
+			expect(pending.error).toContain("Known media record is unavailable")
+			expect(pending.next?.stage).toBe("asset-update")
+			expect(pending.next?.completed).toBeUndefined()
+			expect(existsSync(path)).toBe(false)
+			renameSync(path + ".held", path)
+			const accepted = await invoke({ ...initial, args: { id: "newer", description: "Changed" } })
+			expect(accepted.error).toBeUndefined()
+			expect(accepted.result).toMatchObject({ ok: true })
+			expect(getAsset(asset.id)?.description).toBe("Original pending description")
+			const bytes = readFileSync(path, "utf8")
+			await restartTestCoreOwner()
+			expect((await invoke(initial)).result).toEqual(accepted.result)
+			expect(readFileSync(path, "utf8")).toBe(bytes)
+			await invoke({ ...initial, context: { acknowledged: true } })
+		} finally {
+			if (existsSync(path + ".held")) renameSync(path + ".held", path)
+		}
+	})
+})
+
+it("retains accepted codec frames before lookup and keeps partial output through Core replacement", async () => {
+	await runWithUserContext("native-media-codec-recovery", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const asset = await saveAssetBuffer(Buffer.from("frame"), {
+			id: "native-accepted-frame",
+			filename: "First.png",
+			mimeType: "image/png",
+			source: "tool",
+		})
+		const path = join(CLARA_DIR, "users/native-media-codec-recovery/assets", asset.id + ".meta.json")
+		const unrelated = await saveAssetBuffer(Buffer.from("unrelated"), {
+			filename: "Unrelated.png",
+			mimeType: "image/png",
+			source: "tool",
+		})
+		const initial = {
+			domain: "tool-invoke",
+			op: "media_extract_frames",
+			user: "native-media-codec-recovery",
+			callId: "native-media-codec",
+			args: { id: "source-video" },
+		}
+		try {
+			const prepared = await invoke(initial)
+			expect(prepared.next?.effect).toMatchObject({
+				kind: "media-process",
+				request: { op: "extract-frame", id: "source-video", frame: "first" },
+			})
+			const accepted = await domainTransport.async<InvocationReply>({
+				...initial,
+				context: { outcome: { result: asset.id } },
+			})
+			expect(accepted.next).toMatchObject({ stage: "asset-codec-accepted", assetCodecRaw: asset.id })
+			const references = mediaReferences()
+			expect(references.pending).toContain(asset.id)
+			expect(references.pending).not.toContain(unrelated.id)
+			renameSync(path, path + ".held")
+			await restartTestCoreOwner()
+			const pending = await domainTransport.async<InvocationReply>(initial)
+			expect(pending.error).toContain("Known media record is unavailable")
+			expect(pending.next?.effect).toBeUndefined()
+			expect(pending.next?.stage).toBe("asset-codec-accepted")
+			renameSync(path + ".held", path)
+			const nextFrame = await invoke(initial)
+			expect(nextFrame.next?.effect).toMatchObject({ kind: "media-process", request: { frame: "last" } })
+			const failed = await invoke({
+				...initial,
+				context: { outcome: { error: "Controlled final-frame failure" } },
+			})
+			expect(failed.error).toBe("Controlled final-frame failure")
+			expect(failed.result).toMatchObject({ ok: false, attachments: [{ assetId: asset.id }] })
+			await restartTestCoreOwner()
+			const replay = await invoke(initial)
+			expect(replay.error).toBe(failed.error)
+			expect(replay.result).toEqual(failed.result)
+			expect(replay.next?.effect).toBeUndefined()
+			await invoke({ ...initial, context: { acknowledged: true } })
+		} finally {
+			if (existsSync(path + ".held")) renameSync(path + ".held", path)
+		}
+	})
+})
+
+it.each(["run_playbook", "read_playbook_run"])(
+	"retains %s raw outcome through unavailable output metadata and actual Core replacement",
+	async (name) => {
+		await runWithUserContext(`native-${name}-recovery`, async () => {
+			await enableTestCoreEffects(CLARA_DIR)
+			const asset = await saveAssetBuffer(Buffer.from("accepted image"), {
+				id: "accepted-playbook-image",
+				filename: "Accepted.png",
+				mimeType: "image/png",
+				source: "tool",
+			})
+			const path = join(CLARA_DIR, `users/native-${name}-recovery/assets`, asset.id + ".meta.json")
+			const initial = {
+				domain: "tool-invoke",
+				op: name,
+				user: `native-${name}-recovery`,
+				callId: `accepted-${name}`,
+				args: name === "run_playbook" ? { playbook_id: "visual-identity" } : { run_id: "existing-run" },
+			}
+			try {
+				const prepared = await invoke(initial)
+				expect(prepared.error).toBeUndefined()
+				expect(prepared.next?.effect).toMatchObject({
+					kind: name === "run_playbook" ? "playbook-run" : "playbook-read",
+				})
+				const raw = {
+					run: {
+						id: "existing-run",
+						playbookId: "visual-identity",
+						title: "Accepted workflow",
+						status: "succeeded",
+						currentStepId: null,
+					},
+					output: {
+						stepId: "final",
+						label: "Final step",
+						output: JSON.stringify({
+							type: "playbook-result",
+							result: {
+								ok: true,
+								text: "Saved result",
+								attachments: [{ assetId: asset.id }],
+								data: { marker: 1 },
+							},
+						}),
+					},
+					waitedMs: 1500,
+				}
+				const accepted = await domainTransport.async<InvocationReply>({
+					...initial,
+					context: { outcome: { result: raw } },
+				})
+				expect(accepted.next).toMatchObject({ stage: "playbook-tool-result", playbookRaw: raw })
+				expect(accepted.next?.effect).toBeUndefined()
+				renameSync(path, path + ".held")
+				await restartTestCoreOwner()
+				const pending = await domainTransport.async<InvocationReply>(initial)
+				expect(pending.error).toContain("Known media record is unavailable")
+				expect(pending.next).toMatchObject({ stage: "playbook-tool-result", playbookRaw: raw })
+				expect(pending.next?.effect).toBeUndefined()
+				renameSync(path + ".held", path)
+				const result = await invoke(initial)
+				expect(result.error).toBeUndefined()
+				expect(result.result).toMatchObject({
+					ok: true,
+					attachments: [{ assetId: asset.id }],
+					data: { runId: "existing-run", final: true, waitedSeconds: 2, output: { marker: 1 } },
+				})
+				await restartTestCoreOwner()
+				expect((await invoke({ ...initial, args: {} })).result).toEqual(result.result)
+				await invoke({ ...initial, context: { acknowledged: true } })
+				expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+			} finally {
+				if (existsSync(path + ".held")) renameSync(path + ".held", path)
+			}
+		})
+	},
+)
+
+it.each([false, true])(
+	"retains microphone output through Core replacement when recognition fails=%s",
+	async (recognitionFailed) => {
+		await runWithUserContext(`native-capture-recovery-${recognitionFailed}`, async () => {
+			await enableTestCoreEffects(CLARA_DIR)
+			const asset = await saveAssetBuffer(Buffer.from("RIFFfixtureWAVE"), {
+				id: "accepted-recording",
+				filename: "Recording.wav",
+				mimeType: "audio/wav",
+				source: "tool",
+			})
+			const initial = {
+				domain: "tool-invoke",
+				op: "listen_to_speech",
+				user: `native-capture-recovery-${recognitionFailed}`,
+				callId: `accepted-capture-${recognitionFailed}`,
+				args: { duration_seconds: "0.5", language: " auto ", context: "Exact recognition context" },
+			}
+			const prepared = await invoke(initial)
+			expect(prepared.next?.effect).toEqual({
+				kind: "audio-capture",
+				seconds: 0.5,
+				options: { context: "Exact recognition context" },
+			})
+			const raw = {
+				asset,
+				microphone: "Controlled microphone",
+				transcript: recognitionFailed ? null : { transcript: "Exact saved words", language: "English" },
+				error: recognitionFailed ? "Controlled recognition failure" : null,
+			}
+			const accepted = await domainTransport.async<InvocationReply>({
+				...initial,
+				context: { outcome: { result: raw } },
+			})
+			expect(accepted.next).toMatchObject({ stage: "audio-result", audioRaw: raw })
+			expect(accepted.next?.effect).toBeUndefined()
+			await restartTestCoreOwner()
+			const result = await invoke({ ...initial, args: { duration_seconds: 60 } })
+			expect(result.error).toBeUndefined()
+			expect(result.result).toMatchObject({ ok: true, data: { asset_id: asset.id } })
+			if (recognitionFailed)
+				expect((result.result as { text: string }).text).toContain("Do not record again automatically")
+			else expect((result.result as { text: string }).text).toBe("Exact saved words")
+			await restartTestCoreOwner()
+			const replay = await invoke(initial)
+			expect(replay.result).toEqual(result.result)
+			expect(replay.next?.effect).toBeUndefined()
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		})
+	},
+)
 
 it("retains the selected MCP generation and accepted raw image through actual Core replacement", async () => {
 	await runWithUserContext("native-invoke-mcp", async () => {

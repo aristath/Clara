@@ -34,7 +34,13 @@ func (e *Engine) Visible(q Record, id string) ([]VisibleRecord, error) {
 		c := e.Catalog(directory)
 		var rows []Record
 		if id != "" {
-			r, err := c.Get(id)
+			var r Record
+			var err error
+			if boolean(q["observed"]) {
+				r, err = c.observedRecord(id)
+			} else {
+				r, err = c.Get(id)
+			}
 			if err != nil {
 				return err
 			}
