@@ -67,8 +67,13 @@
 		padding: 0.75rem 0 max(0.75rem, env(safe-area-inset-bottom));
 		border-top: 1px solid var(--clara-hover);
 	}
+	.chat-menu-footer .chat-menu-activity {
+		position: relative;
+		align-self: stretch;
+		flex: 1;
+	}
 	.chat-menu-footer .system-activity {
-		inset: 50% 0.5rem auto auto;
+		inset: 50% 0 auto auto;
 		margin-top: -8px;
 	}
 	.chat-menu section + section {
@@ -296,14 +301,6 @@
 						><span>More</span></a
 					>
 				</div>
-				<div x-show="!needsLogin && userId" class="chat-menu-row">
-					<span
-						class="chat-menu-profile-name"
-						style="flex: 1; overflow-wrap: anywhere"
-						x-text="users.find(user => user.id === userId)?.label || userId"
-					></span>
-					<button type="button" :disabled="signingOut" @click="signOut()">Logout</button>
-				</div>
 				<p class="background-status" x-show="loading" role="status">Loading chats…</p>
 				<p x-show="error" x-text="error" role="alert"></p>
 				<button type="button" x-show="error" @click="loadChats()" :disabled="loading">Retry</button>
@@ -481,15 +478,7 @@
 					</template>
 				</div>
 			</div>
-			<div class="chat-menu-footer" role="group" aria-label="Display controls">
-				<span
-					class="system-activity"
-					role="status"
-					aria-label="Refreshing chats"
-					title="Refreshing chats"
-					x-show="loading || groups.some(group => group.loading)"
-					style="display: none"
-				></span>
+			<div class="chat-menu-footer" role="group" aria-label="Sidebar controls">
 				<button
 					class="button-plain"
 					type="button"
@@ -539,6 +528,39 @@
 							x-show="$store.shell.theme!=='dark'"
 							d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"
 						/>
+					</svg>
+				</button>
+				<span class="chat-menu-activity">
+					<span
+						class="system-activity"
+						role="status"
+						aria-label="Refreshing chats"
+						title="Refreshing chats"
+						x-show="loading || groups.some(group => group.loading)"
+						style="display: none"
+					></span>
+				</span>
+				<button
+					class="button-plain"
+					type="button"
+					aria-label="Logout"
+					title="Logout"
+					x-show="!needsLogin && userId"
+					:disabled="signingOut"
+					@click="signOut()"
+				>
+					<svg
+						width="20"
+						height="20"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M9 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4m5-14 7 7-7 7m-5-7h12" />
 					</svg>
 				</button>
 			</div>

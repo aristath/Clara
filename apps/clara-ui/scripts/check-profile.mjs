@@ -134,7 +134,7 @@ try {
 	await page.waitForFunction(() => document.querySelector('[aria-label="Display name"]')?.value === "Mary")
 	assert.equal(await pin.inputValue(), "")
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent("open-chat-menu")))
-	await page.waitForFunction(() => document.querySelector(".chat-menu-profile-name").textContent === "Mary")
+	await page.locator(".chat-menu-footer").getByRole("button", { name: "Logout", exact: true }).waitFor()
 	await page.getByRole("button", { name: "Close menu", exact: true }).click()
 	await label.fill("   ")
 	assert.equal(await save.isDisabled(), true)
