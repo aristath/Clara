@@ -455,9 +455,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 								maxContextBytes: resultContextBudget(data.contextWindow),
 								acceptedJobIds: [...acceptedJobIds],
 								continuation: { ...context.continuation, agentId, temperature, maxTokens },
-								onParts: (parts) => {
-									emitRunParts(run, parts)
-								},
+								onParts: (parts) => emitRunParts(run, parts),
 							})
 							currentMessages.push(
 								...toolResultMessages.map((message) =>

@@ -20,7 +20,7 @@ date ranges. Chat/user autonomy receive up to ten nearest past and ten upcoming
 occurrences within two weeks as a separate Events context block.
 Use events for calendar entries, birthdays, and schedules. Remembered personal
 facts may still carry dates in [memory](memory.md); storing a memory does not
-schedule an event or reminder. Schemas: [event tools](../src/lib/server/tools/events.ts).
+schedule an event or reminder. Schemas: [event tools](../packages/core/domains/tool_registry.go).
 
 ### Exact event calls for Clara
 
@@ -149,7 +149,7 @@ due date/recurrence, metadata and dependencies. Completing a todo with unfinishe
 dependencies fails instead of marking it done.
 
 Tools are `todo_add`, `todo_change`, `todo_complete`, `todo_remove`, `todo_show`,
-and `todo_query`. The [tool schemas](../src/lib/server/tools/todos.ts) define
+and `todo_query`. The [tool schemas](../packages/core/domains/tool_registry.go) define
 structured due dates, recurrence, filters, and valid priority values.
 
 `todo_query` and `GET /api/todos` return paginated results, defaulting to 100 and

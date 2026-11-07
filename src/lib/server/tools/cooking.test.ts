@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { cookingTools } from "./cooking"
+import { getBuiltinToolDefinitions } from "./registry"
+import { testTool } from "./native-tool-test-support"
 import type { ToolResult } from "./types"
 
 const expectedNames = [
@@ -19,9 +20,7 @@ const expectedNames = [
 ] as const
 
 function tool(name: (typeof expectedNames)[number]) {
-	const found = cookingTools.find((entry) => entry.name === name)
-	if (!found) throw new Error(`${name} tool missing`)
-	return found
+	return testTool(name)
 }
 
 async function execute(name: (typeof expectedNames)[number], args: Record<string, unknown>): Promise<ToolResult> {
@@ -32,6 +31,11 @@ async function execute(name: (typeof expectedNames)[number], args: Record<string
 
 describe("cooking tools", () => {
 	it("exposes the complete local sous-chef surface", () => {
+		const cookingTools = getBuiltinToolDefinitions().flatMap((entry) =>
+			entry.type === "function" && entry.function.name.startsWith("cooking_")
+				? [testTool(entry.function.name)]
+				: [],
+		)
 		expect(cookingTools.map((entry) => entry.name)).toEqual(expectedNames)
 		for (const entry of cookingTools) {
 			expect(entry.definition.type).toBe("function")
@@ -156,7 +160,7 @@ describe("cooking tools", () => {
 	it("rejects malformed arguments through the Go boundary", async () => {
 		const invalid: [(typeof expectedNames)[number], Record<string, unknown>][] = [
 			["cooking_neighbors", { ingredient: "miso", perspective: "magic" }],
-			["cooking_find_pairings", { ingredients: "miso" }],
+			["cooking_find_pairings", { ingredients: { invalid: "miso" } }],
 			["cooking_find_pairings", { ingredients: ["miso"], diet: "pescatarian" }],
 			["cooking_morph", { seed: "rice", target: { kind: "direction" }, angle_degrees: 30 }],
 			[
@@ -167,6 +171,11 @@ describe("cooking tools", () => {
 			["cooking_ingredient_search", { query: "pepper", limit: 0 }],
 		]
 		for (const [name, args] of invalid) await expect(execute(name, args)).rejects.toThrow()
+	})
+	it("preserves the registry's normalization of equivalent single-ingredient arrays", async () => {
+		expect(await execute("cooking_find_pairings", { ingredients: "miso", limit: 3 })).toEqual(
+			await execute("cooking_find_pairings", { ingredients: ["miso"], limit: 3 }),
+		)
 	})
 	it("allows geometric rotations beyond the former 90-degree policy cutoff", async () => {
 		expect(

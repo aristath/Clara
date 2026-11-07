@@ -35,6 +35,13 @@ export function updateGenerationParameter(
 	modelId: string,
 ) {
 	const next = { ...previous }
+	if (field.key === "preset") {
+		delete next.adapters
+		delete next.strength
+	} else if (field.key === "adapters") {
+		delete next.preset
+		delete next.strength
+	}
 	if (value === "") delete next[field.key]
 	else next[field.key] = value
 	if (field.key === "steps" && modelId === "wan-remix" && Number(next.switch_step) >= Number(value))

@@ -6,6 +6,8 @@ import type { MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
 import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
 import * as mcp from "../integrations/mcp"
+import { testMcpLease } from "../integrations/mcp-test-support"
+import { testToolContext } from "../tools/native-tool-test-support"
 import { createRunToolExposure as originalExposure } from "./tool-exposure"
 import { compareToolPolicyPredecessor } from "./tool-policy-predecessor-comparison"
 const createRunToolExposure = compareToolPolicyPredecessor(originalExposure)
@@ -305,8 +307,14 @@ describe("run-scoped tool exposure", () => {
 
 	it("replaces unused group schemas while retaining invoked tools, including failures", async () => {
 		const handle = searchHandle()
-		vi.spyOn(mcp, "callMCPToolByRawName").mockRejectedValue(new Error("temporary failure"))
-		const exposure = createRunToolExposure({ mcpLease: lease({ handles: [handle] }), mcpServers: [searchServer] })
+		const pool = await testMcpLease(handle, () => {
+			throw new Error("temporary failure")
+		})
+		const exposure = createRunToolExposure({
+			toolContext: testToolContext(),
+			mcpLease: pool,
+			mcpServers: [searchServer],
+		})
 		await exposure.execute("tools_list", { group: "events" })
 		await exposure.execute("tools_list", { group: "web" })
 		expect(names(exposure.visibleTools())).not.toContain("event_query")
@@ -554,30 +562,19 @@ describe("run-scoped tool exposure", () => {
 		},
 	)
 	it("routes colliding MCP names through their exact resolved binding", async () => {
-		const callTool = vi.spyOn(mcp, "callMCPToolByRawName").mockResolvedValue("mcp file")
+		const callTool = vi.fn(() => "mcp file")
+		const pool = await testMcpLease(
+			{ name: "files", tools: [{ name: "read_file", inputSchema: { type: "object", properties: {} } }] },
+			callTool,
+		)
 		const exposure = createRunToolExposure({
-			mcpLease: lease({
-				handles: [
-					{
-						name: "files",
-						transport: "stdio",
-						tools: [{ name: "read_file", inputSchema: { type: "object", properties: {} } }],
-					},
-				],
-				states: [{ name: "files", status: "available" }],
-			}),
+			toolContext: testToolContext(),
+			mcpLease: pool,
 			mcpServers: [{ name: "files", command: "server" }],
 		})
 
 		await expect(exposure.execute("mcp__files__read_file", {})).resolves.toBe("mcp file")
-		expect(callTool).toHaveBeenCalledWith(
-			expect.objectContaining({ name: "files" }),
-			"read_file",
-			{},
-			"mcp__files__read_file",
-			undefined,
-			undefined,
-		)
+		expect(callTool).toHaveBeenCalledExactlyOnceWith({ name: "read_file", arguments: {} })
 		await expect(exposure.execute("read_file", {})).rejects.not.toThrow(/MCP/)
 	})
 

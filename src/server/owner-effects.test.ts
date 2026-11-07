@@ -32,8 +32,40 @@ vi.mock("$lib/server/calendar/sync", () => ({
 }))
 import { currentUserId } from "$lib/server/core/users"
 import { ownerEffect } from "./owner-effects"
+import { encodeGoValues, decodeGoValues } from "$lib/server/core/go-values"
+import { domainObservations } from "$lib/server/core/domain-client"
+import { randomUUID } from "node:crypto"
 
 afterEach(() => vi.restoreAllMocks())
+
+it.each([NaN, Infinity, -Infinity, -0])(
+	"retains special number %s without interpreting user metadata",
+	async (offset) => {
+		const callId = randomUUID()
+		const args = { offset, numbers: [{ value: "Infinity", path: ["literal"] }] }
+		try {
+			const response = await ownerEffect(
+				new Request("http://private/_clara/effects", {
+					method: "POST",
+					body: JSON.stringify(
+						encodeGoValues({
+							action: "domainObservations",
+							userId: "user-1",
+							args: { pending: { callId, args } },
+						}),
+					),
+				}),
+			)
+			expect(response.status).toBe(200)
+			const reply = decodeGoValues(await response.json()) as {
+				value: { active: { callId: string; args: unknown }[] }
+			}
+			expect(reply.value.active.find((row) => row.callId === callId)?.args).toEqual(args)
+		} finally {
+			domainObservations({ settled: callId })
+		}
+	},
+)
 
 it("preserves deferred identity initialization without holding login open", async () => {
 	let complete!: () => void

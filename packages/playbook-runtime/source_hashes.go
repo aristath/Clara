@@ -29,7 +29,7 @@ func sourceHashes(dir, prefix string) ([]any, error) {
 				return nil, err
 			}
 			files = append(files, children...)
-		} else if entry.Type().IsRegular() && includes(strings.ToLower(filepath.Ext(name)), ".js", ".mjs", ".cjs", ".py", ".sh", ".md") {
+		} else if entry.Type().IsRegular() && definitionHashFile(name) {
 			data, err := storage.ReadFile(path)
 			if err != nil {
 				return nil, err
@@ -38,4 +38,8 @@ func sourceHashes(dir, prefix string) ([]any, error) {
 		}
 	}
 	return files, nil
+}
+
+func definitionHashFile(name string) bool {
+	return includes(strings.ToLower(filepath.Ext(name)), ".js", ".mjs", ".cjs", ".py", ".sh", ".md")
 }

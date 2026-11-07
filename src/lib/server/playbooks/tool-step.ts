@@ -1,10 +1,9 @@
 import { toolResultToText } from "../tools/types"
 import type { MCPClientHandle } from "../integrations/mcp"
-import { callMCPTool, getResolvedMcpTools } from "../integrations/mcp"
 import { valueUsesPlaybookCwd } from "../core/workspace"
 import { ensurePlaybookWorkspace } from "./durable-run-state"
 import { expandToolArguments } from "../tools/argument-paths"
-import { callBuiltinTool, type ToolContext } from "../tools/registry"
+import { callTool, type ToolContext } from "../tools/registry"
 import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
 import { interpretationCall } from "./interpretation-engine.ts"
 import { HR } from "./execution-format"
@@ -55,16 +54,13 @@ export async function runPreparedToolStep(
 		await ensurePlaybookWorkspace(step.playbookCwd)
 		assertToolAllowed(toolPermissionScope, step.toolName)
 	}
-	const builtinResult = await callBuiltinTool(step.toolName, step.args, toolContext)
-	if (builtinResult !== null) return toolResultToText(builtinResult)
-
-	const tools = getResolvedMcpTools(mcpHandles)
-	const matches = tools.filter((tool) => tool.name === step.toolName || tool.rawToolName === step.toolName)
-	if (matches.length !== 1)
-		throw new Error(`Tool "${step.toolName}" ${matches.length ? "is ambiguous" : "not found"}`)
-	assertToolAllowed(toolPermissionScope, matches[0].name)
 	return toolResultToText(
-		await callMCPTool(mcpHandles, matches[0].name, step.args, toolContext.signal, toolContext.invocationId),
+		await callTool(
+			step.toolName,
+			step.args,
+			{ ...toolContext, permissionScope: toolPermissionScope, pathsPrepared: true },
+			mcpHandles,
+		),
 	)
 }
 

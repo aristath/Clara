@@ -1,7 +1,8 @@
 import { testChatFiles, fixtureSession, fixtureMessage } from "../chat/file-test-support"
 import { describe, expect, it } from "vitest"
 import { serializeContent, textContent } from "$lib/types/chat"
-import { chatTools, readChatMessages } from "./chat"
+import { readChatMessages } from "./chat"
+import { testTool } from "./native-tool-test-support"
 
 describe("read_chat_messages", () => {
 	it("returns source metadata and attachments while excluding assistant reasoning and operations by default", () => {
@@ -139,9 +140,7 @@ describe("read_chat_messages", () => {
 		)
 	})
 
-	it("executes through the registered built-in tool", () => {
-		const tool = chatTools.find((entry) => entry.name === "read_chat_messages")!
-
-		expect(() => tool.execute({}, {})).toThrow("active chat session")
+	it("executes through the registered built-in tool", async () => {
+		await expect(testTool("read_chat_messages").execute({}, {})).rejects.toThrow("active chat session")
 	})
 })

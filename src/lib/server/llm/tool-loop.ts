@@ -152,7 +152,8 @@ export async function* streamWithTools(
 		return { request: { messages: projected, tools } }
 	}
 
-	const runId = toolJobRunId()
+	const invocation = opts?.toolCtx?.invocation
+	const runId = invocation?.owner.runId ?? toolJobRunId()
 	const run = async (name: string, args: Record<string, unknown>, callId?: string) => {
 		if (opts?.useTools === false) throw new Error("Tools are disabled for this prompt")
 		try {
@@ -163,12 +164,19 @@ export async function* streamWithTools(
 				playbookCwd,
 				playbookCwdResolver,
 			})
-			const result = await toolExposure.dispatch!(name, resolved, callId ?? toolJobRunId(), {
-				runId,
-				sessionId: opts?.toolCtx?.sessionId,
-				workspace,
-				maxContextBytes: resultBudget,
-			})
+			const localCallId = callId ?? toolJobRunId()
+			const result = await toolExposure.dispatch!(
+				name,
+				resolved,
+				invocation ? `${invocation.callId}/${localCallId}` : localCallId,
+				{
+					...invocation?.owner,
+					runId,
+					sessionId: opts?.toolCtx?.sessionId,
+					workspace,
+					maxContextBytes: resultBudget,
+				},
+			)
 			const text =
 				typeof result !== "string" && !result.ok
 					? `Error: ${toolResultToText(result)}`

@@ -11,16 +11,21 @@ export class GoTransportError extends Error {
 	}
 }
 
-export function decodeGoReply<T>(
-	output: string | { value?: T; error?: string; code?: string; errno?: number; published?: boolean },
-): T {
-	const reply =
-		typeof output === "string"
-			? (JSON.parse(output) as { value: T; error?: string; code?: string; errno?: number; published?: boolean })
-			: output
+interface GoReply<T> {
+	value?: T
+	error?: string
+	name?: string
+	code?: string
+	errno?: number
+	published?: boolean
+}
+
+export function decodeGoReply<T>(output: string | GoReply<T>): T {
+	const reply = typeof output === "string" ? (JSON.parse(output) as GoReply<T>) : output
 	if (reply.error !== undefined) {
 		const code = reply.errno === undefined ? reply.code : getSystemErrorName(reply.errno)
-		throw Object.assign(new Error(reply.error), { code, errno: reply.errno, published: reply.published })
+		const error = reply.name === "SyntaxError" ? new SyntaxError(reply.error) : new Error(reply.error)
+		throw Object.assign(error, { code, errno: reply.errno, published: reply.published })
 	}
 	return reply.value as T
 }

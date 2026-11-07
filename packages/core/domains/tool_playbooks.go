@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	playbooks "github.com/aristath/go-playbook-runtime"
+	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 	workspace "github.com/aristath/go-workspace-files"
 	"golang.org/x/text/cases"
@@ -15,6 +15,9 @@ import (
 )
 
 func (h *Handler) toolPlaybooks(q *j.Object) ([]any, error) {
+	if err := h.definitions.ObserveDefinitionSources(objectValue(q.Get("definitionSources"))); err != nil {
+		return nil, err
+	}
 	source, err := h.registrySource(q)
 	if source != nil {
 		q.Set("source", source)
@@ -22,7 +25,8 @@ func (h *Handler) toolPlaybooks(q *j.Object) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := playbooks.ListDefinitionEntries(filepath.Join(h.appRoot, "data/playbooks"), filepath.Join(h.root, "playbooks"))
+	entries, err := h.definitions.ListDefinitionEntries(filepath.Join(h.appRoot, "data/playbooks"), filepath.Join(h.root, "playbooks"))
+	q.Set("definitionSources", wireObject(h.definitions.DefinitionSources()))
 	if err != nil || len(entries) < 2 {
 		return entries, err
 	}
@@ -50,11 +54,19 @@ func (h *Handler) toolPlaybook(q *j.Object, name string) (*j.Object, error) {
 	if err != nil {
 		return nil, err
 	}
+	var unavailable string
 	for _, value := range entries {
 		entry := objectValue(value)
+		if entry.Get("invalid") == true && entry.Get("storage") == true {
+			unavailable = stringValue(entry.Get("error"))
+		}
 		if entry.Get("invalid") != true && (cases.Lower(language.Und).String(stringValue(entry.Get("id"))) == needle || cases.Lower(language.Und).String(stringValue(entry.Get("name"))) == needle) {
 			return entry, nil
 		}
+	}
+	if unavailable != "" {
+		// An unreadable copy may own this display name; absence is inconclusive.
+		return nil, conversations.JobStorageUnavailable(unavailable)
 	}
 	return nil, nil
 }

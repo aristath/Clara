@@ -17,13 +17,19 @@ vi.mock("../core/agent-busy", () => ({
 	beginAgentWorkWhenIdle: () => Promise.resolve(() => undefined),
 }))
 vi.mock("./agent-tool-context", () => ({
-	createAgentToolContext: () => ({
-		agentRunner: (content: string) => {
-			host.calls.push({ kind: "magi", content })
-			return Promise.resolve(' {"magi":true} ')
-		},
-	}),
+	createAgentToolContext: () => ({ agentAvailable: true }),
 }))
+vi.mock("../tools/registry", async (original) => {
+	const actual = await original<typeof import("../tools/registry")>()
+	return {
+		...actual,
+		callBuiltinTool: async (...args: Parameters<typeof actual.callBuiltinTool>) => {
+			if (args[0] !== "consult_magi") return actual.callBuiltinTool(...args)
+			host.calls.push({ kind: "magi", content: args[1].prompt })
+			return ' {"magi":true} '
+		},
+	}
+})
 vi.mock("./llm-tokens", () => ({
 	yieldTokens: async function* (id: string, _client: unknown, _model: string, content: string) {
 		host.calls.push({ kind: "prompt", id, content })

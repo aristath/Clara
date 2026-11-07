@@ -1,4 +1,5 @@
 import { errorMessage } from "@clara/shared"
+import { acknowledgeTool, type ToolPublication } from "../tools/registry"
 import { interpretationCallAsync } from "./interpretation-engine"
 import { persistPlaybookChange } from "./runtime-files/files"
 import { createStepControl, type StepControl } from "./step-control"
@@ -19,6 +20,7 @@ export interface ExecutionCall {
 	}
 	path: string
 	dispatched?: boolean
+	publications?: ToolPublication[]
 }
 type Command =
 	| ExecutionCall
@@ -36,6 +38,7 @@ interface HostedControl {
 	step: ExecutionStep
 	parentSignal: AbortSignal
 	settle: () => void
+	publications: ToolPublication[]
 }
 type Input =
 	| { id: number; value?: string; error?: string; cancelled?: boolean; stopped?: boolean; notDispatched?: boolean }
@@ -78,6 +81,7 @@ export async function* driveExecution(
 	const launch = (call: ExecutionCall) => {
 		const hosted = controls.get(call.control)
 		if (!hosted) throw new Error("Playbook integration has no active step control")
+		call.publications = hosted.publications
 		const task = (async () => {
 			try {
 				const gen = execute(call, hosted.step, hosted.control)
@@ -185,13 +189,26 @@ export async function* driveExecution(
 							.wait(lifetime)
 							.catch((error) => push({ input: { controlError: command.id, error: errorMessage(error) } }))
 					}
-					controls.set(command.id, { control, step: command.step, parentSignal, settle })
+					controls.set(command.id, { control, step: command.step, parentSignal, settle, publications: [] })
 					break
 				}
 				case "leave": {
 					const hosted = controls.get(command.id)
 					hosted?.control.clear()
 					hosted?.settle()
+					// The consumer persisted the preceding node completion/error
+					// before resuming this generator. Unpublished drain never ACKs.
+					if (hosted?.publications.length) {
+						const publication = Promise.all(
+							hosted.publications.map((receipt) => acknowledgeTool(receipt)),
+						).then(() => undefined)
+						tasks.add(publication)
+						void publication
+							.finally(() => tasks.delete(publication))
+							.catch((error: unknown) =>
+								console.warn("Playbook output was saved; tool acknowledgement needs recovery:", error),
+							)
+					}
 					controls.delete(command.id)
 					break
 				}

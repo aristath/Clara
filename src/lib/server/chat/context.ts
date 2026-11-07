@@ -120,19 +120,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		sessionId: input.sessionId,
 		parentJobId: worker?.system.jobId,
 		parentIteration: worker?.system.iteration,
-		agentRunner: async (prompt, opts) =>
-			runSubAgent({
-				prompt,
-				opts: {
-					...opts,
-					parentSessionId: input.sessionId,
-					parentJobId: worker?.system.jobId,
-					parentIteration: worker?.system.iteration,
-					profile,
-					workspace,
-				},
-				signal: opts?.signal ?? input.signal,
-			}),
+		agentAvailable: true,
 	}
 
 	// The process-owned pool connects and retries in the background. A broken MCP

@@ -1,26 +1,19 @@
-import { testTodoStore } from "../todos/test-support"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { __setTodoHandleForTests, type TodoHandle } from "../todos/store"
-import { todoTools } from "./todos"
-import { callBuiltinTool } from "./registry"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { TodoHandle } from "../todos/store"
+import { isolatedToolHome } from "./isolated-tool-test-support"
 
 let todo: TodoHandle
 
-function tool(name: string) {
-	const found = todoTools.find((entry) => entry.name === name)
-	if (!found) throw new Error(`${name} tool missing`)
-	return found
-}
+let home: Awaited<ReturnType<typeof isolatedToolHome>>
+const tool = (name: string) => home.tool(name)
+const callBuiltinTool = (name: string, args: Record<string, unknown>) => tool(name).execute(args)
 
 describe("todo tools", () => {
-	beforeEach(() => {
-		todo = testTodoStore()
-		__setTodoHandleForTests(todo)
+	beforeEach(async () => {
+		home = await isolatedToolHome()
+		todo = (await import("../todos/store")).createTodoStore()
 	})
-
-	afterEach(() => {
-		__setTodoHandleForTests(null)
-	})
+	afterEach(() => home.close())
 
 	it("adds a todo with priority, tags, and a due date", async () => {
 		const created = await tool("todo_add").execute({
@@ -81,15 +74,21 @@ describe("todo tools", () => {
 	})
 
 	it("normalizes nested arguments through the builtin execution path", async () => {
-		await callBuiltinTool("todo_add", { title: "Prerequisite" })
-		await callBuiltinTool("todo_add", {
-			title: "Follow up",
-			priority: " HIGH ",
-			dependency_ids: '["1"]',
-			due_at: '{"year":"2026","month":"10","day":"6"}',
-			metadata: { id: "007", done: "False" },
+		const canonical = todo
+		expect(await callBuiltinTool("todo_add", { title: "Prerequisite" })).toMatchObject({
+			ok: true,
+			data: { item: { id: 1 } },
 		})
-		expect(todo.getItem(2)).toMatchObject({
+		expect(
+			await callBuiltinTool("todo_add", {
+				title: "Follow up",
+				priority: " HIGH ",
+				dependency_ids: '["1"]',
+				due_at: '{"year":"2026","month":"10","day":"6"}',
+				metadata: { id: "007", done: "False" },
+			}),
+		).toMatchObject({ ok: true, data: { item: { id: 2 } } })
+		expect(canonical.getItem(2)).toMatchObject({
 			priority: "high",
 			dependencyIds: [1],
 			dueAt: { year: 2026, month: 10, day: 6, timeZone: "Europe/Athens" },
@@ -102,7 +101,7 @@ describe("todo tools", () => {
 				due_at: { year: "2026", month: "2", day: "30", timeZone: "Europe/Athens" },
 			}),
 		).rejects.toThrow()
-		expect(todo.getItem(2)?.done).toBe(false)
+		expect(canonical.getItem(2)?.done).toBe(false)
 	})
 
 	it("retains explicit null and undefined patch reset semantics", async () => {
@@ -294,10 +293,41 @@ describe("todo tools", () => {
 	})
 	it("retains a local mutation result when its execution context is cancelled", async () => {
 		const controller = new AbortController()
-		const creating = tool("todo_add").execute({ title: "Accepted local work" }, { signal: controller.signal })
+		const ctx = home.context({ signal: controller.signal })
+		const { domainTransport } = await import("../core/domain-client")
+		const send = domainTransport.async
+		let accepted = false
+		const spy = vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
+			const reply = await send<Record<string, unknown>>(request, signal)
+			if (request.domain === "execution-host" && request.command === "invoke" && reply.result) {
+				accepted = true
+				controller.abort()
+			}
+			return reply
+		})
+		try {
+			await tool("todo_add")
+				.execute({ title: "Accepted local work" }, ctx)
+				.then(
+					(result) => expect(result).toMatchObject({ ok: true }),
+					(error: unknown) => expect(error).toMatchObject({ name: "AbortError" }),
+				)
+			expect(accepted).toBe(true)
+			spy.mockRestore()
+			const result = await tool("todo_add").execute({ title: "Must not repeat" }, { ...ctx, signal: undefined })
+			expect(result).toMatchObject({ ok: true, data: { item: { id: 1, title: "Accepted local work" } } })
+			expect(todo.getItem(1)?.title).toBe("Accepted local work")
+			expect(todo.getItem(2)).toBeNull()
+		} finally {
+			spy.mockRestore()
+		}
+	})
+	it("does not admit a local mutation cancelled before dispatch", async () => {
+		const controller = new AbortController()
 		controller.abort()
-		const result = await creating
-		expect(result).toMatchObject({ ok: true, data: { item: { id: 1, title: "Accepted local work" } } })
-		expect(todo.getItem(1)?.title).toBe("Accepted local work")
+		await expect(
+			tool("todo_add").execute({ title: "Not admitted" }, { signal: controller.signal }),
+		).rejects.toMatchObject({ name: "AbortError" })
+		expect(todo.getItem(1)).toBeNull()
 	})
 })

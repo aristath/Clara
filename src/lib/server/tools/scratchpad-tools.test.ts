@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { scratchpadTools } from "./scratchpad"
-
-function tool(name: string) {
-	const found = scratchpadTools.find((entry) => entry.name === name)
-	if (!found) throw new Error(`${name} tool missing`)
-	return found
-}
+import { testTool as tool } from "./native-tool-test-support"
 
 describe("scratchpad tools", () => {
 	it("rejects non-string paths before touching the scratchpad", async () => {

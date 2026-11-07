@@ -7,6 +7,7 @@ import { startThought, returnThought, thoughtState, updateThought, innerObservat
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import { searchPreviousChats } from "../chat/search"
 import type { Settings } from "$lib/types/settings"
+import { testTool } from "../tools/native-tool-test-support"
 let messageId: number
 const content = "Why does this idea feel unfinished?"
 beforeEach(() => {
@@ -105,8 +106,7 @@ it("can read its bound source while the foreground response is still being writt
 		message.state = "streaming"
 		message.content.parts.push({ type: "text", text: "SOURCE_STILL_IN_PROGRESS" })
 	})
-	const { innerVoiceTools } = await import("../tools/inner-voice")
-	const source = innerVoiceTools.find((tool) => tool.name === "inner_thought_source")!
+	const source = testTool("inner_thought_source")
 	const result = await runWithUserContext("clara", () =>
 		source.execute({}, { profile: "inner_thought", sessionId: id }),
 	)

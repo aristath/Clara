@@ -293,7 +293,7 @@ describe("chat context", () => {
 			sessionId: "worker",
 			parentJobId: "parent-job",
 			parentIteration: 2,
-			agentRunner: expect.any(Function) as unknown,
+			agentAvailable: true,
 		})
 		expect(prepared.toolPermissionScope.profile).toBe("chat")
 		expect(createRunToolExposure).toHaveBeenLastCalledWith(

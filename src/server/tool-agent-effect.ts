@@ -45,7 +45,6 @@ export async function playbookAgentEffect(
 	}
 	const toolContext = {
 		...effect.context,
-		agentRunner: undefined,
 		signal,
 		permissionScope: effect.scope,
 		parentJobId: job.id,

@@ -1,15 +1,14 @@
-import { randomUUID } from "node:crypto"
+import { randomUUID, createHash } from "node:crypto"
 import { readFileSync, renameSync, writeFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession } from "$lib/server/chat/file-test-support"
-import { materializeToolResult } from "$lib/server/chat/tool-result-files"
+import { materializeToolResult, readStoredToolResult } from "$lib/server/chat/tool-result-files"
 import { createToolCheckpoint } from "$lib/server/chat/tool-checkpoints"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import { runWithUserContext } from "$lib/server/core/users"
 import { domainTransport, executionHostIdentity } from "$lib/server/core/domain-client"
-import { filesystemTools } from "$lib/server/tools/filesystem"
-import { loopTools } from "$lib/server/tools/loops"
+import predecessor from "../../packages/core/domains/testdata/loop-reader-integration-predecessor.json"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { fixtureIteration } from "$lib/server/tools/workflows/test-support"
 import type { ToolResult } from "$lib/server/tools/types"
@@ -66,21 +65,24 @@ it("matches original loop paging and reads exact iteration output through the ex
 			checkpoint,
 		]) {
 			const args = { result_id }
-			const expected = await filesystemTools
-				.find((tool) => tool.name === "read_tool_result")!
-				.execute(args, { sessionId: "chat" })
+			const expected = await readStoredToolResult(result_id, "chat")
 			const initial = request("read_tool_result", args)
 			expect((await invoke(initial)).result).toEqual(expected)
 			await acknowledge(initial)
 		}
 		for (const modelFacing of [false, true]) {
 			const args = { job_id: job.id, offset: 1, limit: 29 }
-			const expected = await loopTools
-				.find((tool) => tool.name === "loop_results")!
-				.execute(args, { modelFacing })
 			const initial = request("loop_results", args, { modelFacing })
 			const reply = await invoke(initial)
-			expect(reply.result).toEqual(expected)
+			const hash = createHash("sha256")
+				.update(
+					JSON.stringify(reply.result, (key, value: unknown) => (key === "updatedAt" ? 0 : value)).replaceAll(
+						job.id,
+						"$job",
+					),
+				)
+				.digest("hex")
+			expect(hash).toBe(predecessor.hashes[modelFacing ? "true" : "false"])
 			const rows = reply.result!.data!.iterations as { result_id: string }[]
 			expect(rows.length).toBeGreaterThan(0)
 			if (modelFacing) {
@@ -114,7 +116,15 @@ it("preserves saved-result Unicode paging and the caller's byte budget", async (
 		expect(saved.file).not.toBeNull()
 		const args = { result_id: saved.file!.id, offset: 1, max_chars: 16 }
 		const context = { sessionId: " saved-chat ", maxResultBytes: 1030 }
-		const expected = await filesystemTools.find((tool) => tool.name === "read_tool_result")!.execute(args, context)
+		const expected = await readStoredToolResult(
+			args.result_id,
+			context.sessionId.trim(),
+			undefined,
+			undefined,
+			args.offset,
+			args.max_chars,
+			6,
+		)
 		const initial = request("read_tool_result", args, context)
 		const reply = await invoke(initial)
 		expect(reply.result).toEqual(expected)

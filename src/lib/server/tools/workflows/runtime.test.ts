@@ -1,3 +1,4 @@
+import { callTestTool as callBuiltinTool } from "../native-tool-test-support"
 import { seedContextImage } from "../../chat/media-context-test-support"
 import { coreSoul } from "@clara/shared"
 import { modelTestClient } from "../../llm/http-test-support"
@@ -360,27 +361,23 @@ it("bounds job controls and loop pages while keeping canonical results available
 		attachments: [{ assetId: "saved-asset" }],
 	}
 	store.finish(job.id, "succeeded", result)
-	const { toolJobTools } = await import("../jobs")
 	for (const name of ["tool_job_status", "tool_job_wait", "tool_job_cancel"]) {
-		const output = await toolJobTools
-			.find((tool) => tool.name === name)!
-			.execute({ job_id: job.id }, { modelFacing: true })
+		const output = await callBuiltinTool(name, { job_id: job.id }, { modelFacing: true })
 		expect(Buffer.byteLength(JSON.stringify(output))).toBeLessThan(12000)
 		if (name === "tool_job_status") expect(JSON.stringify(output)).toContain(`job:${job.id}:record`)
 		else expect(JSON.stringify(output)).not.toContain(`job:${job.id}:result`)
 	}
-	const directWait = (await toolJobTools
-		.find((tool) => tool.name === "tool_job_wait")!
-		.execute({ job_id: job.id })) as ToolResult
+	const directWait = (await callBuiltinTool("tool_job_wait", { job_id: job.id })) as ToolResult
 	expect(directWait.data).toEqual(result.data)
 	expect(directWait.attachments).toEqual(result.attachments)
 	for (let i = 0; i < 100; i++) {
 		fixtureIteration(store, job.id, i, "succeeded", { ok: true, text: "Saved", data: { large: "x".repeat(20000) } })
 	}
-	const { loopTools } = await import("../loops")
-	const output = (await loopTools
-		.find((tool) => tool.name === "loop_results")!
-		.execute({ job_id: job.id, limit: 100 }, { modelFacing: true })) as ToolResult
+	const output = (await callBuiltinTool(
+		"loop_results",
+		{ job_id: job.id, limit: 100 },
+		{ modelFacing: true },
+	)) as ToolResult
 	const rows = output.data!.iterations as {
 		result_id: string
 	}[]
@@ -389,9 +386,7 @@ it("bounds job controls and loop pages while keeping canonical results available
 	expect(output.data!.next_offset).toBe(rows.length)
 	expect(rows[0].result_id).toBe(`loop:${job.id}:0:result`)
 	expect(store.get(job.id)!.result).toEqual(result)
-	const directLoop = (await loopTools
-		.find((tool) => tool.name === "loop_results")!
-		.execute({ job_id: job.id, limit: 100 })) as ToolResult
+	const directLoop = (await callBuiltinTool("loop_results", { job_id: job.id, limit: 100 })) as ToolResult
 	const directRows = directLoop.data!.iterations as {
 		result: ToolResult
 	}[]
@@ -459,7 +454,6 @@ it("executes direct tool loops with no model inference and returns paginated sto
 	})
 	expect(result).toMatchObject({ ok: true, data: { completed: 3 } })
 	expect(mocks.create).not.toHaveBeenCalled()
-	const { callBuiltinTool } = await import("../registry")
 	const page = await callBuiltinTool("loop_results", { job_id: result.data?.job_id, limit: 2 })
 	expect(page).toMatchObject({
 		ok: true,

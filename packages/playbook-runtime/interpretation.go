@@ -182,28 +182,8 @@ func interpretationRequest(q *Object) (value any, err error) {
 	case "loop-body":
 		return loopBody(array(arg(0)), text(arg(1)), text(arg(2)), object(arg(3))), nil
 	case "hash":
-		normalized := validateDefinition(arg(0))
-		content := j.New("id", normalized.Get("id"))
-		if normalized.Has("cwd") {
-			content.Set("cwd", normalized.Get("cwd"))
-		}
-		content.Set("steps", normalized.Get("steps"))
-		if normalized.Get("runAs") == "caller" {
-			content.Set("runAs", "caller")
-		}
-		if values := array(normalized.Get("verbatimInputs")); len(values) > 0 {
-			values = append([]any{}, values...)
-			sort.Slice(values, func(i, k int) bool { return j.CompareUTF16(text(values[i]), text(values[k])) })
-			content.Set("verbatimInputs", values)
-		}
-		if dir := text(normalized.Get("playbookDir")); dir != "" {
-			sources, e := sourceHashes(dir, "")
-			if e != nil {
-				return nil, e
-			}
-			content.Set("sources", sources)
-		}
-		return fmt.Sprintf("sha256:%x", sha256.Sum256(j.Encode(compatibleValue(content, nil, nil)))), nil
+		value, _, err := definitionContentHash(arg(0))
+		return value, err
 	}
 	return nil, errors.New("Unknown playbook interpretation operation " + text(q.Get("op")))
 }
@@ -278,4 +258,31 @@ func compatibleValue(value any, path []any, missing *[]any) any {
 		return out
 	}
 	return value
+}
+
+func definitionContentHash(value any) (string, []any, error) {
+	normalized := validateDefinition(value)
+	content := j.New("id", normalized.Get("id"))
+	if normalized.Has("cwd") {
+		content.Set("cwd", normalized.Get("cwd"))
+	}
+	content.Set("steps", normalized.Get("steps"))
+	if normalized.Get("runAs") == "caller" {
+		content.Set("runAs", "caller")
+	}
+	if values := array(normalized.Get("verbatimInputs")); len(values) > 0 {
+		values = append([]any{}, values...)
+		sort.Slice(values, func(i, k int) bool { return j.CompareUTF16(text(values[i]), text(values[k])) })
+		content.Set("verbatimInputs", values)
+	}
+	var sources []any
+	if dir := text(normalized.Get("playbookDir")); dir != "" {
+		var err error
+		sources, err = sourceHashes(dir, "")
+		if err != nil {
+			return "", nil, err
+		}
+		content.Set("sources", sources)
+	}
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(j.Encode(compatibleValue(content, nil, nil)))), sources, nil
 }

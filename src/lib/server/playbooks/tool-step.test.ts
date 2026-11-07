@@ -5,11 +5,8 @@ import type { ExecutionStep } from "./execution-types"
 import * as workspace from "./durable-run-state"
 import * as registry from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
-const callTool = vi.hoisted(() => vi.fn(() => Promise.resolve({ text: "found", isError: false, images: [] })))
-vi.mock("../integrations/mcp-engine", async (original) => ({
-	...(await original<typeof import("../integrations/mcp-engine")>()),
-	mcpQueryAsync: callTool,
-}))
+import { testMcpLease } from "../integrations/mcp-test-support"
+import { testToolContext } from "../tools/native-tool-test-support"
 
 describe("prepareToolStep", () => {
 	it("honors permission revocation while the playbook workspace is being prepared", async () => {
@@ -39,25 +36,27 @@ describe("prepareToolStep", () => {
 		}
 	})
 	it("keeps historical MCP child names compatible with canonical tools and checks canonical permissions", async () => {
-		const handles: MCPClientHandle[] = [
+		const callTool = vi.fn(() => "found")
+		const pool = await testMcpLease(
 			{
 				name: "search",
-				generation: "search",
 				tools: [{ name: "find_items", description: "Find items", inputSchema: { type: "object" } }],
 			},
-		]
+			callTool,
+		)
+		const handles: MCPClientHandle[] = pool.handles()
 		for (const toolName of ["find_items", "mcp__search__find_items"])
 			expect(
-				await runPreparedToolStep({ toolName, args: { query: "Clara" }, playbookCwd: "/tmp" }, handles, {
-					invocationId: "run:step",
-				}),
+				await runPreparedToolStep(
+					{ toolName, args: { query: "Clara" }, playbookCwd: "/tmp" },
+					handles,
+					testToolContext({
+						invocationId: "run:step",
+					}),
+				),
 			).toBe("found")
 		expect(callTool).toHaveBeenCalledTimes(2)
-		expect(callTool).toHaveBeenLastCalledWith(
-			"call",
-			{ generation: "search", name: "find_items", args: { query: "Clara" }, callKey: "run:step" },
-			undefined,
-		)
+		expect(callTool).toHaveBeenLastCalledWith({ name: "find_items", arguments: { query: "Clara" } })
 		await expect(
 			runPreparedToolStep(
 				{ toolName: "find_items", args: {}, playbookCwd: "/tmp" },

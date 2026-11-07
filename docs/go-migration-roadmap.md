@@ -272,6 +272,8 @@ around the existing conversations, context, response, MCP and process packages.
       argument/path preparation and result shaping. Reuse domain packages instead of
       retaining duplicate file access or policy. Trace built-in, contextual and
       dynamically discovered MCP tools against the current tool catalog.
+      [Tool handoff](go-tool-registry-handoff.md) records the implemented boundary,
+      remaining physical adapters and qualification status.
 - [ ] **M3.4** Move the execution host: physical callback dispatch, live job
       registrations, promises/continuations, host-wide resource leases, timers,
       abort/cancel handling, shutdown and result publication. Reuse native admission,

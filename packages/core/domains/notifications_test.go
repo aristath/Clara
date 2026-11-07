@@ -99,7 +99,7 @@ func TestNotificationSupervisorMirrorsAcceptedOutcomeWithUnavailableSource(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.source, h.restored = identity, true
+	h.source, h.restored = &applicationSource{DirectoryIdentity: *identity}, true
 	settlement := j.New("command", "settle", "directory", filepath.Join(root, "users/user-1"), "messageId", 1)
 	h.conversations.Observe(j.New("guard", j.New("directories", j.New(root, identity.ID), "files", j.New()), "push", j.New("running", true, "pending", j.New("user-1", settlement))))
 	if err := os.Rename(root, root+".retained"); err != nil {
@@ -158,10 +158,11 @@ func TestNotificationCloseMirrorsAcceptedOutcomeUntilLocalSettlementRecovers(t *
 		}
 		return nil, nil
 	})
-	h.source, err = storage.SnapshotDirectory(root)
+	identity, err := storage.SnapshotDirectory(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.source = &applicationSource{DirectoryIdentity: *identity}
 	h.restored = true
 	h.notificationConfig = j.New("root", root, "defaultUser", "user-1", "credentialPath", filepath.Join(root, "missing"))
 	h.notificationDone = make(chan struct{})

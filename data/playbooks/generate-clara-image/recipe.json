@@ -61,7 +61,6 @@
       "name": "Kreanima v2 · FP8 checkpoint",
       "description": "Anime base model with dimensional faces, bright eyes, glossy materials and strong character styling. Useful for polished 2.5D anime imagery.",
       "pipeline": "krea2",
-      "adapters": [],
       "tags": [
         "anime",
         "checkpoint",
@@ -92,7 +91,6 @@
       "name": "Kreation v4 · FP8 checkpoint",
       "description": "Art-focused base model for painting, illustration and flexible graphic stylization. Useful when expressive shape and textured surfaces should dominate over photographic realism.",
       "pipeline": "krea2",
-      "adapters": [],
       "tags": [
         "checkpoint",
         "painting",
@@ -125,7 +123,8 @@
         "krea2-workflow.py",
         "krea2-worker.py",
         "krea2.json",
-        "adapters.json"
+        "adapters.json",
+        "presets.json"
       ],
       "config": "krea2.json",
       "describe": "krea2.py",

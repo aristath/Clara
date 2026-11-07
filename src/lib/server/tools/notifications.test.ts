@@ -1,29 +1,29 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { randomUUID } from "node:crypto"
+import { expect, it } from "vitest"
+import { normalizeContent } from "@clara/shared"
+import { chatStore } from "../chat/file-store"
+import { currentUserId } from "../core/users"
+import { callTestTool } from "./native-tool-test-support"
+import type { ToolResult } from "./types"
 
-const postUserNotification = vi.fn((_input: { message: string; dedupeKey?: string; now?: number }) => ({
-	messageId: 7,
-}))
-
-vi.mock("../notifications/system-channel", () => ({ postUserNotification }))
-
-const { notificationTools } = await import("./notifications")
-
-describe("notify_user", () => {
-	beforeEach(() => {
-		postUserNotification.mockClear()
-	})
-
-	it("posts the message in the web Notifications conversation", async () => {
-		const result = await notificationTools[0].execute({ message: "  Bring an umbrella.  " }, {})
-
-		expect(postUserNotification.mock.calls).toHaveLength(1)
-		const input = postUserNotification.mock.calls[0][0]
-		expect(input.message).toBe("Bring an umbrella.")
-		expect(typeof input.dedupeKey).toBe("string")
-		expect(typeof input.now).toBe("number")
-		if (typeof result === "string") throw new Error("expected structured tool result")
-		expect(result).toMatchObject({ ok: true, data: { messageId: 7 } })
-		expect(result.text).toContain("Notifications")
-		expect(result.text).not.toContain("Telegram")
-	})
+it("posts and replays one trimmed native notification in the web Notifications conversation", async () => {
+	const invocation = {
+		callId: randomUUID(),
+		owner: { userId: currentUserId(), runId: randomUUID(), workspace: process.cwd() },
+	}
+	const result = (await callTestTool(
+		"notify_user",
+		{ message: "  Bring an umbrella.  " },
+		{ invocation },
+	)) as ToolResult
+	expect(result.ok).toBe(true)
+	expect(result.data?.messageId).toBeTypeOf("number")
+	expect(result.text).toContain("Notifications")
+	expect(result.text).not.toContain("Telegram")
+	const messages = chatStore().messages("system_notifications")
+	expect(messages).toHaveLength(1)
+	expect(messages[0].id).toBe(result.data?.messageId)
+	expect(normalizeContent(messages[0].content).parts).toContainEqual({ type: "text", text: "Bring an umbrella." })
+	expect(await callTestTool("notify_user", { message: "Do not publish again" }, { invocation })).toEqual(result)
+	expect(chatStore().messages("system_notifications")).toEqual(messages)
 })

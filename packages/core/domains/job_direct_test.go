@@ -8,6 +8,35 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
+func TestRawWorkflowAcknowledgementIsIdempotentAfterReceiptRetires(t *testing.T) {
+	for _, name := range []string{"consult_magi", "spawn_clara_agent", "foreach", "repeat"} {
+		t.Run(name, func(t *testing.T) {
+			h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, _ string, _ any) (any, error) {
+				switch action {
+				case "domainObservations":
+					return j.New("active", []any{}), nil
+				case "jobProvider":
+					return j.New("host", "ack-test", "calls", []any{}, "status", "missing"), nil
+				default:
+					return nil, errors.New("repeated acknowledgement attempted an action")
+				}
+			})
+			t.Cleanup(h.Close)
+			x, err := h.executionOwner(context.Background(), j.New("executionHost", "ack-test"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request := j.New("name", name, "callId", "call", "owner", j.New("userId", "user-1", "runId", "run"))
+			for range 2 {
+				reply := x.directInvocation("user-1", j.New("command", "ack-invoke", "input", request))
+				if reply.Get("result") != true || reply.Get("error") != nil || reply.Get("retryable") != nil {
+					t.Fatal("retired receipt prevented idempotent publication acknowledgement", string(j.Encode(reply)))
+				}
+			}
+		})
+	}
+}
+
 func TestRawAcknowledgementKeepsItsReceiptUntilCanonicalSettlement(t *testing.T) {
 	for _, outcome := range []string{"pending", "succeeded", "retired"} {
 		t.Run(outcome, func(t *testing.T) {

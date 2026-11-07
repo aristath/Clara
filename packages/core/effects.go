@@ -33,7 +33,11 @@ func OpenLegacyEffect(ctx context.Context, legacy *url.URL, credentialPath, acti
 	target.Path = "/_clara/effects"
 	target.RawPath = ""
 	target.RawQuery = ""
-	request, err := http.NewRequestWithContext(ctx, "POST", target.String(), bytes.NewReader(j.Encode(j.New("action", action, "userId", userID, "args", args))))
+	safe, numbers := j.EncodeSpecialNumbers(j.New("action", action, "userId", userID, "args", args))
+	if len(numbers) > 0 {
+		safe.(*j.Object).Set("numbers", numbers)
+	}
+	request, err := http.NewRequestWithContext(ctx, "POST", target.String(), bytes.NewReader(j.Encode(safe)))
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +67,11 @@ func CallLegacyEffect(ctx context.Context, legacy *url.URL, credentialPath, acti
 	}
 	if reply.Has("error") {
 		return nil, fmt.Errorf("%v", reply.Get("error"))
+	}
+	if numbers, ok := reply.Get("numbers").([]any); ok {
+		if _, err := j.DecodeSpecialNumbers(reply, numbers); err != nil {
+			return nil, err
+		}
 	}
 	return reply.Get("value"), nil
 }

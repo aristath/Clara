@@ -6,7 +6,7 @@ import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { createRunToolExposure } from "../chat/tool-exposure"
-import { callBuiltinTool } from "../tools/registry"
+import { callTestTool as callBuiltinTool } from "../tools/native-tool-test-support"
 import { stopToolJobs } from "../tools/jobs/service"
 import { autonomySessionMetadata } from "../chat/internal-sessions"
 

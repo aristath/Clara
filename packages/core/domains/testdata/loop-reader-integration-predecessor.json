@@ -1,0 +1,10 @@
+{
+	"sourceRevision": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"captureRevision": "3d668b6547655d51336ff0d6cdaa665ba675fe1b",
+	"source": "Actual unchanged loop_results callback body; only schemas/imports differ from predecessor. Thirty canonical controlled iterations, offset 1, limit 29.",
+	"normalization": "Replace this fixture job ID with $job and per-iteration updatedAt with 0; all other output bytes retain original JSON ordering.",
+	"hashes": {
+		"false": "92166fc098014ed7e9f0f513b5666333d8c81005aba5c1aa89343a9c890fe05d",
+		"true": "7fc7d10544575afb03aa1c0a3c0a86beda7863eeb2107d24df61cbf6b0a90c5f"
+	}
+}

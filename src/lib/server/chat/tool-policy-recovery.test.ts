@@ -27,6 +27,8 @@ import { assertToolAllowed, permittedTools, type ToolPermissionScope } from "../
 import { sessionAdvancedToolsEnabled } from "./advanced-tools"
 import { markSessionPrivate, unlockSession, lockSession } from "./privacy"
 import * as mcp from "../integrations/mcp"
+import { testMcpLease } from "../integrations/mcp-test-support"
+import { testToolContext } from "../tools/native-tool-test-support"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 let files: ReturnType<typeof testChatFiles>
 const emptyLease = (): MCPPoolLease => ({
@@ -148,7 +150,12 @@ it("withdraws revoked builtin tools from visibility and execution and honors rea
 })
 it("rechecks permissions after MCP connection awaits before invoking an external callback", async () => {
 	expect(corrections.mcpCallsAfterRevocation).toBe(1)
-	const handle: mcp.MCPClientHandle = { name: "fixture", tools: [{ name: "read", inputSchema: { type: "object" } }] }
+	const call = vi.fn(() => "controlled")
+	const pool = await testMcpLease(
+		{ name: "fixture", tools: [{ name: "read", inputSchema: { type: "object" } }] },
+		call,
+	)
+	const handle = pool.handles()[0]
 	let handles = [handle]
 	let finish!: (h: mcp.MCPClientHandle) => void
 	const lease: MCPPoolLease = {
@@ -164,12 +171,12 @@ it("rechecks permissions after MCP connection awaits before invoking an external
 		settings: { toolPermissions: { profiles: { chat: { default: "allow", tools: {} } } } },
 	}
 	const e = createRunToolExposure({
+		toolContext: testToolContext(),
 		permissionScope: scope,
 		mcpLease: lease,
 		mcpServers: [{ name: "fixture", command: "controlled" }],
 	})
 	handles = []
-	const call = vi.spyOn(mcp, "callMCPToolByRawName").mockResolvedValue("controlled")
 	const pending = e.execute("mcp__fixture__read", {})
 	expect(finish).toBeDefined()
 	scope.settings.toolPermissions!.profiles.chat!.tools.mcp__fixture__read = "deny"
@@ -254,9 +261,9 @@ it("uses readable metadata despite damaged message history without rewriting the
 
 it("retries a lost authorization reply before executing a controlled MCP callback once", async () => {
 	const handle: mcp.MCPClientHandle = { name: "fixture", tools: [{ name: "read", inputSchema: { type: "object" } }] }
-	const lease: MCPPoolLease = { ...emptyLease(), handles: () => [handle] },
-		e = exposure(undefined, lease)
-	const invoked = vi.spyOn(mcp, "callMCPToolByRawName").mockResolvedValue("controlled")
+	const invoked = vi.fn(() => "controlled")
+	const lease = await testMcpLease(handle, invoked)
+	const e = createRunToolExposure({ toolContext: testToolContext(), mcpLease: lease, mcpServers: [] })
 	fault.command = "authorize"
 	fault.remaining = 1
 	expect(await e.execute("mcp__fixture__read", {})).toBe("controlled")
@@ -265,23 +272,27 @@ it("retries a lost authorization reply before executing a controlled MCP callbac
 })
 
 it("retains invoked MCP families after a disconnected invocation fails and the source later reconnects", async () => {
-	const handle: mcp.MCPClientHandle = {
-		name: "fixture",
-		tools: [
-			{ name: "read", inputSchema: { type: "object" } },
-			{ name: "other", inputSchema: { type: "object" } },
-		],
-	}
+	const invoked = vi.fn(() => "controlled")
+	const pool = await testMcpLease(
+		{
+			name: "fixture",
+			tools: [
+				{ name: "read", inputSchema: { type: "object" } },
+				{ name: "other", inputSchema: { type: "object" } },
+			],
+		},
+		invoked,
+	)
+	const handle = pool.handles()[0]
 	let handles = [handle]
 	const lease: MCPPoolLease = {
 		...emptyLease(),
 		handles: () => handles,
 		ensureConnected: () => Promise.reject(new Error("controlled offline")),
 	}
-	const e = exposure(undefined, lease)
+	const e = createRunToolExposure({ toolContext: testToolContext(), mcpLease: lease, mcpServers: [] })
 	await e.execute("tools_list", { group: "mcp:fixture" })
 	handles = []
-	const invoked = vi.spyOn(mcp, "callMCPToolByRawName").mockResolvedValue("controlled")
 	await expect(e.execute("mcp__fixture__read", {})).rejects.toThrow("controlled offline")
 	e.completeStep!(["mcp__fixture__read"])
 	await e.execute("tools_list", { group: "files" })

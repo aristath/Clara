@@ -1,22 +1,25 @@
-import { mkdtemp, mkdir, readFile, rename, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { mkdir, readFile, rename, rm } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const state = vi.hoisted(() => ({ root: "" }))
+const state = vi.hoisted(() => ({ prefix: "" }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
-	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
+	return {
+		...actual,
+		runWithUserContext: <T>(userId: string, fn: () => T) =>
+			actual.runWithUserContext(userId.startsWith(state.prefix) ? userId : state.prefix + userId, fn),
+	}
 })
-import { runWithUserContext } from "../core/users"
+import { runWithUserContext, userDataDir } from "../core/users"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { createWorkingMemoryLoader, readWorkingMemory, writeWorkingMemory } from "./working-memory"
-import { workingMemoryTools } from "../tools/working-memory"
+import { testTool, settleTestTools } from "../tools/native-tool-test-support"
 
-beforeEach(async () => {
-	state.root = await mkdtemp(join(tmpdir(), "clara-working-memory-"))
-	for (const user of ["alice", "bob"])
+beforeEach(() => {
+	state.prefix = "working-memory-" + randomUUID().slice(0, 8) + "-"
+	for (const user of ["user-1", "user-2"])
 		runWithUserContext(user, () => {
 			fixtureSession(chatStore(), "chat")
 			fixtureSession(chatStore(), "other")
@@ -24,21 +27,32 @@ beforeEach(async () => {
 })
 afterEach(async () => {
 	vi.restoreAllMocks()
-	await rm(state.root, { recursive: true, force: true })
+	try {
+		await settleTestTools()
+	} finally {
+		await Promise.all(
+			["user-1", "user-2"].map((user) =>
+				rm(
+					runWithUserContext(user, () => userDataDir()),
+					{ recursive: true, force: true },
+				),
+			),
+		)
+	}
 })
 
 it("isolates notes by user/conversation inside each chat and rejects invalid IDs", async () => {
-	await runWithUserContext("alice", () => writeWorkingMemory("chat", "Scene 1 accepted; asset: first; next: scene 2"))
-	expect(await runWithUserContext("alice", () => readWorkingMemory("chat"))).toContain("Scene 1 accepted")
-	expect(await runWithUserContext("bob", () => readWorkingMemory("chat"))).toBe("")
-	expect(await runWithUserContext("alice", () => readWorkingMemory("other"))).toBe("")
-	const path = runWithUserContext("alice", () => chatStore().path("chat"))
+	await runWithUserContext("user-1", () => writeWorkingMemory("chat", "Scene 1 accepted; asset: first; next: scene 2"))
+	expect(await runWithUserContext("user-1", () => readWorkingMemory("chat"))).toContain("Scene 1 accepted")
+	expect(await runWithUserContext("user-2", () => readWorkingMemory("chat"))).toBe("")
+	expect(await runWithUserContext("user-1", () => readWorkingMemory("other"))).toBe("")
+	const path = runWithUserContext("user-1", () => chatStore().path("chat"))
 	expect(await readFile(path, "utf8")).toContain("asset: first")
-	await expect(runWithUserContext("alice", () => writeWorkingMemory("../chat", "invalid"))).rejects.toThrow()
+	await expect(runWithUserContext("user-1", () => writeWorkingMemory("../chat", "invalid"))).rejects.toThrow()
 })
 
 it("reloads ordinary conversational context without a goal and restores it after restart", async () => {
-	await runWithUserContext("alice", async () => {
+	await runWithUserContext("user-1", async () => {
 		const load = createWorkingMemoryLoader("chat")
 		expect(await load()).toContain('"content":""')
 		await writeWorkingMemory("chat", "Prefers concise replies; we are discussing garden plans")
@@ -54,7 +68,7 @@ it("reloads ordinary conversational context without a goal and restores it after
 
 it("keeps the last readable note after a filesystem failure and continues when none was previously loaded", async () => {
 	vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	await runWithUserContext("alice", async () => {
+	await runWithUserContext("user-1", async () => {
 		await writeWorkingMemory("chat", "Do not repeat scene 1; asset: saved-scene")
 		const load = createWorkingMemoryLoader("chat")
 		await load()
@@ -67,7 +81,7 @@ it("keeps the last readable note after a filesystem failure and continues when n
 })
 
 it("bounds automatic context without changing the saved note and honors denied reads", async () => {
-	await runWithUserContext("alice", async () => {
+	await runWithUserContext("user-1", async () => {
 		const text = "😀scene completed; ".repeat(1000)
 		await writeWorkingMemory("chat", text)
 		const context = await createWorkingMemoryLoader("chat")(512)
@@ -91,9 +105,9 @@ it("bounds automatic context without changing the saved note and honors denied r
 })
 
 it("dedicated tools read, replace and clear only their active conversation; invalid input preserves the note", async () => {
-	await runWithUserContext("alice", async () => {
-		const write = workingMemoryTools.find((tool) => tool.name === "conversation_memory_write")!
-		const read = workingMemoryTools.find((tool) => tool.name === "conversation_memory_read")!
+	await runWithUserContext("user-1", async () => {
+		const write = testTool("conversation_memory_write")
+		const read = testTool("conversation_memory_read")
 		await expect(write.execute({ content: "remember" }, {})).rejects.toThrow("active chat session")
 		await write.execute({ content: "old note" }, { sessionId: "chat" })
 		await expect(write.execute({ content: {} }, { sessionId: "chat" })).rejects.toThrow()

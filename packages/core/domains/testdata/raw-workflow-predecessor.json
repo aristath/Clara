@@ -1,0 +1,291 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"cases": [
+		{
+			"name": "consult_magi",
+			"canonical": {
+				"ok": true,
+				"text": "Final result",
+				"data": {
+					"completed": 2
+				}
+			},
+			"expected": {
+				"result": "Final result"
+			}
+		},
+		{
+			"name": "consult_magi",
+			"canonical": {
+				"ok": false,
+				"text": "Controlled worker failure",
+				"data": {
+					"completed": 1
+				},
+				"attachments": [
+					{
+						"assetId": "retained-output"
+					}
+				]
+			},
+			"expected": {
+				"error": "Controlled worker failure"
+			}
+		},
+		{
+			"name": "consult_magi",
+			"canonical": {
+				"ok": true,
+				"text": "",
+				"data": {
+					"completed": 0
+				}
+			},
+			"expected": {
+				"result": ""
+			}
+		},
+		{
+			"name": "consult_magi",
+			"canonical": {
+				"ok": true,
+				"text": "α🐶\nSecond line",
+				"data": {
+					"rows": [false, null, 3]
+				}
+			},
+			"expected": {
+				"result": "α🐶\nSecond line"
+			}
+		},
+		{
+			"name": "spawn_clara_agent",
+			"canonical": {
+				"ok": true,
+				"text": "Final result",
+				"data": {
+					"completed": 2
+				}
+			},
+			"expected": {
+				"result": "Final result"
+			}
+		},
+		{
+			"name": "spawn_clara_agent",
+			"canonical": {
+				"ok": false,
+				"text": "Controlled worker failure",
+				"data": {
+					"completed": 1
+				},
+				"attachments": [
+					{
+						"assetId": "retained-output"
+					}
+				]
+			},
+			"expected": {
+				"error": "Controlled worker failure"
+			}
+		},
+		{
+			"name": "spawn_clara_agent",
+			"canonical": {
+				"ok": true,
+				"text": "",
+				"data": {
+					"completed": 0
+				}
+			},
+			"expected": {
+				"result": ""
+			}
+		},
+		{
+			"name": "spawn_clara_agent",
+			"canonical": {
+				"ok": true,
+				"text": "α🐶\nSecond line",
+				"data": {
+					"rows": [false, null, 3]
+				}
+			},
+			"expected": {
+				"result": "α🐶\nSecond line"
+			}
+		},
+		{
+			"name": "foreach",
+			"canonical": {
+				"ok": true,
+				"text": "Final result",
+				"data": {
+					"completed": 2
+				}
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Final result",
+					"data": {
+						"completed": 2
+					}
+				}
+			}
+		},
+		{
+			"name": "foreach",
+			"canonical": {
+				"ok": false,
+				"text": "Controlled worker failure",
+				"data": {
+					"completed": 1
+				},
+				"attachments": [
+					{
+						"assetId": "retained-output"
+					}
+				]
+			},
+			"expected": {
+				"result": {
+					"ok": false,
+					"text": "Controlled worker failure",
+					"data": {
+						"completed": 1
+					},
+					"attachments": [
+						{
+							"assetId": "retained-output"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "foreach",
+			"canonical": {
+				"ok": true,
+				"text": "",
+				"data": {
+					"completed": 0
+				}
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "",
+					"data": {
+						"completed": 0
+					}
+				}
+			}
+		},
+		{
+			"name": "foreach",
+			"canonical": {
+				"ok": true,
+				"text": "α🐶\nSecond line",
+				"data": {
+					"rows": [false, null, 3]
+				}
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "α🐶\nSecond line",
+					"data": {
+						"rows": [false, null, 3]
+					}
+				}
+			}
+		},
+		{
+			"name": "repeat",
+			"canonical": {
+				"ok": true,
+				"text": "Final result",
+				"data": {
+					"completed": 2
+				}
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "Final result",
+					"data": {
+						"completed": 2
+					}
+				}
+			}
+		},
+		{
+			"name": "repeat",
+			"canonical": {
+				"ok": false,
+				"text": "Controlled worker failure",
+				"data": {
+					"completed": 1
+				},
+				"attachments": [
+					{
+						"assetId": "retained-output"
+					}
+				]
+			},
+			"expected": {
+				"result": {
+					"ok": false,
+					"text": "Controlled worker failure",
+					"data": {
+						"completed": 1
+					},
+					"attachments": [
+						{
+							"assetId": "retained-output"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "repeat",
+			"canonical": {
+				"ok": true,
+				"text": "",
+				"data": {
+					"completed": 0
+				}
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "",
+					"data": {
+						"completed": 0
+					}
+				}
+			}
+		},
+		{
+			"name": "repeat",
+			"canonical": {
+				"ok": true,
+				"text": "α🐶\nSecond line",
+				"data": {
+					"rows": [false, null, 3]
+				}
+			},
+			"expected": {
+				"result": {
+					"ok": true,
+					"text": "α🐶\nSecond line",
+					"data": {
+						"rows": [false, null, 3]
+					}
+				}
+			}
+		}
+	]
+}

@@ -24,7 +24,7 @@ import { cancelFollowUp, readFollowUp } from "./follow-up-store"
 import { queueChatMessage } from "./message-queue"
 import { updateQueueRecord } from "./queue-store"
 import { fixtureQueueRecord } from "./file-test-support"
-import { followUpTools } from "../tools/follow-up"
+import { testTool } from "../tools/native-tool-test-support"
 
 let sequence = 0,
 	id: string,
@@ -391,10 +391,11 @@ it.each(["inner_thought", "autonomy", "worker"])("does not advertise or execute 
 	).toBe(false)
 	expect(() => choose()).toThrow("normal")
 })
-it("accepts a native call with runtime source identity and confirms scheduling, not delivery", () => {
+it("accepts a native call with runtime source identity and confirms scheduling, not delivery", async () => {
 	const ctx = { sessionId: id, messageId: source.assistantMessageId, invocationId: "native-test" }
-	expect(() => followUpTools[0].execute({}, {})).toThrow("source response")
-	expect(followUpTools[0].execute({}, ctx)).toMatchObject({
+	const followUp = testTool("chat_follow_up")
+	await expect(followUp.execute({}, {})).rejects.toThrow("source response")
+	expect(await followUp.execute({}, ctx)).toMatchObject({
 		ok: true,
 		text: "Follow-up scheduled: 30s after this turn finishes.",
 		data: { seconds: 30, due_at: null },

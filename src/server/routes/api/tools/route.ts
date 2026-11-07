@@ -13,7 +13,7 @@ export async function GET() {
 	const skills = await listSkills()
 	const builtinTools = getBuiltinToolCatalog({
 		skills: skills.length > 0 ? skills : undefined,
-		agentRunner: () => Promise.resolve(""),
+		agentAvailable: true,
 	})
 	const lease = await acquireMcpPool(settings.mcpServers ?? [])
 	try {

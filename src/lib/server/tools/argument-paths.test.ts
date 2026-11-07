@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { expandToolArguments } from "./argument-paths"
 import { expandPaths } from "../core/workspace"
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { PLAYBOOKS_DIR } from "../core/paths"
+import { deletePlaybook } from "../playbooks/definitions"
 
 describe("verbatim memory arguments", () => {
 	const literal = "I wrote ~/notes, @/archive, PLAYBOOK_CWD and Playbook_CWD('old-notes')."
@@ -77,7 +78,7 @@ describe("verbatim memory arguments", () => {
 			})
 			expect(resolved).toEqual(["target"])
 		} finally {
-			rmSync(folder, { recursive: true, force: true })
+			expect(deletePlaybook(id)).toBe(true)
 		}
 	})
 	it("keeps scene text and native entity arrays literal through every generation entry point", () => {

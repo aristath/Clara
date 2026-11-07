@@ -2,6 +2,7 @@ package playbooks
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -46,12 +47,17 @@ func (o *owner) schedule() {
 // Engine serializes each writer while unrelated playbook roots remain independent.
 // Existing synchronous TypeScript transactions can span several requests.
 type Engine struct {
-	mu            sync.Mutex
-	definitionsMu sync.Mutex
-	owners        map[string]*owner
+	mu                 sync.Mutex
+	definitionsMu      sync.Mutex
+	definitionOwner    string
+	definitionRevision uint64
+	definitionKnown    map[string]*definitionSource
+	owners             map[string]*owner
 }
 
-func NewEngine() *Engine { return &Engine{owners: map[string]*owner{}} }
+func NewEngine() *Engine {
+	return &Engine{owners: map[string]*owner{}, definitionOwner: fmt.Sprintf("definitions:%d:%s", time.Now().UnixNano(), uuid())}
+}
 func (e *Engine) Close() {
 	e.mu.Lock()
 	owners := e.owners
@@ -128,7 +134,12 @@ func (e *Engine) Execute(q *Object) *Object {
 			e.definitionsMu.Lock()
 			defer e.definitionsMu.Unlock()
 		}
-		value, err := interpretationRequest(object(restored))
+		var value any
+		if q.Get("op") == "hash" {
+			value, err = e.hashDefinition(object(restored))
+		} else {
+			value, err = interpretationRequest(object(restored))
+		}
 		result := reply(value, err)
 		var syntax syntaxFailure
 		if errors.As(err, &syntax) {
@@ -141,9 +152,7 @@ func (e *Engine) Execute(q *Object) *Object {
 		return object(safe)
 	}
 	if q.Get("domain") == "definitions" {
-		e.definitionsMu.Lock()
-		defer e.definitionsMu.Unlock()
-		value, err := definitionRequest(q)
+		value, err := e.DefinitionRequest(q)
 		return reply(value, err)
 	}
 	handle := text(q.Get("handle"))

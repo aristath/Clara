@@ -354,7 +354,7 @@ Implementation: [library](../src/lib/server/chat/media-library.ts),
 [asset storage](../src/lib/server/chat/assets.ts),
 [streaming](../src/lib/server/chat/media-response.ts),
 [web view](../apps/clara-ui/templates/components/media-library.html), and
-[media tools](../src/lib/server/tools/media.ts).
+[media tools](../packages/core/domains/tool_media.go).
 
 Library cards omit filenames; filenames remain available in previews, edit forms
 and accessible control labels.

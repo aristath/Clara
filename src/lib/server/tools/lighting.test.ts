@@ -4,7 +4,8 @@ import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { LightingEngine, lightingController } from "../lighting/engine"
 import { sdkServer } from "../lighting/test-sdk"
-import { lightingTools } from "./lighting"
+import { getBuiltinToolDefinitions } from "./registry"
+import { callTestTool, testTool } from "./native-tool-test-support"
 import { lightingEffect } from "../../../server/lighting-effect.ts"
 import { normalizeToolArguments } from "./argument-normalization"
 let engine: LightingEngine, sdk: Awaited<ReturnType<typeof sdkServer>>, directory: string
@@ -28,12 +29,19 @@ afterEach(async () => {
 	vi.restoreAllMocks()
 })
 async function call(name: string, args: Record<string, unknown> = {}) {
-	const result = await lightingTools.find((t) => t.name === name)!.execute(args)
-	if (typeof result === "string") throw new Error("Expected structured receipt")
+	const result = await callTestTool(name, args)
+	if (!result || typeof result === "string") throw new Error("Expected structured receipt")
 	return result
 }
+function lightingTools() {
+	return getBuiltinToolDefinitions().flatMap((tool) =>
+		tool.type === "function" && (tool.function.name === "control_lighting" || tool.function.name.startsWith("led_"))
+			? [testTool(tool.function.name)]
+			: [],
+	)
+}
 it("preserves the complete tool surface and one-call heartbeat receipts", async () => {
-	expect(lightingTools.map((t) => t.name)).toEqual([
+	expect(lightingTools().map((t) => t.name)).toEqual([
 		"control_lighting",
 		"led_status",
 		"led_set",
@@ -52,7 +60,7 @@ it("preserves the complete tool surface and one-call heartbeat receipts", async 
 	})
 })
 it("normalizes nested numeric representations through the existing schema", async () => {
-	const definition = lightingTools[0].definition
+	const definition = lightingTools()[0].definition
 	if (definition.type !== "function") throw new Error("Missing schema")
 	const args = normalizeToolArguments(
 		{ animation: { type: "heartbeat", colors: ["000000", "aaaaaa"], rate: "90" } },

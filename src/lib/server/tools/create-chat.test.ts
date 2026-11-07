@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { chatTools } from "./chat"
+import { testTool } from "./native-tool-test-support"
 import { ensureAutonomySession } from "../autonomy/sessions"
 import { currentUserId, DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
@@ -10,14 +10,15 @@ import { assembledContextFixture } from "../chat/context-frame-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { textContent } from "$lib/types/chat"
 
-import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
+import { enableTestCoreEffects, interceptTestCoreEffect, restartTestCoreOwner } from "../../../server/test-core-owner"
 import { CLARA_DIR } from "../core/paths"
-import { domainTransport } from "../core/domain-client"
 import { GoTransportError } from "../core/go-engine"
+import { domainTransport } from "../core/domain-client"
+import { conversationToolWrite } from "../chat/tool-application"
 
 beforeEach(() => enableTestCoreEffects(CLARA_DIR))
 
-const tool = chatTools.find((tool) => tool.name === "create_chat")!
+const tool = testTool("create_chat")
 const opening = { title: "Something interesting", message: "Would you like to discuss this?" }
 
 describe("create_chat", () => {
@@ -74,25 +75,21 @@ describe("create_chat", () => {
 	it("retries a committed write after a lost receipt without duplicating the chat or opener", async () => {
 		await runWithUserContext("proactive-retry", async () => {
 			const files = chatStore()
-			const send = domainTransport.async
 			let lost = false
-			const spy = vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
-				const reply = await send<Record<string, unknown>>(request, signal)
-				if (
-					!lost &&
-					request.domain === "conversation-tool" &&
-					request.op === "create_chat" &&
-					(reply.next as Record<string, unknown> | undefined)?.saved
-				) {
+			interceptTestCoreEffect(async (request) => {
+				if (request.action !== "domainObservations") return
+				const pending = (
+					request.args as { pending?: { domain?: string; op?: string; saved?: unknown } } | undefined
+				)?.pending
+				if (!lost && pending?.domain === "conversation-tool" && pending.op === "create_chat" && pending.saved) {
 					lost = true
-					const [saved] = listChatSessions(false)
+					const [saved] = files.sessions()
 					files.update(saved.id, (chat) => {
 						chat.metadata.name = "A newer accepted title"
 					})
 					await restartTestCoreOwner()
 					throw new GoTransportError("Accepted new chat receipt lost")
 				}
-				return reply
 			})
 			try {
 				const retry = await tool.execute(opening, { invocationId: "recover" })
@@ -104,7 +101,7 @@ describe("create_chat", () => {
 				expect(listChatSessions(false)).toHaveLength(1)
 				expect(new FileChatStore(files.directory, files.userId, false).messages(saved.id)).toHaveLength(1)
 			} finally {
-				spy.mockRestore()
+				interceptTestCoreEffect()
 			}
 		})
 	})
@@ -125,6 +122,7 @@ describe("create_chat", () => {
 	})
 
 	it("keeps a generated chat ID through lost preparation and uses a fresh ID for a new call", async () => {
+		// The native application API still supports callers without a runtime source ID.
 		await runWithUserContext("proactive-generated", async () => {
 			const send = domainTransport.async
 			let preparedId: string | undefined
@@ -146,11 +144,11 @@ describe("create_chat", () => {
 				return reply
 			})
 			try {
-				const first = await tool.execute(opening, {})
+				const first = await conversationToolWrite("create_chat", opening, {})
 				expect(first).toMatchObject({ ok: true, data: { session_id: preparedId } })
 				expect(preparedId).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
 				expect(listChatSessions(false)).toHaveLength(1)
-				const second = await tool.execute(opening, {})
+				const second = await conversationToolWrite("create_chat", opening, {})
 				if (typeof second === "string") throw new Error("Expected receipt")
 				expect(second.data!.session_id).not.toBe(preparedId)
 				expect(listChatSessions(false)).toHaveLength(2)

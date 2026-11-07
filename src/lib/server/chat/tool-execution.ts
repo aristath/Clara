@@ -29,7 +29,7 @@ export interface ExecuteToolCallsInput {
 	maxContextBytes?: number
 	acceptedJobIds?: string[]
 	/** Canonical parts emitted in execution order. */
-	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart | AudioPart | VideoPart)[]) => void
+	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart | AudioPart | VideoPart)[]) => unknown
 }
 
 export async function executeToolCalls(
@@ -179,7 +179,7 @@ export async function executeToolCalls(
 				error,
 			})
 		}
-		input.onParts?.([
+		const published = input.onParts?.([
 			{
 				type: "tool_result",
 				id: toolCall.id!,
@@ -189,6 +189,13 @@ export async function executeToolCalls(
 			},
 			...attachments,
 		])
+		if (published === true && input.run.id)
+			await input.toolExposure.acknowledge?.(name, toolCall.id!, {
+				runId: input.run.id,
+				sessionId: input.run.sessionId || undefined,
+				messageId: input.run.assistantMessageId || undefined,
+				workspace: input.workspace,
+			})
 		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })
 		media.push(
 			...attachments.filter(

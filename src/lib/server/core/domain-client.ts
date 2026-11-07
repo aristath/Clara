@@ -29,6 +29,7 @@ export interface DomainReply<T> {
 	headers?: Record<string, string>
 	result: T
 	error?: string
+	name?: string
 	code?: string
 	errno?: number
 	published?: boolean
@@ -42,6 +43,7 @@ export interface DomainReply<T> {
 	next?: Record<string, unknown>
 	delay?: number
 	source?: unknown
+	definitionSources?: { owner: string; version: number; roots: unknown }
 	agenda?: unknown
 	media?: unknown
 	conversation?: ConversationObservation
@@ -80,6 +82,7 @@ interface MediaObservation {
 let media: MediaObservation | undefined
 let sessionSummaries: { version: number; records: unknown } | undefined
 let conversation: ConversationObservation | undefined
+let definitionSources: DomainReply<unknown>["definitionSources"]
 let source: unknown
 let observation: Observation | undefined
 const active = new Map<string, Record<string, unknown>>()
@@ -111,7 +114,7 @@ function settingsAdmission(request: Record<string, unknown>) {
 
 // These are opaque Go-authored observations, not another evaluator or writer.
 export function domainObservations(
-	state?: Pick<DomainReply<unknown>, "source" | "observation" | "agenda" | "media"> & {
+	state?: Pick<DomainReply<unknown>, "source" | "definitionSources" | "observation" | "agenda" | "media"> & {
 		sessionSummaries?: { version: number; records: unknown }
 		conversation?: ConversationObservation
 		pending?: Record<string, unknown>
@@ -123,6 +126,7 @@ export function domainObservations(
 		remember({
 			result: undefined,
 			source: state.source,
+			definitionSources: state.definitionSources,
 			observation: state.observation,
 			agenda: state.agenda,
 			media: state.media,
@@ -134,7 +138,9 @@ export function domainObservations(
 		if (state.conversation && (!conversation || state.conversation.version >= conversation.version))
 			conversation = state.conversation
 	}
-	const checkpoint = state?.lookupCall ? {} : { source, observation, agenda, media, conversation, sessionSummaries }
+	const checkpoint = state?.lookupCall
+		? {}
+		: { source, definitionSources, observation, agenda, media, conversation, sessionSummaries }
 	const selected = state?.lookupCall ? active.get(state.lookupCall) : undefined
 	return { ...checkpoint, active: state?.lookupCall ? (selected ? [selected] : []) : [...active.values()] }
 }
@@ -156,7 +162,11 @@ function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 		conversation = reply.conversation
 	if (reply.sessionSummaries && (!sessionSummaries || reply.sessionSummaries.version >= sessionSummaries.version))
 		sessionSummaries = reply.sessionSummaries
-	source ??= reply.source
+	// Native source fields are positive observations. Earlier root-only replies
+	// cannot erase a child identity learned by a later operation.
+	if (reply.source) source = { ...reply.source, ...(source as object) }
+	if (reply.definitionSources && newerObservation(reply.definitionSources, definitionSources))
+		definitionSources = reply.definitionSources
 	if (reply.agenda) {
 		const incoming = reply.agenda as AgendaObservation
 		if (newerObservation(incoming, agenda)) {
@@ -186,6 +196,7 @@ function input(request: Record<string, unknown>) {
 	return encodeGoValues({
 		...request,
 		source,
+		definitionSources,
 		...(request.domain === "settings" ? { observation } : {}),
 		...(request.domain === "conversation-tool" ? { conversation, sessionSummaries } : {}),
 	})

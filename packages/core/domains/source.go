@@ -10,6 +10,14 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
+// The surviving host carries these opaque, positive observations together.
+// A phone-source outage must not prevent unrelated application work.
+type applicationSource struct {
+	storage.DirectoryIdentity
+	Shared    *storage.DirectoryIdentity `json:"shared,omitempty"`
+	PhoneLink bool                       `json:"phoneLink,omitempty"`
+}
+
 // Private calls remain available during this read-only handoff: a cold legacy
 // host may need settings before it can answer the callback. Public requests retry
 // admission after a failed handoff instead of seeing fresh defaults.
@@ -27,6 +35,9 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 			return err
 		}
 		if observed, ok := value.(*j.Object); ok {
+			if err := h.definitions.ObserveDefinitionSources(objectValue(observed.Get("definitionSources"))); err != nil {
+				return err
+			}
 			if err := h.observeMedia(observed.Get("media")); err != nil {
 				return err
 			}
@@ -136,7 +147,7 @@ func (h *Handler) rememberObservations(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	state := j.New("source", wireObject(source), "observation", h.settings.Checkpoint(), "agenda", h.agendaCheckpoint(), "conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint(), "media", h.mediaCheckpoint())
+	state := j.New("definitionSources", wireObject(h.definitions.DefinitionSources()), "source", wireObject(source), "observation", h.settings.Checkpoint(), "agenda", h.agendaCheckpoint(), "conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint(), "media", h.mediaCheckpoint())
 	encoded := string(j.Encode(state))
 	if encoded == h.mirrored {
 		return nil
@@ -151,7 +162,7 @@ func (h *Handler) rememberObservations(ctx context.Context) error {
 // Restore trusted native observations without opening their sources. Each
 // actual operation checks the identity it needs; unrelated reads remain usable.
 func (h *Handler) observeSource(observed *j.Object) error {
-	var original storage.DirectoryIdentity
+	var original applicationSource
 	if err := decode(observed, &original); err != nil {
 		return err
 	}
@@ -162,12 +173,24 @@ func (h *Handler) observeSource(observed *j.Object) error {
 	if original.Path != path || original.ID == "" {
 		return errors.New("Original application storage identity is required")
 	}
+	if original.Shared != nil && (original.Shared.Path != filepath.Join(path, "shared") || original.Shared.ID == "") {
+		return errors.New("Original shared storage identity is required")
+	}
 	h.sourceMu.Lock()
+	defer h.sourceMu.Unlock()
+	if h.source != nil {
+		if h.source.ID != original.ID {
+			return errors.New("Original application storage identity is required")
+		}
+		if h.source.Shared != nil {
+			original.Shared = h.source.Shared
+		}
+		original.PhoneLink = original.PhoneLink || h.source.PhoneLink
+	}
 	h.source = &original
-	h.sourceMu.Unlock()
 	return nil
 }
-func (h *Handler) sourceRoot(observed *j.Object) (*storage.DirectoryIdentity, error) {
+func (h *Handler) sourceRoot(observed *j.Object) (*applicationSource, error) {
 	if observed != nil {
 		if err := h.observeSource(observed); err != nil {
 			return nil, err
@@ -180,7 +203,36 @@ func (h *Handler) sourceRoot(observed *j.Object) (*storage.DirectoryIdentity, er
 		if err != nil {
 			return nil, err
 		}
-		h.source = identity
+		h.source = &applicationSource{DirectoryIdentity: *identity}
 	}
-	return h.source, h.source.Check()
+	copy := *h.source
+	return &copy, copy.Check()
+}
+
+func (h *Handler) displaySource(observed *j.Object) (*applicationSource, error) {
+	source, err := h.sourceRoot(observed)
+	if err != nil {
+		return source, err
+	}
+	if source.Shared == nil {
+		identity, err := storage.SnapshotDirectory(filepath.Join(h.root, "shared"))
+		if err != nil {
+			return source, err
+		}
+		h.sourceMu.Lock()
+		if h.source.Shared == nil {
+			h.source.Shared = identity
+		}
+		*source = *h.source
+		h.sourceMu.Unlock()
+	}
+	return source, source.Shared.Check()
+}
+
+func (h *Handler) rememberPhoneLink(q *j.Object) {
+	h.sourceMu.Lock()
+	h.source.PhoneLink = true
+	source := *h.source
+	h.sourceMu.Unlock()
+	q.Set("source", wireObject(&source))
 }

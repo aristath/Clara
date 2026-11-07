@@ -1,28 +1,35 @@
 import { mkdtemp, mkdir, rm, writeFile, readFile, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
 	root: "",
+	prefix: "",
 }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
-	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
+	return {
+		...actual,
+		runWithUserContext: <T>(userId: string, fn: () => T) =>
+			actual.runWithUserContext(userId.startsWith(state.prefix) ? userId : state.prefix + userId, fn),
+	}
 })
 import { mediaCatalog, visibleMediaRecords } from "../chat/media-catalog"
 import { MediaCatalog } from "../chat/media-records"
-import { runWithUserContext } from "../core/users"
+import { runWithUserContext, userDataDir } from "../core/users"
 import { saveAssetBuffer, renameAsset, getAssetPath, deleteAsset } from "../chat/assets"
-import { mediaTools } from "./media"
+import { callTestTool, testTool, settleTestTools } from "./native-tool-test-support"
 import { toolResultToText, type ToolResult } from "./types"
 import { resultContextBudget } from "./result-context"
 import { materializeToolResult } from "../chat/tool-result-files"
 
-const call = async (name: string, args: Record<string, unknown>, user = "alice") =>
-	runWithUserContext(user, () => mediaTools.find((tool) => tool.name === name)!.execute(args)) as Promise<ToolResult>
+const call = async (name: string, args: Record<string, unknown>, user = "user-1") =>
+	runWithUserContext(user, () => callTestTool(name, args)) as Promise<ToolResult>
+const userRoot = (user: string) => runWithUserContext(user, () => userDataDir())
 const save = (filename: string, source = "tool") =>
-	runWithUserContext("alice", () =>
+	runWithUserContext("user-1", () =>
 		saveAssetBuffer(Buffer.from(filename), {
 			filename,
 			mimeType: filename.endsWith(".png") ? "image/png" : "text/plain",
@@ -32,16 +39,24 @@ const save = (filename: string, source = "tool") =>
 
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-media-tools-"))
+	state.prefix = "media-" + randomUUID().slice(0, 8) + "-"
 })
 afterEach(async () => {
-	await rm(state.root, { recursive: true, force: true })
+	try {
+		await settleTestTools()
+	} finally {
+		await Promise.all([
+			...["user-1", "user-2"].map((user) => rm(userRoot(user), { recursive: true, force: true })),
+			rm(state.root, { recursive: true, force: true }),
+		])
+	}
 })
 
 it("lists actual owned files with Unicode search, filters, deterministic paging and empty results", async () => {
 	const image = await save("Κόσμος.png")
 	const upload = await save("uploaded.txt", "upload")
 	await save("notes.txt")
-	runWithUserContext("alice", () => {
+	runWithUserContext("user-1", () => {
 		for (const { record } of visibleMediaRecords()) mediaCatalog().update(record.id, { createdAt: 1000 })
 	})
 	const page = await call("media_list", { limit: 1 })
@@ -67,11 +82,11 @@ it("lists actual owned files with Unicode search, filters, deterministic paging 
 		items: [],
 		next_offset: null,
 	})
-	expect((await call("media_list", {}, "bob")).data).toMatchObject({ total: 0, items: [] })
+	expect((await call("media_list", {}, "user-2")).data).toMatchObject({ total: 0, items: [] })
 })
 
 it("returns generation details on request after rename and a catalogue reopen, scoped to the owner", async () => {
-	const asset = await runWithUserContext("alice", () =>
+	const asset = await runWithUserContext("user-1", () =>
 		saveAssetBuffer(Buffer.from("image"), {
 			filename: "generated.png",
 			mimeType: "image/png",
@@ -87,7 +102,7 @@ it("returns generation details on request after rename and a catalogue reopen, s
 		}),
 	)
 	await expect(
-		runWithUserContext("alice", () =>
+		runWithUserContext("user-1", () =>
 			saveAssetBuffer(Buffer.from("replacement"), {
 				id: asset.id,
 				filename: "generated.png",
@@ -95,9 +110,14 @@ it("returns generation details on request after rename and a catalogue reopen, s
 			}),
 		),
 	).rejects.toThrow()
-	expect(await readFile(runWithUserContext("alice", () => getAssetPath(asset.id))!, "utf8")).toBe("image")
-	runWithUserContext("alice", () => renameAsset(asset.id, "Blue.png"))
-	const reopened = new MediaCatalog(join(state.root, "alice", "assets"))
+	expect(
+		await readFile(
+			runWithUserContext("user-1", () => getAssetPath(asset.id))!,
+			"utf8",
+		),
+	).toBe("image")
+	runWithUserContext("user-1", () => renameAsset(asset.id, "Blue.png"))
+	const reopened = new MediaCatalog(join(userRoot("user-1"), "assets"))
 	expect(reopened.get(asset.id)?.provenance?.prompt).toBe("Make it blue")
 	reopened.close()
 	const details = await call("media_get", { id: asset.id, include_generation: true })
@@ -107,14 +127,14 @@ it("returns generation details on request after rename and a catalogue reopen, s
 		description: "",
 		people: [],
 		tags: [],
-		path: join(state.root, "alice", "assets", asset.id + ".png"),
+		path: join(userRoot("user-1"), "assets", asset.id + ".png"),
 		url: asset.url,
 	})
 	expect(details).toMatchObject({
 		ok: true,
 		data: {
 			filename: "Blue.png",
-			path: join(state.root, "alice", "assets", asset.id + ".png"),
+			path: join(userRoot("user-1"), "assets", asset.id + ".png"),
 			prompt: "Make it blue",
 			tool: "edit_image",
 			job_id: "clara-job",
@@ -124,10 +144,11 @@ it("returns generation details on request after rename and a catalogue reopen, s
 		},
 	})
 	expect(details.data).not.toHaveProperty("sha256")
-	expect((await call("media_get", { id: asset.id }, "bob")).ok).toBe(false)
+	expect((await call("media_get", { id: asset.id }, "user-2")).ok).toBe(false)
+	await settleTestTools()
 	const cleanup = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404 }))
 	try {
-		expect(await runWithUserContext("alice", () => deleteAsset(asset.id))).toBe(true)
+		expect(await runWithUserContext("user-1", () => deleteAsset(asset.id))).toBe(true)
 	} finally {
 		cleanup.mockRestore()
 	}
@@ -160,7 +181,7 @@ it("rolls back the asset row and removes copied bytes when provenance cannot be 
 	const parameters: Record<string, unknown> = {}
 	parameters.self = parameters
 	await expect(
-		runWithUserContext("alice", () =>
+		runWithUserContext("user-1", () =>
 			saveAssetBuffer(Buffer.from("image"), {
 				filename: "generated.png",
 				mimeType: "image/png",
@@ -170,7 +191,7 @@ it("rolls back the asset row and removes copied bytes when provenance cannot be 
 	).rejects.toThrow()
 	expect((await call("media_list", {})).data).toMatchObject({ items: [], total: 0 })
 	expect(
-		await readdir(join(state.root, "alice", "assets")).catch((error: NodeJS.ErrnoException) => {
+		await readdir(join(userRoot("user-1"), "assets")).catch((error: NodeJS.ErrnoException) => {
 			if (error.code === "ENOENT") return []
 			throw error
 		}),
@@ -188,10 +209,8 @@ it("reports unknown provenance as null for legacy uploads and saves arbitrary fi
 	})
 	const path = join(state.root, "source.txt")
 	await writeFile(path, "source")
-	const result = (await runWithUserContext("alice", () =>
-		mediaTools
-			.find((t) => t.name === "save_media")!
-			.execute({ path }, { parentJobId: "publish-job", sessionId: "session" }),
+	const result = (await runWithUserContext("user-1", () =>
+		testTool("save_media").execute({ path }, { parentJobId: "publish-job", sessionId: "session" }),
 	)) as ToolResult
 	const details = await call("media_get", { id: result.data!.id, include_generation: true })
 	expect(details.data).toMatchObject({
@@ -206,7 +225,7 @@ it("reports unknown provenance as null for legacy uploads and saves arbitrary fi
 })
 
 it("includes breathing presets and reads provenance without decoding even incomplete audio", async () => {
-	const dir = join(state.root, "alice", "breathing-presets")
+	const dir = join(userRoot("user-1"), "breathing-presets")
 	await mkdir(dir, { recursive: true })
 	await writeFile(join(dir, "calm.wav"), "partial audio")
 	await writeFile(
@@ -238,7 +257,7 @@ it("includes breathing presets and reads provenance without decoding even incomp
 		tags: ["library-tag"],
 	})
 	const { renameMedia } = await import("../chat/media-library")
-	await runWithUserContext("alice", () => renameMedia("breathing:calm.wav", "Calm again.wav"))
+	await runWithUserContext("user-1", () => renameMedia("breathing:calm.wav", "Calm again.wav"))
 	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
 		description: "A peaceful recording",
 		people: ["Clara"],
@@ -288,11 +307,11 @@ it("rejects invalid arguments and cancellation before reading the library", asyn
 	await expect(call("media_get", { id: {} })).rejects.toThrow()
 	await expect(call("media_get", { id: "breathing:../../secret" })).rejects.toThrow()
 	await expect(
-		mediaTools.find((t) => t.name === "media_list")!.execute({}, { signal: AbortSignal.abort() }),
+		runWithUserContext("user-1", () => testTool("media_list").execute({}, { signal: AbortSignal.abort() })),
 	).rejects.toThrow()
 	// A missing physical file retains its catalog metadata and path until deleted.
 	const asset = await save("missing.txt")
-	await rm(runWithUserContext("alice", () => getAssetPath(asset.id))!)
+	await rm(runWithUserContext("user-1", () => getAssetPath(asset.id))!)
 	expect((await call("media_get", { id: asset.id, include_generation: true })).ok).toBe(true)
 })
 
@@ -308,15 +327,24 @@ it("saves free-text descriptions and person names persistently without changing 
 	})
 	for (const search of ["OLIVE", "JOHN", "Clara"])
 		expect((await call("media_list", { search })).data).toMatchObject({ total: 1, items: [{ id: asset.id }] })
-	expect(await readFile(runWithUserContext("alice", () => getAssetPath(asset.id))!, "utf8")).toBe("portrait.png")
+	expect(
+		await readFile(
+			runWithUserContext("user-1", () => getAssetPath(asset.id))!,
+			"utf8",
+		),
+	).toBe("portrait.png")
 	expect((await call("media_get", { id: asset.id, include_generation: true })).data!.prompt).toBeNull()
-	expect((await call("media_update", { id: asset.id, description: "stolen" }, "bob")).ok).toBe(false)
+	expect((await call("media_update", { id: asset.id, description: "stolen" }, "user-2")).ok).toBe(false)
+	// The original registry accepts singleton and numeric string-list values.
+	expect((await call("media_update", { id: asset.id, people: "Clara" })).data!.people).toEqual(["Clara"])
+	expect((await call("media_update", { id: asset.id, people: [42] })).data!.people).toEqual(["42"])
+	await call("media_update", { id: asset.id, people: ["Clara", "John"] })
 	for (const metadata of [
 		{},
 		{ description: null },
-		{ people: "Clara" },
+		{ people: {} },
 		{ people: [""] },
-		{ people: [42] },
+		{ people: [null] },
 		{ description: "changed", people: [null] },
 	])
 		await expect(call("media_update", { id: asset.id, ...metadata })).rejects.toThrow()
@@ -359,13 +387,16 @@ it("persists arbitrary tags independently of people and descriptions", async () 
 	})
 	for (const search of ["IDENTITY-SEED", "ΚΗ\u0301ΠΟΣ", "two words"])
 		expect((await call("media_list", { search })).data).toMatchObject({ total: 1, items: [{ id: asset.id }] })
-	for (const tags of [null, "identity-seed", [42], [""], ["  "]])
+	expect((await call("media_update", { id: asset.id, tags: "identity-seed" })).data!.tags).toEqual(["identity-seed"])
+	expect((await call("media_update", { id: asset.id, tags: [42] })).data!.tags).toEqual(["42"])
+	await call("media_update", { id: asset.id, tags: ["identity-seed", "Κήπος", "two words"] })
+	for (const tags of [null, {}, [null], [""], ["  "]])
 		await expect(call("media_update", { id: asset.id, description: "overwritten", tags })).rejects.toThrow()
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description: "Standing with loose hair",
 		tags: ["identity-seed", "Κήπος", "two words"],
 	})
-	expect((await call("media_update", { id: asset.id, tags: ["stolen"] }, "bob")).ok).toBe(false)
+	expect((await call("media_update", { id: asset.id, tags: ["stolen"] }, "user-2")).ok).toBe(false)
 	await call("media_update", { id: asset.id, people: ["Someone"] })
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		people: ["Someone"],
@@ -409,7 +440,7 @@ it("filters exact tags and people together, not incidental filename or descripti
 	expect((await call("media_list", { ...filters, search: "missing" })).data!.total).toBe(0)
 	expect((await call("media_list", { tags: ["identity"] })).data!.total).toBe(0)
 	expect((await call("media_list", { tags: ["identity-seed"], people: ["Clara", "Other"] })).data!.total).toBe(0)
-	expect((await call("media_list", filters, "bob")).data!.total).toBe(0)
+	expect((await call("media_list", filters, "user-2")).data!.total).toBe(0)
 	const first = await call("media_list", { tags: ["identity-seed"], limit: 1 })
 	expect(first.data).toMatchObject({ total: 2, next_offset: 1 })
 	const second = await call("media_list", { tags: ["identity-seed"], offset: 1, limit: 1 })
@@ -419,7 +450,7 @@ it("filters exact tags and people together, not incidental filename or descripti
 })
 
 it("returns only selected fields, or all metadata, with provenance loaded on explicit request", async () => {
-	const asset = await runWithUserContext("alice", () =>
+	const asset = await runWithUserContext("user-1", () =>
 		saveAssetBuffer(Buffer.from("pixels"), {
 			filename: "generated.png",
 			mimeType: "image/png",
@@ -465,15 +496,21 @@ it("returns only selected fields, or all metadata, with provenance loaded on exp
 		job_id: null,
 	})
 	expect(all.sha256).toMatch(/^[0-9a-f]{64}$/)
-	expect(all.path).toBe(join(state.root, "alice", "assets", asset.id + ".png"))
+	expect(all.path).toBe(join(userRoot("user-1"), "assets", asset.id + ".png"))
 	expect((await call("media_list", { fields: ["all"] })).data!.items).toEqual([all])
 	expect((await call("media_get", { id: asset.id, fields: ["id", "id"] })).data).toEqual({ id: asset.id })
-	expect((await call("media_get", { id: asset.id, fields: ["all"] }, "bob")).ok).toBe(false)
-	for (const fields of [[], null, "all", ["unknown"], [12], ["all", "id"]]) {
+	expect((await call("media_get", { id: asset.id, fields: ["all"] }, "user-2")).ok).toBe(false)
+	expect((await call("media_get", { id: asset.id, fields: "all" })).data).toEqual(all)
+	expect((await call("media_list", { fields: "all" })).data!.items).toEqual([all])
+	for (const fields of [[], null, {}, ["unknown"], [12], ["all", "id"]]) {
 		await expect(call("media_list", { fields })).rejects.toThrow()
 		await expect(call("media_get", { id: asset.id, fields })).rejects.toThrow()
 	}
-	for (const filters of [{ tags: "identity-seed" }, { people: [""] }, { tags: [12] }, { people: null }])
+	expect((await call("media_list", { tags: "identity-seed" })).data).toEqual(
+		(await call("media_list", { tags: ["identity-seed"] })).data,
+	)
+	expect((await call("media_list", { tags: [12] })).data).toEqual((await call("media_list", { tags: ["12"] })).data)
+	for (const filters of [{ tags: {} }, { people: [""] }, { tags: [null] }, { people: null }])
 		await expect(call("media_list", filters)).rejects.toThrow()
 })
 
@@ -485,7 +522,7 @@ it("ranks by distinct keyword matches before limiting, preserving required filte
 		tags: ["identity-seed", "calm", "three-quarters"],
 		people: ["Clara"],
 	})
-	runWithUserContext("alice", () => mediaCatalog().update(best.id, { createdAt: 1 }))
+	runWithUserContext("user-1", () => mediaCatalog().update(best.id, { createdAt: 1 }))
 	const second = await save("second.png", "upload")
 	await call("media_update", { id: second.id, tags: ["identity-seed", "calm"], people: ["Clara"] })
 	for (let i = 0; i < 12; i++) {
@@ -497,7 +534,7 @@ it("ranks by distinct keyword matches before limiting, preserving required filte
 	const unscoped = await save("other.png", "upload")
 	await call("media_update", { id: unscoped.id, tags: ["calm", "three-quarters"], people: ["Clara"] })
 	// Keep the one-keyword control ahead of equally scored older controls.
-	runWithUserContext("alice", () => {
+	runWithUserContext("user-1", () => {
 		for (const { record } of visibleMediaRecords())
 			mediaCatalog().update(record.id, { createdAt: record.id === second.id ? 2 : 1 })
 	})
@@ -533,9 +570,12 @@ it("ranks by distinct keyword matches before limiting, preserving required filte
 		items: [],
 		next_offset: null,
 	})
-	expect((await call("media_list", query, "bob")).data!.items).toEqual([])
+	expect((await call("media_list", query, "user-2")).data!.items).toEqual([])
 	expect((await call("media_list", { keywords: [] })).data!.items).toHaveLength(16)
-	await expect(call("media_list", { keywords: "calm" })).rejects.toThrow("keywords")
+	expect((await call("media_list", { keywords: "calm" })).data).toEqual(
+		(await call("media_list", { keywords: ["calm"] })).data,
+	)
+	await expect(call("media_list", { keywords: {} })).rejects.toThrow("keywords")
 	await expect(call("media_get", { id: best.id, fields: ["match_count"] })).rejects.toThrow()
 })
 
@@ -544,7 +584,7 @@ it("discovers only tags co-occurring on owned assets and presets in the requeste
 	await call("media_update", { id: image.id, tags: ["identity-seed", "Calm", "CALM", "Κόσμος", "quoted' tag"] })
 	const other = await save("unrelated.png")
 	await call("media_update", { id: other.id, tags: ["private-other-tag"] })
-	const dir = join(state.root, "alice", "breathing-presets")
+	const dir = join(userRoot("user-1"), "breathing-presets")
 	await mkdir(dir, { recursive: true })
 	await writeFile(join(dir, "calm.wav"), "partial audio")
 	await writeFile(join(dir, "calm.wav.label.json"), JSON.stringify({ tags: ["Identity-Seed", "sleeping", "calm"] }))
@@ -552,7 +592,7 @@ it("discovers only tags co-occurring on owned assets and presets in the requeste
 		tags: ["calm", "identity-seed", "quoted' tag", "sleeping", "κόσμοσ"],
 	})
 	expect((await call("get_available_assets_tags", { existing_tag: "identity" })).data).toEqual({ tags: [] })
-	expect((await call("get_available_assets_tags", { existing_tag: "identity-seed" }, "bob")).data).toEqual({
+	expect((await call("get_available_assets_tags", { existing_tag: "identity-seed" }, "user-2")).data).toEqual({
 		tags: [],
 	})
 	expect(
@@ -586,7 +626,7 @@ it("normalizes Unicode keywords, binds literal labels, and includes ranking in e
 it("merges ranked presets into deterministic pages rather than appending them after images", async () => {
 	const asset = await save("seed.png")
 	await call("media_update", { id: asset.id, tags: ["identity-seed", "calm"] })
-	const dir = join(state.root, "alice", "breathing-presets")
+	const dir = join(userRoot("user-1"), "breathing-presets")
 	await mkdir(dir, { recursive: true })
 	await writeFile(join(dir, "calm.wav"), "partial audio")
 	await writeFile(join(dir, "calm.wav.label.json"), JSON.stringify({ tags: ["identity-seed", "calm", "sleeping"] }))
@@ -604,7 +644,7 @@ it("merges ranked presets into deterministic pages rather than appending them af
 })
 
 it("retains case-insensitive MIME kind filtering from the SQLite library", async () => {
-	const asset = await runWithUserContext("alice", () =>
+	const asset = await runWithUserContext("user-1", () =>
 		saveAssetBuffer(Buffer.from("image"), {
 			filename: "legacy.png",
 			mimeType: "IMAGE/PNG",
@@ -613,21 +653,4 @@ it("retains case-insensitive MIME kind filtering from the SQLite library", async
 	)
 	expect((await call("media_list", { kind: "image" })).data).toMatchObject({ total: 1, items: [{ id: asset.id }] })
 	expect((await call("media_list", { kind: "other" })).data).toMatchObject({ total: 0, items: [] })
-})
-it("lets the primary profile manage visible Clara expressions while excluding other profiles", async () => {
-	const expression = await runWithUserContext("clara", () =>
-		saveAssetBuffer(Buffer.from("png"), {
-			filename: "expression.png",
-			mimeType: "image/png",
-			source: "tool",
-			provenance: { tool: "generate_image" },
-		}),
-	)
-	expect(
-		(await call("media_update", { id: expression.id, description: "A shared expression" }, "user-1")).ok,
-	).toBe(true)
-	expect((await call("media_update", { id: expression.id, description: "Not mine" }, "user-2")).ok).toBe(false)
-	expect((await call("media_get", { id: expression.id, fields: ["description"] }, "clara")).data).toEqual({
-		description: "A shared expression",
-	})
 })

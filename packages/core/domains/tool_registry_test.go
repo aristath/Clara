@@ -1,6 +1,7 @@
 package domains
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -188,5 +189,57 @@ func TestToolCatalogOrderMatchesActualTypeScriptLocaleComparison(t *testing.T) {
 	reply := h.toolRegistry(j.New("op", "catalog", "definitions", capture.Get("definitions")))
 	if reply.Get("error") != nil || !j.DeepEqual(reply.Get("result"), capture.Get("expected")) {
 		t.Fatal("Catalog does not preserve predecessor locale ordering")
+	}
+}
+
+func TestDiscoveryDefinitionsMatchActualTypeScript(t *testing.T) {
+	data, err := os.ReadFile("testdata/discovery-definition-predecessor.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := j.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(t.TempDir(), app, "user-1", nil)
+	t.Cleanup(h.Close)
+	for i, value := range values(objectValue(fixture).Get("cases")) {
+		capture := objectValue(value)
+		reply := h.toolRegistry(j.New("op", "discovery-definitions", "groups", capture.Get("groups")))
+		// Preserve property order too: model-facing schemas are compared by the
+		// actual chat predecessor fixtures as serialized JSON.
+		if reply.Get("error") != nil || string(j.Encode(reply.Get("result"))) != string(j.Encode(capture.Get("expected"))) {
+			t.Errorf("discovery variant %d: %s", i, j.Encode(reply))
+		}
+	}
+}
+
+func TestToolReceiptMirrorsCurrentDefinitionSourcesAfterOlderPreparedReply(t *testing.T) {
+	root := t.TempDir()
+	app, _ := filepath.Abs("../../..")
+	var mirrored any
+	h := New(root, app, "user-1", func(_ context.Context, action, _ string, args any) (any, error) {
+		if action == "domainObservations" {
+			mirrored = objectValue(args).Get("definitionSources")
+		}
+		return j.New(), nil
+	})
+	t.Cleanup(h.Close)
+	older := wireObject(h.definitions.DefinitionSources())
+	if _, err := h.definitions.DefinitionRequest(j.New("corePlaybookDir", filepath.Join(app, "data/playbooks"), "userPlaybookDir", filepath.Join(root, "playbooks"), "op", "copy", "args", []any{"generate-clara-video"})); err != nil {
+		t.Fatal(err)
+	}
+	latest := wireObject(h.definitions.DefinitionSources())
+	if j.DeepEqual(older, latest) {
+		t.Fatal("fixture did not learn a new source")
+	}
+	input := j.New("callId", "newer-source", "toolInvocation", j.New("user", "user-1", "name", "list_playbooks"))
+	h.retainToolReply(context.Background(), input, j.New("result", "Accepted result", "definitionSources", older))
+	if !j.DeepEqual(mirrored, latest) {
+		t.Fatalf("older prepared reply replaced current native observations: got %s, want %s", j.Encode(mirrored), j.Encode(latest))
 	}
 }

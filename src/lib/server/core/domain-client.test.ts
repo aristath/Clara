@@ -22,6 +22,18 @@ beforeEach(() => {
 const request = { domain: "scratchpad", op: "write", path: "notes", content: "same\n", mode: "append" }
 const before = { key: "/test/clara/scratchpad/user-1/notes", root: "parent", offset: 12, source: { id: "inode" } }
 
+it("retains opaque positive child observations across delayed root-only replies", async () => {
+	const client = await import("./domain-client.ts")
+	const root = { path: "/test/clara", id: "original-root" }
+	const shared = { path: "/test/clara/shared", id: "original-shared" }
+	client.domainObservations({ source: root })
+	client.domainObservations({ source: { ...root, shared } })
+	client.domainObservations({ source: { ...root, shared, phoneLink: true } })
+	client.domainObservations({ source: root })
+	client.domainObservations({ source: { ...root, shared: { ...shared, id: "replacement" } } })
+	expect(client.domainObservations().source).toEqual({ ...root, shared, phoneLink: true })
+})
+
 it("retains the exact Go continuation while publication is in flight", async () => {
 	let finish!: (reply: unknown) => void
 	transport.async
@@ -122,4 +134,18 @@ it("retains the called settings value when the caller edits its draft during a l
 		nested: { keep: "original" },
 	})
 	expect(client.domainObservations().active).toEqual([])
+})
+
+it("does not resurrect copied files from replies older than a canonical deletion", async () => {
+	const client = await import("./domain-client.ts")
+	const before = { owner: "definitions:100:original", version: 3, roots: { copied: { files: ["tools.json"] } } }
+	const deleted = { ...before, version: 4, roots: { copied: { files: [] } } }
+	client.domainObservations({ definitionSources: before })
+	client.domainObservations({ definitionSources: deleted })
+	client.domainObservations({ definitionSources: before })
+	expect(client.domainObservations().definitionSources).toEqual(deleted)
+	const restored = { ...deleted, owner: "definitions:200:replacement", version: 1 }
+	client.domainObservations({ definitionSources: restored })
+	client.domainObservations({ definitionSources: { ...before, version: 99 } })
+	expect(client.domainObservations().definitionSources).toEqual(restored)
 })

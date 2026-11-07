@@ -1,8 +1,7 @@
 import { contextCall } from "../chat/context-engine"
 import { normalizeNumber, normalizeToolArguments } from "../tools/argument-normalization"
 import { join } from "node:path"
-import { runCommand } from "./shell-exec"
-import { shellQuote } from "../tools/shell"
+import { runCommand, shellQuote } from "./shell-exec"
 import { getPlaybookByName } from "../playbooks/definitions"
 import type {
 	MediaGenerationField,
@@ -25,6 +24,7 @@ interface PipelineConfig {
 	defaults: Record<string, MediaGenerationValue>
 	fields: (Omit<MediaGenerationField, "type"> & {
 		catalog?: string
+		agent?: boolean
 	})[]
 	references?: MediaGenerationModel["references"]
 	properties: Record<string, Record<string, Record<string, unknown>>>
@@ -79,7 +79,7 @@ export function readImageRecipe() {
 		try {
 			const modelChoices: (ImageChoice & { field: string })[] = []
 			fields = pipeline.config.fields.map((field) => {
-				const { catalog: _catalog, ...presentation } = field
+				const { catalog: _catalog, agent: _agent, ...presentation } = field
 				const result: MediaGenerationField = {
 					...presentation,
 					type: pipeline.config.properties[pipeline.config.operations[0]][field.key]
@@ -100,7 +100,8 @@ export function readImageRecipe() {
 					)
 					if (new Set(choices.map((choice) => choice.id)).size !== choices.length)
 						throw new Error("Duplicate catalog IDs")
-					modelChoices.push(...choices.map((choice) => ({ ...choice, field: field.key })))
+					if (field.agent !== false)
+						modelChoices.push(...choices.map((choice) => ({ ...choice, field: field.key })))
 					const property = pipeline.config.properties[pipeline.config.operations[0]][field.key]
 					const items = property.items as
 						| { type?: string; properties?: { strength?: { minimum?: number; maximum?: number } } }

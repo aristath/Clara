@@ -36,7 +36,7 @@ describe("LLM strings", () => {
 	it("requires central text for contextual and built-in tool definitions", () => {
 		expect(() =>
 			getBuiltinToolDefinitions({
-				agentRunner: () => Promise.resolve(""),
+				agentAvailable: true,
 				skills: [{ name: "imagegen", description: "Images", content: "# Skill" }],
 			}),
 		).not.toThrow()

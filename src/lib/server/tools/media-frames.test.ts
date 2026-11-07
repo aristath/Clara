@@ -5,17 +5,22 @@ import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
+import { randomUUID } from "node:crypto"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
-const state = vi.hoisted(() => ({ root: "" }))
+const state = vi.hoisted(() => ({ prefix: "" }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
-	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
+	return {
+		...actual,
+		runWithUserContext: <T>(userId: string, fn: () => T) =>
+			actual.runWithUserContext(userId.startsWith(state.prefix) ? userId : state.prefix + userId, fn),
+	}
 })
 import { getAsset, getAssetLocalPath, saveAssetBuffer } from "../chat/assets"
-import { mediaCatalog, visibleMediaRecords } from "../chat/media-catalog"
-import { runWithUserContext } from "../core/users"
-import { mediaTools } from "./media"
+import { visibleMediaRecords } from "../chat/media-catalog"
+import { runWithUserContext, userDataDir } from "../core/users"
+import { callTestTool, settleTestTools } from "./native-tool-test-support"
 import type { ToolResult } from "./types"
 
 const exec = promisify(execFile)
@@ -23,9 +28,7 @@ let fixtures = "",
 	clip: Buffer,
 	portrait: Buffer
 const call = (name: string, args: Record<string, unknown>, user = "user-1", signal?: AbortSignal) =>
-	runWithUserContext(user, () =>
-		mediaTools.find((t) => t.name === name)!.execute(args, { signal }),
-	) as Promise<ToolResult>
+	runWithUserContext(user, () => callTestTool(name, args, { signal })) as Promise<ToolResult>
 const save = (bytes: Buffer) =>
 	runWithUserContext("user-1", () => saveAssetBuffer(bytes, { filename: "clip.mp4", mimeType: "video/mp4" }))
 interface Frame {
@@ -128,11 +131,22 @@ beforeAll(async () => {
 	clip = await readFile(colors)
 	portrait = await readFile(yellow)
 })
-beforeEach(async () => {
-	state.root = await mkdtemp(join(tmpdir(), "clara-video-tools-"))
+beforeEach(() => {
+	state.prefix = "frames-" + randomUUID().slice(0, 8) + "-"
 })
 afterEach(async () => {
-	await rm(state.root, { recursive: true, force: true })
+	try {
+		await settleTestTools()
+	} finally {
+		await Promise.all(
+			["user-1", "user-2"].map((user) =>
+				rm(
+					runWithUserContext(user, () => userDataDir()),
+					{ recursive: true, force: true },
+				),
+			),
+		)
+	}
 })
 afterAll(async () => {
 	runtime.media.ffmpeg = originalFfmpeg
@@ -154,6 +168,7 @@ it("extracts the actual first/middle/last video pixels even when audio outlasts 
 	}
 	const repeat = await call("media_extract_frames", { id: source.id, frames: ["last", "first", "middle"] })
 	expect(repeat.data).toEqual(r.data)
+	expect(frames(await call("media_extract_frames", { id: source.id, frames: "middle" }))).toEqual([frames(r)[2]])
 	expect(runWithUserContext("user-1", () => visibleMediaRecords())).toHaveLength(4)
 })
 
@@ -175,7 +190,7 @@ it("rejects inaccessible/non-video assets, malformed selections and canceled wor
 		saveAssetBuffer(Buffer.from("image"), { filename: "image.png", mimeType: "image/png" }),
 	)
 	await expect(call("media_extract_frames", { id: image.id })).rejects.toThrow("accessible video")
-	for (const selection of [[], ["first", "first"], ["last", "unknown"], "last", false, null])
+	for (const selection of [[], ["first", "first"], ["last", "unknown"], {}, false, null])
 		await expect(call("media_extract_frames", { id: source.id, frames: selection })).rejects.toThrow(
 			"frames must contain",
 		)

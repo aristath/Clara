@@ -157,10 +157,10 @@ try {
 	await badge.waitFor({ state: "hidden" })
 	const sidebar = page.getByRole("navigation", { name: "Clara", exact: true }),
 		refreshing = sidebar.getByRole("status", { name: "Refreshing chats", exact: true }),
-		newChat = sidebar.getByRole("button", { name: "＋ New chat", exact: true }),
+		logout = sidebar.getByRole("button", { name: "Logout", exact: true }),
 		stableTargets = [
 			sidebar.getByRole("link", { name: "More", exact: true }),
-			newChat,
+			logout,
 			sidebar.getByRole("link", { name: "Sidebar chat", exact: true }),
 		]
 	for (const viewport of [
@@ -181,7 +181,7 @@ try {
 			"Refreshing does not move click targets",
 		)
 		assert.ok(
-			await newChat.evaluate((button) => {
+			await logout.evaluate((button) => {
 				const box = button.getBoundingClientRect()
 				return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
 			}),
@@ -360,10 +360,11 @@ try {
 	assert.equal(await name.inputValue(), "Newer unsaved skill")
 	await withDialog("accept", () => go("More"))
 	// An acknowledged create may finish after navigation, without pulling the user back.
+	await go("Chat")
 	holdCreate = true
-	await menu()
-	await page.getByRole("button", { name: "＋ New chat", exact: true }).click()
+	await page.getByRole("button", { name: "New chat", exact: true }).click()
 	await wait(() => !!createRelease)
+	await menu()
 	await page
 		.getByRole("navigation", { name: "Clara", exact: true })
 		.getByRole("link", { name: "Calendar", exact: true })

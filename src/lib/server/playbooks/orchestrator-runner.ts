@@ -14,9 +14,9 @@ import type { StepControl } from "./step-control"
 import { yieldTokens } from "./llm-tokens"
 import { normalizeJsonOutput } from "./step-output"
 import { runShell } from "../integrations/shell"
-import { shellQuote } from "../tools/shell"
-import { callBuiltinTool } from "../tools/registry"
-import { callMCPTool, getResolvedMcpTools } from "../integrations/mcp"
+import { shellQuote } from "../integrations/shell-exec"
+import { callBuiltinTool, callTool, acknowledgeTool, type ToolPublication } from "../tools/registry"
+import { toolJobRunId } from "../tools/jobs/service"
 import { assertToolAllowed } from "../tools/permissions"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
@@ -187,6 +187,35 @@ export async function* runOrchestrator(
 		checkpoint,
 	} = runtime
 
+	toolContext.invocation ??= {
+		callId: `${runtime.loopPath}/${runtime.stepId}`,
+		owner: {
+			userId: currentUserId(),
+			runId: runId ?? toolJobRunId(),
+			playbookRunId: runId,
+			workspace,
+			profile: toolPermissionScope.profile,
+			sessionId: toolPermissionScope.sessionId,
+		},
+	}
+	toolContext.publications ??= []
+	toolContext.permissionScope = toolPermissionScope
+	const callContext = (callKey: string, publications: ToolPublication[]): ToolContext => ({
+		...toolContext,
+		signal: signal ?? toolContext.signal,
+		invocation: {
+			callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+			owner: toolContext.invocation!.owner,
+		},
+		invocationId: `${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+		publications,
+	})
+	const publish = async (publications: ToolPublication[]) => {
+		while (publications.length) {
+			await acknowledgeTool(publications[0])
+			publications.shift()
+		}
+	}
 	const source = interpretationCall<string>("read-text", [scriptPath])
 	const require = createRequire(scriptPath)
 
@@ -215,6 +244,8 @@ export async function* runOrchestrator(
 		file: string,
 		options: (PromptOptions & { systemPrompt?: string; temperature?: number }) | undefined,
 		started: () => void,
+		callKey: string,
+		publications: ToolPublication[],
 	): Promise<string> {
 		const promptContent = readPrompt(file, options?.context)
 		const stepName = basename(file, ".md")
@@ -225,23 +256,28 @@ export async function* runOrchestrator(
 				options?.reasoningEffort === undefined
 					? reasoningEffort
 					: resolveReasoningEffort(runtime.settings ?? {}, options.reasoningEffort)
+			const scopedContext = callContext(callKey, publications)
 			const promptToolContext =
 				options?.reasoningEffort === undefined
-					? toolContext
+					? scopedContext
 					: createAgentToolContext({
 							client,
 							model,
 							mcpHandles,
-							workspace,
 							playbookId,
+							playbookRunId: runId,
 							playbookCwd: workDir,
-							playbookCwdResolver: () => workDir,
 							reasoningEffort: promptReasoningEffort,
 							reasoningSettings: runtime.settings,
 							toolPermissionScope,
 							skills: toolContext.skills,
-							signal: () => callSignal,
+							signal: callSignal,
 						})
+			Object.assign(promptToolContext, {
+				invocation: scopedContext.invocation,
+				publications,
+				permissionScope: toolPermissionScope,
+			})
 			started()
 			const gen = yieldTokens(stepName, client, model, promptContent, mcpHandles, {
 				useTools: options?.useTools,
@@ -312,6 +348,7 @@ export async function* runOrchestrator(
 		options: { timeoutSeconds?: number } | undefined,
 		callKey: string,
 		started: () => void,
+		publications: ToolPublication[],
 	): Promise<string> {
 		assertToolAllowed(toolPermissionScope, name)
 
@@ -332,28 +369,8 @@ export async function* runOrchestrator(
 		}
 
 		started()
-		const builtinResult = await withTimeout(
-			callBuiltinTool(name, args ?? {}, {
-				...toolContext,
-				invocationId: `${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
-			}),
-		)
-		if (builtinResult !== null) return toolResultToText(builtinResult)
-
-		const tools = getResolvedMcpTools(mcpHandles)
-		const matches = tools.filter((tool) => tool.name === name || tool.rawToolName === name)
-		if (matches.length !== 1) throw new Error(`Tool "${name}" ${matches.length ? "is ambiguous" : "not found"}`)
-		assertToolAllowed(toolPermissionScope, matches[0].name)
 		return toolResultToText(
-			await withTimeout(
-				callMCPTool(
-					mcpHandles,
-					matches[0].name,
-					args ?? {},
-					toolContext.signal ?? signal,
-					`${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
-				),
-			),
+			await withTimeout(callTool(name, args ?? {}, callContext(callKey, publications), mcpHandles)),
 		)
 	}
 
@@ -361,17 +378,24 @@ export async function* runOrchestrator(
 		file: string,
 		options: Pick<PromptOptions, "context" | "timeoutSeconds" | "reasoningEffort"> | undefined,
 		started: () => void,
+		callKey: string,
+		publications: ToolPublication[],
 	): Promise<string> {
 		const { signal: callSignal, cleanup } = deriveSignal(signal, options?.timeoutSeconds)
 		try {
 			const content = readPrompt(file, options?.context)
 			started()
-			return await stepControl.wait(
-				toolContext.agentRunner!(content, {
-					agent: "magi",
-					signal: callSignal,
-					reasoningEffort: options?.reasoningEffort ?? reasoningEffort ?? undefined,
-				}),
+			return toolResultToText(
+				(await stepControl.wait(
+					callBuiltinTool(
+						"consult_magi",
+						{
+							prompt: content,
+							reasoning_effort: options?.reasoningEffort ?? reasoningEffort ?? undefined,
+						},
+						{ ...callContext(callKey, publications), signal: callSignal },
+					),
+				))!,
 			)
 		} finally {
 			cleanup()
@@ -382,11 +406,22 @@ export async function* runOrchestrator(
 	async function checkpointed(
 		kind: string,
 		label: string,
-		exec: (callKey: string, started: () => void) => Promise<string>,
+		exec: (callKey: string, started: () => void, publications: ToolPublication[]) => Promise<string>,
 		recoverable = false,
 	): Promise<string> {
 		const callKey = `call:${callIndex++}`
 		const pendingKey = `${callKey}:run`
+		const publicationKey = `${callKey}:publications`
+		const publishSaved = async (publications: ToolPublication[]) => {
+			try {
+				await publish(publications)
+				await checkpoint?.delete(publicationKey)
+			} catch (error) {
+				console.warn(`${label} result saved; tool acknowledgement needs recovery:`, error)
+			} finally {
+				toolContext.publications!.push(...publications)
+			}
+		}
 		const plan = interpretationCall<{ cached?: string; intent?: boolean }>("helper-checkpoint", [
 			kind,
 			callKey,
@@ -395,16 +430,23 @@ export async function* runOrchestrator(
 			recoverable,
 		])
 		if (plan.cached !== undefined) {
+			const saved = checkpoint?.get(publicationKey)
+			if (saved) await publishSaved(JSON.parse(saved) as ToolPublication[])
 			lastOutput = plan.cached
 			return plan.cached
 		}
 		if (plan.intent) await checkpoint?.set(pendingKey, "started")
 		let output: string
+		const publications: ToolPublication[] = []
 		let dispatched = false
 		try {
-			output = await exec(callKey, () => {
-				dispatched = true
-			})
+			output = await exec(
+				callKey,
+				() => {
+					dispatched = true
+				},
+				publications,
+			)
 		} catch (error) {
 			if (
 				plan.intent &&
@@ -416,9 +458,20 @@ export async function* runOrchestrator(
 				])
 			)
 				await checkpoint?.delete(pendingKey)
+			toolContext.publications!.push(...publications)
 			throw error
 		}
-		await checkpoint?.set(callKey, output)
+		try {
+			// Publication identities live beside the existing helper output, so
+			// a cached prompt can finish its nested tool ACKs without replaying it.
+			if (publications.length) await checkpoint?.set(publicationKey, JSON.stringify(publications))
+			await checkpoint?.set(callKey, output)
+		} catch (error) {
+			toolContext.publications!.push(...publications)
+			throw error
+		}
+		if (checkpoint) await publishSaved(publications)
+		else toolContext.publications!.push(...publications)
 		if (plan.intent)
 			await checkpoint
 				?.delete(pendingKey)
@@ -502,12 +555,12 @@ export async function* runOrchestrator(
 				await checkpointed(
 					"tool-result",
 					name,
-					async (callKey, started) => {
+					async (callKey, started, publications) => {
 						assertToolAllowed(toolPermissionScope, name)
 						const execute = async (callSignal?: AbortSignal, parentJobId?: string) => {
 							started()
 							const result = await callBuiltinTool(name, args, {
-								...toolContext,
+								...callContext(callKey, publications),
 								signal: callSignal ?? signal,
 								parentJobId,
 								invocationId: `${runId}:${runtime.loopPath}/${runtime.stepId}/${callKey}`,
@@ -547,11 +600,18 @@ export async function* runOrchestrator(
 			await checkpointed("result", "final", () => Promise.resolve(encodePlaybookResult(result)))
 		},
 		prompt: (file, options) =>
-			checkpointed("prompt", file, (_key, started) => executePrompt(file, options, started)),
+			checkpointed("prompt", file, (callKey, started, publications) =>
+				executePrompt(file, options, started, callKey, publications),
+			),
 		run: (file, options) => checkpointed("run", file, (_key, started) => executeRun(file, options, started)),
 		tool: (name, args, options) =>
-			checkpointed("tool", name, (callKey, started) => executeTool(name, args, options, callKey, started)),
-		magi: (file, options) => checkpointed("magi", file, (_key, started) => executeMagi(file, options, started)),
+			checkpointed("tool", name, (callKey, started, publications) =>
+				executeTool(name, args, options, callKey, started, publications),
+			),
+		magi: (file, options) =>
+			checkpointed("magi", file, (key, started, publications) =>
+				executeMagi(file, options, started, key, publications),
+			),
 		playbook: { id: playbookId, dir: playbookDir, cwd: workDir, runId },
 	}
 

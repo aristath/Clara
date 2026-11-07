@@ -1,19 +1,24 @@
 import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
 	root: "",
+	prefix: "",
 }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
-	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
+	return {
+		...actual,
+		runWithUserContext: <T>(user: string, fn: () => T) =>
+			actual.runWithUserContext(user.startsWith(state.prefix) ? user : state.prefix + user, fn),
+	}
 })
 vi.mock("../integrations/imagegen", () => ({ generateImage: vi.fn() }))
 import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
-import { runWithUserContext } from "../core/users"
+import { runWithUserContext, userDataDir } from "../core/users"
 import {
 	getAsset,
 	getAssetDataUrl,
@@ -22,7 +27,7 @@ import {
 	reuseOrSaveImage,
 	saveAssetBuffer,
 } from "./assets"
-import { imageTools } from "../tools/images"
+import { callTestTool, settleTestTools } from "../tools/native-tool-test-support"
 import type { ToolResult } from "../tools/types"
 
 const png = Buffer.from(
@@ -35,10 +40,11 @@ const options = {
 	source: "tool",
 	provenance: { tool: "view_image", session_id: "new-chat" },
 }
-const asUser = <T>(fn: () => T, user = "alice") => runWithUserContext(user, fn)
-const call = (name: string, args: Record<string, unknown>, user = "alice") =>
-	asUser(() => imageTools.find((tool) => tool.name === name)!.execute(args), user) as Promise<ToolResult>
-async function original(user = "alice") {
+const asUser = <T>(fn: () => T, user = "user-1") => runWithUserContext(user, fn)
+const userRoot = (user = "user-1") => asUser(() => userDataDir(), user)
+const call = (name: string, args: Record<string, unknown>, user = "user-1") =>
+	asUser(() => callTestTool(name, args), user) as Promise<ToolResult>
+async function original(user = "user-1") {
 	const asset = await asUser(
 		() =>
 			saveAssetBuffer(png, {
@@ -60,26 +66,34 @@ async function original(user = "alice") {
 	)
 	return asUser(() => getAsset(asset.id)!, user)
 }
-function count(user = "alice") {
+function count(user = "user-1") {
 	return asUser(() => visibleMediaRecords().length, user)
 }
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-image-reuse-"))
+	state.prefix = "reuse-" + randomUUID().slice(0, 8) + "-"
 })
 afterEach(async () => {
-	await rm(state.root, { recursive: true, force: true })
+	try {
+		await settleTestTools()
+	} finally {
+		await Promise.all([
+			rm(state.root, { recursive: true, force: true }),
+			...["user-1", "user-2"].map((user) => rm(userRoot(user), { recursive: true, force: true })),
+		])
+	}
 })
 
 it("viewing a library path repeatedly reuses its ID, bytes and all metadata", async () => {
 	const asset = await original()
 	const path = asUser(() => getAssetLocalPath(asset.id))
-	const files = await readdir(join(state.root, "alice/assets"))
+	const files = await readdir(join(userRoot(), "assets"))
 	for (let repeat = 0; repeat < 3; repeat++) {
 		const result = await call("view_image", { path })
 		expect(result.attachments).toEqual([{ assetId: asset.id, alt: asset.filename }])
 	}
 	expect(count()).toBe(1)
-	expect(await readdir(join(state.root, "alice/assets"))).toEqual(files)
+	expect(await readdir(join(userRoot(), "assets"))).toEqual(files)
 	expect(asUser(() => getAsset(asset.id))).toEqual(asset)
 	expect(asUser(() => getAssetProvenance(asset.id))).toEqual({ tool: "upload", parameters: { original: true } })
 	expect(await asUser(() => getAssetDataUrl(asset.id))).toBe(`data:image/png;base64,${png.toString("base64")}`)
@@ -95,7 +109,7 @@ it("known library paths and symlinks keep the selected asset identity when hashe
 	await symlink(path, alias)
 	expect((await call("view_image", { path: alias })).attachments?.[0].assetId).toBe(second.id)
 	expect(
-		(await call("view_image", { path: join(state.root, "alice/assets/../assets", path.split("/").pop()!) }))
+		(await call("view_image", { path: join(userRoot(), "assets/../assets", path.split("/").pop()!) }))
 			.attachments?.[0].assetId,
 	).toBe(second.id)
 	expect(count()).toBe(2)
@@ -122,12 +136,12 @@ it("external copies and data URLs reuse existing bytes while display names stay 
 
 it("a matching hash in another user's library never supplies their asset or metadata", async () => {
 	const alice = await original()
-	const bob = await asUser(() => reuseOrSaveImage(png, options), "bob")
+	const bob = await asUser(() => reuseOrSaveImage(png, options), "user-2")
 	expect(bob.id).not.toBe(alice.id)
 	expect(bob.tags).toEqual([])
-	expect(count("alice")).toBe(1)
-	expect(count("bob")).toBe(1)
-	expect(asUser(() => getAsset(alice.id), "bob")).toBeNull()
+	expect(count("user-1")).toBe(1)
+	expect(count("user-2")).toBe(1)
+	expect(asUser(() => getAsset(alice.id), "user-2")).toBeNull()
 })
 
 it("a same-named external file with different bytes is imported as a new image", async () => {
@@ -163,17 +177,17 @@ it("concurrent first inspections of an external image import once per user", asy
 	const results = await Promise.all(Array.from({ length: 8 }, () => call("view_image", { path: external })))
 	expect(new Set(results.map((result) => result.attachments?.[0].assetId)).size).toBe(1)
 	expect(count()).toBe(1)
-	expect(await readdir(join(state.root, "alice/assets"))).toHaveLength(2)
+	expect(await readdir(join(userRoot(), "assets"))).toHaveLength(2)
 })
 
 it("concurrent imports remain scoped to their owner's library", async () => {
 	const [alice, bob] = await Promise.all([
 		asUser(() => reuseOrSaveImage(png, options)),
-		asUser(() => reuseOrSaveImage(png, options), "bob"),
+		asUser(() => reuseOrSaveImage(png, options), "user-2"),
 	])
 	expect(alice.id).not.toBe(bob.id)
-	expect(count("alice")).toBe(1)
-	expect(count("bob")).toBe(1)
+	expect(count("user-1")).toBe(1)
+	expect(count("user-2")).toBe(1)
 })
 
 it("a failed import releases its pending state so a later import can succeed", async () => {
@@ -184,7 +198,7 @@ it("a failed import releases its pending state so a later import can succeed", a
 	).rejects.toThrow()
 	expect(count()).toBe(0)
 	expect(
-		await readdir(join(state.root, "alice/assets")).catch((error: NodeJS.ErrnoException) => {
+		await readdir(join(userRoot(), "assets")).catch((error: NodeJS.ErrnoException) => {
 			if (error.code === "ENOENT") return []
 			throw error
 		}),

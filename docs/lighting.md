@@ -143,6 +143,6 @@ while healthy programs remain available. A damaged saved override stays
 unavailable until repaired; it is not silently replaced by a built-in. Reads
 preserve the saved files, and unavailable storage cannot become an empty library.
 
-Implementation: [tools](../src/lib/server/tools/lighting.ts),
+Implementation: [tools](../packages/core/domains/tool_lighting.go),
 [Core adapter](../src/lib/server/lighting/engine.ts), and the
 [native package](../packages/lighting/README.md).

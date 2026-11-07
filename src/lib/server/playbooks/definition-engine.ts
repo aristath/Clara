@@ -1,7 +1,7 @@
 import { join } from "node:path"
 import { appRoot } from "../core/app-root"
 import { PLAYBOOKS_DIR } from "../core/paths"
-import { playbookQuery } from "./runtime-files/engine"
+import { domainObservations, domainQuery, domainTransport, type DomainReply } from "../core/domain-client"
 import { getSystemErrorName, getSystemErrorMessage } from "node:util"
 export interface DefinitionStoreOptions {
 	corePlaybookDir?: string
@@ -27,13 +27,23 @@ export function playbookFailure(value: Failure): Error {
 	})
 }
 export function definitionQuery<T>(op: string, args: unknown[] = [], options: DefinitionStoreOptions = {}): T {
-	const reply = playbookQuery<{ value: T; error?: Failure }>({
-		domain: "definitions",
-		op,
-		args,
-		corePlaybookDir: options.corePlaybookDir ?? join(appRoot(), "data", "playbooks"),
-		userPlaybookDir: options.userPlaybookDir ?? PLAYBOOKS_DIR,
+	let reply = domainTransport<{
+		value: T
+		next?: Record<string, unknown>
+		error?: Failure
+		definitionSources?: DomainReply<unknown>["definitionSources"]
+	}>({
+		domain: "playbook-definitions",
+		definitionSources: domainObservations().definitionSources,
+		request: {
+			op,
+			args,
+			corePlaybookDir: options.corePlaybookDir ?? join(appRoot(), "data", "playbooks"),
+			userPlaybookDir: options.userPlaybookDir ?? PLAYBOOKS_DIR,
+		},
 	})
+	domainObservations({ definitionSources: reply.definitionSources })
+	if (reply.next) reply = domainQuery<{ value: T; error?: Failure }>(reply.next).result
 	if (reply.error) throw playbookFailure(reply.error)
 	return reply.value
 }

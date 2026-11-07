@@ -1,4 +1,5 @@
 import { join } from "node:path"
+import { currentUserId } from "../core/users"
 import { isInnerProfile } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
 import type { ModelClient } from "../llm/native-request"
@@ -8,6 +9,8 @@ import { expandPath } from "../core/workspace"
 import type { Skill } from "../instructions/skills"
 import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
 import { createAgentToolContext } from "./agent-tool-context"
+import { callBuiltinTool } from "../tools/registry"
+import { toolResultToText } from "../tools/types"
 import { DurableRunState } from "./durable-run-state"
 import { getPlaybook } from "./definitions"
 import { llmString } from "../llm/strings"
@@ -38,6 +41,7 @@ export interface ExecutionRuntime {
 	playbookCwdResolver: (id: string) => string
 	playbookDir?: string
 	runId?: string
+	invocationRunId: string
 	reasoningEffort?: string | null
 	toolPermissionScope: ToolPermissionScope
 	resume?: PlaybookExecutionResumeState
@@ -75,16 +79,27 @@ export async function* executeHostCall(
 		client,
 		model,
 		mcpHandles,
-		workspace,
 		playbookId,
 		playbookRunId: runId,
 		playbookCwd,
-		playbookCwdResolver,
 		reasoningEffort,
 		toolPermissionScope,
 		skills: runtime.skills,
-		signal: () => signal,
+		signal,
 	})
+	toolContext.invocation = {
+		callId: `${call.path}/${step.id}`,
+		owner: {
+			userId: currentUserId(),
+			runId: runtime.invocationRunId,
+			playbookRunId: runId,
+			profile: toolPermissionScope.profile,
+			sessionId: toolPermissionScope.sessionId,
+			workspace,
+		},
+	}
+	toolContext.publications = call.publications
+	toolContext.permissionScope = toolPermissionScope
 	const consume = async function* (
 		create: () => AsyncGenerator<ExecutionEvent, string>,
 	): AsyncGenerator<ExecutionEvent, string> {
@@ -200,14 +215,18 @@ export async function* executeHostCall(
 		case "magi": {
 			call.dispatched = true
 			const output = await control.wait(
-				toolContext.agentRunner!(substitute(step.config.prompt, outputs, items), {
-					agent: "magi",
-					signal,
-					reasoningEffort: reasoningEffort ?? undefined,
-				}),
+				callBuiltinTool(
+					"consult_magi",
+					{
+						prompt: substitute(step.config.prompt, outputs, items),
+						reasoning_effort: reasoningEffort ?? undefined,
+					},
+					toolContext,
+				),
 			)
-			yield { type: "node:token", id: step.id, text: output }
-			return output
+			const text = toolResultToText(output!)
+			yield { type: "node:token", id: step.id, text }
+			return text
 		}
 		case "orchestrator": {
 			const { assertInnerPlaybookAllowed } = await import("../inner-voice/playbook-policy")

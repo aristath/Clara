@@ -1,76 +1,73 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import { readArticle } from "../content/url-summarizer-client"
-import { contentTools } from "./content"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { settingsMutation } from "../core/settings-engine"
+import { testTool } from "./native-tool-test-support"
 import type { ToolResult } from "./types"
 
-vi.mock("../core/settings", () => ({
-	loadSettings: vi.fn(() => Promise.resolve({ urlSummarizerBaseUrl: "http://summarizer.test" })),
-}))
-
-vi.mock("../content/url-summarizer-client", () => ({
-	readArticle: vi.fn(),
-}))
-
-const mockReadArticle = vi.mocked(readArticle)
-const readUrlTool = contentTools.find((tool) => tool.name === "read_url")
+const rawRequest = vi.fn<typeof fetch>()
+const readUrlTool = testTool("read_url")
 
 function expectToolResult(value: string | ToolResult): ToolResult {
 	expect(typeof value).toBe("object")
 	return value as ToolResult
 }
 
-describe("read_url tool output", () => {
-	beforeEach(() => {
-		mockReadArticle.mockReset()
+describe("native read_url tool output", () => {
+	beforeEach(async () => {
+		rawRequest.mockReset()
+		vi.stubGlobal("fetch", rawRequest)
+		await settingsMutation("save-device", { value: { urlSummarizerBaseUrl: "http://summarizer.test" } })
 	})
+	afterEach(() => vi.unstubAllGlobals())
 
 	it("returns extracted content by default when no summary is available", async () => {
-		mockReadArticle.mockResolvedValueOnce({
-			ok: true,
-			url: "https://example.com/article",
-			finalUrl: "https://example.com/article",
-			title: "Article",
-			cacheStatus: "hit",
-			status: "ok",
-			method: "cache",
-			summary: "",
-			content: "# Article\n\nUseful content.",
-			contentChars: 27,
-			summaryChars: 0,
-			attempts: [],
+		rawRequest.mockResolvedValueOnce(
+			Response.json({
+				ok: true,
+				url: "https://example.com/article",
+				finalUrl: "https://example.com/article",
+				title: "Article",
+				cacheStatus: "hit",
+				status: "ok",
+				method: "cache",
+				summary: "",
+				content: "# Article\n\nUseful content.",
+				contentChars: 27,
+				summaryChars: 0,
+				attempts: [],
+			}),
+		)
+
+		const result = expectToolResult(await readUrlTool.execute({ url: "https://example.com/article" }))
+
+		expect(rawRequest).toHaveBeenCalledExactlyOnceWith("http://summarizer.test/v1/articles/read", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ url: "https://example.com/article", refresh: false, includeContent: true }),
 		})
 
-		const result = expectToolResult(await readUrlTool!.execute({ url: "https://example.com/article" }))
-
-		expect(mockReadArticle).toHaveBeenCalledWith(
-			{ urlSummarizerBaseUrl: "http://summarizer.test" },
-			{
-				url: "https://example.com/article",
-				refresh: false,
-				includeContent: true,
-			},
-		)
 		expect(result.text).toContain("## Content")
 		expect(result.text).toContain("Useful content.")
 	})
 
 	it("keeps full content out of the default response when a summary is available", async () => {
-		mockReadArticle.mockResolvedValueOnce({
-			ok: true,
-			url: "https://example.com/article",
-			finalUrl: "https://example.com/article",
-			title: "Article",
-			cacheStatus: "hit",
-			status: "ok",
-			method: "cache",
-			summary: "Concise summary.",
-			content: "# Article\n\nFull content.",
-			contentChars: 23,
-			summaryChars: 16,
-			attempts: [],
-		})
+		rawRequest.mockResolvedValueOnce(
+			Response.json({
+				ok: true,
+				url: "https://example.com/article",
+				finalUrl: "https://example.com/article",
+				title: "Article",
+				cacheStatus: "hit",
+				status: "ok",
+				method: "cache",
+				summary: "Concise summary.",
+				content: "# Article\n\nFull content.",
+				contentChars: 23,
+				summaryChars: 16,
+				attempts: [],
+			}),
+		)
 
-		const result = expectToolResult(await readUrlTool!.execute({ url: "https://example.com/article" }))
+		const result = expectToolResult(await readUrlTool.execute({ url: "https://example.com/article" }))
 
 		expect(result.text).toContain("## Summary")
 		expect(result.text).toContain("Concise summary.")
@@ -79,23 +76,25 @@ describe("read_url tool output", () => {
 	})
 
 	it("includes full content on request even when a summary is available", async () => {
-		mockReadArticle.mockResolvedValueOnce({
-			ok: true,
-			url: "https://example.com/article",
-			finalUrl: "https://example.com/article",
-			title: "Article",
-			cacheStatus: "hit",
-			status: "ok",
-			method: "cache",
-			summary: "Concise summary.",
-			content: "# Article\n\nFull content.",
-			contentChars: 23,
-			summaryChars: 16,
-			attempts: [],
-		})
+		rawRequest.mockResolvedValueOnce(
+			Response.json({
+				ok: true,
+				url: "https://example.com/article",
+				finalUrl: "https://example.com/article",
+				title: "Article",
+				cacheStatus: "hit",
+				status: "ok",
+				method: "cache",
+				summary: "Concise summary.",
+				content: "# Article\n\nFull content.",
+				contentChars: 23,
+				summaryChars: 16,
+				attempts: [],
+			}),
+		)
 
 		const result = expectToolResult(
-			await readUrlTool!.execute({
+			await readUrlTool.execute({
 				url: "https://example.com/article",
 				include_content: true,
 			}),
@@ -107,7 +106,7 @@ describe("read_url tool output", () => {
 	})
 
 	it("rejects non-string URL arguments", async () => {
-		await expect(readUrlTool!.execute({ url: { href: "https://example.com" } })).rejects.toThrow()
-		expect(mockReadArticle).not.toHaveBeenCalled()
+		await expect(readUrlTool.execute({ url: { href: "https://example.com" } })).rejects.toThrow()
+		expect(rawRequest).not.toHaveBeenCalled()
 	})
 })

@@ -3,7 +3,6 @@ package domains
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 
 	conversations "github.com/aristath/go-conversations"
@@ -34,7 +33,7 @@ func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Obj
 		if next != nil && next.Get("completed") == nil {
 			return fileReply(nil, errors.New("Tool outcome is not ready for publication acknowledgement"))
 		}
-		if next.Get("stage") != "workflow-result" && rawWorkflowResultMode(name, objectValue(next.Get("completed"))) != "" {
+		if next != nil && next.Get("stage") != "workflow-result" && rawWorkflowResultMode(name, objectValue(next.Get("completed"))) != "" {
 			return executionFailure(input, conversations.JobStorageUnavailable("Workflow result awaits terminal publication"))
 		}
 		if next.Get("publicationJobId") != nil {
@@ -72,7 +71,7 @@ func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Obj
 	if err != nil {
 		return executionFailure(input, err)
 	}
-	selected := j.New("executionCwd", x.handler.appRoot, "directory", filepath.Join(x.handler.root, "users", user, "chats"))
+	selected := j.New("executionCwd", x.handler.appRoot)
 	owner := objectValue(request.Get("owner"))
 	for _, field := range []string{"profile", "sessionId", "messageId", "parentJobId", "parentIteration", "playbookRunId", "workspace"} {
 		if owner.Has(field) {
@@ -192,7 +191,7 @@ func (x *executionRuntime) queuedRawInvocation(ctx context.Context, user string,
 		return j.New("result", true)
 	}
 	selected.Set("callerPublication", true)
-	if err := x.registerToolContext(observing, request, selected); err != nil {
+	if err := x.registerToolContext(observing, observation, selected); err != nil {
 		return executionFailure(input, err)
 	}
 	var job *j.Object

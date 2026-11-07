@@ -34,7 +34,7 @@ function exposure(permissionScope: ToolPermissionScope) {
 		toolContext: {
 			profile: permissionScope.profile,
 			sessionId: permissionScope.sessionId,
-			agentRunner: () => Promise.resolve("CONSENSUS: reject"),
+			agentAvailable: true,
 		},
 		permissionScope,
 		mcpServers: [],

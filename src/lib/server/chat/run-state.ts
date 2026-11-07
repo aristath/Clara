@@ -228,14 +228,15 @@ export function emitRunText(run: ChatRun, text: string) {
 }
 
 /** Append and stream a tool block at the exact point where execution produced it. */
-export function emitRunParts(run: ChatRun, parts: MessageStreamEvent[]) {
-	if (run.status !== "running" || run.finalization) return
+export function emitRunParts(run: ChatRun, parts: MessageStreamEvent[]): boolean {
+	if (run.status !== "running" || run.finalization) return false
 	if (!run.sessionId) {
 		commitMessageEvents(run, parts)
-		return
+		return true
 	}
 	run.pendingMessageEvents.push(...parts)
 	flushPendingMessageEvents(run)
+	return true
 }
 
 export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {

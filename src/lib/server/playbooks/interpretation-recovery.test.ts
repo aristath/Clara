@@ -3,15 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 const loss = vi.hoisted(() => ({ before: 0, after: 0, calls: 0 }))
-const callTool = vi.hoisted(() => vi.fn(() => Promise.resolve({ text: "found", isError: false, images: [] })))
-vi.mock("../integrations/mcp-engine", async (original) => {
-	const actual = await original<typeof import("../integrations/mcp-engine")>()
-	return {
-		...actual,
-		mcpQueryAsync: (op: string, fields?: Record<string, unknown>, signal?: AbortSignal) =>
-			op === "call" ? callTool() : actual.mcpQueryAsync(op, fields, signal),
-	}
-})
+const callTool = vi.fn(() => "found")
 vi.mock("./runtime-files/engine.ts", async (original) => {
 	const actual = await original<typeof import("./runtime-files/engine.ts")>()
 	const { GoTransportError } = await import("../core/go-engine.ts")
@@ -33,7 +25,8 @@ import { PlaybookFiles } from "./runtime-files/files.ts"
 import { buildPlaybookFileStore } from "./runtime-files/store.ts"
 import { prepareToolStep, runPreparedToolStep } from "./tool-step.ts"
 import { executePlaybook } from "./executor.ts"
-import type { MCPClientHandle } from "../integrations/mcp.ts"
+import { testMcpLease } from "../integrations/mcp-test-support"
+import { testToolContext } from "../tools/native-tool-test-support"
 import type { PlaybookDefinition, Settings } from "@clara/shared"
 let root: string, files: PlaybookFiles, store: ReturnType<typeof buildPlaybookFileStore>
 beforeEach(() => {
@@ -78,13 +71,14 @@ it.each(["SIGKILL", "SIGTERM"] as const)(
 	15_000,
 )
 it("repeats only the calculation when its reply is lost, and executes the tool once", async () => {
-	const handles: MCPClientHandle[] = [
+	const pool = await testMcpLease(
 		{
 			name: "search",
-			generation: "search",
 			tools: [{ name: "find_items", inputSchema: { type: "object" } }],
 		},
-	]
+		callTool,
+	)
+	const handles = pool.handles()
 	loss.after = 1
 	const prepared = prepareToolStep(
 		{
@@ -105,8 +99,9 @@ it("repeats only the calculation when its reply is lost, and executes the tool o
 	)
 	expect(loss.calls).toBe(2)
 	expect(prepared.args).toEqual({ query: "Clara", flags: [true, null, 3] })
-	expect(await runPreparedToolStep(prepared, handles, {})).toBe("found")
+	expect(await runPreparedToolStep(prepared, handles, testToolContext())).toBe("found")
 	expect(callTool).toHaveBeenCalledOnce()
+	expect(callTool).toHaveBeenCalledWith({ name: "find_items", arguments: { query: "Clara", flags: [true, null, 3] } })
 })
 it("continues the real runner without repeating an already completed shell effect", async () => {
 	const playbook: PlaybookDefinition = {

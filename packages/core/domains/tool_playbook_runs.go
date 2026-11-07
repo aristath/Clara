@@ -150,6 +150,10 @@ func (h *Handler) playbookToolStep(ctx context.Context, q *j.Object) *j.Object {
 		return h.retainToolReply(ctx, q, fileReply(nil, err))
 	}
 	effect := j.New("kind", "playbook-run", "playbookId", definition.Get("id"))
+	if data.Get("parentJobId") != nil {
+		// Preserve explicit attachment to an accepted manual run.
+		effect.Set("runId", data.Get("parentJobId"))
+	}
 	if inputs != nil {
 		effect.Set("inputs", inputs)
 	}

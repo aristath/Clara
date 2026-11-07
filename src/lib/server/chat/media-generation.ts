@@ -11,7 +11,7 @@ import type {
 import { readVideoRecipe } from "../integrations/video-config"
 import { readImageRecipe, imageAvailability } from "../integrations/image-recipes"
 import { readFolderPlaybookFile } from "../playbooks/folder-files"
-import { videoTools } from "../tools/videos"
+import { builtinToolDefinition } from "../tools/native-registry"
 import { enqueueToolJob, cancelToolJob } from "../tools/jobs/service"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { executionResources } from "../tools/execution-policy"
@@ -67,8 +67,8 @@ const videoKeys = [
 	"duration_seconds",
 ]
 function definitions(): Record<string, Record<string, unknown>> {
-	const tool = videoTools.find((t) => t.name === "generate_video")!
-	return (tool.definition.type === "function" ? tool.definition.function.parameters?.properties : {}) as Record<
+	const definition = builtinToolDefinition("generate_video")
+	return (definition.type === "function" ? definition.function.parameters?.properties : {}) as Record<
 		string,
 		Record<string, unknown>
 	>

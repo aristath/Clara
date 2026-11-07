@@ -6,7 +6,7 @@ import { CLARA_DIR } from "$lib/server/core/paths"
 import { acknowledgeNativeTool, invokeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 import { presenceQuery } from "$lib/server/presence/engine"
-import { presenceTools } from "$lib/server/tools/presence"
+import { callTestTool } from "$lib/server/tools/native-tool-test-support"
 import type { ToolResult } from "$lib/server/tools/types"
 
 const files: string[] = []
@@ -28,7 +28,7 @@ it("completes distinct conversions in one presence read when another entry arriv
 		return { path, content }
 	})
 	const args = { limit: 100 }
-	const expected = await presenceTools.find((tool) => tool.name === "presence_read")!.execute(args)
+	const expected = await callTestTool("presence_read", args)
 	rmSync(records[1].path)
 	let arrived = false
 	interceptTestCoreEffect((call) => {
@@ -67,7 +67,7 @@ it("keeps the existing date conversion and original presence result across Core 
 		"---\n" + JSON.stringify({ id, created_at: "Fri, 06 Nov 2026 12:00:00 GMT" }) + "\n---\nOriginal presence α",
 	)
 	const args = { id }
-	const expected = await presenceTools.find((tool) => tool.name === "presence_read")!.execute(args)
+	const expected = await callTestTool("presence_read", args)
 	const request = {
 		name: "presence_read",
 		args,
@@ -108,9 +108,11 @@ it("retains the original JSON diagnostic through source repair and Core replacem
 		dependencies: [],
 	}
 	await expect(invokeNativeTool(request)).rejects.toThrow(message)
+	await expect(invokeNativeTool(request)).rejects.toBeInstanceOf(SyntaxError)
 	writeFileSync(path, '{"repaired":true}')
 	await restartTestCoreOwner()
 	await expect(invokeNativeTool(request)).rejects.toThrow(message)
+	await expect(invokeNativeTool(request)).rejects.toBeInstanceOf(SyntaxError)
 	await acknowledgeNativeTool(request)
 	const repaired = { ...request, callId: randomUUID() }
 	expect(await invokeNativeTool(repaired)).toMatchObject({ ok: true, data: { value: { repaired: true } } })

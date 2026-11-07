@@ -1,10 +1,6 @@
 import { expect, it, vi } from "vitest"
 import fixture from "../../../../packages/core/domains/testdata/agenda-tool-predecessor.json"
-import { eventTools } from "./events"
-import { todoTools } from "./todos"
-import { createEventStore, __setEventHandleForTests } from "../events/store"
-import { __setTodoHandleForTests } from "../todos/store"
-import { testTodoStore } from "../todos/test-support"
+import { calculationQuery } from "../core/agenda-engine"
 
 interface Step {
 	name: string
@@ -14,18 +10,21 @@ interface Step {
 // Captured from the complete TS tool bodies at the fixture's pinned revision,
 // using disposable native stores. Compare the serialized, model-facing result.
 it("preserves captured TS event and todo application tool contracts", async () => {
-	const events = createEventStore(":memory:")
-	__setEventHandleForTests(events)
-	__setTodoHandleForTests(testTodoStore())
 	vi.spyOn(Date, "now").mockReturnValue(fixture.now)
 	const series = new Map<string, string>()
 	try {
 		for (const kind of ["events", "todos"] as const) {
-			const tools = kind === "events" ? eventTools : todoTools
 			for (const row of fixture[kind] as Step[]) {
 				let result: unknown
 				try {
-					result = { value: await tools.find((tool) => tool.name === row.name)!.execute(row.args) }
+					// This corpus captured raw callbacks before registry normalization.
+					result = {
+						value: await calculationQuery("agenda-tool", {
+							op: row.name,
+							args: row.args,
+							now: fixture.now,
+						}),
+					}
 				} catch (error) {
 					result = { error: (error as Error).message }
 				}
@@ -40,8 +39,5 @@ it("preserves captured TS event and todo application tool contracts", async () =
 		}
 	} finally {
 		vi.restoreAllMocks()
-		__setEventHandleForTests(null)
-		__setTodoHandleForTests(null)
-		events.close()
 	}
 })

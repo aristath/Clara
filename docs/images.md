@@ -18,7 +18,8 @@ An implementation can use a backend other than ComfyUI.
   An optional `snapshot` script reduces definitions to the selected entries before checkpointing. An optional `describe` script checks installation readiness without loading a
   model. The current pipeline uses `krea2.mjs`, `krea2.py`, and `krea2.json`.
 - `krea2.json` owns Krea2's encoder, VAE, ReID adapter, runtime paths, custom
-  nodes, default adapter/style selections, controls, and tool properties.
+  nodes, default presets, controls, and tool properties.
+- `presets.json` defines named adapter combinations, descriptions, keywords, and the adjustable adapter.
 - `adapters.json` maps content-adapter IDs to weights and strengths.
   It also contains style LoRAs, tags, descriptions, required triggers, and compatibility.
 - `tools.json` supplies common tool schemas and instructions. Core fills model
@@ -95,30 +96,47 @@ Defaults are 1344×768, Euler/simple, a random seed, and 8 steps/CFG 1; Krea-2 u
 multiples of 32 unless dimensions are explicit. Current dimensions support
 multiples of 32 from 64 through 4096, subject to available memory.
 
-`adapters` is one ordered list of `{ "id": "catalog-id", "strength": 0.7 }`
-selections. Strength is optional and defaults to the entry's `strength`.
-Content adapters and multiple style LoRAs can be combined freely in that order.
-Omit the list for the configured defaults: Realism Engine at 0.7
-and Soft Watercolor / Art Deco at 1. Model recipe entries can supply their own `adapters` defaults. Use `[]` to disable optional
-adapters and styles. Strength zero disables an item and its required triggers.
-Editing retains ReID independently; it is inserted before the first style, or
-after the stack when no style is selected.
+`preset` selects a named combination from `presets.json`. Optional `strength`
+replaces the strength of its `strength_adapter`; all other adapter strengths stay
+fixed. Omitting strength uses that adapter's configured value. Keywords and
+adapter triggers are appended once automatically. Strength zero disables the
+adjustable adapter and its associated keywords. Editing retains ReID independently.
 
-## Discovering adapters and styles
+## Image presets
 
-The initial model request includes `generate_image` and `edit_image` whenever
-permitted, plus a compact catalog of compatible models, content and styles.
-Clara can select IDs from their descriptions and tags and generate immediately;
-no user reminder, discovery call, lookup tool or paged result is needed. The
-catalog is shared once by both image tools. Models with identical choices share
-one list, without filenames, weight hashes, or provenance. Triggers are shown in the detailed catalog; strengths have defaults and the
-pipeline applies both automatically.
+Clara receives preset IDs and short descriptions in context and chooses with
+`preset` and optional `strength`. Raw adapters, strengths and trigger words stay
+out of her selection catalogue and tool schemas. Model selection is unchanged.
+Both image generation and editing use the same presets.
 
-The context is rebuilt from editable playbook definitions for each run. If the detailed catalog cannot fit the context budget, it becomes a shorter
-selection index that still lists every ID, without another model request. Damaged
-pipelines report warnings while healthy definitions stay visible. Denied image
-tools do not expose the catalog. The normal path is a generation call in the
-first model request and, if needed, a final reply in the second.
+`presets.json` starts with Watercolor (Realism Engine 0.8 + Softwatercolor 1)
+and Cel Anime (Retroanime 1). Add presets by editing this file:
+
+```json
+{
+  "id": "watercolor",
+  "name": "Watercolor",
+  "description": "Soft Art Deco watercolor with natural faces and fine detail.",
+  "adapters": [
+    { "id": "realism-engine", "strength": 0.8 },
+    { "id": "softwatercolor", "strength": 1 }
+  ],
+  "keywords": ["Art Deco watercolor style"],
+  "strength_adapter": "softwatercolor"
+}
+```
+
+A request with `preset: "watercolor", strength: 0.7` uses Realism Engine at 0.8
+and Softwatercolor at 0.7. Without a strength override, Softwatercolor stays at 1.
+Watercolor is the default in `krea2.json`; optional model overrides govern omitted choices.
+Each request freezes its selected preset, resolved adapters and weight hashes;
+editing presets later does not reinterpret queued work or regeneration.
+
+The manual image editor also retains the ordered `adapters` control for experiments.
+Selecting a preset clears manual adapters; changing adapters clears the selected
+preset and strength. An explicit manual adapter list takes precedence; `[]` uses
+no optional adapters. The `agent: false` field flag keeps these controls out of
+Clara's tool schema and context while retaining them in the editor.
 
 The single `adapters.json` catalog uses this entry format:
 
@@ -140,8 +158,8 @@ IDs must be unique. Optional `models` lists compatible model IDs. `kind` describ
 an entry's role; it does not limit how many styles can be selected. Put exact
 required phrases in `triggers`; the playbook appends them once in selection order.
 Explain optional words, alternatives, and combination advice in `description`.
-Clara receives this guidance when searching and can include appropriate optional
-wording in her scene prompt. No wording is inferred from tags or descriptions.
+Use this metadata while building presets or experimenting in the manual editor.
+No wording is inferred from tags or descriptions.
 
 Adding catalog metadata does not download weights. Install and qualify actual
 weights through the existing bundle/provisioning path. New requests read the

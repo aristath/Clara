@@ -1,5 +1,5 @@
 import { runCommand } from "../integrations/shell-exec"
-import { shellQuote } from "../tools/shell"
+import { shellQuote } from "../integrations/shell-exec"
 import { appRoot } from "../core/app-root"
 import runtime from "../core/runtime-config.ts"
 import { join } from "node:path"

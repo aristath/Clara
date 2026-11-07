@@ -11,6 +11,7 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 	type group struct {
 		models  []string
 		choices []any
+		preset  string
 	}
 	groups := []*group{}
 	byChoices := map[string]*group{}
@@ -26,16 +27,17 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 		if choices == nil {
 			choices = []any{}
 		}
-		key := js(choices)
+		preset := text(object(model.Get("defaults")).Get("preset"))
+		key := js(choices) + preset
 		current := byChoices[key]
 		if current == nil {
-			current = &group{choices: choices}
+			current = &group{choices: choices, preset: preset}
 			groups = append(groups, current)
 			byChoices[key] = current
 		}
 		current.models = append(current.models, id)
 	}
-	lines := []string{"# Available image models, content and styles"}
+	lines := []string{"# Available image models and presets"}
 	defaultModel := text(object(catalog.Get("recipe")).Get("default_model"))
 	if compact {
 		lines = append(lines, "Default model: "+defaultModel+".", "Compact selection index; labels are shortened. Strengths and triggers are automatic.")
@@ -44,6 +46,9 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 	}
 	for _, current := range groups {
 		lines = append(lines, "Compatible models: "+strings.Join(current.models, ", "))
+		if current.preset != "" {
+			lines = append(lines, "Default preset: "+current.preset+".")
+		}
 		fields := []string{}
 		for _, entry := range current.choices {
 			field := text(object(entry).Get("field"))
@@ -52,6 +57,16 @@ func ImageCatalogContext(catalog *Object, compact bool) string {
 			}
 		}
 		for _, field := range fields {
+			if field == "preset" {
+				lines = append(lines, "Image presets:")
+				for _, entry := range current.choices {
+					choice := object(entry)
+					if choice.Get("field") == field {
+						lines = append(lines, text(choice.Get("id"))+" | "+text(choice.Get("description")))
+					}
+				}
+				continue
+			}
 			kindOf := func(choice *Object) string {
 				if choice.Get("kind") != nil {
 					return text(choice.Get("kind"))

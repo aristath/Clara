@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession, fixtureMessage } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
-import { innerVoiceTools } from "../tools/inner-voice"
+import { testTool } from "../tools/native-tool-test-support"
 import { innerObservations, returnThought, sourcePrompt, startThought, thoughtState, updateThought } from "./store"
 
 it("preserves the captured TypeScript private-thought lifecycle and canonical files", async () => {
@@ -49,7 +49,7 @@ it("preserves the captured TypeScript private-thought lifecycle and canonical fi
 	await save("initial state", () => thoughtState(id))
 	await save("bound prompt", () => sourcePrompt(thoughtState(id)!.source))
 	await save("initial observations", () => innerObservations("source", source))
-	const sourceTool = innerVoiceTools.find((tool) => tool.name === "inner_thought_source")!
+	const sourceTool = testTool("inner_thought_source")
 	await save("bound source context", () =>
 		runWithUserContext("clara", () => sourceTool.execute({}, { profile: "inner_thought", sessionId: id })),
 	)
@@ -63,7 +63,7 @@ it("preserves the captured TypeScript private-thought lifecycle and canonical fi
 		}),
 	)
 	await save("paused state", () => thoughtState(id))
-	const sessions = innerVoiceTools.find((tool) => tool.name === "inner_thought_sessions")!
+	const sessions = testTool("inner_thought_sessions")
 	await save("list paused", () =>
 		runWithUserContext("clara", () => sessions.execute({}, { profile: "inner_autonomy" })),
 	)

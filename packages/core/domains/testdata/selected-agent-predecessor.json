@@ -1,0 +1,630 @@
+{
+	"predecessor": "fe7383c5efdd27c4988b5153f0ead46a65833f2f",
+	"runtime": {
+		"client": {
+			"baseURL": "http://selected-model.fixture/v1",
+			"apiKey": "controlled-key",
+			"priority": "normal"
+		},
+		"model": "selected-model",
+		"mcpHandles": [
+			{
+				"name": "selected-mcp",
+				"generation": "selected-generation",
+				"tools": []
+			}
+		],
+		"playbookCwd": "/tmp/selected-work",
+		"reasoningEffort": "quick",
+		"reasoningSettings": {
+			"reasoningLevels": ["quick", "deep"],
+			"defaultReasoningEffort": "deep"
+		}
+	},
+	"scope": {
+		"profile": "playbooks",
+		"settings": {}
+	},
+	"skills": [
+		{
+			"id": "selected-skill",
+			"name": "Selected skill",
+			"description": "Retained skill",
+			"content": "Selected skill body"
+		}
+	],
+	"captures": [
+		{
+			"label": "default",
+			"args": {
+				"prompt": "Original α🐶"
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Original α🐶",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "system",
+			"args": {
+				"prompt": "Custom",
+				"system_prompt": "Selected instructions"
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Custom",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"systemPrompt": "Selected instructions",
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "valid-effort",
+			"args": {
+				"prompt": "Reason",
+				"reasoning_effort": "deep"
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Reason",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"reasoningEffort": "deep",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "unknown-effort",
+			"args": {
+				"prompt": "Reason",
+				"reasoning_effort": "unconfigured"
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Reason",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"reasoningEffort": "deep",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "empty-effort",
+			"args": {
+				"prompt": "Reason",
+				"reasoning_effort": ""
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Reason",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "named-agent",
+			"args": {
+				"prompt": "Named",
+				"agent": "authored",
+				"system_prompt": "Must be overridden"
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Named",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"systemPrompt": "Selected agent instructions",
+					"temperature": 0.33,
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "missing-agent",
+			"args": {
+				"prompt": "Missing",
+				"agent": "unavailable"
+			},
+			"calls": [],
+			"expected": {
+				"error": "Agent \"unavailable\" not found"
+			}
+		},
+		{
+			"label": "magi",
+			"args": {
+				"prompt": "Consensus",
+				"agent": "magi"
+			},
+			"calls": [
+				{
+					"kind": "magi",
+					"prompt": "Consensus",
+					"options": {
+						"agent": "magi",
+						"profile": "playbooks",
+						"workspace": "/tmp/selected-workspace",
+						"reasoningEffort": "quick"
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "magi-effort",
+			"args": {
+				"prompt": "Consensus",
+				"agent": "magi",
+				"reasoning_effort": "deep"
+			},
+			"calls": [
+				{
+					"kind": "magi",
+					"prompt": "Consensus",
+					"options": {
+						"agent": "magi",
+						"reasoningEffort": "deep",
+						"profile": "playbooks",
+						"workspace": "/tmp/selected-workspace"
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "tools",
+			"args": {
+				"prompt": "Use tools"
+			},
+			"tools": ["read_file", "tools_list", "read_file"],
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Use tools",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "[subagent: 3 tool calls - read_file, tools_list]\n\nSelected result"
+			}
+		},
+		{
+			"label": "empty-output",
+			"args": {
+				"prompt": "Empty"
+			},
+			"result": "",
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Empty",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": ""
+			}
+		},
+		{
+			"label": "empty-agent",
+			"args": {
+				"prompt": "Generic",
+				"agent": "",
+				"system_prompt": "Own instructions"
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Generic",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"systemPrompt": "Own instructions",
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "invalid-prompt",
+			"args": {
+				"prompt": 42
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "42",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "blank-prompt",
+			"args": {
+				"prompt": " "
+			},
+			"calls": [],
+			"expected": {
+				"error": "prompt is required"
+			}
+		},
+		{
+			"label": "invalid-agent",
+			"args": {
+				"prompt": "Valid",
+				"agent": {
+					"bad": true
+				}
+			},
+			"calls": [],
+			"expected": {
+				"error": "agent must be a string"
+			}
+		},
+		{
+			"label": "invalid-system",
+			"args": {
+				"prompt": "Valid",
+				"system_prompt": 4
+			},
+			"calls": [
+				{
+					"kind": "playbook-agent",
+					"client": {
+						"baseURL": "http://selected-model.fixture/v1",
+						"apiKey": "controlled-key",
+						"priority": "normal"
+					},
+					"model": "selected-model",
+					"prompt": "Valid",
+					"mcpHandles": [
+						{
+							"name": "selected-mcp",
+							"generation": "selected-generation",
+							"tools": []
+						}
+					],
+					"workspace": "/tmp/selected-workspace",
+					"playbookId": "selected-playbook",
+					"playbookCwd": "/tmp/selected-work",
+					"systemPrompt": "4",
+					"reasoningEffort": "quick",
+					"skills": [
+						{
+							"id": "selected-skill",
+							"name": "Selected skill",
+							"description": "Retained skill",
+							"content": "Selected skill body"
+						}
+					],
+					"scope": {
+						"profile": "playbooks",
+						"settings": {}
+					}
+				}
+			],
+			"expected": {
+				"result": "Selected result"
+			}
+		},
+		{
+			"label": "invalid-effort",
+			"args": {
+				"prompt": "Valid",
+				"reasoning_effort": {
+					"bad": true
+				}
+			},
+			"calls": [],
+			"expected": {
+				"error": "reasoning_effort must be a string"
+			}
+		}
+	]
+}

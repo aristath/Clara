@@ -3,7 +3,8 @@ import { join } from "node:path"
 import { PLAYBOOKS_DIR } from "../core/paths"
 import { appRoot } from "../core/app-root"
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
+import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
+import { callTestTool as callBuiltinTool } from "./native-tool-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import type { ToolPermissionScope } from "./permissions"
 function exposedTools(permissionScope: ToolPermissionScope) {
@@ -196,7 +197,7 @@ describe("contextual tools", () => {
 
 	it("does not expose enqueue_task as an LLM tool", () => {
 		const names = getBuiltinToolDefinitions({
-			agentRunner: () => Promise.resolve(""),
+			agentAvailable: true,
 			skills: [{ name: "manage-skills", description: "Manage skills.", content: "Skill body." }],
 		})
 			.filter((tool) => tool.type === "function")

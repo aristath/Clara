@@ -5,7 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { readImageRecipe, imageAvailability, imageCatalogContext } from "./image-recipes"
 import { imageToolDefinition } from "../playbooks/image-tool-definition"
 import { runCommand } from "./shell-exec"
-vi.mock("./shell-exec", () => ({ runCommand: vi.fn() }))
+vi.mock("./shell-exec", async (original) => ({
+	...(await original<typeof import("./shell-exec")>()),
+	runCommand: vi.fn(),
+}))
 vi.mock("../playbooks/definitions", () => ({ getPlaybookByName: () => ({ playbookDir: "/playbook" }) }))
 const files = vi.hoisted(() => new Map<string, string>())
 vi.mock("../playbooks/folder-files", () => ({
@@ -21,10 +24,16 @@ const putRaw = (file: string, content: string) => {
 	writeFileSync(join(imageFolder, file), content)
 }
 const put = (file: string, value: unknown) => putRaw(file, JSON.stringify(value))
-afterEach(() => rmSync(imageFolder, { recursive: true, force: true }))
+afterEach(async () => {
+	const { deletePlaybook } =
+		await vi.importActual<typeof import("../playbooks/definitions")>("../playbooks/definitions")
+	deletePlaybook("generate-clara-image")
+	rmSync(imageFolder, { recursive: true, force: true })
+})
 beforeEach(() => {
 	files.clear()
 	mkdirSync(imageFolder, { recursive: true })
+	putRaw("playbook.js", "// Controlled recipe fixture.\n")
 	put("recipe.json", {
 		default_model: "sketch",
 		default_subjects: [],
@@ -212,4 +221,45 @@ it("keeps healthy choices visible and reports damaged model definitions", () => 
 	putRaw("bad.json", "bad")
 	expect(imageCatalogContext()).toContain("soft | Soft brush")
 	expect(imageCatalogContext()).toContain("Image pipeline broken needs repair")
+})
+
+it("keeps manual adapters in the editor while exposing only presets to the agent", () => {
+	put("drawing.json", {
+		operations: ["generate", "edit"],
+		defaults: { preset: "watercolor" },
+		fields: [
+			{ key: "preset", label: "Preset", catalog: "presets.json" },
+			{ key: "adapters", label: "Adapters", catalog: "brushes.json", agent: false },
+		],
+		properties: Object.fromEntries(
+			["generate", "edit"].map((operation) => [
+				operation,
+				{
+					preset: { type: "string" },
+					adapters: { type: "array", items: { type: "object", properties: { id: { type: "string" } } } },
+				},
+			]),
+		),
+	})
+	put("presets.json", [
+		{
+			id: "watercolor",
+			name: "Watercolor",
+			description: "Soft watercolor with natural faces.",
+			adapters: [{ id: "soft", strength: 1 }],
+			keywords: ["hidden phrase"],
+		},
+	])
+	const catalog = readImageRecipe()
+	expect(catalog.models[0].fields.find((f) => f.key === "adapters")?.choices).toHaveLength(1)
+	const context = imageCatalogContext(catalog)
+	expect(context).toContain("watercolor | Soft watercolor with natural faces.")
+	expect(context).toContain("Default preset: watercolor.")
+	for (const hidden of ["soft |", "hidden phrase", "strength_adapter", "triggers", "content choices for adapters"])
+		expect(context).not.toContain(hidden)
+	for (const name of ["generate_image", "edit_image"] as const) {
+		const tool = imageToolDefinition(name)
+		expect(tool).toMatchObject({ function: { parameters: { properties: { preset: { enum: ["watercolor"] } } } } })
+		expect(tool.type === "function" && tool.function.parameters?.properties).not.toHaveProperty("adapters")
+	}
 })

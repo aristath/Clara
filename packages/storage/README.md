@@ -33,6 +33,10 @@ callers retain a published claim even if its flush needs recovery.
 `SnapshotDirectory` and `DirectoryIdentity.Check` bind retained work to the
 original directory across worker restarts, while allowing ordinary content edits
 and restoration after a temporary outage.
+`FileSnapshot` preserves the existing device/inode and content-version wire
+format. `PrepareDeletion` and `DeletePrepared` share before-image checks for
+workspace and playbook deletion; recovery preserves newer replacements. Domain
+owners still authorize paths, choose unlink/tree removal and retain pending work.
 
 `jsonvalue` owns ordered JavaScript values, numeric and boolean coercion,
 canonical encoding, UTF-16 operations and the existing ordinary-map codecs.

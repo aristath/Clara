@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { SHARED_DIR } from "../core/paths"
 import { contextPNG, seedContextImage } from "../chat/media-context-test-support"
 import * as speech from "../integrations/tts"
-import { getAssetLocalPath } from "../chat/assets"
+import { getAssetLocalPath, saveAssetBuffer, deleteAsset } from "../chat/assets"
 import { normalizeContent } from "@clara/shared"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
@@ -16,10 +16,38 @@ import { presenceStore, PresenceStore } from "../presence/store"
 import { thoughtState } from "../inner-voice/store"
 import * as display from "../display/client"
 import { stopToolJobs } from "./jobs/service"
+import { callTestTool, settleTestTools } from "./native-tool-test-support"
+import type { ToolResult } from "./types"
 
 afterEach(async () => {
 	await stopToolJobs()
 	vi.restoreAllMocks()
+})
+
+it("lets the primary profile manage visible Clara expressions while excluding other profiles", async () => {
+	const expression = await runWithUserContext("clara", () =>
+		saveAssetBuffer(Buffer.from("png"), {
+			filename: "expression.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: { tool: "generate_image" },
+		}),
+	)
+	const call = (name: string, args: Record<string, unknown>, user: string) =>
+		runWithUserContext(user, () => callTestTool(name, args)) as Promise<ToolResult>
+	try {
+		expect(
+			(await call("media_update", { id: expression.id, description: "A shared expression" }, "user-1"))
+				.ok,
+		).toBe(true)
+		expect((await call("media_update", { id: expression.id, description: "Not mine" }, "user-2")).ok).toBe(false)
+		expect((await call("media_get", { id: expression.id, fields: ["description"] }, "clara")).data).toEqual(
+			{ description: "A shared expression" },
+		)
+	} finally {
+		await settleTestTools()
+		await runWithUserContext("clara", () => deleteAsset(expression.id))
+	}
 })
 
 function exposure(run: ChatRun, profile: "chat" | "inner_thought" | "inner_autonomy" = "chat") {

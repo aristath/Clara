@@ -394,3 +394,39 @@ it("dispatches native calls without an execution mode", async () => {
 		expect.objectContaining({ runId: "run" }),
 	)
 })
+
+it.each([true, false, undefined])(
+	"acknowledges a raw immediate result only after explicit publication: %s",
+	async (published) => {
+		mocks.materializeToolResult.mockReturnValue({ contextResult: "Captured" })
+		const toolExposure = exposure()
+		toolExposure.dispatch = vi.fn().mockResolvedValue("Captured")
+		let captured = false
+		toolExposure.acknowledge = vi.fn().mockImplementation(() => {
+			expect(captured).toBe(true)
+			return Promise.resolve()
+		})
+		await executeToolCalls({
+			run: { id: "actual-run", sessionId: "actual-chat", assistantMessageId: 12 } as Parameters<
+				typeof executeToolCalls
+			>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("read_tool_result")],
+			workspace: "/tmp",
+			toolExposure,
+			onParts: (parts) => {
+				if (parts.some((part) => part.type === "tool_result")) {
+					captured = true
+					return published
+				}
+			},
+		})
+		if (published === true)
+			expect(toolExposure.acknowledge).toHaveBeenCalledExactlyOnceWith(
+				"read_tool_result",
+				"call-read_tool_result",
+				{ runId: "actual-run", sessionId: "actual-chat", messageId: 12, workspace: "/tmp" },
+			)
+		else expect(toolExposure.acknowledge).not.toHaveBeenCalled()
+	},
+)

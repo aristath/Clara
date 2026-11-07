@@ -3,6 +3,7 @@ import { GoTransportError } from "../core/go-engine.ts"
 import { encodeGoValues, decodeGoValues } from "../core/go-values.ts"
 import { playbookFailure, type Failure } from "./definition-engine.ts"
 import { playbookQuery } from "./runtime-files/engine.ts"
+import { domainObservations, domainTransport, type DomainReply } from "../core/domain-client.ts"
 
 /** Pure calculations share the existing playbook worker; retries never replay effects. */
 function interpretationRequest(op: string, args: unknown[]) {
@@ -25,6 +26,7 @@ function interpretationRequest(op: string, args: unknown[]) {
 	return encodeGoValues({ domain: "interpretation", op, args: wire(args, []), missing })
 }
 interface Reply<T> {
+	definitionSources?: DomainReply<unknown>["definitionSources"]
 	value: T
 	error?: Failure & { syntax?: string; kind?: string }
 	missing?: (string | number)[][]
@@ -45,9 +47,22 @@ function interpretationResult<T>(reply: Reply<T>, storageErrors = false): T {
 	}
 	return decoded.value
 }
+function hashRequest(request: Record<string, unknown>) {
+	return { domain: "playbook-definition-hash", request, definitionSources: domainObservations().definitionSources }
+}
+function retainHashSources<T>(reply: Reply<T>): Reply<T> {
+	domainObservations({ definitionSources: reply.definitionSources })
+	return reply
+}
+
 export function interpretationCall<T>(op: string, args: unknown[] = []): T {
 	const request = interpretationRequest(op, args)
-	const calculate = () => interpretationResult(playbookQuery<Reply<T>>(request))
+	const calculate = () =>
+		interpretationResult(
+			op === "hash"
+				? retainHashSources(domainTransport<Reply<T>>(hashRequest(request)))
+				: playbookQuery<Reply<T>>(request),
+		)
 
 	try {
 		return calculate()
@@ -59,7 +74,13 @@ export function interpretationCall<T>(op: string, args: unknown[] = []): T {
 
 export async function interpretationCallAsync<T>(op: string, args: unknown[] = []): Promise<T> {
 	const request = interpretationRequest(op, args)
-	const calculate = async () => interpretationResult(await playbookQuery.async<Reply<T>>(request), true)
+	const calculate = async () =>
+		interpretationResult(
+			op === "hash"
+				? retainHashSources(await domainTransport.async<Reply<T>>(hashRequest(request)))
+				: await playbookQuery.async<Reply<T>>(request),
+			true,
+		)
 	try {
 		return await calculate()
 	} catch (error) {

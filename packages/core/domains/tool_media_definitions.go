@@ -5,14 +5,13 @@ import (
 	"path/filepath"
 	"slices"
 
-	playbooks "github.com/aristath/go-playbook-runtime"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
 func arrayValue(value any) []any { values, _ := value.([]any); return values }
 
 func (h *Handler) playbookJSON(folder, name string) (any, error) {
-	file, err := playbooks.ReadDefinitionFile(filepath.Join(h.appRoot, "data/playbooks"), filepath.Join(h.root, "playbooks"), folder, name)
+	file, err := h.definitions.ReadDefinitionFile(filepath.Join(h.appRoot, "data/playbooks"), filepath.Join(h.root, "playbooks"), folder, name)
 	if err != nil {
 		return nil, err
 	}
@@ -65,6 +64,12 @@ func (h *Handler) playbookToolDefinition(folder, name string) (*j.Object, error)
 		pipelines.Set(id, config)
 		if slices.Contains(arrayValue(config.Get("operations")), any(operation)) {
 			properties.Merge(objectValue(objectValue(config.Get("properties")).Get(operation)))
+			for _, value := range arrayValue(config.Get("fields")) {
+				field := objectValue(value)
+				if field.Get("agent") == false {
+					properties.Del(stringValue(field.Get("key")))
+				}
+			}
 		}
 	}
 	modelIDs := []any{}

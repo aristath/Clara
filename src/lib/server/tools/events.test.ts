@@ -1,27 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { __setEventHandleForTests, createEventStore, type EventHandle } from "../events/store"
 import type { ToolResult } from "./types"
-import { eventTools } from "./events"
+import { isolatedToolHome } from "./isolated-tool-test-support"
 
-let event: EventHandle
-
-function tool(name: string) {
-	const found = eventTools.find((entry) => entry.name === name)
-	if (!found) throw new Error(`${name} tool missing`)
-	return found
-}
+let home: Awaited<ReturnType<typeof isolatedToolHome>>
+const tool = (name: string) => home.tool(name)
+beforeEach(async () => {
+	home = await isolatedToolHome()
+})
+afterEach(() => home.close())
 
 describe("event tools", () => {
-	beforeEach(() => {
-		event = createEventStore(":memory:")
-		__setEventHandleForTests(event)
-	})
-
-	afterEach(() => {
-		__setEventHandleForTests(null)
-		event.close()
-	})
-
 	it("adds and queries event items by date blobs", async () => {
 		const created = await tool("event_item_add").execute({
 			title: "Take medication",
@@ -220,22 +208,15 @@ describe("event tools", () => {
 })
 
 it("accepts date strings and additional inclusion rules through the tool interface", async () => {
-	const store = createEventStore(":memory:")
-	__setEventHandleForTests(store)
-	try {
-		await tool("event_item_add").execute({
-			title: "Cook",
-			at: "2026-01-01 09:00",
-			recurrence: { frequency: "weekly", byDay: [{ day: "mo" }] },
-			inclusion_rules: [{ frequency: "monthly", byDay: [{ day: "fr", nthOfPeriod: 1 }] }],
-			additional_dates: ["31/01/2026 09:00"],
-		})
-		const result = (await tool("event_query").execute({ from: "2026-01-01", to: "2026-01-31" })) as ToolResult
-		expect(
-			(result.data as { occurrences: { at: { day: number } }[] }).occurrences.map((row) => row.at.day),
-		).toEqual([2, 5, 12, 19, 26, 31])
-	} finally {
-		__setEventHandleForTests(null)
-		store.close()
-	}
+	await tool("event_item_add").execute({
+		title: "Cook",
+		at: "2026-01-01 09:00",
+		recurrence: { frequency: "weekly", byDay: [{ day: "mo" }] },
+		inclusion_rules: [{ frequency: "monthly", byDay: [{ day: "fr", nthOfPeriod: 1 }] }],
+		additional_dates: ["31/01/2026 09:00"],
+	})
+	const result = (await tool("event_query").execute({ from: "2026-01-01", to: "2026-01-31" })) as ToolResult
+	expect((result.data as { occurrences: { at: { day: number } }[] }).occurrences.map((row) => row.at.day)).toEqual([
+		2, 5, 12, 19, 26, 31,
+	])
 })

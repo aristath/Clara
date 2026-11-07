@@ -1,11 +1,8 @@
 import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { AutomationStorageError } from "../automations/files"
 import { getAutomationStore, type AutomationRule, type AutomationRun, type AutomationStore } from "../automations/store"
-import { executeDomainTool } from "../core/domain-tools.ts"
-import { domainObservations, domainQuery } from "../core/domain-client.ts"
+import { domainQuery } from "../core/domain-client.ts"
 import { automationApplicationQuery } from "../core/agenda-engine"
-import { builtinToolDefinition } from "./native-registry.ts"
-import type { BuiltinTool } from "./types"
 
 type PublicRule = Pick<AutomationRule, "id" | "name" | "enabled" | "trigger" | "action" | "authority" | "revision"> & {
 	cooldown_minutes: number
@@ -74,16 +71,3 @@ export function publicAutomationRun(run: AutomationRun): PublicRun {
 	if (reply.error !== undefined) throw new Error(reply.error)
 	return reply.result
 }
-
-export const automationTools: BuiltinTool[] = ["add", "change", "archive", "query", "history"].map((op) => ({
-	name: `automation_${op}`,
-	get definition() {
-		return builtinToolDefinition(this.name)
-	},
-	async execute(args, ctx) {
-		return await executeDomainTool(`automation_${op}`, args, ctx, {
-			scope: getAutomationStore().files.runtimeContext(),
-			agenda: domainObservations().agenda,
-		})
-	},
-}))

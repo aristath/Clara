@@ -1,7 +1,6 @@
 import { mkdir, rename, writeFile } from "node:fs/promises"
 import { basename, join, resolve } from "node:path"
-import { runCommand } from "./shell-exec"
-import { shellQuote } from "../tools/shell"
+import { runCommand, shellQuote } from "./shell-exec"
 import { appRoot } from "../core/app-root"
 import { currentUserId } from "../core/users"
 import runtime from "../core/runtime-config.ts"

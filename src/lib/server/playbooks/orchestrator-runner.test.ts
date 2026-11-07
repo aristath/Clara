@@ -1,4 +1,5 @@
 import { modelTestClient } from "../llm/http-test-support"
+import { randomUUID } from "node:crypto"
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -10,6 +11,9 @@ import {
 	type OrchestratorRuntime,
 } from "./orchestrator-runner"
 import { createStepControl } from "./step-control"
+import * as registry from "../tools/registry"
+import { stopToolJobs } from "../tools/jobs/service"
+import * as shellExec from "../integrations/shell-exec"
 
 const tempDirs: string[] = []
 afterEach(() => {
@@ -79,7 +83,161 @@ function setup(playbookJs: string, files: Record<string, string> = {}): { playbo
 	return { playbookDir, workDir }
 }
 
+it.each([undefined, "low"])(
+	"retains nested immediate tool identity until the prompt checkpoint, including reasoning override %s",
+	async (reasoningEffort) => {
+		const { playbookDir, workDir } = setup(`await prompt("PROMPT.md", ${JSON.stringify({ reasoningEffort })});`, {
+			"PROMPT.md": "Inspect the controlled job",
+		})
+		const checkpoint = memCheckpoint()
+		const runtime = makeRuntime(playbookDir, workDir, checkpoint)
+		let requests = 0
+		runtime.client = await modelTestClient(() => {
+			requests++
+			return Promise.resolve({
+				async *[Symbol.asyncIterator]() {
+					await Promise.resolve()
+					const delta =
+						requests === 1
+							? {
+									tool_calls: [
+										{
+											index: 0,
+											id: "controlled-status",
+											function: {
+												name: "tool_job_status",
+												arguments: '{"job_id":"missing-controlled-job"}',
+											},
+										},
+									],
+								}
+							: { content: "Saved prompt output" }
+					yield { choices: [{ delta }] }
+				},
+			})
+		})
+		const originalAck = registry.acknowledgeTool
+		let failAck = true
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		const ack = vi.spyOn(registry, "acknowledgeTool").mockImplementation(async (publication) => {
+			expect(checkpoint.get("call:0")).toBe("Saved prompt output")
+			expect(publication.name).toBe("tool_job_status")
+			expect(publication.owner.runId).toBe("probe-run")
+			expect(publication.callId).toBe("/orchestrator/call:0/controlled-status")
+			if (failAck) throw new Error("Controlled lost acknowledgement")
+			await originalAck(publication)
+		})
+		try {
+			for (let attempt = 0; attempt < 2; attempt++) {
+				const gen = runOrchestrator(join(playbookDir, "playbook.js"), runtime)
+				let result = await gen.next()
+				while (!result.done) result = await gen.next()
+				expect(result.value).toBe("Saved prompt output")
+				if (attempt === 0) {
+					expect(ack).toHaveBeenCalledTimes(1)
+					expect(checkpoint.get("call:0:publications")).toContain("controlled-status")
+					failAck = false
+				}
+			}
+			expect(ack).toHaveBeenCalledTimes(2)
+			expect(requests).toBe(2) // Cached prompt replay makes no further model requests.
+			expect(checkpoint.get("call:0:publications")).toBeUndefined()
+		} finally {
+			ack.mockRestore()
+			warn.mockRestore()
+			for (const publication of runtime.toolContext.publications ?? []) await originalAck(publication)
+		}
+	},
+)
+
+it("returns a native loop's final structured result to the M4 helper and replays its checkpoint without repeating children", async () => {
+	const { playbookDir, workDir } = setup("")
+	const path = join(workDir, "accepted-children.txt")
+	writeFileSync(
+		join(playbookDir, "playbook.js"),
+		`await toolResult("foreach", ${JSON.stringify({
+			items: ["a", "b"],
+			concurrency: 1,
+			body: { tool: "write_file", args: { path, content: { $loop: "item" }, append: true } },
+		})});`,
+	)
+	const runtime = makeRuntime(playbookDir, workDir, memCheckpoint())
+	runtime.runId = randomUUID()
+	runtime.signal = AbortSignal.timeout(10_000)
+	try {
+		let saved = ""
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const run = runOrchestrator(join(playbookDir, "playbook.js"), runtime)
+			let result = await run.next()
+			while (!result.done) result = await run.next()
+			expect(JSON.parse(result.value)).toMatchObject({ ok: true, data: { completed: 2 } })
+			expect(readFileSync(path, "utf8")).toBe("ab")
+			if (attempt === 0) saved = result.value
+			else expect(result.value).toBe(saved)
+		}
+	} finally {
+		try {
+			for (const publication of runtime.toolContext.publications ?? [])
+				await registry.acknowledgeTool(publication)
+		} finally {
+			await stopToolJobs()
+		}
+	}
+}, 20_000)
+
 describe("runOrchestrator", () => {
+	it("cancels the same retained native physical callback when its M4 caller aborts", async () => {
+		const { playbookDir, workDir } = setup('await tool("run_shell", {command:"controlled pending process"})')
+		const parent = new AbortController()
+		const runtime = makeRuntime(playbookDir, workDir, memCheckpoint())
+		runtime.runId = randomUUID()
+		runtime.signal = AbortSignal.any([parent.signal, AbortSignal.timeout(10_000)])
+		let signal: AbortSignal | undefined
+		let started!: () => void
+		const ready = new Promise<void>((resolve) => {
+			started = resolve
+		})
+		const process = vi.spyOn(shellExec, "runCommand").mockImplementation((_command, options) => {
+			signal = options.signal
+			started()
+			return new Promise((resolve) => {
+				const cancelled = () =>
+					resolve({
+						stdout: "",
+						stderr: "controlled cancellation",
+						exitCode: null,
+						timedOut: false,
+						signal: null,
+						cancelled: true,
+					})
+				if (signal?.aborted) cancelled()
+				else signal?.addEventListener("abort", cancelled, { once: true })
+			})
+		})
+		const running = (async () => {
+			for await (const event of runOrchestrator(join(playbookDir, "playbook.js"), runtime)) void event
+		})()
+		void running.catch(() => undefined)
+		try {
+			await ready
+			expect(signal).toBeInstanceOf(AbortSignal)
+			parent.abort(new Error("Controlled M4 cancellation"))
+			await expect(running).rejects.toThrow("Controlled M4 cancellation")
+			await vi.waitFor(() => expect(signal?.aborted).toBe(true))
+			expect(process).toHaveBeenCalledTimes(1)
+		} finally {
+			parent.abort()
+			try {
+				await vi.waitFor(async () => {
+					for (const publication of runtime.toolContext.publications ?? [])
+						await registry.acknowledgeTool(publication)
+				})
+			} finally {
+				await stopToolJobs()
+				process.mockRestore()
+			}
+		}
+	}, 20_000)
 	it("renders prompt contexts through Go and replays the completed prompt without another model call", async () => {
 		const { playbookDir, workDir } = setup(
 			`await prompt("PROMPT.md", {useTools:false, context:{name:"{{later}}",later:"α🐶",data:{rows:[0,false,null]},absent:undefined,date:new Date("2026-11-02T10:00Z")}});`,

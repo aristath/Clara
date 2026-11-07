@@ -6,8 +6,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
-import type { SubconciousOptions } from "$lib/server/integrations/subconcious"
-import type { ToolResult } from "$lib/server/tools/types"
+import { randomUUID } from "node:crypto"
+import type OpenAI from "openai"
+import type { ToolContext, ToolPublication, ToolResult } from "$lib/server/tools/types"
 
 let application: ClaraServerHandle
 let front: Awaited<ReturnType<typeof startTestGoHost>>
@@ -18,7 +19,28 @@ let selection = "default"
 const settingChoices = new Map<string, string>()
 let reasoningLevels = ["low", "medium", "xhigh"]
 let defaultReasoningEffort = "medium"
-const requests: SubconciousOptions[] = []
+type SelectionRequest = OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
+	chat_template_kwargs: { enable_thinking: boolean }
+}
+function selectionPrompt(request: SelectionRequest): string {
+	const content = request.messages.find((message) => message.role === "user")!.content
+	if (typeof content !== "string") throw new Error("Reference selector prompt must be text")
+	return content
+}
+const requests: SelectionRequest[] = []
+const publications: ToolPublication[] = []
+async function invokeTool(name: string, args: Record<string, unknown>, context: ToolContext = {}) {
+	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	const { currentUserId } = await import("$lib/server/core/users")
+	return callBuiltinTool(name, args, {
+		...context,
+		invocation: {
+			callId: randomUUID(),
+			owner: { userId: currentUserId(), runId: randomUUID(), workspace: root, parentJobId: context.parentJobId },
+		},
+		publications,
+	})
+}
 const workspaces: string[] = []
 const catalogues: { id: string; description: string }[][] = []
 const ids: Record<string, string> = {}
@@ -84,56 +106,54 @@ beforeAll(async () => {
 				},
 			}),
 	}))
-	const nativeFixture = await modelTestClient(() => {
-		throw new Error("Reference selectors must not call the main LLM")
+	const nativeFixture = await modelTestClient((input) => {
+		const request = input as unknown as SelectionRequest
+		if (request.model !== "subconcious" || request.stream !== false)
+			throw new Error("Reference selectors must not call the main LLM")
+		requests.push(structuredClone(request))
+		const content = selectionPrompt(request)
+		const artifacts = join(root, "playbooks/artifacts/identity-seeds")
+		const workspace = readdirSync(artifacts)
+			.map((dir) => join(artifacts, dir))
+			.filter((dir) => existsSync(join(dir, "available-images.json")))
+			.sort(
+				(a, b) =>
+					statSync(join(a, "available-images.json")).mtimeMs -
+					statSync(join(b, "available-images.json")).mtimeMs,
+			)
+			.at(-1)!
+		const catalogue = JSON.parse(readFileSync(join(workspace, "available-images.json"), "utf8")) as {
+			id: string
+			description: string
+		}[]
+		const sceneMatch = /Scene prompt, as a JSON string:\n("[^\n]+")/.exec(content)
+		if (!sceneMatch) throw new Error("Scene prompt missing")
+		const scene = JSON.parse(sceneMatch[1]) as string
+		const isSetting = content.startsWith("Decide whether")
+		const words = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+		const count = words.indexOf(/Select exactly (\w+)/.exec(content)?.[1] ?? "two") + 1
+		const isClara = catalogue.some((image) => image.id === ids.best)
+		const pool = Object.entries(entityIds).find(([, ids]) =>
+			ids.some((id) => catalogue.some((image) => image.id === id)),
+		)
+		const label = (id: string) => `REF${catalogue.findIndex((image) => image.id === id) + 1}`
+		const output = isSetting
+			? settingChoices.has(scene)
+				? label(settingChoices.get(scene)!)
+				: "NONE"
+			: !isClara
+				? (entitySelections.get(pool![0]) ?? [...pool![1]].reverse()).slice(0, count).map(label).join(", ")
+				: selection === "default"
+					? [ids.third, ids.zero, ids.best].slice(0, count).map(label).join(", ")
+					: selection
+		workspaces.push(workspace)
+		catalogues.push(catalogue.map(({ id, description }) => ({ id, description })))
+		return {
+			model: "subconcious-fixture",
+			choices: [{ message: { role: "assistant", content: output }, finish_reason: "stop" }],
+		}
 	}, "file")
 
-	vi.doMock("$lib/server/integrations/subconcious", async () => ({
-		...(await vi.importActual<typeof import("$lib/server/integrations/subconcious")>(
-			"$lib/server/integrations/subconcious",
-		)),
-		callSubconcious: (request: SubconciousOptions) => {
-			requests.push(structuredClone(request))
-			const content = request.prompt
-			const artifacts = join(root, "playbooks/artifacts/identity-seeds")
-			const workspace = readdirSync(artifacts)
-				.map((dir) => join(artifacts, dir))
-				.filter((dir) => existsSync(join(dir, "available-images.json")))
-				.sort(
-					(a, b) =>
-						statSync(join(a, "available-images.json")).mtimeMs -
-						statSync(join(b, "available-images.json")).mtimeMs,
-				)
-				.at(-1)!
-			const catalogue = JSON.parse(readFileSync(join(workspace, "available-images.json"), "utf8")) as {
-				id: string
-				description: string
-			}[]
-			const sceneMatch = /Scene prompt, as a JSON string:\n("[^\n]+")/.exec(content)
-			if (!sceneMatch) throw new Error("Scene prompt missing")
-			const scene = JSON.parse(sceneMatch[1]) as string
-			const isSetting = content.startsWith("Decide whether")
-			const words = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
-			const count = words.indexOf(/Select exactly (\w+)/.exec(content)?.[1] ?? "two") + 1
-			const isClara = catalogue.some((image) => image.id === ids.best)
-			const pool = Object.entries(entityIds).find(([, ids]) =>
-				ids.some((id) => catalogue.some((image) => image.id === id)),
-			)
-			const label = (id: string) => `REF${catalogue.findIndex((image) => image.id === id) + 1}`
-			const output = isSetting
-				? settingChoices.has(scene)
-					? label(settingChoices.get(scene)!)
-					: "NONE"
-				: !isClara
-					? (entitySelections.get(pool![0]) ?? [...pool![1]].reverse()).slice(0, count).map(label).join(", ")
-					: selection === "default"
-						? [ids.third, ids.zero, ids.best].slice(0, count).map(label).join(", ")
-						: selection
-			workspaces.push(workspace)
-			catalogues.push(catalogue.map(({ id, description }) => ({ id, description })))
-			return Promise.resolve({ model: "subconcious-fixture", output, finish_reason: "stop", elapsed_ms: 1 })
-		},
-	}))
 	vi.doMock("$lib/server/integrations/imagegen", async () => {
 		const original = await vi.importActual<typeof import("$lib/server/integrations/imagegen")>(
 			"$lib/server/integrations/imagegen",
@@ -210,6 +230,10 @@ beforeAll(async () => {
 	const { startClaraServer } = await import("./runtime")
 	application = await startClaraServer({ backgroundServices: false, log: false })
 	front = await startTestGoHost(root)
+	const { settingsMutation } = await import("$lib/server/core/settings-engine")
+	await settingsMutation("save-device", {
+		value: { llmBaseUrl: nativeFixture.baseURL, llmApiKey: nativeFixture.apiKey },
+	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer, getAssetPath } = await import("$lib/server/chat/assets")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
@@ -357,17 +381,24 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+	const { acknowledgeTool } = await import("$lib/server/tools/registry")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const acknowledgements = await Promise.allSettled(
+		publications.map((publication) =>
+			runWithUserContext(publication.owner.userId, () => acknowledgeTool(publication)),
+		),
+	)
 	await (await import("$lib/server/playbooks/queue-worker")).stopPlaybookQueue()
 	await (await import("$lib/server/tools/jobs/service")).stopToolJobs()
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	for (const name of ["paths", "settings"]) vi.doUnmock(`$lib/server/core/${name}`)
-	vi.doUnmock("$lib/server/integrations/subconcious")
 	vi.doUnmock("$lib/server/integrations/imagegen")
 	vi.doUnmock("$lib/server/integrations/videogen")
 	vi.restoreAllMocks()
 	await front?.close()
 	await application?.close()
 	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
+	for (const result of acknowledgements) if (result.status === "rejected") throw result.reason
 })
 
 async function invoke(
@@ -385,7 +416,7 @@ async function invokeAsCurrentUser(
 	reasoningEffort?: string,
 	inputs: Record<string, string | number> = {},
 ) {
-	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	const callBuiltinTool = invokeTool
 	const { getAppHandle } = await import("$lib/server/core/app-store")
 	const firstDirectTool = directTools.length
 	const result = (await callBuiltinTool("run_playbook", {
@@ -402,7 +433,7 @@ async function invokeAsCurrentUser(
 }
 
 it("selects described images by ID and preserves the model order instead of tag-match ranking", async () => {
-	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	const callBuiltinTool = invokeTool
 	expect(await callBuiltinTool("list_playbooks", {})).toMatchObject({
 		data: { playbooks: expect.arrayContaining([expect.objectContaining({ id: "identity-seeds" })]) as unknown[] },
 	})
@@ -414,9 +445,9 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(Object.keys(images[0]).sort()).toEqual(["description", "filename", "id", "tags", "url"])
 	expect(completed.result.text).toContain(completed.output!.trim())
 	expect(completed.run).toMatchObject({ triggeringUserId: "user-1", runAsUserId: "user-1" })
-	expect(requests[before]).toMatchObject({ thinking: false, temperature: 0 })
+	expect(requests[before]).toMatchObject({ chat_template_kwargs: { enable_thinking: false }, temperature: 0 })
 	expect(requests.length - before).toBe(1) // One subconscious model call; code writes the selection file.
-	const promptInput = requests[before].prompt
+	const promptInput = selectionPrompt(requests[before])
 	expect(promptInput).toContain(JSON.stringify("Clara writing in a notebook, seated, with a side braid"))
 	expect(promptInput).toContain(
 		JSON.stringify(
@@ -491,8 +522,8 @@ it.each(["low", "medium", "xhigh"])(
 				.find((item) => item.id === completed.runId)?.reasoningEffort,
 		).toBe(effort)
 		for (const request of requests.slice(before)) {
-			expect(request).toMatchObject({ thinking: false, temperature: 0 })
-			expect(request.prompt).not.toContain("Run mode:")
+			expect(request).toMatchObject({ chat_template_kwargs: { enable_thinking: false }, temperature: 0 })
+			expect(selectionPrompt(request)).not.toContain("Run mode:")
 		}
 	},
 )
@@ -504,7 +535,7 @@ it("uses configurable reasoning labels and omits the completion parameter when r
 		const before = requests.length
 		const completed = await invoke()
 		expect(completed.result.ok).toBe(true)
-		for (const request of requests.slice(before)) expect(request.thinking).toBe(false)
+		for (const request of requests.slice(before)) expect(request.chat_template_kwargs.enable_thinking).toBe(false)
 		reasoningLevels = []
 		const disabledBefore = requests.length
 		const disabled = await invoke("Clara writing", "user-1", "xhigh")
@@ -559,7 +590,7 @@ it("returns exactly two closest references even when the scene has no matching t
 	const completed = await invoke("Clara piloting a submarine through an underwater volcano")
 	expect(completed.result.ok).toBe(true)
 	expect(JSON.parse(completed.output!)).toMatchObject([{ id: ids.zero }, { id: ids.third }])
-	const promptInput = requests.at(-1)!.prompt
+	const promptInput = selectionPrompt(requests.at(-1)!)
 	expect(promptInput).toContain("Select exactly two images, ordered by strongest match to the prompt")
 	expect(promptInput).toContain("best match first, then remaining matches in descending usefulness")
 	expect(promptInput).toContain("Always choose the two")
@@ -670,7 +701,7 @@ async function generateClara(
 ) {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	return runWithUserContext(userId, async () => {
-		const { callBuiltinTool } = await import("$lib/server/tools/registry")
+		const callBuiltinTool = invokeTool
 		const { getAppHandle } = await import("$lib/server/core/app-store")
 		const result = (await callBuiltinTool("run_playbook", {
 			playbook_id: playbookId,
@@ -721,7 +752,7 @@ it("preserves native arrays through public queue storage, nested calls and subpr
 })
 
 async function nativeImage(name: "generate_image" | "edit_image", args: Record<string, unknown>) {
-	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	const callBuiltinTool = invokeTool
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	return runWithUserContext("user-1", () => callBuiltinTool(name, args)) as Promise<ToolResult>
 }
@@ -986,8 +1017,9 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 			prompt: identity.identities[0].description + "\n\nScene Custom workflow.",
 		})
 	} finally {
-		rmSync(identityFolder, { recursive: true, force: true })
-		rmSync(imageFolder, { recursive: true, force: true })
+		const { deletePlaybook } = await import("$lib/server/playbooks/definitions")
+		deletePlaybook("visual-identity")
+		deletePlaybook("generate-clara-image")
 	}
 })
 it.each(["watercolor", "../../video/clara-visual-profile"])(
@@ -1133,7 +1165,7 @@ it("retains an uncertain image receipt after its inner job is retired", async ()
 			)
 			.toEqual([])
 		const before = generations.length
-		const { callBuiltinTool } = await import("$lib/server/tools/registry")
+		const callBuiltinTool = invokeTool
 		const replay = (await callBuiltinTool(
 			"run_playbook",
 			{ playbook_id: "generate-clara-image", inputs: failed.run.inputs },
@@ -1464,7 +1496,7 @@ it("retains an uncertain video receipt after its inner job is retired", async ()
 			)
 			.toEqual([])
 		const before = videoGenerations.length
-		const { callBuiltinTool } = await import("$lib/server/tools/registry")
+		const callBuiltinTool = invokeTool
 		const replay = (await callBuiltinTool(
 			"run_playbook",
 			{ playbook_id: "generate-clara-video", inputs: failed.run.inputs },
@@ -1493,7 +1525,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	try {
 		await runWithUserContext("user-1", async () => {
-			const { callBuiltinTool } = await import("$lib/server/tools/registry")
+			const callBuiltinTool = invokeTool
 			const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
 			const { cancelManualPlaybookRun, startManualPlaybookRun } =
 				await import("$lib/server/playbooks/manual-runs")
@@ -1546,7 +1578,7 @@ it.each([
 				expect.arrayContaining([ids.best, ids.second, ids.third]),
 			)
 			expect(catalogues.at(-1)!).toHaveLength(extra ? 4 : 3)
-			expect(requests.at(-1)!.prompt).toContain(`identity of ${JSON.stringify(person)}`)
+			expect(selectionPrompt(requests.at(-1)!)).toContain(`identity of ${JSON.stringify(person)}`)
 		} finally {
 			await runWithUserContext("user-1", async () => {
 				for (const name of ["best", "second", "third"]) await updateMedia(ids[name], { people: ["Clara"] })
@@ -1599,17 +1631,41 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_get")).toEqual([])
 })
 
-it("supplies the entire bundled catalog before the first image call, without generating an image", async () => {
+it("supplies only the preset catalogue before the first image call, without generating an image", async () => {
 	const { imageCatalogContext } = await import("$lib/server/integrations/image-recipes")
 	const { readFolderPlaybookFile } = await import("$lib/server/playbooks/folder-files")
 	const before = generations.length
-	const entries = JSON.parse(readFolderPlaybookFile("generate-clara-image", "adapters.json").content) as {
+	const entries = JSON.parse(readFolderPlaybookFile("generate-clara-image", "presets.json").content) as {
 		id: string
 	}[]
-	expect(entries.length).toBeGreaterThan(70)
+	expect(entries).toHaveLength(2)
 	const context = imageCatalogContext()
 	for (const entry of entries) expect(context, entry.id).toContain(`${entry.id} | `)
-	expect(context).toContain("Art Deco watercolor style")
+	expect(context).not.toContain("Art Deco watercolor style")
+	expect(context).not.toContain("realism-engine |")
 	expect(context).not.toContain("safetensors")
 	expect(generations).toHaveLength(before)
+})
+
+it.each(["generate_image", "edit_image"] as const)("resolves a preset through the native %s tool", async (name) => {
+	const result = await nativeImage(
+		name,
+		name === "generate_image"
+			? { prompt: "A teapot", entities: [], preset: "watercolor", strength: 0.7 }
+			: { instruction: "Blue shirt", input_path: ids.best, preset: "cel-anime", strength: 0.7 },
+	)
+	expect(result.ok, result.text).toBe(true)
+	expect(generations.at(-1)).toMatchObject(
+		name === "generate_image"
+			? {
+					adapters: [
+						{ id: "realism-engine", strength: 0.8 },
+						{ id: "softwatercolor", strength: 0.7 },
+					],
+				}
+			: { adapters: [{ id: "retroanime", strength: 0.7 }] },
+	)
+	expect(generations.at(-1)!.prompt).toContain(
+		name === "generate_image" ? "Art Deco watercolor style" : "Purple retro anime style",
+	)
 })

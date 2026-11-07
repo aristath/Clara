@@ -342,11 +342,17 @@
 			},
 			{
 				"name": "generate_image",
-				"sha256": "f1f1e51437ab6ed8094324435920011f7f3a525ed7f799c3853de0298ba957ea"
+				"sha256": "729043f816fa772c6da043f037a2a4e9389d74243ef3d4ecf714bd17445aef66",
+				"previousSha256": "7cb65f2db386d8d0fcdcb718fc190459b5975090a6c087e471c3ab5f26c3dddc",
+				"sourceRevision": "9cbda8f1768105b8d86dacde0c7317aa28544536",
+				"change": "Preserve the separately approved image preset policy and hidden agent fields"
 			},
 			{
 				"name": "edit_image",
-				"sha256": "fc22b93565e0ce9f2a78ee3f90f309f9bf5cca6332d63aa6d0ee0aff7adb51d1"
+				"sha256": "4595b9fd69d85e7aa618e177ca3c4d15d686a0dbf50d9e2bfc11456fa6a00081",
+				"previousSha256": "866e5070d7027ab718245eb7696732c5c60c8a5e7f4b3f958d61ac8c083218c4",
+				"sourceRevision": "9cbda8f1768105b8d86dacde0c7317aa28544536",
+				"change": "Preserve the separately approved image preset policy and hidden agent fields"
 			},
 			{
 				"name": "attach_image",
@@ -440,7 +446,10 @@
 	},
 	{
 		"context": {
-			"reasoningLevels": ["low", "high"],
+			"reasoningLevels": [
+				"low",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "sample",
@@ -789,11 +798,17 @@
 			},
 			{
 				"name": "generate_image",
-				"sha256": "f1f1e51437ab6ed8094324435920011f7f3a525ed7f799c3853de0298ba957ea"
+				"sha256": "729043f816fa772c6da043f037a2a4e9389d74243ef3d4ecf714bd17445aef66",
+				"previousSha256": "7cb65f2db386d8d0fcdcb718fc190459b5975090a6c087e471c3ab5f26c3dddc",
+				"sourceRevision": "9cbda8f1768105b8d86dacde0c7317aa28544536",
+				"change": "Preserve the separately approved image preset policy and hidden agent fields"
 			},
 			{
 				"name": "edit_image",
-				"sha256": "fc22b93565e0ce9f2a78ee3f90f309f9bf5cca6332d63aa6d0ee0aff7adb51d1"
+				"sha256": "4595b9fd69d85e7aa618e177ca3c4d15d686a0dbf50d9e2bfc11456fa6a00081",
+				"previousSha256": "866e5070d7027ab718245eb7696732c5c60c8a5e7f4b3f958d61ac8c083218c4",
+				"sourceRevision": "9cbda8f1768105b8d86dacde0c7317aa28544536",
+				"change": "Preserve the separately approved image preset policy and hidden agent fields"
 			},
 			{
 				"name": "attach_image",
@@ -1242,11 +1257,17 @@
 			},
 			{
 				"name": "generate_image",
-				"sha256": "f1f1e51437ab6ed8094324435920011f7f3a525ed7f799c3853de0298ba957ea"
+				"sha256": "729043f816fa772c6da043f037a2a4e9389d74243ef3d4ecf714bd17445aef66",
+				"previousSha256": "7cb65f2db386d8d0fcdcb718fc190459b5975090a6c087e471c3ab5f26c3dddc",
+				"sourceRevision": "9cbda8f1768105b8d86dacde0c7317aa28544536",
+				"change": "Preserve the separately approved image preset policy and hidden agent fields"
 			},
 			{
 				"name": "edit_image",
-				"sha256": "fc22b93565e0ce9f2a78ee3f90f309f9bf5cca6332d63aa6d0ee0aff7adb51d1"
+				"sha256": "4595b9fd69d85e7aa618e177ca3c4d15d686a0dbf50d9e2bfc11456fa6a00081",
+				"previousSha256": "866e5070d7027ab718245eb7696732c5c60c8a5e7f4b3f958d61ac8c083218c4",
+				"sourceRevision": "9cbda8f1768105b8d86dacde0c7317aa28544536",
+				"change": "Preserve the separately approved image preset policy and hidden agent fields"
 			},
 			{
 				"name": "attach_image",
@@ -1680,11 +1701,17 @@
 			},
 			{
 				"name": "generate_image",
-				"sha256": "f1f1e51437ab6ed8094324435920011f7f3a525ed7f799c3853de0298ba957ea"
+				"sha256": "729043f816fa772c6da043f037a2a4e9389d74243ef3d4ecf714bd17445aef66",
+				"previousSha256": "7cb65f2db386d8d0fcdcb718fc190459b5975090a6c087e471c3ab5f26c3dddc",
+				"sourceRevision": "9cbda8f1768105b8d86dacde0c7317aa28544536",
+				"change": "Preserve the separately approved image preset policy and hidden agent fields"
 			},
 			{
 				"name": "edit_image",
-				"sha256": "fc22b93565e0ce9f2a78ee3f90f309f9bf5cca6332d63aa6d0ee0aff7adb51d1"
+				"sha256": "4595b9fd69d85e7aa618e177ca3c4d15d686a0dbf50d9e2bfc11456fa6a00081",
+				"previousSha256": "866e5070d7027ab718245eb7696732c5c60c8a5e7f4b3f958d61ac8c083218c4",
+				"sourceRevision": "9cbda8f1768105b8d86dacde0c7317aa28544536",
+				"change": "Preserve the separately approved image preset policy and hidden agent fields"
 			},
 			{
 				"name": "attach_image",
@@ -1768,7 +1795,10 @@
 		"user": "user-1",
 		"context": {
 			"agentRunner": true,
-			"reasoningLevels": ["none", "high"],
+			"reasoningLevels": [
+				"none",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "test",
@@ -1811,7 +1841,10 @@
 		"context": {
 			"profile": "chat",
 			"agentRunner": true,
-			"reasoningLevels": ["none", "high"],
+			"reasoningLevels": [
+				"none",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "test",
@@ -1854,7 +1887,10 @@
 		"context": {
 			"profile": "inner_thought",
 			"agentRunner": true,
-			"reasoningLevels": ["none", "high"],
+			"reasoningLevels": [
+				"none",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "test",
@@ -1897,7 +1933,10 @@
 		"context": {
 			"profile": "inner_autonomy",
 			"agentRunner": true,
-			"reasoningLevels": ["none", "high"],
+			"reasoningLevels": [
+				"none",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "test",
@@ -1939,7 +1978,10 @@
 		"user": "clara",
 		"context": {
 			"agentRunner": true,
-			"reasoningLevels": ["none", "high"],
+			"reasoningLevels": [
+				"none",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "test",
@@ -1982,7 +2024,10 @@
 		"context": {
 			"profile": "chat",
 			"agentRunner": true,
-			"reasoningLevels": ["none", "high"],
+			"reasoningLevels": [
+				"none",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "test",
@@ -2025,7 +2070,10 @@
 		"context": {
 			"profile": "inner_thought",
 			"agentRunner": true,
-			"reasoningLevels": ["none", "high"],
+			"reasoningLevels": [
+				"none",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "test",
@@ -2068,7 +2116,10 @@
 		"context": {
 			"profile": "inner_autonomy",
 			"agentRunner": true,
-			"reasoningLevels": ["none", "high"],
+			"reasoningLevels": [
+				"none",
+				"high"
+			],
 			"skills": [
 				{
 					"name": "test",

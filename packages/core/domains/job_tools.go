@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	conversations "github.com/aristath/go-conversations"
@@ -68,8 +67,8 @@ func (x *executionRuntime) defaultToolContext(job *j.Object) (*j.Object, error) 
 	if profile == "" {
 		profile = "chat"
 	}
-	return j.New("callId", jobInvocation(job), "invocationId", jobInvocation(job), "executionHost", x.node,
-		"executionCwd", x.handler.appRoot, "directory", filepath.Join(x.handler.root, "users", user, "chats"),
+	return j.New("callId", jobInvocation(job), "invocationId", jobInvocation(job), "executionHost", x.node, "pathsPrepared", true,
+		"executionCwd", x.handler.appRoot,
 		"profile", profile, "sessionId", owner.Get("sessionId"), "messageId", owner.Get("messageId"),
 		"parentJobId", job.Get("id"), "parentIteration", owner.Get("parentIteration"), "playbookRunId", owner.Get("playbookRunId"),
 		"agentRunner", true, "skills", records.Get("skills"), "reasoningLevels", levels,

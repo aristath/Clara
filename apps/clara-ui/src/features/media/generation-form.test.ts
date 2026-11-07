@@ -77,3 +77,22 @@ it("serializes the predecessor's image, framed-video and general-video requests"
 		references: { images: ["image-1"], videos: [], audios: [] },
 	})
 })
+
+it("switches between presets and manual adapter experiments without stale strengths", () => {
+	expect(
+		updateGenerationParameter(
+			{ adapters: [{ id: "soft" }], strength: 0.5, steps: 8 },
+			{ key: "preset", label: "Preset", type: "string" },
+			"cel-anime",
+			"image",
+		),
+	).toEqual({ preset: "cel-anime", steps: 8 })
+	expect(
+		updateGenerationParameter(
+			{ preset: "watercolor", strength: 0.5, steps: 8 },
+			{ key: "adapters", label: "Adapters", type: "array" },
+			[],
+			"image",
+		),
+	).toEqual({ adapters: [], steps: 8 })
+})

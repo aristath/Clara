@@ -73,7 +73,7 @@ and are reused. Missing or unreadable votes leave the review incomplete; the
 aggregator's consensus and tally must agree with the saved votes.
 
 See [tool jobs](tool-jobs.md) for cancellation, recovery, and loop contracts.
-The [contextual implementation](../src/lib/server/tools/contextual.ts) also exposes
+The [contextual implementation](../packages/core/domains/tool_registry.go) also exposes
 `propose_identity_edit`, which obtains a MAGI verdict before saving an identity version.
 
 Playbook prompt steps use a separate tool-loop context. Their inline agent

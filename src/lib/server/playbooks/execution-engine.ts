@@ -1,4 +1,5 @@
 import { isInnerProfile } from "@clara/shared"
+import { toolJobRunId } from "../tools/jobs/service"
 import type { Settings } from "$lib/types/settings"
 import { routeModel } from "../llm/model-routing"
 import { acquireMcpPool } from "../integrations/mcp-pool"
@@ -28,6 +29,7 @@ export async function* executeExecutionTarget(
 	resume?: PlaybookExecutionResumeState,
 	options: ExecutionOptions = {},
 ): AsyncGenerator<ExecutionEvent> {
+	const invocationRunId = options.runId ?? toolJobRunId()
 	const resolved = expandSettings(settings)
 	const toolPermissionScope: ToolPermissionScope = options.toolPermissionScope
 		? { ...options.toolPermissionScope, settings: resolved }
@@ -75,6 +77,7 @@ export async function* executeExecutionTarget(
 						playbookCwdResolver,
 						playbookDir: target.playbookDir,
 						runId: options.runId,
+						invocationRunId,
 						reasoningEffort: effectiveReasoningEffort,
 						toolPermissionScope,
 						resume,

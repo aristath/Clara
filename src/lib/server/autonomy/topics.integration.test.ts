@@ -8,7 +8,7 @@ import * as settingsModule from "../core/settings"
 import * as runner from "../chat/runner"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { chatStore } from "../chat/file-store"
-import { callBuiltinTool } from "../tools/registry"
+import { callTestTool as callBuiltinTool } from "../tools/native-tool-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import type { Settings } from "@clara/shared"
 
@@ -40,6 +40,7 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 		release = resolve
 	})
 	const calls: string[] = []
+	const completions: Promise<void>[] = []
 	vi.spyOn(runner, "startPersistentChatRun").mockImplementation(({ sessionId }, runId) => {
 		const id = sessionId
 		calls.push(id)
@@ -69,6 +70,7 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 			run.assistantContent = "An exploration in this thread."
 			await finishRun(run, "done")
 		})()
+		completions.push(completion)
 		return { run, completion }
 	})
 	writeTopic("garden.md", "Garden questions.", true)
@@ -81,21 +83,23 @@ it("discovers topic files, serializes turns, follows edits and preserves per-top
 	await reloadAutonomyTimers()
 	expect(calls).toHaveLength(1)
 	release()
+	await completions[0]
 	await vi.advanceTimersByTimeAsync(5)
 	expect(calls).toHaveLength(2)
+	await completions[1]
 	const handle = chatStore("clara")
 	const names = calls.map((id) => parseAutonomySessionMetadata(handle.session(id)?.meta)?.system.topic)
 	expect(names).toEqual(["garden.md", "music.md"])
 	const garden = { kind: "generic" as const, userId: "clara", topic: "garden.md" }
 	const music = { ...garden, topic: "music.md" }
 	expect(autonomySchedules.read(garden)?.lastRestMinutes).toBe(1)
-	expect(autonomySchedules.read(music)?.lastRestMinutes).toBe(2)
+	await vi.waitFor(() => expect(autonomySchedules.read(music)?.lastRestMinutes).toBe(2))
 	await stopAutonomy()
 	startAutonomy()
 	await vi.advanceTimersByTimeAsync(599000)
 	expect(calls).toHaveLength(2)
 	await vi.advanceTimersByTimeAsync(1010)
-	expect(calls).toHaveLength(5)
+	await vi.waitFor(() => expect(calls).toHaveLength(5))
 	expect(calls.filter((id) => parseAutonomySessionMetadata(handle.session(id)?.meta)?.system.topic)).toEqual([
 		calls[0],
 		calls[1],

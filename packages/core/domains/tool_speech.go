@@ -235,7 +235,7 @@ func (h *Handler) speechToolStep(ctx context.Context, q *j.Object) *j.Object {
 		if message == "" {
 			message = "Speech JSON is invalid"
 		}
-		return h.speechFailure(ctx, q, j.New("error", message))
+		return h.speechFailure(ctx, q, j.New("error", message, "name", "SyntaxError"))
 	default:
 		return h.speechFailure(ctx, q, j.New("error", "Unknown speech tool continuation"))
 	}

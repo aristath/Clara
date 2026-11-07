@@ -3,7 +3,8 @@ import { expandBasePath, expandPlaybookCwdPath } from "../core/workspace"
 import { ensurePlaybookWorkspace } from "./durable-run-state"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
-import { formatExecResult } from "../tools/shell"
+import { persistConversationState } from "../chat/state-engine"
+import { toolRegistry } from "../tools/native-registry"
 import { runShell } from "../integrations/shell"
 import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
@@ -62,7 +63,9 @@ export async function runPreparedShellStep(
 		},
 		signal,
 	)
-	const output = await formatExecResult(stdout, stderr, exitCode)
+	const output = await persistConversationState<string>(() =>
+		toolRegistry("shell-output", { stdout, stderr, exitCode }),
+	)
 	return { output, exitCode }
 }
 

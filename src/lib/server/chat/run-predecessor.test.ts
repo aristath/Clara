@@ -1,5 +1,5 @@
 import { compareRunPredecessor } from "./run-predecessor-comparison"
-import { it, vi } from "vitest"
+import { expect, it, vi } from "vitest"
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs"
 import { join, relative } from "node:path"
 import { runWithUserContext, currentUserId, userDataDir } from "../core/users"
@@ -97,6 +97,12 @@ function view(run: runs.ChatRun) {
 		acceptingSteers,
 	})
 }
+// The caller now uses an explicit publication acknowledgement. Keep the
+// predecessor's void return while still comparing every event and saved record.
+function publishParts(...args: Parameters<typeof runs.emitRunParts>): void {
+	expect(runs.emitRunParts(...args)).toBe(true)
+}
+
 it("matches actual TS run lifecycle decisions, event ordering and saved records", () => {
 	vi.useFakeTimers()
 	const cases: unknown[] = []
@@ -212,7 +218,7 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 		})
 		scenario("mixed-output", (run, record) => {
 			record("parts", () =>
-				runs.emitRunParts(run, [
+				publishParts(run, [
 					{ type: "text", text: "First" },
 					{ type: "tool_call", id: "call", name: "fixture", args: { value: 3 } },
 					{ type: "tool_result", id: "call", name: "fixture", result: "Saved" },
@@ -260,7 +266,7 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 			const checkpoint = runs.beginRunAttempt(run)
 			record("attempt", () => {
 				runs.emitRunText(run, "Failed prose")
-				runs.emitRunParts(run, [
+				publishParts(run, [
 					{ type: "tool_call", id: "accepted", name: "fixture", args: {} },
 					{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved" },
 					{ type: "image", assetId: "saved", filename: "image.png", mimeType: "image/png" },
@@ -279,7 +285,7 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 		scenario("failed-flush", (run, record) => {
 			failure.remaining = 1
 			record("failed", () =>
-				runs.emitRunParts(run, [{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved" }]),
+				publishParts(run, [{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved" }]),
 			)
 			record("finish", () => {
 				runs.emitRunText(run, "Retained")
@@ -312,7 +318,7 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 				})
 				jobs.claim(job.id)
 				jobs.finish(job.id, "succeeded", { ok: true, text: "Saved result" })
-				runs.emitRunParts(run, [
+				publishParts(run, [
 					{ type: "tool_call", id: "call", name: "write_file", args: {} },
 					{ type: "tool_result", id: "call", name: "write_file", result: "Saved result" },
 				])
@@ -352,7 +358,7 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 			true,
 		)
 		scenario("recovery", (run, record) => {
-			record("partial", () => runs.emitRunParts(run, [{ type: "text", text: "Partial" }]))
+			record("partial", () => publishParts(run, [{ type: "text", text: "Partial" }]))
 			record("canonical-restart", () => {
 				const files = new FileChatStore(chatStore().directory, currentUserId(), false)
 				recoverFileChats(files, 1700000001000)

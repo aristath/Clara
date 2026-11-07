@@ -76,8 +76,9 @@ and intentional conversation deletion remain definitive. Restoring opaque source
 observations performs no filesystem access; each operation validates its source
 when needed, keeping independent documentation reads usable after replacement.
 Permission changes during a cwd callback are checked before starting a mutation;
-accepted local publication continues through cancellation. Remaining callbacks
-and production execution-host wiring are still tracked by M3.3/M3.4.
+accepted local publication continues through cancellation. The production registry facade and callers use this entry point. The execution-host
+handoff remains M3.4; finite physical adapters and their removal milestones are
+listed in [the tool handoff](../../docs/go-tool-registry-handoff.md).
 
 The identity-reference callback emits `subconscious-completion` with plain
 `client`, `params` and `options`. Its host returns `{completion, elapsed_ms}` or
@@ -88,13 +89,12 @@ and remaining background callers. Topic mutations retain their result before the
 timers. Follow-up source/run snapshots and native privacy checks share the
 conversation owner. Notifications retain canonical deduplication and deletion
 observations before posting, then publish subscriptions without posting again.
-These producers do not complete the remaining callback/facade cutover.
+Their tool policy and result shaping are native; their background services remain M5 work.
 
-Workflow tools return `next.effect` with `kind: "workflow"`, their prepared
-`name`/`args`, and plain `context`. The M3.4 driver must use the current canonical
-job and existing workflow policy; this entry point does not register another job
-or coordinator. The returned outcome uses the same completion and acknowledgement
-receipt as other tools. Production workflow integration remains in progress.
+Workflow tools use native producers for manual runs, media generation, selected
+agents and loop result readers. They dispatch through the canonical execution
+host and its current job linkage, receipts and resource leases. The remaining M4
+script/model runner is a finite physical adapter, not a second tool callback.
 
 Automation tools use the existing `agenda.Automations` owner and runtime file
 handle. One native `ruleStage` returns its public value and existing prepared
@@ -107,9 +107,12 @@ transaction adapter until those callers move.
 
 MCP presentation also uses this registry: canonical names, collision hashing,
 provider descriptions, localization and nested schemas have one native owner.
+The same owner builds the `tools_list` discovery schema and localized group
+presentation from the conversation owner's authorized groups.
 The adapter reattaches the original live handle by its returned index, preserving
-connection identity. Native invocation emits `mcp-connect`, retains the acquired
-generation, checks current permissions, then emits `mcp-call` or fallback
+connection identity. Native invocation emits `mcp-connect`, borrows the selected
+generation through the existing pool lease until caller publication, checks
+current permissions, then emits `mcp-call` or fallback
 `mcp-search`. Raw outcomes and stable image IDs are retained before publication
 through the shared media owner. Repair cannot repeat the provider call.
 
@@ -141,15 +144,16 @@ Queued jobs without a selected binding request the same `mcp-connect` effect;
 the physical holder returns `{handles: [...]}`. Native code retains that one
 leased discovery and resolves its exact canonical name before authorization and
 execution. Recovery neither guesses a server prefix nor reconnects another pool.
-The physical holder and production MCP callback cutover remain M3.4 integration
-work; legacy internal MCP clients still retain their current adapter.
+The physical holder uses the integrated execution host. Foreground, generic-agent,
+queued and playbook callers use this shared native invocation path. Independent
+background MCP clients retain their service adapter until M5.
 
 The lighting producer emits only finite `lighting` effects with plain controller
 arguments. Native validation and result formatting reuse the existing invocation
 receipt. The dedicated M5.6 adapter calls the current lighting controller and
 returns raw state; it owns neither tool policy nor another hardware/store owner.
-Production driver integration and removal of the legacy lighting callbacks remain
-open. Catalog ordering shares the workspace owner's ICU comparator,
+The production driver uses this adapter and the legacy lighting tool callbacks
+are removed. Catalog ordering shares the workspace owner's ICU comparator,
 including UTF-16 names; there is no separate application sorting policy. Nested lighting schemas read their configured description strings from the
 same native loader; argument normalization needs no description-file access.
 

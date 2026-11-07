@@ -6,18 +6,28 @@ import { afterEach, beforeEach, expect, it } from "vitest"
 import { randomUUID } from "node:crypto"
 
 const state = { root: "", user: "" }
-import { runWithUserContext } from "../core/users"
+import { runWithUserContext, userDataDir } from "../core/users"
 import { deleteAsset, saveAssetBuffer } from "./assets"
 import { toolMediaMessages, toPlanningWireMessages, toWireMessages, type IncomingChatMessage } from "./messages"
 import { estimateTokens } from "./context-budget"
-import { mediaTools } from "../tools/media"
+import { testTool, settleTestTools } from "../tools/native-tool-test-support"
 
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-video-observations-"))
 	state.user = "video-" + randomUUID()
 })
 afterEach(async () => {
-	await rm(state.root, { recursive: true, force: true })
+	try {
+		await settleTestTools()
+	} finally {
+		await Promise.all([
+			rm(state.root, { recursive: true, force: true }),
+			rm(
+				own(() => userDataDir()),
+				{ recursive: true, force: true },
+			),
+		])
+	}
 })
 
 const own = <T>(fn: () => T) => runWithUserContext(state.user, fn)
@@ -89,7 +99,7 @@ it("views saved animations without file tools and rejects another user's asset o
 	const video = await save()
 	const gif = await save("image/gif", "loop.gif")
 	const image = await save("image/png", "still.png")
-	const view = mediaTools.find((tool) => tool.name === "view_video")!
+	const view = testTool("view_video")
 	for (const asset of [video, gif]) {
 		const result = await own(() => view.execute({ asset_id: asset.id }))
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: asset.id }] })

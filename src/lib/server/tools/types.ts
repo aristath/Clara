@@ -1,9 +1,12 @@
 import { toolRegistry } from "./native-registry.ts"
-import type OpenAI from "openai"
+import type { JobOwner } from "./jobs/model"
+import type { ToolPermissionScope } from "./permissions"
+import type { ModelClient } from "../llm/native-request"
+import type { MCPClientHandle } from "../integrations/mcp"
 import type { ImagePart } from "@clara/shared"
 import type { SpeechSettings } from "@clara/shared/speech"
 import type { Skill } from "../instructions/skills"
-import type { ToolPermissionProfileId } from "$lib/types/settings"
+import type { Settings, ToolPermissionProfileId } from "$lib/types/settings"
 import { llmString } from "../llm/strings"
 import { normalizeBoolean, normalizeNumber } from "./argument-normalization"
 
@@ -36,7 +39,31 @@ export interface AgentRunOpts {
 	workspace?: string
 }
 
+export interface ToolPublication {
+	name: string
+	callId: string
+	owner: JobOwner
+}
+
 export interface ToolContext {
+	/** The current host can execute the canonical agent workflow. */
+	agentAvailable?: boolean
+	/** Selected M4 model context consumed by the native child loop. */
+	agentRuntime?: {
+		client: ModelClient
+		model: string
+		mcpHandles: MCPClientHandle[]
+		playbookCwd: string
+		reasoningEffort?: string | null
+		reasoningSettings?: Pick<Settings, "reasoningLevels" | "defaultReasoningEffort">
+	}
+	/** Actual caller identity; never recovered by parsing invocationId. */
+	invocation?: Pick<ToolPublication, "callId" | "owner">
+	permissionScope?: ToolPermissionScope
+	/** Plain receipts owned by the existing caller's publication lifecycle. */
+	publications?: ToolPublication[]
+	/** The caller already expanded these arguments with its live cwd resolver. */
+	pathsPrepared?: boolean
 	/** Set by the inline runtime, never by model arguments. */
 	/** Runtime-owned stable invocation identity, shared by immediate and recovered execution. */
 	invocationId?: string
@@ -57,15 +84,6 @@ export interface ToolContext {
 	parentIteration?: number
 	/** Model-supported effort names, ordered lowest to highest. */
 	reasoningLevels?: string[]
-	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
-}
-
-export interface BuiltinTool {
-	name: string
-	definition: OpenAI.Chat.ChatCompletionTool
-	// Handlers may be synchronous: many tools just read/write local state with nothing
-	// to await. The registry always awaits the result, so a plain value is fine.
-	execute: (args: Record<string, unknown>, ctx?: ToolContext) => Promise<string | ToolResult> | string | ToolResult
 }
 
 export function toolResultToText(result: string | ToolResult): string {

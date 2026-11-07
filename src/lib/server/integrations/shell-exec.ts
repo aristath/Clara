@@ -1,5 +1,9 @@
 import { openNativeProcess } from "./process-runtime"
 
+export function shellQuote(value: string): string {
+	return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
 export interface ShellExecResult {
 	stdout: string
 	stderr: string

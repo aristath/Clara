@@ -225,4 +225,5 @@ func (h *Handler) Close() {
 	h.closeNotifications()
 	_ = h.agenda.Close()
 	h.settings.Close()
+	h.definitions.Close()
 }

@@ -3,13 +3,25 @@ import { domainQuery } from "../core/domain-client.ts"
 import { restoreUndefined } from "../core/go-values.ts"
 import type { ToolContext } from "./types.ts"
 
-/** Live callbacks remain in the execution host; only their availability crosses. */
+/** The execution host retains live effects; only selected data crosses. */
 export function toolContextData(ctx?: ToolContext) {
 	return {
 		profile: ctx?.profile,
+		permissionScope: ctx?.permissionScope,
+		invocationId: ctx?.invocationId,
+		messageId: ctx?.messageId,
+		playbookId: ctx?.playbookId,
+		playbookRunId: ctx?.playbookRunId,
+		modelFacing: ctx?.modelFacing,
+		maxResultBytes: ctx?.maxResultBytes,
+		sessionId: ctx?.sessionId,
+		parentJobId: ctx?.parentJobId,
+		parentIteration: ctx?.parentIteration,
+		pathsPrepared: ctx?.pathsPrepared,
 		reasoningLevels: ctx?.reasoningLevels,
 		skills: ctx?.skills,
-		agentRunner: !!ctx?.agentRunner,
+		agentRunner: ctx?.agentAvailable === true || !!ctx?.agentRuntime,
+		agentRuntime: ctx?.agentRuntime,
 	}
 }
 

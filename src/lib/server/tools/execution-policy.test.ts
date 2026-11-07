@@ -11,7 +11,7 @@ import policies from "../../../../data/tools/execution.json"
 it("explicitly covers every registered builtin, contextual and reviewed MCP tool", () => {
 	const definitions = getBuiltinToolDefinitions({
 		skills: [{ name: "example", id: "example", description: "", content: "" }],
-		agentRunner: () => Promise.resolve("answer"),
+		agentAvailable: true,
 	})
 	for (const d of definitions)
 		if (d.type === "function") expect(policies, d.function.name).toHaveProperty(d.function.name)

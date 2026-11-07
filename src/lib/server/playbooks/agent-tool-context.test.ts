@@ -9,13 +9,10 @@ describe("createAgentToolContext", () => {
 			client: {} as ModelClient,
 			model: "test-model",
 			mcpHandles: [],
-			workspace: "/tmp",
 			playbookId: "test-playbook",
 			playbookCwd: "/tmp/test-playbook",
-			playbookCwdResolver: (playbookId) => `/tmp/${playbookId}`,
 			reasoningEffort: "medium",
 			toolPermissionScope: { profile: "chat", settings: {} },
-			signal: () => undefined,
 			skills: [
 				{
 					id: "create-skill",

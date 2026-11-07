@@ -9,14 +9,14 @@ import { runNestedPlaybook } from "$lib/server/playbooks/nested-playbook"
 import { readPlaybookRun } from "$lib/server/playbooks/read-run"
 
 export async function manualPlaybookEffect(
-	effect: { playbookId: string; inputs: Record<string, unknown>; reasoning_effort?: unknown },
+	effect: { playbookId: string; inputs: Record<string, unknown>; runId?: string; reasoning_effort?: unknown },
 	job: ToolJob,
 	signal: AbortSignal,
 ) {
 	signal.throwIfAborted()
 	const { playbookRunId } = await startManualPlaybookRun({
 		playbookId: effect.playbookId,
-		runId: job.id,
+		runId: effect.runId ?? job.id,
 		triggeringUserId: currentUserId(),
 		body: { inputs: effect.inputs, reasoning_effort: effect.reasoning_effort },
 	})

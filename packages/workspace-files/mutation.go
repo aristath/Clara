@@ -10,11 +10,7 @@ import (
 
 // Core retains this Go-authored snapshot until the mutation's reply arrives.
 // It is transport state only; it never becomes another filesystem record.
-type fileState struct {
-	ID      string `json:"id"`
-	Version string `json:"version"`
-	Payload string `json:"payload"`
-}
+type fileState = storage.FileSnapshot
 type mutationState struct {
 	Key         string     `json:"key,omitempty"`
 	Root        string     `json:"root"`
@@ -23,36 +19,15 @@ type mutationState struct {
 	Destination *fileState `json:"destination,omitempty"`
 }
 
-func fileID(info os.FileInfo) string {
-	stat := info.Sys().(*syscall.Stat_t)
-	return fmt.Sprintf("%d:%d", stat.Dev, stat.Ino)
-}
-
-func observe(path string) (*fileState, error) {
-	info, err := storage.Lstat(path)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return snapshot(info), nil
-}
-func snapshot(info os.FileInfo) *fileState {
-	stat := info.Sys().(*syscall.Stat_t)
-	payload := fmt.Sprintf("%d:%d:%d:%d", info.Size(), info.Mode(), info.ModTime().Unix(), info.ModTime().Nanosecond())
-	return &fileState{
-		ID:      fileID(info),
-		Payload: payload,
-		Version: fmt.Sprintf("%s:%d:%d", payload, stat.Ctim.Sec, stat.Ctim.Nsec),
-	}
-}
+func fileID(info os.FileInfo) string          { return storage.FileID(info) }
+func observe(path string) (*fileState, error) { return storage.SnapshotFile(path) }
+func snapshot(info os.FileInfo) *fileState    { return storage.SnapshotFileInfo(info) }
 func sameState(a, b *fileState) bool {
 	return a == nil && b == nil || a != nil && b != nil && a.ID == b.ID && a.Version == b.Version
 }
 func sameFile(a, b *fileState) bool { return a != nil && b != nil && a.ID == b.ID }
 func mutationChanged() error {
-	return errors.New("Files changed while the operation was pending; current files were preserved. Refresh before retrying.")
+	return storage.ErrFilesChanged
 }
 func (w Workspace) prepareMutation(q Request) (*mutationState, error) {
 	root, err := storage.Stat(w.Root)
@@ -118,6 +93,16 @@ func (w Workspace) mutate(q Request) (any, error) {
 	if q.Before == nil {
 		return nil, errors.New("Workspace mutation requires its prepared file identities")
 	}
+	if q.Op == "delete" {
+		before := &storage.DeletionState{Root: q.Before.Root, Source: q.Before.Source}
+		if err := storage.DeletePrepared(w.Root, t.absolute, before, q.Recovering, func(string) error {
+			_, err := w.Delete(q.Path) // Recheck the owner's authorization at publication.
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		return map[string]string{"path": t.relative}, nil
+	}
 	root, err := storage.Stat(w.Root)
 	if err != nil {
 		return nil, err
@@ -152,14 +137,6 @@ func (w Workspace) mutate(q Request) (any, error) {
 			return nil, errors.New("Destination already exists")
 		}
 		return w.Rename(q.Path, q.NextPath)
-	case "delete":
-		if q.Recovering && (current == nil || !sameFile(current, q.Before.Source)) {
-			return map[string]string{"path": t.relative}, nil
-		}
-		if !sameState(current, q.Before.Source) {
-			return nil, mutationChanged()
-		}
-		return w.Delete(q.Path)
 	default:
 		return nil, fmt.Errorf("Unknown workspace mutation %s", q.Op)
 	}

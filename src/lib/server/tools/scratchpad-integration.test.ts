@@ -2,6 +2,8 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, it, vi } from "vitest"
+import { randomUUID } from "node:crypto"
+import type { ToolPublication } from "./types"
 
 it("executes all five tools through Go with isolated authenticated user roots", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "clara-scratchpad-tools-"))
@@ -12,14 +14,24 @@ it("executes all five tools through Go with isolated authenticated user roots", 
 		USERS_DIR: join(directory, "users"),
 		SHARED_DIR: join(directory, "shared"),
 	}))
+	const publications: ToolPublication[] = []
+	let cleanupFailure: unknown
+	const signal = AbortSignal.timeout(15_000)
 	try {
-		const { scratchpadTools } = await import("./scratchpad.ts")
-		const { runWithUserContext } = await import("../core/users.ts")
+		const { callBuiltinTool } = await import("./registry")
+		const { runWithUserContext, currentUserId } = await import("../core/users.ts")
 		const run = async (user: string, name: string, args: Record<string, unknown>) => {
-			const tool = scratchpadTools.find((t) => t.name === name)
-			if (!tool) throw new Error("Missing tool " + name)
-			const reply = await runWithUserContext(user, () => tool.execute(args))
-			if (typeof reply === "string") throw new Error("Expected structured result")
+			const reply = await runWithUserContext(user, () =>
+				callBuiltinTool(name, args, {
+					signal,
+					invocation: {
+						callId: randomUUID(),
+						owner: { userId: currentUserId(), runId: randomUUID(), workspace: directory },
+					},
+					publications,
+				}),
+			)
+			if (!reply || typeof reply === "string") throw new Error("Expected structured result")
 			expect(reply.ok).toBe(true)
 			return reply
 		}
@@ -64,8 +76,27 @@ it("executes all five tools through Go with isolated authenticated user roots", 
 		)
 		expect((await run("Beta", "scratchpad_read", { path: "nested/note.txt" })).text).toBe("beta")
 	} finally {
-		vi.doUnmock("../core/paths.ts")
-		vi.resetModules()
-		await rm(directory, { recursive: true, force: true })
+		try {
+			const { acknowledgeTool } = await import("./registry")
+			const { runWithUserContext } = await import("../core/users.ts")
+			const settled = await Promise.allSettled(
+				publications.map((publication) =>
+					runWithUserContext(publication.owner.userId, () => acknowledgeTool(publication)),
+				),
+			)
+			cleanupFailure = settled.find((result) => result.status === "rejected")?.reason
+		} finally {
+			try {
+				await (await import("./jobs/service")).stopToolJobs()
+			} finally {
+				vi.doUnmock("../core/paths.ts")
+				vi.resetModules()
+				await rm(directory, { recursive: true, force: true })
+			}
+		}
 	}
-})
+	if (cleanupFailure)
+		throw cleanupFailure instanceof Error
+			? cleanupFailure
+			: new Error("Scratchpad fixture acknowledgement failed", { cause: cleanupFailure })
+}, 20_000)

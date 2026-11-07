@@ -9,6 +9,21 @@ The package also owns folder definitions, metadata patches, file editing, comple
 copy-on-first-edit overrides, creation, and deletion. Markdown prompt files remain
 ordinary sibling files; standalone Markdown definitions are not supported.
 
+Go Core composes one definition engine for editors, registry/schema discovery,
+tool metadata and content hashes. The execution store and supervisor remain
+separate owners. Positive directory/file observations travel as opaque
+`definitionSources` through the surviving host. Missing known copies become
+repair entries rather than bundled defaults; healthy definitions remain usable.
+Canonical edits can repair individual files independently. Hashing observes the
+actual source extensions, including nested helpers.
+
+Deletion retains its native before-image before publication. Folder deletion
+retires the original into the existing hidden temporary-directory format before
+recursive cleanup. Recovery finishes that original deletion while preserving a
+newer replacement and its observations. Shared storage supplies identity checks;
+this owner supplies authorization and source invalidation. Other definition edits
+retain their existing non-replayed uncertain-outcome behavior.
+
 The package owns execution storage, sequencing, branches, loops, checkpoints,
 run admission, queued-run preparation and recovery decisions. Core provides
 physical model/tool calls, live streams, AbortControllers, timers and the Node

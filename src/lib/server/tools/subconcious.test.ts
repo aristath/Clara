@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { callBuiltinTool, getBuiltinToolDefinitions } from "./registry"
+import { getBuiltinToolDefinitions } from "./registry"
+import { callTestTool as callBuiltinTool } from "./native-tool-test-support"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"

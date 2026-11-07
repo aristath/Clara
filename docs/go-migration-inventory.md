@@ -17,6 +17,14 @@ application code or instructions to restore a second UI. Framework-independent
 browser helpers now belong to the native UI. Remaining application TypeScript
 and backend handoffs are still tracked by M6.4–M6.5 and the domain milestones.
 
+## Tool registry migration update
+
+The M3.3 implementation moves tool definitions, policy, callbacks and result
+shaping into Go Core; [the tool handoff](go-tool-registry-handoff.md) records
+caller ownership and the finite remaining physical adapters. Integration and
+release status remain tracked in the roadmap. The path census below stays the
+dated M0.2 baseline, including subsequently removed tool modules.
+
 ## Baseline and coverage
 
 Baseline: `6c51c7c824b4e72d920668d438e5e0d297f114e1` (merged image adapter details,

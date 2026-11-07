@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { imageTools } from "./images"
-
-function tool(tools: { name: string; execute: (args: Record<string, unknown>) => unknown }[], name: string) {
-	const found = tools.find((entry) => entry.name === name)
-	if (!found) throw new Error(`${name} tool missing`)
-	return found
-}
+import { testTool } from "./native-tool-test-support"
 
 describe("tool argument validation", () => {
 	it("rejects non-string image paths before reading files", async () => {
-		await expect(tool(imageTools, "attach_image").execute({ path: { local: "/tmp/a.png" } })).rejects.toThrow()
+		await expect(testTool("attach_image").execute({ path: { local: "/tmp/a.png" } })).rejects.toThrow()
 	})
 })

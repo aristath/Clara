@@ -8,6 +8,7 @@ import { jobProviderEffect } from "./job-effects"
 import { getResolvedMcpTools, type MCPClientHandle } from "$lib/server/integrations/mcp"
 import { mcpGenerationIds } from "$lib/server/integrations/mcp-engine"
 import { CLARA_DIR } from "$lib/server/core/paths"
+import { callBuiltinTool, callTool, acknowledgeTool, type ToolContext } from "$lib/server/tools/registry"
 import { invokeNativeTool, acknowledgeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { enableTestCoreEffects, restartTestCoreOwner } from "./test-core-owner"
 
@@ -212,6 +213,31 @@ it("keeps the real selected lease and raw result through actual Core loss until 
 	} finally {
 		if (captured && !published) await acknowledgeNativeTool(input)
 		await current?.release()
+		await source.release()
+	}
+})
+
+it("resolves a raw MCP alias before admitting its canonical invocation under the same caller identity", async () => {
+	const original = await fixture("Canonical alias result")
+	const source = await acquireMcpPool([original.config])
+	settings.value = { mcpServers: [original.config] }
+	await enableTestCoreEffects(CLARA_DIR)
+	const context: ToolContext = {
+		invocation: {
+			callId: randomUUID(),
+			owner: { userId: "user-1", runId: randomUUID(), workspace: join(CLARA_DIR, "users/user-1") },
+		},
+		publications: [],
+	}
+	try {
+		expect(await callBuiltinTool("echo", {}, context)).toBeNull()
+		expect(context.publications).toHaveLength(0)
+		expect(await callTool("echo", {}, context, source.handles())).toBe("Canonical alias result")
+		expect(context.publications).toHaveLength(1)
+		expect(context.publications![0].name).toBe("mcp__fixture__echo")
+		expect(original.calls()).toBe(1)
+	} finally {
+		for (const publication of context.publications!) await acknowledgeTool(publication)
 		await source.release()
 	}
 })

@@ -5,6 +5,7 @@ import { mobileAccessState } from "$lib/server/mobile"
 import { isRecord } from "$lib/server/records"
 import { authenticationObservation, retainAuthenticationObservation } from "$lib/server/core/auth-engine"
 import { domainEffects } from "./domain-effects"
+import { decodeGoValues, encodeGoValues } from "$lib/server/core/go-values"
 
 /** Only the authenticated private runtime entry can dispatch these existing effects. */
 export async function ownerEffect(request: Request): Promise<Response> {
@@ -13,6 +14,7 @@ export async function ownerEffect(request: Request): Promise<Response> {
 		const body: unknown = await request.json()
 		if (!isRecord(body) || typeof body.userId !== "string")
 			return Response.json({ error: "Invalid legacy effect request" }, { status: 400 })
+		decodeGoValues(body)
 		const userId = requireUserId(body.userId),
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
@@ -61,7 +63,7 @@ export async function ownerEffect(request: Request): Promise<Response> {
 				case "conversationReadChanged":
 					return Response.json({ value: await conversationEffect(body.action, args) })
 				case "domainObservations":
-					return Response.json({ value: domainEffects.domainObservations(body.args) })
+					return Response.json(encodeGoValues({ value: domainEffects.domainObservations(body.args) }))
 				case "automationContext":
 					return Response.json({ value: await domainEffects.automationContext() })
 				case "agendaChanged":

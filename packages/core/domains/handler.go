@@ -22,8 +22,8 @@ import (
 	identity "github.com/aristath/go-identity"
 	instructions "github.com/aristath/go-instructions"
 	media "github.com/aristath/go-media"
+	playbooks "github.com/aristath/go-playbook-runtime"
 	settings "github.com/aristath/go-settings"
-	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	telemetry "github.com/aristath/go-system-telemetry"
 	workspace "github.com/aristath/go-workspace-files"
@@ -31,6 +31,7 @@ import (
 )
 
 type Handler struct {
+	definitions                *playbooks.Engine
 	executionMu                sync.Mutex
 	execution                  *executionRuntime
 	executionProfiles          func(context.Context) ([]any, error)
@@ -66,7 +67,7 @@ type Handler struct {
 	mirrorMu                   sync.Mutex
 	mirrored                   string
 	sourceMu                   sync.Mutex
-	source                     *storage.DirectoryIdentity
+	source                     *applicationSource
 	templateMu                 sync.Mutex
 	deviceEdits                sync.Mutex
 	root, appRoot, defaultUser string
@@ -91,7 +92,7 @@ func (h *Handler) SetStreamEffect(effect func(context.Context, string, string, a
 
 func New(root, appRoot, defaultUser string, effect func(context.Context, string, string, any) (any, error)) *Handler {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Handler{started: time.Now(), telemetry: telemetry.NewServer(ctx), mediaOwner: fmt.Sprintf("media:%d:%s", time.Now().UnixNano(), rand.Text()), media: media.NewOwner(), agendaOwner: fmt.Sprintf("agenda:%d:%s", time.Now().UnixNano(), rand.Text()), agenda: agenda.NewEngine(filepath.Join(appRoot, ".bin/calendar")), root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
+	return &Handler{definitions: playbooks.NewEngine(), started: time.Now(), telemetry: telemetry.NewServer(ctx), mediaOwner: fmt.Sprintf("media:%d:%s", time.Now().UnixNano(), rand.Text()), media: media.NewOwner(), agendaOwner: fmt.Sprintf("agenda:%d:%s", time.Now().UnixNano(), rand.Text()), agenda: agenda.NewEngine(filepath.Join(appRoot, ".bin/calendar")), root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
 }
 
 type failure struct {

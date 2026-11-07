@@ -105,6 +105,48 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		}
 		return h.displayApplication(ctx, user, input)
 	}
+	if input.Get("domain") == "playbook-definition-hash" {
+		if err := h.definitions.ObserveDefinitionSources(objectValue(input.Get("definitionSources"))); err != nil {
+			return j.New("error", j.New("message", err.Error()))
+		}
+		request := objectValue(input.Get("request")).Copy()
+		request.Set("domain", "interpretation")
+		request.Set("op", "hash")
+		request.Set("userPlaybookDir", filepath.Join(h.root, "playbooks"))
+		reply := h.definitions.Execute(request)
+		reply.Set("definitionSources", wireObject(h.definitions.DefinitionSources()))
+		return reply
+	}
+	if input.Get("domain") == "playbook-definitions" {
+		if err := h.definitions.ObserveDefinitionSources(objectValue(input.Get("definitionSources"))); err != nil {
+			return j.New("error", j.New("message", err.Error()))
+		}
+		request := objectValue(input.Get("request")).Copy()
+		request.Set("domain", "definitions")
+		if request.Get("op") == "delete" || request.Get("op") == "deleteFile" {
+			prepared := objectValue(input.Get("definitionPrepared"))
+			step := h.definitions.DefinitionDeleteStep(request, prepared, input.Get("recovering") == true)
+			checkpoint := wireObject(h.definitions.DefinitionSources())
+			if plan := step.Get("prepared"); plan != nil {
+				next := input.Copy()
+				next.Set("definitionPrepared", plan)
+				return j.New("next", next, "definitionSources", checkpoint)
+			}
+			if prepared != nil {
+				if objectValue(step.Get("error")).Get("kind") == "storage" {
+					next := input.Copy()
+					next.Set("recovering", true)
+					return j.New("next", next, "delay", 250, "definitionSources", checkpoint)
+				}
+				return j.New("result", step, "definitionSources", checkpoint)
+			}
+			step.Set("definitionSources", checkpoint)
+			return step
+		}
+		reply := h.definitions.Execute(request)
+		reply.Set("definitionSources", wireObject(h.definitions.DefinitionSources()))
+		return reply
+	}
 	if input.Get("domain") == "tool-registry" {
 		return h.toolRegistry(input)
 	}

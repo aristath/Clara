@@ -21,16 +21,36 @@ import (
 
 type definitions struct{ core, user string }
 
-// ListDefinitionEntries reads the same merged copied/bundled metadata as the
-// playbook host, without constructing another execution or mutation owner.
-func ListDefinitionEntries(core, user string) ([]any, error) {
-	return (definitions{core, user}).entries()
+// DefinitionRequest serializes registry reads and canonical definition edits.
+// The runtime store and its execution supervisor remain separate owners.
+func (e *Engine) DefinitionRequest(q *Object) (any, error) {
+	e.definitionsMu.Lock()
+	defer e.definitionsMu.Unlock()
+	if q.Get("op") != "sourceHashes" {
+		if _, err := e.definitionSource(q, true); err != nil {
+			return nil, err
+		}
+	}
+	value, err := definitionRequest(q)
+	if err == nil && q.Get("op") == "list" {
+		value = e.isolateDefinitionEntries(q, value)
+	}
+	if err == nil && q.Get("op") != "sourceHashes" {
+		err = e.rememberDefinitionSources(q, value)
+	}
+	return value, err
 }
 
-// ReadDefinitionFile uses the same copied-user-before-bundled lookup as the
-// playbook owner, without opening a runtime store or starting a supervisor.
-func ReadDefinitionFile(core, user, id, name string) (*Object, error) {
-	value, err := definitionRequest(j.New("corePlaybookDir", core, "userPlaybookDir", user, "op", "readFile", "args", []any{id, name}))
+func (e *Engine) ListDefinitionEntries(core, user string) ([]any, error) {
+	value, err := e.DefinitionRequest(j.New("corePlaybookDir", core, "userPlaybookDir", user, "op", "list"))
+	if err != nil {
+		return nil, err
+	}
+	return value.([]any), nil
+}
+
+func (e *Engine) ReadDefinitionFile(core, user, id, name string) (*Object, error) {
+	value, err := e.DefinitionRequest(j.New("corePlaybookDir", core, "userPlaybookDir", user, "op", "readFile", "args", []any{id, name}))
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +164,10 @@ func verbatimInputs(meta *Object) ([]any, error) {
 }
 func loadFolderDefinition(dir, id string) (*Object, error) {
 	value, err := readDefinitionJSON(filepath.Join(dir, "playbook.json"))
+	var sourceError *os.PathError
+	if errors.As(err, &sourceError) && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	// Existing folder playbooks remain runnable while optional JSON is being repaired.
 	meta := object(value)
 	if err != nil || meta == nil {
@@ -221,6 +245,10 @@ func (d definitions) entries() ([]any, error) {
 			}
 			if err != nil {
 				value = j.New("id", entry.Name(), "name", entry.Name(), "enabled", false, "schedule", nil, "steps", []any{}, "invalid", true, "error", err.Error(), "source", choice.source, "playbookDir", dir)
+				var sourceError *os.PathError
+				if errors.As(err, &sourceError) {
+					value.Set("storage", true)
+				}
 			}
 			if index, ok := positions[entry.Name()]; ok {
 				result[index] = value
@@ -580,6 +608,9 @@ func definitionRequest(q *Object) (any, error) {
 		}
 		if op == "deleteFile" {
 			path := filepath.Join(dir, name)
+			if q.Get("prepareOnly") == true {
+				return j.New("root", dir, "path", name, "value", nil), nil
+			}
 			err = storage.Unlink(path)
 			if errors.Is(err, os.ErrNotExist) {
 				err = nil
@@ -642,6 +673,9 @@ func definitionRequest(q *Object) (any, error) {
 			return nil, err
 		}
 		if ok {
+			if q.Get("prepareOnly") == true {
+				return j.New("root", d.user, "path", id, "value", true), nil
+			}
 			return true, storage.RemoveAll(user)
 		}
 		ok, err = folderPlaybook(filepath.Join(d.core, id))
@@ -650,6 +684,9 @@ func definitionRequest(q *Object) (any, error) {
 		}
 		if ok {
 			return nil, fmt.Errorf("Playbook %q is core and cannot be deleted from the app", id)
+		}
+		if q.Get("prepareOnly") == true {
+			return j.New("value", false), nil
 		}
 		return false, nil
 	}

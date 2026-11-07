@@ -39,7 +39,9 @@ func (h *Handler) toolArgumentPaths(input *j.Object) *j.Object {
 		definition, err := h.toolPlaybook(input, id)
 		source = objectValue(input.Get("source"))
 		if err != nil {
-			return j.New("error", err.Error(), "source", source)
+			reply := fileReply(nil, err).Merge(j.New("source", source, "definitionSources", input.Get("definitionSources")))
+			reply.Merge(j.New("storage", true, "retryable", true))
+			return reply
 		}
 		if definition != nil {
 			verbatim = arrayValue(definition.Get("verbatimInputs"))
@@ -58,6 +60,9 @@ func (h *Handler) toolArgumentPaths(input *j.Object) *j.Object {
 	// Preserve the metadata choice through a live host cwd-resolver round trip.
 	// Replacing Core or editing the playbook cannot change which fields were literal.
 	reply.Set("verbatimInputs", verbatim)
+	if input.Has("definitionSources") {
+		reply.Set("definitionSources", input.Get("definitionSources"))
+	}
 	if source != nil {
 		reply.Set("source", source)
 	}

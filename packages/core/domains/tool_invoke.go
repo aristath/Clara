@@ -133,7 +133,7 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 				if message == "" {
 					message = "Invalid JSON"
 				}
-				return h.retainToolReply(ctx, q, j.New("error", message))
+				return h.retainToolReply(ctx, q, j.New("error", message, "name", "SyntaxError"))
 			}
 			if effect.Get("kind") == "presence-dates" {
 				if outcome.Get("error") != nil {
@@ -146,6 +146,15 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			}
 			if effect.Get("kind") == "subconscious-completion" {
 				return h.retainToolReply(ctx, q, subconsciousToolResult(outcome))
+			}
+			if effect.Get("kind") == "playbook-agent" || effect.Get("kind") == "agent" && q.Get("playbookAgentMagi") == true {
+				if outcome.Get("error") != nil {
+					return h.retainToolReply(ctx, q, outcome.Copy())
+				}
+				q.Set("stage", "playbook-agent-result")
+				q.Set("providerResult", outcome.Get("result"))
+				q.Del("effect")
+				return h.retainToolReply(ctx, q, j.New("next", q))
 			}
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
@@ -194,6 +203,12 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		}
 		if q.Get("stage") == "tool-playbook-prepare" {
 			return h.beginMediaPlaybookTool(ctx, q)
+		}
+		if q.Get("stage") == "playbook-agent-prepare" {
+			return h.beginPlaybookAgent(ctx, q)
+		}
+		if q.Get("stage") == "playbook-agent-result" {
+			return h.finishPlaybookAgent(ctx, q)
 		}
 		if strings.HasPrefix(stringValue(q.Get("stage")), "playbook-tool-") {
 			return h.playbookToolStep(ctx, q)
@@ -318,6 +333,11 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 		prepared = h.toolRegistry(j.New("op", "prepare", "user", user, "name", name, "args", args, "context", toolContext, "source", toolContext.Get("source")))
 	}
 	if prepared.Get("error") != nil {
+		if prepared.Get("retryable") == true || prepared.Get("errno") != nil {
+			pending := toolInvocationFrame(user, name, args, toolContext)
+			pending.Set("stage", "invocation-prepare")
+			return h.retainToolReply(ctx, pending, prepared.Copy().Merge(j.New("next", pending, "delay", 250, "storage", true, "retryable", true)))
+		}
 		return prepared
 	}
 	if prepared.Get("registered") != true {
@@ -395,6 +415,9 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 			text, err := h.llmString("tool_results.contextual.agent_unavailable", nil)
 			return h.retainToolReply(ctx, q, fileReply(j.New("ok", false, "text", text), err))
 		}
+		if name == "spawn_clara_agent" && objectValue(objectValue(q.Get("context")).Get("agentRuntime")) != nil {
+			return h.beginPlaybookAgent(ctx, q)
+		}
 		q.Set("effect", j.New("kind", "workflow", "name", name, "args", q.Get("args"), "context", q.Get("context")))
 		return h.retainToolReply(ctx, q, j.New("next", q))
 	case "view_image", "attach_image", "media_stitch_videos", "media_extract_frames", "media_update", "save_media":
@@ -419,7 +442,7 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 	case "propose_identity_edit":
 		prepared := h.privateDomainCall(ctx, q)
 		if prepared.Get("error") != nil {
-			return prepared
+			return h.retainToolReply(ctx, q, prepared)
 		}
 		review := objectValue(prepared.Get("result"))
 		if review.Has("result") {
@@ -447,18 +470,25 @@ func (h *Handler) prepareInvocationPaths(ctx context.Context, q *j.Object) *j.Ob
 	name := stringValue(objectValue(q.Get("toolInvocation")).Get("name"))
 	user := stringValue(objectValue(q.Get("toolInvocation")).Get("user"))
 	data := objectValue(q.Get("context"))
-	paths := h.privateDomainCall(ctx, j.New("domain", "paths", "op", "expandToolArguments", "tool", name, "value", q.Get("args"), "user", user, "context", data, "home", data.Get("home"), "resolver", data.Get("cwdResolver") == true, "resolved", q.Get("resolved"), "verbatimInputs", q.Get("verbatimInputs"), "source", q.Get("source")))
-	for _, field := range []string{"source", "verbatimInputs"} {
-		if paths.Has(field) {
-			q.Set(field, paths.Get(field))
+	preparedArgs := q.Get("args")
+	if data.Get("pathsPrepared") != true {
+		paths := h.privateDomainCall(ctx, j.New("domain", "paths", "op", "expandToolArguments", "tool", name, "value", q.Get("args"), "user", user, "context", data, "home", data.Get("home"), "resolver", data.Get("cwdResolver") == true, "resolved", q.Get("resolved"), "verbatimInputs", q.Get("verbatimInputs"), "source", q.Get("source")))
+		for _, field := range []string{"source", "verbatimInputs"} {
+			if paths.Has(field) {
+				q.Set(field, paths.Get(field))
+			}
 		}
-	}
-	if paths.Get("error") != nil {
-		return h.retainToolReply(ctx, q, paths)
-	}
-	if paths.Has("cwd") {
-		q.Set("effect", j.New("kind", "playbook-cwd", "playbookId", paths.Get("cwd")))
-		return h.retainToolReply(ctx, q, j.New("next", q))
+		if paths.Get("error") != nil {
+			if paths.Get("storage") == true || paths.Get("retryable") == true {
+				paths.Merge(j.New("next", q, "delay", 250))
+			}
+			return h.retainToolReply(ctx, q, paths)
+		}
+		if paths.Has("cwd") {
+			q.Set("effect", j.New("kind", "playbook-cwd", "playbookId", paths.Get("cwd")))
+			return h.retainToolReply(ctx, q, j.New("next", q))
+		}
+		preparedArgs = paths.Get("result")
 	}
 	if objectValue(q.Get("permissionScope")) != nil && len(values(q.Get("resolved"))) > 0 {
 		if failure := h.reauthorizeToolInvocation(q); failure != nil {
@@ -469,11 +499,11 @@ func (h *Handler) prepareInvocationPaths(ctx context.Context, q *j.Object) *j.Ob
 			return h.retainToolReply(ctx, q, failure)
 		}
 	}
-	q.Set("args", paths.Get("result"))
+	q.Set("args", preparedArgs)
 	q.Del("stage")
 	q.Del("resolved")
 	q.Del("verbatimInputs")
-	if name != "spawn_agent" {
+	if name != "spawn_agent" && !(name == "spawn_clara_agent" && objectValue(data.Get("agentRuntime")) != nil) {
 		q.Del("permissionScope")
 	}
 	return h.startToolCallback(ctx, q)
@@ -496,7 +526,7 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 	if reply.Get("json") == true || reply.Get("codec") != nil {
 		return reply
 	}
-	observedFields := []string{"source", "observation", "agenda", "media", "conversation", "sessionSummaries"}
+	observedFields := []string{"source", "observation", "agenda", "media", "conversation", "sessionSummaries", "definitionSources"}
 	next := objectValue(reply.Get("next"))
 	if next == nil {
 		next = j.New("domain", "tool-invoke", "op", objectValue(input.Get("toolInvocation")).Get("name"), "user", objectValue(input.Get("toolInvocation")).Get("user"), "callId", input.Get("callId"), "toolInvocation", input.Get("toolInvocation"), "completed", reply.Without(append(observedFields, "delay", "numbers")...))
@@ -516,6 +546,8 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 			}
 		}
 	}
+	// Definition guards are mirrored globally, never nested in live frames.
+	next = next.Without("definitionSources")
 	publicationJob := input.Get("publicationJobId")
 	if publicationJob == nil {
 		publicationJob = objectValue(input.Get("context")).Get("publicationJobId")
@@ -537,6 +569,12 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 			if reply.Has(field) {
 				observations.Set(field, reply.Get(field))
 			}
+		}
+		// Native jobs can learn copied sources without a frontend registry read.
+		// Retain that owner's current guards before acknowledging their result.
+		definitions := h.definitions.DefinitionSources()
+		if len(definitions.Roots) > 0 {
+			observations.Set("definitionSources", wireObject(definitions))
 		}
 		for _, field := range []string{"source", "observation"} {
 			if !observations.Has(field) && input.Has(field) {

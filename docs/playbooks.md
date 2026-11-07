@@ -746,6 +746,6 @@ Implementation:
 - [Queue worker](../src/lib/server/playbooks/queue-worker.ts),
   [manual runs](../src/lib/server/playbooks/manual-runs.ts), and
   [run store](../src/lib/server/playbooks/runtime-files/store.ts).
-- [Model-facing tools](../src/lib/server/tools/playbooks.ts),
+- [Model-facing tools](../packages/core/domains/tool_playbook_runs.go),
   [shared client](../packages/clara-shared/src/client.ts), and
   [Playbooks UI](../apps/clara-ui/templates/components/playbooks.html).

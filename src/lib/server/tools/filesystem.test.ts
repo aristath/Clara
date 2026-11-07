@@ -5,14 +5,16 @@ import { describe, expect, it, vi } from "vitest"
 import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { domainTransport } from "../core/domain-client"
 import { GoTransportError } from "../core/go-engine"
-import { filesystemTools, readFileChunk } from "./filesystem"
+import { testTool } from "./native-tool-test-support"
+import { chatStore } from "../chat/file-store"
+import { fixtureSession } from "../chat/file-test-support"
 
 describe("read_file", () => {
 	it("retains accepted append bytes and links after a lost reply and actual Core loss", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "clara-write-recovery-"))
 		const path = join(directory, "target")
 		const alias = join(directory, "alias")
-		const write = filesystemTools.find((entry) => entry.name === "write_file")!
+		const write = testTool("write_file")
 		const original = domainTransport.async
 		writeFileSync(path, "start", { mode: 0o640 })
 		linkSync(path, alias)
@@ -20,7 +22,13 @@ describe("read_file", () => {
 		let lost = false
 		const spy = vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
 			const reply = await original<Record<string, unknown>>(request, signal)
-			if (!lost && request.domain === "tool" && request.op === "write_file" && !reply.next && !reply.error) {
+			if (
+				!lost &&
+				request.domain === "execution-host" &&
+				request.command === "invoke" &&
+				!reply.next &&
+				!reply.error
+			) {
 				lost = true
 				await restartTestCoreOwner()
 				throw new GoTransportError("Accepted append completion reply lost")
@@ -41,7 +49,7 @@ describe("read_file", () => {
 	it("keeps Node's filename encoding while preserving the requested path metadata", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "clara-file-name-"))
 		const path = join(directory, "\ud800.txt")
-		const read = filesystemTools.find((entry) => entry.name === "read_file")!
+		const read = testTool("read_file")
 		try {
 			writeFileSync(path, "α🐶")
 			expect(await read.execute({ path })).toMatchObject({ text: "α🐶", data: { path } })
@@ -52,7 +60,7 @@ describe("read_file", () => {
 	it("protects saved identity revisions from unreviewed file writes", async () => {
 		const { identityDirectory, saveIdentity, getIdentity } = await import("../core/identity-test-support")
 		await saveIdentity("soul", "approved identity", 0)
-		const write = filesystemTools.find((entry) => entry.name === "write_file")!
+		const write = testTool("write_file")
 		await expect(
 			write.execute({ path: join(identityDirectory("soul"), "000001", "SOUL-CORE.md"), content: "bypass" }),
 		).rejects.toThrow("propose_identity_edit")
@@ -66,8 +74,8 @@ describe("read_file", () => {
 		const own = join(identityDirectory("soul"), "000001", "SOUL-CORE.md")
 		const foreign = join(identityDirectory("soul", "other-profile"), "000001", "SOUL-CORE.md")
 		const ownBytes = readFileSync(own)
-		const read = filesystemTools.find((entry) => entry.name === "read_file")!
-		const write = filesystemTools.find((entry) => entry.name === "write_file")!
+		const read = testTool("read_file")
+		const write = testTool("write_file")
 		try {
 			symlinkSync(identityDirectory("soul"), join(directory, "own"))
 			symlinkSync(own, join(directory, "own.md"))
@@ -107,7 +115,7 @@ describe("read_file", () => {
 		try {
 			const content = JSON.stringify({ values: Array.from({ length: 10_000 }, (_, index) => index) })
 			writeFileSync(path, content)
-			const tool = filesystemTools.find((entry) => entry.name === "read_file")!
+			const tool = testTool("read_file")
 			expect(await tool.execute({ path }, { playbookId: "research" })).toBe(content)
 			const model = await tool.execute({ path }, { playbookId: "research", modelFacing: true })
 			if (typeof model === "string") throw new Error("Model reads must retain paging metadata")
@@ -121,7 +129,7 @@ describe("read_file", () => {
 		const path = join(dir, "result.txt")
 		try {
 			writeFileSync(path, "a😀bcd", "utf8")
-			const result = await readFileChunk(path, 1, 3)
+			const result = await testTool("read_file").execute({ path, offset: 1, max_chars: 3 })
 			expect(result).toEqual({
 				ok: true,
 				text: "😀bc",
@@ -137,7 +145,7 @@ describe("read_file", () => {
 		const path = join(dir, "result.txt")
 		try {
 			writeFileSync(path, "x".repeat(30_000), "utf8")
-			const tool = filesystemTools.find((entry) => entry.name === "read_file")!
+			const tool = testTool("read_file")
 			const first = (await tool.execute({ path })) as { text: string; data: Record<string, unknown> }
 			expect(first.text.length).toBeLessThanOrEqual(12_000)
 			expect(first.data.nextOffset).toBe(first.text.length)
@@ -152,14 +160,15 @@ describe("read_file", () => {
 	})
 
 	it("rejects negative or non-integer paging arguments", async () => {
-		const tool = filesystemTools.find((entry) => entry.name === "read_file")!
+		const tool = testTool("read_file")
 		await expect(tool.execute({ path: "/tmp/file", offset: -1 })).rejects.toThrow("offset")
 		await expect(tool.execute({ path: "/tmp/file", max_chars: 1.5 })).rejects.toThrow("max_chars")
 	})
 
 	it("requires a session and a valid durable id for tool-result reads", async () => {
-		const tool = filesystemTools.find((entry) => entry.name === "read_tool_result")!
+		const tool = testTool("read_tool_result")
 		await expect(tool.execute({ result_id: "missing" }, {})).rejects.toThrow("active chat session")
+		fixtureSession(chatStore(), "s1")
 		await expect(tool.execute({ result_id: "missing" }, { sessionId: "s1" })).rejects.toThrow("not available")
 	})
 })

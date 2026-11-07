@@ -166,8 +166,12 @@ func (h *Handler) registrySource(input *j.Object) (*j.Object, error) {
 }
 
 func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
+	if err := h.definitions.ObserveDefinitionSources(objectValue(input.Get("definitionSources"))); err != nil {
+		return fileReply(nil, err)
+	}
 	var source *j.Object
 	defer func() {
+		reply.Set("definitionSources", wireObject(h.definitions.DefinitionSources()))
 		if source != nil {
 			reply.Set("source", source)
 		}
@@ -175,6 +179,10 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 	op := stringValue(input.Get("op"))
 	if op == "immediate" {
 		return j.New("result", immediateTool(stringValue(input.Get("name"))))
+	}
+	if op == "discovery-definitions" {
+		definitions, err := h.discoveryDefinitions(values(input.Get("groups")))
+		return fileReply(definitions, err)
 	}
 	if op == "mcp-name" {
 		return j.New("result", canonicalMCPToolName(stringValue(input.Get("serverName")), stringValue(input.Get("toolName")), input.Get("forceHash") == true))
@@ -204,6 +212,41 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 	entries, err := h.toolEntries()
 	if err != nil {
 		return j.New("error", err.Error())
+	}
+	if op == "registered" {
+		for _, value := range entries {
+			if objectValue(value).Get("name") == input.Get("name") {
+				return j.New("result", true)
+			}
+		}
+		return j.New("result", false)
+	}
+	if op == "json-input" {
+		_, err := h.toolString(objectValue(input.Get("args")), "path", true)
+		return fileReply(nil, err)
+	}
+	if op == "mcp-resolve" {
+		bindings, err := h.mcpBindings(values(input.Get("handles")), false)
+		if err != nil {
+			return fileReply(nil, err)
+		}
+		matches := []*j.Object{}
+		for _, value := range bindings {
+			binding := objectValue(value)
+			if binding.Get("name") == input.Get("name") || binding.Get("rawToolName") == input.Get("name") {
+				matches = append(matches, binding)
+			}
+		}
+		if len(matches) != 1 {
+			reason := "not found"
+			if len(matches) > 1 {
+				reason = "is ambiguous"
+			}
+			return j.New("error", fmt.Sprintf("Tool \"%s\" %s", stringValue(input.Get("name")), reason))
+		}
+		binding := matches[0]
+		handle := objectValue(values(input.Get("handles"))[int(binding.Get("handleIndex").(float64))])
+		return j.New("result", j.New("name", binding.Get("name"), "selectedMcp", j.New("serverName", handle.Get("name"), "rawToolName", binding.Get("rawToolName"), "handle", handle, "definition", binding.Get("definition"))))
 	}
 	ctx := objectValue(input.Get("context"))
 	user, err := h.userID(stringValue(input.Get("user")))
@@ -286,7 +329,12 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 				log.Printf("Media tool definition %s unavailable: %v", name, err)
 				continue
 			}
-			return j.New("error", err.Error())
+			failure := fileReply(nil, err)
+			if entry.Has("playbook") {
+				failure.Set("storage", true)
+				failure.Set("retryable", true)
+			}
+			return failure
 		}
 		if op == "prepare" {
 			schema := objectValue(definition.Get("function")).Get("parameters")
@@ -348,4 +396,35 @@ func (h *Handler) localizeLightingSchema(definition *j.Object) error {
 		objectValue(descriptions.Get(key)).Set("description", description)
 	}
 	return nil
+}
+
+// Discovery is presented by the same registry and localization owner as the
+// operational schemas; the caller supplies its already-authorized groups.
+func (h *Handler) discoveryDefinitions(groups []any) ([]any, error) {
+	lines, ids := []string{}, []any{}
+	for _, value := range groups {
+		group := objectValue(value)
+		id := stringValue(group.Get("id"))
+		ids = append(ids, id)
+		lines = append(lines, "- "+string(j.Encode(id))+": "+stringValue(group.Get("description")))
+	}
+	listing := strings.Join(lines, "\n")
+	if listing == "" {
+		listing = "(No permitted groups.)"
+	}
+	description, err := h.llmString("tools.tools_list.description", map[string]any{"groups": listing})
+	if err != nil {
+		return nil, err
+	}
+	group := j.New("type", "string", "minLength", float64(1))
+	if len(ids) > 0 {
+		group.Set("enum", ids)
+	}
+	fieldDescription, err := h.llmString("tools.tools_list.parameters.group.description", nil)
+	if err != nil {
+		return nil, err
+	}
+	group.Set("description", fieldDescription)
+	return []any{j.New("type", "function", "function", j.New("name", "tools_list", "description", description,
+		"parameters", j.New("type", "object", "properties", j.New("group", group), "additionalProperties", false)))}, nil
 }

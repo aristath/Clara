@@ -1,4 +1,6 @@
 import type { ClaraServerHandle } from "./runtime"
+import { randomUUID } from "node:crypto"
+import type { ToolPublication } from "$lib/server/tools/types"
 import { startTestGoHost } from "./test-go-host"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -12,6 +14,19 @@ let front: Awaited<ReturnType<typeof startTestGoHost>>
 let root: string
 let reasoningLevels = ["low", "medium", "xhigh"]
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+const publications: ToolPublication[] = []
+const invocationRunId = randomUUID()
+async function invokeTool(name: string, args: Record<string, unknown>) {
+	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	const { currentUserId } = await import("$lib/server/core/users")
+	return callBuiltinTool(name, args, {
+		invocation: {
+			callId: randomUUID(),
+			owner: { userId: currentUserId(), runId: invocationRunId, workspace: root },
+		},
+		publications,
+	})
+}
 
 beforeAll(async () => {
 	root = join(mkdtempSync(join(tmpdir(), "clara-restored-pipeline-")), ".clara")
@@ -85,33 +100,51 @@ await run("finish.mjs");
 })
 
 afterAll(async () => {
-	await (await import("$lib/server/playbooks/queue-worker")).stopPlaybookQueue()
-	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
+	const failures: unknown[] = []
+	for (const close of [
+		async () => {
+			const { acknowledgeTool } = await import("$lib/server/tools/registry")
+			const replies = await Promise.allSettled(
+				publications.splice(0).map((publication) => acknowledgeTool(publication)),
+			)
+			for (const reply of replies) if (reply.status === "rejected") failures.push(reply.reason)
+		},
+		async () => (await import("$lib/server/playbooks/queue-worker")).stopPlaybookQueue(),
+		async () => (await import("$lib/server/integrations/mcp-pool")).shutdownPool(),
+		() => front?.close(),
+		async () => {
+			await application?.close()
+			if (root) rmSync(join(root, ".."), { recursive: true, force: true })
+		},
+	]) {
+		try {
+			await close()
+		} catch (error) {
+			failures.push(error)
+		}
+	}
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/core/settings")
-	await front?.close()
-	await application?.close()
-	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
+	if (failures.length) throw new AggregateError(failures, "Pipeline fixture cleanup failed")
 })
 
 it("runs the original tool-to-script-to-prompt pipeline through the durable playbook queue and returns its last helper output", async () => {
-	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { getAppHandle } = await import("$lib/server/core/app-store")
 	const { currentUserId } = await import("$lib/server/core/users")
-	const list = await callBuiltinTool("list_playbooks", {})
+	const list = await invokeTool("list_playbooks", {})
 	expect(list).toMatchObject({
 		ok: true,
 		data: {
 			playbooks: expect.arrayContaining([expect.objectContaining({ id: "select-references" })]) as unknown[],
 		},
 	})
-	const accepted = await callBuiltinTool("run_playbook", {
+	const accepted = await invokeTool("run_playbook", {
 		playbook_id: "select-references",
 		inputs: { scene: "writing in a notebook", candidates: join(root, "candidates.json") },
 	})
 	if (!accepted || typeof accepted === "string" || !accepted.ok) throw new Error("Playbook was not admitted")
 	const runId = String(accepted.data?.runId)
-	const result = await callBuiltinTool("read_playbook_run", { run_id: runId, wait_seconds: 10 })
+	const result = await invokeTool("read_playbook_run", { run_id: runId, wait_seconds: 10 })
 	expect(result).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
 	if (!result || typeof result === "string") throw new Error("Playbook output missing")
 	expect(result.text).toContain('{"selected":["asset-1","asset-2"],"scene":"writing in a notebook"}')
@@ -130,18 +163,17 @@ it("runs the original tool-to-script-to-prompt pipeline through the durable play
 }, 15_000)
 
 it("lets a prompt override the run reasoning level and still respects disabled reasoning", async () => {
-	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	try {
 		for (const levels of [["low", "medium", "xhigh"], []]) {
 			reasoningLevels = levels
 			const before = requests.length
-			const accepted = await callBuiltinTool("run_playbook", {
+			const accepted = await invokeTool("run_playbook", {
 				playbook_id: "select-references",
 				reasoning_effort: "xhigh",
 				inputs: { scene: "Clara writing", candidates: join(root, "candidates.json"), effort: "low" },
 			})
 			if (!accepted || typeof accepted === "string") throw new Error("Missing run")
-			const result = await callBuiltinTool("read_playbook_run", {
+			const result = await invokeTool("read_playbook_run", {
 				run_id: accepted.data?.runId,
 				wait_seconds: 10,
 			})

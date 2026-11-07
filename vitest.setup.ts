@@ -73,6 +73,12 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 				})
 			}
 			const prepare = (request: Record<string, unknown>) => {
+				if (
+					(vi.isFakeTimers() || vi.isMockFunction(Date.now)) &&
+					request.domain === "execution-host" &&
+					["invoke", "enqueue", "dispatch"].includes(String(request.command))
+				)
+					request = { ...request, toolContext: { ...(request.toolContext as object), now: Date.now() } }
 				if (request.domain === "chat-context" && request.settings) {
 					const settings = request.settings as Record<string, unknown>
 					if (settings.songyaBaseUrl === undefined)

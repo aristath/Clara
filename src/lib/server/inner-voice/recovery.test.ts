@@ -1,5 +1,5 @@
 import { persistConversationState } from "$lib/server/chat/state-engine"
-import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { restartTestCoreOwner, interceptTestCoreEffect } from "../../../server/test-core-owner"
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
@@ -10,7 +10,7 @@ import { fixtureSession } from "../chat/file-test-support"
 import { followUpSourceHash, readFollowUp } from "../chat/follow-up-store"
 import { runWithUserContext } from "../core/users"
 import { GoTransportError } from "../core/go-engine"
-import { callBuiltinTool } from "../tools/registry"
+import { callTestTool as callBuiltinTool } from "../tools/native-tool-test-support"
 import {
 	innerObservations,
 	returnThought,
@@ -52,7 +52,15 @@ async function invokeReturn(id: string, text = "Selected recovery reflection") {
 		callBuiltinTool("inner_thought_return", { content: text }, { profile: "inner_thought", sessionId: id }),
 	)
 }
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+	interceptTestCoreEffect()
+	vi.restoreAllMocks()
+})
+
+function thoughtReceipt(call: Record<string, unknown>) {
+	if (call.action !== "domainObservations") return undefined
+	return (call.args as { pending?: { stage?: string; thoughtFields?: { command?: string } } } | undefined)?.pending
+}
 
 it.each([0, 3, 1e21, true, false])("binds content normalized by the actual tool boundary: %s", async (rawContent) => {
 	const input = action("user-1", true, rawContent)
@@ -138,12 +146,11 @@ it("retains accepted creation while its message ID allocator needs repair", asyn
 })
 
 it("acknowledges a completed creation after its reply is lost and the foreground source changes", async () => {
-	const input = action(),
-		original = bridge.conversationQuery
+	const input = action()
 	let lost = false
-	vi.spyOn(bridge, "conversationQuery").mockImplementation((request) => {
-		const reply = original(request)
-		if (!lost && request.action === "thought" && request.command === "start") {
+	interceptTestCoreEffect((call) => {
+		const pending = thoughtReceipt(call)
+		if (!lost && pending?.stage === "thought-notify" && pending.thoughtFields?.command === "start") {
 			lost = true
 			input.files.updateMessage(input.ctx.sessionId, input.ctx.messageId, (message) => {
 				message.content = {
@@ -153,12 +160,13 @@ it("acknowledges a completed creation after its reply is lost and the foreground
 			})
 			throw new GoTransportError("Creation completed before source edit; reply lost")
 		}
-		return reply
+		return Promise.resolve()
 	})
 	const result = await runWithUserContext(input.user, () =>
 		callBuiltinTool("inner_thought_start", { content: input.text }, input.ctx),
 	)
 	expect(result).toMatchObject({ ok: true })
+	expect(lost).toBe(true)
 	if (!result || typeof result !== "object" || typeof result.data?.session_id !== "string")
 		throw new Error("Missing private session receipt")
 	const id = result.data.session_id
@@ -170,33 +178,35 @@ it("acknowledges a completed creation after its reply is lost and the foreground
 
 it("reconciles repeated lost resume receipts instead of rejecting an already completed resume", async () => {
 	const input = action(),
-		id = input.start(),
-		original = bridge.conversationQuery
+		id = input.start()
 	updateThought(id, { status: "paused", repetitions: 3, failures: 2, pauseReason: "Repeated execution failures" })
 	let losses = 2
-	vi.spyOn(bridge, "conversationQuery").mockImplementation((request) => {
-		const reply = original(request)
-		if (request.action === "thought" && request.command === "resume" && losses-- > 0)
+	interceptTestCoreEffect((call) => {
+		const pending = thoughtReceipt(call)
+		if (pending?.stage === "thought-notify" && pending.thoughtFields?.command === "resume" && losses > 0) {
+			losses--
 			throw new GoTransportError("Resume completed; reply lost")
-		return reply
+		}
+		return Promise.resolve()
 	})
 	const result = await runWithUserContext("clara", () =>
 		callBuiltinTool("inner_thought_sessions", { session_id: id }, { profile: "inner_autonomy" }),
 	)
 	expect(result).toMatchObject({ ok: true })
+	expect(losses).toBe(0)
 	expect(thoughtState(id)).toMatchObject({ status: "active", repetitions: 0, failures: 0 })
 	expect(thoughtState(id)?.pauseReason).toBeUndefined()
 })
 
 it("does not let an old resume receipt reset a newer generation's technical pause", async () => {
 	const input = action(),
-		id = input.start(),
-		original = bridge.conversationQuery
+		id = input.start()
 	updateThought(id, { status: "paused", lastRunId: "old-run", failures: 3, pauseReason: "Old failure" })
 	let losses = 2
-	vi.spyOn(bridge, "conversationQuery").mockImplementation((request) => {
-		const result = original(request)
-		if (request.action === "thought" && request.command === "resume" && losses-- > 0) {
+	interceptTestCoreEffect((call) => {
+		const pending = thoughtReceipt(call)
+		if (pending?.stage === "thought-notify" && pending.thoughtFields?.command === "resume" && losses > 0) {
+			losses--
 			if (losses === 1)
 				updateThought(id, {
 					status: "paused",
@@ -206,11 +216,12 @@ it("does not let an old resume receipt reset a newer generation's technical paus
 				})
 			throw new GoTransportError("Old resume reply lost while the private session continued")
 		}
-		return result
+		return Promise.resolve()
 	})
 	await runWithUserContext("clara", () =>
 		callBuiltinTool("inner_thought_sessions", { session_id: id }, { profile: "inner_autonomy" }),
 	)
+	expect(losses).toBe(0)
 	expect(thoughtState(id)).toMatchObject({
 		status: "paused",
 		lastRunId: "new-run",

@@ -117,23 +117,26 @@ func (h *Handler) prepareDisplay(ctx context.Context, user string, q *j.Object) 
 		}
 		return failure
 	}
-	source, err := h.sourceRoot(objectValue(q.Get("source")))
+	source, err := h.displaySource(objectValue(q.Get("source")))
+	if source != nil {
+		q.Set("source", wireObject(source))
+	}
 	if err != nil {
 		return displayPreparationFailure(q, err)
 	}
-	q.Set("source", wireObject(source))
-	directory, err := storage.SnapshotDirectory(filepath.Join(h.root, "shared"))
-	if err != nil {
-		return displayPreparationFailure(q, err)
-	}
+	directory := source.Shared
 	path := filepath.Join(directory.Path, "phone-display-link.json")
 	current, err := storage.ReadRegularFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return displayPreparationFailure(q, err)
 	}
+	if os.IsNotExist(err) && source.PhoneLink {
+		return displayPreparationFailure(q, fmt.Errorf("Phone conversation link is unavailable; restore the original record before publishing its replacement"))
+	}
 	before := any(nil)
 	if err == nil {
 		before = displayLinkHash(current)
+		h.rememberPhoneLink(q)
 	}
 	link := j.New("link", uuid(), "id", id)
 	command.Set("link_id", link.Get("link"))
@@ -154,7 +157,11 @@ func (h *Handler) publishDisplayLink(q *j.Object) *j.Object {
 	if err := directory.Check(); err != nil {
 		return displayPreparationFailure(q, err)
 	}
-	if _, err := h.sourceRoot(objectValue(q.Get("source"))); err != nil {
+	source, err := h.displaySource(objectValue(q.Get("source")))
+	if source != nil {
+		q.Set("source", wireObject(source))
+	}
+	if err != nil {
 		return displayPreparationFailure(q, err)
 	}
 	path := filepath.Join(directory.Path, "phone-display-link.json")
@@ -167,6 +174,7 @@ func (h *Handler) publishDisplayLink(q *j.Object) *j.Object {
 	}
 	intended := j.Encode(q.Get("displayLink"))
 	if err == nil && string(current) == string(intended) {
+		h.rememberPhoneLink(q)
 		if err := storage.ConfirmPublication(path); err != nil {
 			return displayPreparationFailure(q, err)
 		}
@@ -186,6 +194,9 @@ func (h *Handler) publishDisplayLink(q *j.Object) *j.Object {
 		return failure
 	}
 	published, err := storage.WriteFile(path, intended, false)
+	if published {
+		h.rememberPhoneLink(q)
+	}
 	if err != nil {
 		return displayPreparationFailure(q, err)
 	}

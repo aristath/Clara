@@ -1,11 +1,12 @@
 import type OpenAI from "openai"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { ToolCatalogItem } from "$lib/types/tools"
-import { callMCPToolByRawName, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
+import { getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { llmString } from "../llm/strings"
 import {
 	callBuiltinTool,
+	callTool,
 	getBuiltinToolCatalog,
 	getBuiltinToolDefinitions,
 	type ToolContext,
@@ -19,7 +20,10 @@ import type { JobOwner } from "../tools/jobs/store"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { workflowNames } from "../tools/workflows/spec"
 import { toolPolicy } from "./tool-policy"
-import { WORKING_MEMORY_TOOLS } from "./working-memory"
+import { toolContextData, toolRegistry } from "../tools/native-registry"
+import { acknowledgeTool } from "../tools/registry"
+import { toolJobRunId } from "../tools/jobs/service"
+import { defaultWorkspace } from "../core/workspace"
 
 const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
 interface ToolGroup {
@@ -31,12 +35,6 @@ interface ResolvedToolBinding {
 	definition: OpenAI.Chat.ChatCompletionTool
 	catalog: ToolCatalogItem
 	mcp?: { serverName: string; rawToolName: string }
-	execute(
-		args: Record<string, unknown>,
-		signal?: AbortSignal,
-		invocationId?: string,
-		messageId?: number,
-	): Promise<string | ToolResult>
 }
 
 export interface ToolExposure {
@@ -48,6 +46,7 @@ export interface ToolExposure {
 	completeStep?: (calledTools: readonly string[]) => void
 	execute: (name: string, args: Record<string, unknown>) => Promise<string | ToolResult>
 	isDiscoveryTool: (name: string) => boolean
+	acknowledge?: (name: string, callId: string, owner: Omit<JobOwner, "userId" | "profile">) => Promise<void>
 	dispatch?: (
 		name: string,
 		args: Record<string, unknown>,
@@ -63,6 +62,7 @@ export function createRunToolExposure(input: {
 	permissionScope?: ToolPermissionScope
 	signal?: AbortSignal
 }): ToolExposure {
+	const directRunId = input.toolContext?.invocation?.owner.runId ?? toolJobRunId()
 	const discoveryNames = new Set(["tools_list"])
 	const bindings = new Map<string, ResolvedToolBinding>()
 	let discovered: string[] = []
@@ -77,18 +77,10 @@ export function createRunToolExposure(input: {
 				signal: input.signal ?? input.toolContext?.signal,
 				modelFacing: true,
 			},
-			input.permissionScope,
 			discoveryNames,
 		))
 			addBinding(bindings, binding)
-		if (refreshMcp)
-			for (const binding of mcpBindings(
-				input.mcpLease.handles(),
-				input.mcpLease,
-				input.permissionScope,
-				input.signal,
-			))
-				addBinding(bindings, binding)
+		if (refreshMcp) for (const binding of mcpBindings(input.mcpLease.handles())) addBinding(bindings, binding)
 	}
 
 	syncBindings()
@@ -141,11 +133,28 @@ export function createRunToolExposure(input: {
 			syncBindings()
 			const projection = policy<{ groups: ToolGroup[]; names: string[] }>("visible")
 			return [
-				...createDiscoveryDefinitions(projection.groups),
+				...toolRegistry<OpenAI.Chat.ChatCompletionTool[]>("discovery-definitions", {
+					groups: projection.groups,
+				}),
 				...projection.names.map((name) => bindings.get(name)!.definition),
 			]
 		},
 		isDiscoveryTool: (name) => discoveryNames.has(name),
+		acknowledge: async (name, callId, owner) => {
+			if (input.toolContext?.publications) return
+			if (!toolRegistry<boolean>("immediate", { name })) return
+			await acknowledgeTool({
+				name,
+				callId,
+				owner: {
+					...owner,
+					userId: currentUserId(),
+					profile: input.permissionScope?.profile,
+					parentJobId: input.toolContext?.parentJobId ?? owner.parentJobId,
+					playbookRunId: input.toolContext?.playbookRunId,
+				},
+			})
+		},
 		dispatch: async (name, inputArgs, callId, owner) => {
 			const eligible = permittedExecution(name)
 			const { recoveryJobIds, maxContextBytes, ...jobOwner } = owner
@@ -165,40 +174,31 @@ export function createRunToolExposure(input: {
 			const binding = bindings.get(name)
 			if (!eligible || !binding) throw new Error(`Unknown or unavailable tool ${name}`)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
-			if (
-				[
-					"tool_job_status",
-					"tool_job_wait",
-					"tool_job_cancel",
-					"loop_results",
-					"read_tool_result",
-					...WORKING_MEMORY_TOOLS,
-					"chat_read_file",
-					"chat_write_file",
-					"chat_list_files",
-					"chat_search_files",
-				].includes(name)
-			) {
+			if (toolRegistry<boolean>("immediate", { name })) {
 				if (options.depends_on?.length)
 					throw new Error("This tool requires an immediate result without dependencies")
-				if (["tool_job_wait", "tool_job_cancel"].includes(name) && input.toolContext?.parentJobId) {
-					getToolJobStore().assertNotAncestor(input.toolContext.parentJobId, normalized.job_id)
-				}
-				if (
-					name === "read_tool_result" ||
-					WORKING_MEMORY_TOOLS.some((tool) => tool === name) ||
-					["chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files"].includes(name)
-				) {
-					const result = await callBuiltinTool(name, normalized, {
-						...input.toolContext,
-						sessionId: owner.sessionId,
-						signal: input.signal,
-						maxResultBytes: maxContextBytes,
-					})
-					if (!result) throw new Error(`Immediate tool ${name} is unavailable`)
-					return result
-				}
-				return binding.execute(normalized, input.signal)
+				const result = await callBuiltinTool(name, normalized, {
+					...input.toolContext,
+					permissionScope: input.permissionScope,
+					profile: input.permissionScope?.profile ?? input.toolContext?.profile,
+					sessionId: owner.sessionId,
+					signal: input.signal,
+					maxResultBytes: maxContextBytes,
+					modelFacing: true,
+					pathsPrepared: true,
+					invocation: {
+						callId,
+						owner: {
+							...jobOwner,
+							userId: currentUserId(),
+							profile: input.permissionScope?.profile,
+							parentJobId: input.toolContext?.parentJobId ?? owner.parentJobId,
+							playbookRunId: input.toolContext?.playbookRunId,
+						},
+					},
+				})
+				if (result === null) throw new Error(`Immediate tool ${name} is unavailable`)
+				return result
 			}
 			const { dispatchToolJob, waitForToolJob } = await import("../tools/jobs/service")
 			const accepted = recoveryJobIds?.length
@@ -238,9 +238,8 @@ export function createRunToolExposure(input: {
 					!workflowNames.has(name) &&
 					!["run_playbook", "propose_identity_edit", "generate_image", "edit_image"].includes(name)
 						? {
-								...input.toolContext,
-								signal: undefined,
-								agentRunner: !!input.toolContext?.agentRunner,
+								...toolContextData(input.toolContext),
+								pathsPrepared: true,
 								profile: input.permissionScope?.profile ?? input.toolContext?.profile,
 								permissionScope: input.permissionScope,
 								modelFacing: true,
@@ -309,45 +308,38 @@ export function createRunToolExposure(input: {
 				}
 			}
 			if (!binding) throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
-			return await binding.execute(args)
+			if (binding.mcp && !input.mcpLease.handles().some((handle) => handle.name === binding.mcp!.serverName))
+				await input.mcpLease.ensureConnected(binding.mcp.serverName, { wait: true, signal: input.signal })
+			assertToolAllowed(input.permissionScope, name)
+			return callTool(
+				name,
+				args,
+				{
+					...input.toolContext,
+					permissionScope: input.permissionScope,
+					profile: input.permissionScope?.profile ?? input.toolContext?.profile,
+					sessionId: input.permissionScope?.sessionId ?? input.toolContext?.sessionId,
+					signal: input.signal,
+					modelFacing: true,
+					invocation: {
+						callId: toolJobRunId(),
+						owner: {
+							userId: currentUserId(),
+							runId: directRunId,
+							profile: input.permissionScope?.profile,
+							sessionId: input.permissionScope?.sessionId ?? input.toolContext?.sessionId,
+							workspace: input.toolContext?.invocation?.owner.workspace ?? defaultWorkspace(),
+						},
+					},
+				},
+				input.mcpLease.handles(),
+			)
 		},
 	}
 	return exposure
 }
 
-function createDiscoveryDefinitions(groups: ToolGroup[]): OpenAI.Chat.ChatCompletionTool[] {
-	return [
-		{
-			type: "function",
-			function: {
-				name: "tools_list",
-				description: llmString("tools.tools_list.description", {
-					groups:
-						groups.map((group) => `- ${JSON.stringify(group.id)}: ${group.description}`).join("\n") ||
-						"(No permitted groups.)",
-				}),
-				parameters: {
-					type: "object",
-					properties: {
-						group: {
-							type: "string",
-							minLength: 1,
-							...(groups.length ? { enum: groups.map((group) => group.id) } : {}),
-							description: llmString("tools.tools_list.parameters.group.description"),
-						},
-					},
-					additionalProperties: false,
-				},
-			},
-		},
-	]
-}
-
-function builtinBindings(
-	context: ToolContext | undefined,
-	scope: ToolPermissionScope | undefined,
-	discoveryNames: ReadonlySet<string>,
-): ResolvedToolBinding[] {
+function builtinBindings(context: ToolContext | undefined, discoveryNames: ReadonlySet<string>): ResolvedToolBinding[] {
 	const definitions = getBuiltinToolDefinitions(context)
 	const catalogByName = new Map(getBuiltinToolCatalog(context, definitions).map((item) => [item.name, item]))
 	return definitions.flatMap((definition) => {
@@ -363,73 +355,18 @@ function builtinBindings(
 				name,
 				definition,
 				catalog: { ...catalog, descriptionSource: "clara" },
-				execute: async (
-					args: Record<string, unknown>,
-					signal?: AbortSignal,
-					invocationId?: string,
-					messageId?: number,
-				) => {
-					assertToolAllowed(scope, name)
-					const result = await callBuiltinTool(name, args, {
-						...context,
-						signal: signal ?? context?.signal,
-						invocationId,
-						messageId,
-					})
-					if (result === null)
-						throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
-					return result
-				},
 			},
 		]
 	})
 }
 
-function mcpBindings(
-	handles: MCPClientHandle[],
-	lease: MCPPoolLease,
-	scope: ToolPermissionScope | undefined,
-	signal: AbortSignal | undefined,
-): ResolvedToolBinding[] {
-	const resolvedTools = getResolvedMcpTools(handles)
-	return resolvedTools.map((tool) =>
-		bindingForMcp(
-			tool.name,
-			tool.definition,
-			tool.catalog,
-			lease,
-			tool.handle.name,
-			tool.rawToolName,
-			signal,
-			scope,
-		),
-	)
-}
-
-function bindingForMcp(
-	name: string,
-	definition: OpenAI.Chat.ChatCompletionTool,
-	catalog: ToolCatalogItem,
-	lease: MCPPoolLease,
-	serverName: string,
-	rawToolName: string,
-	signal: AbortSignal | undefined,
-	scope: ToolPermissionScope | undefined,
-): ResolvedToolBinding {
-	return {
-		name,
-		definition,
-		catalog,
-		mcp: { serverName, rawToolName },
-		execute: async (args, executionSignal, invocationId) => {
-			const handle =
-				lease.handles().find((candidate) => candidate.name === serverName) ??
-				(await lease.ensureConnected(serverName, { wait: true, signal: executionSignal ?? signal }))
-			if (!handle) throw new Error(`MCP server '${serverName}' is reconnecting`)
-			assertToolAllowed(scope, name)
-			return callMCPToolByRawName(handle, rawToolName, args, name, executionSignal ?? signal, invocationId)
-		},
-	}
+function mcpBindings(handles: MCPClientHandle[]): ResolvedToolBinding[] {
+	return getResolvedMcpTools(handles).map((tool) => ({
+		name: tool.name,
+		definition: tool.definition,
+		catalog: tool.catalog,
+		mcp: { serverName: tool.handle.name, rawToolName: tool.rawToolName },
+	}))
 }
 
 function addBinding(bindings: Map<string, ResolvedToolBinding>, binding: ResolvedToolBinding): void {
