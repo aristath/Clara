@@ -21,7 +21,7 @@ import (
 //go:embed fonts/*.ttf
 var fonts embed.FS
 
-const bodySize = 18.0
+const bodySize = 16.0
 const margin = 24.0
 const lineHeight = 29.0
 
