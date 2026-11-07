@@ -409,3 +409,33 @@ it("injects only the current topic, refreshes edits, and works with a custom aut
 		}
 	})
 })
+
+it("lets a live template choose image headings and placement, or omit the catalogue entirely", async () => {
+	const exposure = createRunToolExposure({
+		mcpServers: [],
+		mcpLease: {
+			handles: () => [],
+			states: () => [],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		},
+		permissionScope: { profile: "chat", settings: {} },
+	})
+	mkdirSync(CLARA_DIR, { recursive: true })
+	writeFileSync(
+		override,
+		"My styles:\n{{IMAGE_STYLE_PRESETS}}\nMy models:\n{{IMAGE_MODELS}}{{#IMAGE_CONTENT_PRESETS}}\nContent:\n{{IMAGE_CONTENT_PRESETS}}{{/IMAGE_CONTENT_PRESETS}}{{#IMAGE_SCENE_PRESETS}}\nScenes:\n{{IMAGE_SCENE_PRESETS}}{{/IMAGE_SCENE_PRESETS}}\n{{CHAT_MESSAGES}}",
+	)
+	const frame = await prepareSystemContext({ settings, workspace: "/tmp", exposure })
+	const prompt = frame.render()
+	expect(prompt).toMatch(/^My styles:\nwatercolor \| /)
+	expect(prompt.indexOf("cel-anime | ")).toBeLessThan(prompt.indexOf("My models:"))
+	expect(prompt).toContain("krea | ")
+	for (const hidden of ["Available image models and presets", "Content:", "Scenes:", "Trigger:"])
+		expect(prompt).not.toContain(hidden)
+	writeFileSync(override, "Only my own guidance.\n{{CHAT_MESSAGES}}")
+	expect((await prepareSystemContext({ settings, workspace: "/tmp", exposure })).render()).toBe(
+		"Only my own guidance.",
+	)
+	expect(frame.render()).toBe(prompt)
+})

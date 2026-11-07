@@ -402,21 +402,28 @@ describe("chat context", () => {
 		},
 	)
 
-	it("keeps image tools and tag discovery available without attachment guidance in text-only chats", async () => {
+	it("includes preset guidance for permitted image tools in text-only chats", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
 			cleanMessages: [{ role: "user", content: "Hey Clara" }],
 			agent: null,
 			workspace: settings.workspace,
+			exposure: {
+				visibleTools: () => [
+					{ type: "function", function: { name: "generate_image" } },
+					{ type: "function", function: { name: "edit_image" } },
+				],
+				execute: () => Promise.resolve(""),
+				isDiscoveryTool: () => false,
+			},
 		})
 
 		expect(prompt).not.toContain("Attached image files are available to your tools at these paths")
 		expect(prompt).not.toContain("local_path")
 		expect(prompt).toContain("edit_image needs instruction and input_path")
-		expect(prompt).toContain(
-			"Choose suitable content and styles yourself from the available image catalog already in this context",
-		)
-		expect(prompt).toContain("Call the image tool directly; no discovery or catalog lookup is needed")
+		expect(prompt).toContain("Choose a model and combine presets")
+		expect(prompt).toContain("watercolor | ")
+		expect(prompt).not.toContain("IDs in adapters")
 		expect(prompt).toContain(settings.workspace)
 	})
 

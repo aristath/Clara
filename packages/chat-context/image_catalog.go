@@ -1,123 +1,77 @@
 package chatcontext
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
-// Image recipe validation and provider ownership remain with the image pipeline.
-// This renders its selection data, without querying model availability.
-func ImageCatalogContext(catalog *Object, compact bool) string {
-	type group struct {
-		models  []string
-		choices []any
-		preset  string
+// ImageCatalogValues supplies data only. Editable CONTEXT templates own its
+// headings, instructions and placement; raw adapter controls stay in the editor.
+func ImageCatalogValues(catalog *Object, compact bool) *Object {
+	result := New("IMAGE_MODELS", "", "IMAGE_DEFAULT_MODEL", "", "IMAGE_DEFAULT_PRESETS", "", "IMAGE_STYLE_PRESETS", "", "IMAGE_CONTENT_PRESETS", "", "IMAGE_SCENE_PRESETS", "")
+	type preset struct {
+		choice *Object
+		models []string
 	}
-	groups := []*group{}
-	byChoices := map[string]*group{}
+	presets := []*preset{}
+	byChoice := map[string]*preset{}
 	models := []string{}
+	defaultModel := text(object(catalog.Get("recipe")).Get("default_model"))
 	for _, entry := range array(catalog.Get("models")) {
 		model := object(entry)
 		if model.Get("available") == false {
 			continue
 		}
 		id := text(model.Get("id"))
-		models = append(models, id+": "+text(model.Get("name")))
-		choices := array(object(catalog.Get("choices")).Get(id))
-		if choices == nil {
-			choices = []any{}
-		}
-		defaultPresets := []string{}
-		for _, selection := range array(object(model.Get("defaults")).Get("presets")) {
-			defaultPresets = append(defaultPresets, text(object(selection).Get("id")))
-		}
-		preset := strings.Join(defaultPresets, ", ")
-		key := js(choices) + preset
-		current := byChoices[key]
-		if current == nil {
-			current = &group{choices: choices, preset: preset}
-			groups = append(groups, current)
-			byChoices[key] = current
-		}
-		current.models = append(current.models, id)
-	}
-	lines := []string{"# Available image models and presets"}
-	defaultModel := text(object(catalog.Get("recipe")).Get("default_model"))
-	if compact {
-		lines = append(lines, "Default model: "+defaultModel+".", "Compact selection index; labels are shortened. Strengths and triggers are automatic.")
-	} else {
-		lines = append(lines, "Default model: "+defaultModel+". Models: "+strings.Join(models, "; "))
-	}
-	for _, current := range groups {
-		lines = append(lines, "Compatible models: "+strings.Join(current.models, ", "))
-		if current.preset != "" {
-			lines = append(lines, "Default presets: "+current.preset+".")
-		}
-		fields := []string{}
-		for _, entry := range current.choices {
-			field := text(object(entry).Get("field"))
-			if !slices.Contains(fields, field) {
-				fields = append(fields, field)
+		models = append(models, id+" | "+text(model.Get("name")))
+		if id == defaultModel {
+			result.Set("IMAGE_DEFAULT_MODEL", id)
+			if selections := array(object(model.Get("defaults")).Get("presets")); selections != nil {
+				result.Set("IMAGE_DEFAULT_PRESETS", js(selections))
 			}
 		}
-		for _, field := range fields {
-			kindOf := func(choice *Object) string {
-				if choice.Get("kind") != nil {
-					return text(choice.Get("kind"))
-				}
-				return "content"
+		for _, value := range array(object(catalog.Get("choices")).Get(id)) {
+			choice := object(value)
+			if choice.Get("field") != "presets" {
+				continue
 			}
-			kinds := []string{}
-			for _, entry := range current.choices {
-				choice := object(entry)
-				if choice.Get("field") == field && !slices.Contains(kinds, kindOf(choice)) {
-					kinds = append(kinds, kindOf(choice))
-				}
+			key := js(choice)
+			current := byChoice[key]
+			if current == nil {
+				current = &preset{choice: choice}
+				presets = append(presets, current)
+				byChoice[key] = current
 			}
-			for _, kind := range kinds {
-				if field == "presets" {
-					lines = append(lines, kind+" presets:")
-				} else {
-					lines = append(lines, kind+" choices for "+field+":")
-				}
-				for _, entry := range current.choices {
-					choice := object(entry)
-					if choice.Get("field") != field || kindOf(choice) != kind {
-						continue
-					}
-					description := choice.Get("description")
-					if description == nil {
-						description = choice.Get("name")
-					}
-					body := text(choice.Get("id")) + " | "
-					if field == "presets" {
-						body += text(description)
-					} else if compact {
-						words := pattern(`\s+`).Split(text(description), -1)
-						if len(words) > 3 {
-							words = words[:3]
-						}
-						body += strings.Join(words, " ")
-					} else {
-						tags, triggers := []string{}, []string{}
-						for _, tag := range array(choice.Get("tags")) {
-							tags = append(tags, text(tag))
-						}
-						for _, trigger := range array(choice.Get("triggers")) {
-							triggers = append(triggers, text(trigger))
-						}
-						body += text(description) + " [" + strings.Join(tags, ", ") + "]"
-						if len(triggers) > 0 {
-							body += " Trigger: " + strings.Join(triggers, "; ")
-						}
-					}
-					lines = append(lines, body)
-				}
-			}
+			current.models = append(current.models, id)
 		}
 	}
-	for _, warning := range array(catalog.Get("warnings")) {
-		lines = append(lines, text(warning))
+	result.Set("IMAGE_MODELS", strings.Join(models, "\n"))
+	rows := map[string][]string{}
+	for _, entry := range presets {
+		choice := entry.choice
+		description := text(choice.Get("description"))
+		if description == "" {
+			description = text(choice.Get("name"))
+		}
+		if compact {
+			words := strings.Fields(description)
+			if len(words) > 3 {
+				words = words[:3]
+			}
+			description = strings.Join(words, " ")
+		}
+		row := text(choice.Get("id")) + " | " + description
+		if len(entry.models) < len(models) {
+			row += " | " + strings.Join(entry.models, ", ")
+		}
+		key := "IMAGE_CONTENT_PRESETS"
+		switch choice.Get("kind") {
+		case "style":
+			key = "IMAGE_STYLE_PRESETS"
+		case "scene":
+			key = "IMAGE_SCENE_PRESETS"
+		}
+		rows[key] = append(rows[key], row)
 	}
-	return strings.Join(lines, "\n")
+	for _, key := range []string{"IMAGE_STYLE_PRESETS", "IMAGE_CONTENT_PRESETS", "IMAGE_SCENE_PRESETS"} {
+		result.Set(key, strings.Join(rows[key], "\n"))
+	}
+	return result
 }

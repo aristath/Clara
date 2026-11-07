@@ -52,3 +52,42 @@ func TestContextTemplateDataCannotIntroduceTemplateInstructions(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestImageTemplateControlsPlacementAndEmptyCategories(t *testing.T) {
+	values := New("IMAGE_MODELS", "a | Model A", "IMAGE_STYLE_PRESETS", "paint | Watercolor", "IMAGE_CONTENT_PRESETS", "", "IMAGE_SCENE_PRESETS", "")
+	frame, err := NewSystemContextFrame(New("template", New("text", "Custom styles\n{{IMAGE_STYLE_PRESETS}}\nModels later\n{{IMAGE_MODELS}}{{#IMAGE_CONTENT_PRESETS}}Content: {{IMAGE_CONTENT_PRESETS}}{{/IMAGE_CONTENT_PRESETS}}{{CHAT_MESSAGES}}"), "values", values))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := frame.Render("header", 0, false); got != "Custom styles\npaint | Watercolor\nModels later\na | Model A" {
+		t.Fatal(got)
+	}
+	frame.Template, err = CompileContextTemplate("My own guidance.{{CHAT_MESSAGES}}", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := frame.Render("header", 0, false); got != "My own guidance." {
+		t.Fatal(got)
+	}
+	if frame.Template.UsesPrefix("IMAGE_") {
+		t.Fatal("unreferenced data requested")
+	}
+}
+
+func TestCompactImageValuesRespectRuntimeAndControlPlacement(t *testing.T) {
+	for _, section := range []string{"RUNTIME_CONTEXT", "NEW_THOUGHT"} {
+		t.Run(section, func(t *testing.T) {
+			frame, err := NewSystemContextFrame(New("template", New("text", "Keep my heading.{{#"+section+"}}{{IMAGE_STYLE_PRESETS}}{{/"+section+"}}{{CHAT_MESSAGES}}"), "values", New(section, true, "IMAGE_STYLE_PRESETS", "paint | "+strings.Repeat("descriptive ", 2000)), "compactValues", New("IMAGE_STYLE_PRESETS", "paint | Short description"), "newThought", true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			selected, err := frame.Project([]any{New("role", "system", "content", ""), New("role", "user", "content", "Draw a fox")}, New("tokenLimit", 400))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(js(selected.Get("messages")), "paint | Short description") || !strings.Contains(js(selected.Get("header")), "Keep my heading.") || strings.Contains(js(selected.Get("messages")), "descriptive") {
+				t.Fatal(js(selected))
+			}
+		})
+	}
+}

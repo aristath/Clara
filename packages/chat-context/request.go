@@ -18,8 +18,8 @@ func Run(q *Object) *Object {
 	var value any
 	var err error
 	switch text(q.Get("op")) {
-	case "image-catalog-context":
-		value = ImageCatalogContext(object(arg(0)), truth(arg(1)))
+	case "image-catalog-values":
+		value = ImageCatalogValues(object(arg(0)), truth(arg(1)))
 	case "system-context-render", "system-context-project":
 		snapshot := arg(0)
 		if q.Get("op") == "system-context-project" {

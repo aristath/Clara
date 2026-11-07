@@ -43,8 +43,7 @@ export interface SystemContextSnapshot {
 	template: { text: string; source: ContextTemplateSource }
 	values?: ContextValues
 	topic?: string
-	images?: string
-	compactImages?: string
+	compactValues?: ContextValues
 	omittedMessages?: number
 	newThought?: boolean
 }
@@ -54,7 +53,6 @@ export interface SystemContextFrame {
 	newThought?: string
 	runtime?: (omittedMessages?: number) => string
 	render: (omittedMessages?: number) => string
-	compactImages?: (omittedMessages?: number) => string
 }
 
 export function createSystemContextFrame(snapshot: SystemContextSnapshot): SystemContextFrame {
@@ -66,7 +64,6 @@ export function createSystemContextFrame(snapshot: SystemContextSnapshot): Syste
 		newThought: snapshot.newThought ? render("newThought") : undefined,
 		runtime: (omitted = 0) => render("runtime", omitted),
 		render: (omitted = 0) => render("header", omitted),
-		compactImages: snapshot.compactImages ? (omitted = 0) => render("header", omitted, true) : undefined,
 	}
 }
 

@@ -100,6 +100,16 @@ func CompileContextTemplate(content string, source *Object) (*ContextTemplate, e
 	return result, nil
 }
 
+// UsesPrefix reports referenced data and section names, excluding comments.
+func (t *ContextTemplate) UsesPrefix(prefix string) bool {
+	for _, token := range t.tokens {
+		if token.marker != '!' && strings.HasPrefix(token.name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *ContextTemplate) Render(values *Object, part string) string {
 	if part == "" {
 		part = "header"

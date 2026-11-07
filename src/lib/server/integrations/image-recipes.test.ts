@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { PLAYBOOKS_DIR } from "../core/paths"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { readImageRecipe, imageAvailability, imageCatalogContext } from "./image-recipes"
+import { readImageRecipe, imageAvailability, imageCatalogValues } from "./image-recipes"
 import { imageToolDefinition } from "../playbooks/image-tool-definition"
 import { runCommand } from "./shell-exec"
 vi.mock("./shell-exec", async (original) => ({
@@ -171,56 +171,27 @@ it("keeps large ordered catalog choices out of tool enums and filters incompatib
 	})
 })
 
-it("supplies compatible choices, guidance and trigger words directly without leaking provisioning metadata", () => {
-	put("brushes.json", [
-		{
-			id: "soft",
-			name: "Soft",
-			kind: "style",
-			tags: ["ink"],
-			description: "Soft ink outlines",
-			strength: 0.7,
-			triggers: ["ink wash"],
-			filename: "private.safetensors",
-			source: "private provenance",
-		},
-		{ id: "wrong-pipeline", name: "Wrong", pipeline: "other" },
-		{ id: "wrong-model", name: "Wrong", models: ["other"] },
-	])
-	const result = imageCatalogContext()
-	for (const text of ["sketch: Sketch", "style choices for brush:", "Soft ink outlines", "Trigger: ink wash"])
-		expect(result).toContain(text)
-	for (const text of ["private.safetensors", "private provenance", "wrong-pipeline", "wrong-model"])
-		expect(result).not.toContain(text)
-	put("brushes.json", [{ id: "new", name: "New", description: "New brush" }])
-	expect(imageCatalogContext()).toContain("New brush")
-	expect(imageCatalogContext()).not.toContain("Soft ink outlines")
+it("keeps arbitrary manual controls out of model-facing context values", () => {
+	put("brushes.json", [{ id: "raw-brush", name: "Raw brush", triggers: ["hidden trigger"] }])
+	expect(imageCatalogValues()).toMatchObject({
+		IMAGE_MODELS: "sketch | Sketch",
+		IMAGE_DEFAULT_MODEL: "sketch",
+		IMAGE_STYLE_PRESETS: "",
+		IMAGE_CONTENT_PRESETS: "",
+		IMAGE_SCENE_PRESETS: "",
+	})
+	expect(JSON.stringify(imageCatalogValues())).not.toContain("raw-brush")
 })
-it("lists complete shared choices once across compatible models, including untagged entries", () => {
-	const recipe = JSON.parse(files.get("recipe.json")!) as ReturnType<typeof readImageRecipe>["recipe"]
-	recipe.models.other = { name: "Other", pipeline: "drawing" }
-	put("recipe.json", recipe)
-	put(
-		"brushes.json",
-		Array.from({ length: 100 }, (_, i) => ({
-			id: `item-${i}`,
-			name: `Brush ${i}`,
-			description: `Description ${i}`,
-		})),
-	)
-	const result = imageCatalogContext()
-	expect(result).toContain("Compatible models: sketch, other")
-	for (let i = 0; i < 100; i++) expect(result.split(`item-${i} | `)).toHaveLength(2)
-	expect(result).not.toContain("offset")
-})
-it("keeps healthy choices visible and reports damaged model definitions", () => {
+
+it("keeps healthy model data available when another pipeline is damaged", () => {
 	const recipe = JSON.parse(files.get("recipe.json")!) as ReturnType<typeof readImageRecipe>["recipe"]
 	recipe.models.broken = { name: "Broken", pipeline: "broken" }
 	recipe.pipelines.broken = { config: "bad.json", prepare: "prepare.sh", render: "render.sh", files: [] }
 	put("recipe.json", recipe)
 	putRaw("bad.json", "bad")
-	expect(imageCatalogContext()).toContain("soft | Soft brush")
-	expect(imageCatalogContext()).toContain("Image pipeline broken needs repair")
+	const catalog = readImageRecipe()
+	expect(catalog.warnings).toEqual([expect.stringContaining("Image pipeline broken needs repair")])
+	expect(imageCatalogValues(catalog).IMAGE_MODELS).toBe("sketch | Sketch")
 })
 
 it("groups preset combinations while retaining manual adapters only in the editor", () => {
@@ -272,24 +243,19 @@ it("groups preset combinations while retaining manual adapters only in the edito
 		{ id: "anatomy", kind: "content" },
 		{ id: "evening", kind: "scene" },
 	])
+	const context = imageCatalogValues(catalog)
+	expect(context).toEqual({
+		IMAGE_MODELS: "sketch | Sketch",
+		IMAGE_DEFAULT_MODEL: "sketch",
+		IMAGE_DEFAULT_PRESETS: '[{"id":"watercolor"}]',
+		IMAGE_STYLE_PRESETS: "watercolor | Soft watercolor with natural faces.",
+		IMAGE_CONTENT_PRESETS: "anatomy | Anatomy details.",
+		IMAGE_SCENE_PRESETS: "evening | An evening scene.",
+	})
 	for (const compact of [false, true]) {
-		const context = imageCatalogContext(catalog, compact)
-		for (const shown of [
-			"style presets:",
-			"content presets:",
-			"scene presets:",
-			"watercolor | Soft watercolor with natural faces.",
-			"Default presets: watercolor.",
-		])
-			expect(context).toContain(shown)
-		for (const hidden of [
-			"soft |",
-			"hidden phrase",
-			"strength_adapter",
-			"Trigger:",
-			"content choices for adapters",
-		])
-			expect(context).not.toContain(hidden)
+		const values = Object.values(imageCatalogValues(catalog, compact)).join("\n")
+		for (const hidden of ["soft |", "hidden phrase", "strength_adapter", "Trigger:", "style presets:"])
+			expect(values).not.toContain(hidden)
 	}
 	for (const name of ["generate_image", "edit_image"] as const) {
 		const tool = imageToolDefinition(name)

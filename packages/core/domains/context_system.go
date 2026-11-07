@@ -75,15 +75,19 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 	}
 	text := func(key string) string { return stringValue(input.Get(key)) }
 	values := j.New("IS_CHAT", chat, "SONGYA_MEMORY", tools, "PRIVATE_WORKER", worker != nil && mode != "chat", "NEW_THOUGHT", chat && input.Get("newThought") == true, "FOLLOW_UP", chat && input.Get("newThought") == true && input.Get("followUp") == true, "RUNTIME_CONTEXT", true, "TODOS_AVAILABLE", todos, "EVENTS_AVAILABLE", chat, "WORKING_MEMORY_AVAILABLE", working, "TOOLS_ENABLED", tools, "SPEECH_AVAILABLE", tools && slices.Contains(available, any("generate_speech")), "WORKSPACE", text("workspace"), "ADDITIONAL_INSTRUCTIONS", j.Trim(text("additionalSystemPrompt")), "DISCOVERY_TOOL_NAMES", string(j.Encode(discovery)), "PLAYBOOK_ID", text("playbookId"), "PLAYBOOK_CWD", text("playbookCwd"), "WORKING_MEMORY", text("workingMemory"))
-	images, compactImages, topic := "", "", ""
-	if tools && (slices.Contains(visible, any("generate_image")) || slices.Contains(visible, any("edit_image"))) {
+	topic := ""
+	var compactValues *j.Object
+	if tools && template.UsesPrefix("IMAGE_") && (slices.Contains(visible, any("generate_image")) || slices.Contains(visible, any("edit_image"))) {
 		catalog, readErr := h.contextProvider(ctx, user, "image-catalog", nil)
 		if readErr != nil {
-			images = "Image catalog needs repair: " + readErr.Error()
-			log.Print(images)
+			log.Printf("image catalog context lookup skipped: %v", readErr)
 		} else {
-			images = chatcontext.ImageCatalogContext(objectValue(catalog), false)
-			compactImages = chatcontext.ImageCatalogContext(objectValue(catalog), true)
+			warnings, _ := objectValue(catalog).Get("warnings").([]any)
+			for _, warning := range warnings {
+				log.Print(warning)
+			}
+			values.Merge(chatcontext.ImageCatalogValues(objectValue(catalog), false))
+			compactValues = chatcontext.ImageCatalogValues(objectValue(catalog), true)
 		}
 	}
 	if chat {
@@ -160,7 +164,7 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	return j.New("template", j.New("text", template.Text, "source", template.Source), "values", values, "topic", topic, "images", images, "compactImages", compactImages, "omittedMessages", input.Get("omittedMessages"), "newThought", input.Get("newThought")), nil
+	return j.New("template", j.New("text", template.Text, "source", template.Source), "values", values, "topic", topic, "compactValues", compactValues, "omittedMessages", input.Get("omittedMessages"), "newThought", input.Get("newThought")), nil
 }
 
 func (h *Handler) contextRoom(ctx context.Context, user string, setting, input *j.Object) string {

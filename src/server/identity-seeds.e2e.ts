@@ -1632,14 +1632,14 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 })
 
 it("supplies only the preset catalogue before the first image call, without generating an image", async () => {
-	const { imageCatalogContext } = await import("$lib/server/integrations/image-recipes")
+	const { imageCatalogValues } = await import("$lib/server/integrations/image-recipes")
 	const { readFolderPlaybookFile } = await import("$lib/server/playbooks/folder-files")
 	const before = generations.length
 	const entries = JSON.parse(readFolderPlaybookFile("generate-clara-image", "presets.json").content) as {
 		id: string
 	}[]
 	expect(entries).toHaveLength(2)
-	const context = imageCatalogContext()
+	const context = Object.values(imageCatalogValues()).join("\n")
 	for (const entry of entries) expect(context, entry.id).toContain(`${entry.id} | `)
 	expect(context).not.toContain("Art Deco watercolor style")
 	expect(context).not.toContain("realism-engine |")

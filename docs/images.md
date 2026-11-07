@@ -124,7 +124,12 @@ Each preset has a `kind`: `style`, `content`, or `scene`. A scene preset can com
 style and content adapters with scene keywords. These kinds group the context
 catalogue and manual editor; any kinds can be combined, including multiple styles.
 
-Clara receives preset IDs and short descriptions grouped by kind. Her image tools
+The active CONTEXT template places model data with `{{IMAGE_MODELS}}` and preset
+data with `{{IMAGE_STYLE_PRESETS}}`, `{{IMAGE_CONTENT_PRESETS}}` and
+`{{IMAGE_SCENE_PRESETS}}`. Default selections use `{{IMAGE_DEFAULT_MODEL}}` and
+`{{IMAGE_DEFAULT_PRESETS}}`. Edit headings, guidance and placement directly in
+`~/.clara/CONTEXT*.md`; nothing is appended outside the template.
+Clara receives preset IDs and descriptions grouped by kind. Her image tools
 accept `presets: [{id, strength?}]`. Raw adapters, strengths and trigger words stay
 out of her selection catalogue. Both image generation and editing use the same list.
 

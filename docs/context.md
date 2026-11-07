@@ -23,14 +23,18 @@ override, use `read_file({"path":"@/CONTEXT.md"})`. A missing file means the shi
 default is selected. Use Files or available filesystem tools to edit it; ordinary
 tool permissions still apply. The Files editor can open the shared root `@/`.
 
-When image generation or editing is permitted, Core appends the compact image
-catalog to the leading context. Both image tools are present on the initial tool
-surface. Models, preset IDs, descriptions and defaults come from the effective
-editable image playbook JSON. Shared choices appear once; raw adapters, trigger
-words, weight paths and hashes do not enter this catalog. It is
-counted in the normal request budget and refreshed for each run, including when
-a custom template is used. If detailed choices cannot fit, a shorter selection
-index retains every ID; this requires no extra model request. See [images](images.md#image-presets).
+The template controls image guidance and catalogue placement through
+`{{IMAGE_MODELS}}`, `{{IMAGE_STYLE_PRESETS}}`, `{{IMAGE_CONTENT_PRESETS}}` and
+`{{IMAGE_SCENE_PRESETS}}`. Models, preset IDs, descriptions and defaults come from
+the effective editable image playbook JSON. No catalogue is appended automatically;
+omitting these placeholders removes that data. Headings and instructions belong
+in the template. Empty categories can be hidden with conditional sections.
+
+Image data is supplied only when generation or editing is permitted. Both tools
+are available on the initial tool surface. Shared presets appear once; raw
+adapters, keywords and weight metadata stay out of the context. Catalogue data
+counts toward the normal request budget. If necessary, shorter descriptions retain
+every preset ID without another model request. See [images](images.md#image-presets).
 
 ## Message timestamps
 
@@ -280,6 +284,32 @@ request. A catalog read failure omits this optional context and logs a warning.
 Custom `CONTEXT.md` files can insert `{{SOUND_CATALOG}}` inside a matching
 `{{#SOUND_CATALOG}}...{{/SOUND_CATALOG}}` section. This metadata grants no
 additional execution permissions.
+
+### `{{IMAGE_MODELS}}`
+
+Available image model rows: `ID | name`. Empty when image tools are unavailable.
+
+### `{{IMAGE_DEFAULT_MODEL}}`
+
+Configured default model ID, when available.
+
+### `{{IMAGE_DEFAULT_PRESETS}}`
+
+Default model's preset selections as JSON, including configured strength overrides.
+An empty selection is `[]`; an unspecified default is empty text.
+
+### `{{IMAGE_STYLE_PRESETS}}`
+
+Style preset rows: `ID | description`. A third column lists compatible model IDs
+when the preset is restricted. Shared presets appear once across models.
+
+### `{{IMAGE_CONTENT_PRESETS}}`
+
+Content preset rows in the same format. Contains presets only, never raw adapters.
+
+### `{{IMAGE_SCENE_PRESETS}}`
+
+Scene preset rows in the same format. These can combine style and content.
 
 ### `{{WORKSPACE}}`
 
