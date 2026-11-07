@@ -331,14 +331,6 @@
 					></button>
 				</form>
 				<div x-show="!needsLogin">
-					<button
-						class="button-green"
-						type="button"
-						:disabled="$store.chatView.busy"
-						@click="$dispatch('manage-chat', {action:'new'})"
-					>
-						＋ New chat
-					</button>
 					<template x-for="group in groups" :key="group.label">
 						<section :aria-label="group.label">
 							<h2 x-text="group.label"></h2>
