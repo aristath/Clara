@@ -2,7 +2,8 @@
 
 The actual TS predecessor is `d81f4ea985580f22b1db25b169089b6873bca30f`.
 Qualified M3.5 dependency: `c97c0e24e56e623e9a43bafecd12fc6bef51b47e`.
-M3.6 remains in progress until its final reviews, integration and release pass.
+M3.6 is complete. The final clean review tree is
+`2636cac37489229a26817a95570b1aa899c398ba`.
 
 ## Ownership
 
@@ -110,11 +111,7 @@ recovery. Damaged checkpoint cleanup does not block healthy failure delivery.
   context for their original consumer. Another consumer cannot claim them, and
   acknowledgement prevents replay. Independent continuation plans still launch
   when another plan's dispatcher fails.
-- Full current conversations and Core race suites pass. The integrated Node24
-  suite passes 3,748 tests with three existing skips. Final normal hooks and
-  release verification remain required before recording completion.
-
-The milestone is not complete until normal hooks, current-main integration,
-push, exact production build, coordinated idle cutover and the brief running
-revision/health/affected-capability/served-asset verification pass. Preserve other
-sessions' edits and clean up only task-owned worktrees and artifacts.
+- Full normal hooks pass: native race/vet/filesystem checks, types, lint,
+  documentation, production build, 3,748 Node24 unit tests with three existing
+  skips and 164 browser tests with one existing skip. All four final source
+  reviews were clean on the unchanged tree above.

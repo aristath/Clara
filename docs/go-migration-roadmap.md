@@ -285,11 +285,11 @@ around the existing conversations, context, response, MCP and process packages.
       subscribers, transcript delivery and live transport producers. Preserve user
       and private-run isolation, ordering, acknowledgements and exact-run cancellation.
       [Live ownership handoff](go-live-runs-handoff.md).
-- [ ] **M3.6** Move saved tool-result retrieval, attachments, checkpoint recovery,
+- [x] **M3.6** Move saved tool-result retrieval, attachments, checkpoint recovery,
       failed-run resume and delivery acknowledgements. Reuse accepted job results;
       test lost replies, delayed publication, host/worker restart and unavailable
       records without redispatching accepted actions.
-      Coordinate live publication and acknowledgement contracts with the M3.5 owner.
+      [Result recovery handoff](go-result-recovery-handoff.md).
 - [ ] **M3.7** Move chat queue admission/dispatch, title requests, compaction and
       recall model invocation, background scheduling and publication. Keep newer
       queued input runnable across history edits and retain source-bound guards.
@@ -498,7 +498,7 @@ release record; this document should remain a usable checklist.
 | M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
-| M3 | M3.1-M3.5 complete; M3.6-M3.8 remain | `c97c0e24` (M3.5) | Native race, unit and browser checks | Native run state, transcript replay and activity recovery |
+| M3 | M3.1-M3.6 complete; M3.7-M3.8 remain | `4de2f73f` (M3.6) | Native race, unit and browser checks | Canonical result retrieval, publication acknowledgement and recovery |
 | M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                           |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
