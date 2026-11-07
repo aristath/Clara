@@ -158,10 +158,10 @@ func (h *Handler) mcpToolStep(ctx context.Context, q *j.Object) *j.Object {
 			return h.retainToolReply(ctx, q, j.New("error", context.Cause(ctx).Error(), "code", "ABORT_ERR", "result", raw))
 		}
 		config := h.setting(user, "load-device", nil)
+		q.Set("observation", h.settings.Checkpoint())
 		if config.Get("error") != nil {
 			return h.retainMCP(ctx, q, config.Copy().Merge(j.New("storage", true, "retryable", true)))
 		}
-		q.Set("observation", h.settings.Checkpoint())
 		q.Set("effect", j.New("kind", "mcp-search", "args", q.Get("args"), "cause", raw.Get("fallback"), "baseURL", objectValue(config.Get("result")).Get("browserSearchBaseUrl")))
 		q.Del("stage")
 		return h.retainMCP(ctx, q, nil)

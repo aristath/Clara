@@ -370,6 +370,8 @@ func (a *autonomyRequest) toolPolicy() (any, error) {
 			}
 		}
 		return result, nil
+	case "authorize-playbook":
+		return nil, p.authorizePlaybook(obj(q.Get("playbook")))
 	case "authorize":
 		name := str(q.Get("name"))
 		if err := p.authorize(name); err != nil {

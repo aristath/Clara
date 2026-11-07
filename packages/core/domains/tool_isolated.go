@@ -40,11 +40,11 @@ func (h *Handler) beginIsolatedTool(ctx context.Context, q *j.Object) *j.Object 
 		}
 	}
 	loaded := h.setting(user, "load", nil)
+	q.Set("observation", h.settings.Checkpoint())
 	if loaded.Get("error") != nil {
 		return hold(loaded.Copy().Merge(j.New("storage", true, "retryable", true)))
 	}
 	settings := objectValue(loaded.Get("result"))
-	q.Set("observation", h.settings.Checkpoint())
 	window, err := response.Metadata(ctx, "metadata-context", j.New("client", response.ModelConnection(settings.Get("llmBaseUrl"), settings.Get("llmApiKey"), "normal"), "model", settings.Get("defaultModel")))
 	if err != nil {
 		return h.retainToolReply(ctx, q, fileReply(nil, err))

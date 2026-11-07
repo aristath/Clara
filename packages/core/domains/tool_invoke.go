@@ -47,6 +47,14 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			return j.New("error", "Tool continuation belongs to its original invocation")
 		}
 		q = j.Clone(q).(*j.Object)
+		if q.Get("stage") == "invocation-prepare" {
+			if err := ctx.Err(); err != nil {
+				return h.retainToolReply(ctx, q, fileReply(nil, err))
+			}
+			frozen := objectValue(q.Get("context")).Copy()
+			frozen.Set("callId", q.Get("callId"))
+			return h.beginToolInvocation(ctx, user, name, objectValue(q.Get("args")), frozen)
+		}
 		if q.Get("stage") == "registered" {
 			if toolContext.Get("acknowledged") == true {
 				if err := h.forgetPublicWrite(context.WithoutCancel(ctx), user, stringValue(q.Get("callId"))); err != nil {
@@ -63,6 +71,7 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			frozen.Set("callId", q.Get("callId"))
 			if scope := objectValue(frozen.Get("permissionScope")); scope != nil {
 				current := h.setting(user, "load", nil)
+				q.Set("observation", h.settings.Checkpoint())
 				if current.Get("error") != nil {
 					return h.retainToolReply(ctx, q, current.Copy().Merge(j.New("next", q, "delay", 250)))
 				}
@@ -99,6 +108,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
 			}
+			if effect.Get("kind") == "tool-playbook" {
+				return h.retainToolReply(ctx, q, mediaPlaybookResult(objectValue(outcome.Get("result"))))
+			}
 			if effect.Get("kind") == "model-completion" {
 				return h.retainToolReply(ctx, q, isolatedToolResult(outcome))
 			}
@@ -128,6 +140,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		if q.Get("stage") == "mcp-ready" || q.Get("stage") == "mcp-result" || q.Get("stage") == "mcp-error" {
 			return h.mcpToolStep(ctx, q)
 		}
+		if q.Get("stage") == "tool-playbook-prepare" {
+			return h.beginMediaPlaybookTool(ctx, q)
+		}
 		if q.Get("stage") == "isolated-ready" {
 			return h.readyIsolatedTool(ctx, q)
 		}
@@ -150,14 +165,18 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		return fileReply(nil, err)
 	}
 	if toolContext.Get("prepareOnly") == true {
-		id := toolContext.Get("callId")
-		if id == nil {
-			id = rand.Text()
-		}
-		q := j.New("domain", "tool-invoke", "op", name, "user", user, "callId", id, "toolInvocation", j.New("user", user, "name", name), "stage", "registered", "args", j.Clone(args), "context", j.Clone(toolContext.Without("next", "outcome", "prepareOnly", "dispatch", "acknowledged")))
+		q := toolInvocationFrame(user, name, args, toolContext)
 		return h.retainToolReply(ctx, q, j.New("next", q))
 	}
 	return h.beginToolInvocation(ctx, user, name, args, toolContext)
+}
+
+func toolInvocationFrame(user, name string, args, toolContext *j.Object) *j.Object {
+	id := toolContext.Get("callId")
+	if id == nil {
+		id = rand.Text()
+	}
+	return j.New("domain", "tool-invoke", "op", name, "user", user, "callId", id, "toolInvocation", j.New("user", user, "name", name), "stage", "registered", "args", j.Clone(args), "context", j.Clone(toolContext.Without("next", "outcome", "prepareOnly", "dispatch", "acknowledged")))
 }
 
 func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, args, toolContext *j.Object) *j.Object {
@@ -175,7 +194,10 @@ func (h *Handler) beginToolInvocation(ctx context.Context, user, name string, ar
 	if scope == nil && conversations.IsInnerProfile(stringValue(toolContext.Get("profile"))) {
 		settings := h.setting(user, "load", nil)
 		if settings.Get("error") != nil {
-			return settings.Copy().Merge(j.New("storage", true, "retryable", true))
+			pending := toolInvocationFrame(user, name, args, toolContext)
+			pending.Set("stage", "invocation-prepare")
+			pending.Set("observation", h.settings.Checkpoint())
+			return h.retainToolReply(ctx, pending, settings.Copy().Merge(j.New("next", pending, "delay", 250, "storage", true, "retryable", true)))
 		}
 		scope = j.New("profile", toolContext.Get("profile"), "sessionId", toolContext.Get("sessionId"), "settings", settings.Get("result"))
 	}
@@ -253,6 +275,8 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 		}
 		q.Set("effect", j.New("kind", "workflow", "name", name, "args", q.Get("args"), "context", q.Get("context")))
 		return h.retainToolReply(ctx, q, j.New("next", q))
+	case "generate_image", "edit_image", "generate_video":
+		return h.beginMediaPlaybookTool(ctx, q)
 	case "spawn_agent":
 		return h.beginIsolatedTool(ctx, q)
 	case "control_lighting", "led_status", "led_set", "led_animations", "led_animation_save", "led_animation_play", "led_stop":
@@ -417,9 +441,9 @@ func (h *Handler) reauthorizeToolInvocation(q *j.Object) *j.Object {
 	origin := objectValue(q.Get("toolInvocation"))
 	user := stringValue(origin.Get("user"))
 	current := h.setting(user, "load", nil)
+	q.Set("observation", h.settings.Checkpoint())
 	if current.Get("error") != nil {
 		return current.Copy().Merge(j.New("storage", true, "retryable", true))
 	}
-	q.Set("observation", h.settings.Checkpoint())
 	return h.authorizeNativeTool(j.New("directory", q.Get("directory"), "userId", user, "scope", scope.Copy().Merge(j.New("settings", current.Get("result"))), "name", origin.Get("name")))
 }

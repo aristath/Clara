@@ -1,17 +1,11 @@
 package domains
 
 import (
-	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
-	playbooks "github.com/aristath/go-playbook-runtime"
 	j "github.com/aristath/go-storage/jsonvalue"
 	workspace "github.com/aristath/go-workspace-files"
-	"golang.org/x/text/cases"
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 )
 
 func (h *Handler) toolArgumentPaths(input *j.Object) *j.Object {
@@ -42,32 +36,13 @@ func (h *Handler) toolArgumentPaths(input *j.Object) *j.Object {
 	var source *j.Object
 	if !prepared {
 		verbatim = []any{}
-		needle := cases.Lower(language.Und).String(j.Trim(id))
-		if needle != "" {
-			var err error
-			source, err = h.registrySource(input)
-			if err != nil {
-				return j.New("error", err.Error(), "source", source)
-			}
-			entries, err := playbooks.ListDefinitionEntries(filepath.Join(h.appRoot, "data/playbooks"), filepath.Join(h.root, "playbooks"))
-			if err != nil {
-				return j.New("error", err.Error(), "source", source)
-			}
-			order := collate.New(language.Und)
-			sort.SliceStable(entries, func(i, k int) bool {
-				a, b := objectValue(entries[i]), objectValue(entries[k])
-				if result := order.CompareString(stringValue(a.Get("name")), stringValue(b.Get("name"))); result != 0 {
-					return result < 0
-				}
-				return order.CompareString(stringValue(a.Get("id")), stringValue(b.Get("id"))) < 0
-			})
-			for _, value := range entries {
-				entry := objectValue(value)
-				if entry.Get("invalid") != true && (cases.Lower(language.Und).String(stringValue(entry.Get("id"))) == needle || cases.Lower(language.Und).String(stringValue(entry.Get("name"))) == needle) {
-					verbatim = arrayValue(entry.Get("verbatimInputs"))
-					break
-				}
-			}
+		definition, err := h.toolPlaybook(input, id)
+		source = objectValue(input.Get("source"))
+		if err != nil {
+			return j.New("error", err.Error(), "source", source)
+		}
+		if definition != nil {
+			verbatim = arrayValue(definition.Get("verbatimInputs"))
 		}
 	}
 	preserved, expandable := j.New(), j.New()

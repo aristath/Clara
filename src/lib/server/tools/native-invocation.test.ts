@@ -353,3 +353,60 @@ it("retains the selected MCP generation and accepted raw image through actual Co
 		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
 	})
 })
+
+it("retains a media playbook outcome through Core loss and unavailable settings without running it again", async () => {
+	await runWithUserContext("native-invoke-generated", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const settings = await settingsMutation<DeviceSettings>("load-device")
+		await settingsMutation("save-device", { value: settings })
+		const initial = {
+			domain: "tool-invoke",
+			op: "generate_image",
+			user: "native-invoke-generated",
+			callId: "accepted-media-playbook",
+			args: { prompt: "Keep the original request", operation: "edit" },
+		}
+		const prepared = await invoke(initial)
+		expect(prepared.error).toBeUndefined()
+		expect(prepared.next?.effect).toMatchObject({
+			kind: "tool-playbook",
+			playbookId: "generate-clara-image",
+			inputs: { prompt: "Keep the original request", operation: "generate" },
+		})
+		await restartTestCoreOwner()
+		const held = await invoke({ ...initial, args: { prompt: "A newer request" } })
+		expect(held.next?.effect).toEqual(prepared.next?.effect)
+		const path = join(CLARA_DIR, "shared/settings.json")
+		renameSync(path, path + ".held")
+		try {
+			const result = {
+				ok: true,
+				text: "Accepted media",
+				attachments: [{ assetId: "retained-media", alt: "Original" }],
+				data: { original: true },
+				extra: "preserved",
+			}
+			const raw = {
+				run: { id: "original-playbook-run", status: "succeeded" },
+				output: {
+					stepId: "final",
+					label: "Final media",
+					output: JSON.stringify({ type: "playbook-result", result }),
+				},
+				waitedMs: 1500,
+			}
+			const accepted = await invoke({ ...initial, context: { outcome: { result: raw } } })
+			expect(accepted.error).toBeUndefined()
+			expect(accepted.result).toEqual(result)
+			await restartTestCoreOwner()
+			const replayed = await invoke({ ...initial, args: {} })
+			expect(replayed.error).toBeUndefined()
+			expect(replayed.result).toEqual(result)
+			expect(replayed.next?.effect).toBeUndefined()
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		} finally {
+			renameSync(path + ".held", path)
+		}
+	})
+})
