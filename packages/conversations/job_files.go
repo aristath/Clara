@@ -584,7 +584,8 @@ func (f *jobFiles) removeCompleted(id string) error {
 	}
 	payloads, meta := obj(action.Get("payloads")), obj(action.Get("meta"))
 	for _, path := range payloads.Keys() {
-		if path != "args.json" && path != "result.json" {
+		// Iteration outcomes remain canonical read_tool_result/loop_results targets.
+		if path != "args.json" && path != "result.json" && !strings.HasPrefix(path, "iterations/") {
 			payloads.Del(path)
 		}
 	}

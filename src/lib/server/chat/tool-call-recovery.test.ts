@@ -7,7 +7,8 @@ import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import type { ToolCallPart, ToolResultPart } from "@clara/shared"
 
 vi.mock("./run-state", () => ({ emitChatActivity: vi.fn() }))
-vi.mock("./tool-result-files", () => ({
+vi.mock("./tool-result-files", async (original) => ({
+	...(await original<typeof import("./tool-result-files")>()),
 	materializeToolResult: (input: { result: string }) => ({ contextResult: input.result }),
 }))
 vi.mock("./assets", () => ({ getAsset: vi.fn() }))

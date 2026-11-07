@@ -102,8 +102,31 @@ assert.equal(interrupted("checkpoint-page",{id:checkpoint}).total,1)
 const laterInput={...input,callId:"later"}
 const later=jobs.create(laterInput);jobs.finish(later.id,"succeeded",{ok:true,text:"Second accepted result"})
 const laterCheckpoint=query("checkpoint-create",{ids:[later.id]})
-const combined=interrupted("checkpoint-combine",{ids:[checkpoint,laterCheckpoint]})
+const pending=[{role:"system",content:page,name:"original-metadata"},{role:"user",content:"Newer input"},{role:"system",content:query("checkpoint-message",{id:laterCheckpoint,budget:4000})}]
+const collapsed=interrupted("checkpoint-collapse",{messages:pending,budget:4000})
+assert.deepEqual(collapsed.indexes,[0,2])
+assert.equal(collapsed.publish,true)
+assert.equal(collapsed.message.name,"original-metadata")
+const combined=collapsed.message.content.split("\\n",1)[0].slice("Runtime tool checkpoint ".length)
+assert.equal(query("checkpoint-combine",{ids:[checkpoint,laterCheckpoint]}),combined)
 assert.equal(query("checkpoint-page",{id:combined}).total,2)
+const afterCollapse=readFileSync(files.path("chat"),"utf8")
+assert.deepEqual(query("checkpoint-collapse",{messages:pending,budget:4000}),collapsed)
+assert.equal(readFileSync(files.path("chat"),"utf8"),afterCollapse,"Repeated collapse changed the accepted manifest")
+const failed=jobs.create({...input,callId:"accepted-failure"})
+jobs.finish(failed.id,"failed",{ok:false,text:"Accepted failure survives Core loss"})
+const failureIds=jobs.failures("chat").map(event=>event.id)
+assert.equal(failureIds.length,1)
+const failure=query("failure-context",{runId:"before-claim",ids:[]})
+assert.deepEqual(failure.ids,[])
+const claimed=interrupted("failure-context",{runId:"resuming",ids:failureIds})
+assert.deepEqual(claimed.ids,failureIds)
+assert.ok(claimed.messages[0].content.includes("Accepted failure survives Core loss"))
+assert.deepEqual(query("failure-context",{runId:"resuming",ids:failureIds,recovering:true}),claimed)
+assert.deepEqual(query("failure-context",{runId:"other-consumer",ids:failureIds}).ids,[])
+jobs.ackFailures(failureIds,"resuming")
+assert.deepEqual(query("failure-context",{runId:"resuming",ids:failureIds,recovering:true}).ids,[])
+assert.equal(jobs.getResult(failed.id).text,"Accepted failure survives Core loss")
 query("checkpoint-create",{ids:[]})
 interrupted("checkpoint-prune")
 files.update("chat",chat=>{chat.metadata.archived_at=1000})
@@ -113,7 +136,7 @@ assert.equal(targets.length,2)
 assert.equal(interrupted("retention-apply",{now,targets}),2)
 assert.equal(jobs.getResult(job.id).text,"Accepted exactly once")
 assert.equal(jobs.create(input).id,job.id)
-assert.equal(jobs.listMetadata().length,2)
+assert.equal(jobs.listMetadata().length,3)
 `
 		const result = await runConversationProcess(root, source)
 		expect(result.status, result.stderr).toBe(0)
@@ -123,7 +146,8 @@ assert.equal(jobs.listMetadata().length,2)
 			"checkpoint-create",
 			"checkpoint-ack",
 			"checkpoint-page",
-			"checkpoint-combine",
+			"checkpoint-collapse",
+			"failure-context",
 			"checkpoint-prune",
 			"retention-apply",
 		])

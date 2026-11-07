@@ -91,7 +91,8 @@ independent work can continue while an affected inventory awaits repair.
 The Go `JobHost` owns live tool registrations, dispatch, waits, supervision,
 host-wide resource leases, cancellation, shutdown and canonical result handoff.
 Retained playbook/device hosts keep physical handles and raw outcomes; remaining
-chat/background hosts supply model requests, recall and subscription delivery.
+chat/background hosts supply model requests and recall. Go Core owns result and
+attachment delivery, failure-continuation eligibility and delivery acknowledgements.
 Go replacement detaches its observers and reattaches accepted actions without
 releasing their leases or executing them again. Returned outcomes and accepted
 deliveries remain retained until local publication is confirmed, including during

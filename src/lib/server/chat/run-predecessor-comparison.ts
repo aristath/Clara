@@ -26,7 +26,8 @@ function revisionOffset(name: string, label: string): number {
 	if (name === "batched-text") return label === "timer" ? 0 : -1
 	if (name === "threshold" || name === "mixed-output") return label === "finish" ? -1 : 0
 	if (name.startsWith("split-")) return label === "split" ? -2 : -3
-	if (name === "retry-actions") return label === "retry" || label === "retry-again" ? 2 : 1
+	// The fixture observes the native timer's final text flush before finishing.
+	if (name === "retry-actions") return label === "retry" || label === "retry-again" || label === "finish" ? 2 : 1
 	if (name === "accepted-job") return label === "accepted" ? 0 : -1
 	if (name === "queue-linked") return label === "queue" ? -1 : -2
 	return label === "finish" ? -2 : -1
@@ -49,6 +50,24 @@ function normalizeMessage(chat: MarkdownChat) {
 	chat.metadata.revision = 0
 	for (const message of chat.messages) normalizeSourceMessage(message)
 	return chat
+}
+
+function retryTimerCapture(before: Scenario): Scenario {
+	const expected = structuredClone(before)
+	const finish = expected.steps.at(-1)!
+	const recovered = finish.events.filter(({ event }) => (event as { text?: string } | null)?.text === "Recovered")
+	expect(recovered).toHaveLength(1)
+	// This fixture now waits for Go's real timer: the text notification observes
+	// the durable streaming row, before finish installs finalization/read state.
+	const observed = recovered[0] as unknown as { canonical: MarkdownChat; live: FileChatMessage[] }
+	for (const message of [...observed.canonical.messages, ...observed.live]) {
+		if (message.id !== finish.run.assistantMessageId) continue
+		message.state = "streaming"
+		message.finalized_at = null
+	}
+	delete observed.canonical.state!.read
+	Object.assign(observed.canonical.state!.runs!.run as object, { status: "running" })
+	return expected
 }
 
 function normalized(value: unknown, expected: boolean): unknown {
@@ -226,6 +245,8 @@ export function compareRunPredecessor(actual: unknown[], captured: unknown[]): v
 				Number(old.live.metadata.revision) + revisionOffset(before.name, old.label),
 			)
 		}
-		expect(normalized(after, false), before.name).toEqual(normalized(before, true))
+		expect(normalized(after, false), before.name).toEqual(
+			normalized(before.name === "retry-actions" ? retryTimerCapture(before) : before, true),
+		)
 	}
 }

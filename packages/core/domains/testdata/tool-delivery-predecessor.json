@@ -1,0 +1,770 @@
+{
+	"predecessor": "d81f4ea985580f22b1db25b169089b6873bca30f",
+	"sourceSHA256": "e8ed83f19c2a2e96a88df0d32028662b740ecd4ffbf3dc5b42118d0b513fdbf9",
+	"controlledDependencies": "Disposable in-memory conversation/media/run observations; result-text rendering uses text-only inputs and its already-native formatter contract.",
+	"cases": [
+		{
+			"input": {
+				"job": {
+					"id": "accepted",
+					"callId": "call",
+					"name": "fixture",
+					"status": "succeeded",
+					"owner": {
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 1,
+						"runId": "origin"
+					}
+				},
+				"row": {
+					"id": 1,
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "Original"
+							}
+						]
+					}
+				},
+				"assets": [
+					{
+						"id": "image",
+						"filename": "image.png",
+						"mimeType": "image/png",
+						"width": 12,
+						"height": 34,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/image",
+						"source": "tool"
+					},
+					{
+						"id": "video",
+						"filename": "video.mp4",
+						"mimeType": "video/mp4",
+						"width": 56,
+						"height": 78,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/video",
+						"source": "tool"
+					},
+					{
+						"id": "audio",
+						"filename": "audio.wav",
+						"mimeType": "audio/wav",
+						"width": null,
+						"height": null,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/audio",
+						"source": "tool"
+					}
+				],
+				"queue": [],
+				"live": null,
+				"saved": null,
+				"name": "image-video-audio",
+				"result": {
+					"ok": true,
+					"text": "Accepted α😀",
+					"attachments": [
+						{
+							"assetId": "image",
+							"alt": "Sea α😀",
+							"filename": "named.png"
+						},
+						{
+							"assetId": "video",
+							"alt": "Movement"
+						},
+						{
+							"assetId": "audio",
+							"transcript": "Exact speech",
+							"speech": true
+						}
+					]
+				}
+			},
+			"expected": {
+				"delivered": true,
+				"addedParts": [
+					{
+						"type": "tool_result",
+						"id": "call",
+						"name": "fixture",
+						"result": "Accepted α😀"
+					},
+					{
+						"type": "image",
+						"assetId": "image",
+						"mimeType": "image/png",
+						"filename": "named.png",
+						"url": "/api/assets/image",
+						"alt": "Sea α😀",
+						"width": 12,
+						"height": 34,
+						"sizeBytes": 12,
+						"source": "tool"
+					},
+					{
+						"type": "video",
+						"assetId": "video",
+						"mimeType": "video/mp4",
+						"filename": "video.mp4",
+						"url": "/api/assets/video",
+						"alt": "Movement",
+						"width": 56,
+						"height": 78,
+						"sizeBytes": 12,
+						"source": "tool"
+					},
+					{
+						"type": "audio",
+						"assetId": "audio",
+						"mimeType": "audio/wav",
+						"filename": "audio.wav",
+						"url": "/api/assets/audio",
+						"transcript": "Exact speech",
+						"sizeBytes": 12,
+						"source": "tool"
+					}
+				],
+				"activity": [
+					{
+						"type": "chat.message.updated",
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 1,
+						"runId": "origin"
+					}
+				],
+				"transient": [],
+				"resumes": [],
+				"resultReads": 1,
+				"assetReads": ["image", "video", "audio"]
+			}
+		},
+		{
+			"input": {
+				"job": {
+					"id": "accepted",
+					"callId": "call",
+					"name": "fixture",
+					"status": "succeeded",
+					"owner": {
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 1,
+						"runId": "origin"
+					}
+				},
+				"row": {
+					"id": 1,
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "Original"
+							},
+							{
+								"type": "image",
+								"assetId": "image",
+								"filename": "original.png",
+								"alt": "Existing"
+							}
+						]
+					}
+				},
+				"assets": [
+					{
+						"id": "image",
+						"filename": "image.png",
+						"mimeType": "image/png",
+						"width": 12,
+						"height": 34,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/image",
+						"source": "tool"
+					},
+					{
+						"id": "video",
+						"filename": "video.mp4",
+						"mimeType": "video/mp4",
+						"width": 56,
+						"height": 78,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/video",
+						"source": "tool"
+					},
+					{
+						"id": "audio",
+						"filename": "audio.wav",
+						"mimeType": "audio/wav",
+						"width": null,
+						"height": null,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/audio",
+						"source": "tool"
+					}
+				],
+				"queue": [],
+				"live": null,
+				"saved": null,
+				"name": "existing-wildcards",
+				"result": {
+					"ok": true,
+					"text": "Reused output",
+					"attachments": [
+						{
+							"assetId": "image"
+						},
+						{
+							"assetId": "audio",
+							"filename": "named.wav"
+						}
+					]
+				}
+			},
+			"expected": {
+				"delivered": true,
+				"addedParts": [
+					{
+						"type": "tool_result",
+						"id": "call",
+						"name": "fixture",
+						"result": "Reused output"
+					},
+					{
+						"type": "audio",
+						"assetId": "audio",
+						"mimeType": "audio/wav",
+						"filename": "named.wav",
+						"url": "/api/assets/audio",
+						"sizeBytes": 12,
+						"source": "tool"
+					}
+				],
+				"activity": [
+					{
+						"type": "chat.message.updated",
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 1,
+						"runId": "origin"
+					}
+				],
+				"transient": [],
+				"resumes": [],
+				"resultReads": 1,
+				"assetReads": ["audio"]
+			}
+		},
+		{
+			"input": {
+				"job": {
+					"id": "accepted",
+					"callId": "call",
+					"name": "fixture",
+					"status": "succeeded",
+					"owner": {
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 1,
+						"runId": "origin"
+					}
+				},
+				"row": {
+					"id": 1,
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "Original"
+							}
+						]
+					}
+				},
+				"assets": [
+					{
+						"id": "image",
+						"filename": "image.png",
+						"mimeType": "image/png",
+						"width": 12,
+						"height": 34,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/image",
+						"source": "tool"
+					},
+					{
+						"id": "video",
+						"filename": "video.mp4",
+						"mimeType": "video/mp4",
+						"width": 56,
+						"height": 78,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/video",
+						"source": "tool"
+					},
+					{
+						"id": "audio",
+						"filename": "audio.wav",
+						"mimeType": "audio/wav",
+						"width": null,
+						"height": null,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/audio",
+						"source": "tool"
+					}
+				],
+				"queue": [],
+				"live": null,
+				"saved": null,
+				"name": "missing-asset",
+				"result": {
+					"ok": true,
+					"text": "Accepted output",
+					"attachments": [
+						{
+							"assetId": "missing"
+						}
+					]
+				}
+			},
+			"expected": {
+				"error": "Saved asset missing is temporarily unavailable",
+				"addedParts": [],
+				"activity": [],
+				"transient": [],
+				"resumes": [],
+				"resultReads": 1,
+				"assetReads": ["missing"]
+			}
+		},
+		{
+			"input": {
+				"job": {
+					"id": "accepted",
+					"callId": "call",
+					"name": "fixture",
+					"status": "succeeded",
+					"owner": {
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 1,
+						"runId": "origin"
+					}
+				},
+				"row": {
+					"id": 1,
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "Original"
+							}
+						]
+					}
+				},
+				"assets": [
+					{
+						"id": "image",
+						"filename": "image.png",
+						"mimeType": "image/png",
+						"width": 12,
+						"height": 34,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/image",
+						"source": "tool"
+					},
+					{
+						"id": "video",
+						"filename": "video.mp4",
+						"mimeType": "video/mp4",
+						"width": 56,
+						"height": 78,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/video",
+						"source": "tool"
+					},
+					{
+						"id": "audio",
+						"filename": "audio.wav",
+						"mimeType": "audio/wav",
+						"width": null,
+						"height": null,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/audio",
+						"source": "tool"
+					}
+				],
+				"queue": [],
+				"live": {
+					"status": "running"
+				},
+				"saved": null,
+				"name": "running-origin",
+				"result": {
+					"ok": true,
+					"text": "Not read"
+				}
+			},
+			"expected": {
+				"delivered": false,
+				"addedParts": [],
+				"activity": [],
+				"transient": [],
+				"resumes": [],
+				"resultReads": 0,
+				"assetReads": []
+			}
+		},
+		{
+			"input": {
+				"job": {
+					"id": "accepted",
+					"callId": "call",
+					"name": "fixture",
+					"status": "succeeded",
+					"owner": {
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 1,
+						"runId": "origin"
+					}
+				},
+				"row": {
+					"id": 1,
+					"content": {
+						"version": 2,
+						"parts": [
+							{
+								"type": "text",
+								"text": "Original"
+							},
+							{
+								"type": "tool_result",
+								"id": "call",
+								"name": "fixture",
+								"result": "Already projected"
+							}
+						]
+					}
+				},
+				"assets": [
+					{
+						"id": "image",
+						"filename": "image.png",
+						"mimeType": "image/png",
+						"width": 12,
+						"height": 34,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/image",
+						"source": "tool"
+					},
+					{
+						"id": "video",
+						"filename": "video.mp4",
+						"mimeType": "video/mp4",
+						"width": 56,
+						"height": 78,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/video",
+						"source": "tool"
+					},
+					{
+						"id": "audio",
+						"filename": "audio.wav",
+						"mimeType": "audio/wav",
+						"width": null,
+						"height": null,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/audio",
+						"source": "tool"
+					}
+				],
+				"queue": [],
+				"live": null,
+				"saved": {
+					"status": "interrupted"
+				},
+				"name": "already-result-resume",
+				"result": {
+					"ok": true,
+					"text": "Not read"
+				}
+			},
+			"expected": {
+				"delivered": true,
+				"addedParts": [],
+				"activity": [],
+				"transient": [],
+				"resumes": ["accepted"],
+				"resultReads": 0,
+				"assetReads": []
+			}
+		},
+		{
+			"input": {
+				"job": {
+					"id": "accepted",
+					"callId": "call",
+					"name": "fixture",
+					"status": "failed",
+					"owner": {
+						"userId": "user-1",
+						"runId": "media-library:original"
+					}
+				},
+				"row": {
+					"id": 1,
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "Original"
+							}
+						]
+					}
+				},
+				"assets": [
+					{
+						"id": "image",
+						"filename": "image.png",
+						"mimeType": "image/png",
+						"width": 12,
+						"height": 34,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/image",
+						"source": "tool"
+					},
+					{
+						"id": "video",
+						"filename": "video.mp4",
+						"mimeType": "video/mp4",
+						"width": 56,
+						"height": 78,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/video",
+						"source": "tool"
+					},
+					{
+						"id": "audio",
+						"filename": "audio.wav",
+						"mimeType": "audio/wav",
+						"width": null,
+						"height": null,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/audio",
+						"source": "tool"
+					}
+				],
+				"queue": [],
+				"live": null,
+				"saved": null,
+				"name": "media-library-failed",
+				"result": {
+					"ok": false,
+					"text": "Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀",
+					"attachments": [
+						{
+							"assetId": "image"
+						},
+						{
+							"assetId": "audio",
+							"speech": true
+						}
+					]
+				}
+			},
+			"expected": {
+				"delivered": true,
+				"addedParts": [],
+				"activity": [],
+				"transient": [
+					{
+						"type": "media.creation.completed",
+						"userId": "user-1",
+						"status": "failed",
+						"message": "Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α😀Failure α\ud83d",
+						"assetIds": ["image"]
+					}
+				],
+				"resumes": [],
+				"resultReads": 1,
+				"assetReads": []
+			}
+		},
+		{
+			"input": {
+				"job": {
+					"id": "accepted",
+					"callId": "call",
+					"name": "fixture",
+					"status": "succeeded",
+					"owner": {
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 1,
+						"runId": "origin"
+					}
+				},
+				"row": null,
+				"assets": [
+					{
+						"id": "image",
+						"filename": "image.png",
+						"mimeType": "image/png",
+						"width": 12,
+						"height": 34,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/image",
+						"source": "tool"
+					},
+					{
+						"id": "video",
+						"filename": "video.mp4",
+						"mimeType": "video/mp4",
+						"width": 56,
+						"height": 78,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/video",
+						"source": "tool"
+					},
+					{
+						"id": "audio",
+						"filename": "audio.wav",
+						"mimeType": "audio/wav",
+						"width": null,
+						"height": null,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/audio",
+						"source": "tool"
+					}
+				],
+				"queue": [],
+				"live": null,
+				"saved": null,
+				"name": "removed-message",
+				"result": {
+					"ok": true,
+					"text": "Not read"
+				}
+			},
+			"expected": {
+				"delivered": true,
+				"addedParts": [],
+				"activity": [],
+				"transient": [],
+				"resumes": [],
+				"resultReads": 0,
+				"assetReads": []
+			}
+		},
+		{
+			"input": {
+				"job": {
+					"id": "accepted",
+					"callId": "call",
+					"name": "fixture",
+					"status": "succeeded",
+					"owner": {
+						"userId": "user-1",
+						"sessionId": "chat",
+						"messageId": 0,
+						"runId": "origin"
+					}
+				},
+				"row": {
+					"id": 1,
+					"content": {
+						"version": 1,
+						"parts": [
+							{
+								"type": "text",
+								"text": "Original"
+							}
+						]
+					}
+				},
+				"assets": [
+					{
+						"id": "image",
+						"filename": "image.png",
+						"mimeType": "image/png",
+						"width": 12,
+						"height": 34,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/image",
+						"source": "tool"
+					},
+					{
+						"id": "video",
+						"filename": "video.mp4",
+						"mimeType": "video/mp4",
+						"width": 56,
+						"height": 78,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/video",
+						"source": "tool"
+					},
+					{
+						"id": "audio",
+						"filename": "audio.wav",
+						"mimeType": "audio/wav",
+						"width": null,
+						"height": null,
+						"bytes": "stored bytes",
+						"sizeBytes": 12,
+						"url": "/api/assets/audio",
+						"source": "tool"
+					}
+				],
+				"queue": [],
+				"live": null,
+				"saved": null,
+				"name": "unbound-message",
+				"result": {
+					"ok": true,
+					"text": "Not read"
+				}
+			},
+			"expected": {
+				"delivered": true,
+				"addedParts": [],
+				"activity": [],
+				"transient": [],
+				"resumes": [],
+				"resultReads": 0,
+				"assetReads": []
+			}
+		}
+	]
+}

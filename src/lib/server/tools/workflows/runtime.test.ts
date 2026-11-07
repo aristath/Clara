@@ -26,6 +26,7 @@ import { currentUserId } from "../../core/users"
 import type { MCPClientHandle } from "../../integrations/mcp"
 import type { ToolResult } from "../types"
 import { createRunToolExposure } from "../../chat/tool-exposure"
+import { createPersistentChatRun, finishRun, type ChatRun } from "../../chat/run-state"
 let modelConnection: import("../../llm/native-request").ModelClient
 const mocks = vi.hoisted(() => ({
 	dir: "",
@@ -132,6 +133,16 @@ const requests: Request[] = []
 let service: typeof import("../jobs/service")
 let queue: typeof import("../../chat/message-queue")
 let runtime: typeof import("./runtime")
+let deliveryMessageId: number | undefined
+let deliveryRunId: string | undefined
+const heldRuns: ChatRun[] = []
+async function holdWorkflowDelivery(runId: string) {
+	const run = await createPersistentChatRun("parent", `${runId}:${crypto.randomUUID()}`)
+	heldRuns.push(run)
+	deliveryMessageId = run.assistantMessageId
+	deliveryRunId = run.id
+	return run
+}
 beforeAll(async () => {
 	await seedContextImage("worker-image")
 })
@@ -144,6 +155,8 @@ beforeEach(async () => {
 	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()
 	requests.length = 0
+	deliveryMessageId = undefined
+	deliveryRunId = undefined
 	mocks.contextSize = undefined
 	mocks.denied = []
 	mocks.reasoningLevels = ["low", "medium", "xhigh"]
@@ -168,6 +181,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	queue.stopChatMessageQueue()
 	await service.stopToolJobs()
+	for (const run of heldRuns.splice(0)) if (run.status === "running") await finishRun(run, "done")
 	vi.restoreAllMocks()
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	rmSync(mocks.dir, { recursive: true, force: true })
@@ -268,7 +282,8 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<To
 		callId: "root",
 		owner: {
 			userId: currentUserId(),
-			runId: "parent-run",
+			runId: deliveryRunId ?? "parent-run",
+			messageId: deliveryMessageId,
 			sessionId: "parent",
 			profile: "chat",
 			workspace: mocks.dir,
@@ -288,7 +303,8 @@ async function enqueue(name: string, args: Record<string, unknown>) {
 		callId: "root",
 		owner: {
 			userId: currentUserId(),
-			runId: "parent-run",
+			runId: deliveryRunId ?? "parent-run",
+			messageId: deliveryMessageId,
 			sessionId: "parent",
 			profile: "chat",
 			workspace: mocks.dir,
@@ -298,13 +314,20 @@ async function enqueue(name: string, args: Record<string, unknown>) {
 	})
 }
 it("reuses a pending accepted mutation during recovery without repeating admission", async () => {
+	const origin = await holdWorkflowDelivery("original-run")
 	const path = join(mocks.dir, "recovery-write.txt")
 	const store = getToolJobStore()
 	const job = store.create({
 		name: "write_file",
 		args: { path, content: "original" },
 		callId: "original",
-		owner: { userId: currentUserId(), sessionId: "parent", runId: "original-run", workspace: mocks.dir },
+		owner: {
+			userId: currentUserId(),
+			sessionId: "parent",
+			runId: origin.id,
+			messageId: origin.assistantMessageId,
+			workspace: mocks.dir,
+		},
 		resources: [],
 		dependencies: [],
 	})
@@ -317,8 +340,6 @@ it("reuses a pending accepted mutation during recovery without repeating admissi
 			release: () => Promise.resolve(),
 		},
 	})
-	const delivery = await import("../../chat/tool-job-delivery")
-	const holdDelivery = vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
 	for (let i = 0; i < 3; i++) {
 		const reused = await exposure.dispatch!("write_file", { content: "original", path }, `new-call-${i}`, {
 			sessionId: "parent",
@@ -339,13 +360,17 @@ it("reuses a pending accepted mutation during recovery without repeating admissi
 	).rejects.toThrow("does not belong")
 	expect(store.listMetadata().filter((row) => row.name === "write_file")).toHaveLength(1)
 	expect(readFileSync(path, "utf8")).toBe("original")
-	holdDelivery.mockRestore()
 })
 it("bounds job controls and loop pages while keeping canonical results available", async () => {
-	const delivery = await import("../../chat/tool-job-delivery")
-	vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
+	const origin = await holdWorkflowDelivery("context-controls")
 	const store = getToolJobStore()
-	const owner = { userId: currentUserId(), sessionId: "parent", runId: "context-controls", workspace: mocks.dir }
+	const owner = {
+		userId: currentUserId(),
+		sessionId: "parent",
+		runId: origin.id,
+		messageId: origin.assistantMessageId,
+		workspace: mocks.dir,
+	}
 	const job = store.create({
 		name: "foreach",
 		args: {},
@@ -497,8 +522,7 @@ it("keeps a worker waiting until its tool has actually finished", async () => {
 	expect(requests).toHaveLength(3)
 }, 15000)
 it("resumes an accepted worker after Core replacement without running the model twice", async () => {
-	const delivery = await import("../../chat/tool-job-delivery")
-	vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
+	await holdWorkflowDelivery("parent-run")
 	const admitted = await enqueue("spawn_clara_agent", { prompt: "simple-result" })
 	await vi.waitFor(
 		() =>
@@ -520,6 +544,7 @@ it("resumes an accepted worker after Core replacement without running the model 
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
 }, 15000)
 it("recovers a queued worker whose admission completed before its checkpoint was linked", async () => {
+	await holdWorkflowDelivery("parent-run")
 	const store = getToolJobStore()
 	const job = store.create({
 		name: "spawn_clara_agent",
@@ -527,7 +552,8 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 		callId: "root",
 		owner: {
 			userId: currentUserId(),
-			runId: "parent-run",
+			runId: deliveryRunId ?? "parent-run",
+			messageId: deliveryMessageId,
 			sessionId: "parent",
 			profile: "chat",
 			workspace: mocks.dir,
@@ -570,8 +596,6 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 		).toEqual({ status: "done" }),
 	)
 	queue.stopChatMessageQueue()
-	const delivery = await import("../../chat/tool-job-delivery")
-	vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
 	expect(await service.waitForToolJob(job.id)).toMatchObject({ ok: true, data: { json: { done: true } } })
 	expect(mocks.create).toHaveBeenCalledOnce()
 	expect({ n: queuedRecords().length }).toEqual({ n: 1 })
@@ -586,8 +610,7 @@ it("inherits the caller's tool permissions in direct loop actions", async () => 
 	expect(readFileSync(join(mocks.dir, "source.txt"), "utf8")).toBe("FILE_MARKER")
 }, 15000)
 it("cancels a running agent loop and does not start later iterations", async () => {
-	const delivery = await import("../../chat/tool-job-delivery")
-	vi.spyOn(delivery, "deliverToolJob").mockResolvedValue(false)
+	await holdWorkflowDelivery("parent-run")
 	mocks.create.mockImplementation(
 		(
 			request: Request,

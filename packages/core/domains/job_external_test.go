@@ -102,7 +102,7 @@ func TestExternalJobCancellationKeepsItsConfirmedStopUntilCompletion(t *testing.
 		if ready, err := x.acknowledgeTool(ctx, job); err != nil || !ready {
 			t.Fatal(err)
 		}
-		if err := x.acknowledgeProviders(ctx, job, false); err != nil {
+		if err := x.acknowledgeProviders(ctx, job); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -113,7 +113,7 @@ func TestExternalJobCancellationKeepsItsConfirmedStopUntilCompletion(t *testing.
 	if ready, err := x.acknowledgeTool(ctx, job); err != nil || !ready {
 		t.Fatal(err)
 	}
-	if err := x.acknowledgeProviders(ctx, job, false); err != nil {
+	if err := x.acknowledgeProviders(ctx, job); err != nil {
 		t.Fatal(err)
 	}
 	retained, err := x.providerRequest(ctx, "user-1", j.New("command", "list"))
@@ -172,7 +172,7 @@ func TestExternalJobObservationKeepsEveryAcceptedBatchItem(t *testing.T) {
 	if ready, err := x.acknowledgeTool(ctx, job); err != nil || !ready {
 		t.Fatal(err)
 	}
-	if err := x.acknowledgeProviders(ctx, job, false); err != nil {
+	if err := x.acknowledgeProviders(ctx, job); err != nil {
 		t.Fatal(err)
 	}
 	ready = true

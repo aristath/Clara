@@ -10,7 +10,7 @@ import { JobStorageError } from "$lib/server/tools/jobs/records"
 import { MediaPublishedError } from "$lib/server/chat/media-records"
 
 interface ProviderInput {
-	operation: "render-image" | "render-video" | "poll" | "cancel" | "deliver" | "tool-effect"
+	operation: "render-image" | "render-video" | "poll" | "cancel" | "tool-effect"
 	job: ToolJob & { direct?: boolean }
 	effect?: Record<string, unknown>
 }
@@ -399,8 +399,6 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 				signal,
 			})
 		}
-		case "deliver":
-			return (await import("$lib/server/chat/tool-job-delivery")).deliverToolJob(job)
 		default:
 			throw new Error("Unknown physical job provider")
 	}

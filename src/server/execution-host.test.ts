@@ -447,6 +447,7 @@ it("cancellation before dispatch cannot start an action", async () => {
 	physical.image.mockResolvedValue({ ok: true, text: "Must not run" })
 	const request = input()
 	expect((await native<ToolJob>("cancel-input", { input: request })).status).toBe("cancelled")
+	await restartTestCoreOwner()
 	expect((await native<ToolJob>("dispatch", { input: request })).status).toBe("cancelled")
 	expect(physical.image).not.toHaveBeenCalled()
 })

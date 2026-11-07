@@ -1,4 +1,3 @@
-import { corruptJobPayloads } from "./test-support"
 import { readFileSync } from "node:fs"
 import { getToolJobStore } from "./runtime-store"
 import { testCoreOwnerDiagnostic } from "../../../../server/test-core-owner"
@@ -13,22 +12,16 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { normalizeContent, serializeContent } from "@clara/shared"
 import { currentUserId } from "../../core/users"
 import type { ToolResult } from "../types"
+import { createPersistentChatRun, finishRun, type ChatRun } from "../../chat/run-state"
+import { saveAssetBuffer } from "../../chat/assets"
 const mocks = vi.hoisted(() => ({
 	execute: vi.fn(),
-	active: false,
 	start: vi.fn(),
-	getAsset: vi.fn(),
-	run: vi.fn(),
 }))
 vi.mock("../../playbooks/image-render", () => ({ renderImage: mocks.execute }))
-vi.mock("../../chat/run-state", () => ({ getChatRun: mocks.run }))
-vi.mock("../../chat/runner", () => ({ hasRunningChatRun: () => mocks.active, startPersistentChatRun: mocks.start }))
-vi.mock("../../chat/sessions", () => ({
-	getChatSession: (id: string) => chatStore().session(id),
-	chatSessionIsLocked: () => false,
-}))
-vi.mock("../../chat/assets", () => ({ getAsset: mocks.getAsset }))
-vi.mock("../../chat/tool-result-files", () => ({
+vi.mock("../../chat/runner", () => ({ startPersistentChatRun: mocks.start }))
+vi.mock("../../chat/tool-result-files", async (original) => ({
+	...(await original<typeof import("../../chat/tool-result-files")>()),
 	materializeToolResult: (i: { result: string }) => ({ contextResult: i.result }),
 }))
 let service: typeof import("./service")
@@ -39,12 +32,19 @@ let owner: {
 	messageId: number
 	workspace: string
 }
+const runs: ChatRun[] = []
+async function holdRun(sessionId = "chat") {
+	const run = await createPersistentChatRun(sessionId)
+	runs.push(run)
+	return run
+}
+async function finishHeldRuns() {
+	for (const run of runs.splice(0)) if (run.status === "running") await finishRun(run, "done")
+}
 let resolve!: (result: ToolResult) => void
 beforeEach(async () => {
 	resetTestChatFiles(chatStore())
-	mocks.run.mockReturnValue(null)
 	vi.clearAllMocks()
-	mocks.active = false
 	resolve = () => undefined
 	fixtureSession(chatStore(), "chat", "chat", 1, 1, null)
 	const messageId = Number(
@@ -66,15 +66,16 @@ beforeEach(async () => {
 				resolve = done
 			}),
 	)
-	mocks.start.mockImplementation(() => {
-		mocks.active = true
-		return { completion: Promise.resolve() }
-	})
+	mocks.start.mockImplementation(async (body: { sessionId: string }) => ({
+		run: await holdRun(body.sessionId),
+		completion: Promise.resolve(),
+	}))
 	service = await import("./service")
 })
 afterEach(async () => {
 	resolve?.({ ok: true, text: "Settled during test cleanup" })
 	await service.stopToolJobs()
+	await finishHeldRuns()
 	vi.restoreAllMocks()
 })
 async function settle() {
@@ -87,16 +88,23 @@ it("continues healthy failure delivery when damaged checkpoints defer cleanup", 
 		;((chat.state ??= {}).checkpoints ??= {})[id] = false
 	})
 	const saved = readFileSync(chatStore().path("chat"), "utf8")
-	const events = await import("../../chat/tool-job-failures")
-	const delivered = vi.spyOn(events, "dispatchToolFailures")
-	try {
-		service.startToolJobs()
-		await vi.waitFor(() => expect(delivered).toHaveBeenCalled())
-		expect(testCoreOwnerDiagnostic()).toContain("Tool checkpoint cleanup deferred; saved work preserved:")
-		expect(readFileSync(chatStore().path("chat"), "utf8")).toBe(saved)
-	} finally {
-		delivered.mockRestore()
-	}
+	fixtureSession(chatStore(), "healthy", "Healthy")
+	const jobs = getToolJobStore()
+	const job = jobs.create({
+		name: "fixture",
+		callId: "healthy-failure",
+		args: {},
+		owner: { ...owner, sessionId: "healthy", messageId: undefined },
+		resources: [],
+		dependencies: [],
+	})
+	jobs.finish(job.id, "failed", { ok: false, text: "Healthy failure remains runnable" })
+	service.startToolJobs()
+	await vi.waitFor(() =>
+		expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "healthy", messages: [] })),
+	)
+	expect(testCoreOwnerDiagnostic()).toContain("Tool checkpoint cleanup deferred; saved work preserved:")
+	expect(readFileSync(chatStore().path("chat"), "utf8")).toBe(saved)
 })
 it("closes admission during shutdown while retaining an uninterruptible completed result", async () => {
 	const { RuntimeShutdownError } = await import("../../core/shutdown")
@@ -143,11 +151,11 @@ it.each([
 	const waiting = dispatch()
 	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce(), { timeout: 5000 })
 	const id = getToolJobStore().listMetadata()[0].id
-	mocks.getAsset.mockReturnValue({
-		id: "image",
-		filename: "image.png",
+	const asset = await saveAssetBuffer(Buffer.from("Stored attachment"), {
+		id: type,
+		filename: type + ".bin",
 		mimeType,
-		url: "/api/assets/image",
+		source: "tool",
 	})
 	const prior = fixtureAllRows(chatStore())
 		.filter((row) => row.id === owner.messageId)
@@ -158,10 +166,10 @@ it.each([
 	const priorContent = normalizeContent(prior.content)
 	priorContent.parts.push({
 		type: type as "image" | "video",
-		assetId: "image",
-		filename: "image.png",
+		assetId: asset.id,
+		filename: asset.filename,
 		mimeType,
-		url: "/api/assets/image",
+		url: asset.url,
 	})
 	chatStore().updateMessage(
 		chatStore().findMessage(owner.messageId)!.chat.metadata.id,
@@ -170,7 +178,7 @@ it.each([
 			message.content = normalizeContent(serializeContent(priorContent))
 		},
 	)
-	resolve({ ok: true, text: "Image generated.", attachments: [{ assetId: "image", filename: "message-label.png" }] })
+	resolve({ ok: true, text: "Image generated.", attachments: [{ assetId: asset.id, filename: "message-label.png" }] })
 	const store = getToolJobStore()
 	await waiting
 	await vi.waitFor(() => {
@@ -183,7 +191,7 @@ it.each([
 		content: string
 	}
 	const parts = normalizeContent(row.content).parts
-	expect(parts).toContainEqual(expect.objectContaining({ type, assetId: "image", filename: "message-label.png" }))
+	expect(parts).toContainEqual(expect.objectContaining({ type, assetId: asset.id, filename: "message-label.png" }))
 	expect(parts.filter((part) => part.type === type)).toHaveLength(2)
 	expect(parts.filter((p) => p.type === "tool_result" && p.id === "call")).toHaveLength(1)
 	expect(parts.filter((p) => p.type === "tool_result" && p.id.startsWith("job-result:"))).toHaveLength(0)
@@ -217,7 +225,7 @@ it("recovers an interrupted failure without fabricating a user message and consu
 	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce(), { timeout: 5000 })
 	fixtureRunRecord(chatStore(), owner.runId, "Interrupted", "chat", "interrupted", 1, 1)
 	// Establish an active run before failure publication can dispatch a continuation.
-	mocks.active = true
+	const busy = await holdRun()
 	resolve({ ok: false, text: "GPU worker failed" })
 	await waiting
 	await vi.waitFor(() => {
@@ -226,10 +234,10 @@ it("recovers an interrupted failure without fabricating a user message and consu
 	const events = await import("../../chat/tool-job-failures")
 	await events.dispatchToolFailures()
 	expect(mocks.start).not.toHaveBeenCalled()
-	mocks.active = false
+	await finishRun(busy, "done")
 	await events.dispatchToolFailures()
 	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "chat", messages: [] }))
-	const consumed = events.takeToolJobFailures({ id: "continuation", sessionId: "chat" } as Parameters<
+	const consumed = await events.takeToolJobFailures({ id: "continuation", sessionId: "chat" } as Parameters<
 		typeof events.takeToolJobFailures
 	>[0])
 	expect(consumed.messages[0]).toMatchObject({
@@ -237,13 +245,15 @@ it("recovers an interrupted failure without fabricating a user message and consu
 		content: expect.stringContaining("GPU worker failed") as unknown,
 	})
 	expect(
-		events.takeToolJobFailures({ id: "duplicate", sessionId: "chat" } as Parameters<
-			typeof events.takeToolJobFailures
-		>[0]).ids,
+		(
+			await events.takeToolJobFailures({ id: "duplicate", sessionId: "chat" } as Parameters<
+				typeof events.takeToolJobFailures
+			>[0])
+		).ids,
 	).toEqual([])
 	events.acknowledgeToolJobFailures(consumed.ids, "continuation")
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 0 })
-	expect(events.hasToolJobFailures("chat")).toBe(false)
+	expect(await events.hasToolJobFailures("chat")).toBe(false)
 })
 it("restores a wait result and schedules continuation when its original run was interrupted", async () => {
 	const promise = dispatch()
@@ -340,7 +350,7 @@ it("dispatches orphaned results with different agent options as separate continu
 	const options = mocks.start.mock.calls[0][0] as {
 		toolFailureIds: number[]
 	}
-	const consumed = events.takeToolJobFailures(
+	const consumed = await events.takeToolJobFailures(
 		{ id: "continuation", sessionId: "chat" } as Parameters<typeof events.takeToolJobFailures>[0],
 		options.toolFailureIds,
 	)
@@ -348,40 +358,9 @@ it("dispatches orphaned results with different agent options as separate continu
 	expect(consumed.messages[0].content).toContain("First failed")
 	expect(consumed.messages[0].content).not.toContain("Second failed")
 	events.acknowledgeToolJobFailures(consumed.ids, "continuation")
-	mocks.active = false
+	await finishHeldRuns()
 	await events.dispatchToolFailures()
 	expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ agentId: "second" }))
-})
-it("defers delivery without loading result bodies and skips bodies already projected", async () => {
-	const store = getToolJobStore()
-	const job = store.create({
-		name: "action",
-		args: {},
-		callId: "call",
-		owner,
-		resources: [],
-		dependencies: [],
-	})
-	store.finish(job.id, "succeeded", { ok: true, text: "Saved body" })
-	corruptJobPayloads(getToolJobStore(), job.id, ["result"])
-	const { deliverToolJob } = await import("../../chat/tool-job-delivery")
-	mocks.run.mockReturnValue({ status: "running" })
-	expect(await deliverToolJob(store.getMetadata(job.id)!)).toBe(false)
-	mocks.run.mockReturnValue(null)
-	chatStore().updateMessage(
-		chatStore().findMessage(owner.messageId)!.chat.metadata.id,
-		owner.messageId,
-		(message) => {
-			message.content = normalizeContent(
-				serializeContent({
-					version: 2,
-					parts: [{ type: "tool_result", id: "call", name: "action", result: "Already projected" }],
-				}),
-			)
-		},
-	)
-	expect(await deliverToolJob(store.getMetadata(job.id)!)).toBe(true)
-	store.markDelivered(job.id)
 })
 it("cancels a run without loading already-delivered results from history", async () => {
 	const store = getToolJobStore()

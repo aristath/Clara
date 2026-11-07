@@ -134,19 +134,8 @@ func (x *executionRuntime) jobToolOutput(q *j.Object, id string, result *j.Objec
 	}
 	user := stringValue(objectValue(q.Get("toolInvocation")).Get("user"))
 	now := float64(time.Now().UnixMilli())
-	x.resultCleanupMu.Lock()
-	cleanupDue := now-x.resultCleanups[user] >= float64((24*time.Hour)/time.Millisecond)
-	x.resultCleanupMu.Unlock()
-	fields := j.New("command", "materialize", "directory", q.Get("directory"), "userId", user, "input", input, "now", now, "queueDirectory", q.Get("directory"), "cleanupDue", cleanupDue)
+	fields := j.New("command", "materialize-owned", "directory", q.Get("directory"), "userId", user, "input", input, "now", now, "queueDirectory", q.Get("directory"))
 	value, err := x.jobCall(user, "toolContext", fields)
-	if err == nil && objectValue(value).Get("cleaned") == true {
-		x.resultCleanupMu.Lock()
-		if x.resultCleanups == nil {
-			x.resultCleanups = map[string]float64{}
-		}
-		x.resultCleanups[user] = now
-		x.resultCleanupMu.Unlock()
-	}
 	if err == nil && objectValue(value).Get("kind") == "stored" {
 		record := objectValue(objectValue(value).Get("record"))
 		projected := chatcontext.ProjectToolResult(result, stringValue(record.Get("id")), 6000)

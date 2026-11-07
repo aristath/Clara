@@ -38,8 +38,7 @@ import {
 	releaseToolJobFailures,
 	toolJobResumeMessages,
 } from "./tool-job-failures"
-import { acknowledgeToolCheckpoints, checkpointMessage, combineToolCheckpoints } from "./tool-checkpoints"
-import { currentUserId } from "../core/users"
+import { acknowledgeToolCheckpoints, collapseToolCheckpoints, toolCheckpointParts } from "./tool-checkpoints"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
 
@@ -142,19 +141,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		currentMessages.push(...recoveryMessages)
 		const acceptedJobIds = new Set(body.resumeJobIds ?? [])
 		const persistCheckpoints = async (observations: typeof currentMessages) => {
-			for (const observation of observations)
-				if (
-					typeof observation.content === "string" &&
-					observation.content.startsWith("Runtime tool checkpoint ")
-				)
-					await emitRunParts(run, [
-						{
-							type: "tool_result",
-							id: observation.content.split("\n", 1)[0].slice("Runtime tool checkpoint ".length),
-							name: "runtime_checkpoint",
-							result: observation.content,
-						},
-					])
+			const parts = toolCheckpointParts(observations)
+			if (parts.length) await emitRunParts(run, parts)
 		}
 		await persistCheckpoints(recoveryMessages)
 		const activeInputMessages =
@@ -246,7 +234,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							return {}
 						}
 						case "failures": {
-							const failures = takeToolJobFailures(run, body.toolFailureIds, resultBudget)
+							const failures = await takeToolJobFailures(run, body.toolFailureIds, resultBudget)
 							for (const id of failures.jobIds ?? []) acceptedJobIds.add(id)
 							await persistCheckpoints(failures.messages)
 							currentMessages.push(...failures.messages)
@@ -293,43 +281,28 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							tools = toolExposure?.visibleTools() ?? tools
 							await refreshWorkingContext(newThought)
 							const reserved = responseReserve(activeContextWindow, maxTokens)
-							const checkpoints = pendingTransientMessages.filter(
-								(message) =>
-									typeof message.content === "string" &&
-									message.content.startsWith("Runtime tool checkpoint "),
-							)
-							if (checkpoints.length) {
-								const db = getToolJobStore()
-								const ids = checkpoints.map((message) =>
-									(message.content as string)
-										.split("\n", 1)[0]
-										.slice("Runtime tool checkpoint ".length),
-								)
-								const id =
-									ids.length === 1
-										? ids[0]
-										: combineToolCheckpoints(db, ids, run.sessionId, currentUserId())
-								const combined = {
-									...checkpoints[0],
-									content: checkpointMessage(
-										db,
-										id,
+							const collapsed = pendingTransientMessages.length
+								? collapseToolCheckpoints(
+										getToolJobStore(),
+										pendingTransientMessages,
 										run.sessionId,
 										resultContextBudget(activeContextWindow),
-									),
-								}
+									)
+								: null
+							if (collapsed) {
+								const checkpoints = collapsed.indexes.map((index) => pendingTransientMessages[index])
 								const checkpointSet = new Set(checkpoints)
 								const replace = (messages: typeof currentMessages) =>
 									messages.flatMap((message) =>
 										checkpointSet.has(message)
 											? message === checkpoints[0]
-												? [combined]
+												? [collapsed.message]
 												: []
 											: [message],
 									)
 								currentMessages = replace(currentMessages)
 								pendingTransientMessages = replace(pendingTransientMessages)
-								if (ids.length > 1) await persistCheckpoints([combined])
+								if (collapsed.publish) await persistCheckpoints([collapsed.message])
 							}
 							currentMessages = boundModelToolMessages(
 								currentMessages,
@@ -439,7 +412,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							pendingTransientMessages = []
 							return {
 								steering: run.steeringQueue.length > 0,
-								failures: hasToolJobFailures(run.sessionId),
+								failures: await hasToolJobFailures(run.sessionId),
 							}
 						}
 						case "append":
@@ -473,7 +446,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						case "stop-steering": {
 							const pending = {
 								steering: run.steeringQueue.length > 0,
-								failures: hasToolJobFailures(run.sessionId),
+								failures: await hasToolJobFailures(run.sessionId),
 							}
 							if (!pending.steering && !pending.failures) await stopRunSteering(run)
 							return pending

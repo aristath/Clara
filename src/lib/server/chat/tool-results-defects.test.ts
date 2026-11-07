@@ -10,9 +10,10 @@ import { ToolJobStore } from "../tools/jobs/store"
 import { closeJobFiles } from "../tools/jobs/files"
 import { fixtureSession, fixtureMessage, readCheckpointRecord, removeCheckpointRecord } from "./file-test-support"
 import { documentIndex } from "./document"
-import { createToolCheckpoint, checkpointPage, pruneToolCheckpoints, reuseAcceptedToolJob } from "./tool-checkpoints"
-import { pageToolResult, readStoredToolResult } from "./tool-result-files"
-import { materializeToolResult } from "./tool-result-files"
+import { reuseAcceptedToolJob } from "./tool-checkpoints"
+import { createToolCheckpoint, checkpointPage, pruneToolCheckpoints } from "./tool-result-test-support"
+import { pageToolResult, readStoredToolResult } from "./tool-result-test-support"
+import { materializeToolResult } from "./tool-result-test-support"
 import { toolJobResumeMessages } from "./tool-job-failures"
 
 const original = JSON.parse(

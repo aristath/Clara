@@ -63,7 +63,9 @@ completed-job archive or receipt store. Generated assets retain their own
 prompt, settings and provenance.
 
 If a finished child is needed by an unfinished workflow, its outcome becomes
-that parent's progress checkpoint and disappears with the parent. A chat response
+that parent's progress checkpoint. Temporary child-call execution receipts retire
+with the parent; chat-owned loop iteration metadata and results remain available
+in the existing action record for result readers. A chat response
 still awaiting dispatch is a separate minimal pending continuation; it retains
 only routing and a bounded outcome hint, and is removed after acknowledgement.
 
@@ -86,9 +88,13 @@ An undelivered standalone result remains protected if its known action record
 disappears: retrieval waits for repair instead of treating it as retired history.
 Delivered records can retire normally. Shutdown mirrors the final owner checkpoint
 before its observation listener closes.
-[Chat delivery](../src/lib/server/chat/tool-job-delivery.ts) attaches owned
+[Native chat delivery](../packages/core/domains/tool_delivery.go) attaches owned
 assets/results to the originating conversation; the
-[failure outbox](../src/lib/server/chat/tool-job-failures.ts) supports later failure handling.
+[native recovery owner](../packages/core/domains/tool_failure_recovery.go) handles
+failure eligibility and submits continuations through the existing dispatcher.
+Publication receipts remain until canonical delivery acknowledgement; repair
+preserves accepted output and newer edits without repeating the action. See the
+[result and recovery handoff](go-result-recovery-handoff.md).
 
 Use [storage](storage.md), [tools](tools.md), and [chat](chat.md) for ownership,
 discovery, and transcript contracts. Backend-specific cancellation and cleanup limits still apply; see
@@ -117,8 +123,8 @@ the status read succeeded. Inspect `data.status` and the available `data.result`
 `cancelled`, and `unknown` are terminal; `unknown` requires checking the external
 target before retrying its action. `tool_job_wait` returns the terminal tool
 result, including attachments. Large model-facing results use the normal
-conversation-owned result cache. Once handoff finishes the job ID no longer
-resolves; use the conversation or generated media. Cancellation
+conversation-owned result cache. Standalone job IDs retire after handoff;
+chat-owned results and iteration references remain in the conversation. Cancellation
 can return a still-pending job while its backend is stopping. Check the returned
 status before claiming it stopped.
 
@@ -139,8 +145,9 @@ return the actual `next_offset`, and reference exact stored iteration output.
 
 `read_tool_result` accepts these session-owned references. Message references
 remain available while the source message exists, including after restart and
-archive/restore. Job and workflow references are retained while the owning job or
-parent workflow remains pending; completed results are read from the conversation:
+archive/restore. Chat-owned job and workflow references resolve canonical results
+from the owning conversation after completion. Standalone results remain protected
+until their handoff finishes:
 
 - `message:<message-id>:result:<part-id>` for the original tool response from this chat;
 - `job:<job-id>:result` for the exact saved result JSON;

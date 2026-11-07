@@ -1,3 +1,4 @@
+import { materializeToolResult } from "./tool-result-test-support"
 import { expect, it, vi } from "vitest"
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
@@ -11,10 +12,25 @@ import { fixtureSession, fixtureMessage, fixtureQueueRecord } from "./file-test-
 import { updateDocument } from "./document"
 import { removeCheckpointRecord, toolResultRecords, readJobConsumption } from "./file-test-support"
 import { clearQueueRecords } from "./queue-store"
-import * as checkpoints from "./tool-checkpoints"
-import * as results from "./tool-result-files"
-import { chatToolResultId, parseChatToolResultId, resultRetrievalInstruction } from "./tool-result-reference"
+import * as nativeCheckpoints from "./tool-checkpoints"
+import {
+	createToolCheckpoint,
+	pruneToolCheckpoints,
+	checkpointPage,
+	checkpointMessage,
+	combineToolCheckpoints,
+} from "./tool-result-test-support"
+import * as results from "./tool-result-test-support"
+import { chatToolResultId, parseChatToolResultId, resultRetrievalInstruction } from "./tool-result-test-support"
 
+const checkpoints = {
+	...nativeCheckpoints,
+	createToolCheckpoint,
+	pruneToolCheckpoints,
+	checkpointPage,
+	checkpointMessage,
+	combineToolCheckpoints,
+}
 const now = 1700000000123
 const fixturePath = "packages/conversations/testdata/tool-results-predecessor.json"
 type Status = "queued" | "running" | "pending" | "succeeded" | "failed" | "unknown" | "cancelled"
@@ -174,29 +190,24 @@ it("preserves results, errors and canonical publications captured from the actua
 					result: "Exact output α😀\n".repeat(8),
 				}
 			const options = { managedRoot: root, now: () => now, maxInlineTokens: 1 }
-			await step("inline", () =>
-				results.materializeToolResult({ ...input, result: "small" }, { managedRoot: root }),
-			)
+			await step("inline", () => materializeToolResult({ ...input, result: "small" }, { managedRoot: root }))
 			let id = ""
 			await step("save", () => {
-				const result = results.materializeToolResult(input, options)
+				const result = materializeToolResult(input, options)
 				id = result.file!.id
 				return result
 			})
-			await step("reuse", () => results.materializeToolResult(input, options))
+			await step("reuse", () => materializeToolResult(input, options))
 			await step("read", () => results.readStoredToolResult(id, "chat", undefined, root, 1, 9, 20))
 			await step("foreign", () => results.readStoredToolResult(id, "other", undefined, root))
 			await step("collision", () =>
-				results.materializeToolResult({ ...input, result: "Different output" }, { ...options, id: () => id }),
+				materializeToolResult({ ...input, result: "Different output" }, { ...options, id: () => id }),
 			)
 			await step("canonical-reference", () =>
-				results.materializeToolResult(
-					{ ...input, resultId: "job:existing:result", resultUpdatedAt: 123 },
-					options,
-				),
+				materializeToolResult({ ...input, resultId: "job:existing:result", resultUpdatedAt: 123 }, options),
 			)
 			await step("failed-integrity", () =>
-				results.materializeToolResult(
+				materializeToolResult(
 					{ ...input, toolCallId: "invalid-integrity" },
 					{ ...options, verifyStoredResult: () => false },
 				),
@@ -343,7 +354,7 @@ it("preserves results, errors and canonical publications captured from the actua
 			await scenario(`retention-${pin}`, pin === "pending" ? ["pending"] : [], async (jobs, _ids, step) => {
 				const root = chatStore().directory,
 					expiry = now + 31 * 24 * 60 * 60 * 1000
-				results.materializeToolResult(
+				materializeToolResult(
 					{ sessionId: "chat", messageId: 2, toolCallId: "retained", result: "Saved result" },
 					{ managedRoot: root, now: () => now, maxInlineTokens: 0 },
 				)
@@ -384,7 +395,7 @@ it("preserves results, errors and canonical publications captured from the actua
 		await scenario("persistence-failure", [], async (_jobs, _ids, step) => {
 			writeFileSync(chatStore().path("chat"), "damaged canonical conversation")
 			await step("bounded-fallback", () =>
-				results.materializeToolResult(
+				materializeToolResult(
 					{
 						sessionId: "chat",
 						messageId: 2,
@@ -396,7 +407,7 @@ it("preserves results, errors and canonical publications captured from the actua
 				),
 			)
 			await step("healthy-session-inline", () =>
-				results.materializeToolResult(
+				materializeToolResult(
 					{ sessionId: "other", toolCallId: "healthy", result: "Still readable" },
 					{ managedRoot: chatStore().directory },
 				),

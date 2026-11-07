@@ -1,5 +1,9 @@
 import { contextPNGURL, seedContextImage } from "./media-context-test-support"
 import { saveAssetBuffer } from "./assets"
+import { renameSync } from "node:fs"
+import { join } from "node:path"
+import { userDataDir } from "../core/users"
+import { domainTransport } from "../core/domain-client"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { executeToolCalls } from "./tool-execution"
@@ -9,25 +13,21 @@ import type { ToolResult } from "../tools/types"
 const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	materializeToolResult: vi.fn(),
-	getAsset: vi.fn(),
-}))
-
-vi.mock("./assets", async (original) => ({
-	...(await original<typeof import("./assets")>()),
-	getAsset: mocks.getAsset,
 }))
 
 vi.mock("./run-state", () => ({
 	emitChatActivity: mocks.emitChatActivity,
 }))
 
-vi.mock("./tool-result-files", () => ({
+vi.mock("./tool-result-files", async (original) => ({
+	...(await original<typeof import("./tool-result-files")>()),
 	materializeToolResult: mocks.materializeToolResult,
 }))
 
 beforeAll(async () => {
 	await seedContextImage("asset-1")
 	await saveAssetBuffer(Buffer.from("frames"), { id: "video-1", filename: "video.mp4", mimeType: "video/mp4" })
+	await saveAssetBuffer(Buffer.from("speech"), { id: "speech-1", filename: "speech.wav", mimeType: "audio/wav" })
 })
 
 function toolCall(name: string): OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall {
@@ -86,13 +86,6 @@ describe("executeToolCalls", () => {
 		)
 	})
 	it("emits a saved video in chat and supplies native video input to the next turn", async () => {
-		mocks.getAsset.mockReturnValue({
-			id: "video-1",
-			filename: "video.mp4",
-			mimeType: "video/mp4",
-			url: "/api/assets/video-1",
-			sizeBytes: 100,
-		})
 		const onParts = vi.fn<NonNullable<Parameters<typeof executeToolCalls>[0]["onParts"]>>()
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
@@ -114,7 +107,6 @@ describe("executeToolCalls", () => {
 	})
 	beforeEach(() => {
 		mocks.emitChatActivity.mockReset()
-		mocks.getAsset.mockReset()
 		mocks.materializeToolResult.mockImplementation((input: { result: string }) => ({
 			contextResult: input.result,
 			file: null,
@@ -140,12 +132,6 @@ describe("executeToolCalls", () => {
 	)
 
 	it("commits canonical image parts and feeds pixels to the next turn without encoding them as model text", async () => {
-		mocks.getAsset.mockReturnValue({
-			id: "asset-1",
-			filename: "picture.png",
-			mimeType: "image/png",
-			url: "/api/assets/asset-1",
-		})
 		const onParts = vi.fn()
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
@@ -185,13 +171,6 @@ describe("executeToolCalls", () => {
 	it.each([true, false])(
 		"delivers canonical audio metadata and transcript even when playback fails (ok: %s)",
 		async (ok) => {
-			mocks.getAsset.mockReturnValue({
-				id: "speech-1",
-				filename: "speech.wav",
-				mimeType: "audio/wav",
-				url: "/api/assets/speech-1",
-				sizeBytes: 100,
-			})
 			const onParts = vi.fn()
 			await executeToolCalls({
 				run: {} as Parameters<typeof executeToolCalls>[0]["run"],
@@ -224,17 +203,46 @@ describe("executeToolCalls", () => {
 			])
 		},
 	)
-	it.each([null, new Error("database unavailable")])(
+	it.each(["missing", "unavailable"])(
 		"preserves a successful image job when attachment lookup fails: %s",
 		async (failure) => {
-			mocks.getAsset.mockImplementation(() => {
-				if (failure instanceof Error) throw failure
-				return failure
-			})
 			const toolExposure = exposure({
-				result: { ok: true, text: "Job job-1 completed.", attachments: [{ assetId: "asset-1" }] },
+				result: {
+					ok: true,
+					text: "Job job-1 completed.",
+					attachments: [{ assetId: failure === "missing" ? "missing-asset" : "asset-1" }],
+				},
 			})
 			const onParts = vi.fn()
+			const directory = join(userDataDir(), "assets")
+			if (failure === "unavailable") renameSync(directory, directory + ".held")
+			try {
+				const messages = await executeToolCalls({
+					run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+					requestIndex: 0,
+					toolCalls: [toolCall("generate_image")],
+					workspace: "/tmp",
+					toolExposure,
+					onParts,
+				})
+				expect(messages[0].content).toContain("Job job-1 completed.")
+				expect(messages[0].content).toContain("Do not generate a duplicate")
+				expect(onParts.mock.calls[1][0]).toHaveLength(1)
+				expect(onParts.mock.calls[1][0]).toMatchObject([{ type: "tool_result", result: messages[0].content }])
+				expect(toolExposure.execute).toHaveBeenCalledOnce()
+			} finally {
+				if (failure === "unavailable") renameSync(directory + ".held", directory)
+			}
+		},
+	)
+
+	it("preserves the accepted outcome when the attachment transport loses its reply", async () => {
+		const lost = vi.spyOn(domainTransport, "async").mockRejectedValueOnce(new Error("Attachment reply lost"))
+		const toolExposure = exposure({
+			result: { ok: true, text: "Accepted once", attachments: [{ assetId: "asset-1" }] },
+		})
+		const onParts = vi.fn()
+		try {
 			const messages = await executeToolCalls({
 				run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 				requestIndex: 0,
@@ -243,13 +251,17 @@ describe("executeToolCalls", () => {
 				toolExposure,
 				onParts,
 			})
-			expect(messages[0].content).toContain("Job job-1 completed.")
-			expect(messages[0].content).toContain("Do not generate a duplicate")
-			expect(onParts.mock.calls[1][0]).toHaveLength(1)
-			expect(onParts.mock.calls[1][0]).toMatchObject([{ type: "tool_result", result: messages[0].content }])
+			expect(messages[0].content).toBe(
+				"Accepted once\nAttachment asset-1 was saved, but its chat attachment is unavailable. Do not generate a duplicate automatically.",
+			)
+			expect(onParts.mock.calls[1][0]).toEqual([
+				{ type: "tool_result", id: "call-generate_image", name: "generate_image", result: messages[0].content },
+			])
 			expect(toolExposure.execute).toHaveBeenCalledOnce()
-		},
-	)
+		} finally {
+			lost.mockRestore()
+		}
+	})
 
 	it("keeps status tool traces visible", async () => {
 		const onParts = vi.fn()

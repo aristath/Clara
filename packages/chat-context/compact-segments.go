@@ -100,7 +100,7 @@ func ActionSummary(result *Object, messageID any, retain bool) string {
 	}
 	omitted := facts.Copy().Merge(New("compacted", true)).Merge(reference)
 	if idref != "" {
-		omitted.Set("instruction", "Result compacted. Retrieve the original with read_tool_result("+js(New("result_id", idref))+").")
+		omitted.Set("instruction", conversations.ResultRetrievalInstruction(idref))
 	}
 	if !retain {
 		return runtimeJSON(omitted)

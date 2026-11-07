@@ -1,16 +1,15 @@
 import { observeChatRun } from "./live-test-support"
 import { replaceChatMessages } from "../../../server/test-conversation-api"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
+import { startToolJobs, stopToolJobs } from "../tools/jobs/service"
 import { afterEach, expect, it } from "vitest"
 import { chatStore } from "./file-store"
 import { createChatSession, appendChatMessage, listChatSessions } from "./sessions"
 import { createPersistentChatRun, emitRunText, emitRunParts, finishRun, type ChatRun } from "./run-state"
 import { queuedRecords, updateQueueRecord } from "./queue-store"
 import { fixtureQueueRecord } from "./file-test-support"
-import { deliverToolJob } from "./tool-job-delivery"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { writeFileSync } from "node:fs"
-import type { ToolJobMetadata } from "../tools/jobs/store"
 const runs: ChatRun[] = []
 afterEach(async () => {
 	for (const run of runs.splice(0))
@@ -38,19 +37,37 @@ it("preserves retained message identity, chronology, reactions, receipts and lat
 		const saved = chatStore().messages(session.id)
 		expect(saved[0]).toEqual(retained[0])
 		expect(saved[1].id).toBe(assistant.id)
-		getToolJobStore()
 		expect(saved[1].content.parts).toContainEqual({ type: "text", text: "A newer result" })
-		await deliverToolJob({
-			id: "review-job",
-			name: "generate_image",
+		const jobs = getToolJobStore()
+		const job = jobs.create({
+			name: "fixture",
 			callId: "call-image",
-			status: "succeeded",
-			owner: { userId: currentUserId(), sessionId: session.id, messageId: assistant.id, runId: "old-run" },
-			updatedAt: 1,
-		} as ToolJobMetadata)
-		expect(chatStore().messages(session.id)[1].content.parts).toContainEqual(
-			expect.objectContaining({ type: "tool_result", id: "call-image" }),
-		)
+			args: {},
+			owner: {
+				userId: currentUserId(),
+				sessionId: session.id,
+				messageId: assistant.id,
+				runId: "old-run",
+				workspace: "/tmp",
+			},
+			resources: [],
+			dependencies: [],
+		})
+		jobs.finish(job.id, "succeeded", { ok: true, text: "Accepted background result" })
+		startToolJobs()
+		try {
+			await expect.poll(() => jobs.getMetadata(job.id)?.deliveredAt, { timeout: 5000 }).toBeTypeOf("number")
+			const delivered = chatStore().messages(session.id)
+			expect(delivered[0]).toEqual(retained[0])
+			expect(delivered[1].id).toBe(assistant.id)
+			expect(delivered[1].content.parts).toContainEqual({ type: "text", text: "A newer result" })
+			expect(delivered[1].content.parts.filter((part) => part.type === "tool_result")).toEqual([
+				{ type: "tool_result", id: "call-image", name: "fixture", result: "Accepted background result" },
+			])
+			expect(jobs.getResult(job.id)?.text).toBe("Accepted background result")
+		} finally {
+			await stopToolJobs()
+		}
 	})
 })
 it("retains the matching prefix for older clients without message IDs", () =>

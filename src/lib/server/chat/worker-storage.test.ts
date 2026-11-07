@@ -12,8 +12,8 @@ import { recoverFileChats } from "./recovery"
 import { closeJobFiles } from "../tools/jobs/files"
 import { ToolJobStore } from "../tools/jobs/store"
 import { readChatFile, writeChatFile } from "../tools/chat-files"
-import { chatToolResultId } from "./tool-result-reference"
-import { readStoredToolResult } from "./tool-result-files"
+import { chatToolResultId } from "./tool-result-test-support"
+import { readStoredToolResult } from "./tool-result-test-support"
 afterEach(() => closeJobFiles())
 function worker(files: FileChatStore, id = "system_worker_test_0") {
 	fixtureSession(files, id)

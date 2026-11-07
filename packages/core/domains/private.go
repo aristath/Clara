@@ -71,6 +71,12 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 	if input.Get("domain") == "telemetry" {
 		return h.telemetryCall(ctx, objectValue(input.Get("request")))
 	}
+	if input.Get("domain") == "tool-delivery" {
+		return h.toolDeliveryWrite(ctx, input)
+	}
+	if input.Get("domain") == "result-recovery" {
+		return h.toolFailureRecovery(ctx, input)
+	}
 	if input.Get("domain") == "media" && objectValue(input.Get("request")).Get("op") == "activity" {
 		return j.New("result", j.New("active", h.mediaActive.Load()))
 	}

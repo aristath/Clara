@@ -388,6 +388,38 @@ func TestLiveRunsLostAcknowledgementDoesNotRepeatTextSplitOrDrainedSteering(t *t
 	}
 }
 
+func TestLiveRunsSplitRecoversTheCanonicalCreationTime(t *testing.T) {
+	h := NewLiveRuns(&Owner{}, LiveRunEffects{})
+	t.Cleanup(h.Detach)
+	root := chatRunTestRoot(t)
+	liveCall(t, h, "create", "directory", root, "sessionId", "chat", "now", 1000)
+	liveCall(t, h, "parts", "parts", []any{New("type", "tool_result", "id", "accepted", "name", "fixture", "result", "Saved output")})
+	run := h.find("user-1", "run")
+	run.mu.Lock()
+	// The canonical split committed, but its acknowledgement never reached
+	// the live state. Its retry may arrive in a different clock second.
+	saved, err := h.transition(run, "split", New("events", run.currentEvents(), "now", 2000))
+	run.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := liveResult(liveCall(t, h, "split", "now", 3000))
+	state := liveSnapshot(t, h, "user-1", "run")
+	if id != saved.Get("messageId") || state.Get("assistantMessageCreatedAt") != saved.Get("createdAt") {
+		t.Fatal("Split retry replaced its canonical assistant identity", string(Encode(state)), string(Encode(saved)))
+	}
+	liveCall(t, h, "text", "text", "Continued after the saved tool result")
+	liveCall(t, h, "finish", "status", "done", "now", 4000)
+	row, err := Read(root, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := messageByID(obj(row.Get("chat")), id)
+	if message.Get("created_at") != saved.Get("createdAt") || message.Get("state") != "final" || str(obj(arr(obj(message.Get("content")).Get("parts"))[0]).Get("text")) != "Continued after the saved tool result" {
+		t.Fatal("Recovered split could not finish its original destination", string(Encode(message)))
+	}
+}
+
 func TestLiveRunsRetryKeepsAcceptedActionsAndStableCursors(t *testing.T) {
 	h, _ := newLiveTest(t, LiveRunEffects{})
 	liveCall(t, h, "parts", "parts", []any{New("type", "tool_result", "id", "accepted", "name", "fixture", "result", "Saved")})

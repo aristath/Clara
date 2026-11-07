@@ -3,8 +3,8 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession } from "$lib/server/chat/file-test-support"
-import { materializeToolResult, readStoredToolResult } from "$lib/server/chat/tool-result-files"
-import { createToolCheckpoint } from "$lib/server/chat/tool-checkpoints"
+import { materializeToolResult, readStoredToolResult } from "$lib/server/chat/tool-result-test-support"
+import { createToolCheckpoint } from "$lib/server/chat/tool-result-test-support"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import { runWithUserContext } from "$lib/server/core/users"
 import { domainTransport, executionHostIdentity } from "$lib/server/core/domain-client"
@@ -41,7 +41,7 @@ async function acknowledge(input: ReturnType<typeof request>) {
 	await domainTransport.async({ ...input, context: { ...input.context, acknowledged: true } })
 }
 
-it("matches original loop paging and reads exact iteration output through the existing native owner", async () => {
+it("preserves original loop paging and exact iteration output after delivery and Core loss", async () => {
 	await runWithUserContext("reader-fixture", async () => {
 		await enableTestCoreEffects(CLARA_DIR)
 		fixtureSession(chatStore(), "chat")
@@ -57,6 +57,11 @@ it("matches original loop paging and reads exact iteration output through the ex
 		const original = { ok: true, text: "Original 🐾α".repeat(150), data: { values: [0, false, "literal"] } }
 		for (let index = 0; index < 30; index++) fixtureIteration(jobs, job.id, index, "succeeded", original)
 		jobs.finish(job.id, "succeeded", { ok: true, text: "Original accepted loop" })
+		jobs.markDelivered(job.id)
+		const replacement = await restartTestCoreOwner()
+		expect(replacement.after).toBeDefined()
+		expect(replacement.after).not.toBe(replacement.before)
+		expect(jobs.getMetadata(job.id)?.deliveredAt).toBeTypeOf("number")
 		const checkpoint = createToolCheckpoint(jobs, [job.id], "chat", "reader-fixture")
 		for (const result_id of [
 			`job:${job.id}:result`,

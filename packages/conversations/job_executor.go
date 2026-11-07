@@ -697,10 +697,36 @@ func (p *JobExecutor) finishEntry(id string, entry *jobExecution) {
 	}
 }
 
+// AcknowledgeDelivery records a caller's terminal handoff. Retirement uses the
+// same retry path as background delivery, after execution and observers release
+// the canonical result. A returned external handle is not a terminal handoff.
+func (p *JobExecutor) AcknowledgeDelivery(id string) error {
+	value, err := p.call("getMetadata", id)
+	if err != nil || value == nil {
+		return err
+	}
+	job := obj(value)
+	if obj(job.Get("owner")).Get("userId") != p.user {
+		return errors.New("Tool job not found")
+	}
+	if !jobTerminal(job) {
+		return nil
+	}
+	p.host.mu.Lock()
+	p.delivered[id] = obj(clone(job))
+	p.host.mu.Unlock()
+	p.kick()
+	return nil
+}
+
 func (p *JobExecutor) markDelivered(id string) error {
 	p.host.mu.Lock()
 	job := p.delivered[id]
+	busy := p.active[id] != nil || len(p.waiters[id]) > 0
 	p.host.mu.Unlock()
+	if busy {
+		return nil
+	}
 	_, err := p.call("markDelivered", id)
 	if err == nil && job != nil && p.host.effects.AcknowledgeDelivery != nil {
 		_, err = jobEffect(func() (bool, error) { return true, p.host.effects.AcknowledgeDelivery(p.host.detached, job) })

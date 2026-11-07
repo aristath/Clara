@@ -16,13 +16,11 @@ import (
 )
 
 type executionRuntime struct {
-	handler         *Handler
-	host            *conversations.JobHost
-	node            string
-	stopped         atomic.Bool
-	started         sync.Once
-	resultCleanupMu sync.Mutex
-	resultCleanups  map[string]float64
+	handler *Handler
+	host    *conversations.JobHost
+	node    string
+	stopped atomic.Bool
+	started sync.Once
 }
 
 func (x *executionRuntime) providerID(job *j.Object, operation string) string {
@@ -160,7 +158,7 @@ func (x *executionRuntime) media(ctx context.Context, job *j.Object, operation s
 		return nil, err
 	}
 	value, err := providerOutcome(reply)
-	if err == nil && (operation == "poll" && value == nil || operation == "deliver" && value == false) {
+	if err == nil && operation == "poll" && value == nil {
 		// A deferred observation has no completion to publish. Retiring only
 		// this receipt lets the next observation see actual provider progress.
 		_, err = x.providerRequest(ctx, jobUser(job), j.New("command", "ack", "id", x.providerID(job, operation), "receipt", reply.Get("receipt")))
@@ -171,7 +169,7 @@ func (x *executionRuntime) media(ctx context.Context, job *j.Object, operation s
 	return value, err
 }
 
-func (x *executionRuntime) acknowledgeProviders(ctx context.Context, job *j.Object, delivery bool) error {
+func (x *executionRuntime) acknowledgeProviders(ctx context.Context, job *j.Object) error {
 	user := stringValue(objectValue(job.Get("owner")).Get("userId"))
 	reply, err := x.providerRequest(ctx, user, j.New("command", "list"))
 	if err != nil {
@@ -182,9 +180,6 @@ func (x *executionRuntime) acknowledgeProviders(ctx context.Context, job *j.Obje
 	for _, value := range rows {
 		call := objectValue(value)
 		if !strings.HasPrefix(stringValue(call.Get("id")), prefix) || call.Get("status") != "done" {
-			continue
-		}
-		if (objectValue(call.Get("input")).Get("operation") == "deliver") != delivery {
 			continue
 		}
 		input := objectValue(call.Get("input"))
@@ -240,11 +235,10 @@ func (x *executionRuntime) reconcileProviders(ctx context.Context, users []any) 
 				return err
 			}
 			row := objectValue(current)
-			delivery := input.Get("operation") == "deliver"
-			if row != nil && (!executionTerminal(row) || delivery && row.Get("deliveredAt") == nil) {
+			if row != nil && !executionTerminal(row) {
 				continue
 			}
-			if row != nil && !delivery {
+			if row != nil {
 				full, err := x.jobCall(user, "get", job.Get("id"))
 				if err != nil {
 					return err
@@ -253,7 +247,7 @@ func (x *executionRuntime) reconcileProviders(ctx context.Context, users []any) 
 					return err
 				}
 			}
-			if err := x.acknowledgeProviders(ctx, job, delivery); err != nil {
+			if err := x.acknowledgeProviders(ctx, job); err != nil {
 				return err
 			}
 		}

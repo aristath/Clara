@@ -33,11 +33,10 @@ func (h *Handler) resultReaderStep(ctx context.Context, q *j.Object) *j.Object {
 		}
 		id := stringValue(fields.Get("id"))
 		if strings.HasPrefix(id, "job:") || strings.HasPrefix(id, "loop:") || strings.HasPrefix(id, "checkpoint:") {
-			x, err := h.executionOwner(ctx, q)
-			if err != nil {
-				return failed(err)
+			if _, err := h.sourceRoot(objectValue(q.Get("source"))); err != nil {
+				return failed(conversations.JobStorageUnavailable(err.Error()))
 			}
-			value, err := x.jobCall(user, "toolContext", fields)
+			value, err := h.jobCall(user, "toolContext", fields)
 			if err != nil {
 				return failed(err)
 			}
@@ -54,11 +53,10 @@ func (h *Handler) resultReaderStep(ctx context.Context, q *j.Object) *j.Object {
 	if err != nil {
 		return failed(err)
 	}
-	x, err := h.executionOwner(ctx, q)
-	if err != nil {
-		return failed(err)
+	if _, err := h.sourceRoot(objectValue(q.Get("source"))); err != nil {
+		return failed(conversations.JobStorageUnavailable(err.Error()))
 	}
-	value, err := x.jobCall(user, "getMetadata", id)
+	value, err := h.jobCall(user, "getMetadata", id)
 	if err != nil {
 		return failed(err)
 	}
@@ -71,7 +69,7 @@ func (h *Handler) resultReaderStep(ctx context.Context, q *j.Object) *j.Object {
 		return failed(err)
 	}
 	fields := j.New("id", id, "command", "count")
-	total, err := x.jobCall(user, "workflowStore", fields)
+	total, err := h.jobCall(user, "workflowStore", fields)
 	if err != nil {
 		return failed(err)
 	}
@@ -80,7 +78,7 @@ func (h *Handler) resultReaderStep(ctx context.Context, q *j.Object) *j.Object {
 	if modelFacing {
 		command = "contextPage"
 	}
-	rows, err := x.jobCall(user, "workflowStore", fields.Copy().Merge(j.New("command", command, "offset", offset, "limit", limit)))
+	rows, err := h.jobCall(user, "workflowStore", fields.Copy().Merge(j.New("command", command, "offset", offset, "limit", limit)))
 	if err != nil {
 		return failed(err)
 	}

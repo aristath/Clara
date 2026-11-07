@@ -256,7 +256,7 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 					void (await runs.finishRun(run, "done"))
 				})
 			})
-		await scenario("retry-actions", async (run, record) => {
+		await scenario("retry-actions", async (run, record, flush) => {
 			await runs.emitRunText(run, "Earlier work.")
 			const checkpoint = await runs.beginRunAttempt(run)
 			await record("attempt", async () => {
@@ -274,6 +274,14 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 			})
 			await record("finish", async () => {
 				await runs.emitRunText(run, "Recovered")
+				// Go's timer runs independently of Vitest's clock. Observe its
+				// durable flush so the publication count cannot race finish.
+				const deadline = vi.getRealSystemTime() + 3000
+				while (runs.getChatRun(run.id, null)!.pendingMessageEvents.length) {
+					expect(vi.getRealSystemTime()).toBeLessThan(deadline)
+					await sleep(1)
+				}
+				await flush()
 				void (await runs.finishRun(run, "done"))
 			})
 		})

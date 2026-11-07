@@ -1,3 +1,4 @@
+import { materializeToolResult } from "./tool-result-test-support"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { closeJobFiles } from "../tools/jobs/files"
 import { chatStore } from "./file-store"
@@ -9,12 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, symlinkSync, readFileSy
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import {
-	cleanupExpiredToolResults,
-	materializeToolResult,
-	pageToolResult,
-	readStoredToolResult,
-} from "./tool-result-files"
+import { cleanupExpiredToolResults, pageToolResult, readStoredToolResult } from "./tool-result-test-support"
 const roots: string[] = []
 afterEach(() => {
 	closeJobFiles()

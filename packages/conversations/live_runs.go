@@ -937,7 +937,7 @@ func (h *LiveRuns) command(ctx context.Context, r *liveRun, q *Object) (any, err
 		}
 		s.Set("pendingMessageEvents", []any{})
 		s.Set("assistantMessageId", row.Get("messageId"))
-		s.Set("assistantMessageCreatedAt", float64(int64(liveNow(q)/1000)*1000))
+		s.Set("assistantMessageCreatedAt", row.Get("createdAt"))
 		s.Set("assistantContent", "")
 		s.Del("durableContentHash")
 		s.Set("toolParts", []any{})

@@ -61,64 +61,55 @@ func TestJobProviderPreservesShutdownAsDistinctFromUserCancellation(t *testing.T
 // Physical observations can legitimately report "not ready". That response is
 // not an accepted completion and must not freeze the next observation forever.
 func TestJobProviderDeferredObservationCanAdvance(t *testing.T) {
-	for _, operation := range []string{"poll", "deliver"} {
-		t.Run(operation, func(t *testing.T) {
-			var retained *j.Object
-			starts, acknowledgements := 0, 0
-			h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-				if action == "domainObservations" {
-					return j.New("active", []any{}), nil
-				}
-				if action != "jobProvider" || user != "user-1" {
-					return nil, errors.New("unexpected physical callback")
-				}
-				q := objectValue(args)
-				switch q.Get("command") {
-				case "start":
-					if retained == nil {
-						starts++
-						var value any
-						if operation == "deliver" {
-							value = starts > 1
-						} else if starts > 1 {
-							value = j.New("ok", true, "text", "Finished on the next observation")
-						}
-						retained = j.New("status", "done", "receipt", starts, "value", value)
-					}
-				case "ack":
-					if retained != nil && q.Get("receipt") == retained.Get("receipt") {
-						acknowledgements++
-						retained = nil
-					}
-				case "status":
-				default:
-					return nil, errors.New("unexpected physical operation")
-				}
-				if retained == nil {
-					return j.New("host", "test-provider", "status", "missing"), nil
-				}
-				return retained.Copy().Merge(j.New("host", "test-provider")), nil
-			})
-			t.Cleanup(h.Close)
-			x, err := h.executionOwner(context.Background(), j.New("executionHost", "test-provider"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			job := j.New("id", "original", "owner", j.New("userId", "user-1"))
-			first, err := x.media(context.Background(), job, operation)
-			if err != nil || operation == "poll" && first != nil || operation == "deliver" && first != false {
-				t.Fatal("deferred observation changed", first, err)
-			}
-			second, err := x.media(context.Background(), job, operation)
-			if err != nil || starts != 2 || acknowledgements != 1 {
-				t.Fatal("next observation reused a permanently deferred receipt", second, err, starts, acknowledgements)
-			}
-			if operation == "poll" && objectValue(second).Get("ok") != true || operation == "deliver" && second != true {
-				t.Fatal("later completion was lost", second)
-			}
+	var retained *j.Object
+	starts, acknowledgements := 0, 0
+	h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, user string, args any) (any, error) {
+		if action == "domainObservations" {
+			return j.New("active", []any{}), nil
+		}
+		if action != "jobProvider" || user != "user-1" {
+			return nil, errors.New("unexpected physical callback")
+		}
+		q := objectValue(args)
+		switch q.Get("command") {
+		case "start":
 			if retained == nil {
-				t.Fatal("accepted completion was retired before canonical publication")
+				starts++
+				var value any
+				if starts > 1 {
+					value = j.New("ok", true, "text", "Finished on the next observation")
+				}
+				retained = j.New("status", "done", "receipt", starts, "value", value)
 			}
-		})
+		case "ack":
+			if retained != nil && q.Get("receipt") == retained.Get("receipt") {
+				acknowledgements++
+				retained = nil
+			}
+		case "status":
+		default:
+			return nil, errors.New("unexpected physical operation")
+		}
+		if retained == nil {
+			return j.New("host", "test-provider", "status", "missing"), nil
+		}
+		return retained.Copy().Merge(j.New("host", "test-provider")), nil
+	})
+	t.Cleanup(h.Close)
+	x, err := h.executionOwner(context.Background(), j.New("executionHost", "test-provider"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := j.New("id", "original", "owner", j.New("userId", "user-1"))
+	first, err := x.media(context.Background(), job, "poll")
+	if err != nil || first != nil {
+		t.Fatal("deferred observation changed", first, err)
+	}
+	second, err := x.media(context.Background(), job, "poll")
+	if err != nil || starts != 2 || acknowledgements != 1 || objectValue(second).Get("ok") != true {
+		t.Fatal("next observation reused a deferred receipt or lost completion", second, err, starts, acknowledgements)
+	}
+	if retained == nil {
+		t.Fatal("accepted completion was retired before canonical publication")
 	}
 }

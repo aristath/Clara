@@ -446,6 +446,41 @@ func boolInt(v bool) int {
 
 func (a *autonomyRequest) toolCheckpoints(jobs *jobStore) (any, error) {
 	q, command := a.q, str(a.q.Get("command"))
+	if command == "checkpoint-collapse" {
+		indexes, ids := []any{}, []any{}
+		var first *Object
+		for index, value := range arr(q.Get("messages")) {
+			message := obj(value)
+			text, ok := message.Get("content").(string)
+			if !ok || !strings.HasPrefix(text, toolCheckpointPrefix) {
+				continue
+			}
+			if first == nil {
+				first = message
+			}
+			indexes = append(indexes, float64(index))
+			ids = append(ids, strings.SplitN(strings.TrimPrefix(text, toolCheckpointPrefix), "\n", 2)[0])
+		}
+		if first == nil {
+			return nil, nil
+		}
+		defer func() { a.q = q }()
+		id := ids[0]
+		if len(ids) > 1 {
+			a.q = q.Copy().Merge(New("command", "checkpoint-combine", "ids", ids))
+			var err error
+			id, err = a.toolCheckpoints(jobs)
+			if err != nil {
+				return nil, err
+			}
+		}
+		a.q = q.Copy().Merge(New("command", "checkpoint-message", "id", id))
+		content, err := a.toolCheckpoints(jobs)
+		if err != nil {
+			return nil, err
+		}
+		return New("indexes", indexes, "message", first.Copy().Merge(New("content", content)), "publish", len(ids) > 1), nil
+	}
 	if command == "reuse" {
 		return a.reuseToolJob(jobs)
 	}

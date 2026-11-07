@@ -404,6 +404,50 @@ func TestJobHostShutdownWaitsForAcceptedExternalCancellation(t *testing.T) {
 	}
 }
 
+func TestCallerDeliveryKeepsTheResultUntilAllObserversRelease(t *testing.T) {
+	_, profile := executionFixture(t, JobEffects{}, 1)
+	job := enqueueExecution(t, profile, executionInput("caller handoff"))
+	id := str(job.Get("id"))
+	if _, err := profile.call("finish", id, "succeeded", New("ok", true, "text", "Accepted once")); err != nil {
+		t.Fatal(err)
+	}
+	_, first := profile.subscribe(id)
+	_, second := profile.subscribe(id)
+	t.Cleanup(first)
+	t.Cleanup(second)
+	if err := profile.AcknowledgeDelivery(id); err != nil {
+		t.Fatal(err)
+	}
+	checkRetained := func() {
+		t.Helper()
+		if err := profile.markDelivered(id); err != nil {
+			t.Fatal(err)
+		}
+		value, err := profile.call("get", id)
+		if err != nil || obj(obj(value).Get("result")).Get("text") != "Accepted once" || obj(value).Get("deliveredAt") != nil {
+			t.Fatal("Caller handoff retired another observer's result", string(Encode(value)), err)
+		}
+	}
+	checkRetained()
+	first()
+	checkRetained()
+	second()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if err := profile.Tick(); err != nil {
+			t.Fatal(err)
+		}
+		value, err := profile.call("getMetadata", id)
+		if err == nil && (value == nil || obj(value).Get("deliveredAt") != nil) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Acknowledged caller result did not retire", value, err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestJobHostRetriesDeliveryAcknowledgementWithoutRedelivering(t *testing.T) {
 	delivered := make(chan struct{}, 1)
 	var deliveries atomic.Int32

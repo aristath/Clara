@@ -52,7 +52,7 @@ loop order, continuation, steering and missing-answer recovery with controlled
 assistant/tool responses. It is application-loop coverage, not proof of a live
 model's choices.
 [tool-checkpoints.test.ts](../src/lib/server/chat/tool-checkpoints.test.ts) and
-[tool-job-delivery.test.ts](../src/lib/server/chat/tool-job-delivery.test.ts) cover
+[native delivery tests](../packages/core/domains/tool_delivery_test.go) cover
 accepted job identities, recovered/paged results, profile ownership, observed
 versions and continuation delivery. Native records remain authoritative.
 

@@ -60,7 +60,7 @@ func TestJobProviderRetiresRejectedStopsButKeepsConfirmedOrUncertainOnes(t *test
 			if err := x.effects().Cancel(ctx, job); err == nil {
 				t.Fatal("provider failure was hidden")
 			}
-			if err := x.acknowledgeProviders(ctx, job, false); err != nil {
+			if err := x.acknowledgeProviders(ctx, job); err != nil {
 				t.Fatal(err)
 			}
 			if uncertain {
@@ -73,7 +73,7 @@ func TestJobProviderRetiresRejectedStopsButKeepsConfirmedOrUncertainOnes(t *test
 				if err := x.effects().Cancel(ctx, job); err != nil {
 					t.Fatal("rejected stop could not recover", err)
 				}
-				if err := x.acknowledgeProviders(ctx, job, false); err != nil {
+				if err := x.acknowledgeProviders(ctx, job); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -81,7 +81,7 @@ func TestJobProviderRetiresRejectedStopsButKeepsConfirmedOrUncertainOnes(t *test
 				t.Fatal("confirmed stop repeated or rejection froze", starts, acknowledgements)
 			}
 			job.Set("status", "cancelled")
-			if err := x.acknowledgeProviders(ctx, job, false); err != nil || retained != nil || acknowledgements != 2 {
+			if err := x.acknowledgeProviders(ctx, job); err != nil || retained != nil || acknowledgements != 2 {
 				t.Fatal("terminal stop receipt did not settle", err, acknowledgements)
 			}
 		})

@@ -17,7 +17,7 @@ func (h *Handler) rememberPublicWrite(ctx context.Context, user string, pending 
 	if h.effect == nil {
 		return nil
 	}
-	if pending.Get("domain") != "conversation-tool" && pending.Get("toolInvocation") == nil {
+	if pending.Get("domain") != "conversation-tool" && pending.Get("toolInvocation") == nil && pending.Get("completed") == nil {
 		source, err := h.sourceRoot(nil)
 		if err != nil {
 			return err

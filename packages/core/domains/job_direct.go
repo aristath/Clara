@@ -54,7 +54,10 @@ func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Obj
 		}
 		if err == nil {
 			job.Set("status", "succeeded") // Terminal acknowledgement, not a persisted job status.
-			err = x.acknowledgeProviders(ctx, job, false)
+			err = x.acknowledgeProviders(ctx, job)
+		}
+		if err == nil && next.Get("publicationJobId") != nil {
+			err = x.acknowledgeCallerDelivery(job)
 		}
 		if err != nil {
 			return executionFailure(input, err)

@@ -289,6 +289,7 @@ around the existing conversations, context, response, MCP and process packages.
       failed-run resume and delivery acknowledgements. Reuse accepted job results;
       test lost replies, delayed publication, host/worker restart and unavailable
       records without redispatching accepted actions.
+      Coordinate live publication and acknowledgement contracts with the M3.5 owner.
 - [ ] **M3.7** Move chat queue admission/dispatch, title requests, compaction and
       recall model invocation, background scheduling and publication. Keep newer
       queued input runnable across history edits and retain source-bound guards.

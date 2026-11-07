@@ -130,6 +130,9 @@ structured conversation projection and tool schemas remain outside Markdown.
 and events and retains sent request snapshots.
 [tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) presents discovery and
 opens operational schema groups. Execution uses its exact selected binding.
+Go owns [saved results, attachments, checkpoints and result recovery](go-result-recovery-handoff.md).
+Remaining TS callers pass data to those owners; continuation launch stays with
+the existing dispatcher until its M3.7 handoff.
 
 The Go conversation package owns durable chat-run transitions, assistant
 content publication and live run state. [run-state.ts](../src/lib/server/chat/run-state.ts)

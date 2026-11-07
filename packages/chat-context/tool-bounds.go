@@ -3,6 +3,7 @@ package chatcontext
 import (
 	"math"
 
+	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -17,14 +18,7 @@ func ProjectToolResult(result *Object, id string, budget float64) *Object {
 }
 
 func BoundedResult(s string, resultID any, budget float64) string {
-	if float64(len(j.UTF8(s))) <= budget {
-		return s
-	}
-	receipt := "Output could not be saved for retrieval. Inspect the existing action and chat history before continuing."
-	if truth(resultID) {
-		receipt = "Exact output: " + text(resultID) + ". Use read_tool_result to page it."
-	}
-	return previewText(s, math.Max(0, budget-512)) + "\n[Output omitted from model context.] " + receipt + " Do not repeat the action."
+	return conversations.BoundedResultText(s, resultID, budget)
 }
 func OversizedCalls(messages []any, budget float64) []any {
 	out := []any{}

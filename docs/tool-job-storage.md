@@ -43,7 +43,8 @@ A terminal outcome and any required failure event are published together. Atomic
 replacement keeps the previous committed state intact if publication fails.
 
 After handoff, a chat keeps the action's inputs and understandable outcome in its
-own history. Temporary execution checkpoints/resources/dependencies are removed.
+own history. Canonical iteration metadata and results stay readable after
+retirement. Temporary execution checkpoints/resources/dependencies are removed.
 A standalone completed generation retires its execution record after its output
 has reached the media library. Waiting callers receive the typed result first;
 an unfinished parent retains any child data it still needs. Necessary result

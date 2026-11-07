@@ -30,7 +30,9 @@ Before public admission after a Go restart, Core restores the surviving Node
 host's opaque auth observations. Changed guards are mirrored before public
 acknowledgement. Private queries remain available during restoration to avoid a
 startup dependency cycle. Go owns tool admission, dispatch, resource leases and
-execution recovery. Go also owns live chat state, activity, run views, transcript
+execution recovery. [Saved results, attachment publication, checkpoints and
+failure recovery](../../docs/go-result-recovery-handoff.md) share those native
+owners and existing retained publication receipts. Go also owns live chat state, activity, run views, transcript
 streams and the shared live WebSocket. Node retains physical model handles,
 queue coordination and finite physical adapters for the remaining M3/M4/M5 work.
 Identity initialization uses the same Go identity owner

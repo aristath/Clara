@@ -91,7 +91,11 @@ func (x *executionRuntime) profile(user string) (*conversations.JobExecutor, err
 }
 
 func (x *executionRuntime) jobCall(user, method string, args ...any) (any, error) {
-	value := x.handler.conversations.JobCall(j.New("root", filepath.Join(x.handler.root, "users", user, "actions"),
+	return x.handler.jobCall(user, method, args...)
+}
+
+func (h *Handler) jobCall(user, method string, args ...any) (any, error) {
+	value := h.conversations.JobCall(j.New("root", filepath.Join(h.root, "users", user, "actions"),
 		"method", method, "args", args, "now", float64(time.Now().UnixMilli())))
 	if value.Has("error") {
 		if value.Get("storage") == true {
@@ -134,8 +138,21 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 			}
 			return false, nil
 		},
-		Retain:  x.handler.retainExecution,
-		Publish: x.publishPendingResults,
+		Retain: x.handler.retainExecution,
+		Publish: func(ctx context.Context, job *j.Object) error {
+			if err := x.publishPendingResults(ctx, job); err != nil {
+				return err
+			}
+			if !executionTerminal(job) || backgroundToolRecipient(job) {
+				return nil
+			}
+			next, err := x.toolContinuation(ctx, job)
+			if err != nil || next.Get("publicationJobId") != nil {
+				// Raw callers acknowledge their own retained publication.
+				return err
+			}
+			return x.acknowledgeCallerDelivery(job)
+		},
 		Acknowledge: func(ctx context.Context, job *j.Object) error {
 			callerPublication := false
 			if job.Get("name") != "image_render" && job.Get("name") != "video_render" {
@@ -168,11 +185,9 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 			if ready, err := x.acknowledgeTool(ctx, job); err != nil || !ready {
 				return err
 			}
-			return x.acknowledgeProviders(ctx, job, false)
+			return x.acknowledgeProviders(ctx, job)
 		},
-		AcknowledgeDelivery: func(ctx context.Context, job *j.Object) error {
-			return x.acknowledgeProviders(ctx, job, true)
-		},
+		AcknowledgeDelivery: x.handler.acknowledgeToolDelivery,
 		Poll: func(ctx context.Context, job *j.Object) (*j.Object, error) {
 			video := false
 			for _, value := range values(job.Get("external")) {
@@ -224,14 +239,8 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 			}
 			return err
 		},
-		Deliver: func(ctx context.Context, job *j.Object) (bool, error) {
-			value, err := x.media(ctx, job, "deliver")
-			return value == true, err
-		},
-		Continue: func(ctx context.Context, user string) error {
-			_, err := x.handler.callback(ctx, "jobContext", user, j.New("command", "continue"))
-			return err
-		},
+		Deliver:  x.deliverToolJob,
+		Continue: x.handler.dispatchToolFailures,
 	}
 }
 

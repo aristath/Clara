@@ -5,19 +5,16 @@ import {
 	type ImagePart,
 	type AudioPart,
 	type VideoPart,
-	imagePartFromAsset,
 	type ToolResultPart,
 } from "@clara/shared"
-import { getAsset } from "./assets"
 import { toolResultToText } from "../tools/types"
 import { expandToolArguments } from "../tools/argument-paths"
-import { materializeToolResult } from "./tool-result-files"
+import { materializeToolResult, toolResultAttachments } from "./tool-result-files"
 import { emitChatActivity, type ChatRun } from "./run-state"
 import type { ToolExposure } from "./tool-exposure"
 import type { JobOwner } from "../tools/jobs/store"
 import { boundedResultText } from "../tools/result-context"
 import { toolMediaMessages } from "./messages"
-import { SPEECH_RECIPE_MIME, isSpeechSettings } from "@clara/shared/speech"
 
 export interface ExecuteToolCallsInput {
 	run: ChatRun
@@ -82,58 +79,10 @@ export async function executeToolCalls(
 				resultUpdatedAt = output.resultUpdatedAt
 			}
 			if (typeof output !== "string" && !output.ok) result = `Error: ${result}`
-			// Partial outcomes may retain useful artifacts, such as a saved speech
-			// recipe after playback fails. Deliver them without hiding the failure.
 			if (typeof output !== "string") {
-				for (const ref of output.attachments ?? []) {
-					if (isSpeechSettings(ref.speech)) {
-						if (!attachments.some((part) => part.assetId === ref.assetId))
-							attachments.push({
-								type: "audio",
-								assetId: ref.assetId,
-								filename: "Speech",
-								mimeType: SPEECH_RECIPE_MIME,
-								speech: ref.speech,
-								transcript: ref.transcript,
-								source: "tool",
-							})
-						continue
-					}
-					try {
-						const asset = getAsset(ref.assetId)
-						if (
-							!asset ||
-							(!asset.mimeType.startsWith("image/") &&
-								!asset.mimeType.startsWith("audio/") &&
-								!asset.mimeType.startsWith("video/"))
-						)
-							throw new Error("Attachment asset unavailable")
-						if (!attachments.some((part) => part.assetId === asset.id))
-							attachments.push(
-								asset.mimeType.startsWith("audio/")
-									? {
-											type: "audio",
-											assetId: asset.id,
-											filename: ref.filename ?? asset.filename,
-											mimeType: asset.mimeType,
-											url: asset.url,
-											sizeBytes: asset.sizeBytes,
-											transcript: ref.transcript,
-											source: "tool",
-										}
-									: {
-											...imagePartFromAsset(asset, { source: "tool" }),
-											filename: ref.filename ?? asset.filename,
-											type: asset.mimeType.startsWith("video/") ? "video" : "image",
-											alt: ref.alt,
-										},
-							)
-					} catch {
-						// An attachment lookup must not change the action's outcome or
-						// encourage duplicate generation of an already saved artifact.
-						result += `\nAttachment ${ref.assetId} was saved, but its chat attachment is unavailable. Do not generate a duplicate automatically.`
-					}
-				}
+				const projected = await toolResultAttachments(output.attachments ?? [])
+				attachments.push(...projected.parts)
+				result += projected.notice
 			}
 		} catch (err: unknown) {
 			const message = errorMessage(err)

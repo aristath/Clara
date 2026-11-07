@@ -6,9 +6,15 @@ import type { ToolJobStore } from "../tools/jobs/store.ts"
 
 /** Keep the same intent through one bounded reconnect; the job owner restores its guards. */
 export function toolResultQuery<T>(command: string, fields: Record<string, unknown> = {}, jobs?: ToolJobStore): T {
-	const filesystem = !["page", "estimate", "message-reference", "parse-reference", "materialize-inline"].includes(
-		command,
-	)
+	const filesystem = ![
+		"page",
+		"estimate",
+		"message-reference",
+		"parse-reference",
+		"retrieval-instruction",
+		"checkpoint-parts",
+		"materialize-inline",
+	].includes(command)
 	const frame = {
 		...(filesystem ? { directory: chatsDirectory(), userId: currentUserId() } : {}),
 		command,

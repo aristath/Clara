@@ -52,6 +52,125 @@ func toolResultFrame(root, command string) *Object {
 	return New("directory", filepath.Join(filepath.Dir(root), "chats"), "userId", "user-1", "sessionId", "chat", "command", command, "now", 1700000000000, "offset", 0, "maximum", 16000, "budget", 12000)
 }
 
+func TestMaterializedContextRetainsExactOutputAndReference(t *testing.T) {
+	root := jobTestRoot(t)
+	jobTestValue(t, root, "create", jobTestInput()) // establish the canonical conversation
+	content := strings.Repeat("Exact α😀\n", 2000)
+	q := toolResultFrame(root, "materialize-context").Merge(New("input", New("sessionId", "chat", "messageId", 1, "toolCallId", "saved", "result", content)))
+	first := obj(jobTestValue(t, root, "toolContext", q))
+	file := obj(first.Get("file"))
+	if file == nil || file.Has("content") || !strings.Contains(str(first.Get("contextResult")), "read_tool_result(result_id=\""+str(file.Get("id"))+"\"") {
+		t.Fatalf("Missing exact saved output/reference: %s", Encode(first))
+	}
+	second := obj(jobTestValue(t, root, "toolContext", q))
+	if !j.DeepEqual(first, second) {
+		t.Fatal("Retry changed the accepted result or its reference")
+	}
+	recovered, offset := "", any(float64(0))
+	for {
+		read := obj(jobTestValue(t, root, "toolContext", q.Copy().Merge(New("command", "read", "id", file.Get("id"), "offset", offset, "maximum", 16000, "budget", 2048))))
+		recovered += str(read.Get("text"))
+		next := obj(read.Get("data")).Get("nextOffset")
+		if next == nil {
+			break
+		}
+		if num(next) <= num(offset) {
+			t.Fatal("Result pagination made no progress")
+		}
+		offset = next
+	}
+	if recovered != content {
+		t.Fatal("Saved result did not retain the exact Unicode output")
+	}
+}
+
+func TestMaterializedCanonicalReferenceNeedsNoStorage(t *testing.T) {
+	content := strings.Repeat("α😀", 4000)
+	input := New("result", content, "resultId", "job:accepted:result", "resultUpdatedAt", 123, "maxContextBytes", 2000)
+	// A direct result reference is pure: no directory, job owner or bootstrap.
+	reply := obj(autonomy(New("action", "toolResults", "command", "materialize-context", "input", input)))
+	value := obj(reply.Get("value"))
+	text := str(value.Get("contextResult"))
+	if reply.Get("error") != nil || value.Get("file") != nil || !strings.Contains(text, "Saved result: job:accepted:result; version=123.") || len(j.UTF8(text)) > 2000 {
+		t.Fatalf("Canonical projection requires storage or exceeds budget: %s", Encode(reply))
+	}
+}
+
+func TestCheckpointPartsPreserveOrderedNativeObservations(t *testing.T) {
+	first := toolCheckpointPrefix + "checkpoint:first\n{\"jobs\":[\"α😀\"]}"
+	second := toolCheckpointPrefix + "checkpoint:second\n{}"
+	reply := obj(autonomy(New("action", "toolResults", "command", "checkpoint-parts", "messages", []any{
+		New("role", "system", "content", first), New("role", "tool", "content", "Other tool output"), New("role", "system", "content", second), New("content", []any{}),
+	})))
+	parts := arr(reply.Get("value"))
+	if reply.Get("error") != nil || len(parts) != 2 || obj(parts[0]).Get("id") != "checkpoint:first" || obj(parts[0]).Get("result") != first || obj(parts[1]).Get("id") != "checkpoint:second" || obj(parts[1]).Get("result") != second {
+		t.Fatalf("Checkpoint observations changed or required storage: %s", Encode(reply))
+	}
+}
+
+func TestCheckpointCollapseUsesCanonicalVersionsAndMessagePositions(t *testing.T) {
+	root := jobTestRoot(t)
+	q := toolResultFrame(root, "checkpoint-create")
+	checkpoints := []any{}
+	for _, call := range []string{"first", "second"} {
+		job := obj(jobTestValue(t, root, "create", jobTestInput().Merge(New("callId", call))))
+		jobTestValue(t, root, "finish", job.Get("id"), "succeeded", New("ok", true, "text", "Accepted "+call))
+		checkpoints = append(checkpoints, jobTestValue(t, root, "toolContext", q.Copy().Merge(New("ids", []any{job.Get("id")}))))
+	}
+	first := New("role", "system", "name", "clara_runtime", "content", toolCheckpointPrefix+str(checkpoints[0])+"\nold presentation", "retained", "first")
+	other := New("role", "system", "content", "Other runtime observation")
+	collapse := q.Copy().Merge(New("command", "checkpoint-collapse", "budget", 1500, "messages", []any{other, first, New("role", "user", "content", []any{}), New("role", "system", "content", toolCheckpointPrefix+str(checkpoints[1])+"\nstale presentation")}))
+	result := obj(jobTestValue(t, root, "toolContext", collapse))
+	message := obj(result.Get("message"))
+	if !j.DeepEqual(result.Get("indexes"), []any{float64(1), float64(3)}) || result.Get("publish") != true || message.Get("name") != "clara_runtime" || message.Get("retained") != "first" {
+		t.Fatalf("Collapsed wrong observations: %s", Encode(result))
+	}
+	text := str(message.Get("content"))
+	id := strings.SplitN(strings.TrimPrefix(text, toolCheckpointPrefix), "\n", 2)[0]
+	page := obj(jobTestValue(t, root, "toolContext", q.Copy().Merge(New("command", "checkpoint-page", "id", id))))
+	if page.Get("total") != float64(2) || len(j.UTF8(text)) > 1500 {
+		t.Fatalf("Collapse lost accepted results or its active budget: %s", Encode(result))
+	}
+	single := obj(jobTestValue(t, root, "toolContext", collapse.Copy().Merge(New("messages", []any{other, message}))))
+	if single.Get("publish") != false || !j.DeepEqual(single.Get("indexes"), []any{float64(1)}) || !strings.HasPrefix(str(obj(single.Get("message")).Get("content")), toolCheckpointPrefix+id+"\n") {
+		t.Fatal("A single checkpoint was replaced with a new manifest")
+	}
+	if value := jobTestValue(t, root, "toolContext", collapse.Copy().Merge(New("messages", []any{other}))); value != nil {
+		t.Fatal("An ordinary observation fabricated a checkpoint")
+	}
+	foreign, err := jobTestRequest(root, "toolContext", collapse.Copy().Merge(New("sessionId", "foreign")))
+	if err != nil || obj(foreign).Get("error") == nil {
+		t.Fatal("Checkpoint collapse crossed its canonical conversation")
+	}
+}
+
+func TestCanonicalResultReferenceUsesNullishPresentationBudget(t *testing.T) {
+	reply := obj(autonomy(New("action", "toolResults", "command", "materialize-context", "input", New("result", "Exact short result", "resultId", "job:accepted:result", "maxContextBytes", nil))))
+	value := obj(reply.Get("value"))
+	if reply.Get("error") != nil || value.Get("contextResult") != "Exact short result\nSaved result: job:accepted:result." || value.Get("file") != nil {
+		t.Fatalf("Null changed the predecessor presentation default: %s", Encode(reply))
+	}
+}
+
+func TestMaterializationOutageKeepsUsefulBoundedContext(t *testing.T) {
+	root := jobTestRoot(t)
+	jobTestValue(t, root, "create", jobTestInput())
+	path := filepath.Join(filepath.Dir(root), "chats", "chat.md")
+	if err := os.WriteFile(path, []byte("damaged conversation"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	q := toolResultFrame(root, "materialize-context").Merge(New("input", New("sessionId", "chat", "toolCallId", "saved", "result", strings.Repeat("α😀", 4000), "maxContextBytes", 2000)))
+	value := obj(jobTestValue(t, root, "toolContext", q))
+	text := str(value.Get("contextResult"))
+	if value.Get("file") != nil || !strings.Contains(text, "Do not repeat the action.") || len(j.UTF8(text)) > 2000 {
+		t.Fatalf("Outage lost useful bounded context: %s", Encode(value))
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "damaged conversation" {
+		t.Fatal("Materialization overwrote damaged source storage")
+	}
+}
+
 func TestToolResultPublicationsReconcileAcrossFreshJobOwners(t *testing.T) {
 	for _, command := range []string{"materialize", "checkpoint-create", "checkpoint-ack", "retention-apply"} {
 		t.Run(command, func(t *testing.T) {

@@ -4,7 +4,7 @@ import { dispatchToolJob, enqueueToolJob, stopToolJobs } from "$lib/server/tools
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession, fixtureMessage } from "$lib/server/chat/file-test-support"
-import { readStoredToolResult } from "$lib/server/chat/tool-result-files"
+import { readStoredToolResult } from "$lib/server/chat/tool-result-test-support"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
 import { interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 

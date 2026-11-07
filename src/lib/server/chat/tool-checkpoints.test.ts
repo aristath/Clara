@@ -10,16 +10,15 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { fixtureIteration } from "../tools/workflows/test-support"
 import { WorkflowStore } from "../tools/workflows/store"
 import { boundedResultText, projectToolResult, resultContextBudget } from "../tools/result-context"
-import { readStoredToolResult, materializeToolResult } from "./tool-result-files"
+import { readStoredToolResult, materializeToolResult } from "./tool-result-test-support"
+import { acknowledgeToolCheckpoints, reuseAcceptedToolJob } from "./tool-checkpoints"
 import {
-	acknowledgeToolCheckpoints,
-	checkpointMessage,
-	checkpointPage,
 	createToolCheckpoint,
-	combineToolCheckpoints,
 	pruneToolCheckpoints,
-	reuseAcceptedToolJob,
-} from "./tool-checkpoints"
+	checkpointPage,
+	checkpointMessage,
+	combineToolCheckpoints,
+} from "./tool-result-test-support"
 import { assertRequestBudget, boundModelToolMessages } from "./request-budget"
 
 function fixture() {

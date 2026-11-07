@@ -80,7 +80,7 @@ func TestResultReadersMatchActualTypeScriptPreparationAndPages(t *testing.T) {
 	}
 }
 
-func resultReaderFixture(t *testing.T) (*Handler, *executionRuntime, *j.Object) {
+func resultReaderFixture(t *testing.T) (*Handler, *j.Object) {
 	t.Helper()
 	app, _ := filepath.Abs("../../..")
 	h := New(t.TempDir(), app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
@@ -95,34 +95,27 @@ func resultReaderFixture(t *testing.T) (*Handler, *executionRuntime, *j.Object) 
 	if reply := h.conversations.Call(j.New("op", "write", "directory", directory, "chat", chat, "create", true), nil); reply.Get("error") != nil {
 		t.Fatal(string(j.Encode(reply)))
 	}
-	x, err := h.executionOwner(context.Background(), j.New("executionHost", "reader-test"))
+	value, err := h.jobCall("user-1", "create", j.New("name", "foreach", "callId", "original", "args", j.New(), "owner", j.New("userId", "user-1", "sessionId", "chat", "runId", "original", "workspace", h.root), "resources", []any{}, "dependencies", []any{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, err := x.profile("user-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	job, err := profile.Enqueue(j.New("name", "foreach", "callId", "original", "args", j.New(), "owner", j.New("userId", "user-1", "sessionId", "chat", "runId", "original", "workspace", h.root), "resources", []any{}, "dependencies", []any{}))
-	if err != nil {
-		t.Fatal(err)
-	}
+	job := objectValue(value)
 	for index := range 3 {
 		meta := j.New("index", index, "status", "succeeded", "childId", nil, "sessionId", nil, "queueId", nil, "hasResult", true, "updatedAt", 1700000000000, "resultPreview", j.New("ok", true, "text", "Preview"))
 		result := j.New("ok", true, "text", "Original α🐾", "data", j.New("index", index))
-		if _, err := x.jobCall("user-1", "saveCheckpoint", job.Get("id"), j.New("iterations/"+j.String(float64(index))+"/meta.json", meta, "iterations/"+j.String(float64(index))+"/result.json", result)); err != nil {
+		if _, err := h.jobCall("user-1", "saveCheckpoint", job.Get("id"), j.New("iterations/"+j.String(float64(index))+"/meta.json", meta, "iterations/"+j.String(float64(index))+"/result.json", result)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := x.jobCall("user-1", "finish", job.Get("id"), "succeeded", j.New("ok", true, "text", "Original loop result")); err != nil {
+	if _, err := h.jobCall("user-1", "finish", job.Get("id"), "succeeded", j.New("ok", true, "text", "Original loop result")); err != nil {
 		t.Fatal(err)
 	}
-	return h, x, job
+	return h, job
 }
 
 func TestResultReadersUseTheCanonicalOwnerAndKeepSessionIsolation(t *testing.T) {
-	h, _, job := resultReaderFixture(t)
-	ctx := j.New("executionHost", "reader-test", "sessionId", "chat")
+	h, job := resultReaderFixture(t)
+	ctx := j.New("sessionId", "chat")
 	page := invokeUntilCompleted(t, h, context.Background(), "user-1", "loop_results", j.New("job_id", job.Get("id"), "offset", "1", "limit", "1"), ctx.Copy().Merge(j.New("callId", "loop-page")))
 	if page.Get("error") != nil {
 		t.Fatal(string(j.Encode(page)))
@@ -147,12 +140,15 @@ func TestResultReadersUseTheCanonicalOwnerAndKeepSessionIsolation(t *testing.T) 
 	if foreign.Get("error") != "Tool job not found" {
 		t.Fatal("Foreign loop exposed", string(j.Encode(foreign)))
 	}
+	if h.execution != nil {
+		t.Fatal("Saved result reads initialized physical execution")
+	}
 }
 
 func TestResultReadersKeepTheOriginalIntentThroughSourceRepair(t *testing.T) {
 	for _, name := range []string{"read_tool_result", "loop_results"} {
 		t.Run(name, func(t *testing.T) {
-			h, _, job := resultReaderFixture(t)
+			h, job := resultReaderFixture(t)
 			args := j.New("job_id", job.Get("id"), "result_id", "loop:"+stringValue(job.Get("id"))+":1:result", "offset", 0, "limit", 1)
 			path := filepath.Join(h.root, "users", "user-1", "chats", "chat.md")
 			original, err := os.ReadFile(path)
@@ -185,7 +181,7 @@ func TestResultReadersKeepTheOriginalIntentThroughSourceRepair(t *testing.T) {
 }
 
 func TestSavedConversationResultDoesNotDependOnTheActionStore(t *testing.T) {
-	h, _, _ := resultReaderFixture(t)
+	h, _ := resultReaderFixture(t)
 	directory := filepath.Join(h.root, "users", "user-1", "chats")
 	fields := j.New("action", "toolResults", "command", "materialize", "directory", directory, "userId", "user-1", "now", 1700000000000,
 		"id", "saved-exact", "maxInlineTokens", 0, "input", j.New("sessionId", "chat", "toolCallId", "original-call", "result", "Original saved α🐾"))
