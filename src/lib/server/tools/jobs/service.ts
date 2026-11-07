@@ -78,9 +78,8 @@ export function startToolJobs(): void {
 		.then(() => execution("supervise"))
 		.then(() => undefined)
 		.catch((error: unknown) => console.warn("Native tool supervision needs recovery:", error))
-		.finally(() => {
-			if (!stopping && lifecycle?.supervisor === supervisor) lifecycle = undefined
-		})
+	// Losing this observation does not stop Go's owner. Keep its lifetime until
+	// native drain succeeds, including when a start acknowledgement was lost.
 	lifecycle = { started, supervisor }
 }
 
@@ -88,7 +87,7 @@ async function ready(): Promise<void> {
 	if (stopping) throw new RuntimeShutdownError()
 	startToolJobs()
 	const current = lifecycle!
-	await current.started
+	await current.started.catch(() => execution("start"))
 	if (stopping || lifecycle !== current) throw new RuntimeShutdownError()
 }
 
@@ -173,7 +172,7 @@ export function stopToolJobs(): Promise<void> {
 	const current = lifecycle
 	if (!current) return Promise.resolve()
 	stopping = (async () => {
-		await current.started
+		await current.started.catch(() => undefined)
 		await execution("stop")
 		await current.supervisor
 		if (lifecycle === current) lifecycle = undefined

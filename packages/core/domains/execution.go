@@ -448,7 +448,7 @@ func (x *executionRuntime) publishPendingResults(ctx context.Context, job *j.Obj
 			if mode := rawWorkflowResultMode(stringValue(job.Get("name")), objectValue(request.Get("completed"))); mode != "" {
 				result := rawWorkflowResult(mode, objectValue(job.Get("result")))
 				next := request.Copy().Merge(j.New("stage", "workflow-result", "completed", result.Copy()))
-				publication := context.WithValue(ctx, executionObservationKey{}, x.host.ObservationContext())
+				publication := x.registryContext(ctx)
 				reply := x.handler.retainToolReply(publication, request, result.Copy().Merge(j.New("next", next)))
 				if reply.Get("receiptPending") == true {
 					return conversations.JobStorageUnavailable(stringValue(reply.Get("error")))

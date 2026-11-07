@@ -14,7 +14,7 @@ import (
 // Their original raw result is not a queued job outcome, and only the caller's
 // publication acknowledgement may retire its receipt.
 func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Object {
-	ctx := x.host.ObservationContext()
+	ctx := x.registryContext(x.host.ObservationContext())
 	request := objectValue(input.Get("input"))
 	if jobUser(request) != user {
 		return fileReply(nil, errors.New("Tool job owner does not match the execution context"))
@@ -95,7 +95,7 @@ func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Obj
 			// Even null/unavailable or preparation errors have a stable direct
 			// reply. Retain them in the existing receipt before returning.
 			q := toolInvocationFrame(user, name, objectValue(request.Get("args")), selected.Copy().Merge(j.New("callId", key)))
-			reply = x.handler.retainToolReply(x.host.ObservationContext(), q, reply)
+			reply = x.handler.retainToolReply(ctx, q, reply)
 			if reply.Get("receiptPending") == true {
 				return nil, conversations.JobStorageUnavailable(stringValue(reply.Get("error")))
 			}
@@ -108,7 +108,7 @@ func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Obj
 		if input.Get("shutdown") == true {
 			cause = conversations.ErrJobShutdown
 		}
-		value, err = profile.CancelDirect(x.host.ObservationContext(), key, cause, func(call context.Context) (any, error) {
+		value, err = profile.CancelDirect(ctx, key, cause, func(call context.Context) (any, error) {
 			cancelled, stop := context.WithCancelCause(call)
 			stop(cause)
 			return invoke(cancelled)
@@ -122,7 +122,7 @@ func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Obj
 	} else {
 		// A transport disconnect only stops observation. Explicit cancellation
 		// and host drain address this same live entry by its stable identity.
-		value, err = profile.RunDirect(x.host.ObservationContext(), key, invoke)
+		value, err = profile.RunDirect(ctx, key, invoke)
 	}
 	if err != nil {
 		return executionFailure(input, err)
@@ -135,7 +135,7 @@ func (x *executionRuntime) directInvocation(user string, input *j.Object) *j.Obj
 
 func (x *executionRuntime) queuedRawInvocation(ctx context.Context, user string, input, request, observation *j.Object, profile *conversations.JobExecutor, selected *j.Object) *j.Object {
 	name, key := stringValue(request.Get("name")), jobInvocation(request)
-	observing := x.host.ObservationContext()
+	observing := x.registryContext(x.host.ObservationContext())
 	next, err := x.toolContinuation(observing, observation)
 	if err != nil {
 		return executionFailure(input, err)

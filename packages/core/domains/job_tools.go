@@ -15,11 +15,14 @@ import (
 
 type executionObservationKey struct{}
 
+func (x *executionRuntime) registryContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, executionObservationKey{}, x.host.ObservationContext())
+}
+
 // Registry publication survives user cancellation, but not replacement of this
 // owner. WithoutCancel preserves this value through accepted-write callbacks.
 func (x *executionRuntime) registryTool(ctx context.Context, job, args, fields *j.Object) *j.Object {
-	ctx = context.WithValue(ctx, executionObservationKey{}, x.host.ObservationContext())
-	return x.handler.InvokeTool(ctx, jobUser(job), stringValue(job.Get("name")), args, fields)
+	return x.handler.InvokeTool(x.registryContext(ctx), jobUser(job), stringValue(job.Get("name")), args, fields)
 }
 
 func jobInvocation(job *j.Object) string {

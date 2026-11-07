@@ -220,6 +220,70 @@ it("uses the public service facade to dispatch through the native owner", async 
 	expect(physical.image).toHaveBeenCalledTimes(1)
 })
 
+it("drains the native owner after its lifecycle observer disconnects", async () => {
+	let finish!: () => void
+	let signal!: AbortSignal
+	const held = new Promise<void>((resolve) => {
+		finish = resolve
+	})
+	releases.push(finish)
+	physical.image.mockImplementation(async (_job, providerSignal: AbortSignal) => {
+		signal = providerSignal
+		await held
+		return { ok: true, text: "Original result retained through observer loss" }
+	})
+	let disconnect!: () => void
+	const disconnected = new Promise<void>((resolve) => {
+		disconnect = resolve
+	})
+	const transport = domainTransport.async.bind(domainTransport)
+	vi.spyOn(domainTransport, "async").mockImplementation(async (request, observerSignal) => {
+		if (request.domain === "execution-host" && request.command === "supervise") {
+			await disconnected
+			throw new GoTransportError("Lifecycle I/O worker disconnected", false)
+		}
+		return transport(request, observerSignal)
+	})
+	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	const job = await enqueueToolJob(input())
+	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce())
+	disconnect()
+	await vi.waitFor(() =>
+		expect(warning).toHaveBeenCalledWith("Native tool supervision needs recovery:", expect.any(GoTransportError)),
+	)
+	let drained = false
+	const stopping = stopToolJobs().then(() => {
+		drained = true
+	})
+	await vi.waitFor(() => expect(signal.aborted).toBe(true), { timeout: 1000 })
+	expect(signal.reason).toBeInstanceOf(RuntimeShutdownError)
+	expect(drained).toBe(false)
+	finish()
+	await stopping
+	expect(getToolJobStore().get(job.id)).toMatchObject({
+		status: "succeeded",
+		result: { text: "Original result retained through observer loss" },
+	})
+	expect(physical.image).toHaveBeenCalledOnce()
+})
+
+it("recovers a lost start acknowledgement and still drains the same native lifetime", async () => {
+	const transport = domainTransport.async.bind(domainTransport)
+	let starts = 0
+	vi.spyOn(domainTransport, "async").mockImplementation(async (request, observerSignal) => {
+		const reply = await transport(request, observerSignal)
+		if (request.domain === "execution-host" && request.command === "start" && ++starts === 1) {
+			throw new GoTransportError("Start accepted before its I/O worker disconnected", false)
+		}
+		return reply
+	})
+	physical.image.mockResolvedValue({ ok: true, text: "Original action after start recovery" })
+	expect(await dispatchToolJob(input())).toMatchObject({ ok: true, text: "Original action after start recovery" })
+	expect(starts).toBe(2)
+	await stopToolJobs()
+	expect(physical.image).toHaveBeenCalledOnce()
+})
+
 it("public dispatch cancellation targets its original native invocation", async () => {
 	let finish!: () => void
 	let signal!: AbortSignal

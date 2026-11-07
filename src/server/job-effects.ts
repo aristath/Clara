@@ -178,6 +178,15 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 		case "cancel":
 			return (await import("$lib/server/tools/jobs/backend")).cancelVideoJobs(job)
 		case "tool-effect": {
+			if (effect?.kind === "playbook-agent") {
+				const { playbookAgentEffect } = await import("./tool-agent-effect")
+				return playbookAgentEffect(
+					effect as unknown as Parameters<typeof playbookAgentEffect>[0],
+					job,
+					signal,
+					retain,
+				)
+			}
 			if (effect?.kind === "presence-dates") {
 				const { resolvePresenceDates } = await import("$lib/server/presence/engine")
 				const input: Record<string, unknown> = { dates: effect.known }
