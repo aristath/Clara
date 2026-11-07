@@ -37,6 +37,7 @@ current feature guide and inspect the actual operation's result.
 - [Live run ownership handoff](go-live-runs-handoff.md) — native run state, activity, transports and qualification status.
 - [Native tool registry handoff](go-tool-registry-handoff.md) — M3.3 ownership, caller integration and remaining physical adapters.
 - [Saved tool results, checkpoints and recovery](go-result-recovery-handoff.md)
+- [Coordinated chat cutover preparation](go-chat-cutover-handoff.md) — M3.8 native execution preparation and remaining integration/release work.
 - [First Go host handoff](go-host-handoff.md) — current owners, proxy trust, process lifetimes, and the M1 cutover.
 - [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
 - [Go migration behavior baseline](go-migration-fixtures.md) — reusable fixtures and recovery checks for the application rewrite.

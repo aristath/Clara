@@ -462,7 +462,14 @@ func (p *JobExecutor) cancel(id string) (*Object, error) {
 			p.acceptOutcome(obj(current), outcome, nil)
 		}
 	} else if plan.Get("finish") == true {
-		if _, err := p.call("finish", id, "cancelled", New("ok", false, "text", "Tool job cancelled.")); err != nil {
+		result := New("ok", false, "text", "Tool job cancelled.")
+		if partial := obj(obj(current).Get("result")); partial != nil {
+			result = partial.Copy().Merge(New("ok", false, "data", obj(partial.Get("data")).Copy().Merge(New("cancelled", true))))
+			if str(result.Get("text")) == "" {
+				result.Set("text", "Tool job cancelled.")
+			}
+		}
+		if _, err := p.call("finish", id, "cancelled", result); err != nil {
 			return nil, err
 		}
 	}

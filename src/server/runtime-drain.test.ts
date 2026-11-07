@@ -48,9 +48,9 @@ it("keeps real owner callbacks reachable while an accepted native write settles 
 		expect(JSON.parse(callback.body)).toHaveProperty("value.agenda")
 		const conversation = await send("/_clara/effects", { action: "conversationContext", userId: "user-1", args: null })
 		expect(conversation.status).toBe(200)
-		const context = JSON.parse(conversation.body) as { value: { executionHost: string; running: string[] } }
+		const context = JSON.parse(conversation.body) as { value: { executionHost: string; directory: string } }
 		expect(context.value.executionHost).toMatch(/\S+/)
-		expect(context.value.running).toEqual([])
+		expect(context.value.directory).toMatch(/\S+/)
 		expect(events.getItem(1)?.title).toBe("Settled before exit")
 		expect((await send("/api/health", {})).status).toBe(503)
 		release!()

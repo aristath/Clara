@@ -317,27 +317,16 @@ func (h *Handler) cancelLiveRunJobs(user, run string) {
 }
 
 func (h *Handler) cancelLiveRunJobsOnce(user, run string) error {
-	h.executionMu.Lock()
-	x := h.execution
-	h.executionMu.Unlock()
-	if x == nil {
-		return nil
-	}
-	jobs, err := x.jobCall(user, "listMetadata", []any{"queued", "running", "pending"})
+	jobs, err := h.jobCall(user, "listMetadata", []any{"queued", "running", "pending"})
 	if err != nil {
 		return err
 	}
-	profile, err := x.profile(user)
-	if err != nil {
-		return err
-	}
+	ids := []any{}
 	for _, value := range values(jobs) {
 		job := objectValue(value)
 		if objectValue(job.Get("owner")).Get("runId") == run {
-			if _, err := profile.Cancel(h.done, stringValue(job.Get("id"))); err != nil {
-				return err
-			}
+			ids = append(ids, job.Get("id"))
 		}
 	}
-	return nil
+	return h.cancelConversationJobs(h.done, user, ids)
 }

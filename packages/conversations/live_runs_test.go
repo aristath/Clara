@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	j "github.com/aristath/go-storage/jsonvalue"
 )
 
 func liveCall(t *testing.T, h *LiveRuns, command string, fields ...any) *Object {
@@ -435,6 +437,31 @@ func TestLiveRunsRetryKeepsAcceptedActionsAndStableCursors(t *testing.T) {
 	content := obj(obj(events[2]).Get("content"))
 	if parts := arr(content.Get("parts")); len(parts) != 1 || obj(parts[0]).Get("id") != "accepted" {
 		t.Fatal("retry checkpoint did not retain the accepted result")
+	}
+}
+
+func TestLiveRunsRetryRollsBackProseBeforeIdempotentReplay(t *testing.T) {
+	for _, flush := range []bool{false, true} {
+		h, root := newLiveTest(t, LiveRunEffects{})
+		accepted := New("type", "tool_result", "id", "accepted", "name", "fixture", "result", "Saved")
+		liveCall(t, h, "parts", "parts", []any{accepted})
+		start := liveResult(liveCall(t, h, "begin"))
+		liveCall(t, h, "text", "text", "Discard this prose")
+		if flush {
+			liveCall(t, h, "parts", "parts", []any{})
+		}
+		liveCall(t, h, "retry", "start", start, "attempt", 1)
+		snapshot := liveSnapshot(t, h, "user-1", "run")
+		events := arr(snapshot.Get("streamEvents"))
+		parts := obj(obj(events[len(events)-1]).Get("content")).Get("parts")
+		if snapshot.Get("assistantContent") != "" || !j.DeepEqual(parts, []any{accepted}) || len(arr(snapshot.Get("pendingMessageEvents"))) != 0 {
+			t.Fatal("retry lost accepted work or retained discarded prose", flush, snapshot)
+		}
+		before := string(chatRunTestBytes(t, root))
+		liveCall(t, h, "retry", "start", start, "attempt", 2)
+		if string(chatRunTestBytes(t, root)) != before {
+			t.Fatal("identical retry republished unchanged canonical content", flush)
+		}
 	}
 }
 

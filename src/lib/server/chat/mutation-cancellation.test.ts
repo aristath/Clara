@@ -1,16 +1,19 @@
 import { deleteChatMessages } from "../../../server/test-conversation-api"
-import { expect, it, vi } from "vitest"
-const effects = vi.hoisted(() => ({ jobs: [] as string[] }))
-vi.mock("../tools/jobs/service", () => ({
-	cancelToolJob: (id: string) => {
-		effects.jobs.push(id)
-		return Promise.resolve()
-	},
-}))
+import { afterEach, expect, it, vi } from "vitest"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { createChatSession, appendChatMessage } from "./sessions"
 import { abortChatRun, createPersistentChatRun, finishRun } from "./run-state"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
+import { enqueueToolJob, stopToolJobs, waitForToolJob } from "../tools/jobs/service"
+
+const physical = vi.hoisted(() => ({ image: vi.fn() }))
+vi.mock("../playbooks/image-render", () => ({ renderImage: physical.image }))
+const releases: (() => void)[] = []
+afterEach(async () => {
+	for (const release of releases.splice(0)) release()
+	await stopToolJobs()
+	vi.resetAllMocks()
+})
 
 it("cancels active-run jobs through their run owner and other session work once after clearing", async () => {
 	await runWithUserContext("mutation-cancellation", async () => {
@@ -33,7 +36,8 @@ it("cancels active-run jobs through their run owner and other session work once 
 		expect(await abortChatRun(run)).toBe(true)
 		await vi.waitFor(() => {
 			expect(jobs.getMetadata(active.id)?.status).toBe("cancelled")
-			expect(effects.jobs).toEqual([earlier.id])
+			expect(jobs.getMetadata(earlier.id)?.cancelRequested).toBe(true)
+			expect(jobs.getMetadata(earlier.id)?.status).toBe("cancelled")
 		})
 		await finishRun(run, "cancelled")
 	})
@@ -52,7 +56,7 @@ it.each([
 			const message = appendChatMessage(session.id, "assistant", "A source being removed")!
 			const jobs = getToolJobStore(),
 				input = {
-					name: "fixture",
+					name: when === "after" ? "image_render" : "fixture",
 					callId: "failed",
 					args: { accepted: true },
 					owner: {
@@ -65,7 +69,18 @@ it.each([
 					resources: [],
 					dependencies: [],
 				}
-			const job = jobs.create(input)
+			let release!: () => void
+			if (when === "after")
+				physical.image.mockImplementationOnce(
+					() =>
+						new Promise((resolve) => {
+							release = () => resolve({ ok: false, text: "Accepted failure" })
+							releases.push(release)
+						}),
+				)
+			const job = when === "after" ? await enqueueToolJob(input) : jobs.create(input)
+			const outcome = when === "after" ? waitForToolJob(job.id) : undefined
+			if (when === "after") await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce())
 			if (when === "before") {
 				jobs.finish(job.id, "failed", { ok: false, text: "Accepted failure" })
 				expect(jobs.failures(session.id)).toHaveLength(1)
@@ -73,7 +88,8 @@ it.each([
 			expect(await deleteChatMessages(session.id)).toBe(true)
 			if (when === "after") {
 				appendChatMessage(session.id, "user", "A newer conversation after the clear")
-				jobs.finish(job.id, "failed", { ok: false, text: "Accepted failure" })
+				release()
+				await expect(outcome).resolves.toMatchObject({ ok: false, text: "Accepted failure" })
 			}
 			expect(jobs.getResult(job.id)?.text).toBe("Accepted failure")
 			expect(jobs.create(input).id).toBe(job.id)
@@ -103,7 +119,29 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 				dependencies: [],
 				owner: { userId: currentUserId(), sessionId: session.id, runId, messageId, workspace: "/fixture" },
 			})
-		const originalJob = job("old-independent", "older-run", old.assistantMessageId)
+		let finishOriginal!: () => void
+		physical.image.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishOriginal = () => resolve({ ok: true, text: "Retained original output" })
+					releases.push(finishOriginal)
+				}),
+		)
+		const originalJob = await enqueueToolJob({
+			name: "image_render",
+			callId: "old-independent",
+			args: {},
+			resources: [],
+			dependencies: [],
+			owner: {
+				userId: currentUserId(),
+				sessionId: session.id,
+				runId: "older-run",
+				messageId: old.assistantMessageId,
+				workspace: "/fixture",
+			},
+		})
+		await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce())
 		await enableTestCoreEffects(CLARA_DIR)
 		let release!: () => void, reached!: () => void
 		const gate = new Promise<void>((resolve) => {
@@ -161,9 +199,12 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 				.toBe(false)
 			expect(newer.status).toBe("running")
 			expect(newer.abort.signal.aborted).toBe(false)
-			await expect.poll(() => effects.jobs.includes(originalJob.id)).toBe(true)
-			expect(effects.jobs).not.toContain(newerJob)
+			const outcome = waitForToolJob(originalJob.id)
+			await expect.poll(() => jobs.getMetadata(originalJob.id)?.cancelRequested).toBe(true)
 			expect(jobs.get(newerJob)?.cancelRequested).toBe(false)
+			finishOriginal()
+			await expect(outcome).resolves.toMatchObject({ ok: true, text: "Retained original output" })
+			expect(physical.image).toHaveBeenCalledOnce()
 		} finally {
 			if (newer) await finishRun(newer, "done")
 		}

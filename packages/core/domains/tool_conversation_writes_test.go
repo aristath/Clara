@@ -130,8 +130,6 @@ func TestConversationWritesMatchCapturedTSCallbacksAndCanonicalFiles(t *testing.
 				switch action {
 				case "domainObservations", "conversationChanges":
 					return nil, nil
-				case "conversationRunState":
-					return false, nil
 				}
 				return nil, fmt.Errorf("Unexpected external callback %s", action)
 			})

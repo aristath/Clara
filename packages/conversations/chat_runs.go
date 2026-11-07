@@ -63,6 +63,9 @@ func (a *autonomyRequest) chatRun() (any, error) {
 		return nil, err
 	}
 	if row == nil {
+		if command == "create" {
+			return nil, &ChatRequestError{Status: 404, Message: "Session not found"}
+		}
 		if command == "finish" && q.Get("status") == "cancelled" {
 			raw, failure := Read(directory, session)
 			if failure != nil {
@@ -141,8 +144,16 @@ func (a *autonomyRequest) chatRun() (any, error) {
 			if err != nil {
 				return nil, stateStorage(err)
 			}
+			if locked && q.Get("requireIdleQueue") != true {
+				return nil, &ChatRequestError{Status: 423, Message: "Session is locked"}
+			}
 			if locked || q.Get("requireIdleQueue") == true && truth(metadata.Get("archived_at")) {
 				return nil, &RunAdmissionError{}
+			}
+			if anchor := q.Get("newThoughtMessageId"); anchor != nil {
+				if err := CheckNewThought(chat, anchor); err != nil {
+					return nil, err
+				}
 			}
 		}
 		if run == nil && q.Get("requireIdleQueue") == true {

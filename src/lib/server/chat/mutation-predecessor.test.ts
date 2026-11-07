@@ -20,6 +20,7 @@ import { lockSession, markSessionPrivate, unlockSession } from "./privacy"
 import { compareMutationPredecessor } from "./mutation-predecessor-comparison"
 import { domainObservations } from "../core/domain-client"
 import { setTimeout as sleep } from "node:timers/promises"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 
 const controlled = vi.hoisted(() => ({ uuid: 0, intent: 0, failure: 0, effects: [] as unknown[] }))
 vi.mock("../../../server/test-conversation-api", async (original) => {
@@ -127,6 +128,11 @@ it("preserves decisions and publications captured from the actual TS conversatio
 		controlled.failure = 0
 		vi.setSystemTime(base)
 		await runWithUserContext(`mutation-fixture-${name}`, async () => {
+			// The immutable clear capture stops at the saved cancellation intent:
+			// its executor was mocked. Keep native execution offline while
+			// comparing every byte; mutation-cancellation covers real settlement.
+			// Restart before subscribing so activity observation stays continuous.
+			if (name.startsWith("clear-")) await restartTestCoreOwner()
 			const store = chatStore(),
 				notifications: unknown[] = [],
 				steps: unknown[] = []

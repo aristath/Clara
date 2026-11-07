@@ -118,6 +118,22 @@ it("holds public prepared writes alongside live private calls without dispatchin
 	expect(client.domainObservations().active).toEqual([])
 })
 
+it("keeps a returned native error when a delayed registration observation arrives", async () => {
+	const client = await import("./domain-client.ts")
+	const pending = { domain: "tool-invoke", callId: "run:call", nativeModel: { operation: "model" } }
+	const completed = { ...pending, completed: { error: "Original uncertain exchange", outcomeUnknown: true } }
+	client.domainObservations({ pending })
+	client.domainObservations({ pending: completed })
+	client.domainObservations({ pending })
+	expect(client.domainObservations({ lookupCall: "run:call" }).active).toEqual([completed])
+	// Workflow terminal projection may still advance an already returned reply.
+	const terminal = { ...completed, stage: "workflow-result", completed: { result: "Retained final output" } }
+	client.domainObservations({ pending: terminal })
+	expect(client.domainObservations({ lookupCall: "run:call" }).active).toEqual([terminal])
+	client.domainObservations({ settled: "run:call" })
+	expect(client.domainObservations().active).toEqual([])
+})
+
 it("retains the called settings value when the caller edits its draft during a lost preparation reply", async () => {
 	const { GoTransportError } = await import("./go-engine.ts")
 	transport.async

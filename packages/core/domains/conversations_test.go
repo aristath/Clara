@@ -17,14 +17,11 @@ import (
 )
 
 func TestConversationExecutionEffectsRecoverWithoutRepeatingHistoryMutation(t *testing.T) {
-	for _, action := range []string{"conversationStop", "conversationVoice"} {
+	for _, action := range []string{"conversationChanges", "conversationVoice"} {
 		t.Run(action, func(t *testing.T) {
 			root := t.TempDir()
 			var unavailable, completed atomic.Bool
 			h := New(root, root, "user-1", func(_ context.Context, current, _ string, args any) (any, error) {
-				if current == "conversationStop" && args.(*j.Object).Get("capture") == true {
-					return j.New("runId", nil, "jobs", []any{}), nil
-				}
 				if current == action {
 					if unavailable.Load() {
 						return nil, errors.New("execution callback temporarily unavailable")
@@ -39,6 +36,7 @@ func TestConversationExecutionEffectsRecoverWithoutRepeatingHistoryMutation(t *t
 				t.Fatal(err)
 			}
 			unavailable.Store(true)
+			completed.Store(false)
 			command := "clear"
 			if action == "conversationVoice" {
 				command = "session-update"

@@ -165,15 +165,6 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 				})
 			}
 		}
-		if (/^clear-(queued|running|pending)$/.test(before.name)) {
-			// The synchronous capture did not drain its dynamic-import callback.
-			// Public HTTP yields before the snapshot, so it observes cancellation.
-			// Assert that exact physical request on both explicit clear calls.
-			for (const step of before.steps) {
-				expect(step.effects).toEqual([])
-				step.effects = [{ cancel: "11111111-1111-4111-8111-111111111111" }]
-			}
-		}
 		if (before.name === "failure-clear")
 			edit(before.steps[1], (chat) => {
 				chat.metadata.meta.history_queue_cutoff = 0

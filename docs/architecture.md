@@ -21,7 +21,11 @@ services keep their separate process lifecycles.
   opaque observations before admitting public work after restart.
 - [src/server/index.ts](../src/server/index.ts) listens on private
   `~/.clara/legacy-core.sock`. It consumes Go's trusted context and remains the
-  host for model callbacks, chat queue coordination, JavaScript playbooks and unmigrated services.
+  host for foreground model callbacks, chat queue coordination, JavaScript playbooks and unmigrated services.
+  Generic agent-effect dispatch uses Go's existing JobHost and invocation receipts;
+  isolated model transport still retains its existing busy reporting.
+  [M3.8 preparation](go-chat-cutover-handoff.md)
+  records the remaining coordinated cutover work.
   [Go tool execution](../packages/conversations/job_executor.go) owns tool admission,
   dispatch, resource leases, supervision, cancellation and canonical settlement.
 - [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,

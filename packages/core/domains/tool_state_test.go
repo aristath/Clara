@@ -33,8 +33,6 @@ func TestStateToolsMatchActualTypeScriptFilesAndResults(t *testing.T) {
 				switch action {
 				case "domainObservations":
 					return nil, nil
-				case "conversationContext":
-					return j.New("run", row.Get("run")), nil
 				case "conversationChanges":
 					return nil, nil
 				case "conversationAutonomyTimers":
@@ -44,6 +42,9 @@ func TestStateToolsMatchActualTypeScriptFilesAndResults(t *testing.T) {
 				return nil, fmt.Errorf("Unexpected callback %s", action)
 			})
 			defer h.Close()
+			if name == "chat_follow_up" {
+				h.liveRuns.Restore(objectValue(row.Get("run")).Copy().Merge(j.New("userId", "user-1", "sessionId", objectValue(row.Get("context")).Get("sessionId"))))
+			}
 			if name == "subconscious_topics" {
 				if err := os.MkdirAll(topics, 0700); err != nil {
 					t.Fatal(err)
@@ -300,27 +301,26 @@ func TestFollowUpChecksCurrentPrivacyAfterLiveRunSnapshot(t *testing.T) {
 	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
 		t.Fatal(err)
 	}
-	reads := 0
-	h := New(root, app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-		if action == "conversationContext" {
-			reads++
-			locked := strings.Replace(before, `"meta":{}`, `"meta":{"privacy":{"private":true}}`, 1)
-			if locked == before {
-				t.Fatal("Fixture privacy header was not found")
-			}
-			if err := os.WriteFile(path, []byte(locked), 0600); err != nil {
-				return nil, err
-			}
-			return j.New("run", source.Get("run")), nil
-		}
-		return nil, nil
-	})
+	h := New(root, app, "user-1", func(context.Context, string, string, any) (any, error) { return nil, nil })
 	defer h.Close()
+	h.liveRuns.Restore(objectValue(source.Get("run")).Copy().Merge(j.New("userId", "user-1", "sessionId", objectValue(source.Get("context")).Get("sessionId"))))
 	frame := j.New("op", "chat_follow_up", "args", j.New(), "context", source.Get("context"), "directory", directory, "callId", "privacy-race", "toolInvocation", j.New("name", "chat_follow_up", "user", "user-1"))
 	prepared := h.beginFollowUpTool(context.Background(), frame)
+	if objectValue(prepared.Get("next")).Get("stage") != "follow-up-call" {
+		t.Fatal("native run snapshot did not prepare a retained request", prepared)
+	}
+	// Lock the canonical source after the real native snapshot, before the
+	// retained request is applied. No execution callback injects the race.
+	locked := strings.Replace(before, `"meta":{}`, `"meta":{"privacy":{"private":true}}`, 1)
+	if locked == before {
+		t.Fatal("Fixture privacy header was not found")
+	}
+	if err := os.WriteFile(path, []byte(locked), 0600); err != nil {
+		t.Fatal(err)
+	}
 	denied := invokeUntilCompleted(t, h, context.Background(), "user-1", "chat_follow_up", nil, j.New("next", prepared.Get("next")))
-	if denied.Get("error") != "Follow-ups are available only in normal, unlocked foreground chats" || reads != 1 {
-		t.Fatal(string(j.Encode(denied)), reads)
+	if denied.Get("error") != "Follow-ups are available only in normal, unlocked foreground chats" {
+		t.Fatal(string(j.Encode(denied)))
 	}
 	bytes, err := os.ReadFile(path)
 	if err != nil || strings.Contains(string(bytes), `"followUp"`) {

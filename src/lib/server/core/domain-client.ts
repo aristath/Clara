@@ -146,7 +146,11 @@ export function domainObservations(
 			agenda: state.agenda,
 			media: state.media,
 		})
-		if (state.pending && typeof state.pending.callId === "string") active.set(state.pending.callId, state.pending)
+		if (state.pending && typeof state.pending.callId === "string") {
+			// A delayed registration cannot replace a native returned outcome.
+			if (!active.get(state.pending.callId)?.completed || state.pending.completed)
+				active.set(state.pending.callId, state.pending)
+		}
 		if (state.settled) active.delete(state.settled)
 		if (state.sessionSummaries && (!sessionSummaries || state.sessionSummaries.version >= sessionSummaries.version))
 			sessionSummaries = state.sessionSummaries

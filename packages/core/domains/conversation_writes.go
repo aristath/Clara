@@ -153,21 +153,18 @@ func (h *Handler) conversationWrite(input *j.Object) *j.Object {
 		return j.New("error", err.Error(), "next", next, "delay", 250)
 	}
 	if saved.Get("value") == true {
-		action := ""
-		args := any(nil)
+		var err error
 		switch q.Get("command") {
 		case "clear":
-			action, args = "conversationStop", j.New("sessionId", q.Get("sessionId"), "wait", false, "target", q.Get("stopTarget"))
+			err = h.clearConversationExecution(h.done, user, stringValue(q.Get("sessionId")), objectValue(q.Get("stopTarget")))
 		case "session-update":
 			changes, _ := q.Get("changes").(*j.Object)
 			if changes.Has("listening_mode") || changes.Has("archived") {
-				action = "conversationVoice"
+				_, err = h.callback(h.done, "conversationVoice", user, nil)
 			}
 		}
-		if action != "" {
-			if _, err := h.callback(h.done, action, user, args); err != nil {
-				return j.New("error", err.Error(), "next", next, "delay", 250)
-			}
+		if err != nil {
+			return j.New("error", err.Error(), "next", next, "delay", 250)
 		}
 	}
 

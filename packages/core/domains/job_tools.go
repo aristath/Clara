@@ -200,11 +200,13 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 		if effect := objectValue(next.Get("effect")); effect != nil && !publicationPending {
 			var result any
 			var receipt *j.Object
+			index, _ := j.Number(next.Get("effectIndex")).(float64)
+			operation := fmt.Sprintf("tool-effect:%s:%g:%s", stringValue(effect.Get("kind")), index, jobInvocation(job))
 			if effect.Get("kind") == "workflow" {
 				result, err = x.startWorkflow(ctx, job)
+			} else if effect.Get("kind") == "agent" {
+				result, err = x.agentEffect(ctx, job, effect, operation)
 			} else {
-				index, _ := j.Number(next.Get("effectIndex")).(float64)
-				operation := fmt.Sprintf("tool-effect:%s:%g:%s", stringValue(effect.Get("kind")), index, jobInvocation(job))
 				observing := ctx
 				if effect.Get("kind") == "json-error" || effect.Get("kind") == "presence-dates" {
 					// Formatting an already accepted diagnostic performs no action.

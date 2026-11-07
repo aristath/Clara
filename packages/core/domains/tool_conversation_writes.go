@@ -113,11 +113,11 @@ func (h *Handler) conversationToolWrite(user string, input *j.Object) *j.Object 
 				id = stringValue(plan.Get("id"))
 				q.Merge(j.New("command", name, "plan", plan))
 			}
-			running, err := h.callback(h.done, "conversationRunState", user, j.New("sessionId", id))
+			running, err := h.conversationRun(h.done, user, id)
 			if err != nil {
 				return h.retainConversationTool(user, next, err)
 			}
-			q.Set("running", running == true)
+			q.Set("running", running != nil)
 		}
 		q.Set("recovering", input.Get("recovering") == true)
 		reply := h.conversationToolCall(q)

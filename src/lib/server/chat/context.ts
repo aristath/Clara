@@ -19,7 +19,7 @@ import { resolveAgent } from "../instructions/agents"
 import { listSkills, loadSkill, sanitizeSkillId, type Skill } from "../instructions/skills"
 import { fetchModelContextWindow } from "../integrations/llm"
 import { acquireMcpPool, type MCPPoolLease } from "../integrations/mcp-pool"
-import { type AgentRunOpts, type ToolContext } from "../tools/registry"
+import { type ToolContext } from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { createRunToolExposure, type ToolExposure } from "./tool-exposure"
 import type { Settings, ToolPermissionProfileId } from "$lib/types/settings"
@@ -230,16 +230,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		await mcpLease.release()
 		throw error
 	}
-}
-
-export async function runSubAgent(input: {
-	prompt: string
-	opts?: AgentRunOpts
-	signal: AbortSignal
-}): Promise<string> {
-	const { runClaraAgentJob, runMagiJob } = await import("../tools/workflows/runtime")
-	const run = input.opts?.agent === "magi" ? runMagiJob : runClaraAgentJob
-	return run(input.prompt, { ...input.opts, signal: input.signal })
 }
 
 export async function buildSystemPrompt(

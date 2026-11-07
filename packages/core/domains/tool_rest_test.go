@@ -2,6 +2,7 @@ package domains
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,7 +26,6 @@ func TestRestToolMatchesActualPredecessorWithCanonicalSchedules(t *testing.T) {
 		t.Run(stringValue(row.Get("label")), func(t *testing.T) {
 			root := t.TempDir()
 			user := stringValue(row.Get("user"))
-			reads := 0
 			effect := func(_ context.Context, action, who string, args any) (any, error) {
 				if who != user {
 					return nil, fmt.Errorf("Wrong user %s", who)
@@ -33,17 +33,12 @@ func TestRestToolMatchesActualPredecessorWithCanonicalSchedules(t *testing.T) {
 				switch action {
 				case "domainObservations":
 					return nil, nil
-				case "conversationContext":
-					reads++
-					if objectValue(args).Get("sessionId") != objectValue(row.Get("context")).Get("sessionId") {
-						t.Fatal("Lost live session binding")
-					}
-					return j.New("run", row.Get("run")), nil
 				}
 				return nil, fmt.Errorf("Unexpected callback %s", action)
 			}
 			h := New(root, app, user, effect)
 			defer h.Close()
+			h.liveRuns.Restore(objectValue(row.Get("run")).Copy().Merge(j.New("id", "cycle", "userId", user, "sessionId", objectValue(row.Get("context")).Get("sessionId"))))
 			directory := filepath.Join(root, "users", user, "chats")
 			local := func(fields *j.Object) any {
 				reply := h.conversationToolCall(fields)
@@ -85,7 +80,7 @@ func TestRestToolMatchesActualPredecessorWithCanonicalSchedules(t *testing.T) {
 			local(schedule.Copy().Merge(j.New("command", "begin", "runId", "new-cycle", "now", float64(1700000061000))))
 			replay := h.InvokeTool(context.Background(), user, "autonomy_rest", nil, j.New("next", completed.Get("next")))
 			state = objectValue(local(schedule.Copy().Merge(j.New("command", "read"))))
-			if reads != 1 || !j.DeepEqual(replay.Get("result"), completed.Get("result")) || len(values(objectValue(state.Get("cycle")).Get("requests"))) != 0 {
+			if !j.DeepEqual(replay.Get("result"), completed.Get("result")) || len(values(objectValue(state.Get("cycle")).Get("requests"))) != 0 {
 				t.Fatal("Rest replay changed newer work", string(j.Encode(replay)), string(j.Encode(state)))
 			}
 		})
@@ -95,10 +90,15 @@ func TestRestToolMatchesActualPredecessorWithCanonicalSchedules(t *testing.T) {
 func TestRestToolDoesNotInterpretUnavailableLiveRunAsAbsence(t *testing.T) {
 	root := t.TempDir()
 	app, _ := filepath.Abs("../../..")
-	h := New(root, app, "user-1", func(context.Context, string, string, any) (any, error) { return j.New("running", []any{}), nil })
+	h := New(root, app, "user-1", func(_ context.Context, action string, _ string, _ any) (any, error) {
+		if action == "domainObservations" {
+			return nil, errors.New("native observation unavailable")
+		}
+		return nil, fmt.Errorf("Unexpected callback %s", action)
+	})
 	defer h.Close()
-	reply := h.InvokeTool(context.Background(), "user-1", "autonomy_rest", j.New("minutes", float64(0)), j.New("callId", "unavailable-rest", "sessionId", "held-session", "invocationId", "rest-call"))
-	if reply.Get("error") != "Live conversation run state is unavailable" || objectValue(reply.Get("next")).Get("stage") != "rest-prepare" || objectValue(reply.Get("next")).Get("completed") != nil {
+	reply := h.beginRestTool(context.Background(), j.New("op", "autonomy_rest", "args", j.New("minutes", 0), "context", j.New("sessionId", "held-session", "invocationId", "rest-call"), "directory", filepath.Join(root, "users/user-1/chats"), "callId", "unavailable-rest", "toolInvocation", j.New("user", "user-1", "name", "autonomy_rest")))
+	if reply.Get("error") != "native observation unavailable" || objectValue(reply.Get("next")).Get("stage") != "rest-prepare" || objectValue(reply.Get("next")).Get("completed") != nil {
 		t.Fatal("Missing snapshot became a terminal absence", string(j.Encode(reply)))
 	}
 	if _, err := os.Stat(filepath.Join(root, "users", "user-1", "autonomy")); !os.IsNotExist(err) {

@@ -384,20 +384,7 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 				}
 			}
 
-			if (effect?.kind !== "agent" || typeof effect.prompt !== "string")
-				throw new Error(`Physical tool effect ${String(effect?.kind)} is unavailable`)
-			const { runSubAgent } = await import("$lib/server/chat/context")
-			return runSubAgent({
-				prompt: effect.prompt,
-				opts: {
-					...(effect.options as import("$lib/server/tools/types").AgentRunOpts),
-					parentSessionId: job.owner.sessionId,
-					parentJobId: job.direct ? job.owner.parentJobId : job.id,
-					profile: job.owner.profile,
-					workspace: job.owner.workspace,
-				},
-				signal,
-			})
+			throw new Error(`Physical tool effect ${String(effect?.kind)} is unavailable`)
 		}
 		default:
 			throw new Error("Unknown physical job provider")

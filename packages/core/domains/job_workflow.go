@@ -61,12 +61,13 @@ func (x *executionRuntime) pollWorkflow(ctx context.Context, job *j.Object) (*j.
 		return nil, conversations.JobStorageUnavailable(err.Error())
 	}
 	user := jobUser(job)
-	running, err := x.handler.callback(ctx, "jobContext", user, j.New("command", "running"))
+	live, err := x.handler.liveRuns.Running(user)
 	if err != nil {
 		return nil, conversations.JobStorageUnavailable(err.Error())
 	}
-	if _, ok := running.([]any); !ok {
-		return nil, conversations.JobStorageUnavailable("Live workflow run observations are unavailable")
+	running := []any{}
+	for _, value := range live {
+		running = append(running, objectValue(value).Get("sessionId"))
 	}
 	value, err := x.jobCall(user, "workflowPlan", j.New("id", job.Get("id"), "running", running,
 		"userId", user, "policies", policies, "errors", messages))
@@ -101,26 +102,15 @@ func (x *executionRuntime) cancelWorkflow(ctx context.Context, job *j.Object) er
 		return err
 	}
 	plan := objectValue(value)
-	if _, err := x.handler.callback(ctx, "jobContext", user, j.New("command", "abort", "sessions", plan.Get("sessions"))); err != nil {
-		return conversations.JobStorageUnavailable(err.Error())
-	}
-	profile, err := x.profile(user)
-	if err != nil {
-		return err
-	}
-	children := values(plan.Get("children"))
-	completed := make(chan error, len(children))
-	for _, id := range children {
-		go func() {
-			_, err := profile.Cancel(ctx, stringValue(id))
-			completed <- err
-		}()
-	}
-	failures := []error{}
-	for range children {
-		if err := <-completed; err != nil {
-			failures = append(failures, err)
+	for _, value := range values(plan.Get("sessions")) {
+		session := stringValue(value)
+		run, err := x.handler.liveRuns.Lookup(user, session, "")
+		if err != nil {
+			return err
+		}
+		if err := x.handler.abortConversationTarget(ctx, user, session, j.New("runId", run.Get("id")), false); err != nil {
+			return err
 		}
 	}
-	return errors.Join(failures...)
+	return x.handler.cancelConversationJobs(ctx, user, values(plan.Get("children")))
 }

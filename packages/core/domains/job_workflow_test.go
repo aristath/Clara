@@ -10,7 +10,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func workflowRuntime(t *testing.T, live func(*j.Object) (any, error)) (*executionRuntime, *j.Object) {
+func workflowRuntime(t *testing.T) (*executionRuntime, *j.Object) {
 	t.Helper()
 	app, err := filepath.Abs("../../..")
 	if err != nil {
@@ -22,9 +22,6 @@ func workflowRuntime(t *testing.T, live func(*j.Object) (any, error)) (*executio
 		}
 		if action == "jobProvider" && objectValue(args).Get("command") == "list" {
 			return j.New("host", "workflow-test", "calls", []any{}), nil
-		}
-		if action == "jobContext" && user == "user-1" {
-			return live(objectValue(args))
 		}
 		return nil, errors.New("workflow attempted a physical callback")
 	})
@@ -60,12 +57,7 @@ func workflowRuntime(t *testing.T, live func(*j.Object) (any, error)) (*executio
 }
 
 func TestNativeWorkflowDriverUsesCanonicalChildrenAndConfiguredPolicy(t *testing.T) {
-	x, job := workflowRuntime(t, func(input *j.Object) (any, error) {
-		if input.Get("command") != "running" {
-			t.Fatal("tool-only workflow requested live queue ownership", input)
-		}
-		return []any{}, nil
-	})
+	x, job := workflowRuntime(t)
 	ctx := context.Background()
 	if result, err := x.pollWorkflow(ctx, job); result != nil || err != nil {
 		t.Fatal(result, err)
@@ -98,35 +90,31 @@ func TestNativeWorkflowDriverUsesCanonicalChildrenAndConfiguredPolicy(t *testing
 }
 
 func TestNativeWorkflowUnavailableLiveObservationCannotAdmitChildren(t *testing.T) {
-	for _, live := range []func(*j.Object) (any, error){
-		func(*j.Object) (any, error) { return nil, errors.New("live observer is restarting") },
-		func(*j.Object) (any, error) { return nil, nil },
-	} {
-		x, job := workflowRuntime(t, live)
-		_, err := x.pollWorkflow(context.Background(), job)
-		var unavailable *conversations.JobStorageError
-		if !errors.As(err, &unavailable) {
-			t.Fatal("unavailable live state became an empty running set", err)
+	x, job := workflowRuntime(t)
+	previous := x.handler.effect
+	x.handler.effect = func(ctx context.Context, action, user string, value any) (any, error) {
+		if objectValue(objectValue(value).Get("liveRun")) != nil {
+			return nil, errors.New("live observation storage is unavailable")
 		}
-		children, err := x.jobCall("user-1", "children", job.Get("id"))
-		if err != nil || len(values(children)) != 0 {
-			t.Fatal("unknown live state admitted work", children, err)
-		}
+		return previous(ctx, action, user, value)
+	}
+	reply := x.handler.liveRuns.Call(context.Background(), j.New("command", "create", "userId", "user-1", "sessionId", "", "id", "unobserved"))
+	if reply.Get("storage") != true {
+		t.Fatal("fixture did not interrupt native live retention", reply)
+	}
+	_, err := x.pollWorkflow(context.Background(), job)
+	var unavailable *conversations.JobStorageError
+	if !errors.As(err, &unavailable) {
+		t.Fatal("unavailable live state became an empty running set", err)
+	}
+	children, err := x.jobCall("user-1", "children", job.Get("id"))
+	if err != nil || len(values(children)) != 0 {
+		t.Fatal("unknown live state admitted work", children, err)
 	}
 }
 
 func TestNativeWorkflowCancellationUsesSameChildOwner(t *testing.T) {
-	aborts := 0
-	x, job := workflowRuntime(t, func(input *j.Object) (any, error) {
-		switch input.Get("command") {
-		case "running":
-			return []any{}, nil
-		case "abort":
-			aborts++
-			return nil, nil
-		}
-		return nil, errors.New("unexpected live callback")
-	})
+	x, job := workflowRuntime(t)
 	if _, err := x.pollWorkflow(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}
@@ -134,8 +122,8 @@ func TestNativeWorkflowCancellationUsesSameChildOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	children, err := x.jobCall("user-1", "children", job.Get("id"))
-	if err != nil || aborts != 1 || len(values(children)) != 2 {
-		t.Fatal(children, err, aborts)
+	if err != nil || len(values(children)) != 2 {
+		t.Fatal(children, err)
 	}
 	for _, value := range values(children) {
 		if objectValue(value).Get("status") != "cancelled" {

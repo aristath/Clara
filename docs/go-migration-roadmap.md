@@ -296,6 +296,10 @@ around the existing conversations, context, response, MCP and process packages.
 - [ ] **M3.8** Cut over normal chat, generic agents and tool jobs together at a
       drained boundary. Exercise foreground chat, delegated work, queued sends,
       edit/delete during a run, reconnect, cancellation and recovery in the release.
+      Depends on the qualified
+      M3.7 handoff; preparation does not transfer its active scheduling ownership.
+      [Preparation boundary and remaining cutover](go-chat-cutover-handoff.md).
+      Isolated model activation awaits M3.7 busy tracking.
 
 Do not serialize TS function closures into a Go scheduler. The Go execution host
 now owns tool dispatch, resource leases and live run state; Node retains model

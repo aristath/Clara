@@ -10,6 +10,29 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
+func TestJobHostCancellationKeepsPreviouslyAcceptedPartialOutput(t *testing.T) {
+	_, profile := executionFixture(t, JobEffects{}, 1)
+	job := enqueueExecution(t, profile, executionInput("accepted-partial"))
+	accepted := New("ok", true, "text", "Already saved output", "data", New("original", "accepted"), "attachments", []any{New("assetId", "saved")})
+	if _, err := profile.call("claim", job.Get("id")); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := profile.call("pending", job.Get("id"), []any{}, accepted); err != nil || saved != true {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	result, err := profile.Cancel(ctx, str(job.Get("id")))
+	expected := accepted.Copy().Merge(New("ok", false, "data", New("original", "accepted", "cancelled", true)))
+	if err != nil || result.Get("status") != "cancelled" || !j.DeepEqual(result.Get("result"), expected) {
+		t.Fatal("cancellation discarded previously accepted partial output", result, err)
+	}
+	stored, err := profile.call("getResult", job.Get("id"))
+	if err != nil || !j.DeepEqual(stored, expected) {
+		t.Fatal("cancelled partial output was not retained canonically", stored, err)
+	}
+}
+
 func TestJobHostCancelsHandlesReturnedAfterCancellationStarted(t *testing.T) {
 	for _, kind := range []string{"sentinel_run", "video"} {
 		t.Run(kind, func(t *testing.T) {

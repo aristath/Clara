@@ -52,8 +52,16 @@ func (h *Handler) conversationSnapshot(ctx context.Context, user string) (*j.Obj
 	}
 	if observed, ok := value.(*j.Object); ok {
 		h.conversations.BindHost(stringValue(observed.Get("executionHost")))
-		state.Set("runningSessions", observed.Get("running"))
 	}
+	runs, err := h.liveRuns.Running(user)
+	if err != nil {
+		return nil, err
+	}
+	sessions := []any{}
+	for _, value := range runs {
+		sessions = append(sessions, objectValue(value).Get("sessionId"))
+	}
+	state.Set("runningSessions", sessions)
 	return state, nil
 }
 
@@ -71,18 +79,18 @@ func (h *Handler) conversationMutation(ctx context.Context, user string, fields 
 		q = prepared.Get("request").(*j.Object)
 	}
 	if command == "clear" {
-		target, err := h.callback(ctx, "conversationStop", user, j.New("sessionId", q.Get("sessionId"), "capture", true))
+		target, err := h.conversationStopTarget(user, stringValue(q.Get("sessionId")), false)
 		if err != nil {
 			return nil, err
 		}
 		q.Set("stopTarget", target)
 	}
 	if command == "replace" {
-		running, err := h.callback(ctx, "conversationRunState", user, j.New("sessionId", q.Get("sessionId")))
+		running, err := h.conversationRun(ctx, user, stringValue(q.Get("sessionId")))
 		if err != nil {
 			return nil, err
 		}
-		q.Set("running", running == true)
+		q.Set("running", running != nil)
 	}
 	if slices.Contains([]string{"title-repairs", "title-input", "history-target", "reaction-target", "reaction-read"}, command) {
 		result, err := h.conversationState("mutation", q)

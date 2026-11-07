@@ -46,6 +46,10 @@ func autonomy(r *Object) any {
 			reply.Set("code", "chat_run_busy")
 			reply.Set("status", 409)
 		}
+		var request *ChatRequestError
+		if errors.As(err, &request) {
+			reply.Set("status", request.Status)
+		}
 		var stateError *stateStorageError
 		if errors.As(err, &stateError) {
 			reply.Set("storage", true)

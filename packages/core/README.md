@@ -75,6 +75,26 @@ receipt cannot be read, `TOOL_RECOVERY_UNAVAILABLE` requests admission retry.
 accepted outcome is already in `next.completed`. Retry that continuation before
 canonical settlement; a publication error must not become an action failure or
 another dispatch.
+The opaque retainer also keeps a completed native receipt when an older
+registration frame arrives late; terminal workflow projection can still replace
+an earlier completed workflow reply before acknowledgement.
+
+The prepared native isolated-model helper uses the existing response package,
+JobHost and invocation receipt to retain started exchanges and raw completions.
+Its production switch waits for M3.7's shared busy tracking; the existing model
+transport and busy-state tests remain active in this preparation boundary.
+Generic agent effects dispatch
+their canonical workflow child directly, preserving the original parent, profile,
+workspace and iteration rather than routing through Node to admit that same job.
+
+Conversation reads, edit guards, follow-up and autonomy-rest tools use native
+live-run facts. Clear captures its original target before editing, retains native
+history-cleared/abort state and persists existing job cancellation intents before
+acknowledgement. The existing execution owner settles those jobs asynchronously,
+retaining accepted outputs and resources until physical completion. Remaining
+Node conversation callbacks carry data/subscription/voice effects; deletion's
+execution-cleanup callback remains until the coordinated M3.7/M3.8 cutover.
+
 Unavailable or damaged authorization metadata retains the queued/path continuation
 for repair, with native `storage`/`retryable` classification. Permission denials
 and intentional conversation deletion remain definitive. Restoring opaque source

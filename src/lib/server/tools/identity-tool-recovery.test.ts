@@ -4,11 +4,17 @@ import { domainTransport } from "../core/domain-client"
 import { GoTransportError } from "../core/go-engine"
 import { getIdentity, readIdentity } from "../core/identity"
 import { callTestTool as callBuiltinTool } from "./native-tool-test-support"
+import { magiTestModel } from "./magi-test-support"
+import { loadDeviceSettings } from "../core/settings"
+import { settingsMutation } from "../core/settings-engine"
 
-const model = vi.hoisted(() => ({ review: vi.fn(() => Promise.resolve("CONSENSUS: approve")) }))
-vi.mock("../chat/context", () => ({ runSubAgent: model.review }))
+const model = vi.hoisted(() => ({
+	review: vi.fn(() => Promise.resolve("=== MAGI VERDICT ===\nCONSENSUS: approve\nTALLY: 3/3\n=== END VERDICT ===")),
+}))
 
 it("retains an approved identity edit across a lost completion reply and actual Core loss", async () => {
+	const provider = await magiTestModel(model.review)
+	await settingsMutation("save-device", { value: { ...loadDeviceSettings(), ...provider.settings } })
 	const original = domainTransport.async
 	let lost = false
 	vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
@@ -42,4 +48,4 @@ it("retains an approved identity edit across a lost completion reply and actual 
 	} finally {
 		vi.restoreAllMocks()
 	}
-})
+}, 20000)

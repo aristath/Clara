@@ -1,11 +1,4 @@
-import {
-	abortChatRun,
-	getActiveOrRecentChatRun,
-	getChatRun,
-	hasRunningChatRun,
-	runningChatSessionIds,
-	clearRunHistory,
-} from "$lib/server/chat/run-state"
+import { abortChatRun, getActiveOrRecentChatRun, getChatRun } from "$lib/server/chat/run-state"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { executionHostIdentity } from "$lib/server/core/domain-client"
 import { chatStore, chatsDirectory, FileChatStore } from "$lib/server/chat/file-store"
@@ -25,29 +18,12 @@ export async function conversationEffect(action: string, args: Record<string, un
 		}
 		case "conversationContext": {
 			chatStore().recoverPending()
-			const run = typeof args.sessionId === "string" ? getChatRun(null, args.sessionId) : undefined
 			return {
 				directory: chatStore().directory,
 				notify: chatStore().notificationsEnabled,
 				executionHost: executionHostIdentity,
-				...(typeof args.sessionId === "string"
-					? {
-							run: run
-								? {
-										id: run.id,
-										status: run.status,
-										createdAt: run.createdAt,
-										assistantMessageId: run.assistantMessageId,
-										aborted: run.abort.signal.aborted,
-									}
-								: null,
-						}
-					: {}),
-				running: runningChatSessionIds(),
 			}
 		}
-		case "conversationRunState":
-			return hasRunningChatRun(sessionId)
 		case "conversationChanges": {
 			const fields = args.fields as Record<string, unknown>
 			// This is a transport/subscription facade; its mutations still use
@@ -65,15 +41,8 @@ export async function conversationEffect(action: string, args: Record<string, un
 			return null
 		}
 		case "conversationStop":
-			if (args.capture === true) return conversationStopTarget(sessionId)
-			if (args.wait !== true) {
-				const target = args.target as StopTarget
-				await abortStopTarget(sessionId, target, true)
-				cancelConversationJobs(target.jobs)
-				return null
-			}
 			for (;;) {
-				const target = conversationStopTarget(sessionId, true)
+				const target = conversationStopTarget(sessionId)
 				await abortStopTarget(sessionId, target)
 				const jobs = target.jobs
 				if (!jobs.length) return null
@@ -99,29 +68,18 @@ interface StopTarget {
 	runId: string | null
 	jobs: string[]
 }
-function conversationStopTarget(sessionId: string, includeRunJobs = false): StopTarget {
+function conversationStopTarget(sessionId: string): StopTarget {
 	const run = getActiveOrRecentChatRun(sessionId)
 	return {
 		runId: run?.status === "running" ? run.id : null,
 		jobs: getToolJobStore()
 			.sessionJobs(sessionId)
-			.filter(
-				(job) =>
-					["queued", "running", "pending"].includes(job.status) &&
-					(includeRunJobs || run?.status !== "running" || job.owner.runId !== run.id),
-			)
+			.filter((job) => ["queued", "running", "pending"].includes(job.status))
 			.map((job) => job.id),
 	}
 }
-async function abortStopTarget(sessionId: string, target: StopTarget, cleared = false): Promise<void> {
+async function abortStopTarget(sessionId: string, target: StopTarget): Promise<void> {
 	const run = getChatRun(target.runId, null)
 	if (run?.sessionId !== sessionId) return
-	if (cleared) await clearRunHistory(run)
 	await abortChatRun(run)
-}
-function cancelConversationJobs(ids: string[]): void {
-	if (!ids.length) return
-	void import("$lib/server/tools/jobs/service")
-		.then(({ cancelToolJob }) => Promise.all(ids.map((id) => cancelToolJob(id))))
-		.catch((error: unknown) => console.error("Conversation job cancellation failed:", error))
 }

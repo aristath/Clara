@@ -21,15 +21,11 @@ func (h *Handler) followUpToolStep(ctx context.Context, q *j.Object) *j.Object {
 			return h.retainToolReply(ctx, q, j.New("error", "Follow-up requires its source response and runtime invocation identity"))
 		}
 		user := objectValue(q.Get("toolInvocation")).Get("user")
-		value, err := h.callback(context.WithoutCancel(ctx), "conversationContext", stringValue(user), j.New("sessionId", data.Get("sessionId")))
+		run, err := h.conversationRun(context.WithoutCancel(ctx), stringValue(user), stringValue(data.Get("sessionId")))
 		if err != nil {
 			return h.waitRequestTool(ctx, q, fileReply(nil, err))
 		}
-		live := objectValue(value)
-		if !live.Has("run") {
-			return h.waitRequestTool(ctx, q, j.New("error", "Live conversation run state is unavailable"))
-		}
-		fields := j.New("action", "follow-up", "command", "request", "directory", q.Get("directory"), "id", data.Get("sessionId"), "messageId", data.Get("messageId"), "invocationId", data.Get("invocationId"), "seconds", objectValue(q.Get("args")).Get("seconds"), "userId", user, "run", live.Get("run"))
+		fields := j.New("action", "follow-up", "command", "request", "directory", q.Get("directory"), "id", data.Get("sessionId"), "messageId", data.Get("messageId"), "invocationId", data.Get("invocationId"), "seconds", objectValue(q.Get("args")).Get("seconds"), "userId", user, "run", run)
 		q.Merge(j.New("stage", "follow-up-call", "followUpFields", fields))
 		return h.retainToolReply(ctx, q, j.New("next", q))
 	}

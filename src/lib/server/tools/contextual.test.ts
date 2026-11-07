@@ -1,15 +1,19 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest"
 import { validateSoulDefinition, soulView, isSubconsciousModule, type SoulDefinition } from "@clara/shared"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { ToolContext, ToolPublication, AgentRunOpts } from "./types"
+import { magiTestModel } from "./magi-test-support"
 
 const models = vi.hoisted(() => ({
 	review: vi.fn<(input: { prompt: string; opts?: AgentRunOpts }) => Promise<string>>(),
 }))
-vi.mock("../chat/context", () => ({ runSubAgent: models.review }))
+let provider: Awaited<ReturnType<typeof magiTestModel>>
+beforeAll(async () => {
+	provider = await magiTestModel((prompt, opts) => models.review({ prompt, opts }))
+})
 const cleanup: (() => Promise<void>)[] = []
 type ReviewContext = ToolContext & { reviewModel?: (prompt: string, opts?: AgentRunOpts) => Promise<string> }
 
@@ -39,6 +43,9 @@ async function fresh() {
 	const identity = await import("../core/identity-test-support")
 	const users = await import("../core/users")
 	const { stopToolJobs } = await import("./jobs/service")
+	const { loadDeviceSettings } = await import("../core/settings")
+	const { settingsMutation } = await import("../core/settings-engine")
+	await settingsMutation("save-device", { value: { ...loadDeviceSettings(), ...provider.settings } })
 	const publications: ToolPublication[] = []
 	cleanup.push(async () => {
 		const results = await Promise.allSettled(
@@ -57,8 +64,9 @@ async function fresh() {
 		...identity,
 		getBuiltinToolDefinitions: (ctx?: ReviewContext) => registry.getBuiltinToolDefinitions(context(ctx)),
 		callBuiltinTool: (name: string, args: Record<string, unknown>, ctx: ReviewContext = {}) => {
-			// Verdicts enter through the real retained model effect, never a tool callback.
+			// The real native workflow receives controlled model HTTP responses.
 			if (ctx.reviewModel) models.review.mockImplementation(({ prompt, opts }) => ctx.reviewModel!(prompt, opts))
+			provider.reset()
 			return registry.callBuiltinTool(name, args, {
 				...context(ctx),
 				publications,
@@ -79,7 +87,7 @@ async function fresh() {
 const APPROVE = "=== MAGI VERDICT ===\nCONSENSUS: approve\nTALLY: 3/3\n=== END VERDICT ==="
 const REJECT = "=== MAGI VERDICT ===\nCONSENSUS: reject\nTALLY: 0/3\n=== END VERDICT ==="
 
-describe("propose_identity_edit", () => {
+describe("propose_identity_edit", { timeout: 15000 }, () => {
 	it("is offered only when an agent runner is present", async () => {
 		const { getBuiltinToolDefinitions } = await fresh()
 		const names = (defs: ReturnType<typeof getBuiltinToolDefinitions>) =>
@@ -204,7 +212,7 @@ const modules = (): SoulDefinition => ({
 	},
 })
 
-describe("voice-scoped SOUL proposals", () => {
+describe("voice-scoped SOUL proposals", { timeout: 15000 }, () => {
 	const split = () => {
 		const d = validateSoulDefinition(modules())
 		d.modules["SOUL-CORE-SUBCONSCIOUS.md"] = "Private core"
@@ -366,12 +374,13 @@ describe("voice-scoped SOUL proposals", () => {
 			const api = await fresh()
 			const original = split()
 			await api.saveSoulDefinition(original, 0)
-			const out = await api.callBuiltinTool(
+			const outcome = api.callBuiltinTool(
 				"propose_identity_edit",
 				{ key: "soul", modules: { "SOUL-INNER.md": "Changed" }, rationale: "Reason" },
 				{ profile: "inner_thought", reviewModel: () => Promise.resolve(verdict) },
 			)
-			expect(out).toMatchObject({ ok: false })
+			if (verdict === REJECT) await expect(outcome).resolves.toMatchObject({ ok: false })
+			else await expect(outcome).rejects.toThrow("MAGI's verdict did not match the saved reviewer votes")
 			expect(api.readIdentity("soul")!.soulDefinition).toEqual(original)
 		},
 	)

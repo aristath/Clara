@@ -64,7 +64,6 @@ export async function ownerEffect(request: Request): Promise<Response> {
 				}
 				case "conversationAutonomyTimers":
 				case "conversationContext":
-				case "conversationRunState":
 				case "conversationChanges":
 				case "conversationStop":
 				case "conversationVoice":

@@ -588,6 +588,10 @@ func (h *LiveRuns) Call(ctx context.Context, q *Object) *Object {
 func liveError(err error) *Object {
 	var storage *JobStorageError
 	var admission *RunAdmissionError
+	var request *ChatRequestError
+	if errors.As(err, &request) {
+		return New("error", err.Error(), "status", request.Status)
+	}
 	if errors.As(err, &admission) {
 		return New("error", err.Error(), "code", "chat_run_busy", "status", 409)
 	}
@@ -649,6 +653,9 @@ func (h *LiveRuns) ownerQuery(q *Object) (*Object, error) {
 		}
 	}
 	if reply.Has("error") {
+		if status := int(num(reply.Get("status"))); status != 0 && reply.Get("code") != "chat_run_busy" {
+			return nil, &ChatRequestError{Status: status, Message: str(reply.Get("error"))}
+		}
 		if reply.Get("code") == "chat_run_busy" {
 			return nil, &RunAdmissionError{}
 		}
@@ -764,7 +771,7 @@ func (h *LiveRuns) command(ctx context.Context, r *liveRun, q *Object) (any, err
 		}
 		if !r.ready {
 			if str(s.Get("sessionId")) != "" {
-				row, err := h.transition(r, "create", New("now", s.Get("createdAt"), "requireIdleQueue", q.Get("requireIdleQueue"), "toolFailureIds", q.Get("toolFailureIds"), "liveRuns", q.Get("liveRuns")))
+				row, err := h.transition(r, "create", New("now", s.Get("createdAt"), "requireIdleQueue", q.Get("requireIdleQueue"), "toolFailureIds", q.Get("toolFailureIds"), "liveRuns", q.Get("liveRuns"), "newThoughtMessageId", q.Get("newThoughtMessageId")))
 				if err != nil {
 					return nil, err
 				}

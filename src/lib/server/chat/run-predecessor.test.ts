@@ -260,8 +260,10 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 			await runs.emitRunText(run, "Earlier work.")
 			const checkpoint = await runs.beginRunAttempt(run)
 			await record("attempt", async () => {
-				await runs.emitRunText(run, "Failed prose")
+				// One accepted publication keeps this comparison independent of
+				// whether Go's real timer fires between separate IPC requests.
 				await publishParts(run, [
+					{ type: "text", text: "Failed prose" },
 					{ type: "tool_call", id: "accepted", name: "fixture", args: {} },
 					{ type: "tool_result", id: "accepted", name: "fixture", result: "Saved" },
 					{ type: "image", assetId: "saved", filename: "image.png", mimeType: "image/png" },
@@ -269,7 +271,8 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 			})
 			await record("retry", async () => await runs.retryRunAttempt(run, checkpoint, 1))
 			await record("retry-again", async () => {
-				await runs.emitRunText(run, "Another failed prose")
+				// This snapshot asserts identical retries make no canonical write.
+				// Pending/flushed prose rollback is exercised directly in Go.
 				await runs.retryRunAttempt(run, checkpoint, 2)
 			})
 			await record("finish", async () => {
