@@ -99,6 +99,9 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if outcome.Get("error") != nil {
 				return h.retainToolReply(ctx, q, outcome.Copy())
 			}
+			if effect.Get("kind") == "model-completion" {
+				return h.retainToolReply(ctx, q, isolatedToolResult(outcome))
+			}
 			if effect.Get("kind") == "lighting" {
 				return h.retainToolReply(ctx, q, h.finishLightingTool(q, outcome))
 			}
@@ -124,6 +127,12 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 		}
 		if q.Get("stage") == "mcp-ready" || q.Get("stage") == "mcp-result" || q.Get("stage") == "mcp-error" {
 			return h.mcpToolStep(ctx, q)
+		}
+		if q.Get("stage") == "isolated-ready" {
+			return h.readyIsolatedTool(ctx, q)
+		}
+		if q.Get("stage") == "isolated-prepare" {
+			return h.beginIsolatedTool(ctx, q)
 		}
 		if q.Get("stage") == "paths" {
 			return h.prepareInvocationPaths(ctx, q)
@@ -244,6 +253,8 @@ func (h *Handler) startToolCallback(ctx context.Context, q *j.Object) *j.Object 
 		}
 		q.Set("effect", j.New("kind", "workflow", "name", name, "args", q.Get("args"), "context", q.Get("context")))
 		return h.retainToolReply(ctx, q, j.New("next", q))
+	case "spawn_agent":
+		return h.beginIsolatedTool(ctx, q)
 	case "control_lighting", "led_status", "led_set", "led_animations", "led_animation_save", "led_animation_play", "led_stop":
 		return h.beginLightingTool(ctx, q)
 	case "next_chat_message", "read_chat_messages", "search_previous_chats", "conversation_memory_read", "conversation_memory_write", "chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files", "create_chat":
@@ -293,15 +304,8 @@ func (h *Handler) prepareInvocationPaths(ctx context.Context, q *j.Object) *j.Ob
 		q.Set("effect", j.New("kind", "playbook-cwd", "playbookId", paths.Get("cwd")))
 		return h.retainToolReply(ctx, q, j.New("next", q))
 	}
-	if scope := objectValue(q.Get("permissionScope")); scope != nil && len(values(q.Get("resolved"))) > 0 {
-		// A cwd callback can yield to a permission edit. Use the same live
-		// settings and native authorization before starting the tool itself.
-		current := h.setting(user, "load", nil)
-		if current.Get("error") != nil {
-			return h.retainToolReply(ctx, q, current.Copy().Merge(j.New("next", q, "delay", 250, "storage", true, "retryable", true)))
-		}
-		scope = scope.Copy().Merge(j.New("settings", current.Get("result")))
-		if failure := h.authorizeNativeTool(j.New("directory", q.Get("directory"), "userId", user, "scope", scope, "name", name)); failure != nil {
+	if objectValue(q.Get("permissionScope")) != nil && len(values(q.Get("resolved"))) > 0 {
+		if failure := h.reauthorizeToolInvocation(q); failure != nil {
 			if failure.Get("retryable") == true {
 				failure.Set("next", q)
 				failure.Set("delay", 250)
@@ -313,7 +317,9 @@ func (h *Handler) prepareInvocationPaths(ctx context.Context, q *j.Object) *j.Ob
 	q.Del("stage")
 	q.Del("resolved")
 	q.Del("verbatimInputs")
-	q.Del("permissionScope")
+	if name != "spawn_agent" {
+		q.Del("permissionScope")
+	}
 	return h.startToolCallback(ctx, q)
 }
 
@@ -324,18 +330,19 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 	if reply.Get("json") == true || reply.Get("codec") != nil || reply.Get("syntax") != nil {
 		return reply
 	}
+	observedFields := []string{"source", "observation", "agenda", "media", "conversation", "sessionSummaries"}
 	next := objectValue(reply.Get("next"))
 	if next == nil {
-		next = j.New("domain", "tool-invoke", "op", objectValue(input.Get("toolInvocation")).Get("name"), "user", objectValue(input.Get("toolInvocation")).Get("user"), "callId", input.Get("callId"), "toolInvocation", input.Get("toolInvocation"), "completed", reply.Without("source", "agenda", "media", "conversation", "sessionSummaries", "delay", "numbers"))
+		next = j.New("domain", "tool-invoke", "op", objectValue(input.Get("toolInvocation")).Get("name"), "user", objectValue(input.Get("toolInvocation")).Get("user"), "callId", input.Get("callId"), "toolInvocation", input.Get("toolInvocation"), "completed", reply.Without(append(observedFields, "delay", "numbers")...))
 	}
 	if next.Get("completed") != nil {
 		// Completed replay touches no store. Embedding owner checkpoints here
 		// would recursively retain earlier job outcomes inside later outcomes.
-		next = next.Without("conversation", "sessionSummaries", "source", "agenda", "media")
+		next = next.Without(observedFields...)
 	} else {
 		next.Set("conversation", h.conversations.Checkpoint())
 		next.Set("sessionSummaries", h.conversations.SummaryCheckpoint())
-		for _, field := range []string{"source", "agenda", "media"} {
+		for _, field := range observedFields[:4] {
 			if reply.Has(field) {
 				next.Set(field, reply.Get(field))
 			} else if input.Has(field) {
@@ -347,13 +354,15 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 	if input.Get("completed") == nil {
 		// Mirror updated guards globally without nesting them in completed
 		// job outcomes. A replay has no new owner observations to publish.
-		for _, field := range []string{"source", "agenda", "media", "conversation", "sessionSummaries"} {
+		for _, field := range observedFields {
 			if reply.Has(field) {
 				observations.Set(field, reply.Get(field))
 			}
 		}
-		if !observations.Has("source") && input.Has("source") {
-			observations.Set("source", input.Get("source"))
+		for _, field := range []string{"source", "observation"} {
+			if !observations.Has(field) && input.Has(field) {
+				observations.Set(field, input.Get(field))
+			}
 		}
 	}
 	reply.Del("receiptPending")
@@ -366,7 +375,7 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 	if next.Get("completed") != nil && !reply.Has("delay") {
 		reply.Set("delay", 250)
 	}
-	for _, field := range []string{"conversation", "sessionSummaries", "source", "agenda", "media"} {
+	for _, field := range observedFields {
 		reply.Del(field)
 	}
 	return reply
@@ -396,4 +405,21 @@ func (h *Handler) authorizeNativeTool(fields *j.Object) *j.Object {
 		}
 	}
 	return failure
+}
+
+// Recheck the original capability after an awaited preparation. This reads the
+// same settings/conversation owners and leaves continuation policy to its caller.
+func (h *Handler) reauthorizeToolInvocation(q *j.Object) *j.Object {
+	scope := objectValue(q.Get("permissionScope"))
+	if scope == nil {
+		return nil
+	}
+	origin := objectValue(q.Get("toolInvocation"))
+	user := stringValue(origin.Get("user"))
+	current := h.setting(user, "load", nil)
+	if current.Get("error") != nil {
+		return current.Copy().Merge(j.New("storage", true, "retryable", true))
+	}
+	q.Set("observation", h.settings.Checkpoint())
+	return h.authorizeNativeTool(j.New("directory", q.Get("directory"), "userId", user, "scope", scope.Copy().Merge(j.New("settings", current.Get("result"))), "name", origin.Get("name")))
 }

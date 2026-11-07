@@ -1,17 +1,93 @@
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs"
+import { once } from "node:events"
+import { createServer } from "node:http"
 import { join } from "node:path"
 import { expect, it } from "vitest"
 import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
 import { saveAssetBuffer, renameAsset, getAsset } from "../chat/assets"
 import { testChatFiles, fixtureSession, fixtureMessage } from "../chat/file-test-support"
 import { readChatState } from "../chat/document"
-import { domainObservations, domainTransport } from "../core/domain-client"
+import { domainObservations, domainTransport, domainQueryAsync } from "../core/domain-client"
+import { settingsMutation } from "../core/settings-engine"
+import type { DeviceSettings } from "$lib/types/settings"
 import { CLARA_DIR } from "../core/paths"
 import { runWithUserContext } from "../core/users"
 
 interface InvocationReply extends Record<string, unknown> {
 	next?: Record<string, unknown>
 }
+
+it("retains isolated model preparation, known settings and accepted output across actual Core loss", async () => {
+	await runWithUserContext("native-invoke-isolated", async () => {
+		await enableTestCoreEffects(CLARA_DIR)
+		const previous = await settingsMutation<DeviceSettings>("load-device")
+		let metadataReads = 0
+		const api = createServer((request, response) => {
+			metadataReads++
+			expect(request.headers.authorization).toBe("Bearer controlled-fixture-key")
+			expect(["/api/models", "/api/aliases"]).toContain(request.url)
+			response.setHeader("Content-Type", "application/json")
+			response.end(request.url === "/api/models" ? '[{"id":"fixture-model","context":200000}]' : "[]")
+		})
+		api.listen(0, "127.0.0.1")
+		await once(api, "listening")
+		const address = api.address()
+		if (!address || typeof address === "string") throw new Error("Model fixture has no TCP address")
+		const path = join(CLARA_DIR, "shared/settings.json")
+		try {
+			await settingsMutation("save-device", {
+				value: {
+					...previous,
+					llmBaseUrl: `http://127.0.0.1:${address.port}/v1`,
+					llmApiKey: "controlled-fixture-key",
+					defaultModel: "fixture-model",
+				},
+			})
+			const initial = {
+				domain: "tool-invoke",
+				op: "spawn_agent",
+				user: "native-invoke-isolated",
+				callId: "accepted-isolated-model",
+				args: { prompt: "Original isolated request" },
+			}
+			const prepared = await invoke(initial)
+			expect(prepared.error).toBeUndefined()
+			expect(prepared.next?.effect).toMatchObject({
+				kind: "model-completion",
+				options: { maxRetries: 0 },
+				params: { messages: [{ role: "user", content: "Original isolated request" }] },
+			})
+			const reads = metadataReads
+			expect(reads).toBeGreaterThan(0)
+			renameSync(path, path + ".held")
+			await restartTestCoreOwner()
+			const unavailable = await domainQueryAsync({ domain: "settings", op: "load" })
+			expect(unavailable.error).toBeDefined()
+			renameSync(path + ".held", path)
+			const recovered = await invoke({ ...initial, args: { prompt: "A newer request" } })
+			expect(recovered.next?.effect).toEqual(prepared.next?.effect)
+			expect(metadataReads).toBe(reads)
+			const text = "\uFEFF Original accepted answer.\n"
+			const accepted = await invoke({
+				...initial,
+				context: { outcome: { result: { choices: [{ finish_reason: "stop", message: { content: text } }] } } },
+			})
+			expect(accepted.result).toBe(text)
+			await restartTestCoreOwner()
+			const replayed = await invoke({ ...initial, args: {} })
+			expect(replayed.result).toBe(text)
+			expect(replayed.next?.effect).toBeUndefined()
+			expect(metadataReads).toBe(reads)
+			await invoke({ ...initial, context: { acknowledged: true } })
+			expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
+		} finally {
+			if (existsSync(path + ".held")) renameSync(path + ".held", path)
+			await settingsMutation("save-device", { value: previous })
+			api.closeAllConnections()
+			await new Promise<void>((resolve, reject) => api.close((error) => (error ? reject(error) : resolve())))
+		}
+	})
+})
 
 it("replays an accepted reader page after Core loss without moving a newer bookmark", async () => {
 	await runWithUserContext("native-invoke-reader", async () => {

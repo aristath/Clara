@@ -116,17 +116,11 @@ func (h *Handler) mcpToolStep(ctx context.Context, q *j.Object) *j.Object {
 		if handle.Get("name") != selected.Get("serverName") {
 			return h.retainToolReply(ctx, q, j.New("error", "Selected MCP connection belongs to its original server"))
 		}
-		if scope := objectValue(q.Get("permissionScope")); scope != nil {
-			current := h.setting(user, "load", nil)
-			if current.Get("error") != nil {
-				return h.retainMCP(ctx, q, current.Copy().Merge(j.New("storage", true, "retryable", true)))
+		if failure := h.reauthorizeToolInvocation(q); failure != nil {
+			if failure.Get("retryable") == true {
+				return h.retainMCP(ctx, q, failure)
 			}
-			if failure := h.authorizeNativeTool(j.New("directory", q.Get("directory"), "userId", user, "scope", scope.Copy().Merge(j.New("settings", current.Get("result"))), "name", name)); failure != nil {
-				if failure.Get("retryable") == true {
-					return h.retainMCP(ctx, q, failure)
-				}
-				return h.retainToolReply(ctx, q, failure)
-			}
+			return h.retainToolReply(ctx, q, failure)
 		}
 		var tool *j.Object
 		for _, value := range values(handle.Get("tools")) {
@@ -167,6 +161,7 @@ func (h *Handler) mcpToolStep(ctx context.Context, q *j.Object) *j.Object {
 		if config.Get("error") != nil {
 			return h.retainMCP(ctx, q, config.Copy().Merge(j.New("storage", true, "retryable", true)))
 		}
+		q.Set("observation", h.settings.Checkpoint())
 		q.Set("effect", j.New("kind", "mcp-search", "args", q.Get("args"), "cause", raw.Get("fallback"), "baseURL", objectValue(config.Get("result")).Get("browserSearchBaseUrl")))
 		q.Del("stage")
 		return h.retainMCP(ctx, q, nil)
