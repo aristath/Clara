@@ -105,6 +105,26 @@
 		font-size: inherit;
 		font-weight: normal;
 	}
+	.chat-menu h2 .chat-archive-toggle {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		width: 100%;
+		min-height: 44px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		text-align: start;
+	}
+	.chat-archive-toggle svg {
+		width: 16px;
+		height: 16px;
+		flex: none;
+	}
+	.chat-archive-toggle[aria-expanded="true"] svg {
+		transform: rotate(90deg);
+	}
 	.chat-menu a {
 		display: block;
 		padding: 0.6rem 0.4rem;
@@ -339,140 +359,166 @@
 				</form>
 				<div x-show="!needsLogin">
 					<template x-for="group in groups" :key="group.label">
-						<section :aria-label="group.label">
-							<h2 x-text="group.label"></h2>
-							<p x-show="group.error" x-text="group.error" role="alert"></p>
-							<button type="button" x-show="group.error" @click="loadChats()" :disabled="loading">
-								Retry
-							</button>
-							<p x-show="group.loaded && !group.chats.length && !group.error" x-text="group.empty"></p>
-							<template x-for="chat in group.chats" :key="chat.id">
-								<div class="chat-menu-row">
-									<a
-										:href="'/chat?session=' + encodeURIComponent(chat.id)"
-										:title="chat.name"
-										:aria-current="chat.id === selectedId ? 'page' : null"
-										@click="if (chat.locked) { $event.preventDefault(); $dispatch('manage-chat', {action:'unlock',session:chat,openAfter:true}) } else { localStorage.setItem('clara.activeSessionId',chat.id) }"
+						<section :aria-label="group.label" x-id="['chat-list']">
+							<h2>
+								<span x-show="!group.collapsible" x-text="group.label"></span>
+								<button
+									x-show="group.collapsible"
+									type="button"
+									class="chat-archive-toggle button-plain"
+									:aria-expanded="group.expanded ? 'true' : 'false'"
+									:aria-controls="$id('chat-list')"
+									@click="group.expanded = !group.expanded"
+								>
+									<span x-text="group.label"></span>
+									<svg
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.5"
+										aria-hidden="true"
 									>
-										<span x-text="chat.name"></span
-										><span x-show="chat.unread" role="img" aria-label="Unread replies"> ●</span
-										><small x-show="chat.latest_message" x-text="chat.latest_message"></small>
-									</a>
-									<details
-										class="chat-session-options"
-										@toggle="if ($el.open) $nextTick(() => placeSessionMenu($el)); else $el.querySelector('div').style.visibility = ''"
-										@click.outside="$el.open=false"
-										@keydown.escape.prevent.stop="$el.open=false;$el.querySelector('summary').focus()"
-									>
-										<summary :aria-label="'Actions for ' + chat.name">⋮</summary>
-										<div>
-											<button
-												type="button"
-												:disabled="chat.locked"
-												@click="manage($event,'rename',chat)"
-											>
-												<svg
-													viewBox="0 0 24 24"
-													fill="none"
-													stroke="currentColor"
-													stroke-width="1.5"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-													aria-hidden="true"
+										<path d="m9 5 7 7-7 7" />
+									</svg>
+								</button>
+							</h2>
+							<div :id="$id('chat-list')" x-show="!group.collapsible || group.expanded" x-cloak>
+								<p x-show="group.error" x-text="group.error" role="alert"></p>
+								<button type="button" x-show="group.error" @click="loadChats()" :disabled="loading">
+									Retry
+								</button>
+								<p
+									x-show="group.loaded && !group.chats.length && !group.error"
+									x-text="group.empty"
+								></p>
+								<template x-for="chat in group.chats" :key="chat.id">
+									<div class="chat-menu-row">
+										<a
+											:href="'/chat?session=' + encodeURIComponent(chat.id)"
+											:title="chat.name"
+											:aria-current="chat.id === selectedId ? 'page' : null"
+											@click="if (chat.locked) { $event.preventDefault(); $dispatch('manage-chat', {action:'unlock',session:chat,openAfter:true}) } else { localStorage.setItem('clara.activeSessionId',chat.id) }"
+										>
+											<span x-text="chat.name"></span
+											><span x-show="chat.unread" role="img" aria-label="Unread replies"> ●</span
+											><small x-show="chat.latest_message" x-text="chat.latest_message"></small>
+										</a>
+										<details
+											class="chat-session-options"
+											@toggle="if ($el.open) $nextTick(() => placeSessionMenu($el)); else $el.querySelector('div').style.visibility = ''"
+											@click.outside="$el.open=false"
+											@keydown.escape.prevent.stop="$el.open=false;$el.querySelector('summary').focus()"
+										>
+											<summary :aria-label="'Actions for ' + chat.name">⋮</summary>
+											<div>
+												<button
+													type="button"
+													:disabled="chat.locked"
+													@click="manage($event,'rename',chat)"
 												>
-													<path d="m15 5 4 4M4 20l4-1L20 7a3 3 0 0 0-4-4L4 15Z" />
-												</svg>
-												<span>Rename</span>
-											</button>
-											<button
-												:class="chat.archived_at ? 'button-green' : 'button-amber'"
-												type="button"
-												@click="manage($event,'archive',chat)"
-											>
-												<svg
-													viewBox="0 0 24 24"
-													fill="none"
-													stroke="currentColor"
-													stroke-width="1.5"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-													aria-hidden="true"
+													<svg
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="1.5"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														aria-hidden="true"
+													>
+														<path d="m15 5 4 4M4 20l4-1L20 7a3 3 0 0 0-4-4L4 15Z" />
+													</svg>
+													<span>Rename</span>
+												</button>
+												<button
+													:class="chat.archived_at ? 'button-green' : 'button-amber'"
+													type="button"
+													@click="manage($event,'archive',chat)"
 												>
-													<path d="M4 8v12h16V8M3 4h18v4H3Zm6 8h6" />
-												</svg>
-												<span x-text="chat.archived_at ? 'Unarchive' : 'Archive'"></span>
-											</button>
-											<button
-												type="button"
-												@click="manage($event,chat.private ? chat.locked ? 'unlock' : 'lock' : 'protect',chat)"
-											>
-												<svg
-													viewBox="0 0 24 24"
-													fill="none"
-													stroke="currentColor"
-													stroke-width="1.5"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-													aria-hidden="true"
+													<svg
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="1.5"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														aria-hidden="true"
+													>
+														<path d="M4 8v12h16V8M3 4h18v4H3Zm6 8h6" />
+													</svg>
+													<span x-text="chat.archived_at ? 'Unarchive' : 'Archive'"></span>
+												</button>
+												<button
+													type="button"
+													@click="manage($event,chat.private ? chat.locked ? 'unlock' : 'lock' : 'protect',chat)"
 												>
-													<rect x="5" y="10" width="14" height="11" rx="2" />
-													<path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
-												</svg>
-												<span
-													x-text="chat.private ? chat.locked ? 'Unlock' : 'Lock' : 'Make private'"
-												></span>
-											</button>
-											<button
-												class="button-amber"
-												type="button"
-												x-show="chat.private && !chat.locked"
-												@click="manage($event,'public',chat)"
-											>
-												<svg
-													viewBox="0 0 24 24"
-													fill="none"
-													stroke="currentColor"
-													stroke-width="1.5"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-													aria-hidden="true"
+													<svg
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="1.5"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														aria-hidden="true"
+													>
+														<rect x="5" y="10" width="14" height="11" rx="2" />
+														<path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+													</svg>
+													<span
+														x-text="chat.private ? chat.locked ? 'Unlock' : 'Lock' : 'Make private'"
+													></span>
+												</button>
+												<button
+													class="button-amber"
+													type="button"
+													x-show="chat.private && !chat.locked"
+													@click="manage($event,'public',chat)"
 												>
-													<rect x="5" y="10" width="14" height="11" rx="2" />
-													<path d="M8 10V7a4 4 0 0 1 8 0m-4 8v2" />
-												</svg>
-												<span>Remove privacy</span>
-											</button>
-											<button
-												type="button"
-												class="button-red"
-												@click="manage($event,'delete',chat)"
-											>
-												<svg
-													viewBox="0 0 24 24"
-													fill="none"
-													stroke="currentColor"
-													stroke-width="1.5"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-													aria-hidden="true"
+													<svg
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="1.5"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														aria-hidden="true"
+													>
+														<rect x="5" y="10" width="14" height="11" rx="2" />
+														<path d="M8 10V7a4 4 0 0 1 8 0m-4 8v2" />
+													</svg>
+													<span>Remove privacy</span>
+												</button>
+												<button
+													type="button"
+													class="button-red"
+													@click="manage($event,'delete',chat)"
 												>
-													<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
-												</svg>
-												<span>Delete chat</span>
-											</button>
-										</div>
-									</details>
-								</div>
-							</template>
-							<button
-								type="button"
-								x-show="group.hasMore && !group.showAll"
-								:disabled="group.loading"
-								@click="loadGroup(group, true)"
-								:aria-busy="group.loading"
-							>
-								Show all
-							</button>
+													<svg
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="1.5"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														aria-hidden="true"
+													>
+														<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+													</svg>
+													<span>Delete chat</span>
+												</button>
+											</div>
+										</details>
+									</div>
+								</template>
+								<button
+									type="button"
+									x-show="group.hasMore && !group.showAll"
+									:disabled="group.loading"
+									@click="loadGroup(group, true)"
+									:aria-busy="group.loading"
+								>
+									Show all
+								</button>
+							</div>
 						</section>
 					</template>
 				</div>
@@ -627,6 +673,8 @@
 			},
 			{
 				label: "Archived chats",
+				collapsible: true,
+				expanded: false,
 				url: "/api/sessions?archived=1",
 				empty: "No archived chats.",
 				chats: [],

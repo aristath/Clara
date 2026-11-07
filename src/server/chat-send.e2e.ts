@@ -1239,6 +1239,7 @@ it("archives and unarchives through mobile chat options without starting inferen
 		)
 		.not.toBeNull()
 	await page.getByRole("button", { name: "Open menu", exact: true }).click()
+	await page.getByRole("button", { name: "Archived chats", exact: true }).click()
 	await page
 		.getByRole("region", { name: "Archived chats", exact: true })
 		.getByRole("link", { name: "Options archive round trip", exact: true })

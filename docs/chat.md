@@ -128,6 +128,9 @@ and steering the current turn are distinct operations.
 
 ## Unread replies
 
+Archived chats in the sidebar start collapsed. Click or keyboard-activate the
+**Archived chats** heading to expand or collapse the list.
+
 Active and Archived chat lists show an unread dot for unseen, completed public
 responses. Thoughts and tool activity do not create unread replies. Existing
 history starts read when the feature is introduced; new output is tracked from

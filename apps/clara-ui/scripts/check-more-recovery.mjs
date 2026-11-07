@@ -260,10 +260,22 @@ try {
 	await page.getByLabel("Actions for Renamed from More", { exact: true }).click()
 	await page.locator(".chat-session-options[open]").getByRole("button", { name: "Archive", exact: true }).click()
 	await wait(() => !!session.archived_at)
+	const archived = page.getByRole("region", { name: "Archived chats", exact: true }),
+		archiveToggle = archived.getByRole("button", { name: "Archived chats", exact: true }),
+		archivedChat = archived.getByRole("link", { name: "Renamed from More", exact: true })
+	assert.equal(await archiveToggle.getAttribute("aria-expanded"), "false")
+	assert.equal(await archivedChat.isVisible(), false)
+	await archiveToggle.click()
 	await page
 		.getByRole("region", { name: "Archived chats", exact: true })
 		.getByRole("link", { name: "Renamed from More", exact: true })
 		.waitFor()
+	assert.equal(await archiveToggle.getAttribute("aria-expanded"), "true")
+	await archiveToggle.focus()
+	await page.keyboard.press("Enter")
+	await archivedChat.waitFor({ state: "hidden" })
+	await page.keyboard.press("Space")
+	await archivedChat.waitFor({ state: "visible" })
 	await page.getByLabel("Actions for Renamed from More", { exact: true }).click()
 	await page.locator(".chat-session-options[open]").getByRole("button", { name: "Make private", exact: true }).click()
 	const privacy = page.getByRole("dialog", { name: "Make chat private", exact: true })
