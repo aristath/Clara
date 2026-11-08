@@ -13,6 +13,11 @@ import { restartTestCoreOwner } from "./test-core-owner"
 import { RuntimeShutdownError } from "$lib/server/core/shutdown"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { domainObservations } from "$lib/server/core/domain-client"
+import {
+	abortActivePlaybookRun,
+	acquirePlaybookRun,
+	PlaybookAlreadyRunningError,
+} from "$lib/server/playbooks/run-guard"
 
 it("runs the actual queue adapter through native actions, JavaScript and process receipts", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-native-playbook-")),
@@ -430,3 +435,79 @@ it("keeps the original JSON parse diagnostic as a native step failure", async ()
 		rmSync(root, { recursive: true, force: true })
 	}
 })
+
+it("continues native execution and retains its guard after replacing the actual data worker", async () => {
+	const root = mkdtempSync(join(tmpdir(), "clara-native-data-recovery-")),
+		app = createAppStore(join(root, "canonical")),
+		writer = join(root, "canonical/playbook-runtime/writer.json"),
+		abort = new AbortController(),
+		book: PlaybookDefinition = {
+			id: "native-data-recovery",
+			name: "Data recovery",
+			enabled: false,
+			schedule: null,
+			cwd: root,
+			steps: [
+				{ id: "first", type: "shell", config: { command: "printf 'once\\n' >> effect.log; printf hello" } },
+				{ id: "second", type: "shell", config: { command: "printf '%s' '{{first.output}} done'" } },
+			],
+		}
+	__setAppHandleForTests(app)
+	let release: (() => void) | undefined
+	try {
+		await runWithUserContext("user-1", async () => {
+			const id = randomUUID()
+			release = acquirePlaybookRun(book.id, { source: "manual", runId: id, abort })
+			app.enqueueWorkItem({ id: "saved", playbookId: book.id, scheduleId: "manual", runAsUserId: "user-1" })
+			app.createPlaybookRun({ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1" })
+			const { pid } = JSON.parse(readFileSync(writer, "utf8")) as { pid: number }
+			let killed = false
+			const complete: string[] = []
+			startLiveRunStream(id, abort)
+			await expect(
+				pumpRun(
+					id,
+					book,
+					{
+						llmBaseUrl: "http://127.0.0.1:1/v1",
+						llmApiKey: "",
+						defaultModel: "unused",
+						contextSize: 0,
+						workspace: root,
+						mcpServers: [],
+					},
+					{ abort },
+					(line) => {
+						if (!line.startsWith("data: ")) return
+						const event = JSON.parse(line.slice(6)) as { type: string; id?: string; output?: string }
+						expect(event.type).not.toBe("node:error")
+						if (event.type !== "node:complete") return
+						complete.push(event.output!)
+						if (event.id === "first" && !killed) {
+							process.kill(pid, "SIGKILL")
+							killed = true
+						}
+					},
+					{ durablePlaybookRunId: id, ignoreAgentIdle: true },
+				),
+			).resolves.toBe("done")
+			expect(killed).toBe(true)
+			await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 5000 })
+			expect((JSON.parse(readFileSync(writer, "utf8")) as { pid: number }).pid).not.toBe(pid)
+			expect(complete).toEqual(["hello", "hello done"])
+			expect(readFileSync(join(root, "effect.log"), "utf8")).toBe("once\n")
+			expect(app.getWorkItem("saved")?.id).toBe("saved")
+			expect(app.getPlaybookRun(id)?.status).toBe("succeeded")
+			expect(() => acquirePlaybookRun(book.id, { source: "queued", runId: "duplicate" })).toThrow(
+				PlaybookAlreadyRunningError,
+			)
+			expect(abortActivePlaybookRun(book.id)).toBe(true)
+			expect(abort.signal.aborted).toBe(true)
+		})
+	} finally {
+		release?.()
+		__setAppHandleForTests(null)
+		app.close()
+		rmSync(root, { recursive: true, force: true })
+	}
+}, 15000)

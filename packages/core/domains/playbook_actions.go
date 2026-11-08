@@ -61,6 +61,14 @@ func (p *playbookPump) prepareActions(ctx context.Context, request, prepared *j.
 	}
 	a := &playbookActions{p: p, ctx: p.x.host.ObservationContext(), request: prepared, settings: objectValue(expanded.Get("result")), target: objectValue(prepared.Get("target")),
 		runID: stringValue(p.frame.Get("runId")), invocationID: stringValue(p.frame.Get("callId")), calls: map[any]*playbookAction{}, controls: map[string][]*playbookAction{}}
+	a.scope = objectValue(prepared.Get("scope"))
+	if a.scope == nil {
+		a.scope = j.New("profile", "playbooks")
+	}
+	a.scope = a.scope.Copy().Merge(j.New("settings", a.settings))
+	if _, err := a.exposure(ctx).policy("authorize-playbook", j.New("playbook", request.Get("playbook"))); err != nil {
+		return nil, err
+	}
 	if a.target == nil {
 		value, err := h.playbookInterpret("target", request.Get("playbook"))
 		if err != nil {
@@ -68,11 +76,6 @@ func (p *playbookPump) prepareActions(ctx context.Context, request, prepared *j.
 		}
 		a.target = objectValue(value)
 	}
-	a.scope = objectValue(prepared.Get("scope"))
-	if a.scope == nil {
-		a.scope = j.New("profile", "playbooks")
-	}
-	a.scope = a.scope.Copy().Merge(j.New("settings", a.settings))
 	var err error
 	runtime := objectValue(p.frame.Get("runtime"))
 	a.route = objectValue(runtime.Get("route"))

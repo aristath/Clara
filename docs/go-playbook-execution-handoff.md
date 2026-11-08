@@ -1,17 +1,21 @@
 # M4.1 playbook execution handoff
 
 Actual TS predecessor: `0f30d6c1c16c2bb7eb8f4d83d64691bff7548547`.
-M4.1 is in progress, not qualified, integrated or deployed.
+M4.1 remains in progress and has not been integrated into main or deployed.
 
-This candidate establishes the native callback/data boundary for M4.2 integration;
-it does not complete either milestone. The real legacy evaluator and execution
-modules remain only for tests whose assertions still need native ports. A confirmed
-remaining M4.2 issue is helper-module lifetime: evaluating a helper inside a
-replaceable Core can replay module-local filesystem effects after replacement.
-M4.2 will retain the whole helper through the existing registered process owner,
-then prove Core loss during a local append preserves one effect. No deployment or
-milestone completion is qualified until that correction, test retirement and the
-combined review/release cycle finish.
+The callback/data boundary is committed at `9d9115f2`. Its normal gate passed
+3,629 application tests, 164 browser tests and native race/vet/filesystem,
+types, lint, documentation and build checks. This is an intermediate qualified
+dependency for M4.2, not completion of either milestone. Legacy execution modules
+remain only for tests whose assertions still need native ports.
+
+M4.2 has subsequently proved that retaining the whole helper through the existing
+registered process owner preserves its local append across Core loss. That source
+has not yet been consumed here. A separate actual application probe confirmed
+that a write directly in the root `playbook.js` can repeat when Core re-evaluates
+it. M4.2 is addressing the root VM lifetime through the same physical owner.
+Helper recovery does not establish root-script recovery. Final qualification and
+deployment require both corrections, test retirement and the combined reviews.
 
 The first full gate found another outstanding lifetime boundary: selected-agent
 inference moved into Core, so replacing Core during an in-flight model request
@@ -212,8 +216,37 @@ registration, replay gaps and live subscription lifetime. The affected Node
 candidate passed 130 checks across 14 files, including the original 109 predecessor
 and caller checks. These are focused checks, not full-release qualification.
 
-Native driver/action integration, all four complete review rounds, full
+Final driver/action test retirement, all four complete integrated review rounds,
 normal gates, coordinated release, live proof and task cleanup remain required.
+
+## Native test retirement
+
+The original TS sources remain pinned at the predecessor above. Meaningful
+assertions move to the actual native boundary before their old tests are removed:
+
+| Retired TS coverage                                                                                                 | Native coverage                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Execution predecessor control flow and capability calls                                                             | `execution_predecessor_test.go` compares all 23 frozen event traces; `playbook_predecessor_calls_test.go` separately compares exact calls through native preparation, actual shell processes and controlled HTTP models.              |
+| Driver publication, structured result/intent recovery, parallel drain, cancellation and equivalent iteration limits | `execution_host_test.go`; existing pump/replay tests cover accepted canonical writes and lost replies. The embedded cursor no longer has the old calculation-worker transport.                                                        |
+| Tool publish/abandon acknowledgement                                                                                | `playbook_publication_test.go` dispatches a real native file read and verifies its receipt survives until canonical publication.                                                                                                      |
+| Real worker replacement, completed shell effect and retained run guard                                              | `playbook-execution-runtime.test.ts` kills the actual data worker after the first completion, confirms its replacement PID, preserves saved records and the active guard, and checks both downstream outputs and one physical append. |
+| Whole-definition permission preflight                                                                               | `playbook_authorization_test.go` applies all 22 existing TS policy captures through native execution preparation, before model/MCP admission.                                                                                         |
+| Scoped resume, restored output versus durable marker, shell-banner interruption and missing/damaged checkpoints     | `playbook_resume_test.go` uses actual native actions and disposable processes, preserving retained checkpoint contents and preventing effect replay.                                                                                  |
+
+These focused ports passed with race checks where applicable. The original TS
+helper-output-after-cleanup case remains until its native port can be qualified
+with M4.2's helper-worker and filesystem dependency. The absent required
+checkpoint exposed an error-classification
+regression: the native script wrapped every initial read error as transient
+storage failure. It now preserves the original typed read error, matching the TS
+read boundary, so the run reports the repair without dispatching its script.
+Pending writes continue using their existing recovery loop.
+
+The holistic permission check also exposed missing whole-definition authorization:
+the native entry checked individual actions but did not run the existing
+`authorize-playbook` policy before execution. Preparation now uses that policy
+before target/model/MCP setup, including execution-user restrictions and forbidden
+steps in unselected branches. Per-action authorization remains in place.
 
 ## Callback interface coordination
 

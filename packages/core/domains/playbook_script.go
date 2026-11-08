@@ -88,7 +88,7 @@ func (a *playbookActions) script(call, step *j.Object, control *playbooks.Execut
 		}
 		state, err := playbookValue(h.definitions.Execute(j.New("domain", "run-state", "op", "read", "path", s.checkpoint, "required", required)))
 		if err != nil {
-			return "", conversations.JobStorageUnavailable(err.Error())
+			return "", err
 		}
 		s.state = objectValue(state)
 		if err := s.save(func(*j.Object) {}); err != nil {

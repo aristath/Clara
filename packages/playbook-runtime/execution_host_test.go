@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -18,8 +19,8 @@ func hostTestStep() *Object {
 	return j.New("id", "action", "label", "Action", "type", "shell", "config", j.New("command", "unused"))
 }
 
-// These boundaries are also exercised against the actual TS driver in
-// src/lib/server/playbooks/execution-driver.test.ts. No external effect is used.
+// Preserve the original TypeScript driver publication and recovery assertions.
+// Core integration tests separately exercise actual capabilities and process loss.
 func TestExecutionHostPublicationBeforeDispatch(t *testing.T) {
 	cwd := t.TempDir()
 	input := j.New("steps", []any{hostTestStep()}, "runId", "publication", "cwd", cwd)
@@ -87,6 +88,72 @@ func TestExecutionHostRetainsAcceptedOutputUntilCompletionPublication(t *testing
 	}
 	if output != "confirmed output" || dispatched != 1 || acknowledged != 1 {
 		t.Fatalf("confirmed action was lost/repeated: output=%q dispatches=%d acknowledgements=%d", output, dispatched, acknowledged)
+	}
+}
+
+func TestExecutionHostPreservesAnUncertainActionOnInterruptedResume(t *testing.T) {
+	cwd := t.TempDir()
+	input := j.New("steps", []any{hostTestStep()}, "runId", "uncertain-result", "cwd", cwd)
+	stopped := errors.New("canonical consumer stopped before the action returned")
+	dispatched, closed := 0, false
+	host := ExecutionHost{
+		Execute: func(call, step *Object, control *ExecutionControl, emit func(*Object) error) (string, error) {
+			defer func() { closed = true }()
+			dispatched++
+			call.Set("dispatched", true)
+			return "", emit(j.New("type", "node:token", "id", "action", "text", "accepted"))
+		},
+		Emit: func(event *Object) error {
+			if event.Get("type") == "node:token" {
+				return stopped
+			}
+			return nil
+		},
+	}
+	if err := RunExecution(t.Context(), t.Context(), input, host); !errors.Is(err, stopped) || !closed || dispatched != 1 {
+		t.Fatal("uncertain dispatch boundary was not exercised", err, closed, dispatched)
+	}
+	var failure string
+	host.Emit = func(event *Object) error {
+		if event.Get("type") == "node:error" {
+			failure = text(event.Get("error"))
+		}
+		return nil
+	}
+	if err := RunExecution(t.Context(), t.Context(), input.Copy().Merge(j.New("interrupted", []any{"action"})), host); err != nil || dispatched != 1 || !strings.Contains(failure, "not repeated") {
+		t.Fatal("uncertain action was repeated or hidden", err, dispatched, failure)
+	}
+	checkpoint, err := os.ReadFile(executionCheckpointPath(cwd, "uncertain-result", "action", ""))
+	if err != nil || !strings.Contains(string(checkpoint), "call:0:run") {
+		t.Fatal("uncertain intent was lost", err, string(checkpoint))
+	}
+}
+
+func TestExecutionHostPreservesEquivalentUntilIterationLimits(t *testing.T) {
+	for _, limit := range []struct {
+		value any
+		calls int
+	}{{"2", 2}, {2.5, 3}} {
+		t.Run(j.String(limit.value), func(t *testing.T) {
+			until := j.New("id", "repeat", "label", "Repeat", "type", "until", "config", j.New("maxIterations", limit.value, "stopStepId", "action", "stopPath", "stop"), "body", []any{hostTestStep()})
+			calls, output := 0, ""
+			err := RunExecution(t.Context(), t.Context(), j.New("steps", []any{until}), ExecutionHost{
+				Execute: func(call, step *Object, control *ExecutionControl, emit func(*Object) error) (string, error) {
+					calls++
+					call.Set("dispatched", true)
+					return `{"stop":false}`, nil
+				},
+				Emit: func(event *Object) error {
+					if event.Get("type") == "node:complete" && event.Get("id") == "repeat" {
+						output = text(event.Get("output"))
+					}
+					return nil
+				},
+			})
+			if err != nil || calls != limit.calls || output != "Not approved after "+j.String(limit.value)+" iterations — skipping" {
+				t.Fatal("until iteration normalization changed", err, calls, output)
+			}
+		})
 	}
 }
 
