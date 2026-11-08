@@ -77,7 +77,7 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 		expect(read.text).toContain("user: user-1")
 		for (const entity of saved.relations) expect(read.text).toContain(entity.target)
 		expect(read.text).toContain(example.text)
-		expect(readFileSync(join(directory, "memories", `${saved.id}.md`), "utf8")).toBe(read.text)
+		expect(readFileSync(join(directory, "memories", `${saved.id}/record.md`), "utf8")).toBe(read.text)
 
 		const enriched = decode<{ outcome: string; text: string; time: { date: string }; relations: unknown[] }>(
 			await exposure.execute("mcp__songya__save_memory", {
@@ -90,7 +90,7 @@ it("delivers Songya guidance and saves its direct example through Clara's actual
 		expect(enriched.text).toBe(`${example.text}\n\nThey first tried it on 31 December 2024.`)
 		expect(enriched.time).toEqual({ date: "2024-12-31", earliest: null, latest: null })
 		expect(enriched.relations).toEqual(saved.relations)
-		const memoryPath = join(directory, "memories", `${saved.id}.md`)
+		const memoryPath = join(directory, "memories", `${saved.id}/record.md`)
 		const beforeUnchanged = readFileSync(memoryPath, "utf8")
 		const unchanged = decode<{ outcome: string; changed_fields: string[]; diagnostics: { message: string }[] }>(
 			await exposure.execute("mcp__songya__save_memory", { id: saved.id, user: "user-1" }),

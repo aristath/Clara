@@ -6,7 +6,7 @@ import { currentUserId } from "../core/users"
 import { interpretationCall } from "./interpretation-engine"
 import { startLiveRunStream } from "./live-run-streams"
 import { pumpRun } from "./runner"
-import type { ExecutionEvent, ExecutionStep, ExecutionTarget, PlaybookExecutionResumeState } from "./execution-types"
+import type { ExecutionEvent, ExecutionStep, ExecutionTarget } from "$lib/types/playbook-execution"
 
 // Exercise the actual registered runner, single canonical store and native
 // capabilities. Tests supply disposable definitions and keep their assertions.
@@ -17,7 +17,7 @@ export async function collectNativeExecution(
 		signal?: AbortSignal
 		initialOutputs?: Record<string, string>
 		reasoningEffort?: string | null
-		resume?: Pick<PlaybookExecutionResumeState, "completedOutputs">
+		resume?: { completedOutputs: Map<string, string> }
 	} = {},
 ): Promise<ExecutionEvent[]> {
 	const definitionStep = (step: ExecutionStep): Record<string, unknown> => {

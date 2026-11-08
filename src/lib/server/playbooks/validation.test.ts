@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { lintPlaybookDefinition, validatePlaybookDefinition } from "./validation"
+import { interpretationCall } from "./interpretation-engine"
+import type { DefinitionLintResult, PlaybookDefinition } from "$lib/types/playbook"
+
+const validatePlaybookDefinition = (value: unknown) => interpretationCall<PlaybookDefinition>("validate", [value])
+const lintPlaybookDefinition = (value: unknown) => interpretationCall<DefinitionLintResult>("lint", [value])
 
 describe("validatePlaybookDefinition", () => {
 	it("preserves literal input declarations in durable definitions and rejects invalid names", () => {

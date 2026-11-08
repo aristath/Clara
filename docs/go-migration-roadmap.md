@@ -321,8 +321,20 @@ is no longer the chat execution or resource-admission authority.
 ### M4 — Complete playbook execution, including JavaScript
 
 Native playbook storage, validation, interpretation, coordination and queue policy
-already exist. Remaining work includes `playbooks/orchestrator-runner.ts`,
-execution-driver callbacks, manual runs and the actual JavaScript engine.
+already exist. The integrated M4.1/M4.2 candidate moves registered execution and
+callbacks into Go and executes root JavaScript and module helpers through the
+same native executable. Its final combined qualification and release are pending;
+the existing Node queue and physical/data adapters retain their later boundaries.
+
+Qualified M4.1 dependency `6d02a65d`
+includes the callback/parity and run-stream visibility corrections.
+See the [execution handoff](go-playbook-execution-handoff.md).
+
+The M4.2 candidate removes the Node VM
+execution graph after porting the meaningful predecessor coverage. The actual
+79-case identity/image/video workflow suite passes, including interruption and
+cancellation; final same-source reviews, the combined gate and deployment remain.
+See the [JavaScript handoff](go-javascript-handoff.md).
 
 - [ ] **M4.1** Move model, shell, tool, nested-playbook and media callbacks,
       execution actions, run streams and cancellation into Go. Retain existing

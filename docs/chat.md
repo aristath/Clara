@@ -154,6 +154,24 @@ seen merely because a message fetch, background tab, or sidebar is open.
 
 ## Chat history actions
 
+On chat pages, the systembar shows context usage, for example
+**42k / 128k · 33%**. Clara measures the current prepared input after history and
+recall are ready, using the loaded model's tokenizer and chat template. This
+includes current instructions, recalled memories, tool definitions and retained
+history (including media); it excludes unsent drafts. The measurement is cached
+in the open view until its history, model or context settings change. Tap the
+counter for the exact count, model and measurement time, or **Refresh count** to
+include newer external instructions, memories or model configuration.
+
+The sidebar's **Count context** action measures any unlocked chat, including
+inactive and archived chats, without navigating to it, generating a reply or
+marking messages read. Counting never loads or switches models. A cold model,
+reserved GPU or unsupported tokenizer produces an explanation rather than zero.
+Until a measurement is available, the footer retains the last model-reported
+request usage (input plus output), labelled in its tooltip. That reported value
+is remembered per chat in this browser; clearing a chat or changing its model
+clears it. Locked chats hide the counter and reject counting requests.
+
 The chat options menu offers **Export Markdown** and **Export PDF**. Both download
 the complete saved conversation, including older messages hidden behind **Load
 more**. Exports contain user messages and Clara's public responses; reasoning,

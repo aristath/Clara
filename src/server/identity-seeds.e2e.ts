@@ -5,7 +5,7 @@ import { interpretationCall } from "$lib/server/playbooks/interpretation-engine"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
 import { randomUUID } from "node:crypto"
 import type OpenAI from "openai"
 import type { ToolContext, ToolPublication, ToolResult } from "$lib/server/tools/types"
@@ -41,6 +41,49 @@ async function invokeTool(name: string, args: Record<string, unknown>, context: 
 		publications,
 	})
 }
+// Pause the real transport after canonical completion, before its acknowledgement.
+async function interruptibleRun(playbookId: string, runId: string, inputs: Record<string, unknown>) {
+	const providers = await import("./context-providers")
+	const publish = providers.contextProvider
+	const completion = Promise.withResolvers<string>()
+	const resumed = Promise.withResolvers<void>()
+	let held = false
+	const observer = vi.spyOn(providers, "contextProvider").mockImplementation(async (args, signal) => {
+		const result = await publish(args, signal)
+		if (
+			!held &&
+			args.provider === "playbook-transport" &&
+			args.id === runId &&
+			typeof args.line === "string" &&
+			args.line.startsWith("data: ")
+		) {
+			const event = JSON.parse(args.line.slice(6)) as { type: string; output?: string }
+			if (event.type === "node:complete" && typeof event.output === "string") {
+				held = true
+				completion.resolve(event.output)
+				await resumed.promise
+			}
+		}
+		return result
+	})
+	const pending = invokeTool(
+		"run_playbook",
+		{ playbook_id: playbookId, inputs },
+		{ parentJobId: runId },
+	) as Promise<ToolResult>
+	return {
+		pending,
+		output: Promise.race([
+			completion.promise,
+			pending.then((result) => {
+				throw new Error(`Playbook returned before completion: ${result.text}`)
+			}),
+		]),
+		release: () => resumed.resolve(),
+		restore: () => observer.mockRestore(),
+	}
+}
+
 const workspaces: string[] = []
 const catalogues: { id: string; description: string }[][] = []
 const ids: Record<string, string> = {}
@@ -58,6 +101,7 @@ const mp4 = Buffer.from(
 	"base64",
 )
 const videoGenerations: import("$lib/server/integrations/videogen").VideoRequest[] = []
+const videoInvocations: { args: Record<string, unknown>; resources: string[] }[] = []
 const videoReceipts = new Map<string, import("$lib/server/integrations/videogen").VideoJob>()
 const videoCancellations: string[] = []
 let holdVideo = false
@@ -183,7 +227,10 @@ beforeAll(async () => {
 		...(await vi.importActual<typeof import("$lib/server/integrations/videogen")>(
 			"$lib/server/integrations/videogen",
 		)),
-		submitVideo: (input: import("$lib/server/integrations/videogen").VideoRequest) => {
+		submitVideo: async (input: import("$lib/server/integrations/videogen").VideoRequest) => {
+			const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
+			const accepted = getToolJobStore().get(input.id)!
+			videoInvocations.push({ args: accepted.args, resources: accepted.resources })
 			videoGenerations.push(structuredClone(input))
 			const directory = join(root, "video-backend", input.id)
 			mkdirSync(directory, { recursive: true })
@@ -205,7 +252,7 @@ beforeAll(async () => {
 				},
 			}
 			videoReceipts.set(input.id, job)
-			return Promise.resolve(job)
+			return job
 		},
 		videoJobStatus: (id: string) => {
 			const job = videoReceipts.get(id)
@@ -391,6 +438,21 @@ beforeAll(async () => {
 		})
 		return result
 	})
+})
+
+afterEach(async () => {
+	// A terminal record can precede the queue's final guard release.
+	// Settle this fixture's physical runner before the next test admits work.
+	const { listActivePlaybookRuns } = await import("$lib/server/playbooks/run-guard")
+	await expect.poll(() => listActivePlaybookRuns()).toEqual([])
+	const { acknowledgeTool } = await import("$lib/server/tools/registry")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	// Each test has consumed its results, just as an application caller does.
+	while (publications.length) {
+		const publication = publications[0]
+		await runWithUserContext(publication.owner.userId, () => acknowledgeTool(publication))
+		publications.shift()
+	}
 })
 
 afterAll(async () => {
@@ -653,47 +715,45 @@ it("includes every catalog page and allows selecting images from later pages", a
 	}
 })
 
-it("replays the actual bundled pipeline after cleanup without rereading deleted files or invoking the agent again", async () => {
+it("recovers the actual bundled pipeline after cleanup without rereading deleted files or invoking the agent again", async () => {
 	selection = JSON.stringify([ids.best, ids.second])
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { loadSettings } = await import("$lib/server/core/settings")
-	const { getPlaybook } = await import("$lib/server/playbooks/definitions")
-	const { executePlaybook } = await import("$lib/server/playbooks/executor")
+	const { getAppHandle } = await import("$lib/server/core/app-store")
 	await runWithUserContext("user-1", async () => {
-		const settings = await loadSettings()
-		const definition = getPlaybook("identity-seeds")!
 		const runId = "recovery-probe"
-		const invokeEngine = () =>
-			executePlaybook(
-				definition,
-				settings,
-				undefined,
-				{ prompt: "Writing in a notebook, seated, side braid" },
-				"medium",
-				undefined,
-				{ runId },
+		const running = await interruptibleRun("identity-seeds", runId, {
+			prompt: "Writing in a notebook, seated, side braid",
+		})
+		try {
+			const output = await running.output
+			const checkpoint = join(
+				root,
+				"playbooks/artifacts/identity-seeds/.work",
+				interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
 			)
-		const first = invokeEngine()
-		let event = await first.next()
-		while (!event.done && event.value.type !== "node:complete") event = await first.next()
-		if (event.done || event.value.type !== "node:complete") throw new Error("Pipeline did not complete")
-		const output = event.value.output
-		const checkpoint = join(
-			root,
-			"playbooks/artifacts/identity-seeds/.work",
-			interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
-		)
-		expect(JSON.parse(output)).toHaveLength(2)
-		expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", runId))).toBe(false)
-		expect(existsSync(checkpoint)).toBe(true)
-		await first.return(undefined)
-		const before = requests.length
-		let replayed: string | undefined
-		for await (const item of invokeEngine()) if (item.type === "node:complete") replayed = item.output
-		expect(replayed).toBe(output)
-		expect(requests).toHaveLength(before)
-		expect(existsSync(checkpoint)).toBe(false)
-		expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", runId))).toBe(false)
+			expect(JSON.parse(output)).toHaveLength(2)
+			expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", runId))).toBe(false)
+			expect(existsSync(checkpoint)).toBe(true)
+			const before = requests.length
+			const previousPid = front.pid
+			await front.restart("SIGKILL")
+			expect(front.pid).not.toBe(previousPid)
+			running.release()
+			const result = await running.pending
+			expect(result).toMatchObject({ ok: true, data: { runId, status: "succeeded", final: true } })
+			const completions = getAppHandle()
+				.listPlaybookRunEvents(runId)
+				.filter((event) => event.eventType === "node:complete")
+			expect(completions).toHaveLength(1)
+			expect((completions[0].payload as { output: string }).output).toBe(output)
+			expect(requests).toHaveLength(before)
+			expect(existsSync(checkpoint)).toBe(false)
+			expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", runId))).toBe(false)
+		} finally {
+			running.release()
+			running.restore()
+			await running.pending
+		}
 	})
 })
 
@@ -1050,67 +1110,66 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 	settingChoices.set(scene, ids["house-table"])
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { getAppHandle } = await import("$lib/server/core/app-store")
-	const { getPlaybook } = await import("$lib/server/playbooks/definitions")
-	const { loadSettings } = await import("$lib/server/core/settings")
-	const { executePlaybook } = await import("$lib/server/playbooks/executor")
-	await runWithUserContext("user-1", async () => {
-		const runId = "image-recovery-probe",
-			definition = getPlaybook("generate-clara-image")!,
-			settings = await loadSettings()
-		getAppHandle().createPlaybookRun({
-			id: runId,
-			playbookId: definition.id,
-			mode: "manual",
-			runAsUserId: "user-1",
-			inputs: { prompt: scene },
+	const registryPath = join(root, "users/user-1/reference-entities.json")
+	const oldRegistry = readFileSync(registryPath, "utf8")
+	try {
+		await runWithUserContext("user-1", async () => {
+			const runId = "image-recovery-probe"
+			const running = await interruptibleRun("generate-clara-image", runId, { prompt: scene })
+			try {
+				const output = await running.output
+				expect(generations.at(-1)!.input_path).toBeUndefined()
+				const checkpoint = join(
+					root,
+					"playbooks/artifacts/generate-clara-image/.work",
+					interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
+				)
+				const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
+				expect(Object.keys(cache).length).toBeGreaterThan(1)
+				const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
+				await expect
+					.poll(() =>
+						getToolJobStore()
+							.listMetadata()
+							.filter((job) => job.owner.runId === runId),
+					)
+					.toEqual([])
+				const before = generations.length,
+					agentBefore = requests.length
+				writeFileSync(
+					registryPath,
+					JSON.stringify({
+						version: 1,
+						entities: [
+							{ id: "dog-1", name: "Changed dog", person: "Changed", aliases: ["Pup"], kind: "dog" },
+						],
+					}),
+				)
+				const previousPid = front.pid
+				await front.restart("SIGKILL")
+				expect(front.pid).not.toBe(previousPid)
+				running.release()
+				const result = await running.pending
+				expect(result).toMatchObject({ ok: true, data: { runId, status: "succeeded", final: true } })
+				const completions = getAppHandle()
+					.listPlaybookRunEvents(runId)
+					.filter((event) => event.eventType === "node:complete")
+				expect(completions).toHaveLength(1)
+				expect((completions[0].payload as { output: string }).output).toBe(output)
+				expect(generations).toHaveLength(before)
+				expect(requests).toHaveLength(agentBefore)
+				expect(existsSync(checkpoint)).toBe(false)
+				expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", runId))).toBe(false)
+			} finally {
+				running.release()
+				running.restore()
+				await running.pending
+			}
 		})
-		const invokeEngine = () =>
-			executePlaybook(definition, settings, undefined, { prompt: scene }, "medium", undefined, {
-				runId,
-			})
-		const first = invokeEngine()
-		let event = await first.next()
-		while (!event.done && event.value.type !== "node:complete") event = await first.next()
-		if (event.done || event.value.type !== "node:complete") throw new Error("Image pipeline did not complete")
-		const output = event.value.output
-		expect(generations.at(-1)!.input_path).toBeUndefined()
-		await first.return(undefined)
-		const checkpoint = join(
-			root,
-			"playbooks/artifacts/generate-clara-image/.work",
-			interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
-		)
-		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		expect(Object.keys(cache).length).toBeGreaterThan(1)
-		const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
-		await expect
-			.poll(() =>
-				getToolJobStore()
-					.listMetadata()
-					.filter((job) => job.owner.runId === runId),
-			)
-			.toEqual([])
-		const before = generations.length,
-			agentBefore = requests.length
-		const registryPath = join(root, "users/user-1/reference-entities.json")
-		const oldRegistry = readFileSync(registryPath, "utf8")
-		writeFileSync(
-			registryPath,
-			JSON.stringify({
-				version: 1,
-				entities: [{ id: "dog-1", name: "Changed dog", person: "Changed", aliases: ["Pup"], kind: "dog" }],
-			}),
-		)
-		let replayed: string | undefined
-		for await (const item of invokeEngine()) if (item.type === "node:complete") replayed = item.output
+	} finally {
 		writeFileSync(registryPath, oldRegistry)
-		expect(replayed).toBe(output)
-		expect(generations).toHaveLength(before)
-		expect(requests).toHaveLength(agentBefore)
-		expect(existsSync(checkpoint)).toBe(false)
-		expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", runId))).toBe(false)
-	})
-	settingChoices.delete(scene)
+		settingChoices.delete(scene)
+	}
 })
 
 it("retains an uncertain image receipt after its inner job is retired", async () => {
@@ -1189,6 +1248,74 @@ it("uses the supplied starting-frame prompt and its saved style for WAN", async 
 		expect(readFileSync(getAssetLocalPath(asset.id))).toEqual(mp4)
 	})
 	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", completed.runId))).toBe(false)
+})
+
+it("keeps ordered starting-frame options and fractional WAN duration at the native renderer", async () => {
+	const imageBefore = generations.length,
+		videoBefore = videoGenerations.length
+	const adapters = [{ id: "retroanime" }, { id: "darkbrush", strength: 0.3 }]
+	const completed = await generateClaraVideo({
+		prompt: "She waves",
+		start_frame_prompt: "Standing by a window",
+		start_frame_options: { adapters },
+		frames: 17,
+		fps: 12,
+	})
+	expect(completed.result.ok, completed.result.text).toBe(true)
+	expect(generations).toHaveLength(imageBefore + 1)
+	expect(videoGenerations).toHaveLength(videoBefore + 1)
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	await runWithUserContext("user-1", async () => {
+		const { getAppHandle } = await import("$lib/server/core/app-store")
+		const child = getAppHandle().getPlaybookRun(completed.child!.runId)!
+		expect(child).toMatchObject({
+			playbookId: "generate-clara-image",
+			inputs: { prompt: "Standing by a window", adapters },
+		})
+	})
+	const accepted = videoInvocations.at(-1)!
+	expect(accepted.resources).toEqual(["host:gpu-b60"])
+	expect(accepted.args).toMatchObject({
+		frames: 17,
+		duration_seconds: 17 / 12,
+		prompt: "She waves\n\nPurple retro anime style\n\nmonochrome ink wash style",
+		provenance: { video_recipe_sha256: expect.any(String) as unknown },
+	})
+	expect(accepted.args).not.toHaveProperty("entities")
+	expect(accepted.args.parameters).toMatchObject({ start_frame: accepted.args.start_frame })
+})
+
+it("uses an older cached single-style source without replacing it from current image metadata", async () => {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	await runWithUserContext("user-1", async () => {
+		const runId = "cached-video-source-probe"
+		const directory = join(root, "playbooks/artifacts/generate-clara-video/.work")
+		mkdirSync(directory, { recursive: true })
+		writeFileSync(
+			join(directory, interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""])),
+			JSON.stringify({
+				"call:1": JSON.stringify({
+					asset_id: ids.best,
+					tool: "generate_image",
+					style: { id: "paint", trigger: "Saved old paint", strength: 0.7 },
+				}),
+			}),
+		)
+		const before = generations.length
+		const completed = (await invokeTool(
+			"run_playbook",
+			{ playbook_id: "generate-clara-video", inputs: { prompt: "Motion", start_frame: ids.best } },
+			{ parentJobId: runId },
+		)) as ToolResult
+		expect(completed.ok, completed.text).toBe(true)
+		expect(generations).toHaveLength(before)
+		expect(videoGenerations.at(-1)).toMatchObject({
+			prompt: "Motion\n\nSaved old paint",
+			provenance: {
+				start_frame_styles: [{ asset_id: ids.best, id: "paint", trigger: "Saved old paint", strength: 0.7 }],
+			},
+		})
+	})
 })
 
 it.each([
@@ -1330,12 +1457,15 @@ it("uses MiniMax image references without resolving or injecting default text id
 	const completed = await generateClaraVideo({
 		prompt: scene,
 		model: "minimax-h3",
+		seed: "42",
 		reference_images: [ids.best],
 	})
 	expect(completed.result.ok, completed.result.text).toBe(true)
 	expect(completed.child).toBeUndefined()
 	expect(videoGenerations.at(-1)).toMatchObject({
 		prompt: scene,
+		seed: 42,
+		include_audio: true,
 		reference_images: [{ mime: "image/png" }],
 		provenance: { video_recipe_sha256: expect.any(String) as unknown },
 	})
@@ -1380,61 +1510,57 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 	const scene = "Clara drinks coffee at her table"
 	settingChoices.set(scene, ids["house-table"])
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	await runWithUserContext("user-1", async () => {
-		const { getAppHandle } = await import("$lib/server/core/app-store")
-		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
-		const { executePlaybook } = await import("$lib/server/playbooks/executor")
-		const { loadSettings } = await import("$lib/server/core/settings")
-		const runId = "video-recovery-probe",
-			definition = getPlaybook("generate-clara-video")!,
-			settings = await loadSettings()
-		getAppHandle().createPlaybookRun({
-			id: runId,
-			playbookId: definition.id,
-			mode: "manual",
-			runAsUserId: "user-1",
-			inputs: { prompt: scene },
+	try {
+		await runWithUserContext("user-1", async () => {
+			const { getAppHandle } = await import("$lib/server/core/app-store")
+			const runId = "video-recovery-probe"
+			const running = await interruptibleRun("generate-clara-video", runId, { prompt: scene })
+			try {
+				const output = await running.output
+				expect(videoGenerations.at(-1)!.start_frame).toBeDefined()
+				const checkpoint = join(
+					root,
+					"playbooks/artifacts/generate-clara-video/.work",
+					interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
+				)
+				const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
+				expect(Object.keys(cache).length).toBeGreaterThan(1)
+				const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
+				await expect
+					.poll(() =>
+						getToolJobStore()
+							.listMetadata()
+							.filter((job) => job.owner.runId === runId),
+					)
+					.toEqual([])
+				const before = videoGenerations.length,
+					imageBefore = generations.length,
+					agentBefore = requests.length
+				const previousPid = front.pid
+				await front.restart("SIGKILL")
+				expect(front.pid).not.toBe(previousPid)
+				running.release()
+				const result = await running.pending
+				expect(result).toMatchObject({ ok: true, data: { runId, status: "succeeded", final: true } })
+				const completions = getAppHandle()
+					.listPlaybookRunEvents(runId)
+					.filter((event) => event.eventType === "node:complete")
+				expect(completions).toHaveLength(1)
+				expect((completions[0].payload as { output: string }).output).toBe(output)
+				expect(videoGenerations).toHaveLength(before)
+				expect(generations).toHaveLength(imageBefore)
+				expect(requests).toHaveLength(agentBefore)
+				expect(existsSync(checkpoint)).toBe(false)
+				expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", runId))).toBe(false)
+			} finally {
+				running.release()
+				running.restore()
+				await running.pending
+			}
 		})
-		const invoke = () =>
-			executePlaybook(definition, settings, undefined, { prompt: scene }, "medium", undefined, {
-				runId,
-			})
-		const first = invoke()
-		let event = await first.next()
-		while (!event.done && event.value.type !== "node:complete") {
-			if (event.value.type === "node:error") throw new Error(event.value.error)
-			event = await first.next()
-		}
-		if (event.done || event.value.type !== "node:complete") throw new Error("Video playbook did not complete")
-		const output = event.value.output
-		expect(videoGenerations.at(-1)!.start_frame).toBeDefined()
-		await first.return(undefined)
-		const checkpoint = join(
-			root,
-			"playbooks/artifacts/generate-clara-video/.work",
-			interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
-		)
-		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		expect(Object.keys(cache).length).toBeGreaterThan(1)
-		const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
-		await expect
-			.poll(() =>
-				getToolJobStore()
-					.listMetadata()
-					.filter((job) => job.owner.runId === runId),
-			)
-			.toEqual([])
-		const before = videoGenerations.length,
-			agentBefore = requests.length
-		let replayed: string | undefined
-		for await (const item of invoke()) if (item.type === "node:complete") replayed = item.output
-		expect(replayed).toBe(output)
-		expect(videoGenerations).toHaveLength(before)
-		expect(requests).toHaveLength(agentBefore)
-		expect(existsSync(checkpoint)).toBe(false)
-		expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", runId))).toBe(false)
-	})
-	settingChoices.delete(scene)
+	} finally {
+		settingChoices.delete(scene)
+	}
 })
 
 it("retains an uncertain video receipt after its inner job is retired", async () => {
@@ -1446,7 +1572,10 @@ it("retains an uncertain video receipt after its inner job is retired", async ()
 		unknownVideo = false
 	}
 	expect(failed.result.ok).toBe(false)
-	expect(failed.result.data?.output).toMatchObject({ outcomeUnknown: true })
+	expect(failed.result.data?.output).toMatchObject({
+		outcomeUnknown: true,
+		video_job_id: expect.any(String) as unknown,
+	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
@@ -1465,7 +1594,7 @@ it("retains an uncertain video receipt after its inner job is retired", async ()
 			{ parentJobId: failed.runId },
 		)) as ToolResult
 		expect(replay.ok).toBe(false)
-		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true })
+		expect(replay.data?.output).toMatchObject({ outcomeUnknown: true, video_job_id: expect.any(String) as unknown })
 		expect(videoGenerations).toHaveLength(before)
 	})
 })
@@ -1484,6 +1613,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 	const scene = "Clara drinks coffee at her table"
 	settingChoices.set(scene, ids["house-table"])
 	holdVideo = true
+	let runningId: string | undefined
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	try {
 		await runWithUserContext("user-1", async () => {
@@ -1496,10 +1626,13 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 				triggeringUserId: "user-1",
 				body: { inputs: { prompt: scene } },
 			})
+			runningId = runId
 			const jobs = getToolJobStore()
-			let job: import("$lib/server/tools/jobs/store").ToolJob | undefined
+			let job: import("$lib/server/tools/jobs/store").ToolJobMetadata | undefined
 			for (let attempt = 0; attempt < 500; attempt++) {
-				job = jobs.list().find((item) => item.name === "video_render" && item.owner.runId === runId)
+				job = jobs
+					.listMetadata(["pending"])
+					.find((item) => item.name === "video_render" && item.owner.runId === runId)
 				if (job?.status === "pending") break
 				await new Promise((resolve) => setTimeout(resolve, 10))
 			}
@@ -1515,6 +1648,10 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 			expect(videoReceipts.get(job!.id)?.status).toBe("cancelled")
 		})
 	} finally {
+		if (runningId) {
+			const { cancelManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
+			cancelManualPlaybookRun("generate-clara-video", runningId)
+		}
 		holdVideo = false
 		settingChoices.delete(scene)
 	}

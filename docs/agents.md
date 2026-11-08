@@ -82,8 +82,8 @@ context explicitly. In that focused callback, a named agent supplies its system
 instructions and temperature in preference to `system_prompt`. The durable
 `toolResult(..., { durable: true })` job path uses the normal worker backend.
 
-Agent execution uses [worker workflows](../src/lib/server/tools/workflows/runtime.ts)
-and the [tool-loop adapter](../src/lib/server/llm/tool-loop.ts). Durable autonomy
+Agent execution uses [native workflows](../packages/core/domains/job_workflow.go)
+and the [native selected-model loop](../packages/core/domains/playbook_model.go). Durable autonomy
 uses the normal persistent chat path; automation `ask_clara` generates bounded
 reasoning without tools. The [playbook pipeline](playbooks.md) supports
 inline MAGI steps and the folder `magi()` helper through the same durable

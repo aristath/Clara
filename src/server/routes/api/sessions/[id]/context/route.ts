@@ -13,6 +13,8 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
 		if (!session) error(404, "Session not found")
 		const source = url.searchParams.get("source") ?? "sent"
 		if (source !== "sent" && source !== "preview") error(400, "Context source must be sent or preview")
+		const count = url.searchParams.get("count")
+		if (count && source !== "preview") error(400, "Token counting requires a current preview")
 		const temperature = url.searchParams.has("temperature")
 			? Number(url.searchParams.get("temperature"))
 			: undefined
@@ -21,7 +23,14 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
 		const snapshot =
 			source === "sent"
 				? readContextSnapshot(chatStore().directory, params.id)
-				: await previewChatContext(params.id, request.signal, session.agent_id ?? undefined, temperature)
+				: await previewChatContext(
+						params.id,
+						request.signal,
+						session.agent_id ?? undefined,
+						temperature,
+						!!count,
+					)
+		if (count === "only") return json({ count: snapshot?.tokenCount }, { headers: { "Cache-Control": "no-store" } })
 		return json({ snapshot }, { headers: { "Cache-Control": "no-store" } })
 	} catch (cause) {
 		if (cause instanceof ContextTemplateError) error(503, cause.message)

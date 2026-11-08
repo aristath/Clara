@@ -7,8 +7,9 @@ application boundary. Go also owns settings, identity, instructions, workspace f
 presence application APIs, together with events, todos, calendar projections and
 cooking tool policy. One embedded agenda composition serves their remaining
 Node callers. Go owns tool execution, host-wide resource leases, live run state,
-activity and transcript transports. Node retains chat orchestration, playbooks and service/device hosts scheduled for
-later handoffs. Clients share the same contracts. Inference and auxiliary
+activity and transcript transports. Go also executes JavaScript playbooks and their
+modules. Node retains physical callback handles, the playbook queue supervisor and
+service/device hosts scheduled for later handoffs. Clients share the same contracts. Inference and auxiliary
 services keep their separate process lifecycles.
 
 ## Runtime entry points
@@ -21,7 +22,7 @@ services keep their separate process lifecycles.
   opaque observations before admitting public work after restart.
 - [src/server/index.ts](../src/server/index.ts) listens on private
   `~/.clara/legacy-core.sock`. It consumes Go's trusted context and remains the
-  host for JavaScript playbooks and unmigrated background/device capabilities.
+  host for physical callback handles and unmigrated background/device capabilities.
   Go owns public chat launch, foreground and isolated model requests, queue
   dispatch and generic agents through its existing live-run and job owners.
   The [M3.8 handoff](go-chat-cutover-handoff.md) records qualification and release status.
@@ -201,8 +202,11 @@ are indexed separately as history, not current runtime specifications.
 ## Playbook pipelines
 
 `packages/playbook-runtime` owns definitions, execution coordination, queue state,
-checkpoints and run records. `src/lib/server/playbooks/` provides Core capability
-adapters, physical controls, live streams and the Node host for JavaScript playbooks.
+checkpoints and run records. Its `javascript` package evaluates editable scripts
+and helper modules. Go Core owns the callbacks; the existing physical-call host
+retains each VM process across Core replacement so script-local state and raw
+filesystem effects are not replayed. `src/lib/server/playbooks/` retains the queue
+supervisor and data/transport adapters.
 Playbooks and their run history use server-owned `playbook-runtime/` files and the
 Playbooks permission profile. They are distinct
 from user-owned automation rules and the tool-job/worker runtime; playbooks have

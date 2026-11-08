@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest"
-import { substitute } from "./substitute"
+import { interpretationCall } from "./interpretation-engine"
+
+function substitute(template: string, outputs: Map<string, string>, items: string[] = []): string {
+	return interpretationCall("substitute", [template, [...outputs], items])
+}
 
 describe("substitute — step output references", () => {
 	it("expands {{id.output}} when present", () => {

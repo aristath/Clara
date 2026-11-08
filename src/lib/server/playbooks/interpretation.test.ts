@@ -2,13 +2,6 @@ import { expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { decodeGoValues } from "../core/go-values.ts"
 import { interpretationCall } from "./interpretation-engine.ts"
-import {
-	validatePlaybookDefinition,
-	validatePlaybookRunAs,
-	validateVerbatimInputs,
-	lintPlaybookDefinition,
-} from "./validation.ts"
-import { substitute } from "./substitute.ts"
 import { normalizePlaybookInputs, serializePlaybookInputs } from "./input-values.ts"
 import { playbookContentHash } from "./hash.ts"
 import type { PlaybookDefinition, PlaybookInputs } from "@clara/shared"
@@ -37,20 +30,10 @@ it("preserves the frozen TypeScript interpreter through the production bridge an
 			const value = args[0],
 				definition = value as PlaybookDefinition
 			switch (c.op) {
-				case "validate":
-					return validatePlaybookDefinition(value)
-				case "run-as":
-					return validatePlaybookRunAs(value)
-				case "verbatim":
-					return validateVerbatimInputs(value)
-				case "lint":
-					return lintPlaybookDefinition(definition)
 				case "target":
 					return interpretationCall("target", [definition])
 				case "hash":
 					return playbookContentHash(definition)
-				case "substitute":
-					return substitute(value as string, new Map(args[1] as [string, string][]), args[2] as string[])
 				case "output":
 					return interpretationCall<string>("output", [value])
 				case "inputs":

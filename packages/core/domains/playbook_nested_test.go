@@ -2,6 +2,7 @@ package domains
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -11,6 +12,34 @@ import (
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestNativeNestedPlaybookRejectsRecursionAndPrecancelBeforeEffects(t *testing.T) {
+	for _, stack := range [][]any{{"parent"}, {"parent", "child"}} {
+		t.Run(fmt.Sprint(stack), func(t *testing.T) {
+			f := newPlaybookPumpFixture(t, false)
+			a := &playbookActions{p: f.pump, runID: "probe", request: j.New("playbookStack", stack)}
+			_, err := a.nested(t.Context(), j.New(), "parent", nil, "", nil)
+			ancestry := []string{}
+			for _, id := range append(stack, "parent") {
+				ancestry = append(ancestry, stringValue(id))
+			}
+			if err == nil || err.Error() != "Recursive playbook call: "+strings.Join(ancestry, " -> ") || len(f.operations) != 0 || len(f.starts) != 0 {
+				t.Fatal("recursive call reached child execution", err, f.operations, f.starts)
+			}
+		})
+	}
+	t.Run("parent stopped", func(t *testing.T) {
+		f := newPlaybookPumpFixture(t, false)
+		a := &playbookActions{p: f.pump}
+		ctx, cancel := context.WithCancelCause(t.Context())
+		stopped := errors.New("Parent stopped")
+		cancel(stopped)
+		_, err := a.nested(ctx, j.New(), "identity-seeds", nil, "", nil)
+		if !errors.Is(err, stopped) || len(f.operations) != 0 || len(f.starts) != 0 {
+			t.Fatal("pre-cancelled call reached child execution", err, f.operations, f.starts)
+		}
+	})
+}
 
 func TestNativeToolPlaybookPreservesItsParentInputsScopeAndSettlement(t *testing.T) {
 	for _, explicit := range []bool{false, true} {

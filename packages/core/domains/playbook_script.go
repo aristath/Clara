@@ -142,17 +142,21 @@ func (s *playbookScript) callback(ctx context.Context, call javascript.Call) (an
 	cached, pending, publications := s.state.Get(call.ID), s.state.Get(call.ID+":run"), s.state.Get(call.ID+":publications")
 	s.mu.Unlock()
 	id := s.id + "/" + call.ID
-	frame, err := s.a.lookupFrame(id, j.New("domain", "playbook-action", "user", s.a.p.user, "callId", id, "semantic", s.semantic+"/"+call.ID))
+	frame, err := s.a.lookupFrame(id, nil)
 	if err != nil {
 		return nil, err
+	}
+	retained := frame != nil
+	if frame == nil {
+		frame = j.New("domain", "playbook-action", "user", s.a.p.user, "callId", id, "semantic", s.semantic+"/"+call.ID)
 	}
 	if err := s.a.retainChild(s.frame, id); err != nil {
 		return nil, err
 	}
-	// A surviving raw receipt can reconcile a replaced Core. Without that
-	// observation, the original checkpoint policy preserves an uncertain intent.
+	// The original call is retained before its intent. A replacement Core can
+	// resume preparation in the surviving VM; an older intent alone stays unknown.
 	preflightPending := pending
-	if frame.Has("prepared") {
+	if retained {
 		preflightPending = nil
 	}
 	plan, err := s.a.p.x.handler.playbookInterpret("helper-checkpoint", kind, call.ID, cached, preflightPending, call.Recoverable)
@@ -198,6 +202,11 @@ func (s *playbookScript) callback(ctx context.Context, call javascript.Call) (an
 		return finish(output)
 	}
 	if objectValue(plan).Get("intent") == true {
+		if !retained {
+			if err := s.a.p.x.retainInvocationFrame(s.a.p.x.host.ObservationContext(), s.a.p.user, frame); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.save(func(state *j.Object) { state.Set(call.ID+":run", "started") }); err != nil {
 			return nil, err
 		}

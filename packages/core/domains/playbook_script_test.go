@@ -15,6 +15,46 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
+func TestNativePlaybookStructuredResultKeepsAttachmentsAndRejectsOrdinaryJSON(t *testing.T) {
+	f := nativeScriptFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("unexpected model request") })
+	result := j.New("ok", true, "text", "Saved image", "data", j.New("asset_id", "image-1"),
+		"attachments", []any{j.New("assetId", "image-1", "alt", "Clara")})
+	dir := stringValue(objectValue(f.request.Get("playbook")).Get("cwd"))
+	if err := os.WriteFile(filepath.Join(dir, "playbook.js"), []byte("await finish("+string(j.Encode(result))+");"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	status, err := f.pump.runNative(t.Context(), f.request)
+	output := f.call("getPlaybookStepOutput", "run", "script")
+	if err != nil || status != "done" || !j.DeepEqual(decodeToolPlaybookResult(output), result) {
+		t.Fatal("structured result lost its data or image attachments", status, err, output)
+	}
+	for _, output := range []string{"hello", `[{"id":"reference-1"}]`, `{"ok":true,"text":"ordinary JSON"}`,
+		`{"type":"playbook-result","result":{}}`, "null"} {
+		if decodeToolPlaybookResult(output) != nil {
+			t.Fatal("ordinary output became a structured tool result", output)
+		}
+	}
+}
+
+func TestNativePlaybookHelperKeepsItsOneSecondShellTimeoutError(t *testing.T) {
+	f := nativeScriptFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("unexpected model request") })
+	nativePlaybookProcessTransport(t, f.pump.x.handler, nil)
+	dir := stringValue(objectValue(f.request.Get("playbook")).Get("cwd"))
+	for name, source := range map[string]string{
+		"playbook.js": `await run("wait.sh", {timeoutSeconds: 1});`,
+		"wait.sh":     "sleep 5",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, err := f.pump.runNative(t.Context(), f.request)
+	run := objectValue(f.call("getPlaybookRun", "run"))
+	if err != nil || status != "error" || run.Get("status") != "failed" || !strings.Contains(stringValue(run.Get("error")), "timed out after 1s") {
+		t.Fatal("shell helper did not retain its original timeout error", status, err, run.Get("error"))
+	}
+}
+
 func TestNativePlaybookReadFailureKeepsFilesystemMetadata(t *testing.T) {
 	root := t.TempDir()
 	h := New(root, "", "user-1", nil)

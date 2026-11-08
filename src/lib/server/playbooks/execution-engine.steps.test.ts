@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, vi } from "vitest"
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ExecutionEvent, ExecutionTarget } from "./execution-types"
+import type { ExecutionEvent, ExecutionTarget } from "$lib/types/playbook-execution"
 import { collectNativeExecution } from "./native-execution-test-support"
 import type { Settings } from "$lib/types/settings"
 

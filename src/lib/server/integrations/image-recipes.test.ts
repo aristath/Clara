@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { PLAYBOOKS_DIR } from "../core/paths"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { readImageRecipe, imageAvailability, imageCatalogValues } from "./image-recipes"
-import { imageToolDefinition } from "../playbooks/image-tool-definition"
+import { builtinToolDefinition } from "../tools/native-registry"
 import { runCommand } from "./shell-exec"
 vi.mock("./shell-exec", async (original) => ({
 	...(await original<typeof import("./shell-exec")>()),
@@ -76,12 +76,12 @@ it("derives model labels and arbitrary pipeline controls from editable definitio
 			],
 		},
 	])
-	const tool = imageToolDefinition("generate_image")
+	const tool = builtinToolDefinition("generate_image")
 	expect(tool).toMatchObject({
 		function: { parameters: { properties: { model: { enum: ["sketch"] }, brush: { enum: ["soft"] } } } },
 	})
 	put("brushes.json", [{ id: "new", name: "New brush" }])
-	expect(imageToolDefinition("edit_image")).toMatchObject({
+	expect(builtinToolDefinition("edit_image")).toMatchObject({
 		function: { parameters: { properties: { brush: { enum: ["new"] } } } },
 	})
 })
@@ -95,7 +95,7 @@ it("keeps healthy definitions usable when another pipeline is damaged", () => {
 	expect(catalog.models.find((model) => model.id === "sketch")?.fields).toHaveLength(1)
 	expect(catalog.models.find((model) => model.id === "broken")?.available).toBe(false)
 	expect(catalog.warnings[0]).toContain("damaged")
-	expect(imageToolDefinition("generate_image")).toMatchObject({
+	expect(builtinToolDefinition("generate_image")).toMatchObject({
 		function: { parameters: { properties: { model: { enum: ["sketch"] } } } },
 	})
 })
@@ -159,7 +159,7 @@ it("keeps large ordered catalog choices out of tool enums and filters incompatib
 	expect(readImageRecipe().models[0]).toMatchObject({
 		fields: [{ choices: [{ id: "soft", strength: 0.7, tags: ["pencil"] }], min: 0, max: 2 }],
 	})
-	const definition = imageToolDefinition("generate_image")
+	const definition = builtinToolDefinition("generate_image")
 	expect(JSON.stringify(definition)).not.toContain('"soft"')
 	expect(definition).toMatchObject({
 		function: {
@@ -258,7 +258,7 @@ it("groups preset combinations while retaining manual adapters only in the edito
 			expect(values).not.toContain(hidden)
 	}
 	for (const name of ["generate_image", "edit_image"] as const) {
-		const tool = imageToolDefinition(name)
+		const tool = builtinToolDefinition(name)
 		expect(tool).toMatchObject({
 			function: {
 				parameters: {
@@ -295,10 +295,10 @@ it("hides generation-only properties without hiding manual controls or editing p
 		fields: [{ key: "brush", label: "Brush", catalog: "brushes.json" }],
 		properties: { generate: { brush: { type: "string", agent: false } }, edit: { brush: { type: "string" } } },
 	})
-	const generated = imageToolDefinition("generate_image")
+	const generated = builtinToolDefinition("generate_image")
 	expect(generated).toMatchObject({ function: { parameters: { properties: {} } } })
 	expect(generated.type === "function" && Object.keys(generated.function.parameters?.properties ?? {})).toEqual([])
-	expect(imageToolDefinition("edit_image")).toMatchObject({
+	expect(builtinToolDefinition("edit_image")).toMatchObject({
 		function: { parameters: { properties: { model: { enum: ["sketch"] }, brush: { enum: ["soft"] } } } },
 	})
 	expect(readImageRecipe().models[0].fields[0]).toMatchObject({ key: "brush", options: ["soft"] })

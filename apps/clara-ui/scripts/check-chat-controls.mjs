@@ -67,6 +67,10 @@ const updates = [],
 	regenerations = [],
 	audio = [],
 	contextReads = []
+const contextCounts = []
+let countedTokens = null
+let holdCount = false,
+	releaseCount
 const settings = {
 	defaultModel: "fixture-model",
 	reasoningLevels: ["low", "high"],
@@ -222,6 +226,24 @@ try {
 				recalls++
 				return recalls === 1 ? json({ message: "Recall temporarily unavailable" }, 503) : json({ ok: true })
 			}
+			if (url.searchParams.get("count") === "only") {
+				contextCounts.push(path)
+				if (holdCount)
+					await new Promise((resolve) => {
+						releaseCount = resolve
+					})
+				return json({
+					count: {
+						tokens: countedTokens,
+						model: "physical-model",
+						contextWindow: 128000,
+						capturedAt: Date.now(),
+						...(countedTokens === null
+							? { error: "Load the selected model to count its context tokens" }
+							: {}),
+					},
+				})
+			}
 			contextReads.push({
 				source: url.searchParams.get("source"),
 				temperature: url.searchParams.get("temperature"),
@@ -306,8 +328,17 @@ try {
 	await page.goto(base + "/chat?session=controls-chat")
 	const controls = page.locator(".chat-controls"),
 		dialog = page.locator(".chat-control-dialog"),
-		history = page.locator(".chat-history")
+		history = page.locator(".chat-history"),
+		counter = page.locator(".chat-context-counter"),
+		counterText = async (expected) => {
+			await page.waitForFunction(
+				(expected) => document.querySelector(".chat-context-counter")?.textContent.trim() === expected,
+				expected,
+			)
+		}
 	await history.getByText("Private transcript sentinel", { exact: true }).waitFor()
+	await counter.waitFor({ state: "visible" })
+	await counterText("— / 10k")
 	assert.equal(await controls.locator(":scope > button:visible").count(), 2)
 	assert.equal(await controls.getByRole("combobox", { name: "Reasoning level", exact: true }).isVisible(), false)
 	assert.ok(subscriptions > 0)
@@ -334,12 +365,18 @@ try {
 				chat.modelContexts = modelContexts
 				chat.session = { ...chat.session, chat_brain: brain }
 				chat.contextUsage = tokens === null ? null : { totalTokens: tokens }
+				chat.contextMeasurement = null
 			},
 			{ contextSize, modelContexts, brain, tokens },
 		)
 	}
 	await contextDetail(4096, { "fixture-model": 10000 })
 	await dialog.getByText("1,024 of 4,096 tokens", { exact: true }).waitFor()
+	await counterText("1k / 4.1k · 25%")
+	await contextDetail(200000, { "fixture-model": 128000 }, "normal", 42000)
+	await counterText("42k / 128k · 33%")
+	await contextDetail(10000, { "fixture-model": 10000 }, "normal", 12500)
+	await counterText("12.5k / 10k · 125%")
 	await contextDetail(20000, { "fixture-model": 10000 })
 	await dialog.getByText("1,024 of 10,000 tokens", { exact: true }).waitFor()
 	await contextDetail(4096, {})
@@ -348,10 +385,13 @@ try {
 	await dialog.getByText("1,024 of 10,000 tokens", { exact: true }).waitFor()
 	await contextDetail(0, { "fixture-model": 10000, "inner-model": 2048 }, "subconscious")
 	await dialog.getByText("1,024 of 2,048 tokens", { exact: true }).waitFor()
+	await counterText("1k / 2k · 50%")
 	await contextDetail(0, {}, "normal", 0)
 	await dialog.getByText("0 tokens", { exact: true }).waitFor()
+	await counterText("0")
 	await contextDetail(0, {}, "normal", null)
 	await dialog.getByText("No context usage reported yet", { exact: true }).waitFor()
+	await counterText("—")
 	await dialog.getByRole("slider", { name: "Temperature", exact: true }).fill("1.25")
 	assert.equal(await page.evaluate(() => localStorage.getItem("clara.chatTemperature.v2")), "1.25")
 	assert.equal(await page.evaluate(() => window.notificationPermissions), 0)
@@ -388,7 +428,47 @@ try {
 		.waitFor()
 	assert.equal(await page.locator('.chat-menu [aria-label="Unread replies"]').count(), 1)
 	await page.getByRole("button", { name: "Close menu", exact: true }).click()
-	await open("Inspect context")
+	await contextDetail(200000, { [settings.defaultModel]: 128000 }, "normal", 42000)
+	await counterText("42k / 128k · 33%")
+	await page.getByRole("textbox", { name: "Message", exact: true }).fill("An unsent draft")
+	await counterText("42k / 128k · 33%")
+	await page.getByRole("textbox", { name: "Message", exact: true }).fill("")
+	assert.equal(contextReads.length, 0, "Automatic counts do not download private context snapshots")
+	for (const width of [320, 390, 1280]) {
+		await page.setViewportSize({ width, height: 844 })
+		const box = await counter.boundingBox()
+		assert.ok(box.x >= 0 && box.x + box.width <= width)
+		assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+		assert.ok(await page.locator(".system-summary").evaluate((button) => button.scrollWidth <= button.clientWidth))
+		if (width <= 390) await page.screenshot({ path: `/tmp/clara-chat-context-${width}.png` })
+	}
+	await contextDetail(0, {}, "normal", null)
+	await counter.click()
+	await dialog.getByText("Load the selected model to count its context tokens", { exact: true }).waitFor()
+	countedTokens = 4321
+	await dialog.getByRole("button", { name: "Refresh count", exact: true }).click()
+	await dialog.getByText(/4,321 of 128,000 tokens · physical-model/).waitFor()
+	await counterText("4.3k / 128k · 3%")
+	assert.match(await counter.getAttribute("title"), /Prepared input for physical-model/)
+	const measuredCalls = contextCounts.length
+	await page.waitForTimeout(1200)
+	assert.equal(contextCounts.length, measuredCalls, "Polling must reuse an unchanged measured count")
+	assert.equal(
+		await page.evaluate(async () => {
+			const { default: Alpine } = await import("/vendor/alpine.min.js")
+			const chat = Alpine.store("chatView").current,
+				previous = chat.historyRevision
+			chat.historyRevision = previous + "-changed"
+			const text = chat.contextReadout.text
+			chat.historyRevision = previous
+			return text
+		}),
+		"—",
+		"History changes invalidate the prepared measurement immediately",
+	)
+	countedTokens = null
+	await contextDetail(0, {}, "normal", null)
+	await dialog.getByRole("button", { name: "Inspect context", exact: true }).click()
 	await dialog.getByText("Exact system context", { exact: true }).waitFor()
 	assert.ok((await dialog.locator("pre").allTextContents()).includes("Exact user context\nSecond line"))
 	assert.ok(
@@ -474,6 +554,22 @@ try {
 	await dialog.getByRole("button", { name: "Remove privacy", exact: true }).click()
 	await dialog.waitFor({ state: "hidden" })
 	assert.equal(session.private, false)
+	countedTokens = 4321
+	holdCount = true
+	await open("Count context")
+	while (!releaseCount) await page.waitForTimeout(10)
+	session.private = true
+	session.locked = true
+	await dialog.waitFor({ state: "hidden" })
+	await counter.waitFor({ state: "hidden" })
+	releaseCount()
+	holdCount = false
+	countedTokens = null
+	await page.waitForTimeout(50)
+	assert.equal(await dialog.isVisible(), false, "A late count cannot reopen a locked chat")
+	session.locked = false
+	session.private = false
+	await history.getByText("Private transcript sentinel", { exact: true }).waitFor()
 	await open("Inspect context")
 	await dialog.getByText("Exact system context", { exact: true }).waitFor()
 	session.private = true
@@ -495,6 +591,7 @@ try {
 	})
 	await page.getByRole("button", { name: "New thought", exact: true }).click()
 	await history.getByText("New thought reply", { exact: true }).waitFor()
+	await counterText("123")
 	assert.equal(starts.at(-1).agentId, "persona")
 	assert.equal(starts.at(-1).temperature, 1.25)
 	assert.equal((await page.evaluate(() => window.notifications)).length, 1)
@@ -502,6 +599,23 @@ try {
 		Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
 		document.dispatchEvent(new Event("visibilitychange"))
 	})
+	await page.reload()
+	await history.getByText("Agent reply", { exact: true }).waitFor()
+	await counterText("123")
+	await page.evaluate(async () => {
+		const { default: Alpine } = await import("/vendor/alpine.min.js")
+		const setItem = Storage.prototype.setItem
+		try {
+			Storage.prototype.setItem = function (key, value) {
+				if (key.startsWith("clara-ui-context:")) throw Error("Browser storage unavailable")
+				return setItem.call(this, key, value)
+			}
+			Alpine.store("chatView").current.rememberContextUsage({ totalTokens: 321 })
+		} finally {
+			Storage.prototype.setItem = setItem
+		}
+	})
+	await counterText("321")
 	// A remote lock also wins over a write response already in flight.
 	await open("Rename")
 	await dialog.getByRole("textbox", { name: "Chat name", exact: true }).fill("Pending private name")
@@ -512,6 +626,7 @@ try {
 	session.locked = true
 	await dialog.waitFor({ state: "hidden" })
 	await history.waitFor({ state: "hidden" })
+	await counter.waitFor({ state: "hidden" })
 	releaseRename()
 	await page.waitForTimeout(100)
 	assert.equal(await history.locator("clara-message").count(), 0)
@@ -519,6 +634,7 @@ try {
 	session.locked = false
 	session.private = false
 	await history.getByText("Agent reply", { exact: true }).waitFor()
+	await counter.waitFor({ state: "visible" })
 	const options = controls.locator(".chat-options-menu"),
 		toggle = controls.getByRole("button", { name: "Chat options", exact: true })
 	await toggle.click()
@@ -565,6 +681,11 @@ try {
 	await open("Clear messages")
 	await dialog.getByText("Clear all messages in this chat?", { exact: true }).waitFor()
 	await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+	await open("Clear messages")
+	await dialog.getByRole("button", { name: "Clear messages", exact: true }).click()
+	await dialog.waitFor({ state: "hidden" })
+	await counterText("—")
+	assert.equal(await page.evaluate(() => localStorage.getItem("clara-ui-context:controls-chat")), null)
 	await open("Delete chat")
 	await dialog.getByText("Delete this chat and its messages?", { exact: true }).waitFor()
 	await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
@@ -583,6 +704,23 @@ try {
 	assert.ok(newChatBounds.x + newChatBounds.width <= optionsBounds.x)
 	await newChat.click()
 	await page.waitForURL("**/chat?session=new-controls-chat")
+	await counterText("—")
+	await page.goto(base + "/more")
+	await page.getByRole("heading", { name: "More", exact: true }).waitFor()
+	await counter.waitFor({ state: "hidden" })
+	countedTokens = 7654
+	await page.getByRole("button", { name: "Open menu", exact: true }).click()
+	await page.locator(".chat-session-options summary").first().click()
+	const inactiveUrl = page.url(),
+		activeId = await page.evaluate(() => localStorage.getItem("clara.activeSessionId"))
+	await page
+		.locator(".chat-session-options[open]")
+		.getByRole("button", { name: "Count context", exact: true })
+		.click()
+	await dialog.getByText(/7,654 of 128,000 tokens · physical-model/).waitFor()
+	assert.equal(page.url(), inactiveUrl)
+	assert.equal(await page.evaluate(() => localStorage.getItem("clara.activeSessionId")), activeId)
+	await dialog.getByRole("button", { name: "Close chat dialog", exact: true }).click()
 	assert.deepEqual(errors, [])
 	console.log(
 		"PASS: session management and privacy; remote lock clears transcript and inspector; settings, reasoning, advanced tools; context source/export; recall retry; live subscription; notifications; media metadata/retry, regenerate idempotency, display and delete; host audio/download; persona and temperature forwarding; mobile layout.",

@@ -27,6 +27,41 @@ func runDirect(ctx context.Context, q Command, started func(int)) (Output, error
 	})
 }
 
+// Preserve the eight contracts of the retired playbook shell facade through the
+// native process owner it now uses directly. No Node interpreter is required.
+func TestPlaybookShellProcessContracts(t *testing.T) {
+	for _, c := range []struct {
+		name, command, cwd, stdout, stderr string
+		env                                map[string]any
+		timeout                            any
+		code                               int
+		timedOut                           bool
+	}{
+		{name: "stdout", command: "echo hello", stdout: "hello"},
+		{name: "stderr", command: "echo oops >&2", stderr: "oops"},
+		{name: "nonzero exit", command: "exit 7", code: 7},
+		{name: "working directory", command: "pwd", cwd: "/tmp", stdout: "/tmp"},
+		{name: "omitted timeout", command: "sleep 0.05; printf done", stdout: "done"},
+		{name: "zero timeout", command: "sleep 0.05; printf done", timeout: 0, stdout: "done"},
+		{name: "environment", command: `printf '%s' "$CLARA_USER_ID"`, env: map[string]any{"CLARA_USER_ID": "user-2"}, stdout: "user-2"},
+		{name: "one second timeout", command: "sleep 5", timeout: float64(1000), timedOut: true, stderr: "Command timed out"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			result := testCommand(t.Context(), Request{Command: c.command, Cwd: c.cwd, Env: c.env, TimeoutMs: c.timeout}, func(Event) bool { return true })
+			if strings.TrimSpace(result.Stdout) != c.stdout || strings.TrimSpace(result.Stderr) != c.stderr || result.TimedOut != c.timedOut || result.Cancelled {
+				t.Fatalf("shell result changed: %#v", result)
+			}
+			if c.timedOut {
+				if result.ExitCode != nil {
+					t.Fatal("timed-out process reported an ordinary exit", result)
+				}
+			} else if result.ExitCode == nil || *result.ExitCode != c.code {
+				t.Fatal("shell exit code changed", result)
+			}
+		})
+	}
+}
+
 func TestDirectCommandCanReplaceEnvironmentWithoutChangingItsParent(t *testing.T) {
 	t.Setenv("CLARA_PROCESS_TEST_INHERITED", "parent")
 	for _, replace := range []bool{false, true} {

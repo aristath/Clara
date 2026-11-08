@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 import type OpenAI from "openai"
 import { modelTestClient } from "../llm/http-test-support"
-import { createAgentToolContext } from "../playbooks/agent-tool-context"
 import { acknowledgeTool, callBuiltinTool, type ToolPublication } from "./registry"
 import { stopToolJobs } from "./jobs/service"
 import { callTestTool } from "./native-tool-test-support"
@@ -27,16 +26,17 @@ it("uses configured reasoning choices and the selected default through the actua
 	})
 	const scope = { profile: "playbooks" as const, settings: {} }
 	const context = {
-		...createAgentToolContext({
+		agentRuntime: {
 			client,
 			model: "selected-reasoning-model",
 			mcpHandles: [],
-			playbookId: "reasoning",
 			playbookCwd: process.cwd(),
-			toolPermissionScope: scope,
 			reasoningEffort: "quick",
 			reasoningSettings: { reasoningLevels: ["quick", "deep"], defaultReasoningEffort: "deep" },
-		}),
+		},
+		profile: scope.profile,
+		playbookId: "reasoning",
+		reasoningLevels: ["quick", "deep"],
 		permissionScope: scope,
 	}
 	expect(await callTestTool("spawn_clara_agent", { prompt: "Explicit", reasoning_effort: "deep" }, context)).toBe(
@@ -98,14 +98,15 @@ it.each(["model", "publication"])(
 		})
 		const scope = { profile: "playbooks" as const, settings: {}, sessionId }
 		const context = {
-			...createAgentToolContext({
+			agentRuntime: {
 				client,
 				model: "selected-model",
 				mcpHandles: [],
-				playbookId: "selected-playbook",
 				playbookCwd: directory,
-				toolPermissionScope: scope,
-			}),
+			},
+			profile: scope.profile,
+			playbookId: "selected-playbook",
+			sessionId,
 			permissionScope: scope,
 			invocation: {
 				callId: "outer-agent",
@@ -224,14 +225,14 @@ it("keeps the selected MCP generation through the actual native producer, Core r
 	const scope = { profile: "playbooks" as const, settings: {} }
 	const publications: ToolPublication[] = []
 	const context = {
-		...createAgentToolContext({
+		agentRuntime: {
 			client,
 			model: "selected-public-model",
 			mcpHandles: [selected],
-			playbookId: "selected-public",
 			playbookCwd: process.cwd(),
-			toolPermissionScope: scope,
-		}),
+		},
+		profile: scope.profile,
+		playbookId: "selected-public",
 		permissionScope: scope,
 		invocation: { callId: randomUUID(), owner: { userId: "user-1", runId: randomUUID(), workspace: process.cwd() } },
 		publications,

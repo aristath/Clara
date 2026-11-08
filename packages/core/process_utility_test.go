@@ -38,7 +38,7 @@ func TestJavaScriptPlaybookWorkerKeepsLazyPreparationConcurrencyAndValues(t *tes
 	root := t.TempDir()
 	file := filepath.Join(root, "playbook.js")
 	source := `const fs=require("node:fs"); fs.appendFileSync("counter","x");
-	const original={};
+	const original={toString(){fs.appendFileSync("unexpected-coercion","x");throw new Error("Exception must not be formatted");}};
 	try { await finish({toJSON(){throw original}}); throw new Error("Preparation unexpectedly succeeded"); }
 	catch(error) { if(error!==original) throw new Error("Preparation exception identity lost"); }
 	const first=tool("first",{"\ud800":NaN,negative:-0,infinite:Infinity});
@@ -148,6 +148,9 @@ func TestJavaScriptPlaybookWorkerKeepsLazyPreparationConcurrencyAndValues(t *tes
 	}
 	if value, err := os.ReadFile(filepath.Join(root, "counter")); err != nil || string(value) != "x" {
 		t.Fatal("root effect was repeated", string(value), err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "unexpected-coercion")); !os.IsNotExist(err) {
+		t.Fatal("caught exception was unexpectedly formatted", err)
 	}
 }
 

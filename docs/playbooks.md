@@ -740,9 +740,9 @@ Implementation:
 - [Native definitions and files](../packages/playbook-runtime/definitions.go),
   [definitions adapter](../src/lib/server/playbooks/definitions.ts),
   [folder file editing](../src/lib/server/playbooks/folder-files.ts).
-- [Orchestrator helpers](../src/lib/server/playbooks/orchestrator-runner.ts),
-  [declarative executor](../src/lib/server/playbooks/executor.ts), and
-  [execution engine](../src/lib/server/playbooks/execution-engine.ts).
+- [JavaScript runtime](../packages/playbook-runtime/javascript/runtime.go),
+  [native helper callbacks](../packages/core/domains/playbook_script.go), and
+  [registered execution](../packages/core/domains/playbook_execution.go).
 - [Queue worker](../src/lib/server/playbooks/queue-worker.ts),
   [manual runs](../src/lib/server/playbooks/manual-runs.ts), and
   [run store](../src/lib/server/playbooks/runtime-files/store.ts).

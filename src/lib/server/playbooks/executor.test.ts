@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { interpretationCall } from "./interpretation-engine"
-import type { ExecutionTarget } from "./execution-types"
+import type { ExecutionTarget } from "$lib/types/playbook-execution"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 
 const playbookToExecutionTarget = (value: PlaybookDefinition) => interpretationCall<ExecutionTarget>("target", [value])

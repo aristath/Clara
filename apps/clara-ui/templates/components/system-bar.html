@@ -18,12 +18,10 @@
 			ui-monospace,
 			monospace;
 	}
-	.clara-systembar .system-summary {
+	.clara-systembar .system-summary-row {
 		display: flex;
 		align-items: center;
-		justify-content: center;
-		gap: clamp(0.35rem, 1.5vi, 1rem);
-		font-size: clamp(11px, 3vi, 12px);
+		gap: 0.5rem;
 		box-sizing: border-box;
 		width: 100%;
 		max-width: 62rem;
@@ -32,6 +30,19 @@
 		padding: 0 0.65rem;
 		padding-inline-start: 3rem;
 		padding-inline-end: 2.5rem;
+	}
+	.clara-systembar .system-summary-row.with-context {
+		padding-inline-end: 0.65rem;
+	}
+	.clara-systembar .system-summary {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: clamp(0.35rem, 1.5vi, 1rem);
+		flex: 1;
+		min-width: 0;
+		height: 43px;
+		padding: 0;
 		border: 0;
 		background: transparent;
 		color: inherit;
@@ -39,6 +50,40 @@
 		cursor: pointer;
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
+	}
+	.system-summary .summary-content {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: clamp(0.35rem, 1.5vi, 1rem);
+		min-width: 0;
+	}
+	.with-context .summary-content {
+		flex-wrap: wrap;
+		align-content: flex-start;
+		row-gap: 0;
+		height: 43px;
+		overflow: hidden;
+	}
+	.with-context .summary-content > :is(.summary-brain, .summary-reading, .summary-more) {
+		display: inline-flex;
+		align-items: center;
+		flex: none;
+		max-width: 100%;
+		height: 43px;
+	}
+	.clara-systembar .chat-context-counter {
+		flex: none;
+		min-width: 0;
+		min-height: 43px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		cursor: pointer;
 	}
 	.system-summary .summary-reading {
 		display: inline-flex;
@@ -55,6 +100,12 @@
 	}
 	.system-summary .summary-brain {
 		flex: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.system-summary .summary-critical {
+		flex: none;
+		color: var(--clara-level-critical);
 	}
 	.system-summary .summary-more {
 		font-size: 11px;
@@ -211,30 +262,46 @@
 	@system-inspector-error.window="inspectorError = $event.detail; open()"
 >
 	{{template "voice-meters" .}}
-	<button
-		type="button"
-		class="system-summary button-plain"
-		aria-haspopup="dialog"
-		aria-controls="system-details"
-		:aria-expanded="opened"
-		:aria-label="summaryLabel"
-		@click="open()"
-	>
-		<span class="summary-brain" :title="brainLabel" x-text="'🧠 ' + brainText"></span>
-		<template x-for="reading in summaryReadings" :key="reading.id">
-			<span
-				class="summary-reading"
-				:data-level="level(reading)"
-				:data-status="status(reading)"
-				:title="reading.label + ': ' + formatted(reading)"
-			>
-				<span class="summary-caption" x-text="reading.summary || reading.label"></span
-				><span class="reading-value" x-text="formatted(reading)"></span>
+	<div class="system-summary-row" :class="{'with-context': !!contextCounter}">
+		<button
+			type="button"
+			class="system-summary button-plain"
+			aria-haspopup="dialog"
+			aria-controls="system-details"
+			:aria-expanded="opened"
+			:aria-label="summaryLabel"
+			@click="open()"
+		>
+			<span class="summary-content">
+				<span class="summary-brain" :title="brainLabel" x-text="'🧠 ' + brainText"></span>
+				<template x-for="reading in summaryReadings" :key="reading.id">
+					<span
+						class="summary-reading"
+						:data-level="level(reading)"
+						:data-status="status(reading)"
+						:title="reading.label + ': ' + formatted(reading)"
+					>
+						<span class="summary-caption" x-text="reading.summary || reading.label"></span
+						><span class="reading-value" x-text="formatted(reading)"></span>
+					</span>
+				</template>
+				<span class="summary-more" x-show="extraAlerts" x-text="'+' + extraAlerts" :title="alertText"></span>
 			</span>
-		</template>
-		<span class="summary-more" x-show="extraAlerts" x-text="'+' + extraAlerts" :title="alertText"></span>
-		<span aria-hidden="true">⌃</span>
-	</button>
+			<span class="summary-critical" x-show="alerts.length" :title="alertText" aria-hidden="true">!</span>
+			<span aria-hidden="true">⌃</span>
+		</button>
+		<button
+			type="button"
+			class="chat-context-counter button-plain"
+			x-show="contextCounter"
+			style="display: none"
+			:disabled="$store.chatView?.busy"
+			:aria-label="contextLabel"
+			:title="contextLabel"
+			@click="openContext()"
+			x-text="contextCounter?.text"
+		></button>
+	</div>
 	<span
 		class="system-activity"
 		role="status"
@@ -325,6 +392,30 @@
 	import { createClaraClient, resourceValue, resourceSeverity } from "/generated/client.min.js"
 	const clara = createClaraClient()
 	Alpine.data("systemBar", () => ({
+		get contextCounter() {
+			const chat = this.$store.chatView?.current
+			return this.$store.shell.path === "/chat" &&
+				this.profile &&
+				chat?.profile === this.profile &&
+				chat.session?.id === chat.selectedId &&
+				chat.session &&
+				!chat.session.locked &&
+				!chat.session.history_error
+				? chat.contextReadout
+				: null
+		},
+		get contextLabel() {
+			return (
+				"Count context. " +
+				(this.contextCounter?.detail ?? "No context usage reported yet") +
+				(this.contextCounter?.explanation ?? "") +
+				". Unsent drafts are not included."
+			)
+		},
+		openContext() {
+			if (this.contextCounter && !this.$store.chatView.busy)
+				this.$dispatch("manage-chat", { action: "count", session: this.$store.chatView.current.session })
+		},
 		profile: null,
 		canInspect: false,
 		opened: false,

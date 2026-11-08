@@ -2,17 +2,12 @@
 
 Actual TS predecessor: `0f30d6c1c16c2bb7eb8f4d83d64691bff7548547`.
 
-M4.1 remains pending final integrated review, main integration and deployment.
-The latest qualified callback/parity commit is `6dbe445c`, on the qualified
-physical-VM dependency `cd54c418`. Its normal gate passed 3,578 application tests,
-164 browser tests and all native race/vet/filesystem, types, lint, documentation
-and build checks. These intermediate commits do not complete either milestone.
-
-M4.2's final retirement dependency is being qualified separately. Its focused
-application ports cover the remaining identity/video/VM assertions before
-removing the old Node evaluator and its closed execution graph. Only qualified
-committed dependencies are consumed here. The SSE visibility correction described
-below has focused checks but still needs the final combined gate.
+M4.1 remains pending final combined qualification, main integration and deployment.
+The callback/parity and SSE visibility dependency `6d02a65d` passed normal hooks:
+3,581 application tests, 164 browser tests, native race/vet/filesystem, types,
+lint, documentation and build. The integrated M4.2 candidate removes the old
+Node evaluator after porting its meaningful identity/video/VM coverage.
+These intermediate checks do not complete either milestone.
 
 ## Ownership after the callback handoff
 
@@ -30,9 +25,10 @@ below has focused checks but still needs the final combined gate.
 | Full image/video provider orchestration                          | M4.4. Current physical providers remain behind retained outcomes; native callback/publication ownership does not create another provider or regenerate accepted work.                                     |
 
 The predecessor executor, driver, action handlers, Node VM runner and model-loop
-modules are a closed graph used only by the remaining predecessor tests. Their
-removal depends on the qualified M4.2 test-port/retirement commit; their presence
-in an earlier qualified commit is not an application fallback.
+modules are removed in the integrated candidate. Meaningful predecessor coverage
+now exercises the native owners and application entry points. Unused nested,
+activity, result and shell wrappers are also removed. Native fixtures use the
+existing shared execution types directly.
 
 ## Identities and permissions
 
@@ -93,13 +89,12 @@ writes, helper effects, callback results and cancellation. Module helpers own
 their descendant sessions; generic process, PTY and deliberately detached process
 semantics retain their existing defaults.
 
-M4.2's final dependency additionally addresses interruption between saving a
-helper intent and retaining prepared arguments. The original callback frame is
+JavaScript callback recovery addresses interruption between saving a helper
+intent and retaining prepared arguments. The original callback frame is
 retained before the intent, allowing the live VM to resume that same call.
 A legacy checkpoint intent without its original retained frame remains uncertain
 and is never blindly repeated. Preparation failures preserve the original caught
 JavaScript exception without coercing its custom `toString()` outside the VM.
-These final corrections still require qualified integration here.
 
 Initial checkpoint reads preserve the original typed error. A required absent or
 damaged checkpoint therefore reports repair without dispatching the script;

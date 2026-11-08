@@ -17,11 +17,17 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func nativeContextReadFixture(t *testing.T, effect func(context.Context, string, string, any) (any, error)) (*Handler, *j.Object, *atomic.Int32) {
+func nativeContextReadFixture(t *testing.T, effect func(context.Context, string, string, any) (any, error), tokenizer ...http.HandlerFunc) (*Handler, *j.Object, *atomic.Int32) {
 	t.Helper()
 	completions := &atomic.Int32{}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/api/token-count":
+			if len(tokenizer) > 0 {
+				tokenizer[0](w, r)
+			} else {
+				http.Error(w, "Tokenizer unavailable", 503)
+			}
 		case "/api/models":
 			jsonResponse(w, 200, []any{j.New("id", "preview-model", "context", float64(200000))})
 		case "/api/aliases":
@@ -55,6 +61,51 @@ func nativeContextReadFixture(t *testing.T, effect func(context.Context, string,
 		}
 	}
 	return h, fields, completions
+}
+
+func TestNativeChatCountMeasuresPreparedRequestAndKeepsPreviewOnTokenizerFailure(t *testing.T) {
+	var calls atomic.Int32
+	var submitted *j.Object
+	h, fields, completions := nativeContextReadFixture(t, func(_ context.Context, action, _ string, args any) (any, error) {
+		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" {
+			return j.New("handles", []any{}, "states", []any{}), nil
+		}
+		return nil, nil
+	}, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		submitted, _ = body(r)
+		switch calls.Load() {
+		case 1:
+			jsonResponse(w, 200, j.New("tokens", "4321", "model", "physical-model"))
+		case 2:
+			jsonResponse(w, 503, j.New("error", "Load the selected model to count its context tokens"))
+		default:
+			jsonResponse(w, 200, j.New("tokens", "broken"))
+		}
+	})
+	path := filepath.Join(stringValue(fields.Get("directory")), "chat.md")
+	before, _ := os.ReadFile(path)
+	input := j.New("domain", "chat-background", "command", "preview-context", "user", "user-1", "callId", "count",
+		"body", j.New("sessionId", "chat", "messages", []any{}, "countTokens", true))
+	for index := range 3 {
+		reply := h.privateCall(input.Copy().Merge(j.New("callId", "count-"+string(rune('a'+index)))))
+		snapshot := objectValue(reply.Get("result"))
+		count := objectValue(snapshot.Get("tokenCount"))
+		if reply.Has("error") || snapshot.Get("request") == nil || count == nil || count.Get("contextWindow") != float64(200000) {
+			t.Fatal("count lost its prepared preview", string(j.Encode(reply)))
+		}
+		if index == 0 {
+			if count.Get("tokens") != float64(4321) || count.Get("model") != "physical-model" || string(j.Encode(submitted)) != string(j.Encode(snapshot.Get("request"))) {
+				t.Fatal("token count did not use the exact normalized request", string(j.Encode(reply)), string(j.Encode(submitted)))
+			}
+		} else if count.Get("tokens") != nil || stringValue(count.Get("error")) == "" {
+			t.Fatal("unavailable or invalid count was reported as zero", string(j.Encode(count)))
+		}
+	}
+	after, _ := os.ReadFile(path)
+	if string(before) != string(after) || completions.Load() != 0 || calls.Load() != 3 {
+		t.Fatal("counting changed the transcript or generated a reply", completions.Load(), calls.Load())
+	}
 }
 
 func TestNativeChatPreviewPreservesOrderedSourcesToolsAndCleanupWithoutInference(t *testing.T) {

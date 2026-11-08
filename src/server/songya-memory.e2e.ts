@@ -159,7 +159,7 @@ it("durably enriches through the Songya API and MCP", async () => {
 	expect((await json<{ body: string }>(await context.request.get(`/api/memory/memories/${id}`))).body).toContain(
 		"joyful afterwards",
 	)
-	expect(readFileSync(join(root, "memory", "memories", `${id}.md`), "utf8")).toContain("joyful afterwards")
+	expect(readFileSync(join(root, "memory", "memories", `${id}/record.md`), "utf8")).toContain("joyful afterwards")
 	expect((await json<{ engine: string }>(await context.request.get("/api/memory/configuration"))).engine).toBe(
 		"songya",
 	)

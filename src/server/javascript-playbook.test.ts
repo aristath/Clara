@@ -168,7 +168,7 @@ it("keeps native helper calls concurrent when one helper releases the other", as
 
 it("preserves the original JavaScript exception from lazy helper preparation", async () => {
 	const completed = await execute(
-		install(`const original={};
+		install(`const original={toString(){throw new Error("Exception must not be formatted");}};
 		try { await finish({toJSON(){throw original}}); throw new Error("Preparation unexpectedly succeeded"); }
 		catch(error){if(error!==original)throw new Error("Original exception identity lost");}
 		await finish("recovered");`),
@@ -176,6 +176,132 @@ it("preserves the original JavaScript exception from lazy helper preparation", a
 	expect(completed.result).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
 	expect(completed.output).toBe('{"type":"playbook-result","result":"recovered"}')
 })
+
+it("keeps a completed foreach helper result and its child writes across Core replacement", async () => {
+	const definition = install("", {
+		"held.sh": 'printf ready > "$WORK/ready"; while [ ! -f "$WORK/release" ]; do sleep 0.01; done',
+	})
+	writeFileSync(
+		join(definition.directory, "playbook.js"),
+		`const fs=require("node:fs"); const result=await toolResult("foreach",${JSON.stringify({
+			items: ["a", "b"],
+			concurrency: 1,
+			body: {
+				tool: "write_file",
+				args: { path: join(definition.work, "counter"), content: { $loop: "item" }, append: true },
+			},
+		})}); console.log("foreach settled", result); await run("held.sh",{get env(){fs.writeFileSync(playbook.cwd+"/preparing","");while(!fs.existsSync(playbook.cwd+"/prepare-release")){};return {};}}); await finish(result);`,
+	)
+	const ready = Promise.withResolvers<void>()
+	const publish = contextProviders.contextProvider
+	const observer = vi.spyOn(contextProviders, "contextProvider").mockImplementation(async (args, signal) => {
+		const reply = await publish(args, signal)
+		if (
+			args.provider === "playbook-transport" &&
+			typeof args.line === "string" &&
+			args.line.includes("foreach settled")
+		)
+			ready.resolve()
+		return reply
+	})
+	const running = execute(definition)
+	try {
+		await Promise.race([
+			ready.promise,
+			running.then((completed) => {
+				throw new Error(`Foreach returned before progress: ${completed.result.text}`)
+			}),
+		])
+		await expect.poll(() => existsSync(join(definition.work, "preparing"))).toBe(true)
+		expect(readFileSync(join(definition.work, "counter"), "utf8")).toBe("ab")
+		await restartTestCoreOwner("SIGKILL")
+		writeFileSync(join(definition.work, "prepare-release"), "release")
+		writeFileSync(join(definition.work, "release"), "release")
+		const completed = await running
+		expect(completed.result, completed.result.text).toMatchObject({
+			ok: true,
+			data: { status: "succeeded", final: true },
+		})
+		expect(JSON.parse(completed.output!)).toMatchObject({
+			type: "playbook-result",
+			result: { ok: true, data: { completed: 2 } },
+		})
+		expect(readFileSync(join(definition.work, "counter"), "utf8")).toBe("ab")
+	} finally {
+		observer.mockRestore()
+		writeFileSync(join(definition.work, "prepare-release"), "release")
+		writeFileSync(join(definition.work, "release"), "release")
+		await running
+	}
+}, 20000)
+
+it("settles an accepted unawaited helper before completing the JavaScript run", async () => {
+	const definition = install('run("held.sh");', {
+		"held.sh":
+			'printf x >> "$WORK/counter"; printf ready > "$WORK/ready"; while [ ! -f "$WORK/release" ]; do sleep 0.01; done; printf "saved output"',
+	})
+	let settled = false
+	const running = execute(definition).then((result) => {
+		settled = true
+		return result
+	})
+	try {
+		await expect.poll(() => existsSync(join(definition.work, "ready"))).toBe(true)
+		expect(settled).toBe(false)
+		writeFileSync(join(definition.work, "release"), "release")
+		const completed = await running
+		expect(completed.result).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
+		expect(completed.output).toBe("saved output")
+		expect(readFileSync(join(definition.work, "counter"), "utf8")).toBe("x")
+	} finally {
+		writeFileSync(join(definition.work, "release"), "release")
+		await running
+	}
+}, 15000)
+
+it("retains a script failure while progress delivery is paused and Core is replaced", async () => {
+	const ready = Promise.withResolvers<void>()
+	const released = Promise.withResolvers<void>()
+	const publish = contextProviders.contextProvider
+	let held = false
+	const observer = vi.spyOn(contextProviders, "contextProvider").mockImplementation(async (args, signal) => {
+		const result = await publish(args, signal)
+		if (
+			!held &&
+			args.provider === "playbook-transport" &&
+			typeof args.line === "string" &&
+			args.line.startsWith("data: ")
+		) {
+			const event = JSON.parse(args.line.slice(6)) as { type: string; text?: string }
+			if (event.type === "node:token" && event.text?.includes("before")) {
+				held = true
+				ready.resolve()
+				await released.promise
+			}
+		}
+		return result
+	})
+	const running = execute(install('console.log("before"); await Promise.resolve(); throw new Error("script failed")'))
+	try {
+		await Promise.race([
+			ready.promise,
+			running.then(() => {
+				throw new Error("Run completed before progress was held")
+			}),
+		])
+		await new Promise((resolve) => setImmediate(resolve))
+		await restartTestCoreOwner("SIGKILL")
+		released.resolve()
+		const completed = await running
+		expect(completed.result).toMatchObject({ ok: false, data: { status: "failed", final: true } })
+		expect(completed.result.text).toContain("script failed")
+		expect(completed.run?.status).toBe("failed")
+	} finally {
+		released.resolve()
+		observer.mockRestore()
+		await running
+	}
+}, 15000)
 
 it("delivers console output across multiple retained process pages without dropping lines", async () => {
 	const delivered = vi.spyOn(contextProviders, "contextProvider")

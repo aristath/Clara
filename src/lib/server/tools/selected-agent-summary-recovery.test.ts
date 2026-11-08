@@ -2,7 +2,6 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, expect, it, vi } from "vitest"
 import { modelTestClient } from "../llm/http-test-support"
-import { createAgentToolContext } from "../playbooks/agent-tool-context"
 import { acknowledgeTool, callBuiltinTool, type ToolPublication } from "./registry"
 import { stopToolJobs } from "./jobs/service"
 import { CLARA_DIR } from "../core/paths"
@@ -67,14 +66,14 @@ it("repairs summary presentation after Core loss without repeating the selected 
 	const scope = { profile: "playbooks" as const, settings: {} }
 	const publications: ToolPublication[] = []
 	const context = {
-		...createAgentToolContext({
+		agentRuntime: {
 			client,
 			model: "summary-selected-model",
 			mcpHandles: [],
-			playbookId: "summary-repair",
 			playbookCwd: fixture.app,
-			toolPermissionScope: scope,
-		}),
+		},
+		profile: scope.profile,
+		playbookId: "summary-repair",
 		permissionScope: scope,
 		invocation: { callId: randomUUID(), owner: { userId: "user-1", runId: randomUUID(), workspace: fixture.app } },
 		publications,

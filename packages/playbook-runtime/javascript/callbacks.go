@@ -133,7 +133,7 @@ func (r *execution) prepareCall(method string, arguments []goja.Value) (Argument
 			arg = copy
 		}
 		if method == "finish" && i == 0 {
-			// This is the existing encodePlaybookResult JSON boundary, including
+			// This is the final structured-result JSON boundary, including
 			// custom toJSON behavior; undefined remains absent in its envelope.
 			envelope := r.vm.NewObject()
 			_ = envelope.Set("result", arg)

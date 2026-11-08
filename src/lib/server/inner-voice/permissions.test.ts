@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { defaultToolPermissions } from "@clara/shared"
 import { createRunToolExposure } from "../chat/tool-exposure"
-import { assertInnerPlaybookAllowed } from "./playbook-policy"
+import { toolPolicy } from "../chat/tool-policy"
 import { getPlaybook } from "../playbooks/definitions"
 import { appRoot } from "../core/app-root"
 import { permittedTools, type ToolPermissionScope } from "../tools/permissions"
@@ -143,11 +143,11 @@ it("allows editable media workflows while retaining capability permissions and r
 	cpSync(original, directory, { recursive: true })
 	const backend = getPlaybook("generate-clara-image", { corePlaybookDir: root, userPlaybookDir: join(root, "user") })
 	if (!backend) throw new Error("Fixture playbook not found")
-	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_autonomy"))).not.toThrow()
-	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_thought"))).toThrow("denied")
-	expect(() => assertInnerPlaybookAllowed({ ...backend, id: "arbitrary" }, scope("inner_autonomy"))).toThrow(
-		"Arbitrary",
-	)
+	expect(() => toolPolicy("authorize-playbook", scope("inner_autonomy"), { playbook: backend })).not.toThrow()
+	expect(() => toolPolicy("authorize-playbook", scope("inner_thought"), { playbook: backend })).toThrow("denied")
+	expect(() =>
+		toolPolicy("authorize-playbook", scope("inner_autonomy"), { playbook: { ...backend, id: "arbitrary" } }),
+	).toThrow("Arbitrary")
 	appendFileSync(join(directory, "playbook.js"), "\n// changed\n")
-	expect(() => assertInnerPlaybookAllowed(backend, scope("inner_autonomy"))).not.toThrow()
+	expect(() => toolPolicy("authorize-playbook", scope("inner_autonomy"), { playbook: backend })).not.toThrow()
 })

@@ -215,7 +215,7 @@ try {
 			)
 			assert.deepEqual(
 				(await popup.getByRole("button").allTextContents()).map((text) => text.trim()),
-				["Rename", "Archive", "Make private", "Delete chat"],
+				["Rename", "Count context", "Archive", "Make private", "Delete chat"],
 			)
 			for (const button of await popup.getByRole("button").all()) {
 				assert.equal(await button.locator("svg").count(), 1)

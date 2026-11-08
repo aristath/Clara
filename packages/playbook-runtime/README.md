@@ -25,9 +25,8 @@ this owner supplies authorization and source invalidation. Other definition edit
 retain their existing non-replayed uncertain-outcome behavior.
 
 The package owns execution storage, sequencing, branches, loops, checkpoints,
-run admission, queued-run preparation and recovery decisions. Core provides
-physical model/tool calls, live streams, AbortControllers, timers and the Node
-host for JavaScript playbooks. Permissions and tool-job protection use their
+run admission, queued-run preparation and recovery decisions. Go Core composes model/tool callbacks and live execution. The existing physical
+call host retains process and transport handles until publication is acknowledged. Permissions and tool-job protection use their
 existing owners. Device pairing remains independent of execution storage.
 
 Core uses the existing supervised pipe bridge and synchronous callback interface.
@@ -87,15 +86,15 @@ Unpublished creation and copy stages are hidden and excluded from discovery.
 ## Execution
 
 The native execution cursor owns the next step, branch, loop iteration and output.
-Core retains its acknowledged continuation and completed capability replies across
-native worker replacement. Repeating a transition never reissues that capability.
-The bridge performs no blocking queue wait; Core applies the native lifecycle
-commands through its existing promises, timers and abort handles.
+Go Core composes its callbacks, timers, cancellation and acknowledged continuation.
+The existing physical-call host retains completed capability replies across Core
+replacement. Repeating a transition reuses the original invocation and receipt.
 
-Events retain the async-generator interface. Advancing past a yielded completion
-acknowledges its durable publication before the native owner removes checkpoints
-or advances durable markers. Cancellation drains accepted calls and saves returned
-results before closing. Physical aborts work while the native worker reconnects.
+Canonical records and stream publication precede acknowledgement of a completion.
+Only then can the native owner remove checkpoints or advance durable markers.
+Cancellation drains accepted calls and saves returned results before closing.
+Physical aborts work while Core reconnects. The existing queue supervisor remains
+its sole dispatcher until the M4.5 handoff.
 
 Durable structured effects and script helpers share plain string-map checkpoints in
 `.work`. Confirmed outputs replay, undispatched work can continue, and uncertain
@@ -143,3 +142,31 @@ all step kinds, invalid definitions, nested references, JSON recovery, Unicode,
 input serialization, execution ordering, hashing, and loop recovery decisions.
 Adapter tests compare these through production calls and exercise actual worker
 termination, lost replies, durable records, and shell/tool effects occurring once.
+
+## JavaScript execution
+
+The `javascript` package evaluates editable playbooks and helper modules with
+Goja. It supplies the filesystem, path, SHA-256, random, process, Buffer, URL,
+timer and HTTP operations used by bundled and configured workflows. Shared
+storage performs file operations; the existing process owner runs physical
+commands. ES modules are transformed in Go. No Node subprocess evaluates them.
+
+Core's `--javascript-playbook` utility holds one root VM and sends lazy callback
+requests to the native playbook owner. `--javascript-module` runs standalone
+helpers before opening application configuration or stores. These are modes of
+the same executable, with no additional service or queue. The physical-call host
+keeps the original processes and unanswered preparation requests alive across
+Core replacement. JavaScript values stay opaque between the two Go endpoints.
+
+Go Core retains permissions, invocation identities, checkpoints and canonical
+publication. It saves an original helper frame before its intent, then prepares
+arguments only after ruling out cached replay. Old uncertain intents without an
+original invocation remain protected from automatic repetition. Returned outputs
+are saved before child receipts retire. Cancellation drains accepted callbacks;
+module process cleanup includes child sessions explicitly owned by that helper.
+
+Console output uses acknowledged pages for backpressure, without a total-event
+limit or another durable journal. The root VM retains the last helper output,
+including a structured finish result, until its original process receipt is
+acknowledged. M4.3 owns bundled helper source rewrites, M4.4 media provider
+orchestration and M4.5 the remaining queue supervisor.

@@ -163,7 +163,13 @@ func playbookWorker(input io.Reader, output io.Writer) error {
 			case "prepare":
 				go func() {
 					args, err := call.call.Prepare(ctx)
-					frame := j.New("id", id, "failure", WorkerFailure(err))
+					// The original exception stays in Call.Prepare. Formatting it here
+					// could execute its JS toString outside the event loop.
+					var failure *j.Object
+					if err != nil {
+						failure = j.New("message", "JavaScript helper arguments could not be prepared")
+					}
+					frame := j.New("id", id, "failure", failure)
 					// Convert the struct before applying ordered/special-number encoding.
 					arguments := j.New("args", args.Args, "env", j.New(), "missing", args.Missing, "context", []any{})
 					for key, value := range args.Env {

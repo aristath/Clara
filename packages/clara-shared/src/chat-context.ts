@@ -7,6 +7,7 @@ export interface ChatModelRequest {
 }
 
 export interface ChatContextSnapshot {
+	tokenCount?: ChatContextCount
 	template?: ContextTemplateSource
 	memoryOmissions?: { messageId: number; memoryId: string; reason: "context_window" }[]
 	source: "sent" | "preview"
@@ -14,6 +15,15 @@ export interface ChatContextSnapshot {
 	runId?: string
 	requestIndex?: number
 	request: ChatModelRequest
+}
+
+/** Current prepared input, measured by the loaded model's tokenizer. */
+export interface ChatContextCount {
+	tokens: number | null
+	model: string
+	contextWindow: number
+	capturedAt: number
+	error?: string
 }
 
 export interface ContextTemplateSource {

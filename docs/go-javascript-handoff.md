@@ -1,6 +1,8 @@
 # JavaScript playbook execution
 
-M4.2 is in progress, from committed predecessor `0f30d6c1`. This document does not claim an application cutover or release.
+The M4.2 implementation is integrated with the qualified M4.1 callbacks and
+stream correction. The TS predecessor is `0f30d6c1`. Final combined qualification,
+main integration and deployment remain pending.
 M4.1 owns execution callbacks and their durable results; M4.2 owns JavaScript
 evaluation. M4.3 owns bundled helper rewrites, M4.4 provider orchestration and
 M4.5 the final queue-supervisor handoff.
@@ -58,87 +60,76 @@ If that failure escapes the script, `ScriptError.OutcomeUnknown()` retains its
 classification for the native callback owner.
 Already-cancelled invocations stop before reading or executing their source.
 
-## Qualification so far
+## Retained processes and recovery
 
-`javascript/testdata/orchestrator-node.json` captures 21 cases through the actual
-pinned TS `runOrchestrator`, using disposable data and Node 24.22.2.
-`javascript/testdata/helpers-node.json` captures 19 actual bundled/customized
-helper operations, including exact stdout and every written-file hash. The four
-saved/disabled-style cases added for VM retirement also pass native comparisons.
-The deployed LEDs script is included with controlled lighting replies; no
-physical lighting call is dispatched by its predecessor capture or native check.
-`javascript/testdata/environment-node.json` separately captures mutable environment
-values through the same TS runner and a real native shell child, including
-deletion, null, numeric and boolean values.
+The same Core executable provides `--javascript-playbook` and
+`--javascript-module` before application startup. These utility invocations do
+not open application stores or start a supervisor. The existing physical-call
+owner retains the root VM, unanswered callbacks and module process handles.
+Replacing Core reconnects to those original processes and results; it does not
+replay ordinary JavaScript filesystem effects or reconstruct the VM heap.
 
-The filesystem append operation used by existing recovery helpers reuses
-storage's `AppendContents`. Its CJS/ESM, Buffer, encoding and file-creation behavior
-matches the captured Node result; the original 20 executor cases remain unchanged.
+The original callback frame is retained before its checkpoint intent. Core loss
+during lazy argument preparation can therefore resume that call in the surviving
+VM. A checkpoint intent without its original retained frame remains uncertain.
+Preparation errors preserve the original JavaScript exception without executing
+its custom `toString()` outside the event loop.
 
-The original comparisons and focused native race tests passed before application
-integration. They cover recursive image preparation, identity selection,
-reference composition, video preparation, module caching, UTF-16, async behavior,
-cached-helper replay, cancellation and admitted-callback settlement.
+A bounded progress window applies backpressure while leaving total console output
+unlimited. Core retains the consumed offset before retiring acknowledged events.
+Terminal results remain retained while their canonical publication recovers.
 
-The standalone engine dependency passed the normal commit gate: 3,621 unit and
-164 browser tests, native race/vet/filesystem, types, documentation and build.
-All 116 tests in the image workflow, video render, generation references and
-identity selection families passed their native helper checks, preserving their
-existing assertions.
+Module helpers explicitly own their internally created descendant sessions.
+Shared process cleanup uses observed process identities; ordinary commands and
+terminals preserve their independent detached-session behavior.
 
-The shared process request also accepts an exact argument vector, replacement
-environment, capture size and binary result. Binary results retain raw bytes as
-base64 through the existing transport, including the overflow fact needed for
-`spawnSync` errors. Ordinary shell results keep their existing wire shape. The
-registered execution owner still admits, cancels and retains each process.
+The Node VM evaluator and its closed executor/driver/action/model-loop graph are
+removed. Their meaningful coverage now exercises the native owners and actual
+application entry points. Native fixtures use the existing shared execution
+types directly. Unused nested, activity, result, shell and calculation wrappers
+are removed; their meaningful assertions exercise the native owners.
 
-Focused removal regressions confirm that shared storage retains the actual
-symlink-parent target and trailing-directory meaning. Empty paths do not select
-the working directory, and native final-dot guards remain intact. Storage and
-JavaScript race checks and all 116 helper workflow tests passed with this repair;
-its final integrated qualification is still pending.
+## Qualification evidence
+
+Immutable predecessor captures retain their original source provenance:
+
+- `javascript/testdata/orchestrator-node.json`: 21 cases through the actual pinned
+  TS runner with Node 24.22.2, including the customized LEDs workflow with
+  controlled lighting replies.
+- `javascript/testdata/helpers-node.json`: 19 bundled/customized helper operations,
+  exact stdout and written-file hashes, including saved and disabled styles.
+- `javascript/testdata/environment-node.json`: mutable helper environments through
+  the TS runner and a real native shell child, including deletion, null, numeric
+  and boolean values.
+
+All 116 image workflow, video render, generation-reference and identity-selection
+helper assertions passed through the native module entry point. Public application
+checks cover module resolution, root-local state, original process identity,
+nonduplicated appends, lazy preparation, foreach results, accepted unawaited
+helpers, failure publication and Core replacement. Native model checks retain
+exact context serialization, retry markers, permissions and publication identity.
+Bundled image/video workflows additionally cover starting frames, saved styles,
+adapter ordering, provider settings, checkpoint reuse and generation counts.
+
+The process transport preserves exact argv, replacement environments, binary
+results, buffer-overflow facts, exit codes and cancellation. Filesystem operations
+reuse shared storage, including append, symlink-parent and trailing-directory
+semantics. Empty paths cannot select the working directory.
+
+The final callback and stream dependency `6d02a65d` passed the normal gate:
+3,581 application tests and 164 browser tests, plus native race/vet/filesystem,
+types, lint, documentation and build checks. The final combined retirement
+candidate still requires its complete clean review round and normal gate.
+
+## Remaining boundaries and release
 
 The separate image-provider orchestration in `integrations/imagegen.ts` still
 selects Node for custom JavaScript render scripts; the deployed image renderer is
-Python. That physical executor belongs to M4.4. Helper preparation and recursive
-JavaScript execution belong to M4.2; this does not claim a Node-free application.
+Python. That physical executor belongs to M4.4. Bundled helper source rewrites
+belong to M4.3, and the final queue/supervisor transfer belongs to M4.5. This
+implementation does not claim a Node-free application.
 
-Remaining work includes complete source-review rounds, normal repository gates, removal of the replaced
-Node evaluator, coordinated deployment and one brief production verification.
-
-A same-binary `--javascript-module` utility entry is prepared before Core's
-application startup. The intended integration runs each helper through the
-existing registered process owner, so replacing Core can recover the original
-helper result without repeating module-local filesystem effects. Focused utility
-race checks passed for arguments, script inputs, working directory, nested JS and
-shell children, output capture, exit codes and cancellation. All 116 helper
-workflow assertions also passed through this entry point using the existing Core
-fixture executable. This removes the separate helper-test executable and its
-duplicate runtime setup. An actual Core-loss test through the existing native
-process owner also passed: a helper held after a local append retained its process
-identity and original result across Core's SIGKILL, without repeating the append.
-The qualified M4.1 boundary at `9d9115f2` is now integrated. Nine unchanged public
-playbook cases passed after wiring this process lifetime into `run()`, including
-the original helper PID, append and result across Core replacement.
-
-A tenth case exposed a separate root lifetime defect: a direct `playbook.js`
-append was repeated when Core restarted while a shell helper was pending. A
-retained root VM path now passes that case. It uses the same
-Core executable and existing physical-call owner, with lazy native callback
-preparation and responses over the existing process transport. It introduces no
-application store or checkpoint format. All 14 public playbook cases and 15
-physical transport checks passed after integrating `194135c3`. They retain the
-original helper PID, root append, local VM state and post-`finish()` output across
-Core loss. The utility race checks and relevant native integration race suite
-also passed. The normal dependency gate, full integrated review round, remaining
-Node evaluator retirement and release remain incomplete.
-
-The module cancellation probe found that a child in a separate session could
-outlive its helper. Helper requests now explicitly own their internally created
-sessions; ordinary commands and terminals retain independent detached sessions.
-Shared cleanup retains the helper's observed descendant identities through its
-existing termination grace. The process and utility race suites pass, as do 51
-actual pipe/application checks including helper cancellation, lost-owner cleanup
-and the unchanged deliberately detached-process assertion. The same bounded
-orphan checks fail against the preceding implementation. Unrelated sessions
-remain alive. Final qualification remains pending.
+Deploy only the qualified integrated revision, after useful active work settles.
+Preserve customized workflows and canonical data. Verify the exact loaded
+artifacts, health, affected JavaScript workflow and served assets once, then stop.
+Record release evidence and complete task-owned cleanup before marking M4.2 done.

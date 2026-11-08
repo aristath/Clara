@@ -15,7 +15,10 @@ queries use `~/.clara/core.sock`; both sockets have mode 0600. Go composes the
 auth/profile, settings, identity, instructions, workspace, agenda, cooking and
 conversation owners. Go also owns tool dispatch, live job registrations,
 host-wide resource leases, supervision, cancellation and result settlement.
-Node retains JavaScript playbooks, background/device hosts and physical callbacks.
+Node retains the playbook queue supervisor, background/device hosts and physical
+callback handles. JavaScript playbooks and helper modules execute in Go processes
+retained by that existing physical-call host. Replacing only Go Core leaves those
+VMs alive for reattachment; a full release drains them before replacing both hosts.
 Go owns chat admission, foreground and isolated model requests, queue dispatch,
 activity, transcript delivery and public subscriptions.
 Its physical callback handles retain accepted invocations and raw outcomes

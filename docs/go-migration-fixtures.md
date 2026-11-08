@@ -130,9 +130,10 @@ bulk/filter behavior are exercised by
 
 Reuse the [manual HTTP run tests](../src/server/routes/api/playbooks/[id]/run/run.test.ts),
 [queue-worker.test.ts](../src/lib/server/playbooks/queue-worker.test.ts),
-[nested-playbook.test.ts](../src/lib/server/playbooks/nested-playbook.test.ts),
-[nested-predecessor.test.ts](../src/lib/server/playbooks/nested-predecessor.test.ts),
-[orchestrator-runner.test.ts](../src/lib/server/playbooks/orchestrator-runner.test.ts)
+[native nested records](../packages/playbook-runtime/nested_execution_test.go),
+[native nested admission and execution](../packages/core/domains/playbook_nested_test.go),
+[JavaScript application checks](../src/server/javascript-playbook.test.ts)
+and [actual workflow recovery](../src/server/identity-seeds.e2e.ts)
 and the native [resume](../packages/core/domains/playbook_resume_test.go) and
 [helper cleanup](../packages/core/domains/playbook_helper_cleanup_test.go) tests.
 They cover manual admission/deduplication, queue ownership, nested linkage,
