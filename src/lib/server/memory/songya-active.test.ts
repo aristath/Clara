@@ -386,3 +386,35 @@ it("accepts Songya's connected records without a score and uses changed server p
 		expect((await loadRecollections("chat", settings, files)).get(source)).toEqual([])
 	})
 })
+
+it("shares folder records and durable files between Songya HTTP and Clara's MCP/query consumers", async () => {
+	const id = await save("John kept a written note.")
+	const bytes = "Mary's original letter.\nNo generated summary."
+	const uploadResponse = await fetch(
+		`${songyaWeb.url}/api/uploads/clara-file-receipt?scope=chat:user-1&filename=letter.txt`,
+		{
+			method: "PUT",
+			headers: { "Content-Type": "application/octet-stream" },
+			body: bytes,
+		},
+	)
+	expect(uploadResponse.ok).toBe(true)
+	const upload = (await uploadResponse.json()) as { upload: string }
+	const tool = <T>(name: string, args: Record<string, unknown>, key: string) =>
+		runWithUserContext("user-1", async () => {
+			const result = (await songyaWrite(settings, name, args, key)) as { data: T }
+			return result.data
+		})
+	const listing = await tool<{ revision: string }>("list_files", { id }, "clara-file-list")
+	const args = { id, revision: listing.revision, upload: upload.upload }
+	const attached = await tool<{ status: string; filename: string }>("attach_file", args, "clara-file-attach")
+	expect(attached).toMatchObject({ status: "committed", filename: "letter.txt" })
+	expect(await tool("attach_file", args, "clara-file-attach")).toEqual(attached)
+	const text = await tool<{ text: string }>("read_file", { id, filename: "letter.txt" }, "clara-file-read")
+	expect(text.text).toBe(bytes)
+	expect(await (await fetch(`${songyaWeb.url}/api/records/${id}/files/letter.txt`)).text()).toBe(bytes)
+	const result = await songyaQuery<{ record: { source: string; body: string } }>(settings, "read", { id })
+	expect(result.record.source).toBe(`memories/${id}/record.md`)
+	expect(result.record.body).toBe("John kept a written note.")
+	expect(readFileSync(join(root, "memory", "memories", id, "letter.txt"), "utf8")).toBe(bytes)
+})

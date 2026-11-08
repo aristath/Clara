@@ -64,7 +64,7 @@ it("uses the speaker's type schemas and preserves other classifications through 
 			await call("user-2", "mcp__songya__save_entity", { id, type: "food", type_user: "user-1" }),
 		).data
 		expect(updated.type_user).toBe("user-2")
-		const source = readFileSync(join(directory, "entities", id + ".md"), "utf8")
+		const source = readFileSync(join(directory, "entities", id + "/record.md"), "utf8")
 		expect(source).toContain("user-1: ingredient")
 		expect(source).toContain("user-2: food")
 		expect(source).toContain("A cooking ingredient.")
@@ -76,7 +76,7 @@ it("uses the speaker's type schemas and preserves other classifications through 
 			await call("user-1", "mcp__songya__save_entity", { id, description: "A useful cooking ingredient." }),
 		).data
 		expect(repairedWords.description).toBe("A useful cooking ingredient.")
-		expect(readFileSync(join(directory, "entities", id + ".md"), "utf8")).toContain("user-2: food")
+		expect(readFileSync(join(directory, "entities", id + "/record.md"), "utf8")).toContain("user-2: food")
 	} finally {
 		await lease.release()
 		await shutdownPool()
