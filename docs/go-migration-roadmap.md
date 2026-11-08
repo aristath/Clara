@@ -290,24 +290,25 @@ around the existing conversations, context, response, MCP and process packages.
       test lost replies, delayed publication, host/worker restart and unavailable
       records without redispatching accepted actions.
       [Result recovery handoff](go-result-recovery-handoff.md).
-- [ ] **M3.7** Move chat queue admission/dispatch, title requests, compaction and
+- [x] **M3.7** Move chat queue admission/dispatch, title requests, compaction and
       recall model invocation, background scheduling and publication. Keep newer
       queued input runnable across history edits and retain source-bound guards.
-      Qualified dependency `6668c70d` is integrated into the M3.8 worktree;
-      the joint main integration and production release remain pending.
-- [ ] **M3.8** Cut over normal chat, generic agents and tool jobs together at a
+      Runtime release `1d8e46eb` is merged, pushed, built and deployed with M3.8.
+- [x] **M3.8** Cut over normal chat, generic agents and tool jobs together at a
       drained boundary. Exercise foreground chat, delegated work, queued sends,
       edit/delete during a run, reconnect, cancellation and recovery in the release.
-      Qualified M3.7 commit
-      `6668c70d` is integrated; final integrated qualification and release remain pending.
-      [Preparation boundary and remaining cutover](go-chat-cutover-handoff.md).
-      Independent preparation qualified as `a9dc1b85`: normal hooks passed
-      3,751 unit and 163 browser tests plus native race/vet, types, lint, docs and
-      build. M3.7 has consumed this dependency; the full cutover remains unfinished.
+
+All four source reviews were clear on the unchanged integrated tree `f5d739fc`.
+Normal Node 24 hooks passed 3,621 unit tests (2 existing skips), 164 browser tests
+(1 existing skip), native race/vet/filesystem, types, lint, docs and build.
+One brief production check verified exact loaded artifacts, health, served assets,
+actual queued chat and retry deduplication, receipt settlement, background title
+generation and native recall.
+See the [chat ownership and release proof](go-chat-cutover-handoff.md#production-release).
 
 Do not serialize TS function closures into a Go scheduler. The Go execution host
 owns tool dispatch, resource leases, live run state and model invocation in the
-integrated M3.7/M3.8 candidate. Node retains the documented M4/M5 capabilities.
+deployed M3.7/M3.8 release. Node retains the documented M4/M5 capabilities.
 Any temporary Go/legacy
 invocation boundary uses data, stable invocation IDs and outcomes.
 For nested Go jobs → legacy playbooks → Go child jobs, preserve parent linkage,
@@ -507,7 +508,7 @@ release record; this document should remain a usable checklist.
 | M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
-| M3 | M3.1-M3.6 complete; M3.7-M3.8 remain | `4de2f73f` (M3.6) | Native race, unit and browser checks | Canonical result retrieval, publication acknowledgement and recovery |
+| M3 | Complete: M3.1-M3.8 | `1d8e46eb` (M3.7/M3.8) | Native race, unit and browser checks | Queue dispatch, deduplication, settlement, background titles and recall |
 | M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                           |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
