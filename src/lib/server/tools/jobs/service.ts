@@ -5,7 +5,6 @@ import { domainQueryAsync, executionHostIdentity, registerExecutionHost } from "
 import { conversationObservations } from "../../chat/conversation-engine"
 import { decodeGoReply } from "../../core/go-engine"
 import { getToolJobStore } from "./runtime-store"
-import { jobFacts } from "./runtime-policy"
 import type { ToolJob, JobOwner } from "./store"
 import type { ToolResult } from "../types"
 
@@ -32,7 +31,6 @@ async function execution<T>(command: string, fields: Record<string, unknown> = {
 			user: currentUserId(),
 			executionHost: executionHostIdentity,
 			checkpoint: conversationObservations(),
-			facts: jobFacts(),
 			...fields,
 		},
 		undefined,

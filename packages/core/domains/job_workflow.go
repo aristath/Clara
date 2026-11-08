@@ -76,8 +76,13 @@ func (x *executionRuntime) pollWorkflow(ctx context.Context, job *j.Object) (*j.
 	}
 	plan := objectValue(value)
 	if plan.Get("wake") == true {
-		if _, err := x.handler.callback(ctx, "jobContext", user, j.New("command", "wake", "changed", plan.Get("changed") == true)); err != nil {
-			return nil, conversations.JobStorageUnavailable(err.Error())
+		if plan.Get("changed") == true {
+			if err := x.handler.notifyChatQueue(user, "", false); err != nil {
+				return nil, conversations.JobStorageUnavailable(err.Error())
+			}
+		}
+		if reply := x.handler.chatQueueLifecycle(ctx, j.New("command", "start", "user", user)); reply.Has("error") {
+			return nil, conversations.JobStorageUnavailable(stringValue(reply.Get("error")))
 		}
 	}
 	return objectValue(plan.Get("result")), nil

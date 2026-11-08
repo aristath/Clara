@@ -106,6 +106,13 @@ func (h *Handler) dispatchToolFailures(ctx context.Context, user string) error {
 	if len(values(fields.Get("live"))) == 0 {
 		return nil
 	}
+	if _, err := h.chatExecutionOwner(ctx, user, j.New()); err != nil {
+		return err
+	}
+	fields, err = h.toolFailureFields(user, "")
+	if err != nil {
+		return err
+	}
 	live, err := h.liveRuns.Running(user)
 	if err != nil {
 		return err
@@ -128,8 +135,13 @@ func (h *Handler) dispatchToolFailures(ctx context.Context, user string) error {
 	if len(values(plans)) == 0 {
 		return nil
 	}
-	// The existing dispatcher still launches the run until M3.7. Its native
-	// create path rechecks queued input atomically before accepting this plan.
-	_, err = h.callback(ctx, "jobContext", user, j.New("command", "continue", "plans", plans))
-	return err
+	var first error
+	for _, value := range values(plans) {
+		_, err := h.startPersistentChat(ctx, user, "", objectValue(value))
+		var busy *conversations.RunAdmissionError
+		if err != nil && !errors.As(err, &busy) && first == nil {
+			first = err
+		}
+	}
+	return first
 }

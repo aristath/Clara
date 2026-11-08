@@ -1,3 +1,9 @@
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { CLARA_DIR } from "../core/paths"
+import { domainQueryAsync } from "../core/domain-client"
+import { completeNativeModel, nativeChatModel } from "./native-model-test-support"
+import { abortChatRun, getChatRun, runningChatSessionIds } from "./run-state"
 import { afterEach, expect, it, vi } from "vitest"
 import { textContent } from "@clara/shared"
 import { currentUserId } from "../core/users"
@@ -9,29 +15,15 @@ import { updateQueueRecord } from "./queue-store"
 import { recoverFileChats } from "./recovery"
 import * as queue from "./message-queue"
 import { stopToolJobs } from "../tools/jobs/service"
-import type { ChatRun } from "./run-state"
-let finishRun: (() => void) | undefined
+let model: Awaited<ReturnType<typeof nativeChatModel>>
 
 const physical = vi.hoisted(() => ({
-	start: vi.fn(),
 	mcp: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 	poll: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 }))
 vi.mock("../integrations/mcp-pool", () => {
 	const lease = () => ({
-		handles: () => [
-			{
-				name: "sentinel",
-				generation: "accepted-generation",
-				tools: [
-					{ name: "task_runs_enqueue", inputSchema: { type: "object", properties: {} } },
-					{
-						name: "task_run_get",
-						inputSchema: { type: "object", properties: { run_id: { type: "string" } } },
-					},
-				],
-			},
-		],
+		handles: () => [sentinelHandle()],
 		release: () => Promise.resolve(),
 	})
 	return {
@@ -48,35 +40,43 @@ vi.mock("../integrations/mcp-pool", () => {
 	}
 })
 
+function sentinelHandle() {
+	return {
+		name: "sentinel",
+		generation: "accepted-generation",
+		tools: [
+			{ name: "task_runs_enqueue", inputSchema: { type: "object", properties: {} } },
+			{ name: "task_run_get", inputSchema: { type: "object", properties: { run_id: { type: "string" } } } },
+		],
+	}
+}
 vi.mock("../integrations/mcp-engine", () => ({
-	mcpQueryAsync: (operation: unknown, fields: { name: string }, signal: AbortSignal) =>
-		(fields.name === "task_runs_enqueue" ? physical.mcp : physical.poll)(operation, fields, signal),
+	mcpQuery: () => ({ handles: [sentinelHandle()], states: [{ name: "sentinel", status: "available" }] }),
+	mcpQueryAsync: (operation: unknown, fields: { name: string }, signal: AbortSignal) => {
+		if (operation === "release") return Promise.resolve({ handles: [], states: [] })
+		if (operation === "ensure") return Promise.resolve(sentinelHandle())
+		return (fields.name === "task_runs_enqueue" ? physical.mcp : physical.poll)(operation, fields, signal)
+	},
 }))
-vi.mock("./runner", () => ({
-	getSteerableChatRun: () => null,
-	enqueueSteer: () => false,
-	getChatRun: () => null,
-	hasRunningChatRun: () => false,
-	startPersistentChatRun: physical.start,
-}))
-vi.mock("./sessions", () => ({ chatSessionIsLocked: () => false }))
 afterEach(async () => {
-	queue.stopChatMessageQueue()
-	finishRun?.()
+	await queue.stopChatMessageQueue()
+	for (const session of runningChatSessionIds()) {
+		const run = getChatRun(null, session)!
+		await abortChatRun(run)
+		await domainQueryAsync({ domain: "chat-execution", command: "wait", user: run.userId, id: run.id })
+	}
 	await stopToolJobs()
+	await model?.close()
 })
 
 it("observes a pending external action across a disk restart without submitting it again", async () => {
-	physical.start.mockImplementation((input: { sessionId: string }, runId: string) => {
-		const run = { id: runId, sessionId: input.sessionId, status: "running" } as ChatRun
-		const completion = new Promise<void>((resolve) => {
-			finishRun = () => {
-				run.status = "done"
-				resolve()
-			}
-		})
-		return { run, completion }
-	})
+	model = await nativeChatModel()
+	mkdirSync(join(CLARA_DIR, "agents"), { recursive: true })
+	mkdirSync(join(CLARA_DIR, "skills/mail-skill"), { recursive: true })
+	writeFileSync(join(CLARA_DIR, "CONTEXT.md"), "{{AGENT_INSTRUCTIONS}} {{SKILL}}{{CHAT_MESSAGES}}")
+	writeFileSync(join(CLARA_DIR, "agents/mail-agent.md"), "---\nname: Mail agent\n---\nSELECTED_MAIL_AGENT")
+	writeFileSync(join(CLARA_DIR, "skills/mail-skill/SKILL.md"), "---\nname: Mail skill\n---\nSELECTED_MAIL_SKILL")
+
 	recoverFileChats(chatStore())
 	if (!chatStore().session("a")) fixtureSession(chatStore(), "a", "a", 1, 1, null)
 	const item = queue.queueChatMessage({ requestId: "send-once", sessionId: "a", content: textContent("send once") })
@@ -124,7 +124,7 @@ it("observes a pending external action across a disk restart without submitting 
 	physical.poll.mockResolvedValue({ text: '{"id":"remote-process","status":"done"}', images: [], isError: false })
 	try {
 		await queue.processChatMessageQueue()
-		expect(physical.start).not.toHaveBeenCalled()
+		expect(model.inputs).toHaveLength(0)
 		await service.waitForToolJob(job.id)
 		await queue.processChatMessageQueue()
 		expect(physical.mcp).toHaveBeenCalledExactlyOnceWith(
@@ -136,16 +136,23 @@ it("observes a pending external action across a disk restart without submitting 
 			}),
 			expect.any(AbortSignal),
 		)
-		expect(physical.start).toHaveBeenCalledWith(
-			expect.objectContaining({
-				messages: [],
-				resumeJobIds: [job.id],
-				agentId: "mail-agent",
-				skillId: "mail-skill",
-				temperature: 0.4,
-			}),
-			expect.any(String),
-		)
+		await vi.waitFor(() => expect(model.inputs).toHaveLength(1), { timeout: 5000 })
+		expect(model.inputs[0].temperature).toBe(0.4)
+		const wire = JSON.stringify(model.inputs[0].messages)
+		expect(wire).toContain("SELECTED_MAIL_AGENT")
+		expect(wire).toContain("SELECTED_MAIL_SKILL")
+		expect(JSON.stringify(getToolJobStore().getResult(job.id))).toContain("remote-process")
+		const run = getChatRun(null, "a")!
+		completeNativeModel(model.requests[0], "Collected the original action.")
+		await domainQueryAsync({ domain: "chat-execution", command: "wait", user: run.userId, id: run.id })
+		await queue.processChatMessageQueue()
+		expect(model.inputs).toHaveLength(1)
+		expect(physical.mcp).toHaveBeenCalledOnce()
+		expect(
+			chatStore()
+				.messages("a")
+				.filter((message) => message.role === "user"),
+		).toHaveLength(1)
 	} finally {
 		await service.stopToolJobs()
 	}

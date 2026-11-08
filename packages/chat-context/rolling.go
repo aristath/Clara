@@ -83,7 +83,7 @@ func Rolling(messages []any, options *Object) (*Object, error) {
 			continue
 		}
 		indices = append(indices, i)
-		if m.Get("role") == "user" && !imageObservation(m) && !runtimeObservation(m) {
+		if m.Get("role") == "user" && !imageObservation(m) && !RuntimeObservation(m) {
 			latest = i
 		}
 	}
@@ -114,7 +114,7 @@ func Rolling(messages []any, options *Object) (*Object, error) {
 				g.projectedIndices = append(g.projectedIndices, g.indices[i])
 			}
 			role := original.Get("role")
-			if ((role == "system" || role == "developer") && !runtimeObservation(original)) || latest >= 0 && identity(g.indices[i]) == identity(latest) || protected[g.indices[i]] {
+			if ((role == "system" || role == "developer") && !RuntimeObservation(original)) || latest >= 0 && identity(g.indices[i]) == identity(latest) || protected[g.indices[i]] {
 				g.protected = true
 			}
 		}

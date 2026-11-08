@@ -1,4 +1,5 @@
-import { startTestModelServer } from "./test-model-server"
+import type { ServerResponse } from "node:http"
+import { startTestModelServer, type TestModelInput } from "./test-model-server"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -20,49 +21,59 @@ const runs: { text: string; sessionId: string; run: ChatRun; finish: (status?: "
 	[]
 let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let stopping = false
-function installStubRunner() {
-	vi.doMock("$lib/server/chat/runner", async () => {
-		const actual = await vi.importActual<typeof import("$lib/server/chat/runner")>("$lib/server/chat/runner")
-		const { emitRunText, finishRun, stopRunSteering } = await import("$lib/server/chat/run-state")
-		const { currentUserId, runWithUserContext } = await import("$lib/server/core/users")
-		return {
-			...actual,
-			startPersistentChatRun: async (
-				input: Parameters<typeof actual.startPersistentChatRun>[0],
-				runId?: string,
-			) => {
-				const run = await actual.createPersistentChatRun(input.sessionId, runId)
-				// This stub exercises durable queue fallback rather than consuming steers.
-				await stopRunSteering(run)
-				const userId = currentUserId(),
-					text = displayText(normalizeContent(input.messages.at(-1)?.content))
-				const completion = new Promise<void>((resolve) => {
-					let finished = false
-					runs.push({
-						text,
-						sessionId: input.sessionId,
-						run,
-						finish: (status = "done") =>
-							runWithUserContext(userId, async () => {
-								if (finished) return
-								finished = true
-								if (!stopping && status === "done") await emitRunText(run, `Reply to ${text}`)
-								await finishRun(
-									run,
-									stopping ? "cancelled" : status,
-									status === "error" ? "Temporary failure" : undefined,
-								)
-								resolve()
-							}),
-					})
-				})
-				return { run, completion }
-			},
-		}
+async function holdNativeModel(input: TestModelInput, response: ServerResponse) {
+	const state = await import("$lib/server/chat/run-state")
+	const { currentUserId, runWithUserContext } = await import("$lib/server/core/users")
+	const { domainObservations } = await import("$lib/server/core/domain-client")
+	const wire = input.messages
+		.map((message) => (typeof message.content === "string" ? message.content : ""))
+		.join("\n")
+	const sessionId = /"session_id":"([^"]+)"/.exec(wire)?.[1]
+	const native = domainObservations().liveRuns?.find((run) => run.sessionId === sessionId && run.status === "running")
+	if (!sessionId || !native) throw new Error("Native fixture model has no registered conversation")
+	const userId = String(native.userId ?? currentUserId())
+	const run = runWithUserContext(userId, () => state.getChatRun(String(native.id), null))!
+	// Keep queued-send coverage distinct from the separate steering fixtures.
+	await state.stopRunSteering(run)
+	const { chatStore } = await import("$lib/server/chat/file-store")
+	const text = runWithUserContext(userId, () =>
+		displayText(
+			normalizeContent(
+				chatStore()
+					.read(sessionId)
+					?.messages.findLast((message) => message.role === "user")?.content,
+			),
+		),
+	)
+	let finished = false
+	runs.push({
+		text,
+		sessionId,
+		run,
+		finish: async (status = "done") => {
+			if (finished) return
+			finished = true
+			const currentState = await import("$lib/server/chat/run-state")
+			const { domainQueryAsync } = await import("$lib/server/core/domain-client")
+			if (stopping) await currentState.abortChatRun(run)
+			else
+				response.end(
+					status === "error"
+						? 'data: {"error":{"message":"Temporary failure"}}\n\n'
+						: `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: `Reply to ${text}` } }] })}\n\ndata: [DONE]\n\n`,
+				)
+			const reply = await domainQueryAsync({
+				domain: "chat-execution",
+				command: "wait",
+				user: userId,
+				id: run.id,
+			})
+			if (reply.error) throw new Error(reply.error)
+		},
 	})
 }
 beforeAll(async () => {
-	modelServer = await startTestModelServer()
+	modelServer = await startTestModelServer(holdNativeModel)
 	claraDir = join(mkdtempSync(join(tmpdir(), "clara-durable-chat-")), ".clara")
 	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
@@ -79,10 +90,9 @@ beforeAll(async () => {
 	vi.doMock("$lib/server/chat/search", async () => ({
 		...(await vi.importActual<typeof import("$lib/server/chat/search")>("$lib/server/chat/search")),
 		queueChatEmbeddingIndex: () => {
-			/* Queue tests use a stub model. */
+			/* Queue tests use controlled local inference. */
 		},
 	}))
-	installStubRunner()
 	const { createApp } = await import("./app"),
 		{ serve } = await import("./test-server")
 	const app = createApp()
@@ -115,7 +125,7 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(async () => {
 	stopping = true
-	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
+	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	for (const run of runs) await run.finish()
 	await context?.close()
 	await browser?.close()
@@ -123,7 +133,6 @@ afterAll(async () => {
 	await modelServer?.close()
 	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/chat/runner")
 	vi.doUnmock("$lib/server/chat/search")
 })
 async function freshSession() {
@@ -354,6 +363,7 @@ it("stores rapid sends while busy and restores the server queue on refresh", asy
 	const sessionId = await freshSession(),
 		before = runs.length
 	await send("queue first")
+	await expect.poll(() => runs.length).toBe(before + 1)
 	await send("queue second")
 	await send("queue third")
 	await page.getByLabel("Message", { exact: true }).fill("unfinished new draft")
@@ -410,6 +420,7 @@ it("continues FIFO processing with the browser closed and retains each message e
 	const sessionId = await freshSession(),
 		before = runs.length
 	await send("offline first")
+	await expect.poll(() => runs.length).toBe(before + 1)
 	await send("offline second")
 	await send("offline third")
 	await page.close()
@@ -827,27 +838,25 @@ it("recovers accepted input and published partial text after a restart, then acc
 	const sessionId = await freshSession(),
 		before = runs.length
 	await send("restart interruption")
-	await expect.poll(() => runs.length).toBe(before + 1)
+	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(1)
+	const entry = runs.find((entry) => entry.sessionId === sessionId)!
 	const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
 		{ runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
-		await emitRunText(runs[before].run, "Published before restart")
-		await emitRunParts(runs[before].run, [])
+		await emitRunText(entry.run, "Published before restart")
+		await emitRunParts(entry.run, [])
 	})
 	await page.locator(".chat-message.assistant").filter({ hasText: "Published before restart" }).waitFor()
-	const originalMessageId = runs[before].run.assistantMessageId,
-		originalRunId = runs[before].run.id
-	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
+	const originalMessageId = entry.run.assistantMessageId,
+		originalRunId = entry.run.id
+	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	const port = Number(new URL(baseURL).port)
 	;(await import("./test-server")).closeTestSockets(server)
 	if ("closeAllConnections" in server) server.closeAllConnections()
 	await new Promise<void>((resolve) => server.close(() => resolve()))
-	// Module reset represents losing the old Node host. Its model callbacks
-	// cannot be called again by this fixture's eventual cleanup.
+	// This fixture restarts Go as well as Node; the old model connection is gone.
 	for (const entry of runs) entry.finish = () => Promise.resolve()
 	vi.resetModules()
-	vi.doUnmock("$lib/server/chat/runner")
-	installStubRunner()
 	const { createApp } = await import("./app"),
 		{ serve } = await import("./test-server")
 	const app = createApp()

@@ -6,6 +6,7 @@ import { join, relative } from "node:path"
 import { homedir } from "node:os"
 import * as sessions from "./sessions"
 import * as titles from "./titles"
+import { generateChatTitle } from "./native-model-test-support"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureMessage, fixtureQueueRecord } from "./file-test-support"
 import { createHash } from "node:crypto"
@@ -459,7 +460,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 					titles.repairPendingChatTitles(store)
 				})
 				await step("generate", async () =>
-					titles.generateChatTitle({
+					generateChatTitle({
 						store,
 						sessionId: "chat",
 						model: "fixture-model",
@@ -480,13 +481,9 @@ it("preserves decisions and publications captured from the actual TS conversatio
 			await step("failed-replace", () => replaceChatMessages("chat", []))
 			await step("retry-replace", () => replaceChatMessages("chat", []))
 		})
-		for (const operation of ["create", "metadata", "archive", "append", "reaction", "clear", "delete", "title"])
+		for (const operation of ["create", "metadata", "archive", "append", "reaction", "clear", "delete"])
 			await scenario(`failure-${operation}`, async (step) => {
-				const { store, user } = seed()
-				if (operation === "title")
-					store.update("chat", (chat) => {
-						chat.metadata.name_source = "pending"
-					})
+				const { user } = seed()
 				const mutate = async () => {
 					switch (operation) {
 						case "create":
@@ -503,13 +500,6 @@ it("preserves decisions and publications captured from the actual TS conversatio
 							return deleteChatMessages("chat")
 						case "delete":
 							return deleteChatSession("chat")
-						default:
-							return titles.generateChatTitle({
-								store,
-								sessionId: "chat",
-								model: "fixture-model",
-								client: await client("Generated fixture"),
-							})
 					}
 				}
 				controlled.failure = 1
@@ -588,9 +578,14 @@ it("preserves decisions and publications captured from the actual TS conversatio
 			).toBe("40fdc0d56fa172d93511356511166ebf3f61d798f15c56e5b14afaae4d2228f3")
 			// The 42 pure title decisions are compared directly in Go against
 			// the same immutable capture; no production RPC exists just for tests.
+			// Title publication failure moved past this old TS fault hook.
+			// TestNativeChatTitleRetainsAcceptedOutputAcrossPublicationRepair now
+			// exercises the real model and native fault/retry with one request.
 			compareMutationPredecessor(
 				result.cases,
-				capture.cases.filter((row: { name: string }) => row.name !== "title-rules"),
+				capture.cases.filter(
+					(row: { name: string }) => row.name !== "title-rules" && row.name !== "failure-title",
+				),
 			)
 		}
 	} finally {

@@ -57,7 +57,7 @@ func (h *Handler) executionOwner(ctx context.Context, input *j.Object) (*executi
 		}
 		h.conversations.BindHost(node)
 		x := &executionRuntime{handler: h, node: node}
-		facts := objectValue(input.Get("facts")).Copy().Merge(j.New("initializing", true))
+		facts := executionFacts().Merge(j.New("initializing", true))
 		x.host = conversations.NewJobHost(&h.conversations, x.effects(), facts, 8)
 		h.execution = x
 		h.executionMu.Unlock()
@@ -84,6 +84,22 @@ func (h *Handler) retainExecution(ctx context.Context, checkpoint *j.Object) err
 	}
 	h.executionMirrored = uint64(version)
 	return nil
+}
+
+func (x *executionRuntime) startSupervisor() {
+	x.started.Do(func() {
+		h := x.handler
+		go x.host.Run(x.host.ObservationContext(), filepath.Join(h.root, "users"), func(ready context.Context) ([]any, error) {
+			if err := h.restoreObservations(ready); err != nil {
+				return nil, err
+			}
+			users, err := h.executionProfiles(ready)
+			if err == nil {
+				err = x.reconcileProviders(ready, users)
+			}
+			return users, err
+		})
+	})
 }
 
 func (x *executionRuntime) profile(user string) (*conversations.JobExecutor, error) {
@@ -346,18 +362,7 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 			err = errors.New("Native profile discovery is unavailable")
 		} else {
 			if !stopRequested && !x.stopped.Load() {
-				x.started.Do(func() {
-					go x.host.Run(observing, filepath.Join(h.root, "users"), func(ready context.Context) ([]any, error) {
-						if err := h.restoreObservations(ready); err != nil {
-							return nil, err
-						}
-						users, err := h.executionProfiles(ready)
-						if err == nil {
-							err = x.reconcileProviders(ready, users)
-						}
-						return users, err
-					})
-				})
+				x.startSupervisor()
 			}
 			value = true
 			if input.Get("command") == "supervise" {

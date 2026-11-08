@@ -89,9 +89,9 @@ beforeAll(async () => {
 afterAll(async () => {
 	await context?.close()
 	await browser?.close()
+	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	await front?.close()
 	await core?.close()
-	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	vi.doUnmock("$lib/server/core/paths")
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })

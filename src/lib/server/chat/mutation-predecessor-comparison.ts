@@ -219,9 +219,10 @@ export function compareMutationPredecessor(actual: unknown[], captured: unknown[
 		// Every activity, finalization, physical effect and saved byte stays exact.
 		const sessionHint = (value: unknown) => JSON.stringify(value) === '{"sessionChange":true}'
 		for (let step = 0; step < before.steps.length; step++) {
-			expect(after.steps[step].notifications.some(sessionHint)).toBe(
-				before.steps[step].notifications.some(sessionHint),
-			)
+			expect(
+				after.steps[step].notifications.some(sessionHint),
+				`${before.name}: ${before.steps[step].label}`,
+			).toBe(before.steps[step].notifications.some(sessionHint))
 			for (const scenario of [before, after])
 				scenario.steps[step].notifications = scenario.steps[step].notifications.filter(
 					(value) => !sessionHint(value),

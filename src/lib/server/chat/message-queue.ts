@@ -1,14 +1,10 @@
-import { loadDeviceSettings } from "../core/settings"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
 import { queueQuery, type QueueRow } from "./queue-store"
-import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
+import { domainQueryAsync } from "../core/domain-client"
 import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
-import { chatSessionIsLocked } from "./sessions"
-import { getChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
-import { steerChatRun } from "./run-state"
+import { getChatRun, steerChatRun, type ChatRun } from "./run-state"
 import type { ChatRunPhase } from "@clara/shared"
-import type { ChatRun } from "./run-state"
 import { JobStorageError } from "../tools/jobs/records.ts"
 
 export interface QueuedChatMessage {
@@ -33,13 +29,12 @@ export interface QueueChatInput {
 }
 export class QueueConflictError extends Error {}
 
-const workers = new Set<string>()
-const users = new Set<string>()
-let timer: ReturnType<typeof setInterval> | null = null
-let stopping = false
+let starting: Promise<void> | undefined
 
-function view(row: QueueRow): QueuedChatMessage {
-	const run = row.status === "running" && row.run_id ? getChatRun(row.run_id, null) : null
+function view(
+	row: QueueRow,
+	run = row.status === "running" && row.run_id ? getChatRun(row.run_id, null) : null,
+): QueuedChatMessage {
 	return {
 		id: row.id,
 		requestId: row.request_id,
@@ -48,7 +43,13 @@ function view(row: QueueRow): QueuedChatMessage {
 		status: row.status,
 		messageId: row.message_id,
 		runId: row.run_id,
-		phase: run?.sessionId === row.session_id && run.status === "running" ? run.phase : null,
+		phase:
+			row.status === "running" &&
+			run?.id === row.run_id &&
+			run.sessionId === row.session_id &&
+			run.status === "running"
+				? run.phase
+				: null,
 		error: row.error,
 		createdAt: row.created_at,
 	}
@@ -72,16 +73,14 @@ function queueRequest<T>(command: string, input: QueueChatInput, fields: Record<
 }
 export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
 	const row = queueRequest<QueueRow>("accept", input)
-	users.add(currentUserId())
 	return view(row)
 }
 export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
-	return queueQuery<QueueRow[]>("visible", { sessionId }).map(view)
+	return queueQuery<QueueRow[]>("visible", { sessionId }).map((row) => view(row))
 }
 
 /** Current run and queued user messages, independent of the browser connection. */
-export function getChatQueueState(sessionId: string) {
-	const run = getChatRun(null, sessionId)
+export function getChatQueueState(sessionId: string, run: ChatRun | null = getChatRun(null, sessionId)) {
 	const active = run?.status === "running" ? run : null
 	const pending = new Set(active?.steeringQueue.map((row) => row.messageId) ?? [])
 	if (active) {
@@ -90,7 +89,7 @@ export function getChatQueueState(sessionId: string) {
 			if (event.type === "steer") for (const id of event.deliveredIds) pending.delete(id)
 	}
 	return {
-		messages: listQueuedChatMessages(sessionId),
+		messages: queueQuery<QueueRow[]>("visible", { sessionId }).map((row) => view(row, active)),
 		historyRevision: chatStore().historyRevision(sessionId),
 		run: active ? { id: active.id, assistantMessageId: active.assistantMessageId, phase: active.phase } : null,
 		pendingSteerIds: [...pending],
@@ -112,7 +111,6 @@ export async function trySteerChatMessage(input: QueueChatInput & { sessionId: s
 			throw new QueueConflictError(error.message)
 		throw error
 	}
-	if (result.receipt) users.add(currentUserId())
 	return result.receipt?.message_id ?? null
 }
 export function retryQueuedChatMessage(id: number, sessionId: string): boolean {
@@ -125,88 +123,24 @@ export function retryQueuedChatMessage(id: number, sessionId: string): boolean {
 	}
 }
 
-/** Browser-independent dispatch. Only the head of each conversation may claim a run. */
-export async function processChatMessageQueue(): Promise<void> {
-	if (stopping) return
-	await Promise.resolve()
-	if (stopping) return
-	const userId = currentUserId()
-	users.add(userId)
-	const candidates = queueQuery<{ ids: string[]; errors: { id: string; error: string }[] }>("candidates")
-	for (const failure of candidates.errors) console.error("Message queue deferred", failure.id, failure.error)
-	for (const sessionId of candidates.ids) {
-		const key = `${userId}:${sessionId}`
-		if (workers.has(key)) continue
-		try {
-			const plan = getToolJobStore().files.request<{
-				notifyMessage?: boolean
-				run?: { body: Parameters<typeof startPersistentChatRun>[0]; runId: string; queueId: number }
-			}>("queuePlan", {
-				sessionId,
-				running: hasRunningChatRun(sessionId),
-				locked: chatSessionIsLocked(sessionId),
-				privateEnabled: loadDeviceSettings().subconsciousEnabled !== false,
-			})
-			if (!plan.run) continue
-			const claim = plan.run
-			workers.add(key)
-			chatStore().notifyNativeSessionChange(plan.notifyMessage ? sessionId : undefined)
-			const { run, completion } = await startPersistentChatRun(claim.body, claim.runId)
-			void completion
-				.then(
-					() => finishQueuedMessage(userId, claim.queueId, run),
-					(error: unknown) =>
-						runWithUserContext(userId, () =>
-							queueQuery("finish", {
-								id: claim.queueId,
-								runId: run.id,
-								status: "error",
-								error: String(error),
-							}),
-						),
-				)
-				.catch((error: unknown) => console.error("Message queue completion deferred", sessionId, error))
-				.finally(() => {
-					workers.delete(key)
-					if (!stopping)
-						void runWithUserContext(userId, processChatMessageQueue).catch((error: unknown) =>
-							console.error("Message queue dispatch failed:", error),
-						)
-				})
-		} catch (error) {
-			workers.delete(key)
-			console.error("Message queue deferred", sessionId, error)
-		}
-	}
+async function lifecycle(command: string): Promise<void> {
+	const reply = await domainQueryAsync({ domain: "chat-queue", command })
+	if (reply.error) throw new Error(reply.error)
 }
 
-function finishQueuedMessage(userId: string, id: number, run: ChatRun) {
-	runWithUserContext(userId, () => queueQuery("finish", { id, runId: run.id, status: run.status, error: run.error }))
+/** Await this profile's native admission pass, not its model responses. */
+export function processChatMessageQueue(): Promise<void> {
+	return lifecycle("tick")
 }
 
 export function startChatMessageQueue(): void {
-	users.add(currentUserId())
-	if (timer) return
-	stopping = false
-	const tick = () => {
-		for (const userId of users)
-			void runWithUserContext(userId, () => processChatMessageQueue()).catch((error: unknown) =>
-				console.error("Message queue dispatch failed:", error),
-			)
-	}
-	void loadProfiles()
-		.then((profiles) => {
-			for (const profile of profiles) users.add(profile.id)
-			tick()
-		})
-		.catch((error: unknown) => console.error("Message queue recovery failed:", error))
-	timer = setInterval(tick, 1000)
-	timer.unref()
-	tick()
+	const task = lifecycle("start")
+	starting ??= task
+	void task.catch((error: unknown) => console.warn("Chat queue start deferred:", error))
 }
 
-export function stopChatMessageQueue(): void {
-	stopping = true
-	if (timer) clearInterval(timer)
-	timer = null
+export async function stopChatMessageQueue(): Promise<void> {
+	await starting?.catch(() => undefined)
+	await lifecycle("stop")
+	starting = undefined
 }

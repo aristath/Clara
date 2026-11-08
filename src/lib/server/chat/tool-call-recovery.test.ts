@@ -1,16 +1,10 @@
 import { modelTestClient } from "../llm/http-test-support"
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
-import { executeToolCalls } from "./tool-execution"
 import { toPlanningWireMessages, toWireMessages } from "./messages"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import type { ToolCallPart, ToolResultPart } from "@clara/shared"
 
-vi.mock("./run-state", () => ({ emitChatActivity: vi.fn() }))
-vi.mock("./tool-result-files", async (original) => ({
-	...(await original<typeof import("./tool-result-files")>()),
-	materializeToolResult: (input: { result: string }) => ({ contextResult: input.result }),
-}))
 vi.mock("./assets", () => ({ getAsset: vi.fn() }))
 
 describe("malformed native tool-call recovery", () => {
@@ -24,20 +18,14 @@ describe("malformed native tool-call recovery", () => {
 				function: { name: "run_shell", arguments: '{"command": "printf interrupted' },
 			}
 			const originalCall = structuredClone(call)
-			const execute = vi.fn()
-			const parts: (ToolCallPart | ToolResultPart)[] = []
-			const results = await executeToolCalls({
-				run: {} as Parameters<typeof executeToolCalls>[0]["run"],
-				requestIndex: 1,
-				toolCalls: [call],
-				workspace: "/tmp",
-				toolExposure: { visibleTools: () => [], isDiscoveryTool: () => false, execute },
-				onParts: (emitted) => parts.push(...(emitted as (ToolCallPart | ToolResultPart)[])),
-			})
-			expect(execute).not.toHaveBeenCalled()
-			expect(results[0].content).toMatch(/^Error:/)
-			expect(parts[0]).toMatchObject({ type: "tool_call", args: originalCall.function!.arguments })
-			expect(parts[1]).toMatchObject({ type: "tool_result", isError: true })
+			// Native chat argument/dispatch tests prove rejection without an
+			// action. Here exercise replay of the retained malformed call and error.
+			const diagnostic = "Error: Malformed tool arguments"
+			const parts: (ToolCallPart | ToolResultPart)[] = [
+				{ type: "tool_call", id: call.id!, name: "run_shell", args: originalCall.function!.arguments! },
+				{ type: "tool_result", id: call.id!, name: "run_shell", result: diagnostic, isError: true },
+			]
+			const results = [{ role: "tool" as const, tool_call_id: call.id!, content: diagnostic }]
 			const stored = { role: "assistant" as const, content: { version: 2, parts } }
 			const history: OpenAI.Chat.ChatCompletionMessageParam[] =
 				source === "current turn"

@@ -91,7 +91,7 @@ func (a *autonomyRequest) notificationPost() (any, error) {
 			if !strictEqual(m.Get("id"), keys.Get(key)) {
 				continue
 			}
-			if m.Get("role") != "assistant" || displayChatText(obj(m.Get("content"))) != text {
+			if m.Get("role") != "assistant" || DisplayText(obj(m.Get("content"))) != text {
 				return nil, errors.New("Notification idempotency conflict")
 			}
 			refreshExisting := a.q.Get("refreshExisting") == true && row.Get("fingerprint") == a.q.Get("observed")
@@ -141,7 +141,7 @@ func (a *autonomyRequest) notification() (any, error) {
 		out := []any{}
 		for _, v := range messages[max(0, len(messages)-5):] {
 			m := obj(v)
-			out = append(out, New("text", displayChatText(obj(m.Get("content"))), "createdAt", m.Get("created_at")))
+			out = append(out, New("text", DisplayText(obj(m.Get("content"))), "createdAt", m.Get("created_at")))
 		}
 		return out, nil
 	}

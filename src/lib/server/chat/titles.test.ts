@@ -2,7 +2,8 @@ import { modelTestClient } from "../llm/http-test-support"
 import { testChatFiles, fixtureSession, fixtureSessionChange, fixtureMessage } from "./file-test-support"
 import { describe, expect, it, vi } from "vitest"
 import { serializeContent, textContent } from "$lib/types/chat"
-import { generateChatTitle, repairPendingChatTitles } from "./titles"
+import { repairPendingChatTitles } from "./titles"
+import { generateChatTitle } from "./native-model-test-support"
 
 function openingConversation() {
 	const store = testChatFiles()
@@ -93,13 +94,14 @@ describe("chat titles", () => {
 			resolve = done
 		})
 
+		const client = await completionClient(pendingTitle)
 		const generation = generateChatTitle({
 			store,
 			sessionId: "chat-1",
-			client: (await completionClient(pendingTitle)).connection,
+			client: client.connection,
 			model: "local-model",
 		})
-		await vi.waitFor(() => expect(resolve).toBeTypeOf("function"))
+		await vi.waitFor(() => expect(client.create).toHaveBeenCalledOnce())
 		fixtureSessionChange(store, "chat-1", { name: "My Naxos holiday", name_source: "manual", updated_at: 4 })
 		resolve("Naxos Three-Day Trip Planning")
 

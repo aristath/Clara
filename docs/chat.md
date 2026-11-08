@@ -225,8 +225,8 @@ reuses persisted user messages rather than blindly appending or rerunning them.
 
 ## Model context and tools
 
-[context.ts](../src/lib/server/chat/context.ts) prepares the run's scoped resources.
-[system-context.ts](../src/lib/server/chat/system-context.ts) collects provider data
+[Native chat context](../packages/core/domains/chat_context.go) prepares the run's scoped resources.
+[Go system context](../packages/core/domains/context_system.go) collects provider data
 and renders [CONTEXT.md](context.md) for each generation, including continuations
 and previews. The template owns wording and ordering for SOUL/USER, tools,
 time/workspace, agent/skill instructions, voice preferences, recall guidance,

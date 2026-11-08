@@ -27,17 +27,13 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					const { liveSourceEffect } = await import("./live-source")
 					return liveSourceEffect(args, userId, request)
 				}
-				case "jobContext": {
-					const { jobContextEffect } = await import("./job-context")
-					return Response.json({ value: await jobContextEffect(args) })
-				}
 				case "jobProvider": {
 					const { jobProviderEffect } = await import("./job-effects")
 					return Response.json({ value: await jobProviderEffect(args) })
 				}
 				case "contextProvider": {
 					const { contextProvider } = await import("./context-providers")
-					return Response.json({ value: await contextProvider(args) })
+					return Response.json({ value: await contextProvider(args, request.signal) })
 				}
 				case "diagnosticPlaybooks":
 				case "diagnosticMcp":

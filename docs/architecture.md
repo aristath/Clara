@@ -114,33 +114,33 @@ runs, leases, and streams; durable messages and decisions remain in their stores
 ## Chat execution
 
 The web composer saves messages through `/api/chat/queue` before execution.
-The [queue](../src/lib/server/chat/message-queue.ts) persists receipts per user and
-runs messages serially within a session. Direct `/api/chat` also supports
+The [native queue](../packages/core/domains/chat_queue.go) persists receipts per user
+and runs messages serially within a session. Direct `/api/chat` also supports
 persistent and ephemeral runs. See [chat queue](chat-queue.md).
 
 [runner.ts](../src/lib/server/chat/runner.ts) is the facade;
 [The native response package](../packages/llm-response/README.md) owns model
 routing, request construction, streaming chat/agent loops, steering, cancellation
-and recovery. [execution.ts](../src/lib/server/chat/execution.ts) supplies retained
-context and physical tool callbacks, busy state, and data publication to the native live owner.
-[context.ts](../src/lib/server/chat/context.ts) connects scoped model/tool facts
-and the existing MCP lease to Go Core's context owner. Core gathers dynamic
+and recovery. [Native chat execution](../packages/core/domains/chat_execution.go)
+owns foreground model lifetimes, tool continuations, busy state and publication.
+The TS execution facade only awaits that owner. [Native context preparation](../packages/core/domains/chat_context.go)
+connects scoped model/tool facts and the existing MCP lease to Go Core's context owner. Core gathers dynamic
 values, renders [editable context templates](context.md), reads canonical history
 and working memory, selects source-bound Songya recollections and materializes
 retained attachments through the same native media owner. Chats, continuations,
 previews and tool/playbook calls share native rendering and selection;
 structured conversation projection and tool schemas remain outside Markdown.
-[turn-host.ts](../src/lib/server/chat/turn-host.ts) forwards native turn checkpoints
-and events and retains sent request snapshots.
-[tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) presents discovery and
-opens operational schema groups. Execution uses its exact selected binding.
+[Native tool exposure](../packages/core/domains/chat_exposure.go) presents discovery
+and opens operational schema groups. Execution uses its exact selected binding.
+Remaining playbook loops still use their TS turn/exposure adapters until M4.
 Go owns [saved results, attachments, checkpoints and result recovery](go-result-recovery-handoff.md).
-Remaining TS callers pass data to those owners; continuation launch stays with
-the existing dispatcher until its M3.7 handoff.
+Remaining TS callers pass data to those owners; failure continuations and queued
+input share the native admission and execution owner. Go also owns title requests,
+compaction and recall preparation, including their scheduling and guarded publication.
 
 The Go conversation package owns durable chat-run transitions, assistant
 content publication and live run state. [run-state.ts](../src/lib/server/chat/run-state.ts)
-carries native observations and the remaining physical model handles.
+carries native observations for remaining application listeners.
 [Go live transports](../packages/core/domains/live_http.go) produce HTTP NDJSON
 and activity SSE; [the native WebSocket](../packages/core/domains/live_socket.go)
 multiplexes chat, activity, playbook and audio-meter observations.

@@ -303,17 +303,16 @@ Session/message/privacy/read/search APIs and execution share native documents, I
 
 **Target:** M3.1; M3.5; M3.8. **Existing owner/boundary:** conversations, llm-response.
 
-Go owns model routing, request construction, foreground and tool-agent loops,
-stream interpretation, steering, continuation and recovery. The retained host
-supplies context objects with source references, physical tool/MCP callbacks,
-accepted job results and live persistence/publication until their later handoffs.
-The direct cooking evaluation also uses the native agent loop.
+Go owns model routing, foreground model lifetimes, context preparation, tool-agent
+loops, stream interpretation, steering, continuation, publication and recovery.
+Remaining TS callers carry data; physical adapters and playbook loops remain at
+their M4/M5 boundaries. The direct cooking evaluation also uses the native agent loop.
 
-**Directory:** `src/lib/server/`. **Files (23):**
+**Directory:** `src/lib/server/`. **Files (22):**
 
 `chat/advanced-tools.ts`, `chat/assistant-content.ts`, `chat/turn-host.ts`,
 `chat/continuation.ts`, `chat/execution.ts`, `chat/model-request.ts`,
-`chat/request-budget.ts`, `chat/runner.ts`, `chat/start-conversation.ts`, `chat/tool-execution.ts`,
+`chat/request-budget.ts`, `chat/runner.ts`, `chat/start-conversation.ts`,
 `chat/tool-exposure.ts`, `core/agent-busy.ts`, `integrations/llm.ts`,
 `integrations/subconcious-activity.ts`, `integrations/subconcious.ts`,
 `llm/loop-protected-chat.ts`, `llm/model-routing.ts`, `llm/native-request.ts`,
@@ -324,19 +323,25 @@ The direct cooking evaluation also uses the native agent loop.
 
 **Target:** M3.2. **Existing owner/boundary:** chat-context, conversations, llm-response.
 
-context/system-context build prompts and resolve authorized media; native calculation already owns budgets, selection, projection and compaction decisions. Keep Intl.Segmenter word boundaries, templates, settings/metadata and actual image/video/embedding I/O while rehosting.
+Go prepares chat context and resolves authorized media through the existing native
+owners. Budgets, selection, projection and compaction decisions share those owners.
+Remaining system-context adapters support current playbook/tool callers. Preserve
+Unicode word boundaries, templates, settings/metadata and actual image/video/embedding I/O.
 
-**Directory:** `src/lib/server/chat/`. **Files (11):**
+**Directory:** `src/lib/server/chat/`. **Files (10):**
 
 `context-budget.ts`, `context-engine.ts`, `context-preview.ts`, `context-snapshot.ts`,
-`context-template.ts`, `context.ts`, `related-memories.ts`,
+`context-template.ts`, `related-memories.ts`,
 `rolling-context.ts`, `system-context.ts`, `video-frames.ts`, `working-memory.ts`
 
 ### G16 — Queue dispatch, compaction and titles
 
 **Target:** M3.7. **Existing owner/boundary:** conversations, chat-context.
 
-Durable queue/admission and summary eligibility already belong to Go. message-queue and compaction-service retain scheduling, model invocation, cache notifications and source-bound publication; title requests and recall calls must move with their host.
+Go owns durable queue admission/dispatch, compaction, title requests and recall
+preparation, including scheduling, model invocation and source-bound publication.
+The remaining TS facades submit requests and carry native observations for current
+application listeners.
 
 **Directory:** `src/lib/server/chat/`. **Files (5):**
 
@@ -493,9 +498,11 @@ browsing and recall, and the MCP for writes. Query/record embeddings belong to
 Songya. The user explicitly retired the legacy engine; its code, selector, workers
 and build dependency are removed. Existing data is not migrated or deleted.
 
-**Directory:** `src/lib/server/`. **Files (3):**
+**Directory:** `src/lib/server/`. **Files (2):**
 
-`memory/context.ts`, `memory/recall.ts`, `memory/songya.ts`
+`memory/context.ts`, `memory/songya.ts`
+
+Recall preview uses the native Core HTTP handler and its shared Songya client.
 
 ### G29 — Audio, voice focus and speech application wiring
 
@@ -890,10 +897,9 @@ Display status/config/gallery/open and desktop configuration complement WebSocke
 Memory routes use Songya for browsing, enrichment, recall preview, stats and
 configuration. The retired deduplication and reinforcement routes are removed.
 
-**Directory:** `src/server/routes/api/memory/`. **Files (5):**
+**Directory:** `src/server/routes/api/memory/`. **Files (4):**
 
-`configuration/route.ts`, `memories/[id]/route.ts`, `memories/route.ts`,
-`recall-preview/route.ts`, `stats/route.ts`
+`configuration/route.ts`, `memories/[id]/route.ts`, `memories/route.ts`, `stats/route.ts`
 
 ### G60 — Activity/run/tool/health/diagnostic API modules
 

@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"fmt"
 
+	chatcontext "github.com/aristath/go-chat-context"
+	settings "github.com/aristath/go-settings"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -120,7 +122,25 @@ func (h *Handler) conversationWrite(input *j.Object) *j.Object {
 		}
 	}
 	if saved == nil {
-		raw := h.conversations.Call(q, nil)
+		request := q
+		if q.Get("command") == "compact-record" {
+			loaded := h.setting(user, "load", nil)
+			if loaded.Has("error") {
+				return j.New("error", loaded.Get("error"), "next", next, "delay", 250)
+			}
+			if chatcontext.Fingerprint(settings.ResolveChatCompaction(objectValue(loaded.Get("result")).Get("chatCompaction"))) != objectValue(q.Get("record")).Get("recipe") {
+				return j.New("result", false)
+			}
+			request = j.New("op", "compact-record", "directory", q.Get("directory"), "id", q.Get("sessionId"), "record", q.Get("record"))
+		}
+		raw := h.conversations.Call(request, nil)
+		if q.Get("command") == "compact-record" {
+			if raw.Has("error") {
+				raw.Set("storage", true)
+			} else {
+				raw.Set("value", j.New("value", j.New("value", raw.Get("value"), "changed", []any{})))
+			}
+		}
 		transition, _ := raw.Get("value").(*j.Object)
 		if raw.Get("error") != nil {
 			transition = raw

@@ -26,7 +26,8 @@ import { GET as configuration } from "../../../server/routes/api/memory/configur
 import { GET as stats } from "../../../server/routes/api/memory/stats/route"
 import { GET as list } from "../../../server/routes/api/memory/memories/route"
 import { GET as get } from "../../../server/routes/api/memory/memories/[id]/route"
-import { POST as preview } from "../../../server/routes/api/memory/recall-preview/route"
+import { domainAPI } from "../../../server/test-domain-api"
+import { settingsMutation } from "../core/settings-engine"
 
 async function json<T>(response: Response): Promise<T> {
 	return (await response.json()) as T
@@ -150,10 +151,16 @@ it("uses Songya for memory tools, browsing, stats and semantic recall", async ()
 		expect((await read(id)).body).toContain("cello")
 		fixtureMessage(files, "chat", "user", "orchestra")
 		expect((await loadRecollections("chat", settings, files)).size).toBe(1)
-		const trial = await preview({
-			request: new Request("http://test", { method: "POST", body: JSON.stringify({ text: "orchestra" }) }),
-		} as Parameters<typeof preview>[0])
-		expect((await json<MemoryRecallPreview>(trial)).candidates.find((r) => r.id === id)?.id).toBe(id)
+		const device = await settingsMutation<Settings>("load-device")
+		await settingsMutation("save-device", { value: { ...device, songyaBaseUrl: settings.songyaBaseUrl } })
+		try {
+			const trial = await domainAPI<MemoryRecallPreview>("POST", "/api/memory/recall-preview", {
+				text: "orchestra",
+			})
+			expect(trial.candidates.find((r) => r.id === id)?.id).toBe(id)
+		} finally {
+			await settingsMutation("save-device", { value: device })
+		}
 	})
 })
 
@@ -303,25 +310,26 @@ it("reports incomplete reads as unavailable, preserves healthy identities and do
 it("reports an embedding outage honestly while reads and durable writes continue, then recovers", async () => {
 	const id = await save("A cello rehearsal.")
 	embeddingsUnavailable = true
+	const device = await settingsMutation<Settings>("load-device")
+	await settingsMutation("save-device", { value: { ...device, songyaBaseUrl: settings.songyaBaseUrl } })
 	const trial = () =>
-		preview({
-			request: new Request("http://test", {
-				method: "POST",
-				body: JSON.stringify({ text: "orchestra after an outage" }),
-			}),
-		} as Parameters<typeof preview>[0])
-	await runWithUserContext("user-1", async () => {
-		const result = await json<MemoryRecallPreview>(await trial())
-		expect(result.status).toBe("unavailable")
-		expect(result.candidates).toEqual([])
-		expect(result.diagnostics?.length).toBeGreaterThan(0)
-		expect((await read(id)).body).toContain("cello")
-		await save("A memory saved while embedding service is offline.")
-		embeddingsUnavailable = false
-		expect(
-			(await json<MemoryRecallPreview>(await trial())).candidates.some((r: { id: string }) => r.id === id),
-		).toBe(true)
-	})
+		domainAPI<MemoryRecallPreview>("POST", "/api/memory/recall-preview", {
+			text: "orchestra after an outage",
+		})
+	try {
+		await runWithUserContext("user-1", async () => {
+			const result = await trial()
+			expect(result.status).toBe("unavailable")
+			expect(result.candidates).toEqual([])
+			expect(result.diagnostics?.length).toBeGreaterThan(0)
+			expect((await read(id)).body).toContain("cello")
+			await save("A memory saved while embedding service is offline.")
+			embeddingsUnavailable = false
+			expect((await trial()).candidates.some((r: { id: string }) => r.id === id)).toBe(true)
+		})
+	} finally {
+		await settingsMutation("save-device", { value: device })
+	}
 })
 
 it("retains prior memories when one record directory is temporarily unavailable instead of treating it as deletion", async () => {

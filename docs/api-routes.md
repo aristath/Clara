@@ -129,7 +129,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 - **GET** `/api/memory/configuration` — [handler](../src/server/routes/api/memory/configuration/route.ts)
 - **GET, POST** `/api/memory/memories` — [handler](../src/server/routes/api/memory/memories/route.ts)
 - **GET, PATCH** `/api/memory/memories/[id]` — [handler](../src/server/routes/api/memory/memories/[id]/route.ts)
-- **POST** `/api/memory/recall-preview` — [handler](../src/server/routes/api/memory/recall-preview/route.ts)
+- **POST** `/api/memory/recall-preview` — [handler](../packages/core/domains/handler.go)
 - **GET** `/api/memory/stats` — [handler](../src/server/routes/api/memory/stats/route.ts)
 
 ## messages
@@ -175,7 +175,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 - **GET, POST** `/api/sessions` — [handler](../packages/core/domains/conversations.go)
 - **GET, PUT, DELETE** `/api/sessions/[id]` — [handler](../packages/core/domains/conversations.go)
 - **POST** `/api/sessions/[id]/compact` — [handler](../packages/core/domains/conversations.go)
-- **POST** `/api/sessions/[id]/compaction` — [handler](../src/server/routes/api/sessions/[id]/compaction/route.ts)
+- **POST** `/api/sessions/[id]/compaction` — [handler](../packages/core/domains/conversations.go)
 - **GET, POST** `/api/sessions/[id]/context` — [handler](../src/server/routes/api/sessions/[id]/context/route.ts)
 - **GET** `/api/sessions/[id]/context-summaries` — [handler](../packages/core/domains/conversations.go)
 - **GET** `/api/sessions/[id]/export` — [handler](../packages/core/domains/conversations.go)

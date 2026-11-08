@@ -11,22 +11,16 @@ import {
 	CONTEXT_SEGMENTS,
 } from "./compact-view"
 import { normalizeContent, resolveChatCompaction } from "@clara/shared"
-import { compactMessage } from "./compaction"
+import { compactRecordFixture } from "./compact-record-test-support"
 import { FileChatStore } from "./file-store"
 import { testChatFiles, fixtureSession, fixtureMessage } from "./file-test-support"
 import { toPlanningWireMessages, toWireMessages, messageParamText } from "./messages"
 import { readChatMessages } from "../tools/chat"
 import { rollingContext } from "./rolling-context"
 
-async function prepare(files: FileChatStore, id: number) {
+function prepare(files: FileChatStore, id: number) {
 	const message = files.messages("chat").find((m) => m.id === id)!
-	const record = await compactMessage(
-		message,
-		{
-			subconcious: () => Promise.resolve({ output: "Short.", finish_reason: "stop" }),
-		},
-		new AbortController().signal,
-	)
+	const record = compactRecordFixture(message, "Short.")
 	writeCompactRecord(files.directory, "chat", record)
 	return record
 }
@@ -36,7 +30,7 @@ describe("derived context view", () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")
 		const id = fixtureMessage(files, "chat", "user", "You doing OK?")
-		const record = await prepare(files, id)
+		const record = prepare(files, id)
 		writeCompactRecord(files.directory, "chat", {
 			...record,
 			segments: [{ type: "text", text: "Checking wellbeing." }],
@@ -56,15 +50,7 @@ describe("derived context view", () => {
 		for (const visible of ["A short reply.", "An unchanged longer reply. ".repeat(20)]) {
 			const id = fixtureMessage(files, "chat", "assistant", `<think>${"private ".repeat(100)}</think>${visible}`)
 			const message = files.messages("chat").find((m) => m.id === id)!
-			writeCompactRecord(
-				files.directory,
-				"chat",
-				await compactMessage(
-					message,
-					{ subconcious: () => Promise.resolve({ output: visible, finish_reason: "stop" }) },
-					new AbortController().signal,
-				),
-			)
+			writeCompactRecord(files.directory, "chat", compactRecordFixture(message, visible))
 			const rows = files.messages("chat")
 			const recent = compactViewFixture(rows, files.directory, "chat", 12).at(-1)!
 			const older = compactViewFixture(rows, files.directory, "chat", 0).at(-1)!
@@ -74,12 +60,12 @@ describe("derived context view", () => {
 			expect(JSON.stringify(wire)).not.toContain("private")
 		}
 	})
-	it("uses the configured window immediately, including zero, and ignores summaries from another model or prompt", async () => {
+	it("uses the configured window immediately, including zero, and ignores summaries from another model or prompt", () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")
 		for (let i = 0; i < 3; i++) {
 			const id = fixtureMessage(files, "chat", "user", "Original detail. ".repeat(30))
-			await prepare(files, id)
+			prepare(files, id)
 		}
 		const rows = files.messages("chat")
 		const settings = resolveChatCompaction()
@@ -113,7 +99,7 @@ describe("derived context view", () => {
 		})
 		for (let i = 0; i < 10; i++) fixtureMessage(files, "chat", i % 2 ? "assistant" : "user", source)
 		const rows = files.messages("chat")
-		await prepare(files, first)
+		prepare(files, first)
 		const selected = compactViewFixture(rows, files.directory, "chat")
 		expect(selected.slice(1)).toEqual(rows.slice(1))
 		for (const wire of [
@@ -150,7 +136,7 @@ describe("derived context view", () => {
 					{ type: "tool_result", id: `c${i}`, name: "inspect", result: "result" },
 				],
 			})
-		await prepare(files, id)
+		prepare(files, id)
 		const initial = compactViewFixture(files.messages("chat"), files.directory, "chat")
 		expect(initial[0]).toEqual(files.messages("chat")[0])
 		for (const message of initial.slice(1)) {
@@ -176,29 +162,29 @@ describe("derived context view", () => {
 				),
 		).toBe(true)
 	})
-	it("invalidates edits and deletes derived content with either individual or whole-chat deletion", async () => {
+	it("invalidates edits and deletes derived content with either individual or whole-chat deletion", () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")
 		const id = fixtureMessage(files, "chat", "user", "original message ".repeat(12))
-		await prepare(files, id)
+		prepare(files, id)
 		files.updateMessage("chat", id, (m) => {
 			m.content.parts = [{ type: "text", text: "edited source" }]
 		})
 		expect(files.read("chat")?.messages.find((message) => message.id === id)?.compact).toBeUndefined()
-		await prepare(files, id)
+		prepare(files, id)
 		files.deleteMessage("chat", id)
 		expect(files.read("chat")?.messages.find((message) => message.id === id)?.compact).toBeUndefined()
 		const next = fixtureMessage(files, "chat", "user", "new message ".repeat(12))
-		await prepare(files, next)
+		prepare(files, next)
 		files.delete("chat")
 		expect(files.read("chat")).toBeNull()
 		expect(existsSync(files.path("chat"))).toBe(false)
 	})
-	it("treats damaged and stale copies as unavailable and permits safe context budget eviction", async () => {
+	it("treats damaged and stale copies as unavailable and permits safe context budget eviction", () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")
 		const id = fixtureMessage(files, "chat", "user", "source ".repeat(100))
-		await prepare(files, id)
+		prepare(files, id)
 		files.update("chat", (chat) => {
 			chat.messages[0].compact!.source = "stale"
 		})
@@ -290,14 +276,7 @@ it("projects recorded audio speech once and keeps media bookkeeping outside assi
 	writeCompactRecord(
 		files.directory,
 		"chat",
-		await compactMessage(
-			message,
-			{
-				subconcious: () =>
-					Promise.resolve({ output: "too long to be accepted as a shorter summary", finish_reason: "stop" }),
-			},
-			new AbortController().signal,
-		),
+		compactRecordFixture(message, "too long to be accepted as a shorter summary"),
 	)
 	for (const source of [
 		message,

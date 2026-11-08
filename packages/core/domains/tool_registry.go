@@ -387,6 +387,12 @@ func (h *Handler) toolRegistry(input *j.Object) (reply *j.Object) {
 	return j.New("result", definitions)
 }
 
+// The native execution owner uses the registry's contracts for every startup path.
+func executionFacts() *j.Object {
+	return j.New("workflows", []any{"spawn_clara_agent", "consult_magi", "foreach", "repeat"},
+		"songyaWrites", []any{"mcp__songya__save_memory", "mcp__songya__save_entity", "mcp__songya__save_topic", "mcp__songya__save_story"})
+}
+
 // Observations and conversation-local controls must remain runnable while all
 // ordinary execution slots are occupied. Other tools use canonical admission.
 func immediateTool(name string) bool {

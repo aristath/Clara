@@ -7,11 +7,15 @@ import (
 	"path/filepath"
 	"time"
 
+	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
 func (h *Handler) retainLiveRun(ctx context.Context, state *j.Object) error {
 	user, id := stringValue(state.Get("userId")), stringValue(state.Get("id"))+":steer-deferred"
+	if state.Get("retired") != true && state.Get("status") == "done" && stringValue(state.Get("sessionId")) != "" && contextNumber(state.Get("assistantMessageId")) > 0 {
+		_, _ = h.scheduleCompaction(compactEntry{user: user, directory: stringValue(state.Get("directory")), session: stringValue(state.Get("sessionId")), through: contextNumber(state.Get("assistantMessageId")), priority: true})
+	}
 	if state.Get("retired") != true && state.Get("status") != "running" && len(values(state.Get("steeringQueue"))) > 0 {
 		event := j.New("type", "chat.steer.deferred", "scope", "chat", "runId", state.Get("id"), "userId", user,
 			"count", len(values(state.Get("steeringQueue"))))
@@ -25,7 +29,7 @@ func (h *Handler) retainLiveRun(ctx context.Context, state *j.Object) error {
 	}
 	if h.effect != nil {
 		if _, err := h.callback(ctx, "domainObservations", h.defaultUser, j.New("liveRun", state,
-			"conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint())); err != nil {
+			"conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint(), "chatCompaction", h.compactionCheckpoint())); err != nil {
 			return err
 		}
 	}
@@ -46,7 +50,12 @@ func (h *Handler) liveRunChanged(user, session, publicationID string) {
 // Live mutations use an asynchronous data client: the surviving host must be
 // able to receive the native observation before the operation is acknowledged.
 // Go owns both the run and its canonical conversation transition.
-func (h *Handler) liveRunCall(ctx context.Context, input *j.Object) *j.Object {
+func (h *Handler) liveRunCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	defer func() {
+		if input.Get("waitForObservation") == true && reply.Get("storage") == true {
+			reply.Merge(j.New("next", input.Copy(), "delay", 250))
+		}
+	}()
 	user, err := h.userID(stringValue(input.Get("user")))
 	if err != nil {
 		return j.New("error", err.Error())
@@ -78,7 +87,7 @@ func (h *Handler) liveRunCall(ctx context.Context, input *j.Object) *j.Object {
 			if err != nil {
 				return executionFailure(input, err)
 			}
-			request.Set("executionHost", input.Get("executionHost"))
+			request.Set("executionHost", h.chatOwner)
 		}
 	}
 	if request.Get("command") == "shutdown" {
@@ -108,7 +117,10 @@ func (h *Handler) liveRunCall(ctx context.Context, input *j.Object) *j.Object {
 	if id := input.Get("callId"); id != nil {
 		request.Set("callId", id)
 	}
-	reply := h.liveRuns.Call(ctx, request)
+	reply = h.liveRuns.Call(ctx, request)
+	if request.Get("command") == "cleanup" && !reply.Has("error") {
+		h.forgetChatRuns(values(reply.Get("value")))
+	}
 	if request.Get("command") == "abort" && reply.Get("value") == true {
 		go h.cancelLiveRunJobs(user, stringValue(request.Get("id")))
 	}
@@ -138,11 +150,40 @@ func (h *Handler) bindLiveExecution(ctx context.Context, x *executionRuntime) er
 	if !current {
 		return errors.New("Execution provider lifetime changed; reconnect to the current application")
 	}
-	if err := h.liveRuns.BindHost(ctx, x.node); err != nil {
+	if h.chatBound == x.node {
+		return nil
+	}
+	if h.chatBound != "" {
+		// A verified replacement transport starts a fresh application lifetime,
+		// without replacing native models still owned by this Go process.
+		if reply := h.liveRuns.Call(ctx, j.New("command", "start-admission")); reply.Has("error") {
+			return errors.New(stringValue(reply.Get("error")))
+		}
+		h.chatBound = x.node
+		return nil
+	}
+	states, err := h.liveRuns.States("")
+	if err != nil {
+		return err
+	}
+	for _, value := range states {
+		state := objectValue(value)
+		owner := stringValue(state.Get("executionHost"))
+		if owner == "" || owner == h.chatOwner {
+			continue
+		}
+		// A replaced Go process has no model handle. Its stable MCP lease
+		// identity is recoverable from the existing retained live observation.
+		if _, err := h.chatMCP(ctx, stringValue(state.Get("userId")), "release", j.New("id", chatLeaseID(owner, stringValue(state.Get("id"))))); err != nil {
+			return conversations.JobStorageUnavailable(err.Error())
+		}
+	}
+	if err := h.liveRuns.BindHost(ctx, h.chatOwner); err != nil {
 		// The run's recovery timer retains its finishing intent. A damaged
 		// conversation must not block the new host's unrelated useful work.
 		log.Printf("Interrupted chat publication will retry: %v", err)
 	}
+	h.chatBound = x.node
 	return nil
 }
 

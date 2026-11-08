@@ -145,3 +145,37 @@ func TestChatIterationLimitDoesNotDrainAnotherSteer(t *testing.T) {
 		t.Fatal(err, steps, preparations, result)
 	}
 }
+
+func TestChatRebudgetsChangedToolDefinitionsBeforeInference(t *testing.T) {
+	requests := []*Object{}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		value, parseErr := j.Decode(data)
+		if err != nil || parseErr != nil {
+			t.Error(err, parseErr)
+			return
+		}
+		requests = append(requests, obj(value))
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer provider.Close()
+	initial := []any{New("type", "function", "function", New("name", "tools_list", "parameters", New("type", "object")))}
+	connected := append(append([]any{}, initial...), New("type", "function", "function", New("name", "mcp__search__web_search", "parameters", New("type", "object"))))
+	preparations := 0
+	err := ExecuteChat(context.Background(), New("client", New("baseURL", provider.URL, "apiKey", "fixture"), "modelWindow", 64000, "requiresAnswer", true, "request", New("model", "configured-model")),
+		func(*Object) error { return nil }, func(event *Object) (*Object, error) {
+			if event.Get("type") == "chat-callback" && event.Get("name") == "prepare" {
+				preparations++
+				tools := connected
+				if preparations == 1 {
+					tools = initial
+				}
+				return New("request", New("messages", []any{New("role", "user", "content", "Search")}), "tools", tools, "refreshedTools", connected), nil
+			}
+			return New(), nil
+		})
+	if err != nil || preparations != 2 || len(requests) != 1 || !j.DeepEqual(requests[0].Get("tools"), connected) {
+		t.Fatal("a changing tool surface reached inference before another budget pass", err, preparations, requests)
+	}
+}

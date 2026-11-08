@@ -1,26 +1,37 @@
-import { expect, it, vi } from "vitest"
-vi.mock("../core/settings", () => ({
-	loadSettings: () =>
-		Promise.resolve({
-			defaultModel: "outer",
-			innerVoiceModel: "chosen-inner",
-			llmBaseUrl: "http://unused.invalid/v1",
-			llmApiKey: "test",
-			workspace: "/tmp",
-			contextSize: 32768,
-			mcpServers: [],
-			memoryContext: { enabled: false },
-		}),
-}))
-vi.mock("../integrations/llm", () => ({
-	createLLMClient: () => ({}),
-	fetchModelContextWindow: () => Promise.resolve(32768),
-}))
-vi.mock("../core/identity", () => ({ loadIdentity: () => ({ soul: "PROTECTED_SOUL", user: "USER_CONTEXT" }) }))
+import { afterAll, beforeAll, expect, it } from "vitest"
+import { coreSoul } from "@clara/shared"
+import { nativeChatModel } from "../chat/native-model-test-support"
+import { stopChatMessageQueue } from "../chat/message-queue"
+import { previewChatContext } from "../chat/context-preview"
+import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
+import { readIdentity, saveIdentity, saveSoulDefinition } from "../core/identity"
+
+let model: Awaited<ReturnType<typeof nativeChatModel>>
+beforeAll(async () => {
+	await stopChatMessageQueue()
+	model = await nativeChatModel()
+	saveDeviceSettings({
+		...loadDeviceSettings(),
+		defaultModel: "outer",
+		innerVoiceModel: "chosen-inner",
+		contextSize: 32768,
+	})
+	await saveSoulDefinition(coreSoul("PROTECTED_SOUL"), readIdentity("soul")?.version ?? 0)
+	await saveIdentity("user", "USER_CONTEXT", readIdentity("user")?.version ?? 0)
+})
+afterAll(async () => {
+	await model?.close()
+})
+
+async function contextFor(sessionId: string) {
+	const snapshot = await previewChatContext(sessionId, new AbortController().signal)
+	expect(model.requests).toHaveLength(0)
+	return { ...snapshot, messages: snapshot.request.messages as { role: string; name?: string; content?: unknown }[] }
+}
+
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { startThought, returnThought, innerObservations } from "./store"
-import { prepareChatExecutionContext } from "../chat/context"
 import { runWithUserContext } from "../core/users"
 import { rollingContext } from "../chat/rolling-context"
 import { tagMessageReference } from "../chat/message-projection"
@@ -38,28 +49,20 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 			})
 			files.appendMessage(id, "user", normalizeContent("PRIVATE_BRANCH_INPUT"))
 			const before = files.messages(id)
-			const context = await prepareChatExecutionContext({
-				sessionId: id,
-				messages: [],
-				signal: new AbortController().signal,
-			})
-			try {
-				expect(context.settings.defaultModel).toBe("chosen-inner")
-				expect(context.contextFrame.template.path).toContain(
-					profile === "inner_thought" ? "CONTEXT_SUBCONSCIOUS.md" : "CONTEXT_SUBCONSCIOUS_AUTONOMY.md",
-				)
-				expect(context.contextFrame.render()).not.toContain("USER_CONTEXT")
-				expect(context.cleanMessages.filter((m) => m.role === "user")).toHaveLength(0)
-				expect(
-					context.cleanMessages.some(
-						(m) => typeof m.content === "string" && m.content.includes('"kind":"private_branch"'),
-					),
-				).toBe(true)
-				expect(JSON.stringify(context.autonomyInput)).toContain("PRIVATE_BRANCH_INPUT")
-				expect(files.messages(id)).toEqual(before)
-			} finally {
-				await context.mcpLease.release()
-			}
+			const context = await contextFor(id)
+			expect(context.request.model).toBe("chosen-inner")
+			expect(context.template?.path).toContain(
+				profile === "inner_thought" ? "CONTEXT_SUBCONSCIOUS.md" : "CONTEXT_SUBCONSCIOUS_AUTONOMY.md",
+			)
+			expect(context.messages[0].content).not.toContain("USER_CONTEXT")
+			expect(context.messages.filter((m) => m.role === "user")).toHaveLength(0)
+			expect(
+				context.messages.some(
+					(m) => typeof m.content === "string" && m.content.includes('"kind":"private_branch"'),
+				),
+			).toBe(true)
+			expect(JSON.stringify(context.messages)).toContain("PRIVATE_BRANCH_INPUT")
+			expect(files.messages(id)).toEqual(before)
 		})
 	},
 )
@@ -84,39 +87,23 @@ it("places a returned thought beside its delivery anchor without changing source
 	returnThought(thought, "CONTRIBUTION_MARKER")
 	files.appendMessage("context-source", "user", normalizeContent("LATEST_USER_MARKER"))
 	const before = files.messages("context-source")
-	const context = await runWithUserContext("user-1", () =>
-		prepareChatExecutionContext({
-			sessionId: "context-source",
-			messages: [],
-			signal: new AbortController().signal,
-		}),
-	)
-	try {
-		const history = context.cleanMessages
-		const position = history.findIndex((m) => "name" in m && m.name === "clara_inner_reflection")
-		expect(position).toBeGreaterThan(0)
-		expect(history[position].content).toContain("CONTRIBUTION_MARKER")
-		expect(
-			history
-				.slice(position + 1)
-				.some((m) => typeof m.content === "string" && m.content.includes("LATEST_USER_MARKER")),
-		).toBe(true)
-		expect(history.filter((m) => m.role === "user")).toHaveLength(1)
-		expect(context.settings.defaultModel).toBe("outer")
-		expect(files.messages("context-source")).toEqual(before)
-	} finally {
-		await context.mcpLease.release()
-	}
-	const privateContext = await runWithUserContext("clara", () =>
-		prepareChatExecutionContext({ sessionId: thought, messages: [], signal: new AbortController().signal }),
-	)
-	try {
-		expect(privateContext.settings.defaultModel).toBe("chosen-inner")
-		expect(JSON.stringify(privateContext.cleanMessages)).toContain("inner_thought")
-		expect(JSON.stringify(privateContext.cleanMessages)).not.toContain("autonomy_cycle")
-	} finally {
-		await privateContext.mcpLease.release()
-	}
+	const context = await runWithUserContext("user-1", () => contextFor("context-source"))
+	const history = context.messages
+	const position = history.findIndex((m) => m.name === "clara_inner_reflection")
+	expect(position).toBeGreaterThan(0)
+	expect(history[position].content).toContain("CONTRIBUTION_MARKER")
+	expect(
+		history
+			.slice(position + 1)
+			.some((m) => typeof m.content === "string" && m.content.includes("LATEST_USER_MARKER")),
+	).toBe(true)
+	expect(history.filter((m) => m.role === "user")).toHaveLength(1)
+	expect(context.request.model).toBe("outer")
+	expect(files.messages("context-source")).toEqual(before)
+	const privateContext = await runWithUserContext("clara", () => contextFor(thought))
+	expect(privateContext.request.model).toBe("chosen-inner")
+	expect(JSON.stringify(privateContext.messages)).toContain("inner_thought")
+	expect(JSON.stringify(privateContext.messages)).not.toContain("autonomy_cycle")
 })
 it("evicts old returned thoughts with their source group rather than pinning them as system instructions", () => {
 	const files = chatStore("user-1")
@@ -186,7 +173,6 @@ it("keeps a returned reflection anchored when the foreground responses contain o
 			{ type: "tool_result", id: "later_private", name: "inner_thought_start", result: "Later thought saved" },
 		],
 	})
-	const { previewChatContext } = await import("../chat/context-preview")
 	const snapshot = await runWithUserContext("user-1", () => previewChatContext(sessionId, new AbortController().signal))
 	const wire = JSON.stringify(snapshot.request.messages)
 	expect(wire).toContain("TOOL_ONLY_SELECTED_REFLECTION")
@@ -202,33 +188,19 @@ it("reloads only the current conversation's notes on initial context, tool conti
 			fixtureSession(chatStore(), "other-conversation")
 			await writeWorkingMemory("other-conversation", "UNRELATED_NOTE")
 			await writeWorkingMemory("notes-context", `${user}: first note`)
-			const context = await prepareChatExecutionContext({
-				sessionId: "notes-context",
-				messages: [],
-				signal: new AbortController().signal,
-			})
-			try {
-				expect(context.contextFrame.runtime!()).toContain(`${user}: first note`)
-				expect(context.contextFrame.runtime!()).not.toContain("UNRELATED_NOTE")
-				await writeWorkingMemory("notes-context", `${user}: updated note`)
-				const refreshed = await context.systemContext()
-				expect(refreshed.runtime!()).toContain(`${user}: updated note`)
-				expect(refreshed.render()).toBe(context.contextFrame.render())
-				expect(refreshed.render()).not.toContain(`${user}: updated note`)
-				expect(context.contextFrame.runtime!()).toContain(`${user}: first note`)
-			} finally {
-				await context.mcpLease.release()
-			}
-			const restarted = await prepareChatExecutionContext({
-				sessionId: "notes-context",
-				messages: [],
-				signal: new AbortController().signal,
-			})
-			try {
-				expect(restarted.contextFrame.runtime!()).toContain(`${user}: updated note`)
-			} finally {
-				await restarted.mcpLease.release()
-			}
+			const context = await contextFor("notes-context")
+			const wire = JSON.stringify(context.messages)
+			expect(wire).toContain(`${user}: first note`)
+			expect(wire).not.toContain("UNRELATED_NOTE")
+			await writeWorkingMemory("notes-context", `${user}: updated note`)
+			const refreshed = await contextFor("notes-context")
+			expect(JSON.stringify(refreshed.messages)).toContain(`${user}: updated note`)
+			expect(JSON.stringify(refreshed.messages)).not.toContain("UNRELATED_NOTE")
+			expect(refreshed.messages[0].content).toBe(context.messages[0].content)
+			expect(refreshed.messages[0].content).not.toContain(`${user}: updated note`)
+			expect(JSON.stringify(context.messages)).toContain(`${user}: first note`)
+			const restarted = await contextFor("notes-context")
+			expect(JSON.stringify(restarted.messages)).toContain(`${user}: updated note`)
 		})
 	}
 })

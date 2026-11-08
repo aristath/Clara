@@ -1,10 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises"
-import { liveRunRead, liveRunWrite, forgetLiveRunReceipts } from "./live-engine.ts"
+import { liveRunRead, liveRunWrite, forgetLiveRunReceipts, liveRunReadAsync } from "./live-engine.ts"
 import { domainStreamValues } from "../core/domain-stream.ts"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { chatStore, FileChatStore } from "./file-store"
 import { emitActivity } from "../observability/activity"
 import { runWithUserContext } from "../core/users"
+import { domainQueryAsync } from "../core/domain-client"
 import type { ChatRunPhase, MessageContent, ToolCallPart, ToolResultPart } from "@clara/shared"
 import type { ChatContextUsage, ChatStreamEvent } from "$lib/chat-stream"
 
@@ -46,14 +47,14 @@ interface NativeRun {
 	finalizedVersion?: number
 }
 
-/** A native observation plus the physical model handles retained until M3.7. */
+/** Native run data used by remaining service observers. */
 export interface ChatRun extends Omit<NativeRun, "error"> {
 	error?: string
 	abort: AbortController
 	completion?: Promise<void>
 	finalization?: Promise<void>
 }
-interface ModelHandle {
+interface RunObserver {
 	run: ChatRun
 	watch: AbortController
 	notified: boolean
@@ -62,7 +63,7 @@ interface ModelHandle {
 	changed: number
 	finalized: number
 }
-const models = new Map<string, ModelHandle>()
+const observers = new Map<string, RunObserver>()
 const key = (user: string, id: string) => `${user}:${id}`
 export type ChatRunCompletionListener = (run: ChatRun, status: ChatRunStatus, error?: string) => void
 // Remaining M5 consumers contain closures. This is their callback endpoint;
@@ -74,7 +75,7 @@ export function onChatRunComplete(listener: ChatRunCompletionListener) {
 }
 
 function apply(state: NativeRun): ChatRun {
-	const handle = models.get(key(state.userId, state.id))
+	const handle = observers.get(key(state.userId, state.id))
 	if (handle && state.version < handle.run.version) return handle.run
 	const run: ChatRun = handle?.run ?? { ...state, error: state.error ?? undefined, abort: new AbortController() }
 	Object.assign(run, state, { error: state.error ?? undefined })
@@ -111,13 +112,13 @@ function apply(state: NativeRun): ChatRun {
 
 function register(state: NativeRun): ChatRun {
 	const id = key(state.userId, state.id)
-	if (!models.has(id)) {
+	if (!observers.has(id)) {
 		let resolve!: () => void
 		const settled = new Promise<void>((done) => {
 			resolve = done
 		})
 		const run = { ...state, error: state.error ?? undefined, abort: new AbortController() }
-		const handle: ModelHandle = {
+		const handle: RunObserver = {
 			run,
 			watch: new AbortController(),
 			notified: false,
@@ -126,13 +127,18 @@ function register(state: NativeRun): ChatRun {
 			changed: 0,
 			finalized: 0,
 		}
-		models.set(id, handle)
-		void observeModel(handle)
+		observers.set(id, handle)
+		void observeRun(handle)
 	}
 	return apply(state)
 }
 
-async function observeModel(handle: ModelHandle) {
+/** Native queue-created runs need the same remaining M5 data listeners. */
+export function observeNativeChatRun(state: NativeRun): ChatRun {
+	return register(state)
+}
+
+async function observeRun(handle: RunObserver) {
 	const { run, watch } = handle
 	while (!watch.signal.aborted) {
 		try {
@@ -160,6 +166,14 @@ export function getChatRun(runId: string | null, sessionId: string | null): Chat
 	const state = liveRunRead<NativeRun | null>("lookup", { id: runId, sessionId })
 	return state ? apply(state) : null
 }
+export async function getChatRunAsync(
+	runId: string | null,
+	sessionId: string | null,
+	signal?: AbortSignal,
+): Promise<ChatRun | null> {
+	const state = await liveRunReadAsync<NativeRun | null>("lookup", { id: runId, sessionId }, signal)
+	return state ? apply(state) : null
+}
 export function getActiveOrRecentChatRun(sessionId: string): ChatRun | null {
 	const state = liveRunRead<NativeRun | null>("lookup", { sessionId, recent: true })
 	return state ? apply(state) : null
@@ -183,16 +197,17 @@ export async function cleanupRecentChatRuns() {
 /** Release physical handles when the native owner expires its replay. */
 export function releaseChatRun(user: string, runId: string) {
 	const id = key(user, runId)
-	models.get(id)?.watch.abort()
-	models.delete(id)
+	observers.get(id)?.watch.abort()
+	observers.delete(id)
 	forgetLiveRunReceipts(user, runId)
 }
 export async function abortChatRun(run: ChatRun) {
 	return change<boolean>(run, "abort")
 }
 export async function stopChatRuns() {
-	await liveRunWrite("shutdown")
-	await Promise.all([...models.values()].map((handle) => handle.settled))
+	const reply = await domainQueryAsync({ domain: "chat-execution", command: "shutdown" })
+	if (reply.error) throw new Error(reply.error)
+	await Promise.all([...observers.values()].map((handle) => handle.settled))
 }
 export async function enqueueSteer(run: ChatRun, message: SteeredMessage) {
 	return change<boolean>(run, "enqueue", { message })

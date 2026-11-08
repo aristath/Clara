@@ -275,16 +275,13 @@ try {
 	// Wait for the preceding save's canonical refresh before the next gesture.
 	await page.waitForFunction(() => !document.querySelector(".todo-options").disabled)
 	// Ready tasks cannot cross into a different blocker group during a normal drag.
+	// Resolve each pointer position when it is used, after any save/layout refresh.
 	const beforeBadDrop = writes.length,
-		grip = await row("Buy groceries")
-			.getByRole("button", { name: "Move Buy groceries", exact: true })
-			.boundingBox(),
-		target = await row("Send proposal")
-			.getByRole("button", { name: "Move Send proposal", exact: true })
-			.boundingBox()
-	await page.mouse.move(grip.x + 22, grip.y + 22)
+		grip = row("Buy groceries").getByRole("button", { name: "Move Buy groceries", exact: true }),
+		target = row("Send proposal").getByRole("button", { name: "Move Send proposal", exact: true })
+	await grip.hover()
 	await page.mouse.down()
-	await page.mouse.move(target.x + 22, target.y + 22, { steps: 5 })
+	await target.hover({ steps: 5 })
 	await dragAnnouncement
 		.filter({ hasText: /^Moving Buy groceries over Send proposal\. Position \d+ of \d+\.$/ })
 		.waitFor()

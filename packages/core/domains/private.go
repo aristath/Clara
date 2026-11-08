@@ -52,6 +52,24 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 // Native invocation resumes enter above; their internal application step uses
 // this same domain dispatcher without recursively starting another invocation.
 func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "chat-queue" {
+		return h.chatQueueLifecycle(ctx, input)
+	}
+	if input.Get("domain") == "chat-execution" {
+		return h.chatExecutionCall(ctx, input)
+	}
+	if input.Get("domain") == "chat-background" && input.Get("command") == "title" {
+		return h.chatTitle(ctx, input)
+	}
+	if input.Get("domain") == "chat-background" {
+		switch input.Get("command") {
+		case "recall", "start-recall", "stop-recall", "preview-context":
+			return h.chatRecallLifecycle(ctx, input)
+		}
+	}
+	if input.Get("domain") == "chat-background" {
+		return h.compactionLifecycle(ctx, input)
+	}
 	if input.Get("domain") == "live-runs" {
 		return h.liveRunCall(ctx, input)
 	}
@@ -85,7 +103,11 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		h.conversations.ObserveSummaries(summaries)
 		request, _ := input.Get("request").(*j.Object)
 		checkpoint, _ := input.Get("checkpoint").(*j.Object)
-		return h.conversations.Call(request, checkpoint)
+		reply := h.conversations.Call(request, checkpoint)
+		if request.Get("action") == "queue" && request.Get("command") == "accept" && !reply.Has("error") && !objectValue(reply.Get("value")).Has("error") {
+			h.wakeChatQueue(stringValue(request.Get("directory")))
+		}
+		return reply
 	}
 	if input.Get("domain") == "tool-invoke" {
 		toolContext := objectValue(input.Get("context")).Copy()

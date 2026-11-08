@@ -10,15 +10,19 @@ loads acknowledged **Queued** messages from the server.
 Go owns receipt operations, deduplication, FIFO admission, dispatch claims, retries,
 and completion/recovery decisions through the embedded conversations owner. The
 canonical writer applies history cutoffs and queue invalidation atomically.
-TypeScript retains live observations, timers, steering delivery, and the normal
-persistent chat runner. The existing files, identifiers, API shapes, and job
-recovery remain authoritative; no additional queue service or execution ledger exists.
+Go also owns the dispatch timer, steering delivery and persistent model lifetime.
+Remaining TypeScript callers carry live observations for application listeners.
+The existing files, identifiers, API shapes and job recovery remain authoritative;
+no additional queue service or execution ledger exists.
 
 An unregistered dispatch claim keeps its run ID after a lost reply or Go owner replacement.
 Already registered attempts use normal chat and job recovery. Completion applies
 only to its own current claim, so an old callback cannot finish a newer retry.
 Damaged or unavailable state defers its own work without replacing accepted input;
-readable conversations continue independently.
+readable conversations continue independently. Accepted registration survives a
+lost HTTP or queue observation. Recovery checks native live ownership before
+settling an interrupted canonical registration, including one whose first live
+snapshot was never retained. Status reads await initial live-state publication.
 
 The composer shows processing activity as soon as the server queue marks a message
 running, even before the browser connects to its response stream or receives text.

@@ -1,3 +1,4 @@
+import { getChatRunAsync } from "$lib/server/chat/run-state"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
@@ -10,11 +11,11 @@ import {
 } from "$lib/server/chat/message-queue"
 import { displayText, normalizeContent } from "$lib/types/chat"
 
-export function GET({ url }: RequestEvent) {
+export async function GET({ url, request }: RequestEvent) {
 	const sessionId = url.searchParams.get("sessionId") ?? ""
 	if (!getChatSession(sessionId)) error(404, "Session not found")
 	if (chatSessionIsLocked(sessionId)) error(423, "Session is locked")
-	return json(getChatQueueState(sessionId))
+	return json(getChatQueueState(sessionId, await getChatRunAsync(null, sessionId, request.signal)))
 }
 
 export async function POST({ request }: RequestEvent) {

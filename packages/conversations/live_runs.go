@@ -211,6 +211,23 @@ func (h *LiveRuns) Lookup(user, session, id string) (*Object, error) {
 	return obj(clone(r.observed)), nil
 }
 
+// Recover a canonical registration lost before its first retained observation.
+// Admission cannot create a new live owner between this check and the recovery.
+func (h *LiveRuns) RecoverSession(user, directory, session string) (*Object, error) {
+	h.admission.Lock()
+	defer h.admission.Unlock()
+	state, err := h.Lookup(user, session, "")
+	if err != nil || state != nil {
+		return New("changed", []any{}), err
+	}
+	result, err := h.ownerQuery(New("op", "autonomy", "action", "chatRun", "command", "recover", "userId", user,
+		"directory", directory, "sessionIds", []any{session}, "liveRunIds", []any{}, "now", float64(time.Now().UnixMilli())))
+	if err == nil && len(arr(result.Get("diagnostics"))) > 0 {
+		err = JobStorageUnavailable(str(obj(arr(result.Get("diagnostics"))[0]).Get("error")))
+	}
+	return result, err
+}
+
 // Watch atomically attaches an observer and captures the replay boundary. Wake
 // notifications coalesce; events stay in state until the run's normal expiry.
 // Disconnecting an observer never cancels execution.
@@ -362,9 +379,8 @@ func (h *LiveRuns) Detach() {
 	}
 }
 
-// BindHost follows the verified physical execution lifetime. A Go-only
-// replacement keeps the same host and its running models. A new Node host has
-// no surviving model loops: settle their retained output before admitting work.
+// BindHost follows the actual model owner's lifetime. A replacement without
+// surviving model handles settles retained output before admitting new work.
 func (h *LiveRuns) BindHost(ctx context.Context, host string) error {
 	h.admission.Lock()
 	defer h.admission.Unlock()
@@ -474,10 +490,13 @@ func (h *LiveRuns) Call(ctx context.Context, q *Object) *Object {
 		}
 		return New("value", state)
 	}
-	if command == "stop-admission" {
+	if command == "stop-admission" || command == "start-admission" {
 		h.mu.Lock()
-		h.closed = true
-		h.mu.Unlock()
+		defer h.mu.Unlock()
+		if command == "start-admission" && h.detached {
+			return liveError(ErrJobDetached)
+		}
+		h.closed = command == "stop-admission"
 		return New("value", true)
 	}
 	if id == "" && command == "create" {

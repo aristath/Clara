@@ -155,10 +155,11 @@ two-minute inference deadline before falling back and retrying.
 
 Normal tests use isolated files and model doubles. Explicit real-model
 qualification uses only synthetic messages. Set `compactionLive` to `"1"` in
-`.test-config.json`, with the model connection configured in Settings:
+`.test-config.json`. Optional `compactionSettings` supplies the model connection
+and `chatCompaction` settings to the isolated native fixture:
 
 ```sh
-npx vitest run src/lib/server/chat/compaction.live.test.ts
+cd packages/core && go test ./domains -run '^TestLiveCompactionQualification$' -count=1 -timeout=15m
 ```
 
 Inspect `/tmp/clara-compaction-qualification.json` for short, technical,

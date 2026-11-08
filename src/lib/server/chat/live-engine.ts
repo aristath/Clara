@@ -39,6 +39,27 @@ export function liveRunRead<T>(command: string, fields: Record<string, unknown> 
 	}
 }
 
+/** Await retained publication without blocking its physical callback listener. */
+export async function liveRunReadAsync<T>(
+	command: string,
+	fields: Record<string, unknown> = {},
+	signal?: AbortSignal,
+): Promise<T> {
+	return value(
+		await domainQueryAsync<T>(
+			{
+				domain: "live-runs",
+				executionHost: executionHostIdentity,
+				waitForObservation: true,
+				observations: domainObservations(),
+				request: { command, ...fields },
+			},
+			undefined,
+			signal,
+		),
+	)
+}
+
 const received = new Map<string, Set<string>>()
 export function forgetLiveRunReceipts(user: string, id: string) {
 	received.delete(`${user}:${id}`)

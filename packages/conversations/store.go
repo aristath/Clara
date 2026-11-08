@@ -422,6 +422,25 @@ func runStore(r *Object) (any, error) {
 		return Files(directory)
 	case "read":
 		return Read(directory, id)
+	case "compact-record":
+		row, err := Read(directory, id)
+		if err != nil || row == nil {
+			return false, err
+		}
+		chat, record := obj(clone(row.Get("chat"))), obj(r.Get("record"))
+		for _, value := range arr(chat.Get("messages")) {
+			message := obj(value)
+			if message.Get("id") != record.Get("messageId") || MessageContextSource(record.Get("version"), message) != record.Get("source") {
+				continue
+			}
+			if jsonvalue.DeepEqual(message.Get("compact"), record) {
+				return true, ConfirmPublication(directory, id)
+			}
+			message.Set("compact", record)
+			_, err := Write(directory, chat, false, "", str(row.Get("fingerprint")), false, false)
+			return err == nil, err
+		}
+		return false, nil
 	case "confirm-publication":
 		return nil, ConfirmPublication(directory, id)
 	case "read-metadata":

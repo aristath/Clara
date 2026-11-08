@@ -1,3 +1,10 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { CLARA_DIR } from "../core/paths"
+import { domainQueryAsync } from "../core/domain-client"
+import { nativeChatModel } from "./native-model-test-support"
+import { seedContextImage } from "./media-context-test-support"
+import { startPersistentChatRun } from "./runner"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { observeChatRun, recoverUnavailableChat } from "./live-test-support"
 import { textContent, type ChatStreamEvent } from "@clara/shared"
@@ -146,41 +153,96 @@ it("does not publish an event when its file write fails, and retries pending tex
 	])
 	await observer.flush()
 })
-it("keeps accepted output and the same model handle through native process loss and storage recovery", async () => {
+it("retains native foreground outcomes through process loss and storage repair without replaying effects", async () => {
 	const { restartTestCoreOwner } = await import("../../../server/test-core-owner")
-	run = await createPersistentChatRun("chat")
-	const original = run
-	await emitRunText(original, "Accepted before replacement")
-	await recoverUnavailableChat(
-		original,
-		async () => {
-			const { before, after } = await restartTestCoreOwner()
-			expect(after).not.toBe(before)
-			expect(getChatRun(original.id, "chat")).toBe(original)
-			expect(original.abort.signal.aborted).toBe(false)
-			return emitRunParts(original, [
-				{ type: "tool_result", id: "accepted-action", name: "fixture", result: "Saved once" },
-			])
-		},
-		() => {
-			expect(original.status).toBe("running")
-			expect(original.abort.signal.aborted).toBe(false)
-		},
-	)
-	await finishRun(original, "done")
-	expect(chatStore().messages("chat")[0].content.parts).toEqual([
-		{ type: "text", text: "Accepted before replacement" },
-		{ type: "tool_result", id: "accepted-action", name: "fixture", result: "Saved once" },
-	])
-	const listener = vi.fn<(event: ChatStreamEvent | null) => void>()
-	const observer = await observeChatRun(original, listener)
-	await observer.flush()
-	expect(listener.mock.calls.map(([event]) => event)).toEqual([
-		{ type: "text", text: "Accepted before replacement" },
-		{ type: "tool_result", id: "accepted-action", name: "fixture", result: "Saved once" },
-		null,
-	])
-})
+	const model = await nativeChatModel()
+	const jobs = await import("../tools/jobs/service")
+	jobs.startToolJobs()
+	const path = join(CLARA_DIR, "accepted-once.txt")
+	await seedContextImage("accepted-loss-image")
+	chatStore().appendMessage("chat", "user", "Keep this work through a restart")
+	chatStore().update("chat", (chat) => {
+		chat.metadata.meta.advanced_tools_enabled = true
+	})
+	try {
+		const started = await startPersistentChatRun({ sessionId: "chat", messages: [] }, "native-loss-run")
+		run = started.run
+		await vi.waitFor(() => expect(model.requests).toHaveLength(1))
+		const call = (id: string, name: string, args: object) => ({
+			index: 0,
+			id,
+			type: "function",
+			function: { name, arguments: JSON.stringify(args) },
+		})
+		const sendCall = (index: number, tool: ReturnType<typeof call>, content = "") =>
+			model.requests[index].end(
+				`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content, tool_calls: [tool] }, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`,
+			)
+		sendCall(
+			0,
+			call("accepted-action", "write_file", { path, content: "Saved once\n", append: true }),
+			"Accepted before replacement",
+		)
+		await vi.waitFor(() => expect(model.requests).toHaveLength(2), { timeout: 5000 })
+		sendCall(1, call("accepted-image", "view_image", { asset_id: "accepted-loss-image" }))
+		await vi.waitFor(() => expect(model.requests).toHaveLength(3), { timeout: 5000 })
+		const outcomes = () =>
+			chatStore()
+				.messages("chat", { includeStreaming: true })
+				.filter((message) => message.role === "assistant" && message.content.parts.length)
+				.map((message) => message.content.parts)
+		const accepted = structuredClone(outcomes())
+		const parts = accepted.flat()
+		expect(parts).toContainEqual({ type: "text", text: "Accepted before replacement" })
+		expect(parts.filter((part) => part.type === "tool_result")).toHaveLength(2)
+		expect(parts.filter((part) => part.type === "image")).toHaveLength(1)
+		expect(JSON.stringify(model.inputs[2].messages)).toContain("data:image/png;base64,")
+		expect(readFileSync(path, "utf8")).toBe("Saved once\n")
+		const original = run
+		await recoverUnavailableChat(
+			original,
+			async () => {
+				const { before, after } = await restartTestCoreOwner()
+				expect(after).not.toBe(before)
+				const reply = await domainQueryAsync({
+					domain: "chat-execution",
+					command: "execute",
+					user: original.userId,
+					id: original.id,
+					body: { sessionId: "chat", messages: [] },
+				})
+				if (reply.error) throw new Error(reply.error)
+			},
+			() => {
+				expect(original.status).toBe("running")
+			},
+		)
+		expect(getChatRun(original.id, "chat")!.status).toBe("interrupted")
+		await emitRunParts(original, [{ type: "tool_result", id: "late", name: "fixture", result: "Stale callback" }])
+		expect(outcomes()).toEqual(accepted)
+		expect(readFileSync(path, "utf8")).toBe("Saved once\n")
+		expect(model.requests).toHaveLength(3)
+		const first = vi.fn<(event: ChatStreamEvent | null) => void>()
+		const observer = await observeChatRun(original, first)
+		await observer.flush()
+		const second = vi.fn<(event: ChatStreamEvent | null) => void>()
+		const reconnected = await observeChatRun(original, second)
+		await reconnected.flush()
+		expect(second.mock.calls).toEqual(first.mock.calls)
+		expect(first.mock.calls.filter(([event]) => event?.type === "tool_result")).toHaveLength(2)
+		expect(first.mock.calls.filter(([event]) => event?.type === "image")).toHaveLength(1)
+		expect(JSON.stringify(first.mock.calls)).not.toContain("Stale callback")
+	} finally {
+		if (run?.status === "running") {
+			const { abortChatRun } = await import("./run-state")
+			await abortChatRun(run)
+			await domainQueryAsync({ domain: "chat-execution", command: "wait", user: run.userId, id: run.id })
+		}
+		await jobs.stopToolJobs()
+		await model.close()
+	}
+}, 10000)
+
 it("removes an empty assistant placeholder while recording the terminal error", async () => {
 	run = await createPersistentChatRun("chat")
 	void (await finishRun(run, "error", "Provider unavailable"))

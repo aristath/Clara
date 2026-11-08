@@ -259,6 +259,9 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 		await scenario("retry-actions", async (run, record, flush) => {
 			await runs.emitRunText(run, "Earlier work.")
 			const checkpoint = await runs.beginRunAttempt(run)
+			// Capture the published earlier text before the next write advances
+			// the canonical row read by this asynchronous event observer.
+			await flush()
 			await record("attempt", async () => {
 				// One accepted publication keeps this comparison independent of
 				// whether Go's real timer fires between separate IPC requests.

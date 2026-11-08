@@ -1,8 +1,7 @@
 import { expect, it } from "vitest"
 import { rollingContext } from "./rolling-context"
 import { recollectionMessage } from "./related-memories"
-import { compactSegments, compactSource } from "./compact-view"
-import { compactMessage } from "./compaction"
+import { compactSegments } from "./compact-view"
 import { resolveEffectiveContextWindow } from "./context-budget"
 import { contextCall } from "./context-engine.ts"
 import { withMessageReference } from "./message-projection"
@@ -37,39 +36,6 @@ it("drops whitespace-only spans separately around reasoning while retaining lite
 	const content = " \n<think>private</think>Alpha<think>private</think> \n"
 	expect(compactSegments({ role: "assistant", content })).toEqual([{ type: "text", text: "Alpha" }])
 	expect(compactSegments({ role: "user", content })).toEqual([{ type: "text", text: content }])
-})
-it("retains initial compaction spans across awaits and snapshots reused model replies", async () => {
-	const message = {
-		id: 1,
-		role: "assistant" as const,
-		content: {
-			parts: [
-				{ type: "text", text: "first word ".repeat(30) },
-				{ type: "tool_call", id: "c", name: "read", args: {} },
-				{ type: "text", text: "second word ".repeat(30) },
-			],
-		},
-	}
-	const original = structuredClone(message)
-	const reply = { output: "First.", finish_reason: "stop" }
-	let calls = 0
-	const record = await compactMessage(
-		message,
-		{
-			subconcious: () => {
-				if (++calls === 2) {
-					reply.output = "Second."
-					message.content.parts[0].text = "Edited"
-				}
-				return Promise.resolve(reply)
-			},
-		},
-		new AbortController().signal,
-	)
-	expect(calls).toBe(2)
-	expect(record.segments.filter((s) => s.type === "text").map((s) => s.text)).toEqual(["First.", "Second."])
-	expect(record.source).toBe(compactSource(message))
-	expect(record.source).not.toBe(compactSource(original))
 })
 it("preserves fractional capacity precedence, accepts equivalent numeric configuration, and cleans Unicode-spaced wrappers", () => {
 	expect(resolveEffectiveContextWindow(10, 0.5)).toBe(10)

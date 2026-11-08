@@ -80,6 +80,6 @@ func (h *Handler) systemMetrics(ctx context.Context, user string) (any, error) {
 func (h *Handler) sampledMetrics(ctx context.Context, user string, metrics any) (*j.Object, error) {
 	return h.metricsProjection(wireObject(metrics), func() (bool, error) {
 		value, err := h.callback(ctx, "subconsciousActivity", user, nil)
-		return value == true, err
+		return value == true || h.backgroundModels.Load() > 0, err
 	})
 }

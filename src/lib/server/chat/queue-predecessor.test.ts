@@ -11,38 +11,45 @@ const harness = vi.hoisted(() => ({
 	runs: [] as { run: ChatRun; resolve: () => void }[],
 	locked: new Set<string>(),
 }))
-vi.mock("./runner", async () => {
-	const state = await import("./run-state")
-	return {
-		...state,
-		startPersistentChatRun: async (body: ChatRequestBody & { sessionId: string }, id?: string) => {
-			harness.calls.push(structuredClone({ body, runId: id }))
-			const run = await state.createPersistentChatRun(body.sessionId, id)
-			const completion = new Promise<void>((resolve) => harness.runs.push({ run, resolve }))
-			return { run, completion }
-		},
-	}
-})
-vi.mock("./sessions", async (original) => ({
-	...(await original<typeof import("./sessions")>()),
-	chatSessionIsLocked: (id: string) => harness.locked.has(id),
-}))
 import { currentUserId, runWithUserContext } from "../core/users"
 import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureRunRecord } from "./file-test-support"
-import { emitRunParts, finishRun } from "./run-state"
+import { createPersistentChatRun, emitRunParts, finishRun, getChatRun } from "./run-state"
 import {
 	queueChatMessage,
 	listQueuedChatMessages,
 	getChatQueueState,
-	processChatMessageQueue,
 	retryQueuedChatMessage,
 	trySteerChatMessage,
 	stopChatMessageQueue,
 } from "./message-queue"
-import { queuedRecords, updateQueueRecord, queueReceipt } from "./queue-store"
+import { queueQuery, queuedRecords, updateQueueRecord, queueReceipt } from "./queue-store"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
+
+// Drive the native planner with controlled live facts and completion events.
+// All admission, queue recovery and mutation decisions remain in queuePlan/finish.
+// Actual native dispatch/model lifetimes are exercised by message-queue.test.ts.
+async function processChatMessageQueue() {
+	const candidates = queueQuery<{ ids: string[]; errors: unknown[] }>("candidates")
+	expect(candidates.errors).toEqual([])
+	for (const sessionId of candidates.ids) {
+		const plan = getToolJobStore().files.request<{
+			run?: { body: ChatRequestBody & { sessionId: string }; runId: string; queueId: number }
+		}>("queuePlan", {
+			sessionId,
+			running: getChatRun(null, sessionId)?.status === "running",
+			locked: harness.locked.has(sessionId),
+			privateEnabled: loadDeviceSettings().subconsciousEnabled !== false,
+		})
+		if (!plan.run) continue
+		const { body, runId, queueId } = plan.run
+		harness.calls.push(structuredClone({ body, runId }))
+		const run = await createPersistentChatRun(sessionId, runId)
+		const completion = new Promise<void>((resolve) => harness.runs.push({ run, resolve }))
+		void completion.then(() => queueQuery("finish", { id: queueId, runId, status: run.status, error: run.error }))
+	}
+}
 
 function disk(root: string) {
 	const files: Record<string, { text: string; mode: number }> = {}
@@ -76,7 +83,7 @@ async function finish(index: number, status: "done" | "error" | "cancelled" = "d
 	entry.resolve()
 }
 
-it("matches captured TypeScript queue decisions, requests, and canonical bytes", async () => {
+it("matches captured TypeScript queue decisions, requests, and canonical bytes through native planning", async () => {
 	vi.useFakeTimers({ toFake: ["Date"] })
 	const cases: unknown[] = []
 	const send = (requestId: string, sessionId = "a", text = requestId) =>
@@ -99,6 +106,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 			for (let index = 0; index < harness.runs.length; index++) {
 				if (harness.runs[index].run.status === "running") await finish(index)
 				await settle()
+				await processChatMessageQueue()
 			}
 			const root = chatStore().directory
 			const ids = new Map<string, string>()
@@ -252,6 +260,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 		})
 		const path = "packages/conversations/testdata/queue-predecessor.json"
 		interface Snapshot {
+			calls: unknown[]
 			name: string
 			files: Record<string, { text: string; mode: number }>
 		}
@@ -287,6 +296,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 		const normalized = structuredClone(cases) as Snapshot[]
 		for (const [index, actual] of normalized.entries()) {
 			const expected = predecessor[index]
+			expect(actual.calls, `${actual.name} native plans`).toEqual(expected.calls)
 			for (const [file, value] of Object.entries(actual.files)) {
 				if (!file.endsWith(".md")) continue
 				const before = (JSON.parse(expected.files[file].text.split("\n")[1]) as { revision: number }).revision
@@ -300,7 +310,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes",
 		expect(normalized).toEqual(predecessor)
 		expect(cases).toHaveLength(12)
 	} finally {
-		stopChatMessageQueue()
+		await stopChatMessageQueue()
 		vi.useRealTimers()
 	}
 })

@@ -1,5 +1,6 @@
-import { executeChatRun, type ChatRequestBody } from "./execution"
-import { cleanupRecentChatRuns, createPersistentChatRun, type ChatRun } from "./run-state"
+import type { ChatRequestBody } from "./execution"
+import { observeNativeChatRun, type ChatRun } from "./run-state"
+import { domainQueryAsync } from "../core/domain-client"
 
 export { executeChatRun, type ChatRequestBody } from "./execution"
 export {
@@ -26,8 +27,17 @@ export async function startPersistentChatRun(
 	body: ChatRequestBody & { sessionId: string },
 	runId?: string,
 ): Promise<StartedChatRun> {
-	await cleanupRecentChatRuns()
-	const run = await createPersistentChatRun(body.sessionId, runId, body.toolFailureIds)
-	run.completion ??= run.status === "running" ? executeChatRun(run, body) : Promise.resolve()
+	const id = runId ?? crypto.randomUUID()
+	const reply = await domainQueryAsync<Parameters<typeof observeNativeChatRun>[0]>({
+		domain: "chat-execution",
+		command: "start",
+		id,
+		body,
+	})
+	if (reply.error) throw Object.assign(new Error(reply.error), { code: reply.code, status: reply.status })
+	const run = observeNativeChatRun(reply.result)
+	run.completion ??= domainQueryAsync({ domain: "chat-execution", command: "wait", id }).then((reply) => {
+		if (reply.error) throw new Error(reply.error)
+	})
 	return { run, completion: run.completion }
 }

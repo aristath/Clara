@@ -170,7 +170,7 @@ it("prepares actual injected context with Songya IDs, both agreed owners, no leg
 	expect(response.ok()).toBe(true)
 	const { snapshot } = await json<{ snapshot: { request: { messages: unknown[] } } }>(response)
 	const text = JSON.stringify(snapshot.request.messages)
-	expect(text.includes(id)).toBe(true)
+	expect(text.includes(id), text).toBe(true)
 	expect(text).toContain("I loved the cello performance")
 	expect(text).not.toContain("MARY_ONLY")
 	expect(text).toContain("joyful afterwards")

@@ -11,11 +11,12 @@ import (
 func NormalizeContent(value any) *Object { return queueContent(value) }
 
 func displayChatContent(value any) string {
-	return displayChatText(queueContent(value))
+	return DisplayText(queueContent(value))
 }
 
-// Display text shared by titles and notifications; tool/context bodies stay hidden.
-func displayChatText(content *Object) string {
+// DisplayText is shared by titles, notifications and foreground activity;
+// tool/context bodies stay hidden.
+func DisplayText(content *Object) string {
 	parts := []string{}
 	for _, value := range arr(content.Get("parts")) {
 		part := obj(value)

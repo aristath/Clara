@@ -96,8 +96,16 @@ vi.mock("../../integrations/mcp-pool", () => {
 })
 
 vi.mock("../../integrations/mcp-engine", () => ({
-	mcpQueryAsync: (_op: string, fields: { name: string; args: unknown }) =>
-		mocks.call({ name: fields.name, arguments: fields.args }),
+	mcpQuery: (op: string) => {
+		if (op !== "acquire") throw new Error(`Unexpected MCP fixture read ${op}`)
+		return { handles: [testHandle()], states: [{ name: "test", status: "available" }] }
+	},
+	mcpQueryAsync: (op: string, fields: { name: string; args: unknown }) => {
+		if (op === "release") return Promise.resolve(null)
+		if (op === "ensure") return Promise.resolve(testHandle())
+		if (op !== "call") throw new Error(`Unexpected MCP fixture operation ${op}`)
+		return mocks.call({ name: fields.name, arguments: fields.args })
+	},
 }))
 vi.mock("../../chat/search", () => ({ queueChatEmbeddingIndex: () => undefined }))
 vi.mock("../../../../server/tool-playbook-effect", () => ({
@@ -151,7 +159,7 @@ beforeEach(async () => {
 	const identity = await import("../../core/identity")
 	await identity.saveSoulDefinition(coreSoul("SOUL_MARKER"), identity.readIdentity("soul")?.version ?? 0)
 	await identity.saveIdentity("user", "USER_MARKER", identity.readIdentity("user")?.version ?? 0)
-	modelConnection = await modelTestClient(mocks.create)
+	modelConnection = await modelTestClient(mocks.create, "test", [{ id: "test-model", context: 262144 }])
 	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()
 	requests.length = 0
@@ -179,7 +187,7 @@ beforeEach(async () => {
 	await configureNativeSettings()
 })
 afterEach(async () => {
-	queue.stopChatMessageQueue()
+	await queue.stopChatMessageQueue()
 	await service.stopToolJobs()
 	for (const run of heldRuns.splice(0)) if (run.status === "running") await finishRun(run, "done")
 	vi.restoreAllMocks()
@@ -533,7 +541,7 @@ it("resumes an accepted worker after Core replacement without running the model 
 			).toEqual({ status: "done" }),
 		{ timeout: 5000 },
 	)
-	queue.stopChatMessageQueue()
+	await queue.stopChatMessageQueue()
 	await service.stopToolJobs()
 	queue.startChatMessageQueue()
 	await restartTestCoreOwner()
@@ -595,7 +603,7 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 				.at(0),
 		).toEqual({ status: "done" }),
 	)
-	queue.stopChatMessageQueue()
+	await queue.stopChatMessageQueue()
 	expect(await service.waitForToolJob(job.id)).toMatchObject({ ok: true, data: { json: { done: true } } })
 	expect(mocks.create).toHaveBeenCalledOnce()
 	expect({ n: queuedRecords().length }).toEqual({ n: 1 })

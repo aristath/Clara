@@ -96,6 +96,9 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 					if (
 						address &&
 						(request.domain === "execution-host" ||
+							request.domain === "chat-background" ||
+							request.domain === "chat-execution" ||
+							request.domain === "chat-queue" ||
 							request.domain === "live-runs" ||
 							request.domain === "automation-tool" ||
 							(request.domain === "tool" &&

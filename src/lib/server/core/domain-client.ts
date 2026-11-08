@@ -53,6 +53,8 @@ export interface DomainReply<T> {
 	definitionSources?: { owner: string; version: number; roots: unknown }
 	agenda?: unknown
 	media?: unknown
+	chatCompaction?: unknown
+	chatQueue?: unknown
 	conversation?: ConversationObservation
 	sessionSummaries?: { version: number; records: unknown }
 	observation?: Observation
@@ -87,6 +89,8 @@ interface MediaObservation {
 	directories: Record<string, unknown>
 }
 let media: MediaObservation | undefined
+let chatCompaction: { owner: string; version: number } | undefined
+let chatQueue: { owner: string; version: number } | undefined
 let sessionSummaries: { version: number; records: unknown } | undefined
 let conversation: ConversationObservation | undefined
 const liveRuns = new Map<string, LiveRunObservation>()
@@ -128,7 +132,10 @@ function settingsAdmission(request: Record<string, unknown>) {
 
 // These are opaque Go-authored observations, not another evaluator or writer.
 export function domainObservations(
-	state?: Pick<DomainReply<unknown>, "source" | "definitionSources" | "observation" | "agenda" | "media"> & {
+	state?: Pick<
+		DomainReply<unknown>,
+		"source" | "definitionSources" | "observation" | "agenda" | "media" | "chatCompaction" | "chatQueue"
+	> & {
 		sessionSummaries?: { version: number; records: unknown }
 		conversation?: ConversationObservation
 		liveRun?: LiveRunObservation
@@ -145,6 +152,8 @@ export function domainObservations(
 			observation: state.observation,
 			agenda: state.agenda,
 			media: state.media,
+			chatCompaction: state.chatCompaction,
+			chatQueue: state.chatQueue,
 		})
 		if (state.pending && typeof state.pending.callId === "string") {
 			// A delayed registration cannot replace a native returned outcome.
@@ -166,6 +175,8 @@ export function domainObservations(
 				observation,
 				agenda,
 				media,
+				chatCompaction,
+				chatQueue,
 				conversation,
 				sessionSummaries,
 				liveRuns: [...liveRuns.values()],
@@ -213,6 +224,14 @@ function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 		const incoming = reply.media as MediaObservation
 		if (newerObservation(incoming, media))
 			media = { ...incoming, directories: { ...media?.directories, ...incoming.directories } }
+	}
+	if (reply.chatQueue) {
+		const incoming = reply.chatQueue as { owner: string; version: number }
+		if (newerObservation(incoming, chatQueue)) chatQueue = incoming
+	}
+	if (reply.chatCompaction) {
+		const incoming = reply.chatCompaction as { owner: string; version: number }
+		if (newerObservation(incoming, chatCompaction)) chatCompaction = incoming
 	}
 	if (reply.observation) {
 		const incoming = reply.observation

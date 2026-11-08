@@ -77,7 +77,9 @@ func runtimeJSON(v any) string {
 }
 
 func RuntimeJSON(value any) string { return runtimeJSON(value) }
-func runtimeObservation(m *Object) bool {
+
+// RuntimeObservation identifies harness data using the shared model projection policy.
+func RuntimeObservation(m *Object) bool {
 	role, name := text(m.Get("role")), text(m.Get("name"))
 	if role == "user" && name == "clara_control" {
 		return true

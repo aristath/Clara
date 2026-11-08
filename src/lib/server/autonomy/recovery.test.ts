@@ -1,3 +1,8 @@
+import { USERS_DIR } from "../core/paths"
+import { nativeChatModel, completeNativeModel } from "../chat/native-model-test-support"
+import { domainQueryAsync, executionHostIdentity } from "../core/domain-client"
+import { abortChatRun, getChatRun, runningChatSessionIds } from "../chat/run-state"
+import { stopChatMessageQueue } from "../chat/message-queue"
 import { observeChatRun } from "../chat/live-test-support"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import {
@@ -19,7 +24,7 @@ import { AutonomyScheduleStore } from "./schedule"
 import { deleteTopic, readTopic, writeTopic } from "./topics"
 import { ensureAutonomySession } from "./sessions"
 import { FileChatStore } from "../chat/file-store"
-import { runWithUserContext, currentUserId } from "../core/users"
+import { runWithUserContext, currentUserId, DEFAULT_USER_ID } from "../core/users"
 import { parseWorkflow } from "../tools/workflows/spec"
 import { parseMagiVote } from "../instructions/magi"
 import { nativeWorkflowFixture } from "../tools/workflows/test-support"
@@ -38,17 +43,12 @@ import { queuedRecords, queueReceipt, clearQueueRecords, queueQuery } from "../c
 
 const followUpRunner = vi.hoisted(() => ({
 	calls: [] as string[],
-	registration: null as { phase: string; skip: number } | null,
 }))
 vi.mock("../chat/runner", async () => {
 	const state = await import("../chat/run-state")
 	return {
 		...state,
 		startPersistentChatRun: async (body: { sessionId: string }, runId: string) => {
-			if (followUpRunner.registration) {
-				fault("chatRun", "create", followUpRunner.registration.phase)
-				followUpRunner.registration = null
-			}
 			const run = await state.createPersistentChatRun(body.sessionId, runId)
 			followUpRunner.calls.push(runId)
 			await state.emitRunParts(run, [{ type: "text", text: "One later thought" }])
@@ -61,7 +61,7 @@ vi.mock("../chat/runner", async () => {
 const native = vi.hoisted(() => ({
 	root: "",
 	fault: "",
-	liveFault: null as { command: string; phase: string; skip: number } | null,
+	liveFault: null as { domain: string; command: string; phase: string; skip: number } | null,
 	liveFaults: 0,
 }))
 vi.mock("../chat/conversation-engine.ts", async (original) => {
@@ -105,8 +105,9 @@ beforeAll(() => {
 	const transport = domainTransport.async.bind(domainTransport)
 	vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
 		const selected = native.liveFault
-		const matches =
-			request.domain === "live-runs" && (request.request as { command?: string })?.command === selected?.command
+		const command =
+			request.domain === "live-runs" ? (request.request as { command?: string })?.command : request.command
+		const matches = request.domain === selected?.domain && command === selected?.command
 		const inject = matches && selected && selected.skip-- === 0
 		if (inject) {
 			native.liveFault = null
@@ -122,12 +123,55 @@ beforeAll(() => {
 
 afterAll(() => rmSync(native.root, { recursive: true, force: true }))
 function fault(action: string, command: string, phase: string, change?: string, skip = 0) {
-	if (action === "chatRun" && command !== "recover") {
-		native.liveFault = { command: command === "flush" ? "parts" : command, phase, skip }
+	if (action === "chatQueue" || (action === "chatRun" && command !== "recover")) {
+		native.liveFault = {
+			domain: action === "chatQueue" ? "chat-queue" : "live-runs",
+			command: command === "flush" ? "parts" : command,
+			phase,
+			skip,
+		}
 		return
 	}
 	writeFileSync(native.fault, JSON.stringify({ action, command, phase, change, skip }))
 }
+async function withNativeQueueModel(check: (model: Awaited<ReturnType<typeof nativeChatModel>>) => Promise<void>) {
+	await stopChatMessageQueue()
+	// These fixtures advance workflow transitions themselves. Quiesce the
+	// automatic tool supervisor so it cannot also claim their staged jobs.
+	const stopped = await domainQueryAsync({
+		domain: "execution-host",
+		command: "stop",
+		user: DEFAULT_USER_ID,
+		executionHost: executionHostIdentity,
+	})
+	if (stopped.error) throw new Error(stopped.error)
+	// Earlier pure-recovery cases leave synthetic queued inputs in other
+	// profiles. Dispose those fixtures before activating the real dispatcher.
+	for (const profile of readdirSync(USERS_DIR, { withFileTypes: true })) {
+		if (!profile.isDirectory()) continue
+		runWithUserContext(profile.name, () => {
+			for (const session of new Set(queuedRecords().map((row) => row.session_id))) clearQueueRecords(session)
+		})
+	}
+	const model = await nativeChatModel()
+	try {
+		await check(model)
+	} finally {
+		await stopChatMessageQueue()
+		for (const session of runningChatSessionIds()) {
+			const run = getChatRun(null, session)!
+			await abortChatRun(run)
+			await domainQueryAsync({ domain: "chat-execution", command: "wait", user: run.userId, id: run.id })
+		}
+		await model.close()
+	}
+}
+async function finishNativeQueueModel(model: Awaited<ReturnType<typeof nativeChatModel>>, session: string) {
+	const run = getChatRun(null, session)!
+	completeNativeModel(model.requests[0], "One later thought")
+	await domainQueryAsync({ domain: "chat-execution", command: "wait", user: run.userId, id: run.id })
+}
+
 it.each(["queued reply", "source edit"])("does not replay a lost claim after a concurrent %s", async (change) => {
 	await runWithUserContext(`follow-up-concurrent-${change.replaceAll(" ", "-")}`, async () => {
 		fixtureSession(chatStore(), "chat")
@@ -343,43 +387,44 @@ for (const phase of ["before", "after"]) {
 }
 
 for (const phase of ["before", "after"]) {
-	it(`recovers a queue claim ${phase} its reply without another run after registration`, async () => {
-		await runWithUserContext(`queue-claim-${phase}`, async () => {
-			fixtureSession(chatStore(), "chat")
-			const row = queueChatMessage({
-				sessionId: "chat",
-				requestId: "once",
-				content: normalizeContent("One request"),
-			})
-			getToolJobStore().files.ensure()
-			followUpRunner.calls = []
-			const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
-			try {
-				fault("job", "queuePlan", phase)
+	it(`recovers native queue admission ${phase} reply loss without duplicating accepted work`, async () => {
+		await runWithUserContext(`queue-claim-${phase}`, () =>
+			withNativeQueueModel(async (model) => {
+				fixtureSession(chatStore(), "chat")
+				const row = queueChatMessage({
+					sessionId: "chat",
+					requestId: "once",
+					content: normalizeContent("One request"),
+				})
+				const faults = native.liveFaults
+				fault("chatQueue", "tick", phase)
 				await processChatMessageQueue()
-				expect(followUpRunner.calls).toHaveLength(0)
-				const interrupted = queueReceipt("once")!
-				expect(interrupted.status).toBe(phase === "after" ? "running" : "queued")
+				expect(native.liveFaults - faults).toBe(1)
+				await vi.waitFor(() =>
+					expect(
+						model.inputs,
+						JSON.stringify(
+							model.inputs.map((input) => input.messages.filter((message) => message.role === "user")),
+						),
+					).toHaveLength(1),
+				)
+				const accepted = queueReceipt("once")!
+				expect(accepted.status).toBe("running")
+				await finishNativeQueueModel(model, "chat")
+				await processChatMessageQueue()
+				await vi.waitFor(() => expect(queueReceipt("once")?.status).toBe("done"))
 				await restartTestCoreOwner()
 				await processChatMessageQueue()
-				await new Promise<void>((resolve) => setImmediate(resolve))
-				expect(followUpRunner.calls).toHaveLength(1)
-				if (phase === "after") expect(followUpRunner.calls[0]).toBe(interrupted.run_id)
-				fault("queue", "read", "before")
-				expect(queueReceipt("once")?.status).toBe("done")
-				await processChatMessageQueue()
-				expect(followUpRunner.calls).toHaveLength(1)
+				expect(queueReceipt("once")).toMatchObject({ id: row.id, run_id: accepted.run_id, status: "done" })
+				expect(model.inputs).toHaveLength(1)
 				expect(
 					chatStore()
 						.messages("chat")
 						.filter((message) => message.role === "user"),
 				).toHaveLength(1)
-				expect(queueReceipt("once")?.id).toBe(row.id)
 				expect(existsSync(native.fault)).toBe(false)
-			} finally {
-				log.mockRestore()
-			}
-		})
+			}),
+		)
 	})
 	it(`recovers a retry ${phase} its reply and preserves the accepted action`, () => {
 		runWithUserContext(`queue-retry-${phase}`, () => {
@@ -407,37 +452,9 @@ for (const phase of ["before", "after"]) {
 			expect(existsSync(native.fault)).toBe(false)
 		})
 	})
-	it(`reconciles atomic run registration ${phase} a lost reply without a duplicate user or execution`, async () => {
-		await runWithUserContext(`queue-registration-${phase}`, async () => {
-			fixtureSession(chatStore(), "chat")
-			queueChatMessage({ sessionId: "chat", requestId: "once", content: normalizeContent("One request") })
-			getToolJobStore().files.ensure()
-			followUpRunner.calls = []
-			const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
-			try {
-				followUpRunner.registration = { phase, skip: 0 }
-				await processChatMessageQueue()
-				expect(followUpRunner.calls).toHaveLength(1)
-				expect(queueReceipt("once")?.status).toBe("done")
-				// Atomic registration reconciles before the real runner starts.
-				const { recoverFileChats } = await import("../chat/recovery")
-				recoverFileChats(chatStore())
-				await processChatMessageQueue()
-				await new Promise<void>((resolve) => setImmediate(resolve))
-				expect(followUpRunner.calls).toHaveLength(1)
-				expect(queueReceipt("once")?.status).toBe("done")
-				expect(
-					chatStore()
-						.messages("chat")
-						.filter((message) => message.role === "user"),
-				).toHaveLength(1)
-				expect(existsSync(native.fault)).toBe(false)
-			} finally {
-				followUpRunner.registration = null
-				log.mockRestore()
-			}
-		})
-	})
+	// In-process registration has no transport reply to lose. Its real observer
+	// before/after-delivery recovery and exact run identity are tested natively in
+	// TestNativeQueueRegistrationRetriesObserverWithoutStrandingAcceptedRun.
 }
 it("keeps send receipts after clear/delete so lost acknowledgements cannot resurrect input", () => {
 	runWithUserContext("queue-discarded-replays", () => {
@@ -456,52 +473,60 @@ it("keeps send receipts after clear/delete so lost acknowledgements cannot resur
 
 for (const phase of ["before", "after"]) {
 	it(`recovers native workflow admission ${phase} a lost reply and activates its accepted worker once`, async () => {
-		await runWithUserContext(`workflow-admission-${phase}`, async () => {
-			fixtureSession(chatStore(), "chat")
-			const jobs = getToolJobStore()
-			const wake = vi.fn()
-			const workflow = nativeWorkflowFixture(jobs, wake)
-			const job = jobs.create({
-				name: "spawn_clara_agent",
-				args: { prompt: "One accepted worker" },
-				callId: "root",
-				owner: {
-					userId: currentUserId(),
-					sessionId: "chat",
-					runId: "parent",
-					profile: "chat",
-					workspace: "/fixture",
-				},
-				resources: [],
-				dependencies: [],
-			})
-			jobs.claim(job.id)
-			jobs.pending(job.id, [{ kind: "workflow", id: job.id }], workflow.start(job))
-			followUpRunner.calls = []
-			fault("job", "workflowPlan", phase)
-			await expect(workflow.poll(jobs.get(job.id)!, new AbortController().signal)).rejects.toThrow()
-			expect(followUpRunner.calls).toHaveLength(0)
-			await workflow.poll(jobs.get(job.id)!, new AbortController().signal)
-			expect(wake).toHaveBeenCalledOnce()
-			expect(workflow.iterations.list(job.id)).toHaveLength(1)
-			await processChatMessageQueue()
-			await new Promise<void>((resolve) => setImmediate(resolve))
-			expect(followUpRunner.calls).toHaveLength(1)
-			fault("job", "workflowPlan", "before")
-			await expect(workflow.poll(jobs.get(job.id)!, new AbortController().signal)).rejects.toThrow()
-			expect(await workflow.poll(jobs.get(job.id)!, new AbortController().signal)).toMatchObject({
-				ok: true,
-				text: "One later thought",
-			})
-			expect(followUpRunner.calls).toHaveLength(1)
-			expect(queuedRecords()).toHaveLength(1)
-			expect(
-				chatStore()
-					.messages(workflow.iterations.list(job.id)[0].sessionId!)
-					.filter((message) => message.role === "user"),
-			).toHaveLength(1)
-			expect(existsSync(native.fault)).toBe(false)
-		})
+		await runWithUserContext(`workflow-admission-${phase}`, () =>
+			withNativeQueueModel(async (model) => {
+				fixtureSession(chatStore(), "chat")
+				const jobs = getToolJobStore()
+				const wake = vi.fn()
+				const workflow = nativeWorkflowFixture(jobs, wake)
+				const job = jobs.create({
+					name: "spawn_clara_agent",
+					args: { prompt: "One accepted worker" },
+					callId: "root",
+					owner: {
+						userId: currentUserId(),
+						sessionId: "chat",
+						runId: "parent",
+						profile: "chat",
+						workspace: "/fixture",
+					},
+					resources: [],
+					dependencies: [],
+				})
+				jobs.claim(job.id)
+				jobs.pending(job.id, [{ kind: "workflow", id: job.id }], workflow.start(job))
+				fault("job", "workflowPlan", phase)
+				await expect(workflow.poll(jobs.get(job.id)!, new AbortController().signal)).rejects.toThrow()
+				expect(model.inputs).toHaveLength(0)
+				await workflow.poll(jobs.get(job.id)!, new AbortController().signal)
+				expect(wake).toHaveBeenCalledOnce()
+				expect(workflow.iterations.list(job.id)).toHaveLength(1)
+				await processChatMessageQueue()
+				await vi.waitFor(() =>
+					expect(
+						model.inputs,
+						JSON.stringify(
+							model.inputs.map((input) => input.messages.filter((message) => message.role === "user")),
+						),
+					).toHaveLength(1),
+				)
+				await finishNativeQueueModel(model, workflow.iterations.list(job.id)[0].sessionId!)
+				fault("job", "workflowPlan", "before")
+				await expect(workflow.poll(jobs.get(job.id)!, new AbortController().signal)).rejects.toThrow()
+				expect(await workflow.poll(jobs.get(job.id)!, new AbortController().signal)).toMatchObject({
+					ok: true,
+					text: "One later thought",
+				})
+				expect(model.inputs).toHaveLength(1)
+				expect(queuedRecords()).toHaveLength(1)
+				expect(
+					chatStore()
+						.messages(workflow.iterations.list(job.id)[0].sessionId!)
+						.filter((message) => message.role === "user"),
+				).toHaveLength(1)
+				expect(existsSync(native.fault)).toBe(false)
+			}),
+		)
 	})
 }
 

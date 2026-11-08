@@ -33,8 +33,9 @@ startup dependency cycle. Go owns tool admission, dispatch, resource leases and
 execution recovery. [Saved results, attachment publication, checkpoints and
 failure recovery](../../docs/go-result-recovery-handoff.md) share those native
 owners and existing retained publication receipts. Go also owns live chat state, activity, run views, transcript
-streams and the shared live WebSocket. Node retains physical model handles,
-queue coordination and finite physical adapters for the remaining M3/M4/M5 work.
+streams and the shared live WebSocket. Native chat owns foreground model handles,
+queue dispatch, title requests, compaction, recall preparation and their background
+lifecycle. Node retains finite physical/data adapters for remaining M4/M5 consumers.
 Identity initialization uses the same Go identity owner
 as editors and tools. Notification HTTP, logout cleanup and delivery supervision
 use the embedded conversation owner and shared authentication owner. Node only
@@ -48,7 +49,7 @@ settings reconciliation before admitting another device editor. The checkpoint
 adds no files and gives Node no publication or recovery policy. Conversation
 continuations also retain saved results, so notification recovery cannot overwrite
 a newer transcript. Native run subscriptions deliver exact-run cancellation to
-the physical model host; no native writer lock is held during callbacks.
+the Go model owner; no native writer lock is held during callbacks.
 
 During the tool migration, `domains.Handler.InvokeTool` provides the shared native
 application entry point. It reuses registry normalization, path preparation,
@@ -61,7 +62,8 @@ resource leases.
 `prepareOnly: true` retains plain queued context and original arguments in that
 same receipt without preparing paths or starting a tool. Only the execution
 host's later `dispatch: true` releases a registered invocation; recovery cannot
-grant admission. Canonical cancellation can acknowledge an undispatched
+grant admission. The native registry supplies workflow and memory-write
+contracts for every execution startup path, including lazy foreground startup. Canonical cancellation can acknowledge an undispatched
 registration. Model budgets, skills, reasoning options and selected MCP
 descriptors remain bound to the original context, with live permissions checked
 again at dispatch. The execution host retains actual connection/lease handles.

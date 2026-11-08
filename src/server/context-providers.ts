@@ -6,8 +6,49 @@ import { mcpHandleIdentity } from "$lib/server/integrations/mcp-pool"
 import type { MCPClientHandle } from "$lib/server/integrations/mcp"
 
 /** Reads from providers still owned by the retained execution/services host. */
-export async function contextProvider(args: Record<string, unknown>): Promise<unknown> {
+export async function contextProvider(args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
 	switch (args.provider) {
+		case "chat-run": {
+			const { observeNativeChatRun } = await import("$lib/server/chat/run-state")
+			observeNativeChatRun(args.state as Parameters<typeof observeNativeChatRun>[0])
+			return null
+		}
+		case "agent-work-change": {
+			const { notifyAgentWorkChanged } = await import("$lib/server/core/agent-busy")
+			notifyAgentWorkChanged()
+			return null
+		}
+		case "sent-context": {
+			const { saveContextSnapshot } = await import("$lib/server/chat/context-snapshot")
+			saveContextSnapshot(
+				String(args.directory),
+				String(args.sessionId),
+				args.snapshot as Parameters<typeof saveContextSnapshot>[2],
+			)
+			return null
+		}
+		case "mcp-pool": {
+			const { mcpQuery, mcpQueryAsync } = await import("$lib/server/integrations/mcp-engine")
+			const operation = String(args.operation)
+			const fields = args.fields as Record<string, unknown>
+			if (operation === "acquire") return mcpQuery(operation, fields)
+			if (operation === "ensure" || operation === "release") return mcpQueryAsync(operation, fields, signal)
+			if (operation === "types") {
+				const { callMCPResult } = await import("$lib/server/integrations/mcp")
+				const { currentUserId } = await import("$lib/server/core/users")
+				return callMCPResult(
+					mcpHandleIdentity(fields.handle as MCPClientHandle),
+					"type_configuration",
+					{ user: currentUserId(), schemas: true },
+					signal,
+				)
+			}
+			throw new Error("Unknown MCP pool observation")
+		}
+		case "agent-work": {
+			const { listLocalAgentWork } = await import("$lib/server/core/agent-busy")
+			return listLocalAgentWork()
+		}
 		case "image-catalog":
 			return readImageRecipe()
 		case "sound-catalog":

@@ -86,7 +86,7 @@ func TestNotificationRegistrySelectionAndBinding(t *testing.T) {
 }
 func TestNotificationDisplayTextRetainsReasoningAndMediaLabels(t *testing.T) {
 	content := New("parts", []any{New("type", "text", "text", "<think>literal</think>\nAnswer"), New("type", "tool_call"), New("type", "external_context"), New("type", "image", "alt", "A cat", "filename", "cat.png"), New("type", "audio", "filename", "note.wav"), New("type", "video", "filename", "clip.mp4")})
-	if got := displayChatText(content); got != "<think>literal</think>\nAnswer\n[Image: A cat]\n[Audio: note.wav]\n[Video: clip.mp4]" {
+	if got := DisplayText(content); got != "<think>literal</think>\nAnswer\n[Image: A cat]\n[Audio: note.wav]\n[Video: clip.mp4]" {
 		t.Fatal(got)
 	}
 }

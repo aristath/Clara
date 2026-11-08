@@ -47,10 +47,12 @@ handoff replay, logout and revocation with controlled tunnel transport.
 
 ### Chat/tool continuation
 
-[execution.test.ts](../src/lib/server/chat/execution.test.ts) captures model/tool
-loop order, continuation, steering and missing-answer recovery with controlled
-assistant/tool responses. It is application-loop coverage, not proof of a live
-model's choices.
+[Native foreground tests](../packages/core/domains/chat_foreground_test.go),
+[steering tests](../packages/core/domains/chat_foreground_steering_test.go) and
+[recovery tests](../packages/core/domains/chat_foreground_recovery_test.go)
+exercise model/tool order, continuation, steering and missing-answer recovery
+with controlled providers and canonical conversations. They verify application
+execution, rather than a live model's choices.
 [tool-checkpoints.test.ts](../src/lib/server/chat/tool-checkpoints.test.ts) and
 [native delivery tests](../packages/core/domains/tool_delivery_test.go) cover
 accepted job identities, recovered/paged results, profile ownership, observed
@@ -105,7 +107,7 @@ checks resource reservations during failed profile discovery.
 The native [queue capture](../packages/conversations/testdata/queue-predecessor.json)
 is reused by TS/native comparisons. Browser queue/reload/closed-tab and lost-ack
 cases are in [chat-send.e2e.ts](../src/server/chat-send.e2e.ts). Its controlled
-runner counts generations while the real queue and Markdown publication run.
+HTTP model counts generations while Go executes the real queue and Markdown publication.
 
 ### Deletion
 

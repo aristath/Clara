@@ -20,7 +20,7 @@ func conversationRoutePath(path string) bool {
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/api/sessions/"), "/")
 	if strings.HasPrefix(path, "/api/sessions/") && parts[0] != "" {
-		return len(parts) == 1 || len(parts) == 2 && slices.Contains([]string{"messages", "reactions", "read", "privacy", "unlock", "context-summaries", "compact", "export"}, parts[1])
+		return len(parts) == 1 || len(parts) == 2 && slices.Contains([]string{"messages", "reactions", "read", "privacy", "unlock", "context-summaries", "compact", "compaction", "export"}, parts[1])
 	}
 	parts = strings.Split(strings.TrimPrefix(path, "/api/messages/"), "/")
 	return strings.HasPrefix(path, "/api/messages/") && len(parts) == 2 && parts[0] != "" && parts[1] == "reaction"
@@ -35,6 +35,9 @@ func (h *Handler) conversationState(action string, fields *j.Object) (any, error
 	transition, _ := reply.Get("value").(*j.Object)
 	if err := conversationFailure(transition); err != nil {
 		return nil, err
+	}
+	if action == "queue" && fields.Get("command") == "accept" {
+		h.wakeChatQueue(stringValue(fields.Get("directory")))
 	}
 
 	return transition.Get("value"), nil
@@ -252,6 +255,11 @@ func (h *Handler) conversationRoute(r *http.Request, user string) (int, any, err
 		return 0, nil, err
 	}
 	switch endpoint {
+	case "compaction":
+		if r.Method == "POST" {
+			queued, err := h.scheduleCompaction(compactEntry{user: user, directory: stringValue(fields.Get("directory")), session: stringValue(fields.Get("sessionId"))})
+			return 202, j.New("queued", queued), err
+		}
 	case "export":
 		return h.conversationExport(r, fields, session)
 	case "context-summaries":
@@ -366,7 +374,7 @@ func conversationMethod(method, path string) bool {
 		"GET /api/sessions/[id]/reactions", "POST /api/sessions/[id]/read",
 		"POST /api/sessions/[id]/privacy", "DELETE /api/sessions/[id]/privacy",
 		"POST /api/sessions/[id]/unlock", "DELETE /api/sessions/[id]/unlock",
-		"GET /api/sessions/[id]/context-summaries", "POST /api/sessions/[id]/compact",
+		"GET /api/sessions/[id]/context-summaries", "POST /api/sessions/[id]/compact", "POST /api/sessions/[id]/compaction",
 		"GET /api/messages/[id]/reaction", "PUT /api/messages/[id]/reaction", "DELETE /api/messages/[id]/reaction":
 		return true
 	}

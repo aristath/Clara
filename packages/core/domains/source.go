@@ -27,6 +27,7 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 	if h.restored {
 		return nil
 	}
+	var compaction, queue *j.Object
 	if h.effect != nil {
 		var editors sync.WaitGroup
 		hasEditor := false
@@ -35,6 +36,8 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 			return err
 		}
 		if observed, ok := value.(*j.Object); ok {
+			compaction = objectValue(observed.Get("chatCompaction"))
+			queue = objectValue(observed.Get("chatQueue"))
 			if err := h.definitions.ObserveDefinitionSources(objectValue(observed.Get("definitionSources"))); err != nil {
 				return err
 			}
@@ -137,6 +140,12 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 		}
 	}
 	h.restored = true
+	if compaction.Get("enabled") == true {
+		h.startCompactor(compaction)
+	}
+	if queue.Get("enabled") == true {
+		h.startChatQueue(queue)
+	}
 	return nil
 }
 
@@ -153,7 +162,7 @@ func (h *Handler) rememberObservations(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	state := j.New("definitionSources", wireObject(h.definitions.DefinitionSources()), "source", wireObject(source), "observation", h.settings.Checkpoint(), "agenda", h.agendaCheckpoint(), "conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint(), "media", h.mediaCheckpoint())
+	state := j.New("definitionSources", wireObject(h.definitions.DefinitionSources()), "source", wireObject(source), "observation", h.settings.Checkpoint(), "agenda", h.agendaCheckpoint(), "conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint(), "media", h.mediaCheckpoint(), "chatCompaction", h.compactionCheckpoint(), "chatQueue", h.chatQueueCheckpoint())
 	encoded := string(j.Encode(state))
 	if encoded == h.mirrored {
 		return nil

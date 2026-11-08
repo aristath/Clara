@@ -174,7 +174,7 @@ func (o *Owner) call(input *Object, checkpoint *Object, nativeJob bool) (reply *
 	// In particular, root(create) cannot replace a missing known chat store.
 	directory := ""
 	switch q.Get("op") {
-	case "root", "path", "files", "read", "raw", "read-metadata", "write", "place", "fingerprint", "remove", "next-id", "seed-ids", "confirm-publication":
+	case "root", "path", "files", "read", "raw", "read-metadata", "write", "compact-record", "place", "fingerprint", "remove", "next-id", "seed-ids", "confirm-publication":
 		directory = str(q.Get("directory"))
 	}
 	var raw *autonomyRequest

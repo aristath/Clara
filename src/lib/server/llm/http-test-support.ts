@@ -55,8 +55,16 @@ type Provider = (
 	request: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 	options: { signal: AbortSignal; headers: Record<string, string> },
 ) => unknown
-export async function modelTestClient(create: Provider, scope: "test" | "file" = "test") {
-	const baseURL = await modelTestEndpoint(async (_url, init) => {
+export async function modelTestClient(
+	create: Provider,
+	scope: "test" | "file" = "test",
+	models?: { id: string; context: number }[],
+) {
+	const baseURL = await modelTestEndpoint(async (url, init) => {
+		if (models && typeof url === "string") {
+			if (url.endsWith("/api/models")) return Response.json(models)
+			if (url.endsWith("/api/aliases")) return Response.json([])
+		}
 		if (!init?.body) return Response.json({ error: "Fixture model metadata unavailable" }, { status: 404 })
 		const request = JSON.parse(init?.body as string) as OpenAI.Chat.ChatCompletionCreateParamsStreaming
 		try {

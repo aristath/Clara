@@ -143,13 +143,13 @@ func Breakdown(messages, tools []any) *Object {
 	for _, v := range messages {
 		m := object(v)
 		role := text(m.Get("role"))
-		if (role == "system" || role == "developer") && !runtimeObservation(m) {
+		if (role == "system" || role == "developer") && !RuntimeObservation(m) {
 			instructions = append(instructions, v)
 		}
-		if role == "user" && !runtimeObservation(m) {
+		if role == "user" && !RuntimeObservation(m) {
 			requests = append(requests, v)
 		}
-		if runtimeObservation(m) || (role != "system" && role != "developer" && role != "user") {
+		if RuntimeObservation(m) || (role != "system" && role != "developer" && role != "user") {
 			observations = append(observations, v)
 		}
 	}

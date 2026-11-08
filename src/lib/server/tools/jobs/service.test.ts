@@ -1,4 +1,8 @@
-import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { CLARA_DIR } from "../../core/paths"
+import { domainQueryAsync } from "../../core/domain-client"
+import { completeNativeModel, nativeChatModel } from "../../chat/native-model-test-support"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { getToolJobStore } from "./runtime-store"
 import { testCoreOwnerDiagnostic } from "../../../../server/test-core-owner"
 import { resetTestChatFiles } from "../../chat/file-test-support"
@@ -12,18 +16,24 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { normalizeContent, serializeContent } from "@clara/shared"
 import { currentUserId } from "../../core/users"
 import type { ToolResult } from "../types"
-import { createPersistentChatRun, finishRun, type ChatRun } from "../../chat/run-state"
+import {
+	abortChatRun,
+	createPersistentChatRun,
+	finishRun,
+	getChatRun,
+	runningChatSessionIds,
+	type ChatRun,
+} from "../../chat/run-state"
 import { saveAssetBuffer } from "../../chat/assets"
 const mocks = vi.hoisted(() => ({
 	execute: vi.fn(),
-	start: vi.fn(),
 }))
 vi.mock("../../playbooks/image-render", () => ({ renderImage: mocks.execute }))
-vi.mock("../../chat/runner", () => ({ startPersistentChatRun: mocks.start }))
 vi.mock("../../chat/tool-result-files", async (original) => ({
 	...(await original<typeof import("../../chat/tool-result-files")>()),
 	materializeToolResult: (i: { result: string }) => ({ contextResult: i.result }),
 }))
+let model: Awaited<ReturnType<typeof nativeChatModel>>
 let service: typeof import("./service")
 let owner: {
 	userId: string
@@ -44,6 +54,13 @@ async function finishHeldRuns() {
 let resolve!: (result: ToolResult) => void
 beforeEach(async () => {
 	resetTestChatFiles(chatStore())
+	model = await nativeChatModel()
+	mkdirSync(join(CLARA_DIR, "agents"), { recursive: true })
+	mkdirSync(join(CLARA_DIR, "skills/chosen-skill"), { recursive: true })
+	writeFileSync(join(CLARA_DIR, "CONTEXT.md"), "{{AGENT_INSTRUCTIONS}} {{SKILL}}{{CHAT_MESSAGES}}")
+	for (const name of ["chosen-agent", "first", "second"])
+		writeFileSync(join(CLARA_DIR, "agents", name + ".md"), `---\nname: ${name}\n---\nAGENT_${name}`)
+	writeFileSync(join(CLARA_DIR, "skills/chosen-skill/SKILL.md"), "---\nname: Chosen skill\n---\nSELECTED_SKILL")
 	vi.clearAllMocks()
 	resolve = () => undefined
 	fixtureSession(chatStore(), "chat", "chat", 1, 1, null)
@@ -66,18 +83,33 @@ beforeEach(async () => {
 				resolve = done
 			}),
 	)
-	mocks.start.mockImplementation(async (body: { sessionId: string }) => ({
-		run: await holdRun(body.sessionId),
-		completion: Promise.resolve(),
-	}))
 	service = await import("./service")
 })
 afterEach(async () => {
 	resolve?.({ ok: true, text: "Settled during test cleanup" })
 	await service.stopToolJobs()
+	for (const session of runningChatSessionIds()) {
+		const run = getChatRun(null, session)!
+		await abortChatRun(run)
+		await waitNative(run)
+	}
 	await finishHeldRuns()
+	await model.close()
 	vi.restoreAllMocks()
 })
+async function waitNative(run: ChatRun) {
+	const reply = await domainQueryAsync({ domain: "chat-execution", command: "wait", user: run.userId, id: run.id })
+	if (reply.error) throw new Error(reply.error)
+}
+async function continuation(index = 0) {
+	await vi.waitFor(() => expect(model.inputs.length).toBeGreaterThan(index))
+	return model.inputs[index]
+}
+async function finishContinuation(index = 0) {
+	const run = getChatRun(null, "chat")!
+	completeNativeModel(model.requests[index], "Recovered accepted work.")
+	await waitNative(run)
+}
 async function settle() {
 	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce(), { timeout: 5000 })
 }
@@ -100,9 +132,7 @@ it("continues healthy failure delivery when damaged checkpoints defer cleanup", 
 	})
 	jobs.finish(job.id, "failed", { ok: false, text: "Healthy failure remains runnable" })
 	service.startToolJobs()
-	await vi.waitFor(() =>
-		expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "healthy", messages: [] })),
-	)
+	expect(JSON.stringify((await continuation()).messages)).toContain("Healthy failure remains runnable")
 	expect(testCoreOwnerDiagnostic()).toContain("Tool checkpoint cleanup deferred; saved work preserved:")
 	expect(readFileSync(chatStore().path("chat"), "utf8")).toBe(saved)
 })
@@ -207,7 +237,7 @@ it.each([
 	expect(store.failures()).toEqual([])
 	const { dispatchToolFailures } = await import("../../chat/tool-job-failures")
 	await dispatchToolFailures()
-	expect(mocks.start).not.toHaveBeenCalled()
+	expect(model.inputs).toHaveLength(0)
 })
 it("returns real data for wait rather than treating acceptance as the result", async () => {
 	let finished = false
@@ -233,25 +263,14 @@ it("recovers an interrupted failure without fabricating a user message and consu
 	})
 	const events = await import("../../chat/tool-job-failures")
 	await events.dispatchToolFailures()
-	expect(mocks.start).not.toHaveBeenCalled()
+	expect(model.inputs).toHaveLength(0)
 	await finishRun(busy, "done")
 	await events.dispatchToolFailures()
-	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "chat", messages: [] }))
-	const consumed = await events.takeToolJobFailures({ id: "continuation", sessionId: "chat" } as Parameters<
-		typeof events.takeToolJobFailures
-	>[0])
-	expect(consumed.messages[0]).toMatchObject({
-		role: "system",
-		content: expect.stringContaining("GPU worker failed") as unknown,
-	})
-	expect(
-		(
-			await events.takeToolJobFailures({ id: "duplicate", sessionId: "chat" } as Parameters<
-				typeof events.takeToolJobFailures
-			>[0])
-		).ids,
-	).toEqual([])
-	events.acknowledgeToolJobFailures(consumed.ids, "continuation")
+	expect(JSON.stringify((await continuation()).messages)).toContain("GPU worker failed")
+	await finishContinuation()
+	await events.dispatchToolFailures()
+	expect(model.inputs).toHaveLength(1)
+
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 0 })
 	expect(await events.hasToolJobFailures("chat")).toBe(false)
 })
@@ -321,7 +340,11 @@ it("retains the originating agent, skill and generation options for an idle fail
 	})
 	const events = await import("../../chat/tool-job-failures")
 	await events.dispatchToolFailures()
-	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ ...options, sessionId: "chat", messages: [] }))
+	const input = await continuation()
+	expect(input).toMatchObject({ temperature: 0.65, max_tokens: 2048 })
+	expect(JSON.stringify(input.messages)).toContain("AGENT_chosen-agent")
+	expect(JSON.stringify(input.messages)).toContain("SELECTED_SKILL")
+	expect(JSON.stringify(input.messages)).toContain("Worker failed")
 })
 it("dispatches orphaned results with different agent options as separate continuations", async () => {
 	const store = getToolJobStore()
@@ -347,20 +370,19 @@ it("dispatches orphaned results with different agent options as separate continu
 	store.enqueueResume(second.id)
 	const events = await import("../../chat/tool-job-failures")
 	await events.dispatchToolFailures()
-	const options = mocks.start.mock.calls[0][0] as {
-		toolFailureIds: number[]
-	}
-	const consumed = await events.takeToolJobFailures(
-		{ id: "continuation", sessionId: "chat" } as Parameters<typeof events.takeToolJobFailures>[0],
-		options.toolFailureIds,
-	)
-	expect(consumed.ids).toHaveLength(1)
-	expect(consumed.messages[0].content).toContain("First failed")
-	expect(consumed.messages[0].content).not.toContain("Second failed")
-	events.acknowledgeToolJobFailures(consumed.ids, "continuation")
-	await finishHeldRuns()
+	const firstInput = JSON.stringify((await continuation()).messages)
+	expect(firstInput).toContain("AGENT_first")
+	expect(firstInput).toContain("First failed")
+	expect(firstInput).not.toContain("Second failed")
+	await finishContinuation()
 	await events.dispatchToolFailures()
-	expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ agentId: "second" }))
+	const secondInput = JSON.stringify((await continuation(1)).messages)
+	expect(secondInput).toContain("AGENT_second")
+	expect(secondInput).toContain("Second failed")
+	await finishContinuation(1)
+	expect(store.failures()).toEqual([])
+	await events.dispatchToolFailures()
+	expect(model.inputs).toHaveLength(2)
 })
 it("cancels a run without loading already-delivered results from history", async () => {
 	const store = getToolJobStore()

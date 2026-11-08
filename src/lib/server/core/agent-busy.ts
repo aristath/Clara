@@ -4,6 +4,7 @@ import { chatStore } from "../chat/file-store"
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
 import { DEFAULT_USER_ID, sanitizeUserId } from "./users"
+import { domainQuery } from "./domain-client"
 
 export type AgentWorkKind = "chat" | "playbook" | "autonomy" | "inner" | "review"
 
@@ -55,7 +56,7 @@ function abortError(): Error {
 	return err
 }
 
-function notifyAgentStateChanged() {
+export function notifyAgentWorkChanged() {
 	for (const listener of workListeners) listener()
 	const waiters = [...idleWaiters]
 	idleWaiters.clear()
@@ -111,18 +112,24 @@ export function latestChatMessageAt(userIds = knownUserIds()): number | null {
 export function beginAgentWork(kind: AgentWorkKind, id: string, now = Date.now()): () => void {
 	const key = `${kind}:${id}:${++workSeq}`
 	activeWork.set(key, { kind, id, startedAt: now })
-	notifyAgentStateChanged()
+	notifyAgentWorkChanged()
 	let finished = false
 	return () => {
 		if (finished) return
 		finished = true
 		activeWork.delete(key)
-		notifyAgentStateChanged()
+		notifyAgentWorkChanged()
 	}
 }
 
-export function listAgentWork(): AgentWork[] {
+export function listLocalAgentWork(): AgentWork[] {
 	return [...activeWork.values()].sort((a, b) => a.startedAt - b.startedAt)
+}
+
+export function listAgentWork(): AgentWork[] {
+	const reply = domainQuery<AgentWork[]>({ domain: "chat-execution", command: "work" })
+	if (reply.error) throw new Error(reply.error)
+	return [...listLocalAgentWork(), ...reply.result].sort((a, b) => a.startedAt - b.startedAt)
 }
 
 export function readAgentBusyState(options: AgentBusyOptions = {}): AgentBusyState {

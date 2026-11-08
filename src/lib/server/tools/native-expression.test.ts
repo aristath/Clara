@@ -8,15 +8,14 @@ import { getAssetLocalPath, saveAssetBuffer, deleteAsset } from "../chat/assets"
 import { normalizeContent } from "@clara/shared"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
-import { createPersistentChatRun, emitRunParts, finishRun, type ChatRun } from "../chat/run-state"
+import { createPersistentChatRun, finishRun, type ChatRun } from "../chat/run-state"
 import { createRunToolExposure } from "../chat/tool-exposure"
-import { executeToolCalls } from "../chat/tool-execution"
 import { runWithUserContext } from "../core/users"
 import { presenceStore, PresenceStore } from "../presence/store"
 import { thoughtState } from "../inner-voice/store"
 import * as display from "../display/client"
 import { stopToolJobs } from "./jobs/service"
-import { callTestTool, settleTestTools } from "./native-tool-test-support"
+import { callTestChatTool, callTestTool, settleTestTools } from "./native-tool-test-support"
 import type { ToolResult } from "./types"
 
 afterEach(async () => {
@@ -64,21 +63,8 @@ function exposure(run: ChatRun, profile: "chat" | "inner_thought" | "inner_auton
 		signal: run.abort.signal,
 	})
 }
-function invoke(
-	run: ChatRun,
-	toolExposure: ReturnType<typeof exposure>,
-	name: string,
-	args: Record<string, unknown>,
-	id = name,
-) {
-	return executeToolCalls({
-		run,
-		toolExposure,
-		requestIndex: 0,
-		workspace: "/tmp",
-		onParts: async (parts) => await emitRunParts(run, parts),
-		toolCalls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(args) } }],
-	})
+function invoke(run: ChatRun, name: string, args: Record<string, unknown>, id = name) {
+	return callTestChatTool(run, name, args, id, name === "inner_thought_terminate" ? "inner_thought" : "chat")
 }
 function names(tools: ReturnType<typeof exposure>) {
 	return tools.visibleTools().flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
@@ -122,13 +108,12 @@ it("saves native presence once, retains its timestamp after reopen, and isolates
 	await runWithUserContext("native-presence-owner", async () => {
 		const run = await runIn("native-presence-state")
 		try {
-			const tools = exposure(run),
-				text = "A private state carried into the next generation."
-			const first = await invoke(run, tools, "presence_write", { text }, "presence-once")
+			const text = "A private state carried into the next generation."
+			const first = await invoke(run, "presence_write", { text }, "presence-once")
 			expect(first[0].content).toContain("Presence saved.")
 			const entry = presenceStore().list().entries[0]
-			await invoke(run, tools, "presence_write", { text }, "presence-once")
-			await invoke(run, tools, "presence_write", { text }, "presence-again")
+			await invoke(run, "presence_write", { text }, "presence-once")
+			await invoke(run, "presence_write", { text }, "presence-again")
 			expect(new PresenceStore(presenceStore().directory).list().entries).toEqual([entry])
 			runWithUserContext("another-presence-owner", () => {
 				expect(presenceStore().list().entries).toEqual([])
@@ -160,7 +145,6 @@ it("forwards every native display and attention control without claiming acknowl
 	mkdirSync(SHARED_DIR, { recursive: true })
 	const run = await runIn("native-phone-controls")
 	try {
-		const tools = exposure(run)
 		const args = {
 			mode: "media",
 			expression: "happy",
@@ -168,7 +152,7 @@ it("forwards every native display and attention control without claiming acknowl
 			asset_id: "saved-media",
 			brightness: 0.4,
 		}
-		await invoke(run, tools, "display_set", args)
+		await invoke(run, "display_set", args)
 		expect(send).toHaveBeenCalledExactlyOnceWith(
 			{
 				kind: "display-request",
@@ -193,7 +177,7 @@ it("forwards every native display and attention control without claiming acknowl
 			instructions: "Warm",
 			chat_id: "public-chat",
 		}
-		const result = await invoke(run, tools, "display_attention", cues)
+		const result = await invoke(run, "display_attention", cues)
 		expect(send).toHaveBeenCalledTimes(2)
 		const link = JSON.parse(readFileSync(join(SHARED_DIR, "phone-display-link.json"), "utf8")) as {
 			link: string
@@ -240,9 +224,8 @@ it("does not publish a cancelled native phone request", async () => {
 	const attention = vi.spyOn(display, "sendDisplayRequest")
 	const run = await runIn("native-phone-cancel")
 	try {
-		const tools = exposure(run)
 		run.abort.abort()
-		await invoke(run, tools, "display_attention", { message: "Must not be sent" })
+		await expect(invoke(run, "display_attention", { message: "Must not be sent" })).rejects.toThrow(/abort/i)
 		expect(attention).not.toHaveBeenCalled()
 	} finally {
 		await finishRun(run, "cancelled")
@@ -254,7 +237,7 @@ it("ends and archives a native private thought with no argument or returned cont
 		const origin = await runIn("native-ending-source")
 		let id = ""
 		try {
-			await invoke(origin, exposure(origin), "inner_thought_start", { content: "A private thought to follow." })
+			await invoke(origin, "inner_thought_start", { content: "A private thought to follow." })
 			id = chatStore("clara")
 				.sessions()
 				.find((session) => thoughtState(session.id)?.source.sessionId === origin.sessionId)!.id
@@ -267,7 +250,7 @@ it("ends and archives a native private thought with no argument or returned cont
 				const tools = exposure(run, "inner_thought")
 				expect(names(tools)).toContain("inner_thought_terminate")
 				expect(names(tools)).not.toContain("display_attention")
-				const result = await invoke(run, tools, "inner_thought_terminate", {})
+				const result = await invoke(run, "inner_thought_terminate", {})
 				expect(result[0].content).toContain("Private thought session archived.")
 				expect(thoughtState(id)?.status).toBe("terminated")
 				expect(new FileChatStore(chatStore().directory, "clara", false).session(id)?.archived_at).toBeTypeOf(

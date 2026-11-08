@@ -139,7 +139,7 @@ func TestLiveApplicationActivityUsesNativeSequenceAndProfileVisibility(t *testin
 	}
 }
 
-func TestLiveApplicationUsesVerifiedExecutionLifetimeAndRejectsTheReplacedHost(t *testing.T) {
+func TestLiveApplicationReopensAdmissionForANewVerifiedTransportHost(t *testing.T) {
 	var current atomic.Value
 	current.Store("original")
 	h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, _ string, _ any) (any, error) {
@@ -163,19 +163,62 @@ func TestLiveApplicationUsesVerifiedExecutionLifetimeAndRejectsTheReplacedHost(t
 	if result := call("original", "shutdown", ""); result.Has("error") {
 		t.Fatal(result)
 	}
+	// This fixture drives live state manually. Complete the cancellation that
+	// the actual native invocation performs before transport shutdown returns.
+	if result := call("original", "finish", "run", "status", "cancelled"); result.Has("error") {
+		t.Fatal(result)
+	}
+	if result := call("original", "create", "too-early", "sessionId", ""); !result.Has("error") {
+		t.Fatal("same transport reopened admission during shutdown", result)
+	}
 	current.Store("replacement")
 	started := h.executionCall(context.Background(), j.New("command", "start", "user", "user-1", "executionHost", "replacement"))
 	if started.Has("error") {
 		t.Fatal("new verified host could not start", started)
 	}
 	state, err := h.liveRuns.Snapshot("user-1", "run")
-	if err != nil || state.Get("status") != "interrupted" || state.Get("assistantContent") != "Accepted answer" {
-		t.Fatal("replaced physical loop was still running or its output was lost", state, err)
+	if err != nil || state.Get("status") != "cancelled" || state.Get("assistantContent") != "Accepted answer" {
+		t.Fatal("transport replacement lost the settled native outcome", state, err)
 	}
 	if result := call("replacement", "create", "next", "sessionId", ""); result.Has("error") {
 		t.Fatal("shutdown admission was not reopened for the new lifetime", result)
 	}
 	if stale := call("original", "text", "next", "text", "Stale callback"); !stale.Has("error") || stale.Has("next") {
 		t.Fatal("stale host was accepted or retried indefinitely", stale)
+	}
+}
+
+func TestAsyncLiveReadWaitsForAcceptedRegistrationPublication(t *testing.T) {
+	publishing, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	h := New(t.TempDir(), t.TempDir(), "user-1", func(ctx context.Context, action, user string, args any) (any, error) {
+		if action == "domainObservations" && objectValue(objectValue(args).Get("liveRun")).Get("id") == "pending" {
+			once.Do(func() { close(publishing) })
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, context.Cause(ctx)
+			}
+		}
+		return j.New(), nil
+	})
+	defer h.Close()
+	created := make(chan *j.Object, 1)
+	go func() {
+		created <- h.liveRuns.Call(context.Background(), j.New("command", "create", "userId", "user-1", "id", "pending", "sessionId", ""))
+	}()
+	<-publishing
+	request := j.New("domain", "live-runs", "user", "user-1", "waitForObservation", true, "observations", j.New(), "request", j.New("command", "lookup", "id", "pending"))
+	waiting := h.liveRunCall(context.Background(), request)
+	close(release)
+	if reply := <-created; reply.Has("error") {
+		t.Fatal(reply)
+	}
+	if waiting.Get("storage") != true || !j.DeepEqual(waiting.Get("next"), request) || contextNumber(waiting.Get("delay")) != 250 {
+		t.Fatal("accepted registration read did not retain its asynchronous retry", string(j.Encode(waiting)))
+	}
+	ready := h.liveRunCall(context.Background(), objectValue(waiting.Get("next")))
+	if ready.Has("error") || objectValue(ready.Get("result")).Get("id") != "pending" {
+		t.Fatal("registration observation did not become readable", string(j.Encode(ready)))
 	}
 }

@@ -1,3 +1,4 @@
+import { startTestModelServer } from "./test-model-server"
 import testConfig from "../../tests/config.ts"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -15,6 +16,7 @@ import type { startRemoteProxy } from "$lib/server/mobile/proxy"
 
 // Real Core, built website, paired cookies, and authenticated HTTP/WebSocket proxy.
 // The outer TLS hop is a local equivalent of the existing Cloudflare tunnel.
+let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let directory: string, origin: string, core: ServerType, tls: HttpsServer, browser: Browser
 let gateway: Awaited<ReturnType<typeof startRemoteProxy>>
 let successfulProofs = 0
@@ -40,7 +42,7 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	// No model, microphone, background service or production request is started by this fixture.
+	// Use a controlled local model; microphone and production services stay isolated.
 	vi.doMock("$lib/server/audio/voice-listener", () => ({
 		configureVoiceListener: () => Promise.resolve(),
 		stopVoiceListener: () => Promise.resolve(),
@@ -54,28 +56,6 @@ beforeAll(async () => {
 			wakeDetected: false,
 		}),
 	}))
-	vi.doMock("$lib/server/chat/runner", async () => {
-		const actual = await vi.importActual<typeof import("$lib/server/chat/runner")>("$lib/server/chat/runner")
-		const state = await import("$lib/server/chat/run-state")
-		return {
-			...actual,
-			startPersistentChatRun: async (
-				input: Parameters<typeof actual.startPersistentChatRun>[0],
-				runId?: string,
-			) => {
-				const run = await actual.createPersistentChatRun(input.sessionId, runId)
-				const completion = new Promise<void>((resolve, reject) => {
-					setTimeout(() => {
-						void state
-							.emitRunText(run, "Local fixture reply")
-							.then(() => state.finishRun(run, "done"))
-							.then(resolve, reject)
-					}, 100)
-				})
-				return { run, completion }
-			},
-		}
-	})
 	const users = await import("$lib/server/core/users")
 	const { seedProfiles } = await import("./test-profiles")
 	await seedProfiles([
@@ -280,11 +260,16 @@ beforeAll(async () => {
 		socket.on("error", () => upstream.destroy())
 		socket.on("close", () => upstream.destroy())
 	})
+	modelServer = await startTestModelServer(async (_input, response) => {
+		await new Promise((resolve) => setTimeout(resolve, 100))
+		response.end('data: {"choices":[{"index":0,"delta":{"content":"Local fixture reply"}}]}\n\ndata: [DONE]\n\n')
+	})
 	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings-test-support")
 	await saveDeviceSettings({
 		...loadDeviceSettings(),
-		llmBaseUrl: "http://127.0.0.1:1/v1",
-		defaultModel: "fixture-only",
+		llmBaseUrl: modelServer.baseUrl,
+		defaultModel: "e2e-model",
+		memoryContext: { enabled: false },
 		mcpServers: [],
 	})
 	browser = await chromium.launch({ headless: true })
@@ -306,9 +291,9 @@ afterAll(async () => {
 		if ("closeAllConnections" in core) core.closeAllConnections()
 		await new Promise<void>((resolve) => core.close(() => resolve()))
 	}
+	await modelServer?.close()
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/chat/runner")
 })
 async function paired(user: string) {
 	const context = await browser.newContext({ ignoreHTTPSErrors: true })

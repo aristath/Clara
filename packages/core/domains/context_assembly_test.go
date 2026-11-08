@@ -106,6 +106,65 @@ func TestNativeAssemblyAppliesStoredViewsWithoutChangingCanonicalHistory(t *test
 	}
 }
 
+func TestNativeAssemblyPreservesSelectedReasoningAndOriginalProcedure(t *testing.T) {
+	for _, mode := range []string{"selected-reasoning", "procedure"} {
+		t.Run(mode, func(t *testing.T) {
+			h, fields := recallFixture(t)
+			h.appRoot = contextApp(t)
+			chat, err := h.contextDocument(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original := "Read each original message. Save missing feelings and exact names, then read back the saved content before advancing."
+			texts := []string{"An earlier exchange", "<think>Old thinking</think>Old answer", "Latest exchange", "<think>An open question</think>" + strings.Repeat("Selected answer. ", 60)}
+			if mode == "procedure" {
+				texts = []string{original}
+				for range 15 {
+					texts = append(texts, "An intervening audit result.")
+				}
+				texts = append(texts, "Proceed")
+			}
+			rows := []any{}
+			compaction := settings.ResolveChatCompaction(j.New("recentMessages", float64(0)))
+			for index, text := range texts {
+				role := "assistant"
+				if mode == "selected-reasoning" && index%2 == 0 || mode == "procedure" && (index == 0 || index == len(texts)-1) {
+					role = "user"
+				}
+				row := j.New("id", float64(index+1), "session_id", "chat", "role", role, "content", conversations.NormalizeContent(text), "state", "final", "created_at", float64(index+1))
+				if mode == "selected-reasoning" && index == 3 || mode == "procedure" && index == 0 {
+					row.Set("compact", chatcontext.FinishCompaction(row, compaction, 1, []any{j.New("output", "Compact answer.", "finish_reason", "stop")}, nil))
+				}
+				rows = append(rows, row)
+			}
+			chat.Set("messages", rows)
+			if reply := h.conversations.Call(j.New("op", "write", "directory", fields.Get("directory"), "chat", chat), nil); reply.Has("error") {
+				t.Fatal(string(j.Encode(reply)))
+			}
+			input := fields.Copy().Merge(j.New("frame", assemblyFrame(), "settings", j.New("contextSize", float64(200000), "memoryContext", j.New("enabled", false), "chatCompaction", compaction)))
+			ordinary, err := h.assembleChatContext(context.Background(), "user-1", input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "procedure" {
+				if !strings.Contains(string(j.Encode(ordinary.Get("cleanMessages"))), original) || !j.DeepEqual(ordinary.Get("requestMessageIds"), []any{float64(1), float64(17)}) {
+					t.Fatal("continuation lost its original procedure", string(j.Encode(ordinary)))
+				}
+			} else {
+				thought, err := h.assembleChatContext(context.Background(), "user-1", input.Copy().Merge(j.New("newThoughtMessageId", float64(4))))
+				if err != nil {
+					t.Fatal(err)
+				}
+				messages := values(thought.Get("cleanMessages"))
+				last := objectValue(messages[len(messages)-1])
+				if last.Get("reasoning") != "An open question" || last.Get("content") != strings.Repeat("Selected answer. ", 60) || strings.Contains(string(j.Encode(messages)), "Old thinking") || strings.Contains(string(j.Encode(ordinary.Get("cleanMessages"))), `"reasoning":`) || !strings.Contains(string(j.Encode(ordinary.Get("cleanMessages"))), "Compact answer.") {
+					t.Fatal("selected reasoning leaked, disappeared or replaced its original answer", string(j.Encode(thought)), string(j.Encode(ordinary)))
+				}
+			}
+		})
+	}
+}
+
 func TestNativeAssemblyDoesNotResolveEvictedMedia(t *testing.T) {
 	h, fields := recallFixture(t)
 	h.appRoot = contextApp(t)

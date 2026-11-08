@@ -32,7 +32,6 @@ vi.mock("../core/go-engine.ts", async (original) => {
 	}
 })
 import { contextCall } from "./context-engine.ts"
-import { compactMessage } from "./compaction"
 import { compactSource, writeCompactRecord } from "./compact-view"
 import { fixtureSession, fixtureMessage, testChatFiles } from "./file-test-support"
 import { saveContextSnapshot, readContextSnapshot } from "./context-snapshot"
@@ -73,21 +72,6 @@ it("replaces an actually killed native worker and resumes the calculation", () =
 	expect(children).toHaveLength(1)
 	process.kill(children[0], "SIGKILL")
 	expect(contextCall("estimate", [[{ role: "user", content: "hello" }], [], "safety"])).toBe(66)
-})
-
-it("does not repeat model inference after losing the compaction calculation reply", async () => {
-	const model = vi.fn(() => {
-		loss.after = 1
-		return Promise.resolve({ output: "Gist.", finish_reason: "stop" })
-	})
-	const record = await compactMessage(
-		{ id: 1, role: "user", content: "word ".repeat(60) },
-		{ subconcious: model },
-		new AbortController().signal,
-	)
-	expect(model).toHaveBeenCalledOnce()
-	expect(record.methods).toEqual(["subconcious"])
-	expect(record.segments[0].text).toBe("Gist.")
 })
 
 it("keeps conversation saves and edit invalidation independent of the context worker", () => {

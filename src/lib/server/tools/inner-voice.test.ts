@@ -3,8 +3,8 @@ import { normalizeContent } from "@clara/shared"
 import { runWithUserContext } from "../core/users"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
-import { createPersistentChatRun, emitRunParts, finishRun, type ChatRun } from "../chat/run-state"
-import { executeToolCalls } from "../chat/tool-execution"
+import { createPersistentChatRun, finishRun, type ChatRun } from "../chat/run-state"
+import { callTestChatTool } from "./native-tool-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { innerObservations, thoughtState } from "../inner-voice/store"
 import { stopToolJobs } from "./jobs/service"
@@ -37,25 +37,7 @@ it("discovers and saves a native private thought once, preserving its source and
 		const discovered = await exposure.execute("tools_list", { group: "inner-voice" })
 		expect(JSON.stringify(discovered)).toContain("inner_thought_start")
 		const content = "Why does this idea feel unfinished?"
-		const execute = () =>
-			executeToolCalls({
-				run,
-				requestIndex: 0,
-				workspace: "/tmp",
-				toolExposure: exposure,
-				onParts: async (parts) => await emitRunParts(run, parts),
-				toolCalls: [
-					{
-						index: 0,
-						id: "native-thought",
-						type: "function",
-						function: {
-							name: "inner_thought_start",
-							arguments: JSON.stringify({ content }),
-						},
-					},
-				],
-			})
+		const execute = () => callTestChatTool(run, "inner_thought_start", { content }, "native-thought")
 		try {
 			const result = await execute()
 			expect(result[0].content).toContain("Thought saved for private reflection.")
@@ -90,24 +72,13 @@ it("discovers and saves a native private thought once, preserving its source and
 					"inner_thought_return",
 				)
 				try {
-					const result = await executeToolCalls({
-						run: privateRun,
-						requestIndex: 0,
-						workspace: "/tmp",
-						toolExposure: returning,
-						onParts: async (parts) => await emitRunParts(privateRun, parts),
-						toolCalls: [
-							{
-								index: 0,
-								id: "native-return",
-								type: "function",
-								function: {
-									name: "inner_thought_return",
-									arguments: JSON.stringify({ content: "A selected reflection." }),
-								},
-							},
-						],
-					})
+					const result = await callTestChatTool(
+						privateRun,
+						"inner_thought_return",
+						{ content: "A selected reflection." },
+						"native-return",
+						"inner_thought",
+					)
 					expect(result[0].content).toContain(
 						"Reflection saved for the originating conversation; private session archived.",
 					)
