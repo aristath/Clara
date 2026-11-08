@@ -113,12 +113,17 @@ func (r *execution) fsModule(vm *goja.Runtime, module *goja.Object) {
 		jsError(vm, err)
 		return r.bytesValue(data, encoding(call.Argument(1)))
 	})
-	_ = exports.Set("writeFileSync", func(call goja.FunctionCall) goja.Value {
-		data := buffer.DecodeBytes(vm, call.Argument(1), vm.ToValue(encoding(call.Argument(2))))
-		_, err := storage.WriteContents(r.path(call.Argument(0)), data, 0o666)
-		jsError(vm, err)
-		return goja.Undefined()
-	})
+	for name, write := range map[string]func(string, []byte, fs.FileMode) (bool, error){
+		"writeFileSync":  storage.WriteContents,
+		"appendFileSync": storage.AppendContents,
+	} {
+		_ = exports.Set(name, func(call goja.FunctionCall) goja.Value {
+			data := buffer.DecodeBytes(vm, call.Argument(1), vm.ToValue(encoding(call.Argument(2))))
+			_, err := write(r.path(call.Argument(0)), data, 0o666)
+			jsError(vm, err)
+			return goja.Undefined()
+		})
+	}
 	_ = exports.Set("existsSync", func(call goja.FunctionCall) goja.Value {
 		_, err := storage.Stat(r.path(call.Argument(0)))
 		return vm.ToValue(err == nil)

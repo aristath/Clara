@@ -27,6 +27,41 @@ func TestNativePlaybookReadFailureKeepsFilesystemMetadata(t *testing.T) {
 	}
 }
 
+func TestNativePlaybookCachedEmptyHelpersSkipJavaScriptPreparation(t *testing.T) {
+	f := nativeScriptFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("cached helper requested inference") })
+	h := f.pump.x.handler
+	dir := stringValue(objectValue(f.request.Get("playbook")).Get("cwd"))
+	name, err := h.playbookInterpret("checkpoint-name", "run", "script", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, ".work", stringValue(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"call:0":"","call:1":""}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source := `let conversions=0;
+	const empty=await run("must-not-execute.sh",{get env(){conversions++;throw new Error("Cached options evaluated");}});
+	await finish({toJSON(){conversions++;throw new Error("Cached finish evaluated");}});
+	if(empty!==""||conversions!==0)throw new Error("Cached empty result changed");
+	await finish("after cached empty results");`
+	if err := os.WriteFile(filepath.Join(dir, "playbook.js"), []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	status, err := f.pump.runNative(t.Context(), f.request)
+	if err != nil || status != "done" {
+		t.Fatal("empty checkpoint results prepared or dispatched again", status, err, f.call("getPlaybookRun", "run"))
+	}
+	if output := f.call("getPlaybookStepOutput", "run", "script"); output != `{"type":"playbook-result","result":"after cached empty results"}` {
+		t.Fatal("cached empty outputs or final result changed", output)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("successful canonical run left its temporary checkpoint", err)
+	}
+}
+
 func TestNativePlaybookRepairsAnUndispatchedPromptWithoutUncertainIntent(t *testing.T) {
 	var requests atomic.Int32
 	f := nativeScriptFixture(t, func(w http.ResponseWriter, _ *http.Request, input *j.Object) {
@@ -140,7 +175,7 @@ func TestNativePlaybookPhysicalFailuresKeepTheirUncertainOutcome(t *testing.T) {
 			h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
 				q := objectValue(args)
 				id := stringValue(q.Get("id"))
-				if action != "jobProvider" || strings.Contains(id, "playbook-record:") {
+				if action != "jobProvider" || strings.Contains(id, "playbook-record:") || strings.HasSuffix(id, ":playbook-javascript") {
 					return original(ctx, action, user, args)
 				}
 				switch q.Get("command") {

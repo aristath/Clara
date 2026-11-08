@@ -1,7 +1,7 @@
 import type { ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
-import { orchestratorCheckpointName } from "$lib/server/playbooks/orchestrator-runner"
+import { interpretationCall } from "$lib/server/playbooks/interpretation-engine"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -501,7 +501,7 @@ it("selects described images by ID and preserves the model order instead of tag-
 			join(
 				root,
 				"playbooks/artifacts/identity-seeds/.work",
-				orchestratorCheckpointName(completed.runId, "orchestrator", ""),
+				interpretationCall<string>("checkpoint-name", [completed.runId, "orchestrator", ""]),
 			),
 		),
 	).toBe(false)
@@ -681,7 +681,7 @@ it("replays the actual bundled pipeline after cleanup without rereading deleted 
 		const checkpoint = join(
 			root,
 			"playbooks/artifacts/identity-seeds/.work",
-			orchestratorCheckpointName(runId, "orchestrator", ""),
+			interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
 		)
 		expect(JSON.parse(output)).toHaveLength(2)
 		expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", runId))).toBe(false)
@@ -1078,7 +1078,7 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 		const checkpoint = join(
 			root,
 			"playbooks/artifacts/generate-clara-image/.work",
-			orchestratorCheckpointName(runId, "orchestrator", ""),
+			interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
 		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		expect(Object.keys(cache).length).toBeGreaterThan(1)
@@ -1412,7 +1412,7 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 		const checkpoint = join(
 			root,
 			"playbooks/artifacts/generate-clara-video/.work",
-			orchestratorCheckpointName(runId, "orchestrator", ""),
+			interpretationCall<string>("checkpoint-name", [runId, "orchestrator", ""]),
 		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		expect(Object.keys(cache).length).toBeGreaterThan(1)

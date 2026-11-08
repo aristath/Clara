@@ -3,11 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
-	process "github.com/aristath/go-process-runtime"
 	"os"
 	"os/signal"
 	"strconv"
 	"syscall"
+
+	process "github.com/aristath/go-process-runtime"
 )
 
 func main() {
@@ -21,9 +22,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	var err error
-	if len(os.Args) == 4 && os.Args[1] == "--cleanup" {
+	if len(os.Args) == 4 && (os.Args[1] == "--cleanup" || os.Args[1] == "--cleanup-descendants") {
 		pid, _ := strconv.Atoi(os.Args[2])
-		err = process.Cleanup(pid, os.Args[3])
+		cleanup := process.Cleanup
+		if os.Args[1] == "--cleanup-descendants" {
+			cleanup = process.CleanupDescendants
+		}
+		err = cleanup(pid, os.Args[3])
 	} else {
 		err = process.Serve(ctx, os.Stdin, os.Stdout)
 	}

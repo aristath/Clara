@@ -25,18 +25,19 @@ const DefaultMaxBuffer = 8 * 1024 * 1024
 const stopGrace = 250 * time.Millisecond
 
 type Request struct {
-	Terminal   bool           `json:"terminal"`
-	Command    string         `json:"command"`
-	File       string         `json:"file"`
-	Args       []string       `json:"args"`
-	Cwd        string         `json:"cwd"`
-	Env        map[string]any `json:"env"`
-	ReplaceEnv bool           `json:"replaceEnv"`
-	MaxBuffer  any            `json:"maxBuffer"`
-	Binary     bool           `json:"binary"`
-	TimeoutMs  any            `json:"timeoutMs"`
-	Cols       any            `json:"cols"`
-	Rows       any            `json:"rows"`
+	Terminal              bool           `json:"terminal"`
+	Command               string         `json:"command"`
+	File                  string         `json:"file"`
+	Args                  []string       `json:"args"`
+	Cwd                   string         `json:"cwd"`
+	Env                   map[string]any `json:"env"`
+	ReplaceEnv            bool           `json:"replaceEnv"`
+	OwnDescendantSessions bool           `json:"ownDescendantSessions,omitempty"`
+	MaxBuffer             any            `json:"maxBuffer"`
+	Binary                bool           `json:"binary"`
+	TimeoutMs             any            `json:"timeoutMs"`
+	Cols                  any            `json:"cols"`
+	Rows                  any            `json:"rows"`
 }
 type Control struct {
 	Type  string `json:"type"`
@@ -144,14 +145,15 @@ func utf8Text(data []byte) string {
 // Command executes an argument vector without a shell. Stdout may stream directly
 // to a caller-owned file; capture limits and process cleanup remain shared.
 type Command struct {
-	File       string
-	Args       []string
-	Cwd        string
-	Env        map[string]any
-	ReplaceEnv bool // Env is complete, including executable lookup; false inherits the host.
-	Timeout    time.Duration
-	MaxBuffer  int
-	Stdout     io.Writer
+	File                  string
+	Args                  []string
+	Cwd                   string
+	Env                   map[string]any
+	ReplaceEnv            bool // Env is complete, including executable lookup; false inherits the host.
+	OwnDescendantSessions bool // Runtime-owned helpers also own their internally created sessions.
+	Timeout               time.Duration
+	MaxBuffer             int
+	Stdout                io.Writer
 }
 type Output struct {
 	Stdout, Stderr      []byte
@@ -169,7 +171,7 @@ func command(ctx context.Context, q Request, controls <-chan Control, emit func(
 	if file == "" {
 		file, args = "/bin/sh", []string{"-c", q.Command}
 	}
-	out, err := Run(ctx, Command{File: file, Args: args, Cwd: q.Cwd, Env: q.Env, ReplaceEnv: q.ReplaceEnv, MaxBuffer: int(number(q.MaxBuffer)), Timeout: time.Duration(number(q.TimeoutMs) * float64(time.Millisecond))}, controls, emit)
+	out, err := Run(ctx, Command{File: file, Args: args, Cwd: q.Cwd, Env: q.Env, ReplaceEnv: q.ReplaceEnv, OwnDescendantSessions: q.OwnDescendantSessions, MaxBuffer: int(number(q.MaxBuffer)), Timeout: time.Duration(number(q.TimeoutMs) * float64(time.Millisecond))}, controls, emit)
 	if err != nil {
 		return launchFailure(ctx, q.Cwd, err)
 	}
@@ -269,9 +271,9 @@ func Run(ctx context.Context, q Command, controls <-chan Control, emit func(Even
 		result.BufferExceeded = true
 	}
 	if failure != "" {
-		stopSession(pid, syscall.SIGTERM)
+		stop := stopSession(pid, syscall.SIGTERM, q.OwnDescendantSessions)
 		time.Sleep(stopGrace)
-		stopSession(pid, syscall.SIGKILL)
+		stop(syscall.SIGKILL)
 		outRead.Close()
 		errRead.Close()
 		// Wait includes draining both streams, including inherited pipes.
@@ -352,32 +354,80 @@ func (c *capture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Terminals create job-control groups inside their session. Stop only that
-// session, including foreground jobs and descendants that ignore shell signals.
-func stopSession(id int, signal syscall.Signal) {
-	entries, err := storage.ReadDir("/proc")
-	if err != nil {
-		_ = syscall.Kill(-id, signal)
-		return
+// Keep identities through the grace period: a descendant may create its own
+// session, and its parent may exit before the final signal. Only callers owning
+// those internal sessions opt in; other detached work remains independent.
+func stopSession(id int, signal syscall.Signal, descendants bool) func(syscall.Signal) {
+	type processIdentity struct {
+		birth string
+		group int
 	}
-	groups := map[int]bool{}
-	for _, entry := range entries {
-		pid, err := strconv.Atoi(entry.Name())
+	held := map[int]processIdentity{}
+	stop := func(signal syscall.Signal) {
+		entries, err := storage.ReadDir("/proc")
 		if err != nil {
-			continue
+			_ = syscall.Kill(-id, signal)
+			return
 		}
-		fields := processFields(pid)
-		if len(fields) < 4 || fields[3] != strconv.Itoa(id) {
-			continue
+		rows := map[int][]string{}
+		children := map[int][]int{}
+		queue := []int{}
+		if !descendants {
+			clear(held)
 		}
-		group, _ := strconv.Atoi(fields[2])
-		if group > 0 {
-			groups[group] = true
+		for _, entry := range entries {
+			pid, err := strconv.Atoi(entry.Name())
+			if err != nil {
+				continue
+			}
+			fields := processFields(pid)
+			if len(fields) <= 19 {
+				continue
+			}
+			rows[pid] = fields
+			if descendants {
+				parent, _ := strconv.Atoi(fields[1])
+				children[parent] = append(children[parent], pid)
+			}
+			if previous, ok := held[pid]; ok && descendants && previous.birth == fields[19] {
+				queue = append(queue, pid)
+			}
+		}
+		for pid, fields := range rows {
+			if fields[3] == strconv.Itoa(id) {
+				queue = append(queue, pid)
+			}
+		}
+		seen := map[int]bool{}
+		for len(queue) > 0 {
+			pid := queue[0]
+			queue = queue[1:]
+			if seen[pid] {
+				continue
+			}
+			seen[pid] = true
+			fields := rows[pid]
+			group, _ := strconv.Atoi(fields[2])
+			if group > 0 {
+				held[pid] = processIdentity{birth: fields[19], group: group}
+			}
+			if descendants {
+				queue = append(queue, children[pid]...)
+			}
+		}
+		groups := map[int]bool{}
+		for pid, identity := range held {
+			fields := processFields(pid)
+			if len(fields) > 19 && fields[19] == identity.birth && fields[2] == strconv.Itoa(identity.group) {
+				groups[identity.group] = true
+			}
+		}
+		for group := range groups {
+			_ = syscall.Kill(-group, signal)
 		}
 	}
-	for group := range groups {
-		_ = syscall.Kill(-group, signal)
-	}
+	stop(signal)
+	return stop
 }
 func processFields(pid int) []string {
 	raw, err := storage.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
@@ -401,6 +451,15 @@ func birth(pid int) string {
 // Cleanup is used only after an interrupted native owner, never to retry work.
 // A reused leader PID is not authority to terminate another session.
 func Cleanup(pid int, started string) error {
+	return cleanup(pid, started, false)
+}
+
+// CleanupDescendants also cleans sessions created inside a runtime-owned helper.
+func CleanupDescendants(pid int, started string) error {
+	return cleanup(pid, started, true)
+}
+
+func cleanup(pid int, started string, descendants bool) error {
 	if pid <= 1 || started == "" {
 		return errors.New("Missing process identity")
 	}
@@ -411,9 +470,9 @@ func Cleanup(pid int, started string) error {
 	} else if syscall.Kill(pid, 0) != syscall.ESRCH {
 		return errors.New("Process identity is unavailable")
 	}
-	stopSession(pid, syscall.SIGTERM)
+	stop := stopSession(pid, syscall.SIGTERM, descendants)
 	time.Sleep(stopGrace)
-	stopSession(pid, syscall.SIGKILL)
+	stop(syscall.SIGKILL)
 	return nil
 }
 

@@ -1,44 +1,43 @@
 import { describe, expect, it } from "vitest"
-import { normalizeJsonOutput } from "./step-output"
 import { interpretationCall } from "./interpretation-engine"
 
 const parseItems = (raw: string, mode: string) => interpretationCall("items", [raw, mode])
 const formatLoopSummary = (count: number, outputs: string[] = []) =>
 	interpretationCall<string>("summary", [count, outputs])
 
-describe("normalizeJsonOutput", () => {
+describe("JSON step output", () => {
 	it("normalizes valid JSON", () => {
-		expect(normalizeJsonOutput('{ "a": 1 }')).toBe('{"a":1}')
-		expect(normalizeJsonOutput("[1, 2, 3]")).toBe("[1,2,3]")
+		expect(interpretationCall<string>("output", ['{ "a": 1 }'])).toBe('{"a":1}')
+		expect(interpretationCall<string>("output", ["[1, 2, 3]"])).toBe("[1,2,3]")
 	})
 
 	it("normalizes a single fenced JSON block", () => {
-		expect(normalizeJsonOutput('```json\n[{ "a": 1 }]\n```')).toBe('[{"a":1}]')
-		expect(normalizeJsonOutput('```\n{ "ok": true }\n```')).toBe('{"ok":true}')
+		expect(interpretationCall<string>("output", ['```json\n[{ "a": 1 }]\n```'])).toBe('[{"a":1}]')
+		expect(interpretationCall<string>("output", ['```\n{ "ok": true }\n```'])).toBe('{"ok":true}')
 	})
 
 	it("rejects empty output", () => {
-		expect(() => normalizeJsonOutput("")).toThrow(/Step produced no output/)
-		expect(() => normalizeJsonOutput("   ")).toThrow(/Step produced no output/)
+		expect(() => interpretationCall<string>("output", [""])).toThrow(/Step produced no output/)
+		expect(() => interpretationCall<string>("output", ["   "])).toThrow(/Step produced no output/)
 	})
 
 	it("normalizes embedded JSON surrounded by prose", () => {
-		expect(normalizeJsonOutput('<think>plan</think>{"x":2}')).toBe('{"x":2}')
-		expect(normalizeJsonOutput('Here is JSON:\n{"x":2}')).toBe('{"x":2}')
-		expect(normalizeJsonOutput('Here are queries:\n```json\n["a","b"]\n```')).toBe('["a","b"]')
+		expect(interpretationCall<string>("output", ['<think>plan</think>{"x":2}'])).toBe('{"x":2}')
+		expect(interpretationCall<string>("output", ['Here is JSON:\n{"x":2}'])).toBe('{"x":2}')
+		expect(interpretationCall<string>("output", ['Here are queries:\n```json\n["a","b"]\n```'])).toBe('["a","b"]')
 	})
 
 	it("repairs JSON syntax errors after extracting the JSON candidate", () => {
-		expect(normalizeJsonOutput("{a: 1,}")).toBe('{"a":1}')
-		expect(normalizeJsonOutput("[1, 2,]")).toBe("[1,2]")
-		expect(normalizeJsonOutput("Here is JSON:\n{rating: 0.75, rationale: 'Strong moat',}")).toBe(
+		expect(interpretationCall<string>("output", ["{a: 1,}"])).toBe('{"a":1}')
+		expect(interpretationCall<string>("output", ["[1, 2,]"])).toBe("[1,2]")
+		expect(interpretationCall<string>("output", ["Here is JSON:\n{rating: 0.75, rationale: 'Strong moat',}"])).toBe(
 			'{"rating":0.75,"rationale":"Strong moat"}',
 		)
 	})
 
 	it("rejects output without a JSON candidate", () => {
-		expect(() => normalizeJsonOutput("No JSON here")).toThrow()
-		expect(() => normalizeJsonOutput('```json\n{"x":2\n```\nextra')).toThrow()
+		expect(() => interpretationCall<string>("output", ["No JSON here"])).toThrow()
+		expect(() => interpretationCall<string>("output", ['```json\n{"x":2\n```\nextra'])).toThrow()
 	})
 })
 

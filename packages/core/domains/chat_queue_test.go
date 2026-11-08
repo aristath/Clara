@@ -67,12 +67,16 @@ func nativeQueueFixture(t *testing.T, complete func(http.ResponseWriter, *http.R
 	t.Cleanup(provider.Close)
 	observations := nativeTestObservations()
 	models := nativeTestModelRequests(t)
-	h := New(t.TempDir(), contextApp(t), "user-1", func(_ context.Context, action, _ string, args any) (any, error) {
+	javascript := nativeTestJavascriptWorkers(t)
+	h := New(t.TempDir(), contextApp(t), "user-1", func(ctx context.Context, action, _ string, args any) (any, error) {
 		q := objectValue(args)
 		if action == "domainObservations" {
 			return observations(args), nil
 		}
 		if action == "jobProvider" {
+			if reply, handled, err := javascript(ctx, q); handled {
+				return reply, err
+			}
 			if reply, handled := models(q); handled {
 				return reply, nil
 			}

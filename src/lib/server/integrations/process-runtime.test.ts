@@ -1,9 +1,9 @@
-import { readFileSync, mkdtempSync, existsSync, rmSync } from "node:fs"
-import { join } from "node:path"
+import { readFileSync, mkdtempSync, existsSync, rmSync, writeFileSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { expect, it, vi } from "vitest"
 import { runCommand, type ShellExecResult } from "./shell-exec"
-import { openNativeProcess } from "./process-runtime"
+import { openNativeProcess, runNativeProcess } from "./process-runtime"
 
 const predecessor = JSON.parse(readFileSync("packages/process-runtime/testdata/predecessor.json", "utf8")) as {
 	commands: {
@@ -93,6 +93,71 @@ it("preserves real PTY mode, Unicode, resize, and exit behavior", async () => {
 		await work
 	}
 }, 10000)
+
+it.each(["cancel", "owner-loss"])(
+	"cleans internal JavaScript helper sessions after %s",
+	async (mode) => {
+		const root = mkdtempSync(join(tmpdir(), "clara-helper-sessions-")),
+			ready = join(root, "child.pid"),
+			helper = join(root, "helper.mjs"),
+			abort = new AbortController()
+		writeFileSync(
+			helper,
+			`import {spawnSync} from "node:child_process";
+		const child=spawnSync("/bin/sh",["-c",'trap "" TERM; echo $$ > "$1"; while :; do sleep 0.02; done',"held",${JSON.stringify(ready)}],{encoding:"utf8"});
+		if(child.error)throw child.error;`,
+		)
+		const running = runNativeProcess(
+			{
+				file: resolve(".bin/core-test-owner"),
+				args: ["--javascript-module", helper],
+				cwd: root,
+				ownDescendantSessions: true,
+			},
+			abort.signal,
+		)
+		void running.catch(() => undefined)
+		let child = 0,
+			utility = 0
+		const identities = new Map<number, string>()
+		const fields = (pid: number) =>
+			readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").slice(1).join(") ").trim().split(/\s+/)
+		const stopped = (pid: number) => {
+			try {
+				const current = fields(pid)
+				return current[0] === "Z" || (identities.has(pid) && current[19] !== identities.get(pid))
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "ENOENT") return true
+				throw error
+			}
+		}
+		try {
+			await vi.waitFor(() => {
+				child = Number(readFileSync(ready, "utf8"))
+				expect(child).toBeGreaterThan(0)
+			})
+			utility = Number(fields(child)[1])
+			for (const pid of [child, utility]) identities.set(pid, fields(pid)[19])
+			if (mode === "cancel") {
+				abort.abort()
+				expect(await running).toMatchObject({ cancelled: true })
+			} else {
+				const owner = Number(fields(utility)[1])
+				expect(readFileSync(`/proc/${owner}/cmdline`, "utf8")).toContain("process-runtime")
+				process.kill(owner, "SIGKILL")
+				await expect(running).rejects.toMatchObject({ outcomeUnknown: true })
+			}
+			await vi.waitFor(() => expect(stopped(child)).toBe(true))
+			await vi.waitFor(() => expect(stopped(utility)).toBe(true))
+		} finally {
+			abort.abort()
+			await running.catch(() => undefined)
+			for (const pid of [child, utility]) if (pid && !stopped(pid)) process.kill(pid, "SIGKILL")
+			rmSync(root, { recursive: true, force: true })
+		}
+	},
+	15000,
+)
 
 it("does not replay work after owner loss and stops its ignoring descendants", async () => {
 	const { readFileSync } = await import("node:fs")

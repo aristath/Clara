@@ -27,7 +27,11 @@ With `binary: true`, results carry base64 `stdoutBytes`/`stderrBytes` and an
 overflow flag; ordinary shell result strings keep their existing shape.
 
 EOF or cancellation stops the owned session, including terminal job-control
-process groups. A native owner lost after admission is followed only by native
+process groups. Deliberately detached sessions remain independent by default.
+JavaScript helpers set `ownDescendantSessions` because their native runtime creates
+internal child sessions that belong to the same helper. For those requests,
+cleanup retains descendant identities through the existing termination grace,
+so a parent exiting cannot orphan an observed child. A native owner lost after admission is followed only by native
 cleanup using the recorded session identity. Commands are never automatically
 replayed. Completed detached background commands retain normal shell behavior.
 No command/session state is persisted.

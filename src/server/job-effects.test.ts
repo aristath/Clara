@@ -33,13 +33,67 @@ function input() {
 	}
 }
 
+it("retains JavaScript callbacks and backpressures console pages until Core retains their consumed offset", async () => {
+	let published = 0
+	const raw = '{"id":"call:0","arguments":{"value":"\\ud800"}}'
+	const callbacks = ['{"id":"call:0","method":"finish","recoverable":false}']
+	const events = Array.from({ length: 260 }, (_, index) => ({ type: "output", data: `line ${index}` }))
+	const calls = new JobProviderCalls(async (_input, _signal, _retain, publish, control) => {
+		control((command) => {
+			if (command.type === "observe") return [...callbacks]
+			if (command.type === "prepare") return raw
+			if (command.type === "return") callbacks.length = 0
+			return null
+		})
+		for (const event of events) {
+			await publish(event)
+			published++
+		}
+		return "original VM result"
+	})
+	const invocation = { ...input(), operation: "tool-effect" as const, effect: { kind: "playbook-javascript" } }
+	const start = { command: "start", id: "root-vm", input: invocation, after: 0, consumed: 0 }
+	await calls.request("user-1", start)
+	await vi.waitFor(() => expect(published).toBe(128))
+	const first = await calls.request("user-1", { command: "status", id: start.id, after: 0 })
+	expect(first).toMatchObject({ pending: callbacks, progress: { events: events.slice(0, 128), after: 128 } })
+	expect(await calls.request("user-1", { command: "status", id: start.id, after: 0 })).toEqual(first)
+	expect(published).toBe(128)
+	expect(
+		await calls.request("other", { command: "control", id: start.id, control: { type: "prepare", id: "call:0" } }),
+	).toEqual({ status: "missing" })
+	expect(
+		await calls.request("user-1", { command: "control", id: start.id, control: { type: "prepare", id: "call:0" } }),
+	).toMatchObject({ controlValue: raw })
+	await calls.request("user-1", { command: "status", id: start.id, after: 128, consumed: 128 })
+	await vi.waitFor(() => expect(published).toBe(256))
+	expect(await calls.request("user-1", { command: "status", id: start.id, after: 128 })).toMatchObject({
+		progress: { events: events.slice(128, 256) },
+	})
+	await calls.request("user-1", { command: "control", id: start.id, control: { type: "return", id: "call:0" } })
+	await calls.request("user-1", { command: "status", id: start.id, after: 256, consumed: 256 })
+	await vi.waitFor(() => expect(published).toBe(260))
+	const completed = await calls.request("user-1", { command: "status", id: start.id, after: 256 })
+	expect(completed).toMatchObject({
+		status: "done",
+		value: "original VM result",
+		pending: [],
+		progress: { events: events.slice(256) },
+	})
+	expect(await calls.request("user-1", { command: "ack", id: start.id, receipt: completed.receipt })).toEqual({
+		status: "missing",
+	})
+})
+
 it("keeps raw physical response pages through observer replacement until the original receipt is acknowledged", async () => {
 	let publish!: (event: unknown) => void,
 		finish!: (value: unknown) => void,
 		dispatched = 0
 	const calls = new JobProviderCalls((_input, _signal, _retain, observe) => {
 		dispatched++
-		publish = observe
+		publish = (event) => {
+			void observe(event)
+		}
 		return new Promise((resolve) => {
 			finish = resolve
 		})

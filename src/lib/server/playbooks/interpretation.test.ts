@@ -9,7 +9,6 @@ import {
 	lintPlaybookDefinition,
 } from "./validation.ts"
 import { substitute } from "./substitute.ts"
-import { normalizeJsonOutput } from "./step-output.ts"
 import { normalizePlaybookInputs, serializePlaybookInputs } from "./input-values.ts"
 import { playbookContentHash } from "./hash.ts"
 import { playbookToExecutionTarget } from "./executor.ts"
@@ -54,7 +53,7 @@ it("preserves the frozen TypeScript interpreter through the production bridge an
 				case "substitute":
 					return substitute(value as string, new Map(args[1] as [string, string][]), args[2] as string[])
 				case "output":
-					return normalizeJsonOutput(value as string)
+					return interpretationCall<string>("output", [value])
 				case "inputs":
 					return normalizePlaybookInputs(value, args[1] as string)
 				case "serialize-inputs":

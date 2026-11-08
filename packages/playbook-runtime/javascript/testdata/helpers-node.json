@@ -292,6 +292,70 @@
 			"written": {
 				"result.json": "31c425ab87a5e6170f9f4b6cf7b16f706814126bb7ecab7935998402493aa608"
 			}
+		},
+		{
+			"name": "video-compose-cached-single-style",
+			"helper": "generate-clara-video/files.mjs",
+			"source_sha256": "daf5dff94c496206c9f0673db5fbdc5d2c7b4b8b53e83950c99d39adcc196d2e",
+			"env": {
+				"OPERATION": "compose",
+				"REQUEST": "{\"args\":{\"width\":576,\"height\":320,\"frames\":49,\"fps\":16,\"steps\":8,\"guidance\":1,\"seed\":7,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"shift_high\":8,\"shift_low\":8,\"include_audio\":false,\"tiled_vae\":true,\"tile_size\":256,\"tile_overlap\":64,\"temporal_size\":32,\"temporal_overlap\":8,\"prompt\":\"Motion\",\"model\":\"wan-remix\",\"duration_seconds\":3.0625,\"switch_step\":4},\"model\":\"wan-remix\",\"recipe\":{\"default_model\":\"wan-remix\",\"models\":{\"wan-remix\":{\"width\":576,\"height\":320,\"frames\":49,\"fps\":16,\"steps\":8,\"guidance\":1,\"seed\":-1,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"shift_high\":8,\"shift_low\":8,\"include_audio\":false,\"tiled_vae\":true,\"tile_size\":256,\"tile_overlap\":64,\"temporal_size\":32,\"temporal_overlap\":8},\"minimax-h3\":{\"width\":576,\"height\":320,\"duration_seconds\":4,\"steps\":5,\"guidance\":1,\"seed\":-1,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"include_audio\":true,\"include_reference_video_audio\":true,\"reference_image_size\":\"match\"}}},\"recipe_sha256\":\"95f286fd339864635397a8272c37e17457fc4f26bf4a9066761c099c6ccb786e\",\"requested_seed\":7,\"start_frame_prompt\":\"A moving landscape\",\"start_frame_options\":{\"width\":576,\"height\":320}}",
+				"VIDEO_SOURCE": "{\"asset_id\":\"owned\",\"tool\":\"generate_image\",\"style\":{\"id\":\"paint\",\"trigger\":\"Saved old paint\",\"strength\":0.7}}",
+				"START_FRAME": "owned"
+			},
+			"files": {},
+			"stdout_sha256": "8bab50a63668408b4bc11ed19291d0432b8a1a5250a7ab3e815f3d9509e0939b",
+			"written": {
+				"generation-request.json": "8bab50a63668408b4bc11ed19291d0432b8a1a5250a7ab3e815f3d9509e0939b"
+			}
+		},
+		{
+			"name": "video-compose-none-style",
+			"helper": "generate-clara-video/files.mjs",
+			"source_sha256": "daf5dff94c496206c9f0673db5fbdc5d2c7b4b8b53e83950c99d39adcc196d2e",
+			"env": {
+				"OPERATION": "compose",
+				"REQUEST": "{\"args\":{\"width\":576,\"height\":320,\"frames\":49,\"fps\":16,\"steps\":8,\"guidance\":1,\"seed\":7,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"shift_high\":8,\"shift_low\":8,\"include_audio\":false,\"tiled_vae\":true,\"tile_size\":256,\"tile_overlap\":64,\"temporal_size\":32,\"temporal_overlap\":8,\"prompt\":\"Motion\",\"model\":\"wan-remix\",\"duration_seconds\":3.0625,\"switch_step\":4},\"model\":\"wan-remix\",\"recipe\":{\"default_model\":\"wan-remix\",\"models\":{\"wan-remix\":{\"width\":576,\"height\":320,\"frames\":49,\"fps\":16,\"steps\":8,\"guidance\":1,\"seed\":-1,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"shift_high\":8,\"shift_low\":8,\"include_audio\":false,\"tiled_vae\":true,\"tile_size\":256,\"tile_overlap\":64,\"temporal_size\":32,\"temporal_overlap\":8},\"minimax-h3\":{\"width\":576,\"height\":320,\"duration_seconds\":4,\"steps\":5,\"guidance\":1,\"seed\":-1,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"include_audio\":true,\"include_reference_video_audio\":true,\"reference_image_size\":\"match\"}}},\"recipe_sha256\":\"95f286fd339864635397a8272c37e17457fc4f26bf4a9066761c099c6ccb786e\",\"requested_seed\":7,\"start_frame_prompt\":\"A moving landscape\",\"start_frame_options\":{\"width\":576,\"height\":320}}",
+				"VIDEO_SOURCE": "{\"asset_id\":\"owned\",\"tool\":\"generate_image\",\"styles\":[{\"id\":\"none\",\"trigger\":\"Ignored\",\"strength\":1}]}",
+				"START_FRAME": "owned"
+			},
+			"files": {},
+			"stdout_sha256": "46c837b4f6da11de43e2693835316a6422a555b0f63a0453e40220a35b4bc35a",
+			"written": {
+				"generation-request.json": "46c837b4f6da11de43e2693835316a6422a555b0f63a0453e40220a35b4bc35a"
+			}
+		},
+		{
+			"name": "video-compose-disabled-style",
+			"helper": "generate-clara-video/files.mjs",
+			"source_sha256": "daf5dff94c496206c9f0673db5fbdc5d2c7b4b8b53e83950c99d39adcc196d2e",
+			"env": {
+				"OPERATION": "compose",
+				"REQUEST": "{\"args\":{\"width\":576,\"height\":320,\"frames\":49,\"fps\":16,\"steps\":8,\"guidance\":1,\"seed\":7,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"shift_high\":8,\"shift_low\":8,\"include_audio\":false,\"tiled_vae\":true,\"tile_size\":256,\"tile_overlap\":64,\"temporal_size\":32,\"temporal_overlap\":8,\"prompt\":\"Motion\",\"model\":\"wan-remix\",\"duration_seconds\":3.0625,\"switch_step\":4},\"model\":\"wan-remix\",\"recipe\":{\"default_model\":\"wan-remix\",\"models\":{\"wan-remix\":{\"width\":576,\"height\":320,\"frames\":49,\"fps\":16,\"steps\":8,\"guidance\":1,\"seed\":-1,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"shift_high\":8,\"shift_low\":8,\"include_audio\":false,\"tiled_vae\":true,\"tile_size\":256,\"tile_overlap\":64,\"temporal_size\":32,\"temporal_overlap\":8},\"minimax-h3\":{\"width\":576,\"height\":320,\"duration_seconds\":4,\"steps\":5,\"guidance\":1,\"seed\":-1,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"include_audio\":true,\"include_reference_video_audio\":true,\"reference_image_size\":\"match\"}}},\"recipe_sha256\":\"95f286fd339864635397a8272c37e17457fc4f26bf4a9066761c099c6ccb786e\",\"requested_seed\":7,\"start_frame_prompt\":\"A moving landscape\",\"start_frame_options\":{\"width\":576,\"height\":320}}",
+				"VIDEO_SOURCE": "{\"asset_id\":\"owned\",\"tool\":\"generate_image\",\"styles\":[{\"id\":\"paint\",\"trigger\":\"Ignored\",\"strength\":0}]}",
+				"START_FRAME": "owned"
+			},
+			"files": {},
+			"stdout_sha256": "46c837b4f6da11de43e2693835316a6422a555b0f63a0453e40220a35b4bc35a",
+			"written": {
+				"generation-request.json": "46c837b4f6da11de43e2693835316a6422a555b0f63a0453e40220a35b4bc35a"
+			}
+		},
+		{
+			"name": "video-compose-unstyled",
+			"helper": "generate-clara-video/files.mjs",
+			"source_sha256": "daf5dff94c496206c9f0673db5fbdc5d2c7b4b8b53e83950c99d39adcc196d2e",
+			"env": {
+				"OPERATION": "compose",
+				"REQUEST": "{\"args\":{\"width\":576,\"height\":320,\"frames\":49,\"fps\":16,\"steps\":8,\"guidance\":1,\"seed\":7,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"shift_high\":8,\"shift_low\":8,\"include_audio\":false,\"tiled_vae\":true,\"tile_size\":256,\"tile_overlap\":64,\"temporal_size\":32,\"temporal_overlap\":8,\"prompt\":\"Motion\",\"model\":\"wan-remix\",\"duration_seconds\":3.0625,\"switch_step\":4},\"model\":\"wan-remix\",\"recipe\":{\"default_model\":\"wan-remix\",\"models\":{\"wan-remix\":{\"width\":576,\"height\":320,\"frames\":49,\"fps\":16,\"steps\":8,\"guidance\":1,\"seed\":-1,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"shift_high\":8,\"shift_low\":8,\"include_audio\":false,\"tiled_vae\":true,\"tile_size\":256,\"tile_overlap\":64,\"temporal_size\":32,\"temporal_overlap\":8},\"minimax-h3\":{\"width\":576,\"height\":320,\"duration_seconds\":4,\"steps\":5,\"guidance\":1,\"seed\":-1,\"sampler\":\"euler\",\"scheduler\":\"simple\",\"include_audio\":true,\"include_reference_video_audio\":true,\"reference_image_size\":\"match\"}}},\"recipe_sha256\":\"95f286fd339864635397a8272c37e17457fc4f26bf4a9066761c099c6ccb786e\",\"requested_seed\":7,\"start_frame_prompt\":\"A moving landscape\",\"start_frame_options\":{\"width\":576,\"height\":320}}",
+				"VIDEO_SOURCE": "{\"asset_id\":\"owned\",\"tool\":\"generate_image\",\"styles\":[]}",
+				"START_FRAME": "owned"
+			},
+			"files": {},
+			"stdout_sha256": "46c837b4f6da11de43e2693835316a6422a555b0f63a0453e40220a35b4bc35a",
+			"written": {
+				"generation-request.json": "46c837b4f6da11de43e2693835316a6422a555b0f63a0453e40220a35b4bc35a"
+			}
 		}
 	],
 	"custom_sources": {

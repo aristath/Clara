@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { createInterface } from "node:readline"
 import { appRoot } from "../core/app-root"
 
@@ -46,7 +46,7 @@ export function openNativeProcess<T = CommandResult>(
 	name = "process-runtime",
 	args: string[] = [],
 ) {
-	const binary = join(appRoot(), ".bin", name)
+	const binary = isAbsolute(name) ? name : join(appRoot(), ".bin", name)
 	const child = spawn(binary, args, { stdio: "pipe" })
 	let details = "",
 		pid = 0,
@@ -117,7 +117,8 @@ export function openNativeProcess<T = CommandResult>(
 			if (!complete && pid && birth) {
 				// Only native cleanup follows an interrupted owner, never execution.
 				await new Promise<void>((resolve, reject) => {
-					const cleanup = spawn(binary, ["--cleanup", String(pid), birth], { stdio: "ignore" })
+					const command = request.ownDescendantSessions === true ? "--cleanup-descendants" : "--cleanup"
+					const cleanup = spawn(binary, [command, String(pid), birth], { stdio: "ignore" })
 					cleanup.once("error", (error) => reject(Object.assign(error, { outcomeUnknown: true })))
 					cleanup.once("close", (status) =>
 						status === 0

@@ -40,7 +40,7 @@ func nativePlaybookProcessTransport(t *testing.T, h *Handler, accepted func(*j.O
 			if err := decode(input, &request); err != nil {
 				return nil, err
 			}
-			command := process.Command{File: request.File, Args: request.Args, Cwd: request.Cwd, Env: request.Env, ReplaceEnv: request.ReplaceEnv,
+			command := process.Command{File: request.File, Args: request.Args, Cwd: request.Cwd, Env: request.Env, ReplaceEnv: request.ReplaceEnv, OwnDescendantSessions: request.OwnDescendantSessions,
 				Timeout: time.Duration(contextNumber(request.TimeoutMs) * float64(time.Millisecond))}
 			if effect.Get("kind") == "shell" {
 				command.File, command.Args = "/bin/sh", []string{"-c", request.Command}

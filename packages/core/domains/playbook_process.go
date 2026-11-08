@@ -33,7 +33,7 @@ func (a *playbookActions) spawn(ctx context.Context, parent *j.Object, sequence 
 	}
 	value, err := a.physical(ctx, frame, j.New("kind", "playbook-process", "request", j.New("file", command.File, "args", args,
 		"cwd", command.Cwd, "env", wireObject(command.Env), "replaceEnv", command.ReplaceEnv, "timeoutMs", float64(command.Timeout)/float64(time.Millisecond),
-		"maxBuffer", command.MaxBuffer, "binary", true)))
+		"maxBuffer", command.MaxBuffer, "ownDescendantSessions", command.OwnDescendantSessions, "binary", true)))
 	if err != nil {
 		var uncertain interface{ OutcomeUnknown() bool }
 		if errors.As(err, &uncertain) && uncertain.OutcomeUnknown() {

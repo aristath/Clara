@@ -152,10 +152,10 @@ func terminal(ctx context.Context, q Request, controls <-chan Control, emit func
 	cleaned := make(chan struct{})
 	go func() {
 		<-ctx.Done()
-		stopSession(pid, syscall.SIGHUP)
+		stop := stopSession(pid, syscall.SIGHUP, false)
 		master.Close()
 		time.Sleep(stopGrace)
-		stopSession(pid, syscall.SIGKILL)
+		stop(syscall.SIGKILL)
 		close(cleaned)
 	}()
 	var carry []byte

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -16,7 +15,6 @@ import (
 	response "github.com/aristath/go-llm-response"
 	playbooks "github.com/aristath/go-playbook-runtime"
 	javascript "github.com/aristath/go-playbook-runtime/javascript"
-	process "github.com/aristath/go-process-runtime"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -29,7 +27,6 @@ type playbookScript struct {
 	id, semantic      string
 	mu                sync.Mutex
 	state             *j.Object
-	last              string
 }
 
 func (s *playbookScript) save(patch func(*j.Object)) error {
@@ -115,28 +112,8 @@ func (a *playbookActions) script(call, step *j.Object, control *playbooks.Execut
 	if !filepath.IsAbs(file) {
 		file = filepath.Join(dir, file)
 	}
-	ctx, cancel := context.WithCancelCause(control.Context)
-	defer cancel(nil)
-	sequence := 0
-	err = javascript.Run(ctx, javascript.Options{Filename: file, Directory: dir, CWD: h.appRoot, Env: env,
-		Playbook: j.New("id", a.target.Get("id"), "dir", dir, "cwd", a.cwd, "runId", a.runID), Callback: s.callback,
-		Spawn: func(ctx context.Context, command process.Command) (process.Output, error) {
-			sequence++
-			return a.spawn(ctx, frame, sequence, command)
-		},
-		Output: func(stream, text string) {
-			if stream != "console" {
-				log.Print(text)
-				return
-			}
-			if failure := emit(j.New("type", "node:token", "id", step.Get("id"), "text", text)); failure != nil {
-				cancel(failure)
-			}
-		}})
-	s.mu.Lock()
-	last := s.last
-	s.mu.Unlock()
-	return last, err
+	return s.worker(control.Context, j.New("filename", file, "directory", dir, "cwd", h.appRoot, "env", wireObject(env),
+		"playbook", j.New("id", a.target.Get("id"), "dir", dir, "cwd", a.cwd, "runId", a.runID)))
 }
 
 func scriptKind(method string) string {
@@ -209,9 +186,6 @@ func (s *playbookScript) callback(ctx context.Context, call javascript.Call) (an
 				return nil, err
 			}
 		}
-		s.mu.Lock()
-		s.last = output
-		s.mu.Unlock()
 		if call.Method == "finish" {
 			return nil, nil
 		}
@@ -579,74 +553,34 @@ func (s *playbookScript) run(ctx context.Context, frame, prepared *j.Object, fil
 		}
 	}
 	seconds := math.Max(0, math.Floor(contextNumber(input.Get("timeout"))))
-	if strings.HasSuffix(strings.ToLower(file), ".py") || strings.HasSuffix(strings.ToLower(file), ".sh") {
-		value, err := s.a.physical(ctx, frame, j.New("kind", "playbook-process", "request", j.New("file", "/bin/sh", "args", []any{"-c", input.Get("command")}, "cwd", input.Get("cwd"), "env", environment, "timeoutMs", seconds*1000)))
+	request := j.New("file", "/bin/sh", "args", []any{"-c", input.Get("command")}, "cwd", input.Get("cwd"), "env", environment, "timeoutMs", seconds*1000)
+	if !strings.HasSuffix(strings.ToLower(file), ".py") && !strings.HasSuffix(strings.ToLower(file), ".sh") {
+		executable, err := os.Executable()
 		if err != nil {
 			return "", err
 		}
-		result := objectValue(value)
-		if result.Get("cancelled") == true {
-			return "", context.Cause(ctx)
+		path := file
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(s.dir, path)
 		}
-		if result.Get("timedOut") == true {
-			return "", fmt.Errorf("shell command timed out after %gs", seconds)
-		}
-		if result.Get("exitCode") == nil || contextNumber(result.Get("exitCode")) != 0 {
-			return "", fmt.Errorf("Script %s exited with code %s: %s", j.Quote(file), j.String(result.Get("exitCode")), stringValue(result.Get("stderr")))
-		}
-		return stringValue(result.Get("stdout")), nil
+		request.Set("file", executable)
+		request.Set("args", []any{"--javascript-module", path})
+		request.Set("replaceEnv", true)
+		request.Set("ownDescendantSessions", true)
 	}
-	if seconds > 0 {
-		var cancel context.CancelCauseFunc
-		ctx, cancel = context.WithCancelCause(ctx)
-		timer := time.AfterFunc(time.Duration(seconds*float64(time.Second)), func() { cancel(fmt.Errorf("shell command timed out after %gs", seconds)) })
-		defer func() { timer.Stop(); cancel(nil) }()
-	}
-	env := map[string]string{}
-	for _, key := range environment.Keys() {
-		if environment.Get(key) != nil {
-			env[key] = stringValue(environment.Get(key))
-		}
-	}
-	path := file
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(s.dir, path)
-	}
-	var stdout, stderr strings.Builder
-	moduleCtx, stopModule := context.WithCancelCause(ctx)
-	defer stopModule(nil)
-	overflow := false
-	sequence := 0
-	err = javascript.Run(moduleCtx, javascript.Options{Filename: path, CWD: stringValue(input.Get("cwd")), Env: env, Module: true,
-		Output: func(stream, text string) {
-			target := &stdout
-			if stream == "stderr" {
-				target = &stderr
-			}
-			remaining := process.DefaultMaxBuffer - target.Len()
-			if len(text) > remaining {
-				text = text[:remaining]
-				overflow = true
-				stopModule(errors.New("Command output exceeded 8 MiB"))
-			}
-			target.WriteString(text)
-		},
-		Spawn: func(ctx context.Context, command process.Command) (process.Output, error) {
-			sequence++
-			return s.a.spawn(ctx, frame, sequence, command)
-		}})
-	if overflow {
-		return "", fmt.Errorf("Script %s exited with code null: %s\nCommand output exceeded 8 MiB", j.Quote(file), stderr.String())
-	}
+	value, err = s.a.physical(ctx, frame, j.New("kind", "playbook-process", "request", request))
 	if err != nil {
-		if ctx.Err() != nil {
-			return "", context.Cause(ctx)
-		}
-		var exit *javascript.ExitError
-		if errors.As(err, &exit) {
-			return "", fmt.Errorf("Script %s exited with code %d: %s", j.Quote(file), exit.Code, stderr.String())
-		}
-		return "", fmt.Errorf("Script %s exited with code 1: %s%w", j.Quote(file), stderr.String(), err)
+		return "", err
 	}
-	return stdout.String(), nil
+	result := objectValue(value)
+	if result.Get("cancelled") == true {
+		return "", context.Cause(ctx)
+	}
+	if result.Get("timedOut") == true {
+		return "", fmt.Errorf("shell command timed out after %gs", seconds)
+	}
+	if result.Get("exitCode") == nil || contextNumber(result.Get("exitCode")) != 0 {
+		return "", fmt.Errorf("Script %s exited with code %s: %s", j.Quote(file), j.String(result.Get("exitCode")), stringValue(result.Get("stderr")))
+	}
+	return stringValue(result.Get("stdout")), nil
 }

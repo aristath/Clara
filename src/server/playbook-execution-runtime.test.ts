@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { expect, it, vi } from "vitest"
 import { __setAppHandleForTests, createAppStore } from "$lib/server/core/app-store"
 import { runWithUserContext } from "$lib/server/core/users"
@@ -39,7 +39,9 @@ process.stdout.write(JSON.stringify({literal:child.stdout}));`,
 			)
 			writeFileSync(
 				join(dir, "playbook.js"),
-				`const result=JSON.parse(await run("helper.mjs",{env:{VALUE:${JSON.stringify(literal)}}}));
+				`const direct=require("node:child_process").spawnSync("/bin/printf",["%s",${JSON.stringify(literal)}],{encoding:"utf8",env:{VALUE:${JSON.stringify(literal)}}});
+if(direct.error||direct.status!==0||direct.stdout!==${JSON.stringify(literal)})throw direct.error||new Error("Native root arguments changed");
+const result=JSON.parse(await run("helper.mjs",{env:{VALUE:${JSON.stringify(literal)}}}));
 console.log("Native delivery",result.literal);
 await finish({ok:true,text:"complete",data:result});`,
 			)
@@ -97,6 +99,7 @@ await finish({ok:true,text:"complete",data:result});`,
 										args?: unknown[]
 										binary?: boolean
 										replaceEnv?: boolean
+										ownDescendantSessions?: boolean
 									}
 								}
 							}
@@ -105,9 +108,30 @@ await finish({ok:true,text:"complete",data:result});`,
 				.filter((args) => args.command === "start" && args.input?.effect?.kind === "playbook-process")
 				.map((args) => {
 					const q = args.input!.effect!.request!
-					return { file: q.file, args: q.args, binary: q.binary, replaceEnv: q.replaceEnv }
+					return {
+						file: q.file,
+						args: q.args,
+						binary: q.binary,
+						replaceEnv: q.replaceEnv,
+						ownDescendantSessions: q.ownDescendantSessions,
+					}
 				})
-			expect(exact).toEqual([{ file: "/bin/printf", args: ["%s", literal], binary: true, replaceEnv: true }])
+			expect(exact).toEqual([
+				{
+					file: "/bin/printf",
+					args: ["%s", literal],
+					binary: true,
+					replaceEnv: true,
+					ownDescendantSessions: false,
+				},
+				{
+					file: resolve(".bin/core-test-owner"),
+					args: ["--javascript-module", join(dir, "helper.mjs")],
+					binary: undefined,
+					replaceEnv: true,
+					ownDescendantSessions: true,
+				},
+			])
 			const inventory = (await effects.jobProviderEffect({ command: "list" })) as {
 				calls: { input: { job: { owner: { runId?: string } } } }[]
 			}

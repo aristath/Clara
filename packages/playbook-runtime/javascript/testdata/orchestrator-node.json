@@ -264,6 +264,18 @@
 			"output": "",
 			"error": "executor crashed",
 			"toolCalls": []
+		},
+		{
+			"name": "append-file",
+			"source": "\nconst fs=require('node:fs'),{join}=require('node:path');\nconst file=join(playbook.cwd,'value.txt');\nconsole.log(typeof fs.appendFileSync(file,'α'));\nrequire('./append.mjs');\nfs.appendFileSync(file,'21','hex');\ntry { fs.appendFileSync(file,null); } catch(error) { console.log('kept contents'); }\nconst created=join(playbook.cwd,'created.txt');\nfs.appendFileSync(created,'');\nawait finish({ok:true,text:fs.readFileSync(file,'utf8'),data:{created:fs.existsSync(created)}});",
+			"files": {
+				"value.txt": "start",
+				"append.mjs": "import {appendFileSync} from 'node:fs'; appendFileSync(new URL('./value.txt',import.meta.url),Buffer.from('🐶'));"
+			},
+			"logs": ["undefined\n", "kept contents\n"],
+			"output": "{\"type\":\"playbook-result\",\"result\":{\"ok\":true,\"text\":\"startα🐶!\",\"data\":{\"created\":true}}}",
+			"error": null,
+			"toolCalls": []
 		}
 	]
 }

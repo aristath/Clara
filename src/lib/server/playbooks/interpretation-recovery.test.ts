@@ -19,7 +19,6 @@ vi.mock("./runtime-files/engine.ts", async (original) => {
 	return { playbookQuery: Object.assign(wrapped, { async: query.async }) }
 })
 import { interpretationCall } from "./interpretation-engine.ts"
-import { normalizeJsonOutput } from "./step-output.ts"
 import { serializePlaybookInputs } from "./input-values.ts"
 import { PlaybookFiles } from "./runtime-files/files.ts"
 import { buildPlaybookFileStore } from "./runtime-files/store.ts"
@@ -56,9 +55,9 @@ async function killWorker(signal: NodeJS.Signals = "SIGKILL") {
 it.each(["SIGKILL", "SIGTERM"] as const)(
 	"recovers pure interpretation and shared durable records after %s",
 	async (signal) => {
-		expect(normalizeJsonOutput("{value:3}")).toBe('{"value":3}')
+		expect(interpretationCall<string>("output", ["{value:3}"])).toBe('{"value":3}')
 		await killWorker(signal)
-		expect(normalizeJsonOutput("{value:4}")).toBe('{"value":4}')
+		expect(interpretationCall<string>("output", ["{value:4}"])).toBe('{"value":4}')
 		expect(store.getWorkItem("saved")?.id).toBe("saved")
 		store.enqueueWorkItem({ id: "next", playbookId: "example", scheduleId: "manual", runAsUserId: "user-1" }, 2)
 		expect(

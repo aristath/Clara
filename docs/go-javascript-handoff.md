@@ -60,17 +60,22 @@ Already-cancelled invocations stop before reading or executing their source.
 
 ## Qualification so far
 
-`javascript/testdata/orchestrator-node.json` captures 20 cases through the actual
+`javascript/testdata/orchestrator-node.json` captures 21 cases through the actual
 pinned TS `runOrchestrator`, using disposable data and Node 24.22.2.
-`javascript/testdata/helpers-node.json` captures 15 actual bundled/customized
-helper operations, including exact stdout and every written-file hash.
+`javascript/testdata/helpers-node.json` captures 19 actual bundled/customized
+helper operations, including exact stdout and every written-file hash. The four
+saved/disabled-style cases added for VM retirement also pass native comparisons.
 The deployed LEDs script is included with controlled lighting replies; no
 physical lighting call is dispatched by its predecessor capture or native check.
 `javascript/testdata/environment-node.json` separately captures mutable environment
 values through the same TS runner and a real native shell child, including
 deletion, null, numeric and boolean values.
 
-Those comparisons and focused native race tests passed before application
+The filesystem append operation used by existing recovery helpers reuses
+storage's `AppendContents`. Its CJS/ESM, Buffer, encoding and file-creation behavior
+matches the captured Node result; the original 20 executor cases remain unchanged.
+
+The original comparisons and focused native race tests passed before application
 integration. They cover recursive image preparation, identity selection,
 reference composition, video preparation, module caching, UTF-16, async behavior,
 cached-helper replay, cancellation and admitted-callback settlement.
@@ -78,8 +83,8 @@ cached-helper replay, cancellation and admitted-callback settlement.
 The standalone engine dependency passed the normal commit gate: 3,621 unit and
 164 browser tests, native race/vet/filesystem, types, documentation and build.
 All 116 tests in the image workflow, video render, generation references and
-identity selection families passed through a test-only native executable,
-preserving their existing assertions. It is not an application execution path.
+identity selection families passed their native helper checks, preserving their
+existing assertions.
 
 The shared process request also accepts an exact argument vector, replacement
 environment, capture size and binary result. Binary results retain raw bytes as
@@ -98,6 +103,42 @@ selects Node for custom JavaScript render scripts; the deployed image renderer i
 Python. That physical executor belongs to M4.4. Helper preparation and recursive
 JavaScript execution belong to M4.2; this does not claim a Node-free application.
 
-Remaining work includes native application integration with qualified M4.1,
-complete source-review rounds, normal repository gates, removal of the replaced
+Remaining work includes complete source-review rounds, normal repository gates, removal of the replaced
 Node evaluator, coordinated deployment and one brief production verification.
+
+A same-binary `--javascript-module` utility entry is prepared before Core's
+application startup. The intended integration runs each helper through the
+existing registered process owner, so replacing Core can recover the original
+helper result without repeating module-local filesystem effects. Focused utility
+race checks passed for arguments, script inputs, working directory, nested JS and
+shell children, output capture, exit codes and cancellation. All 116 helper
+workflow assertions also passed through this entry point using the existing Core
+fixture executable. This removes the separate helper-test executable and its
+duplicate runtime setup. An actual Core-loss test through the existing native
+process owner also passed: a helper held after a local append retained its process
+identity and original result across Core's SIGKILL, without repeating the append.
+The qualified M4.1 boundary at `9d9115f2` is now integrated. Nine unchanged public
+playbook cases passed after wiring this process lifetime into `run()`, including
+the original helper PID, append and result across Core replacement.
+
+A tenth case exposed a separate root lifetime defect: a direct `playbook.js`
+append was repeated when Core restarted while a shell helper was pending. A
+retained root VM path now passes that case. It uses the same
+Core executable and existing physical-call owner, with lazy native callback
+preparation and responses over the existing process transport. It introduces no
+application store or checkpoint format. All 14 public playbook cases and 15
+physical transport checks passed after integrating `194135c3`. They retain the
+original helper PID, root append, local VM state and post-`finish()` output across
+Core loss. The utility race checks and relevant native integration race suite
+also passed. The normal dependency gate, full integrated review round, remaining
+Node evaluator retirement and release remain incomplete.
+
+The module cancellation probe found that a child in a separate session could
+outlive its helper. Helper requests now explicitly own their internally created
+sessions; ordinary commands and terminals retain independent detached sessions.
+Shared cleanup retains the helper's observed descendant identities through its
+existing termination grace. The process and utility race suites pass, as do 51
+actual pipe/application checks including helper cancellation, lost-owner cleanup
+and the unchanged deliberately detached-process assertion. The same bounded
+orphan checks fail against the preceding implementation. Unrelated sessions
+remain alive. Final qualification remains pending.

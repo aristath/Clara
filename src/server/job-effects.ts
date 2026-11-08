@@ -19,6 +19,8 @@ interface ProviderReply {
 	progress?: { events: unknown[]; after: number; more: boolean }
 	receipt?: string
 	value?: unknown
+	pending?: unknown
+	controlValue?: unknown
 	failure?: {
 		message: string
 		storage: boolean
@@ -41,6 +43,9 @@ interface ProviderCall {
 	abort: AbortController
 	reply: ProviderReply
 	events: unknown[]
+	eventsBase: number
+	resume?: () => void
+	control?: (command: Record<string, unknown>) => unknown
 	release?: () => Promise<void>
 	releasing?: Promise<void>
 }
@@ -55,7 +60,8 @@ export class JobProviderCalls {
 			input: ProviderInput,
 			signal: AbortSignal,
 			retain: (release: () => Promise<void>) => void,
-			publish: (event: unknown) => void,
+			publish: (event: unknown) => void | Promise<void>,
+			control: (handler: NonNullable<ProviderCall["control"]>) => void,
 		) => Promise<unknown>,
 	) {}
 
@@ -84,6 +90,7 @@ export class JobProviderCalls {
 					abort: new AbortController(),
 					reply: { status: "running" },
 					events: [],
+					eventsBase: 0,
 				}
 				// Register before invoking a provider, including one that throws synchronously.
 				this.calls.set(key, (call = entry))
@@ -97,7 +104,23 @@ export class JobProviderCalls {
 								entry.release = release
 							},
 							(event) => {
+								if (input.effect?.kind === "playbook-javascript")
+									return (async () => {
+										while (entry.events.length >= 128 && !entry.abort.signal.aborted)
+											await new Promise<void>((resolve) => {
+												const wake = () => {
+													entry.abort.signal.removeEventListener("abort", wake)
+													resolve()
+												}
+												entry.resume = wake
+												entry.abort.signal.addEventListener("abort", wake, { once: true })
+											})
+										entry.events.push(structuredClone(event))
+									})()
 								entry.events.push(structuredClone(event))
+							},
+							(handler) => {
+								entry.control = handler
 							},
 						)
 					})
@@ -177,18 +200,40 @@ export class JobProviderCalls {
 				if (this.calls.get(key) === call) this.calls.delete(key)
 				call = undefined
 			}
-		} else if (args.command !== "status") throw new Error("Unknown provider invocation operation")
+		} else if (args.command !== "status" && args.command !== "control")
+			throw new Error("Unknown provider invocation operation")
 		const reply: ProviderReply = structuredClone(call?.reply ?? { status: "missing" })
+		if (call?.control) {
+			if (args.command === "control")
+				reply.controlValue = await call.control(args.control as Record<string, unknown>)
+			else reply.pending = await call.control({ type: "observe" })
+		}
 		if (call && typeof args.after === "number" && Number.isSafeInteger(args.after) && args.after >= 0) {
-			const events = call.events.slice(args.after, args.after + 128),
+			if (
+				call.input.effect?.kind === "playbook-javascript" &&
+				args.consumed === args.after &&
+				args.after > call.eventsBase
+			) {
+				const count = Math.min(args.after - call.eventsBase, call.events.length)
+				call.events.splice(0, count)
+				call.eventsBase += count
+				call.resume?.()
+				call.resume = undefined
+			}
+			const index = Math.max(0, args.after - call.eventsBase),
+				events = call.events.slice(index, index + 128),
 				after = args.after + events.length
-			reply.progress = { events: structuredClone(events), after, more: after < call.events.length }
+			reply.progress = {
+				events: structuredClone(events),
+				after,
+				more: after < call.eventsBase + call.events.length,
+			}
 		}
 		return reply
 	}
 }
 
-const providers = new JobProviderCalls(async ({ operation, job, effect }, signal, retain, publish) => {
+const providers = new JobProviderCalls(async ({ operation, job, effect }, signal, retain, publish, control) => {
 	signal.throwIfAborted()
 	switch (operation) {
 		case "render-image":
@@ -200,12 +245,24 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 		case "cancel":
 			return (await import("$lib/server/tools/jobs/backend")).cancelVideoJobs(job)
 		case "tool-effect": {
+			if (effect?.kind === "playbook-javascript") {
+				const { playbookJavascript } = await import("./playbook-javascript-effect")
+				return playbookJavascript(
+					effect.request as Record<string, unknown>,
+					effect.executable as string,
+					signal,
+					publish,
+					control,
+				)
+			}
 			if (effect?.kind === "playbook-model-request") {
 				const { playbookModelRequest } = await import("./playbook-model-effect")
 				return playbookModelRequest(
 					effect.request as Parameters<typeof playbookModelRequest>[0],
 					signal,
-					publish,
+					(event) => {
+						void publish(event)
+					},
 				)
 			}
 			if (effect?.kind === "playbook-record") {

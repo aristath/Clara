@@ -375,6 +375,29 @@ func TestUnclearFileInputsPreserveExistingContentsAndRandomBoundsCannotPanic(t *
 	}
 }
 
+func TestAppendFileRetainsContentsAndCreatesMissingFiles(t *testing.T) {
+	options := script(t, `
+	const fs=require('node:fs');
+	console.log(typeof fs.appendFileSync('value.txt','α'));
+	require('./append.mjs');
+	fs.appendFileSync('value.txt','21',{encoding:'hex'});
+	try { fs.appendFileSync('value.txt',null); } catch(error) { console.log('kept contents'); }
+	fs.appendFileSync('created.txt','');
+	console.log(fs.readFileSync('value.txt','utf8'),fs.existsSync('created.txt'));
+	`, map[string]string{
+		"value.txt":  "start",
+		"append.mjs": `import {appendFileSync} from 'node:fs'; appendFileSync(new URL('./value.txt',import.meta.url),Buffer.from('🐶'));`,
+	})
+	var output strings.Builder
+	options.Output = func(_, text string) { output.WriteString(text) }
+	if err := Run(context.Background(), options); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "undefined\nkept contents\nstartα🐶! true\n" {
+		t.Fatal(output.String())
+	}
+}
+
 type uncertainCallbackError struct{ error }
 
 func (uncertainCallbackError) OutcomeUnknown() bool { return true }

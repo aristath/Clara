@@ -96,7 +96,7 @@ func TestActualOrchestratorPredecessor(t *testing.T) {
 	if err = json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if fixture.Predecessor != "0f30d6c1c16c2bb7eb8f4d83d64691bff7548547" || len(fixture.Cases) != 20 {
+	if fixture.Predecessor != "0f30d6c1c16c2bb7eb8f4d83d64691bff7548547" || len(fixture.Cases) != 21 {
 		t.Fatal("unexpected predecessor fixture")
 	}
 	for _, test := range fixture.Cases {

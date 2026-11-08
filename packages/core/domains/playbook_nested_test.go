@@ -37,7 +37,7 @@ await finish({ok:true,text:"Original nested output"});`),
 			h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
 				q := objectValue(args)
 				id := stringValue(q.Get("id"))
-				if action != "jobProvider" || strings.Contains(id, "playbook-record:") || q.Get("command") == "list" {
+				if action != "jobProvider" || strings.Contains(id, "playbook-record:") || strings.HasSuffix(id, ":playbook-javascript") || q.Get("command") == "list" {
 					return original(ctx, action, user, args)
 				}
 				switch q.Get("command") {
@@ -126,7 +126,7 @@ func TestNativeToolPlaybookKeepsItsAcceptedQueueDecision(t *testing.T) {
 	h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
 		q := objectValue(args)
 		id := stringValue(q.Get("id"))
-		if action != "jobProvider" || strings.Contains(id, "playbook-record:") {
+		if action != "jobProvider" || strings.Contains(id, "playbook-record:") || strings.HasSuffix(id, ":playbook-javascript") {
 			return original(ctx, action, user, args)
 		}
 		if q.Get("command") == "start" {

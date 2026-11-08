@@ -38,7 +38,7 @@ func TestActualHelpersMatchCapturedNodeResults(t *testing.T) {
 	if err = json.Unmarshal(data, &wire); err != nil {
 		t.Fatal(err)
 	}
-	if wire.Predecessor != "0f30d6c1c16c2bb7eb8f4d83d64691bff7548547" || wire.Node != "v24.22.2" || len(wire.Cases) != 15 {
+	if wire.Predecessor != "0f30d6c1c16c2bb7eb8f4d83d64691bff7548547" || wire.Node != "v24.22.2" || len(wire.Cases) != 19 {
 		t.Fatal("unexpected fixture provenance")
 	}
 	app, err := filepath.Abs("../../..")

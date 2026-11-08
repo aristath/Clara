@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	process "github.com/aristath/go-process-runtime"
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -43,13 +44,14 @@ func nativePlaybookActionComposition(t *testing.T, registered, nested bool) {
 	var mu sync.Mutex
 	physical := map[string]*j.Object{}
 	shells, commands, acknowledgements := 0, 0, 0
+	modules := []string{}
 	guards := map[string]string{}
 	mcp := []string{}
 	canonicalShellSaved := false
 	events := []any{}
 	h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
 		q := objectValue(args)
-		if action == "jobProvider" && strings.Contains(stringValue(q.Get("id")), ":request:") {
+		if action == "jobProvider" && (strings.Contains(stringValue(q.Get("id")), ":request:") || strings.HasSuffix(stringValue(q.Get("id")), ":playbook-javascript")) {
 			return nativeEffect(ctx, action, user, args)
 		}
 		if action == "contextProvider" && q.Get("provider") == "playbook-transport" {
@@ -110,8 +112,30 @@ func nativePlaybookActionComposition(t *testing.T, registered, nested bool) {
 				if err := decode(objectValue(effect.Get("request")), &request); err != nil {
 					t.Fatal(err)
 				}
+				if len(request.Args) == 2 && request.Args[0] == "--javascript-module" {
+					executable, err := os.Executable()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if request.File != executable || !request.ReplaceEnv || request.Binary {
+						t.Error("helper lost actual same-binary process boundary")
+					}
+					controls := make(chan process.Control, 1)
+					output, err := process.Run(ctx, process.Command{File: request.File, Args: request.Args, Cwd: request.Cwd, Env: request.Env, ReplaceEnv: request.ReplaceEnv, OwnDescendantSessions: request.OwnDescendantSessions, Timeout: time.Duration(contextNumber(request.TimeoutMs) * float64(time.Millisecond))}, controls, func(event process.Event) bool {
+						if event.Type == "started" {
+							controls <- process.Control{Type: "admit"}
+						}
+						return true
+					})
+					if err != nil {
+						return nil, err
+					}
+					modules = append(modules, filepath.Base(request.Args[1]))
+					physical[id] = j.New("host", "physical", "status", "done", "receipt", id, "value", wireObject(process.Result{Stdout: string(output.Stdout), Stderr: string(output.Stderr), ExitCode: output.ExitCode, Signal: output.Signal, TimedOut: output.TimedOut, Cancelled: output.Cancelled, BufferExceeded: output.BufferExceeded}))
+					break
+				}
 				if request.File != "/bin/echo" || !request.Binary || !request.ReplaceEnv {
-					t.Error("native child lost exact process request", j.Encode(effect))
+					t.Error("native child lost exact process request", request.File, request.Args, request.Binary, request.ReplaceEnv)
 				}
 				code := 0
 				output := process.Output{Stdout: []byte(request.Args[0] + "\n"), ExitCode: &code}
@@ -163,7 +187,9 @@ func nativePlaybookActionComposition(t *testing.T, registered, nested bool) {
 const child=spawnSync("/bin/echo",[process.env.LITERAL],{encoding:"utf8",env:{ONLY:"explicit"}});
 if(child.status!==0) throw new Error(child.stderr);
 process.stdout.write(JSON.stringify({literal:child.stdout.trim(),environment:process.env.LITERAL}));`,
-		"script.js": fmt.Sprintf(`await finish(undefined);
+		"script.js": fmt.Sprintf(`const direct=require("node:child_process").spawnSync("/bin/echo",["literal; $(never-executed)"],{encoding:"utf8",env:{ONLY:"explicit"}});
+if(direct.error||direct.status!==0||direct.stdout!=="literal; $(never-executed)\n")throw direct.error||new Error("Native root child changed");
+await finish(undefined);
 await finish(null);
 let exited=false;try{await run("exit.mjs")}catch(error){exited=error.message.includes('exited with code 7: diagnostic')}
 if(!exited)throw new Error("Module exit status or stderr changed");
@@ -231,8 +257,11 @@ const helper=`, 1)
 	if err != nil || status != "done" {
 		t.Fatalf("native composition failed: status=%s err=%v events=%s", status, err, j.Encode(events))
 	}
-	if models.Load() != 3 || shells != 1 || commands != 1 || acknowledgements != 2+len(guards) {
+	if models.Load() != 3 || shells != 1 || commands != 1 || acknowledgements != 6+len(guards) {
 		t.Fatal("native owners repeated or leaked work", models.Load(), shells, commands, acknowledgements)
+	}
+	if !slices.Equal(modules, []string{"exit.mjs", "overflow.mjs", "env.mjs", "helper.mjs"}) {
+		t.Fatal("helper processes repeated or disappeared", modules)
 	}
 	text := string(j.Encode(events))
 	if !strings.Contains(text, "Native root answer") || !strings.Contains(text, "Native tool source") {
