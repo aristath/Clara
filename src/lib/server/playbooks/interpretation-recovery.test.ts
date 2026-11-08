@@ -22,11 +22,9 @@ import { interpretationCall } from "./interpretation-engine.ts"
 import { serializePlaybookInputs } from "./input-values.ts"
 import { PlaybookFiles } from "./runtime-files/files.ts"
 import { buildPlaybookFileStore } from "./runtime-files/store.ts"
-import { prepareToolStep, runPreparedToolStep } from "./tool-step.ts"
-import { executePlaybook } from "./executor.ts"
+import { callTool as invokeTool } from "../tools/registry"
 import { testMcpLease } from "../integrations/mcp-test-support"
 import { testToolContext } from "../tools/native-tool-test-support"
-import type { PlaybookDefinition, Settings } from "@clara/shared"
 let root: string, files: PlaybookFiles, store: ReturnType<typeof buildPlaybookFileStore>
 beforeEach(() => {
 	callTool.mockClear()
@@ -79,73 +77,24 @@ it("repeats only the calculation when its reply is lost, and executes the tool o
 	)
 	const handles = pool.handles()
 	loss.after = 1
-	const prepared = prepareToolStep(
+	const prepared = interpretationCall<{ toolName: string; args: Record<string, unknown> }>("tool-input", [
 		{
 			id: "find",
 			type: "tool",
 			label: "Find",
 			config: { tool: "find_items", args: { query: "{{query.output}}", flags: "{{flags.arr.json}}" } },
 		},
-		new Map([
+		[
 			["query", "Clara"],
 			["flags", '{"arr":[true,null,3]}'],
-		]),
+		],
 		[],
-		root,
-		"example",
-		root,
-		() => root,
-	)
+	])
 	expect(loss.calls).toBe(2)
 	expect(prepared.args).toEqual({ query: "Clara", flags: [true, null, 3] })
-	expect(await runPreparedToolStep(prepared, handles, testToolContext())).toBe("found")
+	expect(await invokeTool(prepared.toolName, prepared.args, testToolContext(), handles)).toBe("found")
 	expect(callTool).toHaveBeenCalledOnce()
 	expect(callTool).toHaveBeenCalledWith({ name: "find_items", arguments: { query: "Clara", flags: [true, null, 3] } })
-})
-it("continues the real runner without repeating an already completed shell effect", async () => {
-	const playbook: PlaybookDefinition = {
-		id: "recovery",
-		name: "Recovery",
-		enabled: false,
-		schedule: null,
-		cwd: root,
-		steps: [
-			{
-				id: "first",
-				type: "shell",
-				config: {
-					command: `node -e 'require("node:fs").appendFileSync("effect.log","once\\n");process.stdout.write("hello")'`,
-				},
-			},
-			{
-				id: "second",
-				type: "shell",
-				dependsOn: ["first"],
-				config: { command: `printf '%s' '{{first.output}} done'` },
-			},
-		],
-	}
-	const settings: Settings = {
-		llmBaseUrl: "http://127.0.0.1:1/v1",
-		llmApiKey: "fixture",
-		defaultModel: "fixture",
-		contextSize: 0,
-		workspace: root,
-		mcpServers: [],
-	}
-	const complete: string[] = []
-	for await (const event of executePlaybook(playbook, settings, undefined, undefined, undefined, undefined, {
-		ignoreAgentIdle: true,
-	})) {
-		expect(event.type).not.toBe("node:error")
-		if (event.type === "node:complete") {
-			complete.push(event.output)
-			if (event.id === "first") await killWorker()
-		}
-	}
-	expect(complete).toEqual(["hello", "hello done"])
-	expect(readFileSync(join(root, "effect.log"), "utf8")).toBe("once\n")
-	expect(store.getWorkItem("saved")?.id).toBe("saved")
 })
 it("releases callers after persistent outage and leaves empty inputs independent of the worker", () => {
 	loss.before = 100
@@ -165,20 +114,16 @@ it("keeps returned undefined fields distinct from null and empty objects", () =>
 	])
 	expect(Object.hasOwn(definition.steps[0], "concurrency")).toBe(true)
 	expect(definition.steps[0].concurrency).toBeUndefined()
-	const prepared = prepareToolStep(
+	const prepared = interpretationCall<{ toolName: string; args: Record<string, unknown> }>("tool-input", [
 		{
 			id: "call",
 			type: "tool",
 			label: "Call",
 			config: { tool: "find_items", args: { absent: undefined, nil: null, zero: 0, flag: false, empty: {} } },
 		},
-		new Map(),
 		[],
-		root,
-		"example",
-		root,
-		() => root,
-	)
+		[],
+	])
 	expect(Object.hasOwn(prepared.args, "absent")).toBe(true)
 	expect(prepared.args).toStrictEqual({ absent: undefined, nil: null, zero: 0, flag: false, empty: {} })
 })

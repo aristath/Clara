@@ -357,6 +357,10 @@ func (s *playbookScript) execute(ctx context.Context, method string, frame, prep
 		frame.Set("dispatched", true)
 		e := s.a.exposure(ctx)
 		e.toolContext = context
+		name, err := e.playbookToolName(name)
+		if err != nil {
+			return nil, err
+		}
 		result, err := e.dispatch(name, input, stringValue(frame.Get("semantic")), s.a.owner, nil, 0)
 		if err == nil {
 			frame.Set("toolReply", result)
@@ -391,7 +395,7 @@ func (s *playbookScript) execute(ctx context.Context, method string, frame, prep
 				effect.Set("context", context)
 			}
 			frame.Set("dispatched", true)
-			reply, err := s.a.p.x.nativePlaybookPrompt(ctx, j.New("id", frame.Get("callId"), "direct", true, "owner", s.a.owner), frame, effect, stringValue(frame.Get("semantic"))+":prompt", s.emit)
+			reply, err := s.a.p.x.nativePlaybookPrompt(ctx, j.New("id", frame.Get("callId"), "callId", frame.Get("semantic"), "direct", true, "owner", s.a.owner), frame, effect, stringValue(frame.Get("semantic"))+":prompt", s.emit)
 			if err != nil {
 				return "", err
 			}
@@ -426,6 +430,9 @@ func (s *playbookScript) execute(ctx context.Context, method string, frame, prep
 			return s.a.p.x.handler.toolResultText(result)
 		case "tool", "toolResult":
 			name := stringValue(arg(0))
+			if _, err := s.a.exposure(ctx).policy("authorize", j.New("name", name)); err != nil {
+				return "", err
+			}
 			if method == "toolResult" {
 				definitions, err := s.a.exposure(ctx).registry("definitions", nil)
 				if err != nil {
@@ -436,7 +443,7 @@ func (s *playbookScript) execute(ctx context.Context, method string, frame, prep
 					builtin = builtin || value == name
 				}
 				if !builtin {
-					return "", fmt.Errorf("Unknown tool: %s", name)
+					return "", fmt.Errorf("Tool %s does not return a structured result", j.Quote(name))
 				}
 			}
 			input := objectValue(arg(1)).Copy()

@@ -133,7 +133,8 @@ Reuse the [manual HTTP run tests](../src/server/routes/api/playbooks/[id]/run/ru
 [nested-playbook.test.ts](../src/lib/server/playbooks/nested-playbook.test.ts),
 [nested-predecessor.test.ts](../src/lib/server/playbooks/nested-predecessor.test.ts),
 [orchestrator-runner.test.ts](../src/lib/server/playbooks/orchestrator-runner.test.ts)
-and [execution-engine.resume.test.ts](../src/lib/server/playbooks/execution-engine.resume.test.ts).
+and the native [resume](../packages/core/domains/playbook_resume_test.go) and
+[helper cleanup](../packages/core/domains/playbook_helper_cleanup_test.go) tests.
 They cover manual admission/deduplication, queue ownership, nested linkage,
 editable JavaScript helpers, cancellation, final output and checkpoint reuse.
 Some tests isolate the host with controlled callbacks; they are not all complete

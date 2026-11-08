@@ -234,9 +234,11 @@ assertions move to the actual native boundary before their old tests are removed
 | Scoped resume, restored output versus durable marker, shell-banner interruption and missing/damaged checkpoints     | `playbook_resume_test.go` uses actual native actions and disposable processes, preserving retained checkpoint contents and preventing effect replay.                                                                                  |
 
 These focused ports passed with race checks where applicable. The original TS
-helper-output-after-cleanup case remains until its native port can be qualified
-with M4.2's helper-worker and filesystem dependency. The absent required
-checkpoint exposed an error-classification
+helper-output-after-cleanup case now runs through the qualified physical VM and
+module helper in `playbook_helper_cleanup_test.go`: one append, retained JSON
+output, deleted working directory, interrupted canonical completion, then replay
+and checkpoint deletion. The old engine resume test is retired. These latest
+ports still need the final integrated gate. The absent required checkpoint exposed an error-classification
 regression: the native script wrapped every initial read error as transient
 storage failure. It now preserves the original typed read error, matching the TS
 read boundary, so the run reports the repair without dispatching its script.
@@ -248,10 +250,48 @@ the native entry checked individual actions but did not run the existing
 before target/model/MCP setup, including execution-user restrictions and forbidden
 steps in unselected branches. Per-action authorization remains in place.
 
+Structured tool steps also retain the predecessor's separate invocation ID,
+`runId:loopPath:stepId`, alongside the registry's `runId:loopPath/stepId` call
+identity. The execution exposure copies that context per call; concurrent steps
+cannot replace each other's identity. A native registry-context regression covers
+the root step and two parallel loop iterations. Helper identities keep their
+existing slash form. This follow-up still needs the final integrated gate.
+
+Playbook tool calls also reuse the existing registry's MCP alias resolution before
+native dispatch. Structured steps keep the requested name in their stream and
+the canonical name in their publication receipt. Model-facing discovery remains
+canonical, and `toolResult()` remains restricted to builtins. Native race checks
+cover both structured and JavaScript calls, canonical permission denial,
+ambiguous aliases and unknown names. They also preserve typed JSON arguments,
+current/sibling work-directory placeholders, literal environment placeholders,
+and authorization changes before dispatch. The old shell/tool step tests are
+retired after these ports pass. An actual disposable shell/Core replacement test
+retains accepted output and completes canonical publication with one append.
+The remaining data-adapter recovery tests use the existing interpretation and
+registry APIs directly. These follow-ups still require integrated qualification.
+
+Model tool IDs retain the predecessor's step, loop and helper prefix even when
+several exchanges return the same provider ID. An actual native run checks six
+prefixed registry contexts and six independent file appends. Initial helper
+authorization also precedes its dispatch marker, so a refused call leaves no
+false uncertain intent. `toolResult()` preserves its original structured-result
+diagnostic for unsupported tools.
+
+The old model-loop tests have native ports for five reasoning-effort values,
+conditional working-directory guidance without a changing clock, MCP discovery
+through malformed-argument repair, a three-megabyte durable result within the
+original request budget, round limits, provider errors, reasoning repetition and
+waiting for tool completion. Existing native request/recovery checks retain
+accepted child effects across Core replacement. The old monolithic loop-worker
+boundary no longer exists. Its implementation remains until the final legacy
+JavaScript caller is retired; these ports do not establish release completion.
+
 ## Callback interface coordination
 
-The standalone M4.2 engine is qualified at `01c7265f`; its application integration
-remains open. It provides a per-script `Run` with filename, directory, CWD, mutable env,
+The standalone M4.2 engine was qualified at `01c7265f`; retained physical VM and
+module-helper integration is qualified at `cd54c418`, including descendant-session
+cleanup scoped to helpers. Final M4.2 retirement and reviews remain open.
+It provides a per-script `Run` with filename, directory, CWD, mutable env,
 playbook identity, console output and a native callback. Each callback carries a
 synchronously allocated `call:N` and method. A lazy preparation callback supplies
 ordered UTF-16 arguments, the current environment and absent-value paths relative

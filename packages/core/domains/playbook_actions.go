@@ -529,7 +529,7 @@ func (a *playbookActions) execute(call, step *j.Object, control *playbooks.Execu
 			defer release()
 			call.Set("dispatched", true)
 			control.Start()
-			job := j.New("id", frame.Get("callId"), "direct", true, "owner", a.owner)
+			job := j.New("id", frame.Get("callId"), "callId", frame.Get("semantic"), "direct", true, "owner", a.owner)
 			reply, err := x.nativePlaybookPrompt(control.Context, job, frame, j.New("prompt", prompt, "context", a.toolContext,
 				"scope", a.scope, "stepId", step.Get("id"), "reasoningEffort", a.route.Get("effectiveReasoningEffort")), stringValue(frame.Get("semantic"))+":prompt", emit)
 			if err != nil {
@@ -576,9 +576,13 @@ func (a *playbookActions) execute(call, step *j.Object, control *playbooks.Execu
 			call.Set("dispatched", true)
 			control.Start()
 			e := a.exposure(control.Context)
+			if step.Get("type") == "tool" {
+				e.toolContext = e.toolContext.Copy().Merge(j.New("invocationId", fmt.Sprintf("%s:%s:%s", a.runID, stringValue(call.Get("path")), stringValue(step.Get("id")))))
+			}
 			result := frame.Get("toolReply")
 			if !frame.Has("toolReply") {
-				if _, err := e.policy("authorize", j.New("name", name)); err != nil {
+				dispatchName, err := e.playbookToolName(name)
+				if err != nil {
 					return "", err
 				}
 				if usesCwd {
@@ -586,13 +590,12 @@ func (a *playbookActions) execute(call, step *j.Object, control *playbooks.Execu
 						return "", err
 					}
 				}
-				var err error
-				result, err = e.dispatch(name, args, stringValue(frame.Get("semantic")), a.owner, nil, 0)
+				result, err = e.dispatch(dispatchName, args, stringValue(frame.Get("semantic")), a.owner, nil, 0)
 				if err != nil {
 					return "", err
 				}
 				frame.Set("toolReply", result)
-				frame.Set("playbookAgent", j.New("publications", []any{j.New("name", name, "callId", frame.Get("semantic"), "owner", a.owner)}))
+				frame.Set("playbookAgent", j.New("publications", []any{j.New("name", dispatchName, "callId", frame.Get("semantic"), "owner", a.owner)}))
 				if err := x.retainInvocationFrame(x.host.ObservationContext(), a.p.user, frame); err != nil {
 					return "", err
 				}

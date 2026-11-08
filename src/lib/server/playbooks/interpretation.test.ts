@@ -11,7 +11,6 @@ import {
 import { substitute } from "./substitute.ts"
 import { normalizePlaybookInputs, serializePlaybookInputs } from "./input-values.ts"
 import { playbookContentHash } from "./hash.ts"
-import { playbookToExecutionTarget } from "./executor.ts"
 import type { PlaybookDefinition, PlaybookInputs } from "@clara/shared"
 
 interface Case {
@@ -47,7 +46,7 @@ it("preserves the frozen TypeScript interpreter through the production bridge an
 				case "lint":
 					return lintPlaybookDefinition(definition)
 				case "target":
-					return playbookToExecutionTarget(definition)
+					return interpretationCall("target", [definition])
 				case "hash":
 					return playbookContentHash(definition)
 				case "substitute":
