@@ -62,8 +62,8 @@ afterEach(async () => {
 	}
 	await model?.close()
 })
-function enqueue(text: string, requestId = text, sessionId = "a") {
-	return queue.queueChatMessage({
+async function enqueue(text: string, requestId = text, sessionId = "a") {
+	return await queue.queueChatMessage({
 		requestId: requestNamespace + ":" + requestId,
 		sessionId,
 		content: textContent(text),
@@ -107,7 +107,7 @@ it("acknowledges a retried steer only once even after the run finishes", async (
 		])
 		await finishRun(run, "done")
 		expect(await queue.trySteerChatMessage(input)).toBe(messageId)
-		expect(queue.listQueuedChatMessages("a")).toEqual([])
+		expect(await queue.listQueuedChatMessages("a")).toEqual([])
 		expect(fixtureAllRows(chatStore())).toHaveLength(1)
 		await expect(queue.trySteerChatMessage({ ...input, content: textContent("Different") })).rejects.toThrow(
 			/different message/,
@@ -119,43 +119,43 @@ it("acknowledges a retried steer only once even after the run finishes", async (
 it("leaves no receipt when there is no active run, allowing ordinary queue fallback", async () => {
 	const input = { requestId: "idle", sessionId: "a", content: textContent("Next") }
 	expect(await queue.trySteerChatMessage(input)).toBeNull()
-	expect(queue.listQueuedChatMessages("a")).toEqual([])
-	expect(queue.queueChatMessage(input).status).toBe("queued")
+	expect(await queue.listQueuedChatMessages("a")).toEqual([])
+	expect((await queue.queueChatMessage(input)).status).toBe("queued")
 })
-it("stores acknowledged messages durably with idempotency before any inference", () => {
-	const first = enqueue("first")
-	expect(enqueue("first").id).toBe(first.id)
-	expect(queue.listQueuedChatMessages("a")).toHaveLength(1)
+it("stores acknowledged messages durably with idempotency before any inference", async () => {
+	const first = await enqueue("first")
+	expect((await enqueue("first")).id).toBe(first.id)
+	expect(await queue.listQueuedChatMessages("a")).toHaveLength(1)
 	expect(fixtureAllRows(chatStore())).toHaveLength(0)
 	expect(model.requests).toHaveLength(0)
-	expect(() => enqueue("different", "first")).toThrow(/different message/)
+	await expect(enqueue("different", "first")).rejects.toThrow(/different message/)
 })
 it("reports the actual native processing phase and stops exposing it after completion", async () => {
-	enqueue("phase visibility")
-	expect(queue.listQueuedChatMessages("a")[0].phase).toBeNull()
+	await enqueue("phase visibility")
+	expect((await queue.listQueuedChatMessages("a"))[0].phase).toBeNull()
 	await queue.processChatMessageQueue()
 	await requestFor()
 	expect(activeRun().phase).toBe("responding")
-	expect(queue.listQueuedChatMessages("a")[0].phase).toBe(activeRun().phase)
+	expect((await queue.listQueuedChatMessages("a"))[0].phase).toBe(activeRun().phase)
 	await finish()
-	expect(queue.listQueuedChatMessages("a")).toEqual([])
+	expect(await queue.listQueuedChatMessages("a")).toEqual([])
 })
 it("processes messages in FIFO order with one run per conversation and allows another conversation concurrently", async () => {
-	enqueue("first")
-	enqueue("second")
-	enqueue("other", "other", "b")
+	await enqueue("first")
+	await enqueue("second")
+	await enqueue("other", "other", "b")
 	await queue.processChatMessageQueue()
 	await Promise.all([requestFor("a"), requestFor("b")])
-	expect(queue.listQueuedChatMessages("a").map((row) => row.status)).toEqual(["running", "queued"])
+	expect((await queue.listQueuedChatMessages("a")).map((row) => row.status)).toEqual(["running", "queued"])
 	expect(model.requests).toHaveLength(2)
 	await finish("a")
 	expect(JSON.stringify((await requestFor("a", 1)).input.messages)).toContain("second")
 	expect(model.requests).toHaveLength(3)
-	expect(queue.listQueuedChatMessages("a")).toHaveLength(1)
+	expect(await queue.listQueuedChatMessages("a")).toHaveLength(1)
 	expect(activeRun("b").status).toBe("running")
 })
 it("recovers queued work from saved files after owner restart without a browser", async () => {
-	enqueue("saved before restart")
+	await enqueue("saved before restart")
 	await queue.stopChatMessageQueue()
 	await restartTestCoreOwner()
 	await queue.processChatMessageQueue()
@@ -178,7 +178,7 @@ it("recovers an accepted registration after actual Go loss before its first reta
 		return original(args)
 	})
 	try {
-		const receipt = enqueue("accepted across registration loss")
+		const receipt = await enqueue("accepted across registration loss")
 		const admitted = queue.processChatMessageQueue()
 		await vi.waitFor(() => expect(restarting).toBeDefined())
 		const replacement = await restarting!
@@ -195,24 +195,24 @@ it("recovers an accepted registration after actual Go loss before its first reta
 	}
 }, 15000)
 it("recovers interrupted work using the same transcript row instead of appending the user message twice", async () => {
-	const item = enqueue("interrupted")
+	const item = await enqueue("interrupted")
 	const messageId = fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("interrupted")), 1)
 	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "lost-run" })
 	await queue.processChatMessageQueue()
 	await requestFor()
 	expect(fixtureAllRows(chatStore()).filter((row) => row.role === "user")).toHaveLength(1)
-	expect(queue.listQueuedChatMessages("a")[0].messageId).toBe(messageId)
+	expect((await queue.listQueuedChatMessages("a"))[0].messageId).toBe(messageId)
 })
 it("recognizes a completed run after a crash between run completion and queue bookkeeping", async () => {
-	const item = enqueue("already done")
+	const item = await enqueue("already done")
 	fixtureRunRecord(chatStore(), "finished", "title", "a", "done", 1, 1)
 	updateQueueRecord(item.id, { status: "running", run_id: "finished" })
 	await queue.processChatMessageQueue()
 	expect(model.requests).toHaveLength(0)
-	expect(queue.listQueuedChatMessages("a")).toEqual([])
+	expect(await queue.listQueuedChatMessages("a")).toEqual([])
 })
 it("retains messages while locked, archived, or an existing run is busy, then dispatches after it becomes possible", async () => {
-	enqueue("wait")
+	await enqueue("wait")
 	expect(markSessionPrivate("a", "fixture-secret")).toBe(true)
 	lockSession("a")
 	await queue.processChatMessageQueue()
@@ -234,12 +234,12 @@ it("retains messages while locked, archived, or an existing run is busy, then di
 	expect(model.requests).toHaveLength(1)
 })
 it("keeps failures retryable and does not let later messages overtake a failed head", async () => {
-	enqueue("first")
-	enqueue("second")
+	await enqueue("first")
+	await enqueue("second")
 	await queue.processChatMessageQueue()
 	await finish("a", "error")
 	expect(model.requests).toHaveLength(1)
-	const first = queue.listQueuedChatMessages("a")[0]
+	const first = (await queue.listQueuedChatMessages("a"))[0]
 	expect(first.status).toBe("failed")
 	expect(queue.retryQueuedChatMessage(first.id, "b")).toBe(false)
 	expect(queue.retryQueuedChatMessage(first.id, "a")).toBe(true)
@@ -249,7 +249,7 @@ it("keeps failures retryable and does not let later messages overtake a failed h
 	expect(fixtureAllRows(chatStore()).filter((row) => row.role === "user")).toHaveLength(1)
 })
 it("preserves accepted actions across repeated failed-run retries, including actions added by a resumed run", async () => {
-	const item = enqueue("perform the actions")
+	const item = await enqueue("perform the actions")
 	await queue.processChatMessageQueue()
 	const store = getToolJobStore()
 	const ids: string[] = []
@@ -276,7 +276,7 @@ it("preserves accepted actions across repeated failed-run retries, including act
 	expect(fixtureAllRows(chatStore()).filter((row) => row.role === "user")).toHaveLength(1)
 }, 30000)
 it("waits for accepted wait jobs even when the user retries an ordinary failed run", async () => {
-	const item = enqueue("wait for the action")
+	const item = await enqueue("wait for the action")
 	await queue.processChatMessageQueue()
 	await requestFor()
 	const store = getToolJobStore()
@@ -301,7 +301,7 @@ it("waits for accepted wait jobs even when the user retries an ordinary failed r
 })
 it("runs dispatch under the requesting user's context", async () => {
 	await runWithUserContext("user-1", async () => {
-		enqueue("owned")
+		await enqueue("owned")
 		await queue.processChatMessageQueue()
 		await requestFor()
 		expect(activeRun().userId).toBe("user-1")
@@ -310,8 +310,8 @@ it("runs dispatch under the requesting user's context", async () => {
 	expect(model.requests).toHaveLength(1)
 })
 it("treats intentional cancellation as finished so later queued messages can run", async () => {
-	enqueue("cancel this")
-	enqueue("next")
+	await enqueue("cancel this")
+	await enqueue("next")
 	await queue.processChatMessageQueue()
 	await finish("a", "cancelled")
 	expect(JSON.stringify((await requestFor("a", 1)).input.messages)).toContain("next")
@@ -319,7 +319,7 @@ it("treats intentional cancellation as finished so later queued messages can run
 })
 it("recovers the durable file queue after a cold store and worker restart", async () => {
 	recoverFileChats(chatStore())
-	const item = enqueue("restart recovery")
+	const item = await enqueue("restart recovery")
 	const id = fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("restart recovery")), 1)
 	fixtureRunRecord(chatStore(), "interrupted", "test", "a", "running", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: id, run_id: "interrupted" })
@@ -332,7 +332,7 @@ it("recovers the durable file queue after a cold store and worker restart", asyn
 	expect(fixtureAllRows(chatStore()).filter((row) => row.role === "user")).toHaveLength(1)
 })
 it("waits for interrupted durable wait jobs and resumes from their result without replaying the user request", async () => {
-	const item = enqueue("send the email")
+	const item = await enqueue("send the email")
 	const messageId = fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("send the email")), 1)
 	fixtureRunRecord(chatStore(), "origin", "Origin", "a", "interrupted", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "origin" })
@@ -349,7 +349,7 @@ it("waits for interrupted durable wait jobs and resumes from their result withou
 	store.pending(job.id, [{ kind: "sentinel_run", id: "process" }], { ok: true, text: "Running" })
 	await queue.processChatMessageQueue()
 	expect(model.requests).toHaveLength(0)
-	expect(queue.listQueuedChatMessages("a")[0].status).toBe("running")
+	expect((await queue.listQueuedChatMessages("a"))[0].status).toBe("running")
 	store.finish(job.id, "succeeded", { ok: true, text: "Email sent" })
 	await queue.processChatMessageQueue()
 	expect(JSON.stringify((await requestFor()).input.messages)).toContain("Email sent")
@@ -358,7 +358,7 @@ it("waits for interrupted durable wait jobs and resumes from their result withou
 	expect(fixtureAllRows(chatStore()).filter((row) => row.role === "user")).toHaveLength(1)
 })
 it("retains the recovery checkpoint if the resumed run is itself interrupted", async () => {
-	const item = enqueue("already accepted")
+	const item = await enqueue("already accepted")
 	const store = getToolJobStore()
 	const job = store.create({
 		name: "action",
@@ -386,7 +386,7 @@ it("retains the recovery checkpoint if the resumed run is itself interrupted", a
 it("reports active work even when no user queue receipt is visible", async () => {
 	const run = await createPersistentChatRun("a", "background-turn")
 	try {
-		expect(queue.getChatQueueState("a")).toEqual({
+		expect(await queue.getChatQueueState("a")).toEqual({
 			historyRevision: expect.any(String) as unknown,
 			messages: [],
 			run: { id: run.id, assistantMessageId: run.assistantMessageId, phase: "preparing" },
@@ -405,35 +405,35 @@ it("retains pending steering until its delivery event and then clears it", async
 			content: textContent("new instruction"),
 		})
 		expect(messageId).not.toBeNull()
-		expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([messageId])
+		expect((await queue.getChatQueueState("a")).pendingSteerIds).toEqual([messageId])
 		await drainSteeringQueue(run)
-		expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([messageId])
+		expect((await queue.getChatQueueState("a")).pendingSteerIds).toEqual([messageId])
 		await emitRunSteer(run, [messageId!], run.assistantMessageId)
-		expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([])
+		expect((await queue.getChatQueueState("a")).pendingSteerIds).toEqual([])
 		await finishRun(run, "done")
-		expect(queue.getChatQueueState("a").run).toBeNull()
+		expect((await queue.getChatQueueState("a")).run).toBeNull()
 	} finally {
 		await finishRun(run, "cancelled")
 	}
 })
 it("never dispatches discarded history after a crash before queue receipt cleanup", async () => {
-	const old = enqueue("Old instruction", "discarded-receipt")
+	const old = await enqueue("Old instruction", "discarded-receipt")
 	chatStore().update("a", (chat) => {
 		chat.metadata.meta.history_queue_cutoff = old.id
 	})
-	expect(queue.listQueuedChatMessages("a")).toEqual([])
+	expect(await queue.listQueuedChatMessages("a")).toEqual([])
 	await queue.processChatMessageQueue()
 	expect(model.requests).toHaveLength(0)
 	expect(queuedRecords().find((row) => row.id === old.id)).toMatchObject({ status: "done" })
 	await queue.stopChatMessageQueue()
-	expect(enqueue("Old instruction", "discarded-receipt").status).toBe("done")
-	enqueue("New instruction", "new-after-edit")
+	expect((await enqueue("Old instruction", "discarded-receipt")).status).toBe("done")
+	await enqueue("New instruction", "new-after-edit")
 	await queue.processChatMessageQueue()
 	expect(JSON.stringify((await requestFor()).input.messages)).toContain("New instruction")
 	expect(model.requests).toHaveLength(1)
 })
 it("dispatches a healthy conversation when an unrelated transcript needs repair", async () => {
-	enqueue("Healthy request", "healthy-receipt", "b")
+	await enqueue("Healthy request", "healthy-receipt", "b")
 	writeFileSync(chatStore().path("a"), "damaged transcript")
 	await queue.processChatMessageQueue()
 	expect(JSON.stringify((await requestFor("b")).input.messages)).toContain("Healthy request")
@@ -450,12 +450,12 @@ it("keeps private continuations queued while disabled while foreground chat cont
 		}
 	})
 	saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: false })
-	const privateMessage = enqueue("private work", "private-work", "b")
-	enqueue("foreground work", "foreground-work", "a")
+	const privateMessage = await enqueue("private work", "private-work", "b")
+	await enqueue("foreground work", "foreground-work", "a")
 	await queue.processChatMessageQueue()
 	await requestFor("a")
 	expect(model.requests).toHaveLength(1)
-	expect(queue.listQueuedChatMessages("b").find((row) => row.id === privateMessage.id)?.status).toBe("queued")
+	expect((await queue.listQueuedChatMessages("b")).find((row) => row.id === privateMessage.id)?.status).toBe("queued")
 	saveDeviceSettings({ ...loadDeviceSettings(), subconsciousEnabled: true })
 	await queue.processChatMessageQueue()
 	await requestFor("b")
@@ -465,7 +465,7 @@ it("notifies existing finalized-message subscribers after native transcript publ
 	const finalized = vi.fn()
 	const unsubscribe = onChatMessageFinalized(finalized)
 	try {
-		enqueue("Native append")
+		await enqueue("Native append")
 		expect(finalized).not.toHaveBeenCalled()
 		await queue.processChatMessageQueue()
 		await requestFor()

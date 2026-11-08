@@ -108,7 +108,7 @@ it("matches actual TS run lifecycle decisions, event ordering and saved records"
 				completion.push(structuredClone({ id: run.id, status, error, content: run.assistantContent })),
 			)
 			const accepted = queued
-				? queueChatMessage({
+				? await queueChatMessage({
 						sessionId: "chat",
 						requestId: "original",
 						content: { version: 1, parts: [{ type: "text", text: "One accepted input" }] },

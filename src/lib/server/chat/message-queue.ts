@@ -3,7 +3,7 @@ import { chatStore } from "./file-store"
 import { queueQuery, type QueueRow } from "./queue-store"
 import { domainQueryAsync } from "../core/domain-client"
 import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
-import { getChatRun, steerChatRun, type ChatRun } from "./run-state"
+import { getChatRunAsync, steerChatRun, type ChatRun } from "./run-state"
 import type { ChatRunPhase } from "@clara/shared"
 import { JobStorageError } from "../tools/jobs/records.ts"
 
@@ -31,10 +31,7 @@ export class QueueConflictError extends Error {}
 
 let starting: Promise<void> | undefined
 
-function view(
-	row: QueueRow,
-	run = row.status === "running" && row.run_id ? getChatRun(row.run_id, null) : null,
-): QueuedChatMessage {
+function view(row: QueueRow, run: ChatRun | null): QueuedChatMessage {
 	return {
 		id: row.id,
 		requestId: row.request_id,
@@ -71,16 +68,21 @@ function queueRequest<T>(command: string, input: QueueChatInput, fields: Record<
 		throw error
 	}
 }
-export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
-	const row = queueRequest<QueueRow>("accept", input)
-	return view(row)
+async function queueView(row: QueueRow, signal?: AbortSignal): Promise<QueuedChatMessage> {
+	return view(row, row.status === "running" && row.run_id ? await getChatRunAsync(row.run_id, null, signal) : null)
 }
-export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
-	return queueQuery<QueueRow[]>("visible", { sessionId }).map((row) => view(row))
+
+export async function queueChatMessage(input: QueueChatInput, signal?: AbortSignal): Promise<QueuedChatMessage> {
+	const row = queueRequest<QueueRow>("accept", input)
+	return queueView(row, signal)
+}
+export async function listQueuedChatMessages(sessionId: string): Promise<QueuedChatMessage[]> {
+	return Promise.all(queueQuery<QueueRow[]>("visible", { sessionId }).map((row) => queueView(row)))
 }
 
 /** Current run and queued user messages, independent of the browser connection. */
-export function getChatQueueState(sessionId: string, run: ChatRun | null = getChatRun(null, sessionId)) {
+export async function getChatQueueState(sessionId: string, signal?: AbortSignal) {
+	const run = await getChatRunAsync(null, sessionId, signal)
 	const active = run?.status === "running" ? run : null
 	const pending = new Set(active?.steeringQueue.map((row) => row.messageId) ?? [])
 	if (active) {

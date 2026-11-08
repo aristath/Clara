@@ -218,7 +218,8 @@ export async function steerChatRun<T = { receipt: { message_id: number | null } 
 	requestId?: string,
 	options?: string,
 ): Promise<T> {
-	const run = getSteerableChatRun(sessionId)
+	const active = await getChatRunAsync(null, sessionId)
+	const run = active?.status === "running" && active.acceptingSteers ? active : null
 	const reply = await liveRunWrite<T>("steer", {
 		id: run?.id ?? "",
 		sessionId,

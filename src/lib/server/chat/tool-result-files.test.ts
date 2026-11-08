@@ -52,7 +52,7 @@ describe("file-owned tool results", () => {
 		})
 		expect(existsSync(join(root, ".results"))).toBe(false)
 	})
-	it("pins active chats, queued work, and generic pending jobs during retention cleanup", () => {
+	it("pins active chats, queued work, and generic pending jobs during retention cleanup", async () => {
 		const { root, input, options } = fixture()
 		materializeToolResult(input, options)
 		const now = Date.UTC(2026, 9, 1)
@@ -60,7 +60,7 @@ describe("file-owned tool results", () => {
 		chatStore().update("s1", (chat) => {
 			chat.metadata.archived_at = 1
 		})
-		queueChatMessage({ sessionId: "s1", requestId: "waiting", content: textContent("Still needed") })
+		await queueChatMessage({ sessionId: "s1", requestId: "waiting", content: textContent("Still needed") })
 		expect(cleanupExpiredToolResults(root, undefined, now)).toBe(0)
 		clearQueueRecords("s1")
 		{

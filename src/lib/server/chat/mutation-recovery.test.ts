@@ -90,6 +90,17 @@ it.each([
 			const session = createChatSession("Active conversation")
 			if (priorMessages) appendChatMessage(session.id, "user", "Question")
 			const run = await createPersistentChatRun(session.id)
+			// This fixture owns the synthetic producer. Settle its original run
+			// when the real cancellation arrives, as native execution does.
+			const completion = new Promise<void>((resolve, reject) => {
+				run.abort.signal.addEventListener(
+					"abort",
+					() => {
+						void finishRun(run, "cancelled").then(resolve, reject)
+					},
+					{ once: true },
+				)
+			})
 			const listener = vi.fn()
 			const observer = await observeChatRun(run, listener)
 			// Keep the batch pending while the public request crosses the owner
@@ -100,7 +111,7 @@ it.each([
 				command === "clear" ? await deleteChatMessages(session.id) : await deleteChatSession(session.id),
 			).toBe(true)
 			expect(run.abort.signal.aborted).toBe(true)
-			await finishRun(run, "cancelled")
+			await completion
 			await observer.flush()
 			expect(run.status).toBe("cancelled")
 			expect(hasRunningChatRun(session.id)).toBe(false)

@@ -30,16 +30,31 @@ func (h *Handler) executionOwner(ctx context.Context, input *j.Object) (*executi
 		previous := h.execution
 		if previous != nil && previous.node != node {
 			h.executionMu.Unlock()
-			// Verify the current listener before handing ownership over. A late
-			// request from the dead application cannot reclaim its old lifetime.
+			// Go still owns its native model requests. Let their original
+			// outcomes reach the existing receipt before replacing observers.
+			for !previous.nativeModels.TryLock() {
+				if err := executionPause(ctx, 25*time.Millisecond, nil); err != nil {
+					return nil, context.Cause(ctx)
+				}
+			}
+			// Verify after draining: the listener may change while Go finishes
+			// useful inference. A dead application cannot reclaim its lifetime.
 			value, err := h.callback(ctx, "jobProvider", h.defaultUser, j.New("command", "list", "host", node))
 			if err != nil {
+				previous.nativeModels.Unlock()
 				return nil, conversations.JobStorageUnavailable(err.Error())
 			}
 			if objectValue(value).Get("host") != node || objectValue(value).Get("status") == "replaced" {
+				previous.nativeModels.Unlock()
 				return nil, errors.New("Execution provider lifetime changed; reconnect to the current application")
 			}
-			if err := previous.host.Detach(ctx); err != nil {
+			if ctx.Err() != nil {
+				previous.nativeModels.Unlock()
+				return nil, context.Cause(ctx)
+			}
+			err = previous.host.Detach(ctx)
+			previous.nativeModels.Unlock()
+			if err != nil {
 				return nil, conversations.JobStorageUnavailable(err.Error())
 			}
 			h.executionMu.Lock()

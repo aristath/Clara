@@ -21,7 +21,7 @@ import { lockSession, markSessionPrivate, unlockSession } from "./privacy"
 import { compareMutationPredecessor } from "./mutation-predecessor-comparison"
 import { domainObservations } from "../core/domain-client"
 import { setTimeout as sleep } from "node:timers/promises"
-import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { interceptTestCoreEffect, restartTestCoreOwner } from "../../../server/test-core-owner"
 
 const controlled = vi.hoisted(() => ({ uuid: 0, intent: 0, failure: 0, effects: [] as unknown[] }))
 vi.mock("../../../server/test-conversation-api", async (original) => {
@@ -45,20 +45,7 @@ vi.mock("node:crypto", async (original) => ({
 	randomBytes: (size: number) => Buffer.alloc(size, 7),
 	randomUUID: () => `11111111-1111-4111-8111-${String(++controlled.intent).padStart(12, "0")}`,
 }))
-vi.mock("../tools/jobs/service", () => ({
-	waitForToolJob: () => Promise.reject(new Error("Fixture cancellation should already have settled")),
-	cancelToolJob: (id: string) => {
-		controlled.effects.push({ cancel: id })
-		if (currentUserId().startsWith("mutation-fixture-delete-")) {
-			return Promise.resolve(getToolJobStore().finish(id, "cancelled", { ok: false, text: "Cancelled" }))
-		}
-		return Promise.resolve()
-	},
-	cancelRunToolJobs: (id: string) => {
-		controlled.effects.push({ cancelRun: id })
-		return Promise.resolve()
-	},
-}))
+
 vi.mock("./conversation-engine", async (original) => {
 	const actual = await original<typeof import("./conversation-engine")>()
 	return {
@@ -137,6 +124,40 @@ it("preserves decisions and publications captured from the actual TS conversatio
 			const store = chatStore(),
 				notifications: unknown[] = [],
 				steps: unknown[] = []
+			const user = currentUserId()
+			const verified = new Set<string>()
+			interceptTestCoreEffect((request) => {
+				const pending = (request.args as { pending?: Record<string, unknown> } | undefined)?.pending
+				if (
+					!/^delete-(queued|running|pending|succeeded)$/.test(name) ||
+					request.action !== "domainObservations" ||
+					pending?.domain !== "conversation-write" ||
+					pending.user !== user ||
+					pending.stopped !== true ||
+					pending.saved !== undefined
+				)
+					return Promise.resolve()
+				// Observe the real canonical cancellation before the reserved
+				// deletion unlinks the document. No retired TS cancellation spy
+				// can stand in for this native effect.
+				return Promise.resolve(
+					runWithUserContext(user, () => {
+						const id = "11111111-1111-4111-8111-111111111111"
+						const job = getToolJobStore().getMetadata(id)
+						expect(job).toBeDefined()
+						if (name.endsWith("succeeded")) {
+							expect(job!.status).toBe("succeeded")
+						} else {
+							expect(job!.cancelRequested).toBe(true)
+							expect(job!.status).toBe("cancelled")
+							if (!verified.has(id)) {
+								verified.add(id)
+								controlled.effects.push({ cancel: id })
+							}
+						}
+					}),
+				)
+			})
 			const stopSessions = subscribeSessionChanges(() => notifications.push({ sessionChange: true }))
 			const stopMessages = onChatMessageFinalized((files, id) => {
 				if (files.directory === store.directory) notifications.push({ finalized: id })
@@ -184,6 +205,7 @@ it("preserves decisions and publications captured from the actual TS conversatio
 					})
 				})
 			} finally {
+				interceptTestCoreEffect()
 				stopSessions()
 				stopMessages()
 				await Promise.all(stopActivity.map((stop) => stop()))

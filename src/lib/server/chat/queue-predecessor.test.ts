@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { textContent } from "@clara/shared"
 import type { ChatRun } from "./run-state"
-import type { ChatRequestBody } from "./execution"
+import type { ChatRequestBody } from "./runner"
 
 const harness = vi.hoisted(() => ({
 	calls: [] as unknown[],
@@ -139,9 +139,9 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 			await record(queuedRecords)
 		})
 		await scenario("fifo", async (record) => {
-			send("first")
-			send("second")
-			send("other", "b")
+			await send("first")
+			await send("second")
+			await send("other", "b")
 			await record(processChatMessageQueue)
 			await record(() => listQueuedChatMessages("a"))
 			await finish(0)
@@ -150,8 +150,8 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 			await record(() => getChatQueueState("a"))
 		})
 		await scenario("failed", async (record) => {
-			send("first")
-			send("second")
+			await send("first")
+			await send("second")
 			await processChatMessageQueue()
 			await finish(0, "error")
 			await settle()
@@ -163,8 +163,8 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 			await record(processChatMessageQueue)
 		})
 		await scenario("cancelled", async (record) => {
-			send("first")
-			send("second")
+			await send("first")
+			await send("second")
 			await processChatMessageQueue()
 			await finish(0, "cancelled")
 			await settle()
@@ -172,7 +172,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 			await record(queuedRecords)
 		})
 		await scenario("eligibility", async (record) => {
-			send("held")
+			await send("held")
 			harness.locked.add("a")
 			await record(processChatMessageQueue)
 			harness.locked.clear()
@@ -186,7 +186,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 			await record(processChatMessageQueue)
 		})
 		await scenario("steering", async (record) => {
-			send("first")
+			await send("first")
 			await processChatMessageQueue()
 			const input = { requestId: "steer", sessionId: "a", content: textContent("A new direction") }
 			await record(async () => await trySteerChatMessage(input))
@@ -198,7 +198,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 		})
 		for (const status of ["done", "error", "interrupted"] as const)
 			await scenario(`recovery-${status}`, async (record) => {
-				const row = send("saved")
+				const row = await send("saved")
 				const message = chatStore().appendMessage("a", "user", textContent("saved"), { requestId: "saved" })!
 				fixtureRunRecord(chatStore(), "old-run", "Old run", "a", status, 8000, 9000)
 				updateQueueRecord(row.id, { status: "running", run_id: "old-run", message_id: message.id })
@@ -206,7 +206,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 				await record(queuedRecords)
 			})
 		await scenario("accepted-job", async (record) => {
-			const row = send("saved")
+			const row = await send("saved")
 			await processChatMessageQueue()
 			const jobs = getToolJobStore()
 			const job = jobs.create({
@@ -231,7 +231,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 			await record(queuedRecords)
 		})
 		await scenario("history", async (record) => {
-			const row = send("old")
+			const row = await send("old")
 			chatStore().update("a", (chat) => {
 				chat.metadata.meta.history_queue_cutoff = row.id
 			})
@@ -240,7 +240,7 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 			// The native writer has already replaced the retired post-write cleanup.
 			await record(() => undefined)
 			await record(() => send("old"))
-			send("new")
+			await send("new")
 			await record(processChatMessageQueue)
 		})
 		await scenario("private-disabled", async (record) => {
@@ -250,8 +250,8 @@ it("matches captured TypeScript queue decisions, requests, and canonical bytes t
 				chatStore().update("b", (chat) => {
 					chat.metadata.meta.system = { kind: "inner_thought", ownerUserId: "clara" }
 				})
-				send("private", "b")
-				send("public")
+				await send("private", "b")
+				await send("public")
 				await record(processChatMessageQueue)
 				await record(queuedRecords)
 			} finally {

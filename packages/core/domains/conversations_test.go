@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -112,6 +114,9 @@ func TestConversationHTTPUsesNativeRecordsAndExistingExecutionEffects(t *testing
 		return value
 	}
 	session := request("POST", "/api/sessions", j.New("name", "Pasta"), 201).(*j.Object)
+	if h.execution != nil {
+		t.Fatal("conversation editor allocated a job execution host")
+	}
 	id := stringValue(session.Get("id"))
 	if len(id) != 36 || session.Get("name") != "Pasta" {
 		t.Fatal(string(j.Encode(session)))
@@ -140,7 +145,10 @@ func TestConversationHTTPUsesNativeRecordsAndExistingExecutionEffects(t *testing
 	request("DELETE", path+"/messages", nil, 200)
 	request("DELETE", path, nil, 200)
 	request("GET", path, nil, 404)
-	for _, required := range []string{"conversationChanges", "conversationReadChanged", "conversationStop"} {
+	if slices.Contains(effects, "conversationStop") {
+		t.Fatal("conversation cancellation was delegated to Node")
+	}
+	for _, required := range []string{"conversationChanges", "conversationReadChanged"} {
 		found := false
 		for _, effect := range effects {
 			found = found || effect == required
@@ -193,50 +201,134 @@ func TestConversationSavedResultRecoveryDoesNotOverwriteNewerEdits(t *testing.T)
 	}
 }
 
-func TestConversationDeleteReservesAdmissionsBeforeExecutionCallback(t *testing.T) {
-	root := t.TempDir()
-	stopped, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	h := New(root, root, "user-1", func(ctx context.Context, action, _ string, _ any) (any, error) {
-		if action == "conversationStop" {
-			once.Do(func() { close(stopped) })
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return nil, ctx.Err()
+func TestConversationDeleteWaitsForEveryNativeCleanupAndReservesAdmission(t *testing.T) {
+	var models atomic.Int32
+	h := nativeQueueFixture(t, func(w http.ResponseWriter, _ *http.Request, _ *j.Object) {
+		models.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(j.New("choices", []any{j.New("index", 0, "delta", j.New("content", "Accepted before deletion."))})))
+	})
+	old, latest := make(chan struct{}), make(chan struct{})
+	releaseOld := sync.OnceFunc(func() { close(old) })
+	releaseLatest := sync.OnceFunc(func() { close(latest) })
+	t.Cleanup(func() { releaseOld(); releaseLatest() })
+	entered := make(chan string, 2)
+	reserved := make(chan struct{})
+	reserveOnce := sync.OnceFunc(func() { close(reserved) })
+	original := h.effect
+	h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
+		q := objectValue(args)
+		if action == "domainObservations" {
+			request := objectValue(objectValue(q.Get("pending")).Get("request"))
+			if request.Get("command") == "delete" && request.Get("reservation") != nil {
+				reserveOnce()
 			}
 		}
-		return nil, nil
-	})
-	defer h.Close()
-	fields := j.New("directory", filepath.Join(root, "users/user-1/chats"), "sessionId", "chat", "userId", "user-1", "name", "Example")
-	if _, err := h.conversationMutation(context.Background(), "user-1", fields, "create"); err != nil {
-		t.Fatal(err)
+		if action == "contextProvider" && q.Get("provider") == "mcp-pool" && q.Get("operation") == "release" {
+			id := stringValue(objectValue(q.Get("fields")).Get("id"))
+			var held <-chan struct{}
+			switch id {
+			case chatLeaseID(h.chatOwner, "delete-old"):
+				held = old
+			case chatLeaseID(h.chatOwner, "delete-latest"):
+				held = latest
+			}
+			if held != nil {
+				entered <- id
+				select {
+				case <-held:
+				case <-ctx.Done():
+					return nil, context.Cause(ctx)
+				}
+			}
+		}
+		return original(ctx, action, user, args)
 	}
-	done := make(chan error, 1)
-	go func() { _, err := h.conversationMutation(context.Background(), "user-1", fields, "delete"); done <- err }()
-	select {
-	case <-stopped:
-	case <-time.After(3 * time.Second):
-		t.Fatal("execution callback was not reached")
-	}
-	defer onceRelease(release)
-	_, err := h.conversationState("chatRun", fields.Copy().Merge(j.New("command", "create", "runId", "new-run", "now", float64(10000))))
-	if err == nil || err.Error() != "Conversation is being deleted" {
-		t.Fatalf("new admission during cancellation: %v", err)
-	}
-	onceRelease(release)
-	select {
-	case err := <-done:
-		if err != nil {
+	fields := j.New("directory", filepath.Join(h.root, "users/user-1/chats"), "sessionId", "chat", "userId", "user-1", "name", "Deletion", "now", float64(1000))
+	foreign := fields.Copy().Merge(j.New("directory", filepath.Join(h.root, "users/user-2/chats"), "userId", "user-2"))
+	for _, scope := range []*j.Object{fields, foreign} {
+		if _, err := h.conversationState("mutation", scope.Copy().Merge(j.New("command", "create"))); err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("deletion did not finish")
 	}
-	value, err := h.conversationRead(fields, "session")
-	if err != nil || value != nil {
-		t.Fatal("deletion incomplete", value, err)
+	foreignPath := filepath.Join(h.root, "users/user-2/chats/chat.md")
+	foreignBytes, err := os.ReadFile(foreignPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, id := range []string{"delete-old", "delete-latest"} {
+		if _, err := h.startPersistentChat(ctx, "user-1", id, j.New("sessionId", "chat", "messages", []any{})); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-entered:
+		case <-ctx.Done():
+			t.Fatal("native reply did not reach its terminal cleanup", context.Cause(ctx))
+		}
+	}
+	retired, err := h.liveRuns.Cleanup(ctx, float64(time.Now().Add(11*time.Minute).UnixMilli()))
+	if err != nil || len(retired) != 2 {
+		t.Fatal("fixture did not expire both terminal replay buffers", retired, err)
+	}
+	h.forgetChatRuns(retired)
+	finished := make(chan error, 1)
+	go func() { _, err := h.conversationMutation(ctx, "user-1", fields, "delete"); finished <- err }()
+	select {
+	case <-reserved:
+	case <-ctx.Done():
+		t.Fatal("deletion did not reserve the canonical conversation", context.Cause(ctx))
+	}
+	late := h.liveRuns.Call(ctx, fields.Copy().Merge(j.New("command", "create", "id", "late-reply", "executionHost", h.chatOwner)))
+	if late.Get("error") != "Conversation is being deleted" {
+		t.Fatal("new chat admission escaped the deletion reservation", string(j.Encode(late)))
+	}
+	path := filepath.Join(h.root, "users/user-1/chats/chat.md")
+	retained := false
+	for stage, release := range []func(){releaseLatest, releaseOld} {
+		select {
+		case err := <-finished:
+			// A concurrent rejected registration may temporarily make live
+			// reads unavailable. The public mutation retains its intent rather
+			// than claiming success; its original recovery must finish deletion.
+			if failed, ok := err.(failure); !ok || failed.status != 503 || failed.message != "Conversation update retained; waiting for recovery" {
+				t.Fatal("deletion acknowledged or failed before native cleanup", stage, err)
+			}
+			retained, finished = true, nil
+		case <-time.After(25 * time.Millisecond):
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal("canonical conversation disappeared before native cleanup", stage, err)
+		}
+		release()
+	}
+	if !retained {
+		select {
+		case err := <-finished:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatal("deletion did not finish after both cleanups", context.Cause(ctx))
+		}
+	}
+	for {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			break
+		}
+		if err := executionPause(ctx, 10*time.Millisecond, nil); err != nil {
+			t.Fatal("retained deletion did not recover after cleanup", err)
+		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("canonical conversation was not physically deleted", err)
+	}
+	if value, err := h.conversationRead(fields, "session"); err != nil || value != nil {
+		t.Fatal("deleted conversation remains visible", value, err)
+	}
+	if after, err := os.ReadFile(foreignPath); err != nil || !bytes.Equal(after, foreignBytes) || models.Load() != 2 {
+		t.Fatal("deletion changed foreign data or repeated native inference", err, models.Load())
 	}
 }
 

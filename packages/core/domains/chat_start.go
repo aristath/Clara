@@ -11,6 +11,14 @@ import (
 )
 
 func (h *Handler) chatExecutionOwner(ctx context.Context, user string, input *j.Object) (*executionRuntime, error) {
+	x, err := h.bindChatExecution(ctx, user, input)
+	if err == nil && h.executionProfiles != nil && !x.stopped.Load() {
+		x.startSupervisor()
+	}
+	return x, err
+}
+
+func (h *Handler) bindChatExecution(ctx context.Context, user string, input *j.Object) (*executionRuntime, error) {
 	request := input.Copy()
 	if !truthy(request.Get("executionHost")) {
 		value, err := h.callback(ctx, "jobProvider", user, j.New("command", "list"))
@@ -22,9 +30,6 @@ func (h *Handler) chatExecutionOwner(ctx context.Context, user string, input *j.
 	x, err := h.executionOwner(ctx, request)
 	if err == nil {
 		err = h.bindLiveExecution(ctx, x)
-	}
-	if err == nil && h.executionProfiles != nil && !x.stopped.Load() {
-		x.startSupervisor()
 	}
 	return x, err
 }
@@ -43,6 +48,13 @@ func (h *Handler) chatInvocation(user, id string, body *j.Object) *chatInvocatio
 	return call
 }
 
+func (h *Handler) cleanupChatRuns(ctx context.Context) error {
+	retired, err := h.liveRuns.Cleanup(ctx, float64(time.Now().UnixMilli()))
+	// Earlier retirements remain final if a later observation is unavailable.
+	h.forgetChatRuns(retired)
+	return err
+}
+
 // Used by every native queued/continuation producer. The same run ID owns
 // creation, observation and model execution, including after a lost reply.
 func (h *Handler) startPersistentChat(ctx context.Context, user, id string, body *j.Object) (*j.Object, error) {
@@ -59,11 +71,9 @@ func (h *Handler) startPersistentChat(ctx context.Context, user, id string, body
 	if id == "" {
 		id = uuid()
 	}
-	retired, err := h.liveRuns.Cleanup(ctx, float64(time.Now().UnixMilli()))
-	if err != nil {
+	if err := h.cleanupChatRuns(ctx); err != nil {
 		return nil, err
 	}
-	h.forgetChatRuns(retired)
 	request := j.New("command", "create", "userId", user, "id", id, "callId", id, "sessionId", body.Get("sessionId"), "directory", filepath.Join(h.root, "users", user, "chats"),
 		"executionHost", h.chatOwner, "requireIdleQueue", len(values(body.Get("toolFailureIds"))) > 0, "toolFailureIds", body.Get("toolFailureIds"))
 	if body.Has("newThoughtMessageId") {

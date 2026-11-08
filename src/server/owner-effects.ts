@@ -61,7 +61,6 @@ export async function ownerEffect(request: Request): Promise<Response> {
 				case "conversationAutonomyTimers":
 				case "conversationContext":
 				case "conversationChanges":
-				case "conversationStop":
 				case "conversationVoice":
 				case "conversationReadChanged":
 					return Response.json({ value: await conversationEffect(body.action, args) })

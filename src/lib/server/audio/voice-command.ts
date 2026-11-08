@@ -1,6 +1,6 @@
 import { appendChatMessage, chatSessionIsLocked, getChatSession, loadChatMessages } from "../chat/sessions"
-import { abortChatRun, getChatRun, hasRunningChatRun, startPersistentChatRun } from "../chat/runner"
-import { onChatRunComplete } from "../chat/run-state"
+import { abortChatRun, startPersistentChatRun } from "../chat/runner"
+import { getChatRunAsync, onChatRunComplete } from "../chat/run-state"
 import { currentUserId, runWithUserContext } from "../core/users"
 import type { MessageContent, VoiceTranscription } from "@clara/shared"
 
@@ -40,10 +40,10 @@ export async function submitVoiceCommand(sessionId: string, text: string, transc
 		version: 2,
 		parts: [{ type: "text", text, source: "speech", ...(transcriptions ? { transcriptions } : {}) }],
 	}
-	const active = getChatRun(null, sessionId)
+	const active = await getChatRunAsync(null, sessionId)
 	const message = appendChatMessage(sessionId, "user", content)
 	if (!message) throw new Error("The selected voice chat was deleted")
-	if (hasRunningChatRun(sessionId)) {
+	if (active?.status === "running") {
 		const userId = currentUserId(),
 			key = `${userId}:${sessionId}`
 		if (pendingReplies.has(key)) return
@@ -59,7 +59,8 @@ export async function submitVoiceCommand(sessionId: string, text: string, transc
 					if (pendingReplies.get(key) !== pending) return
 					pendingReplies.delete(key)
 					try {
-						if (!hasRunningChatRun(sessionId)) await startVoiceReply(sessionId)
+						if ((await getChatRunAsync(null, sessionId))?.status !== "running")
+							await startVoiceReply(sessionId)
 					} catch {
 						/* The already-persisted command remains available if the chat was locked or deleted. */
 					}

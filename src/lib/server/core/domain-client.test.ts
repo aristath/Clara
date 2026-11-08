@@ -134,6 +134,28 @@ it("keeps a returned native error when a delayed registration observation arrive
 	expect(client.domainObservations().active).toEqual([])
 })
 
+it("keeps a raw native model reply over delayed registration without blocking the next operation", async () => {
+	const client = await import("./domain-client.ts")
+	const registration = { domain: "tool-invoke", callId: "run:model", nativeModel: { operation: "model:1" } }
+	const returned = {
+		...registration,
+		nativeModel: { ...registration.nativeModel, reply: { status: "done", value: { content: "Accepted answer" } } },
+	}
+	client.domainObservations({ pending: returned })
+	for (const pending of [registration, { domain: registration.domain, callId: registration.callId }]) {
+		client.domainObservations({ pending })
+		expect(client.domainObservations({ lookupCall: registration.callId }).active).toEqual([returned])
+	}
+	const next = { ...registration, nativeModel: { operation: "model:2" } }
+	client.domainObservations({ pending: next })
+	expect(client.domainObservations({ lookupCall: registration.callId }).active).toEqual([next])
+	const completed = { ...next, completed: { result: "Final answer" } }
+	client.domainObservations({ pending: completed })
+	client.domainObservations({ pending: returned })
+	expect(client.domainObservations({ lookupCall: registration.callId }).active).toEqual([completed])
+	client.domainObservations({ settled: registration.callId })
+})
+
 it("retains the called settings value when the caller edits its draft during a lost preparation reply", async () => {
 	const { GoTransportError } = await import("./go-engine.ts")
 	transport.async

@@ -188,7 +188,11 @@ it.each(["queued reply", "source edit"])("does not replay a lost claim after a c
 			await runFollowUpTick()
 			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("claimed")
 			if (change === "queued reply")
-				queueChatMessage({ sessionId: "chat", requestId: "concurrent", content: normalizeContent("I am back") })
+				await queueChatMessage({
+					sessionId: "chat",
+					requestId: "concurrent",
+					content: normalizeContent("I am back"),
+				})
 			else
 				chatStore().updateMessage("chat", run.assistantMessageId, (message) => {
 					message.content = normalizeContent("Edited source")
@@ -212,11 +216,11 @@ for (const phase of ["before", "after"]) {
 			void (await finishRun(run, "done"))
 			const input = { sessionId: "chat", requestId: "reply", content: normalizeContent("I am back") }
 			fault("queue", "accept", phase)
-			const accepted = queueChatMessage(input)
+			const accepted = await queueChatMessage(input)
 			fault("queue", "accept", phase)
-			expect(queueChatMessage(input).id).toBe(accepted.id)
+			expect((await queueChatMessage(input)).id).toBe(accepted.id)
 			const before = readFileSync(chatStore().path("chat"))
-			expect(queueChatMessage(input).id).toBe(accepted.id)
+			expect((await queueChatMessage(input)).id).toBe(accepted.id)
 			expect(readFileSync(chatStore().path("chat"))).toEqual(before)
 			expect(queuedRecords().filter((row) => row.request_id === "reply")).toHaveLength(1)
 			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("cancelled")
@@ -391,7 +395,7 @@ for (const phase of ["before", "after"]) {
 		await runWithUserContext(`queue-claim-${phase}`, () =>
 			withNativeQueueModel(async (model) => {
 				fixtureSession(chatStore(), "chat")
-				const row = queueChatMessage({
+				const row = await queueChatMessage({
 					sessionId: "chat",
 					requestId: "once",
 					content: normalizeContent("One request"),
@@ -426,10 +430,10 @@ for (const phase of ["before", "after"]) {
 			}),
 		)
 	})
-	it(`recovers a retry ${phase} its reply and preserves the accepted action`, () => {
-		runWithUserContext(`queue-retry-${phase}`, () => {
+	it(`recovers a retry ${phase} its reply and preserves the accepted action`, async () => {
+		await runWithUserContext(`queue-retry-${phase}`, async () => {
 			fixtureSession(chatStore(), "chat")
-			const row = queueChatMessage({
+			const row = await queueChatMessage({
 				sessionId: "chat",
 				requestId: "once",
 				content: normalizeContent("One request"),
@@ -456,18 +460,22 @@ for (const phase of ["before", "after"]) {
 	// before/after-delivery recovery and exact run identity are tested natively in
 	// TestNativeQueueRegistrationRetriesObserverWithoutStrandingAcceptedRun.
 }
-it("keeps send receipts after clear/delete so lost acknowledgements cannot resurrect input", () => {
-	runWithUserContext("queue-discarded-replays", () => {
+it("keeps send receipts after clear/delete so lost acknowledgements cannot resurrect input", async () => {
+	await runWithUserContext("queue-discarded-replays", async () => {
 		fixtureSession(chatStore(), "chat")
 		const input = { sessionId: "chat", requestId: "cleared", content: normalizeContent("Do this once") }
-		const row = queueChatMessage(input)
+		const row = await queueChatMessage(input)
 		clearQueueRecords("chat")
-		expect(queueChatMessage(input)).toMatchObject({ id: row.id, status: "done" })
+		expect(await queueChatMessage(input)).toMatchObject({ id: row.id, status: "done" })
 		const firstInput = { requestId: "first-send", content: normalizeContent("One new chat") }
-		const first = queueChatMessage(firstInput)
+		const first = await queueChatMessage(firstInput)
 		expect(chatStore().delete(first.sessionId)).toBe(true)
 		expect(chatStore().session(first.sessionId)).toBeNull()
-		expect(queueChatMessage(firstInput)).toMatchObject({ id: first.id, sessionId: first.sessionId, status: "done" })
+		expect(await queueChatMessage(firstInput)).toMatchObject({
+			id: first.id,
+			sessionId: first.sessionId,
+			status: "done",
+		})
 	})
 })
 

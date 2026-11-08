@@ -156,8 +156,14 @@ export function domainObservations(
 			chatQueue: state.chatQueue,
 		})
 		if (state.pending && typeof state.pending.callId === "string") {
-			// A delayed registration cannot replace a native returned outcome.
-			if (!active.get(state.pending.callId)?.completed || state.pending.completed)
+			// A delayed registration cannot replace an accepted native reply,
+			// including the raw model result retained before its presentation.
+			const previous = active.get(state.pending.callId)
+			const model = previous?.nativeModel as { operation?: unknown; reply?: unknown } | undefined
+			const nextModel = state.pending.nativeModel as typeof model
+			const olderModel =
+				model?.reply && (!nextModel || (nextModel.operation === model.operation && !nextModel.reply))
+			if (state.pending.completed || (!previous?.completed && !olderModel))
 				active.set(state.pending.callId, state.pending)
 		}
 		if (state.settled) active.delete(state.settled)

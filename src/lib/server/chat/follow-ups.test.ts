@@ -4,7 +4,7 @@ import { normalizeContent, type ToolPermissionProfileId } from "@clara/shared"
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import type { ChatRequestBody } from "./execution"
+import type { ChatRequestBody } from "./runner"
 const mocks = vi.hoisted(() => ({
 	start: vi.fn<
 		(
@@ -161,7 +161,7 @@ it("allows another explicit follow-up from a follow-up generation", async () => 
 it("cancels when a reply is accepted into the queue even if it has not entered the transcript", async () => {
 	choose(0)
 	void (await finishRun(source, "done"))
-	queueChatMessage({ sessionId: id, requestId: `reply-${id}`, content: normalizeContent("I'm back.") })
+	await queueChatMessage({ sessionId: id, requestId: `reply-${id}`, content: normalizeContent("I'm back.") })
 	expect(row().status).toBe("cancelled")
 	await runFollowUpTick()
 	expect(mocks.start).not.toHaveBeenCalled()
@@ -174,7 +174,7 @@ it("accepts a queued reply while preserving damaged follow-up state for repair",
 		chat.state!.followUp = false
 	})
 	try {
-		const accepted = queueChatMessage({
+		const accepted = await queueChatMessage({
 			sessionId: id,
 			requestId: `repair-${id}`,
 			content: normalizeContent("I am back"),

@@ -21,6 +21,7 @@ const runs: { text: string; sessionId: string; run: ChatRun; finish: (status?: "
 	[]
 let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let stopping = false
+const steerableSessions = new Set<string>()
 async function holdNativeModel(input: TestModelInput, response: ServerResponse) {
 	const state = await import("$lib/server/chat/run-state")
 	const { currentUserId, runWithUserContext } = await import("$lib/server/core/users")
@@ -34,7 +35,7 @@ async function holdNativeModel(input: TestModelInput, response: ServerResponse) 
 	const userId = String(native.userId ?? currentUserId())
 	const run = runWithUserContext(userId, () => state.getChatRun(String(native.id), null))!
 	// Keep queued-send coverage distinct from the separate steering fixtures.
-	await state.stopRunSteering(run)
+	if (!steerableSessions.has(sessionId)) await state.stopRunSteering(run)
 	const { chatStore } = await import("$lib/server/chat/file-store")
 	const text = runWithUserContext(userId, () =>
 		displayText(
@@ -492,6 +493,100 @@ it("atomically saves the first message with its new conversation and deduplicate
 	expect((await queued(a.message.sessionId)).messages).toHaveLength(1)
 	const response = await fetch(`${baseURL}/api/chat/queue?sessionId=${a.message.sessionId}`)
 	expect(response.status).toBe(401)
+})
+
+it("waits for the first retained run observation without losing retries or steering", async () => {
+	const created = await context.request.post("/api/sessions", { data: {} })
+	expect(created.status()).toBe(201)
+	const { id: sessionId } = (await created.json()) as { id: string }
+	steerableSessions.add(sessionId)
+	const other = await browser.newContext({ baseURL })
+	expect(
+		(await context.request.post("/api/users", { data: { id: "retained-observer", label: "Observer" } })).status(),
+	).toBe(201)
+	expect(
+		(await other.request.post("/api/auth/login", { data: { userId: "retained-observer", pin: "0000" } })).ok(),
+	).toBe(true)
+	const { domainEffects } = await import("./domain-effects")
+	const original = domainEffects.domainObservations.bind(domainEffects)
+	let released = false,
+		attempts = 0
+	const retention = vi.spyOn(domainEffects, "domainObservations").mockImplementation((args) => {
+		const run = (args as { liveRun?: { sessionId: string; status: string } } | undefined)?.liveRun
+		if (!released && run?.sessionId === sessionId && run.status === "running") {
+			attempts++
+			throw new Error("First live observation is temporarily unavailable")
+		}
+		return original(args)
+	})
+	const pending: Promise<import("playwright-core").APIResponse>[] = []
+	try {
+		const data = { sessionId, requestId: "held-observation", content: textContent("Accepted before observation") }
+		const accepted = await context.request.post("/api/chat/queue", { data })
+		expect(accepted.status()).toBe(202)
+		const receipt = ((await accepted.json()) as { message: QueuedChatMessage }).message
+		await vi.waitFor(() => expect(attempts).toBeGreaterThan(0))
+		const busy = await context.request.post("/api/chat", { data: { sessionId, messages: [] } })
+		expect(busy.status()).toBe(409)
+		expect((await other.request.get("/api/sessions")).status()).toBe(200)
+		const settled: number[] = []
+		pending.push(
+			context.request.post("/api/chat/queue", { data }),
+			context.request.get(`/api/chat/queue?sessionId=${sessionId}`),
+			context.request.get(`/api/sessions/${sessionId}`),
+			context.request.post("/api/chat/steer", {
+				data: { sessionId, requestId: "held-steer", content: textContent("Steer once") },
+			}),
+			context.request.post("/api/chat/steer", {
+				data: { sessionId, content: textContent("Steer without receipt") },
+			}),
+		)
+		for (const [index, request] of pending.entries()) void request.then(() => settled.push(index))
+		await vi.waitFor(() => expect(attempts).toBeGreaterThan(1))
+		expect([...settled]).toEqual([])
+		expect(runs.some((run) => run.sessionId === sessionId)).toBe(false)
+		released = true
+		const [repeated, queue, session, steer, plainSteer] = await Promise.all(pending)
+		expect([repeated.status(), queue.status(), session.status(), steer.status(), plainSteer.status()]).toEqual([
+			202, 200, 200, 202, 202,
+		])
+		expect(((await repeated.json()) as { message: QueuedChatMessage }).message).toMatchObject({
+			id: receipt.id,
+			sessionId,
+			status: "running",
+			phase: expect.any(String) as unknown,
+		})
+		const steering = (await steer.json()) as { messageId: number }
+		const replay = await context.request.post("/api/chat/steer", {
+			data: { sessionId, requestId: "held-steer", content: textContent("Steer once") },
+		})
+		expect(replay.status()).toBe(202)
+		expect((await replay.json()) as unknown).toMatchObject({ messageId: steering.messageId })
+		await vi.waitFor(() => expect(runs.filter((run) => run.sessionId === sessionId)).toHaveLength(1))
+		const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
+		const userText = history
+			.filter((message) => message.role === "user")
+			.map((message) => displayText(message.content))
+		expect(userText[0]).toBe("Accepted before observation")
+		expect(userText.slice(1).sort()).toEqual(["Steer once", "Steer without receipt"])
+	} finally {
+		released = true
+		retention.mockRestore()
+		await Promise.allSettled(pending)
+		steerableSessions.delete(sessionId)
+		await other.close()
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		await runWithUserContext("user-1", async () => {
+			const { abortChatRun, getChatRunAsync } = await import("$lib/server/chat/run-state")
+			const run = await getChatRunAsync(null, sessionId)
+			if (run) {
+				await abortChatRun(run)
+				const { domainQueryAsync } = await import("$lib/server/core/domain-client")
+				const reply = await domainQueryAsync({ domain: "chat-execution", command: "wait", id: run.id })
+				if (reply.error) throw new Error(reply.error)
+			}
+		})
+	}
 })
 
 it("shows a sent bubble before the server acknowledges it and keeps it exactly once after completion", async () => {

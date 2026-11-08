@@ -79,7 +79,11 @@ it("observes a pending external action across a disk restart without submitting 
 
 	recoverFileChats(chatStore())
 	if (!chatStore().session("a")) fixtureSession(chatStore(), "a", "a", 1, 1, null)
-	const item = queue.queueChatMessage({ requestId: "send-once", sessionId: "a", content: textContent("send once") })
+	const item = await queue.queueChatMessage({
+		requestId: "send-once",
+		sessionId: "a",
+		content: textContent("send once"),
+	})
 	const messageId = Number(fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("send once")), 1))
 	fixtureRunRecord(chatStore(), "origin", "Origin", "a", "running", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "origin" })

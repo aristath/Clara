@@ -1,4 +1,3 @@
-import { getChatRunAsync } from "$lib/server/chat/run-state"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
@@ -15,7 +14,7 @@ export async function GET({ url, request }: RequestEvent) {
 	const sessionId = url.searchParams.get("sessionId") ?? ""
 	if (!getChatSession(sessionId)) error(404, "Session not found")
 	if (chatSessionIsLocked(sessionId)) error(423, "Session is locked")
-	return json(getChatQueueState(sessionId, await getChatRunAsync(null, sessionId, request.signal)))
+	return json(await getChatQueueState(sessionId, request.signal))
 }
 
 export async function POST({ request }: RequestEvent) {
@@ -64,14 +63,17 @@ export async function POST({ request }: RequestEvent) {
 			error(400, `${field} must be a string`)
 	let message
 	try {
-		message = queueChatMessage({
-			requestId: body.requestId,
-			sessionId: body.sessionId,
-			content,
-			temperature: body.temperature,
-			agentId: body.agentId as string | null | undefined,
-			skillId: body.skillId as string | undefined,
-		})
+		message = await queueChatMessage(
+			{
+				requestId: body.requestId,
+				sessionId: body.sessionId,
+				content,
+				temperature: body.temperature,
+				agentId: body.agentId as string | null | undefined,
+				skillId: body.skillId as string | undefined,
+			},
+			request.signal,
+		)
 	} catch (err) {
 		if (err instanceof QueueConflictError) error(409, err.message)
 		throw err

@@ -66,7 +66,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## chat
 
-- **POST** `/api/chat` — [handler](../src/server/routes/api/chat/route.ts)
+- **POST** `/api/chat` — [handler](../packages/core/domains/handler.go)
 - **GET, DELETE** `/api/chat` — [handler](../packages/core/domains/live_http.go)
 - **POST** `/api/chat/attachments` — [handler](../packages/core/domains/media_http.go)
 - **GET** `/api/chat/media` — [handler](../packages/core/domains/media_http.go)

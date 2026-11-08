@@ -3,13 +3,65 @@ package domains
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestChatPOSTOwnsAdmissionWithoutDispatchingInvalidInput(t *testing.T) {
+	for _, sample := range []struct {
+		name, user, body, message string
+		status                    int
+	}{
+		{"unauthenticated", "", `{"messages":[]}`, "Login required", 401},
+		{"invalid-json", "user-1", `{`, "Invalid JSON", 400},
+		{"missing-messages", "user-1", `{}`, "messages must be an array", 400},
+		{"invalid-messages", "user-1", `{"messages":"wrong"}`, "messages must be an array", 400},
+		{"missing-session", "user-1", `{"messages":[],"sessionId":"missing"}`, "Session not found", 404},
+		{"invalid-anchor", "user-1", `{"messages":[],"sessionId":"missing","newThoughtMessageId":0}`, "A new thought requires a session and a positive message ID", 400},
+		{"foreign-selectors", "user-1", `{"messages":[],"sessionId":"missing","user":"user-2","directory":"/foreign","executionHost":"foreign","source":{"root":"/foreign"}}`, "Session not found", 404},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			app, err := filepath.Abs("../../..")
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := New(t.TempDir(), app, "user-1", func(_ context.Context, action, user string, value any) (any, error) {
+				if user != "user-1" {
+					t.Error("public input selected another profile", user)
+				}
+				if action == "jobProvider" {
+					input := objectValue(value)
+					if input.Get("command") != "list" || input.Get("host") == "foreign" {
+						t.Error("invalid public input reached physical execution", input)
+					}
+					return j.New("host", "public-chat-fixture", "calls", []any{}), nil
+				}
+				if action != "domainObservations" {
+					t.Error("invalid public input dispatched application work", action)
+				}
+				return j.New(), nil
+			})
+			t.Cleanup(h.Close)
+			if err := os.MkdirAll(filepath.Join(h.root, "users/user-1/chats"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			response := httptest.NewRecorder()
+			if !h.Serve(response, httptest.NewRequest("POST", "/api/chat", strings.NewReader(sample.body)), sample.user, false) {
+				t.Fatal("native POST admission fell through to the legacy application")
+			}
+			value, err := j.Decode(response.Body.Bytes())
+			if err != nil || response.Code != sample.status || objectValue(value).Get("message") != sample.message {
+				t.Fatal("public admission changed", response.Code, response.Body.String(), err)
+			}
+		})
+	}
+}
 
 // Expected admission and launch data were captured by executing the committed
 // TS route with controlled store/runner seams, before porting this boundary.

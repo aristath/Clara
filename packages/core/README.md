@@ -81,11 +81,15 @@ The opaque retainer also keeps a completed native receipt when an older
 registration frame arrives late; terminal workflow projection can still replace
 an earlier completed workflow reply before acknowledgement.
 
-The prepared native isolated-model helper uses the existing response package,
-JobHost and invocation receipt to retain started exchanges and raw completions.
-Its production switch waits for M3.7's shared busy tracking; the existing model
-transport and busy-state tests remain active in this preparation boundary.
-Generic agent effects dispatch
+Public `POST /api/chat` uses the same native launch and replay owners as queued
+chat. The replaced TS route and separate execute adapter are removed.
+See the [cutover handoff](../../docs/go-chat-cutover-handoff.md) for qualification
+and release status.
+
+Isolated `spawn_agent` model exchanges execute directly in Go through the
+existing response package and JobHost. The same invocation receipt retains the
+started exchange and its raw returned completion. A lost unfinished exchange is
+unknown and is never automatically inferred again. Generic agent effects dispatch
 their canonical workflow child directly, preserving the original parent, profile,
 workspace and iteration rather than routing through Node to admit that same job.
 
@@ -94,8 +98,11 @@ live-run facts. Clear captures its original target before editing, retains nativ
 history-cleared/abort state and persists existing job cancellation intents before
 acknowledgement. The existing execution owner settles those jobs asynchronously,
 retaining accepted outputs and resources until physical completion. Remaining
-Node conversation callbacks carry data/subscription/voice effects; deletion's
-execution-cleanup callback remains until the coordinated M3.7/M3.8 cutover.
+Node conversation callbacks carry only data/subscription/voice effects. Deletion
+reserves native admission and waits for every accepted job and Go invocation's
+cleanup, including terminal runs whose reconnect replay has expired. Native
+facts and cancellation bind the existing Go lifetime without waiting for a
+physical-provider handoff to drain the inference being cancelled.
 
 Unavailable or damaged authorization metadata retains the queued/path continuation
 for repair, with native `storage`/`retryable` classification. Permission denials

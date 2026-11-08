@@ -19,8 +19,10 @@ type executionRuntime struct {
 	handler *Handler
 	host    *conversations.JobHost
 	node    string
-	stopped atomic.Bool
-	started sync.Once
+	// Native requests survive a physical provider replacement in this Go process.
+	nativeModels sync.RWMutex
+	stopped      atomic.Bool
+	started      sync.Once
 }
 
 func (x *executionRuntime) providerID(job *j.Object, operation string) string {

@@ -297,7 +297,7 @@ func (s *liveSocket) request(q *j.Object) bool {
 			s.problem(id, status, err.Error())
 			break
 		}
-		if _, err := s.handler.liveRuns.Cleanup(ctx, float64(time.Now().UnixMilli())); err != nil {
+		if err := s.handler.cleanupChatRuns(ctx); err != nil {
 			s.problem(id, 503, err.Error())
 			break
 		}

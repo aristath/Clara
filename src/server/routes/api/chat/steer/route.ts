@@ -1,7 +1,7 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
-import { steerChatRun, getChatRunAsync } from "$lib/server/chat/run-state"
+import { steerChatRun } from "$lib/server/chat/run-state"
 import { displayText, normalizeContent } from "$lib/types/chat"
 import { QueueConflictError, getChatQueueState, trySteerChatMessage } from "$lib/server/chat/message-queue"
 
@@ -38,10 +38,7 @@ export async function POST({ request }: RequestEvent) {
 			return json(
 				{
 					messageId,
-					queued: getChatQueueState(
-						sessionId,
-						await getChatRunAsync(null, sessionId, request.signal),
-					).pendingSteerIds.includes(messageId),
+					queued: (await getChatQueueState(sessionId, request.signal)).pendingSteerIds.includes(messageId),
 				},
 				{ status: 202 },
 			)

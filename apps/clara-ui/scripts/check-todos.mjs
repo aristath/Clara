@@ -355,19 +355,19 @@ try {
 	await cancelMove.press("Escape")
 	assert.equal(writes.length, beforeCancel)
 	const previousOrder = store({ op: "get", id: other.id }).sortOrder
-	await cancelMove.click({ trial: true })
-	const dragFrom = await cancelMove.boundingBox()
-	const dragTo = await row("Delete this todo")
-		.getByRole("button", { name: "Move Delete this todo", exact: true })
-		.boundingBox()
 	const reorderedResponse = page.waitForResponse(
 		(response) =>
 			response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api/todos/${other.id}`,
 	)
 	void reorderedResponse.catch(() => undefined)
-	await page.mouse.move(dragFrom.x + 22, dragFrom.y + 22)
+	await cancelMove.hover()
 	await page.mouse.down()
-	await page.mouse.move(dragTo.x + 22, dragTo.y + 22, { steps: 5 })
+	await row("Delete this todo")
+		.getByRole("button", { name: "Move Delete this todo", exact: true })
+		.hover({ steps: 5 })
+	await dragAnnouncement
+		.filter({ hasText: /^Moving Buy groceries over Delete this todo\. Position \d+ of \d+\.$/ })
+		.waitFor()
 	await list.locator(`[data-todo-id="${deleted.id}"].drop-target`).waitFor()
 	await page.mouse.up()
 	try {

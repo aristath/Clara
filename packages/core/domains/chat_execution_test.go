@@ -2,102 +2,211 @@ package domains
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	j "github.com/aristath/go-storage/jsonvalue"
+	"github.com/gorilla/websocket"
 )
 
 func TestNativeChatSessionWaitIncludesExpiredTerminalCleanup(t *testing.T) {
-	h := nativeQueueFixture(t, func(w http.ResponseWriter, _ *http.Request, _ *j.Object) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Completed answer.\"}}]}\n\ndata: [DONE]\n\n")
-	})
-	fields := j.New("directory", filepath.Join(h.root, "users/user-1/chats"), "sessionId", "chat", "userId", "user-1", "name", "Cleanup", "now", float64(1000))
-	if _, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "create"))); err != nil {
-		t.Fatal(err)
-	}
-	old, newer := make(chan struct{}), make(chan struct{})
-	var releaseOld, releaseNew sync.Once
-	defer releaseOld.Do(func() { close(old) })
-	defer releaseNew.Do(func() { close(newer) })
-	entered := make(chan string, 2)
-	original := h.effect
-	h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
-		q := objectValue(args)
-		if action == "contextProvider" && q.Get("provider") == "mcp-pool" && q.Get("operation") == "release" {
-			id := stringValue(objectValue(q.Get("fields")).Get("id"))
-			var gate chan struct{}
-			switch id {
-			case chatLeaseID(h.chatOwner, "old-run"):
-				gate = old
-			case chatLeaseID(h.chatOwner, "new-run"):
-				gate = newer
+	for _, mode := range []string{"get", "socket", "private", "get-partial", "socket-partial", "private-partial"} {
+		t.Run(mode, func(t *testing.T) {
+			transport := strings.TrimSuffix(mode, "-partial")
+			partial := strings.HasSuffix(mode, "-partial")
+			var retirements atomic.Int32
+			h := nativeQueueFixture(t, func(w http.ResponseWriter, _ *http.Request, _ *j.Object) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Completed answer.\"}}]}\n\ndata: [DONE]\n\n")
+			})
+			fields := j.New("directory", filepath.Join(h.root, "users/user-1/chats"), "sessionId", "chat", "userId", "user-1", "name", "Cleanup", "now", float64(1000))
+			if _, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "create"))); err != nil {
+				t.Fatal(err)
 			}
-			if gate != nil {
-				entered <- id
+			old, newer := make(chan struct{}), make(chan struct{})
+			var releaseOld, releaseNew sync.Once
+			defer releaseOld.Do(func() { close(old) })
+			defer releaseNew.Do(func() { close(newer) })
+			entered := make(chan string, 2)
+			original := h.effect
+			h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
+				q := objectValue(args)
+				if partial && action == "domainObservations" && objectValue(q.Get("liveRun")).Get("retired") == true && retirements.Add(1) == 2 {
+					return nil, errors.New("Retirement observation unavailable")
+				}
+				if action == "contextProvider" && q.Get("provider") == "mcp-pool" && q.Get("operation") == "release" {
+					id := stringValue(objectValue(q.Get("fields")).Get("id"))
+					var gate chan struct{}
+					switch id {
+					case chatLeaseID(h.chatOwner, "old-run"):
+						gate = old
+					case chatLeaseID(h.chatOwner, "new-run"):
+						gate = newer
+					}
+					if gate != nil {
+						entered <- id
+						select {
+						case <-gate:
+						case <-ctx.Done():
+							return nil, context.Cause(ctx)
+						}
+					}
+				}
+				return original(ctx, action, user, args)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			for _, id := range []string{"old-run", "new-run"} {
+				if _, err := h.startPersistentChat(ctx, "user-1", id, j.New("sessionId", "chat", "messages", []any{})); err != nil {
+					t.Fatal(err)
+				}
 				select {
-				case <-gate:
+				case <-entered:
 				case <-ctx.Done():
-					return nil, context.Cause(ctx)
+					t.Fatal("terminal run did not reach resource cleanup", context.Cause(ctx))
 				}
 			}
-		}
-		return original(ctx, action, user, args)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	for _, id := range []string{"old-run", "new-run"} {
-		if _, err := h.startPersistentChat(ctx, "user-1", id, j.New("sessionId", "chat", "messages", []any{})); err != nil {
-			t.Fatal(err)
-		}
-		select {
-		case <-entered:
-		case <-ctx.Done():
-			t.Fatal("terminal run did not reach resource cleanup", context.Cause(ctx))
-		}
-	}
-	retired, err := h.liveRuns.Cleanup(ctx, float64(time.Now().Add(11*time.Minute).UnixMilli()))
-	if err != nil || len(retired) != 2 {
-		t.Fatal("fixture did not expire both terminal replays", retired, err)
-	}
-	h.forgetChatRuns(retired)
-	if err := h.waitChatSession(ctx, "another-user", "chat"); err != nil {
-		t.Fatal("unrelated profile waited for foreign cleanup", err)
-	}
-	finished := make(chan error, 1)
-	go func() { finished <- h.waitChatSession(ctx, "user-1", "chat") }()
-	select {
-	case err := <-finished:
-		t.Fatal("session wait ignored unfinished expired invocations", err)
-	case <-time.After(20 * time.Millisecond):
-	}
-	releaseNew.Do(func() { close(newer) })
-	select {
-	case err := <-finished:
-		t.Fatal("session wait ignored older cleanup after the latest finished", err)
-	case <-time.After(20 * time.Millisecond):
-	}
-	releaseOld.Do(func() { close(old) })
-	select {
-	case err := <-finished:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-ctx.Done():
-		t.Fatal("completed resource cleanup remained blocked", context.Cause(ctx))
-	}
-	h.chatMu.Lock()
-	defer h.chatMu.Unlock()
-	if len(h.chatRuns) != 0 {
-		t.Fatal("expired invocations stayed retained after cleanup", len(h.chatRuns))
+			if _, err := h.startPersistentChat(ctx, "user-1", "completed-run", j.New("sessionId", "chat", "messages", []any{})); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.waitChatRun(ctx, "user-1", "completed-run"); err != nil {
+				t.Fatal(err)
+			}
+			// Age actual retained terminal observations through the existing restore
+			// boundary; the public transports must perform expiry and native retirement.
+			for _, id := range []string{"old-run", "new-run", "completed-run"} {
+				state, err := h.liveRuns.Snapshot("user-1", id)
+				if err != nil || state.Get("status") != "done" {
+					t.Fatal(state, err)
+				}
+				h.liveRuns.Restore(state.Copy().Merge(j.New("updatedAt", float64(time.Now().Add(-11*time.Minute).UnixMilli()), "version", contextNumber(state.Get("version"))+1)))
+			}
+			expire := func(failed bool) {
+				t.Helper()
+				if transport == "get" {
+					w := httptest.NewRecorder()
+					h.Serve(w, httptest.NewRequest("GET", "/api/chat?sessionId=chat&includeRecent=1", nil), "user-1", false)
+					if failed {
+						if w.Code != 503 || !strings.Contains(w.Body.String(), "Retirement observation unavailable") {
+							t.Fatal("partial expiry falsely acknowledged", w.Code, w.Body.String())
+						}
+					} else if w.Code != 204 || w.Body.Len() != 0 {
+						t.Fatal("expired GET replay was served", w.Code, w.Body.String())
+					}
+				} else if transport == "private" {
+					reply := h.liveRunCall(ctx, j.New("user", "user-1", "waitForObservation", true, "request", j.New("command", "cleanup")))
+					if failed {
+						if reply.Get("error") != "Retirement observation unavailable" || reply.Get("storage") != true || reply.Get("next") == nil || reply.Has("result") || reply.Has("value") {
+							t.Fatal("private partial expiry lost its recovery", reply)
+						}
+					} else if reply.Has("error") {
+						t.Fatal(reply)
+					} else {
+						expected := 3
+						if partial {
+							expected = 2
+						}
+						if len(values(reply.Get("result"))) != expected {
+							t.Fatal("private cleanup changed its successful retired-ID result", expected, reply)
+						}
+					}
+				} else {
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.Serve(w, r, "user-1", false) }))
+					defer server.Close()
+					dial := websocket.Dialer{Subprotocols: []string{"clara-live-v1"}}
+					conn, _, err := dial.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/live/ws", nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer conn.Close()
+					if hello := socketRead(t, conn); hello.Get("type") != "hello" {
+						t.Fatal(hello)
+					}
+					socketWrite(t, conn, "type", "subscribe", "id", "chat", "channel", "chat", "sessionId", "chat", "runId", "completed-run", "allowRecent", true)
+					frame := socketRead(t, conn)
+					if failed {
+						if frame.Get("type") != "error" || frame.Get("status") != float64(503) || frame.Get("error") != "Retirement observation unavailable" {
+							t.Fatal("socket partial expiry falsely acknowledged", frame)
+						}
+					} else if frame.Get("type") != "subscribed" || frame.Get("metadata") != nil {
+						t.Fatal("expired socket replay was served", frame)
+					}
+				}
+			}
+			if partial {
+				expire(true)
+				removed := 0
+				for _, id := range []string{"old-run", "new-run", "completed-run"} {
+					state, err := h.liveRuns.Snapshot("user-1", id)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if state != nil {
+						continue
+					}
+					removed++
+					h.chatMu.Lock()
+					call := h.chatRuns["user-1:"+id]
+					retired := call == nil || call.retired
+					h.chatMu.Unlock()
+					if !retired {
+						t.Fatal("partial cleanup lost an already retired native invocation", id)
+					}
+				}
+				if removed != 1 {
+					t.Fatal("fixture did not retain one successful expiry before failure", removed)
+				}
+			}
+			expire(false)
+
+			h.chatMu.Lock()
+			older, newerCall, completedCall := h.chatRuns["user-1:old-run"], h.chatRuns["user-1:new-run"], h.chatRuns["user-1:completed-run"]
+			retired := older != nil && older.retired && newerCall != nil && newerCall.retired && completedCall == nil
+			h.chatMu.Unlock()
+			if !retired {
+				t.Fatal("transport expiry did not retire completed and pending native invocations")
+			}
+
+			if err := h.waitChatSession(ctx, "another-user", "chat"); err != nil {
+				t.Fatal("unrelated profile waited for foreign cleanup", err)
+			}
+			finished := make(chan error, 1)
+			go func() { finished <- h.waitChatSession(ctx, "user-1", "chat") }()
+			select {
+			case err := <-finished:
+				t.Fatal("session wait ignored unfinished expired invocations", err)
+			case <-time.After(20 * time.Millisecond):
+			}
+			releaseNew.Do(func() { close(newer) })
+			select {
+			case err := <-finished:
+				t.Fatal("session wait ignored older cleanup after the latest finished", err)
+			case <-time.After(20 * time.Millisecond):
+			}
+			releaseOld.Do(func() { close(old) })
+			select {
+			case err := <-finished:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-ctx.Done():
+				t.Fatal("completed resource cleanup remained blocked", context.Cause(ctx))
+			}
+			h.chatMu.Lock()
+			defer h.chatMu.Unlock()
+			if len(h.chatRuns) != 0 {
+				t.Fatal("expired invocations stayed retained after cleanup", len(h.chatRuns))
+			}
+		})
 	}
 }
 
@@ -154,14 +263,16 @@ func TestNativeChatLifetimeSurvivesLostObservationAndCancelsItsExactModel(t *tes
 			if reply := h.setting("user-1", "save-device", j.New("llmBaseUrl", provider.URL+"/v1", "defaultModel", "lifetime-model", "contextSize", float64(200000), "mcpServers", []any{}, "memoryContext", j.New("enabled", false))); reply.Has("error") {
 				t.Fatal(j.Encode(reply))
 			}
-			request := j.New("user", "user-1", "executionHost", "retained-provider", "id", "native-lifetime", "command", "execute", "body", j.New("messages", []any{j.New("role", "user", "content", "Wait for cancellation")}))
-			create := h.liveRunCall(context.Background(), j.New("user", "user-1", "executionHost", "retained-provider", "callId", "native-lifetime", "request", j.New("command", "create", "id", "native-lifetime", "sessionId", "")))
-			if create.Has("error") {
-				t.Fatal(j.Encode(create))
+			request := j.New("user", "user-1", "id", "native-lifetime", "command", "start", "body", j.New("messages", []any{j.New("role", "user", "content", "Wait for cancellation")}))
+			observe := func(ctx context.Context) *j.Object {
+				if reply := h.chatExecutionCall(ctx, request); reply.Has("error") {
+					return reply
+				}
+				return h.chatExecutionCall(ctx, j.New("command", "wait", "user", "user-1", "id", "native-lifetime"))
 			}
 			observation, cancelObservation := context.WithCancel(context.Background())
 			first := make(chan *j.Object, 1)
-			go func() { first <- h.chatExecutionCall(observation, request) }()
+			go func() { first <- observe(observation) }()
 			select {
 			case <-started:
 			case <-time.After(10 * time.Second):
@@ -193,13 +304,12 @@ func TestNativeChatLifetimeSurvivesLostObservationAndCancelsItsExactModel(t *tes
 					t.Fatal("physical replacement cancelled the native model connection")
 				default:
 				}
-				if stale := h.chatExecutionCall(context.Background(), request); !stale.Has("error") || stale.Has("next") {
-					t.Fatal("old transport could reclaim the model owner", stale)
+				if _, err := h.executionOwner(context.Background(), j.New("executionHost", "retained-provider")); err == nil {
+					t.Fatal("old transport could reclaim the model owner")
 				}
-				request = request.Copy().Merge(j.New("executionHost", "replacement-provider"))
 			}
 			second := make(chan *j.Object, 1)
-			go func() { second <- h.chatExecutionCall(context.Background(), request) }()
+			go func() { second <- observe(context.Background()) }()
 			if mode == "shutdown" {
 				stopped := make(chan *j.Object, 1)
 				go func() {

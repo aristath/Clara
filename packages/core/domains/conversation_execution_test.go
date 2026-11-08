@@ -60,6 +60,10 @@ func TestConversationStopCapturesOnlyOriginalOwnedWork(t *testing.T) {
 	if reply := h.liveRuns.Call(context.Background(), j.New("command", "finish", "userId", "user-1", "id", "original", "status", "done")); reply.Has("error") {
 		t.Fatal(reply)
 	}
+	cleanup, err := h.conversationStopTarget("user-1", "chat", true)
+	if err != nil || cleanup.Get("runId") != "original" {
+		t.Fatal("deletion omitted a recent terminal run's unfinished cleanup", cleanup, err)
+	}
 	directory := filepath.Join(h.root, "users/user-1/chats")
 	if reply := h.liveRuns.Call(context.Background(), j.New("command", "create", "userId", "user-1", "sessionId", "chat", "id", "newer", "directory", directory)); reply.Has("error") {
 		t.Fatal(reply)
@@ -146,7 +150,7 @@ func TestConversationClearRetainsCancellationWithoutWaitingForAcceptedEffect(t *
 	conversationExecutionFixture(t, h, "user-1", "chat", "original")
 	started, released := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() { onceRelease(released) })
-	x := &executionRuntime{handler: h}
+	x := &executionRuntime{handler: h, node: "conversation-fixture"}
 	x.host = conversations.NewJobHost(&h.conversations, conversations.JobEffects{
 		Execute: func(_ context.Context, job *j.Object) (any, error) {
 			if job.Get("callId") == "accepted" {

@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
 	load: vi.fn(),
 	active: vi.fn(),
 	abort: vi.fn(),
-	running: vi.fn(),
 	start: vi.fn(),
 	onComplete: vi.fn<(callback: (run: { sessionId: string }) => void) => () => void>(),
 }))
@@ -18,12 +17,10 @@ vi.mock("../chat/sessions", () => ({
 	loadChatMessages: mocks.load,
 }))
 vi.mock("../chat/runner", () => ({
-	getChatRun: mocks.active,
 	abortChatRun: mocks.abort,
-	hasRunningChatRun: mocks.running,
 	startPersistentChatRun: mocks.start,
 }))
-vi.mock("../chat/run-state", () => ({ onChatRunComplete: mocks.onComplete }))
+vi.mock("../chat/run-state", () => ({ getChatRunAsync: mocks.active, onChatRunComplete: mocks.onComplete }))
 beforeEach(() => {
 	vi.resetAllMocks()
 	mocks.get.mockReturnValue({ id: "selected", agent_id: "agent" })
@@ -44,10 +41,31 @@ it("persists only transcript text and starts the selected chat through its ordin
 	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "selected", agentId: "agent" }))
 	expect((mocks.start.mock.results[0].value as { run: Record<string, unknown> }).run).not.toHaveProperty("voiceReply")
 })
+it("keeps a submitted command pending until the active run observation is available", async () => {
+	let release!: (run: { status: string }) => void
+	mocks.active.mockReturnValueOnce(
+		new Promise<{ status: string }>((resolve) => {
+			release = resolve
+		}),
+	)
+	const submitted = submitVoiceCommand("selected", "Retained command")
+	await Promise.resolve()
+	expect(mocks.append).not.toHaveBeenCalled()
+	expect(mocks.abort).not.toHaveBeenCalled()
+	expect(mocks.start).not.toHaveBeenCalled()
+	const run = { status: "running" }
+	release(run)
+	await submitted
+	expect(mocks.append).toHaveBeenCalledOnce()
+	expect(mocks.abort).toHaveBeenCalledWith(run)
+	mocks.active.mockResolvedValue(null)
+	mocks.onComplete.mock.calls[0][0]({ sessionId: "selected" })
+	await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledOnce())
+})
+
 it("interrupts an active turn and waits for cancellation before starting the new reply", async () => {
-	const run = {}
-	mocks.active.mockReturnValue(run)
-	mocks.running.mockReturnValue(true)
+	const run = { status: "running" }
+	mocks.active.mockResolvedValue(run)
 	const unsubscribe = vi.fn()
 	mocks.onComplete.mockReturnValue(unsubscribe)
 	await submitVoiceCommand("selected", "Hello")
@@ -55,17 +73,16 @@ it("interrupts an active turn and waits for cancellation before starting the new
 	expect(mocks.append.mock.invocationCallOrder[0]).toBeLessThan(mocks.abort.mock.invocationCallOrder[0])
 	expect(mocks.onComplete.mock.invocationCallOrder[0]).toBeLessThan(mocks.abort.mock.invocationCallOrder[0])
 	expect(mocks.start).not.toHaveBeenCalled()
-	mocks.running.mockReturnValue(false)
+	mocks.active.mockResolvedValue(null)
 	mocks.onComplete.mock.calls[0][0]({ sessionId: "selected" })
-	await Promise.resolve()
+	await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledOnce())
 	expect(unsubscribe).toHaveBeenCalledOnce()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it.each(["", "  ", "\n\t"])(
 	"ignores empty transcripts without interrupting or changing pending replies: %j",
 	async (text) => {
-		mocks.active.mockReturnValue({})
-		mocks.running.mockReturnValue(true)
+		mocks.active.mockResolvedValue({ status: "running" })
 		await submitVoiceCommand("selected", text)
 		expect(mocks.append).not.toHaveBeenCalled()
 		expect(mocks.abort).not.toHaveBeenCalled()
@@ -75,12 +92,12 @@ it.each(["", "  ", "\n\t"])(
 )
 
 it("an empty transcript preserves the pending reply for a previously submitted message", async () => {
-	mocks.running.mockReturnValue(true)
+	mocks.active.mockResolvedValue({ status: "running" })
 	await submitVoiceCommand("selected", "Actual words")
 	await submitVoiceCommand("selected", "   ")
-	mocks.running.mockReturnValue(false)
+	mocks.active.mockResolvedValue(null)
 	mocks.onComplete.mock.calls[0][0]({ sessionId: "selected" })
-	await Promise.resolve()
+	await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledOnce())
 	expect(mocks.append).toHaveBeenCalledOnce()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
@@ -100,15 +117,15 @@ it("refuses missing, locked or archived chats before writing a message", async (
 it("persists utterances while a reply finishes and starts one follow-up autonomously", async () => {
 	const unsubscribe = vi.fn()
 	mocks.onComplete.mockReturnValue(unsubscribe)
-	mocks.running.mockReturnValue(true)
+	mocks.active.mockResolvedValue({ status: "running" })
 	await submitVoiceCommand("selected", "First")
 	await submitVoiceCommand("selected", "Second")
 	expect(mocks.append).toHaveBeenCalledTimes(2)
 	expect(mocks.start).not.toHaveBeenCalled()
 	expect(mocks.onComplete).toHaveBeenCalledOnce()
-	mocks.running.mockReturnValue(false)
+	mocks.active.mockResolvedValue(null)
 	mocks.onComplete.mock.calls[0][0]({ sessionId: "selected" })
-	await Promise.resolve()
+	await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledOnce())
 	expect(unsubscribe).toHaveBeenCalledOnce()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })

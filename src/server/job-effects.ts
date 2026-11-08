@@ -365,20 +365,19 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 				return lightingEffect(effect as { method: unknown; args?: unknown[] }, signal)
 			}
 
-			if (effect?.kind === "model-completion" || effect?.kind === "subconscious-completion") {
+			if (effect?.kind === "subconscious-completion") {
 				const { createChatCompletion } = await import("$lib/server/llm/native-request")
-				const subconscious = effect.kind === "subconscious-completion"
-				const release = subconscious
-					? (await import("$lib/server/integrations/subconcious-activity")).trackSubconciousInference()
-					: (await import("$lib/server/core/agent-busy")).beginAgentWork("review", "isolated-agent")
-				const started = subconscious ? performance.now() : 0
+				const release = (
+					await import("$lib/server/integrations/subconcious-activity")
+				).trackSubconciousInference()
+				const started = performance.now()
 				try {
 					const completion = await createChatCompletion(
 						effect.client as Parameters<typeof createChatCompletion>[0],
 						effect.params as Parameters<typeof createChatCompletion>[1],
 						{ signal, maxRetries: 0 },
 					)
-					return subconscious ? { completion, elapsed_ms: performance.now() - started } : completion
+					return { completion, elapsed_ms: performance.now() - started }
 				} finally {
 					release()
 				}

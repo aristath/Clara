@@ -18,8 +18,13 @@ import (
 
 func TestNativeToolModelRetainsAcceptedCompletionThroughPublicationRepair(t *testing.T) {
 	var requests atomic.Int32
+	var h *Handler
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
+		work := h.nativeAgentWork()
+		if len(work) != 1 || objectValue(work[0]).Get("kind") != "review" || objectValue(work[0]).Get("id") != "isolated-agent" {
+			t.Error("native isolated inference did not retain its busy lifetime", work)
+		}
 		input, err := readBody(r)
 		request := objectValue(input)
 		if err != nil || request.Get("model") != "selected-model" || request.Get("stream") != false || request.Get("max_tokens") != float64(32768) || request.Get("reasoning_effort") != "configured" {
@@ -34,7 +39,10 @@ func TestNativeToolModelRetainsAcceptedCompletionThroughPublicationRepair(t *tes
 	var publicationUnavailable atomic.Bool
 	publicationUnavailable.Store(true)
 	ready := make(chan struct{}, 1)
-	h := New(t.TempDir(), t.TempDir(), "user-1", func(_ context.Context, action, _ string, value any) (any, error) {
+	h = New(t.TempDir(), t.TempDir(), "user-1", func(_ context.Context, action, _ string, value any) (any, error) {
+		if action == "contextProvider" && objectValue(value).Get("provider") == "agent-work-change" {
+			return nil, nil // Data-only busy wakeup; inference stays native.
+		}
 		if action != "domainObservations" {
 			t.Errorf("native model delegated transport to %s", action)
 		}
@@ -75,6 +83,9 @@ func TestNativeToolModelRetainsAcceptedCompletionThroughPublicationRepair(t *tes
 		publicationUnavailable.Store(false)
 		t.Fatal("model did not reach local publication repair")
 	}
+	if work := h.nativeAgentWork(); len(work) != 0 {
+		t.Fatal("completed inference remained busy during local publication repair", work)
+	}
 	cancel() // Cancellation cannot discard the model's already returned result.
 	publicationUnavailable.Store(false)
 	var original *j.Object
@@ -92,6 +103,9 @@ func TestNativeToolModelRetainsAcceptedCompletionThroughPublicationRepair(t *tes
 	replay, err := x.nativeToolModel(context.Background(), recovered, effect, "original-model")
 	if err != nil || !j.DeepEqual(original, replay) || requests.Load() != 1 || objectValue(replay.Get("failure")) != nil {
 		t.Fatal("publication recovery repeated or discarded the completion", replay, err, requests.Load())
+	}
+	if work := h.nativeAgentWork(); len(work) != 0 {
+		t.Fatal("receipt replay acquired another model lifetime", work)
 	}
 	choices := values(objectValue(replay.Get("value")).Get("choices"))
 	if objectValue(replay.Get("value")).Get("id") != "original-completion" || len(choices) != 1 || objectValue(objectValue(choices[0]).Get("message")).Get("content") != "Accepted α🐾 response" {
@@ -115,7 +129,10 @@ func TestNativeToolModelRetainsProviderFailureWithoutAnotherRequest(t *testing.T
 		fmt.Fprint(w, body)
 	}))
 	defer server.Close()
-	h := New(t.TempDir(), t.TempDir(), "user-1", func(_ context.Context, action, _ string, _ any) (any, error) {
+	h := New(t.TempDir(), t.TempDir(), "user-1", func(_ context.Context, action, _ string, value any) (any, error) {
+		if action == "contextProvider" && objectValue(value).Get("provider") == "agent-work-change" {
+			return nil, nil // Data-only busy wakeup; inference stays native.
+		}
 		if action != "domainObservations" {
 			t.Errorf("native model delegated transport to %s", action)
 		}
@@ -136,5 +153,8 @@ func TestNativeToolModelRetainsProviderFailureWithoutAnotherRequest(t *testing.T
 	problem := objectValue(second.Get("failure"))
 	if err != nil || calls.Load() != 1 || !j.DeepEqual(first, second) || problem.Get("status") != float64(503) || problem.Get("body") != body || !strings.Contains(stringValue(problem.Get("message")), "Original model transport failure") {
 		t.Fatal("provider failure was changed or repeated", string(j.Encode(first)), string(j.Encode(second)), err, calls.Load())
+	}
+	if work := h.nativeAgentWork(); len(work) != 0 {
+		t.Fatal("failed inference did not release its native busy lifetime", work)
 	}
 }

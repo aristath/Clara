@@ -14,6 +14,9 @@ func (h *Handler) conversationRun(ctx context.Context, user, session string) (*j
 	if err := h.restoreObservations(ctx); err != nil {
 		return nil, err
 	}
+	if err := h.bindConversationExecution(ctx); err != nil {
+		return nil, err
+	}
 	return h.liveRuns.Lookup(user, session, "")
 }
 
@@ -21,6 +24,9 @@ func (h *Handler) conversationRun(ctx context.Context, user, session string) (*j
 // select a replacement run that accepted newer input in the same conversation.
 func (h *Handler) conversationStopTarget(user, session string, includeRunJobs bool) (*j.Object, error) {
 	if err := h.restoreObservations(h.done); err != nil {
+		return nil, err
+	}
+	if err := h.bindConversationExecution(h.done); err != nil {
 		return nil, err
 	}
 	run, err := h.selectLiveChat(user, session, "", true)
@@ -32,7 +38,7 @@ func (h *Handler) conversationStopTarget(user, session string, includeRunJobs bo
 		return nil, err
 	}
 	var runID any
-	if run.Get("status") == "running" {
+	if includeRunJobs || run.Get("status") == "running" {
 		runID = run.Get("id")
 	}
 	ids := []any{}
@@ -43,6 +49,73 @@ func (h *Handler) conversationStopTarget(user, session string, includeRunJobs bo
 		}
 	}
 	return j.New("runId", runID, "jobs", ids), nil
+}
+
+// Reads and cancellation concern the surviving Go lifetime. Replacing its
+// physical observer can wait for native inference; cancellation must reach that
+// same inference before waiting for a transport handoff.
+func (h *Handler) bindConversationExecution(ctx context.Context) error {
+	h.executionMu.Lock()
+	x := h.execution
+	h.executionMu.Unlock()
+	if x != nil {
+		return h.bindLiveExecution(ctx, x)
+	}
+	h.liveHostMu.Lock()
+	defer h.liveHostMu.Unlock()
+	if h.chatBound != "" {
+		return nil
+	}
+	return h.bindNativeChatRuns(ctx)
+}
+
+// Deletion reserves the conversation before entering here. Stop its accepted
+// jobs and wait for the native model and lease cleanup, including a recent run
+// whose terminal event was published before its cleanup finished.
+func (h *Handler) stopConversationExecution(ctx context.Context, user, session string) error {
+	for {
+		target, err := h.conversationStopTarget(user, session, true)
+		if err != nil {
+			return err
+		}
+		if len(values(target.Get("jobs"))) > 0 {
+			h.executionMu.Lock()
+			missing := h.execution == nil
+			h.executionMu.Unlock()
+			if missing {
+				if _, err := h.bindChatExecution(ctx, user, j.New()); err != nil {
+					return err
+				}
+			}
+		}
+		if err := h.abortConversationTarget(ctx, user, session, target, true); err != nil {
+			return err
+		}
+		if err := h.cancelConversationJobs(ctx, user, values(target.Get("jobs"))); err != nil {
+			return err
+		}
+		if id := stringValue(target.Get("runId")); id != "" {
+			if err := h.waitChatRun(ctx, user, id); err != nil {
+				return err
+			}
+		}
+		// Older terminal runs may still be releasing their MCP leases even
+		// after a newer reply starts or their reconnect replay has expired.
+		if err := h.waitChatSession(ctx, user, session); err != nil {
+			return err
+		}
+		jobs, err := h.jobCall(user, "sessionJobs", session)
+		if err != nil {
+			return err
+		}
+		pending := false
+		for _, value := range values(jobs) {
+			pending = pending || !executionTerminal(objectValue(value))
+		}
+		if !pending {
+			return nil
+		}
+	}
 }
 
 func (h *Handler) abortConversationTarget(ctx context.Context, user, session string, target *j.Object, cleared bool) error {

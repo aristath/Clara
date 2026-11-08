@@ -1,12 +1,51 @@
 package domains
 
 import (
+	"errors"
 	"math"
+	"net/http"
 	"path/filepath"
 
 	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+// The public endpoint shares the native launch and replay stream owners. Bind
+// the current Go lifetime before reading busy facts restored from an older Core.
+func (h *Handler) postChatHTTP(w http.ResponseWriter, r *http.Request, user string) error {
+	if err := h.bindConversationExecution(r.Context()); err != nil {
+		return failure{503, err.Error()}
+	}
+	if err := h.cleanupChatRuns(r.Context()); err != nil {
+		return failure{503, err.Error()}
+	}
+	input, err := body(r)
+	if err != nil {
+		return err
+	}
+	input, err = h.prepareChatRequest(user, input)
+	if err != nil {
+		return err
+	}
+	run, err := h.startPersistentChat(r.Context(), user, "", input)
+	if err != nil {
+		var denied *conversations.ChatRequestError
+		var busy *conversations.RunAdmissionError
+		var unavailable *conversations.JobStorageError
+		switch {
+		case errors.As(err, &denied):
+			return failure{denied.Status, denied.Message}
+		case errors.As(err, &busy):
+			return failure{409, err.Error()}
+		case errors.As(err, &unavailable), errors.Is(err, conversations.ErrJobDetached):
+			return failure{503, err.Error()}
+		default:
+			return err
+		}
+	}
+	h.runHTTP(w, r, user, stringValue(run.Get("id")), false, -1)
+	return nil
+}
 
 // Public requests carry user input, never the follow-up dispatcher's provenance.
 // The execution owner's atomic admission remains the final authority after these
@@ -40,6 +79,12 @@ func (h *Handler) prepareChatRequest(user string, input *j.Object) (*j.Object, e
 	}
 	run, err := h.liveRuns.Lookup(user, session, "")
 	if err != nil {
+		// Lookup only lacks an observation when this exact conversation already
+		// has an active registration. It is busy throughout retained publication.
+		var pending *conversations.JobStorageError
+		if errors.As(err, &pending) {
+			return nil, failure{409, "Chat run already in progress"}
+		}
 		return nil, err
 	}
 	if run != nil {

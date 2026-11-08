@@ -12,7 +12,7 @@ it("keeps original input out of steering and deduplicates a steer while delivery
 	runWithUserContext("queue-steer-invariant", async () => {
 		fixtureSession(chatStore(), "a")
 		const input = { sessionId: "a", requestId: "original", content: textContent("First") }
-		const receipt = queueChatMessage(input)
+		const receipt = await queueChatMessage(input)
 		const claim = getToolJobStore().files.request<{ run: { runId: string } }>("queuePlan", {
 			sessionId: "a",
 			privateEnabled: true,
@@ -26,9 +26,9 @@ it("keeps original input out of steering and deduplicates a steer while delivery
 			expect((await drainSteeringQueue(run)).map((message) => message.messageId)).toEqual([messageId])
 			expect(await trySteerChatMessage(steer)).toBe(messageId)
 			expect(run.steeringQueue).toEqual([])
-			expect(getChatQueueState("a").pendingSteerIds).toEqual([messageId])
+			expect((await getChatQueueState("a")).pendingSteerIds).toEqual([messageId])
 			await emitRunSteer(run, [messageId], run.assistantMessageId)
-			expect(getChatQueueState("a").pendingSteerIds).toEqual([])
+			expect((await getChatQueueState("a")).pendingSteerIds).toEqual([])
 			expect(await trySteerChatMessage(steer)).toBe(messageId)
 			expect(run.steeringQueue).toEqual([])
 			expect(queueReceipt("original")?.id).toBe(receipt.id)
@@ -42,7 +42,7 @@ it("isolates identical conversation, queue and request identities across account
 		for (const user of ["queue-account-a", "queue-account-b"])
 			await runWithUserContext(user, async () => {
 				fixtureSession(chatStore(), "same")
-				queueChatMessage({ sessionId: "same", requestId: "same", content: textContent(user) })
+				await queueChatMessage({ sessionId: "same", requestId: "same", content: textContent(user) })
 				const claim = getToolJobStore().files.request<{
 					run: { runId: string; body: { messages: { content: unknown }[] } }
 				}>("queuePlan", { sessionId: "same", privateEnabled: true }).run

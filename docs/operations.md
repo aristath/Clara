@@ -16,16 +16,22 @@ auth/profile, settings, identity, instructions, workspace, agenda, cooking and
 conversation owners. Go also owns tool dispatch, live job registrations,
 host-wide resource leases, supervision, cancellation and result settlement.
 Node retains JavaScript playbooks, background/device hosts and physical callbacks.
-Go owns live chat state, activity, transcript delivery and public subscriptions.
+Go owns chat admission, foreground and isolated model requests, queue dispatch,
+activity, transcript delivery and public subscriptions.
 Its physical callback handles retain accepted invocations and raw outcomes
 until the Go owner and result caller acknowledge canonical publication.
 A Go-only restart never runs Node's explicit pre-start/stop/post-stop commands.
 The legacy unit is static and is pulled in by Go, rather than independently enabled.
 
 Go drains ordinary HTTP and closes upgraded tunnels. A Go-only restart detaches
-execution observers and checkpoints native state; the replacement reattaches to
-the surviving physical handles without redispatching accepted actions or releasing
-their resources. Both processes have a 25-second application shutdown budget
+execution observers and checkpoints native state. Remaining Node physical actions
+retain their handles and accepted outcomes for reattachment. Go-owned model
+connections do not survive Go process loss: foreground runs become interrupted
+with accepted partial output preserved; unfinished isolated model exchanges remain
+unknown and are never automatically repeated. A returned isolated-model completion
+is retained before presentation, so local publication repair reuses that exact
+answer. A physical Node replacement leaves Go-owned foreground models alive and
+drains isolated-model receipts before replacing their job observer. Both processes have a 25-second application shutdown budget
 within their 30-second service stop timeout. A full release waits for useful work
 and drains execution before stopping both owners; a replaced connection is not
 an application cancellation command.
@@ -184,7 +190,8 @@ Keep Go's stores and Node's private callback listener alive until accepted work
 has settled. Install both updated unit templates and reload the user daemon
 when changing this ordering. Node shutdown stops admissions and drains the Go
 execution host before closing its callback listener and integrations. Restarting
-Go alone preserves physical invocations for the replacement execution owner.
+Go alone preserves the remaining Node physical invocations for the replacement
+execution owner; it does not preserve Go-owned model connections.
 
 Then prove the effective unit/process started the intended build, authenticated
 health/affected API behavior, and the web bundle actually served. Build success,

@@ -465,7 +465,7 @@ func (h *LiveRuns) Call(ctx context.Context, q *Object) *Object {
 	if command == "cleanup" {
 		retired, err := h.Cleanup(ctx, liveNow(q))
 		if err != nil {
-			return liveError(err)
+			return liveError(err).Merge(New("value", retired))
 		}
 		return New("value", retired)
 	}
@@ -805,6 +805,17 @@ func (h *LiveRuns) command(ctx context.Context, r *liveRun, q *Object) (any, err
 	if !r.ready {
 		return nil, JobStorageUnavailable("Chat run registration is awaiting recovery")
 	}
+	if command == "history-cleared" {
+		s.Set("historyCleared", true)
+		s.Set("acceptingSteers", false)
+		s.Set("pendingMessageEvents", []any{})
+		r.reconcile = false
+		if r.timer != nil {
+			r.timer.Stop()
+			r.timer = nil
+		}
+		return true, nil
+	}
 	if r.reconcile {
 		// A lost timer reply may have saved this batch without returning its
 		// newer content hash. Reconcile it before appending another chunk.
@@ -823,9 +834,6 @@ func (h *LiveRuns) command(ctx context.Context, r *liveRun, q *Object) (any, err
 			s.Set("shutdown", true)
 			s.Set("acceptingSteers", false)
 		}
-		return true, nil
-	case "history-cleared":
-		s.Set("historyCleared", true)
 		return true, nil
 	case "phase":
 		s.Set("phase", q.Get("phase"))
@@ -904,7 +912,7 @@ func (h *LiveRuns) command(ctx context.Context, r *liveRun, q *Object) (any, err
 	case "finish":
 		return h.finish(r, q)
 	}
-	if s.Get("status") != "running" || s.Has("finishing") {
+	if s.Get("status") != "running" || s.Has("finishing") || s.Get("historyCleared") == true {
 		return false, nil
 	}
 	switch command {

@@ -118,8 +118,11 @@ func (h *Handler) liveRunCall(ctx context.Context, input *j.Object) (reply *j.Ob
 		request.Set("callId", id)
 	}
 	reply = h.liveRuns.Call(ctx, request)
-	if request.Get("command") == "cleanup" && !reply.Has("error") {
+	if request.Get("command") == "cleanup" {
 		h.forgetChatRuns(values(reply.Get("value")))
+		if reply.Has("error") {
+			reply.Del("value")
+		}
 	}
 	if request.Get("command") == "abort" && reply.Get("value") == true {
 		go h.cancelLiveRunJobs(user, stringValue(request.Get("id")))
@@ -162,6 +165,14 @@ func (h *Handler) bindLiveExecution(ctx context.Context, x *executionRuntime) er
 		h.chatBound = x.node
 		return nil
 	}
+	if err := h.bindNativeChatRuns(ctx); err != nil {
+		return err
+	}
+	h.chatBound = x.node
+	return nil
+}
+
+func (h *Handler) bindNativeChatRuns(ctx context.Context) error {
 	states, err := h.liveRuns.States("")
 	if err != nil {
 		return err
@@ -183,7 +194,6 @@ func (h *Handler) bindLiveExecution(ctx context.Context, x *executionRuntime) er
 		// conversation must not block the new host's unrelated useful work.
 		log.Printf("Interrupted chat publication will retry: %v", err)
 	}
-	h.chatBound = x.node
 	return nil
 }
 

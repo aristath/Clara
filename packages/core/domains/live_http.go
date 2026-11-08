@@ -76,7 +76,7 @@ func (h *Handler) liveHTTP(w http.ResponseWriter, r *http.Request, user string, 
 		return
 	}
 	if r.Method == "GET" {
-		if _, err := h.liveRuns.Cleanup(r.Context(), float64(time.Now().UnixMilli())); err != nil {
+		if err := h.cleanupChatRuns(r.Context()); err != nil {
 			jsonResponse(w, 503, j.New("message", err.Error()))
 			return
 		}

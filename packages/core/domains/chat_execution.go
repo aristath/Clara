@@ -49,36 +49,7 @@ func (h *Handler) chatExecutionCall(ctx context.Context, input *j.Object) *j.Obj
 		}
 		return j.New("result", state)
 	}
-	if input.Get("command") != "execute" {
-		return fileReply(nil, errors.New("Unknown chat execution operation"))
-	}
-	_, err = h.chatExecutionOwner(ctx, user, input)
-	if err != nil {
-		return executionFailure(input, err)
-	}
-	id := stringValue(input.Get("id"))
-	body := objectValue(input.Get("body"))
-	state, err := h.liveRuns.Snapshot(user, id)
-	if err != nil {
-		return fileReply(nil, err).Merge(j.New("next", input, "delay", 250))
-	}
-	if state == nil || state.Get("sessionId") != stringValue(body.Get("sessionId")) {
-		return fileReply(nil, errors.New("Chat run does not belong to this request"))
-	}
-	if state.Get("status") != "running" {
-		return j.New("result", nil)
-	}
-	if state.Get("executionHost") != h.chatOwner {
-		return j.New("next", input, "delay", 250)
-	}
-	call := h.chatInvocation(user, id, body)
-	// Disconnecting this observation cannot cancel the native model or job.
-	select {
-	case <-call.done:
-		return j.New("result", nil)
-	case <-ctx.Done():
-		return fileReply(nil, context.Cause(ctx))
-	}
+	return fileReply(nil, errors.New("Unknown chat execution operation"))
 }
 
 func chatExecutionFailure(input *j.Object, err error) *j.Object {

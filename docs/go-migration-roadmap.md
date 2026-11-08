@@ -293,17 +293,22 @@ around the existing conversations, context, response, MCP and process packages.
 - [ ] **M3.7** Move chat queue admission/dispatch, title requests, compaction and
       recall model invocation, background scheduling and publication. Keep newer
       queued input runnable across history edits and retain source-bound guards.
+      Qualified dependency `6668c70d` is integrated into the M3.8 worktree;
+      the joint main integration and production release remain pending.
 - [ ] **M3.8** Cut over normal chat, generic agents and tool jobs together at a
       drained boundary. Exercise foreground chat, delegated work, queued sends,
       edit/delete during a run, reconnect, cancellation and recovery in the release.
-      Depends on the qualified
-      M3.7 handoff; preparation does not transfer its active scheduling ownership.
+      Qualified M3.7 commit
+      `6668c70d` is integrated; final integrated qualification and release remain pending.
       [Preparation boundary and remaining cutover](go-chat-cutover-handoff.md).
-      Isolated model activation awaits M3.7 busy tracking.
+      Independent preparation qualified as `a9dc1b85`: normal hooks passed
+      3,751 unit and 163 browser tests plus native race/vet, types, lint, docs and
+      build. M3.7 has consumed this dependency; the full cutover remains unfinished.
 
 Do not serialize TS function closures into a Go scheduler. The Go execution host
-now owns tool dispatch, resource leases and live run state; Node retains model
-handles and broader chat scheduling until the remaining M3 handoffs. Any temporary Go/legacy
+owns tool dispatch, resource leases, live run state and model invocation in the
+integrated M3.7/M3.8 candidate. Node retains the documented M4/M5 capabilities.
+Any temporary Go/legacy
 invocation boundary uses data, stable invocation IDs and outcomes.
 For nested Go jobs → legacy playbooks → Go child jobs, preserve parent linkage,
 coordinator exemptions, cancellation and result receipts; test for deadlock and

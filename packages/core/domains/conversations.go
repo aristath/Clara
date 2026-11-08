@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -49,16 +50,23 @@ func (h *Handler) conversationRead(fields *j.Object, command string) (any, error
 
 func (h *Handler) conversationSnapshot(ctx context.Context, user string) (*j.Object, error) {
 	state := j.New("directory", filepath.Join(h.root, "users", user, "chats"), "userId", user)
-	value, err := h.callback(ctx, "conversationContext", user, nil)
+	_, err := h.callback(ctx, "conversationContext", user, nil)
 	if err != nil {
 		return nil, err
 	}
-	if observed, ok := value.(*j.Object); ok {
-		h.conversations.BindHost(stringValue(observed.Get("executionHost")))
+	if err := h.bindConversationExecution(ctx); err != nil {
+		return nil, err
 	}
 	runs, err := h.liveRuns.Running(user)
-	if err != nil {
-		return nil, err
+	for err != nil {
+		var pending *conversations.JobStorageError
+		if !errors.As(err, &pending) {
+			return nil, err
+		}
+		if err := executionPause(ctx, 250*time.Millisecond, nil); err != nil {
+			return nil, err
+		}
+		runs, err = h.liveRuns.Running(user)
 	}
 	sessions := []any{}
 	for _, value := range runs {

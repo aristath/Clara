@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest"
 import { chmodSync, renameSync } from "node:fs"
 const mocks = vi.hoisted(() => ({
 	start: vi.fn<
-		(body: import("../chat/execution").ChatRequestBody & { sessionId: string }) => {
+		(body: import("../chat/runner").ChatRequestBody & { sessionId: string }) => {
 			run: { id: string; abort: AbortController; status: string; assistantContent: string; toolParts: unknown[] }
 			completion: Promise<void>
 		}

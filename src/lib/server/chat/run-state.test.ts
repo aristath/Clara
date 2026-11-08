@@ -206,12 +206,19 @@ it("retains native foreground outcomes through process loss and storage repair w
 				expect(after).not.toBe(before)
 				const reply = await domainQueryAsync({
 					domain: "chat-execution",
-					command: "execute",
+					command: "start",
 					user: original.userId,
 					id: original.id,
 					body: { sessionId: "chat", messages: [] },
 				})
 				if (reply.error) throw new Error(reply.error)
+				const completed = await domainQueryAsync({
+					domain: "chat-execution",
+					command: "wait",
+					user: original.userId,
+					id: original.id,
+				})
+				if (completed.error) throw new Error(completed.error)
 			},
 			() => {
 				expect(original.status).toBe("running")

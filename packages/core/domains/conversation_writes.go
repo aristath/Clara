@@ -105,7 +105,7 @@ func (h *Handler) conversationWrite(input *j.Object) *j.Object {
 		if err := h.rememberPublicWrite(h.done, user, next); err != nil {
 			return j.New("error", err.Error(), "next", next, "delay", 250)
 		}
-		if _, err := h.callback(h.done, "conversationStop", user, j.New("sessionId", q.Get("sessionId"), "wait", true)); err != nil {
+		if err := h.stopConversationExecution(h.done, user, stringValue(q.Get("sessionId"))); err != nil {
 			return j.New("error", err.Error(), "next", next, "delay", 250)
 		}
 		target, err := h.conversationState("mutation", q.Copy().Merge(j.New("command", "history-target", "deleting", true)))

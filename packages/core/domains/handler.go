@@ -242,7 +242,8 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		}
 		return true
 	}
-	owned := notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || path == "/api/memory/recall-preview" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	postChat := r.Method+" "+path == "POST /api/chat"
+	owned := postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || path == "/api/memory/recall-preview" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 
 	if !owned {
 		return false
@@ -351,6 +352,11 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		var streamed bool
 		status, value, err, streamed = h.mediaHTTP(w, r, user)
 		if streamed {
+			return true
+		}
+	} else if postChat {
+		err = h.postChatHTTP(w, r, user)
+		if err == nil {
 			return true
 		}
 	} else {

@@ -1,8 +1,7 @@
-import type { ChatRequestBody } from "./execution"
+import type { IncomingChatMessage } from "./messages"
 import { observeNativeChatRun, type ChatRun } from "./run-state"
 import { domainQueryAsync } from "../core/domain-client"
 
-export { executeChatRun, type ChatRequestBody } from "./execution"
 export {
 	abortChatRun,
 	cleanupRecentChatRuns,
@@ -16,6 +15,22 @@ export {
 	streamChatRun,
 	type ChatRun,
 } from "./run-state"
+
+export interface ChatRequestBody {
+	messages: IncomingChatMessage[]
+	agentId?: string
+	skillId?: string
+	temperature?: number
+	maxTokens?: number
+	/** Start a fresh reasoning-enabled assistant turn after this completed response. */
+	newThoughtMessageId?: number
+	/** Internal provenance for a self-scheduled continuation; never supplied by a user turn. */
+	followUp?: boolean
+	sessionId?: string
+	/** Internal durable restart checkpoint, supplied by the message dispatcher. */
+	resumeJobIds?: string[]
+	toolFailureIds?: number[]
+}
 
 export interface StartedChatRun {
 	run: ChatRun

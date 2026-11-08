@@ -212,7 +212,11 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 					// Formatting an already accepted diagnostic performs no action.
 					observing = publication
 				}
-				receipt, err = x.waitProvider(observing, job, operation, j.New("operation", "tool-effect", "job", job, "effect", effect))
+				if effect.Get("kind") == "model-completion" {
+					receipt, err = x.nativeToolModel(observing, next, effect, operation)
+				} else {
+					receipt, err = x.waitProvider(observing, job, operation, j.New("operation", "tool-effect", "job", job, "effect", effect))
+				}
 				if err == nil {
 					result, err = providerOutcome(receipt)
 				}

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { parseMarkdownChat, serializeMarkdownChat } from "./markdown"
 import { normalizeContent } from "@clara/shared"
-import type { ChatRequestBody } from "./execution"
+import type { ChatRequestBody } from "./runner"
 const harness = vi.hoisted(() => ({ calls: [] as unknown[] }))
 vi.mock("./runner", async () => {
 	const state = await import("./run-state")
@@ -170,7 +170,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 				await record(runFollowUpTick)
 				if (change === "reply") chatStore().appendMessage("chat", "user", normalizeContent("I am back"))
 				if (change === "queued")
-					queueChatMessage({
+					await queueChatMessage({
 						sessionId: "chat",
 						requestId: "queued-user",
 						content: normalizeContent("I am back"),
