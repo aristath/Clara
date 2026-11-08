@@ -430,6 +430,22 @@
 													<span>Rename</span>
 												</button>
 												<button
+													type="button"
+													:disabled="chat.locked || !!chat.history_error"
+													@click="manage($event,'count',chat)"
+												>
+													<svg
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="1.5"
+														aria-hidden="true"
+													>
+														<path d="M9 3 7 21M17 3l-2 18M3 9h18M2 15h18" />
+													</svg>
+													<span>Count context</span>
+												</button>
+												<button
 													:class="chat.archived_at ? 'button-green' : 'button-amber'"
 													type="button"
 													@click="manage($event,'archive',chat)"

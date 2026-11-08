@@ -406,14 +406,15 @@
 		},
 		get contextLabel() {
 			return (
-				"Inspect context. " +
+				"Count context. " +
 				(this.contextCounter?.detail ?? "No context usage reported yet") +
-				". Last reported request; unsent drafts are not included."
+				(this.contextCounter?.explanation ?? "") +
+				". Unsent drafts are not included."
 			)
 		},
 		openContext() {
 			if (this.contextCounter && !this.$store.chatView.busy)
-				this.$dispatch("manage-chat", { action: "context", session: this.$store.chatView.current.session })
+				this.$dispatch("manage-chat", { action: "count", session: this.$store.chatView.current.session })
 		},
 		profile: null,
 		canInspect: false,

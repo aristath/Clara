@@ -154,14 +154,23 @@ seen merely because a message fetch, background tab, or sidebar is open.
 
 ## Chat history actions
 
-On chat pages, the systembar shows the last model-reported context usage, for
-example **42k / 128k · 33%**. Tap the counter to open **Inspect context**. The
-limit uses the configured/model context window; an em dash means usage has not
-been reported yet. This is the last request's usage, including its input and
-output tokens, not a live estimate of an unsent draft. Tool continuations can
-update the count, and a later request after compaction can reduce it. The last
-reported count is remembered per chat in this browser. Clearing a chat or
-changing its model clears the old count. Locked chats hide the counter.
+On chat pages, the systembar shows context usage, for example
+**42k / 128k · 33%**. Clara measures the current prepared input after history and
+recall are ready, using the loaded model's tokenizer and chat template. This
+includes current instructions, recalled memories, tool definitions and retained
+history (including media); it excludes unsent drafts. The measurement is cached
+in the open view until its history, model or context settings change. Tap the
+counter for the exact count, model and measurement time, or **Refresh count** to
+include newer external instructions, memories or model configuration.
+
+The sidebar's **Count context** action measures any unlocked chat, including
+inactive and archived chats, without navigating to it, generating a reply or
+marking messages read. Counting never loads or switches models. A cold model,
+reserved GPU or unsupported tokenizer produces an explanation rather than zero.
+Until a measurement is available, the footer retains the last model-reported
+request usage (input plus output), labelled in its tooltip. That reported value
+is remembered per chat in this browser; clearing a chat or changing its model
+clears it. Locked chats hide the counter and reject counting requests.
 
 The chat options menu offers **Export Markdown** and **Export PDF**. Both download
 the complete saved conversation, including older messages hidden behind **Load

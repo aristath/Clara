@@ -8,12 +8,13 @@ export async function previewChatContext(
 	signal: AbortSignal,
 	agentId?: string,
 	temperature?: number,
+	countTokens?: boolean,
 ): Promise<ChatContextSnapshot> {
 	const reply = await domainQueryAsync<ChatContextSnapshot>(
 		{
 			domain: "chat-background",
 			command: "preview-context",
-			body: { sessionId, messages: [], agentId, temperature },
+			body: { sessionId, messages: [], agentId, temperature, ...(countTokens ? { countTokens: true } : {}) },
 		},
 		undefined,
 		signal,

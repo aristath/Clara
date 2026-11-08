@@ -513,9 +513,20 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					...jsonInit("POST", {}),
 					signal,
 				}),
-			context: (id: string, source: "sent" | "preview" = "sent", temperature?: number, signal?: AbortSignal) =>
+			context: (
+				id: string,
+				source: "sent" | "preview" = "sent",
+				temperature?: number,
+				signal?: AbortSignal,
+				countTokens = false,
+			) =>
 				request<{ snapshot: import("./chat-context").ChatContextSnapshot | null }>(
-					`/api/sessions/${encodeURIComponent(id)}/context?source=${source}${temperature === undefined ? "" : `&temperature=${temperature}`}`,
+					`/api/sessions/${encodeURIComponent(id)}/context?source=${source}${temperature === undefined ? "" : `&temperature=${temperature}`}${countTokens ? "&count=1" : ""}`,
+					{ signal },
+				),
+			countContext: (id: string, signal?: AbortSignal) =>
+				request<{ count: import("./chat-context").ChatContextCount }>(
+					`/api/sessions/${encodeURIComponent(id)}/context?source=preview&count=only`,
 					{ signal },
 				),
 			list: (archived = false, limit?: number) => {

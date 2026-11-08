@@ -65,6 +65,9 @@ export async function modelTestClient(
 			if (url.endsWith("/api/models")) return Response.json(models)
 			if (url.endsWith("/api/aliases")) return Response.json([])
 		}
+		// Metadata and tokenizer requests must never reach the completion fixture.
+		if (typeof url === "string" && !new URL(url).pathname.endsWith("/chat/completions"))
+			return Response.json({ error: "Fixture model endpoint unavailable" }, { status: 404 })
 		if (!init?.body) return Response.json({ error: "Fixture model metadata unavailable" }, { status: 404 })
 		const request = JSON.parse(init?.body as string) as OpenAI.Chat.ChatCompletionCreateParamsStreaming
 		try {

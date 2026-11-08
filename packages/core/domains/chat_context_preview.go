@@ -66,6 +66,48 @@ func (h *Handler) previewChatContext(ctx context.Context, user string, body *j.O
 	if err != nil {
 		return nil, err
 	}
-	return j.New("template", objectValue(c.frame.Get("template")).Get("source"), "memoryOmissions", selected.Get("memoryOmissions"),
-		"source", "preview", "capturedAt", float64(time.Now().UnixMilli()), "request", response.NormalizeRequest(request)), nil
+	request = response.NormalizeRequest(request)
+	snapshot := j.New("template", objectValue(c.frame.Get("template")).Get("source"), "memoryOmissions", selected.Get("memoryOmissions"),
+		"source", "preview", "capturedAt", float64(time.Now().UnixMilli()), "request", request)
+	if body.Get("countTokens") == true {
+		snapshot.Set("tokenCount", countChatContext(ctx, c.settings, request, window))
+	}
+	return snapshot, nil
+}
+
+// An unavailable tokenizer must not hide the assembled context or be reported
+// as an empty prompt. The router endpoint only pins already loaded instances.
+func countChatContext(ctx context.Context, settings, request *j.Object, window float64) *j.Object {
+	count := j.New("tokens", nil, "model", request.Get("model"), "contextWindow", window, "capturedAt", float64(time.Now().UnixMilli()))
+	value, err := response.Metadata(ctx, "metadata-router-request", j.New(
+		"client", response.ModelConnection(settings.Get("llmBaseUrl"), settings.Get("llmApiKey"), "normal"),
+		"path", "/api/token-count", "body", request, "timeoutMs", 35000))
+	if err != nil {
+		count.Set("error", "Token counting is temporarily unavailable: "+err.Error())
+		return count
+	}
+	reply := objectValue(value)
+	result := objectValue(reply.Get("body"))
+	if reply.Get("ok") != true {
+		message := stringValue(result.Get("error"))
+		if message == "" {
+			message = "The model router could not count this context. Check its token-counting support and retry."
+		}
+		count.Set("error", message)
+		return count
+	}
+	tokens := contextNumber(result.Get("tokens"))
+	if !j.SafeInteger(j.Number(result.Get("tokens"))) || tokens < 0 {
+		count.Set("error", "The model router did not return a token count")
+		return count
+	}
+	count.Set("tokens", tokens)
+	if model := stringValue(result.Get("model")); model != "" {
+		count.Set("model", model)
+	}
+	if discovered := contextNumber(result.Get("contextWindow")); discovered > 0 && discovered < window {
+		count.Set("contextWindow", discovered)
+	}
+	count.Set("capturedAt", float64(time.Now().UnixMilli()))
+	return count
 }

@@ -67,6 +67,10 @@ const updates = [],
 	regenerations = [],
 	audio = [],
 	contextReads = []
+const contextCounts = []
+let countedTokens = null
+let holdCount = false,
+	releaseCount
 const settings = {
 	defaultModel: "fixture-model",
 	reasoningLevels: ["low", "high"],
@@ -222,6 +226,24 @@ try {
 				recalls++
 				return recalls === 1 ? json({ message: "Recall temporarily unavailable" }, 503) : json({ ok: true })
 			}
+			if (url.searchParams.get("count") === "only") {
+				contextCounts.push(path)
+				if (holdCount)
+					await new Promise((resolve) => {
+						releaseCount = resolve
+					})
+				return json({
+					count: {
+						tokens: countedTokens,
+						model: "physical-model",
+						contextWindow: 128000,
+						capturedAt: Date.now(),
+						...(countedTokens === null
+							? { error: "Load the selected model to count its context tokens" }
+							: {}),
+					},
+				})
+			}
 			contextReads.push({
 				source: url.searchParams.get("source"),
 				temperature: url.searchParams.get("temperature"),
@@ -343,6 +365,7 @@ try {
 				chat.modelContexts = modelContexts
 				chat.session = { ...chat.session, chat_brain: brain }
 				chat.contextUsage = tokens === null ? null : { totalTokens: tokens }
+				chat.contextMeasurement = null
 			},
 			{ contextSize, modelContexts, brain, tokens },
 		)
@@ -410,7 +433,7 @@ try {
 	await page.getByRole("textbox", { name: "Message", exact: true }).fill("An unsent draft")
 	await counterText("42k / 128k · 33%")
 	await page.getByRole("textbox", { name: "Message", exact: true }).fill("")
-	assert.equal(contextReads.length, 0, "The counter must not assemble context or make model requests")
+	assert.equal(contextReads.length, 0, "Automatic counts do not download private context snapshots")
 	for (const width of [320, 390, 1280]) {
 		await page.setViewportSize({ width, height: 844 })
 		const box = await counter.boundingBox()
@@ -421,6 +444,31 @@ try {
 	}
 	await contextDetail(0, {}, "normal", null)
 	await counter.click()
+	await dialog.getByText("Load the selected model to count its context tokens", { exact: true }).waitFor()
+	countedTokens = 4321
+	await dialog.getByRole("button", { name: "Refresh count", exact: true }).click()
+	await dialog.getByText(/4,321 of 128,000 tokens · physical-model/).waitFor()
+	await counterText("4.3k / 128k · 3%")
+	assert.match(await counter.getAttribute("title"), /Prepared input for physical-model/)
+	const measuredCalls = contextCounts.length
+	await page.waitForTimeout(1200)
+	assert.equal(contextCounts.length, measuredCalls, "Polling must reuse an unchanged measured count")
+	assert.equal(
+		await page.evaluate(async () => {
+			const { default: Alpine } = await import("/vendor/alpine.min.js")
+			const chat = Alpine.store("chatView").current,
+				previous = chat.historyRevision
+			chat.historyRevision = previous + "-changed"
+			const text = chat.contextReadout.text
+			chat.historyRevision = previous
+			return text
+		}),
+		"—",
+		"History changes invalidate the prepared measurement immediately",
+	)
+	countedTokens = null
+	await contextDetail(0, {}, "normal", null)
+	await dialog.getByRole("button", { name: "Inspect context", exact: true }).click()
 	await dialog.getByText("Exact system context", { exact: true }).waitFor()
 	assert.ok((await dialog.locator("pre").allTextContents()).includes("Exact user context\nSecond line"))
 	assert.ok(
@@ -506,6 +554,22 @@ try {
 	await dialog.getByRole("button", { name: "Remove privacy", exact: true }).click()
 	await dialog.waitFor({ state: "hidden" })
 	assert.equal(session.private, false)
+	countedTokens = 4321
+	holdCount = true
+	await open("Count context")
+	while (!releaseCount) await page.waitForTimeout(10)
+	session.private = true
+	session.locked = true
+	await dialog.waitFor({ state: "hidden" })
+	await counter.waitFor({ state: "hidden" })
+	releaseCount()
+	holdCount = false
+	countedTokens = null
+	await page.waitForTimeout(50)
+	assert.equal(await dialog.isVisible(), false, "A late count cannot reopen a locked chat")
+	session.locked = false
+	session.private = false
+	await history.getByText("Private transcript sentinel", { exact: true }).waitFor()
 	await open("Inspect context")
 	await dialog.getByText("Exact system context", { exact: true }).waitFor()
 	session.private = true
@@ -644,6 +708,19 @@ try {
 	await page.goto(base + "/more")
 	await page.getByRole("heading", { name: "More", exact: true }).waitFor()
 	await counter.waitFor({ state: "hidden" })
+	countedTokens = 7654
+	await page.getByRole("button", { name: "Open menu", exact: true }).click()
+	await page.locator(".chat-session-options summary").first().click()
+	const inactiveUrl = page.url(),
+		activeId = await page.evaluate(() => localStorage.getItem("clara.activeSessionId"))
+	await page
+		.locator(".chat-session-options[open]")
+		.getByRole("button", { name: "Count context", exact: true })
+		.click()
+	await dialog.getByText(/7,654 of 128,000 tokens · physical-model/).waitFor()
+	assert.equal(page.url(), inactiveUrl)
+	assert.equal(await page.evaluate(() => localStorage.getItem("clara.activeSessionId")), activeId)
+	await dialog.getByRole("button", { name: "Close chat dialog", exact: true }).click()
 	assert.deepEqual(errors, [])
 	console.log(
 		"PASS: session management and privacy; remote lock clears transcript and inspector; settings, reasoning, advanced tools; context source/export; recall retry; live subscription; notifications; media metadata/retry, regenerate idempotency, display and delete; host audio/download; persona and temperature forwarding; mobile layout.",

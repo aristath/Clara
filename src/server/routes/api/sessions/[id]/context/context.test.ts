@@ -39,7 +39,26 @@ it("builds the requested preview with its agent, temperature and cancellation si
 	vi.mocked(previewChatContext).mockResolvedValue(preview)
 	const input = event("?source=preview&temperature=0.7")
 	expect(await (await GET(input)).json()).toEqual({ snapshot: preview })
-	expect(previewChatContext).toHaveBeenCalledWith(id, input.request.signal, "agent", 0.7)
+	expect(previewChatContext).toHaveBeenCalledWith(id, input.request.signal, "agent", 0.7, false)
+})
+it("counts an inactive chat without returning its prompt in a count-only response", async () => {
+	fixtureSession(chatStore(), id)
+	const count = { tokens: 42000, model: "test", contextWindow: 128000, capturedAt: 123 }
+	vi.mocked(previewChatContext).mockResolvedValue({ ...snapshot, source: "preview", tokenCount: count })
+	const input = event("?source=preview&count=only")
+	const response = await GET(input)
+	expect(await response.json()).toEqual({ count })
+	expect(response.headers.get("cache-control")).toBe("no-store")
+	expect(previewChatContext).toHaveBeenCalledWith(id, input.request.signal, undefined, undefined, true)
+})
+it("protects count-only requests with the same profile and unlock requirements", async () => {
+	fixtureSession(chatStore(), id)
+	await runWithUserContext("other-count-profile", async () => {
+		await expect(GET(event("?source=preview&count=only"))).rejects.toMatchObject({ status: 404 })
+	})
+	markSessionPrivate(id, "password")
+	await expect(GET(event("?source=preview&count=only"))).rejects.toMatchObject({ status: 423 })
+	expect(previewChatContext).not.toHaveBeenCalled()
 })
 it.each(["sent", "preview"])("protects %s context while private chats are locked", async (source) => {
 	fixtureSession(chatStore(), id)

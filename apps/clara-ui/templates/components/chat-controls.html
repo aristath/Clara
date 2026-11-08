@@ -302,6 +302,9 @@
 		<button type="button" :disabled="!chat.session || chat.session?.locked || busy" @click="openAction('context')">
 			Inspect context
 		</button>
+		<button type="button" :disabled="!chat.session || chat.session?.locked || busy" @click="openAction('count')">
+			Count context
+		</button>
 		<button
 			type="button"
 			:disabled="!chat.session || chat.running || busy"
@@ -350,6 +353,20 @@
 			<button type="button" aria-label="Close chat dialog" :disabled="busy" @click="close()">Close</button>
 		</div>
 		<p role="alert" class="danger" x-show="error" x-text="error"></p>
+		<div x-show="mode === 'count'">
+			<p x-text="target?.name"></p>
+			<p x-text="countDetail"></p>
+			<p>Includes current instructions, memories, tools and retained history. Unsent drafts are not included.</p>
+			<div class="dialog-actions">
+				<button
+					type="button"
+					:disabled="contextLoading"
+					@click="countContext()"
+					x-text="contextLoading ? 'Counting…' : 'Refresh count'"
+				></button>
+				<button type="button" @click="openAction('context', target)">Inspect context</button>
+			</div>
+		</div>
 		<form
 			x-show="['rename','protect','unlock','delete','clear','public'].includes(mode)"
 			@submit.prevent="submit()"
@@ -598,6 +615,21 @@
 		snapshot: null,
 		contextLoading: false,
 		contextController: null,
+		count: null,
+		get countDetail() {
+			if (this.contextLoading) return "Counting prepared context…"
+			if (!this.count) return "No token count available"
+			if (this.count.error || this.count.tokens === null) return this.count.error || "Token count unavailable"
+			return (
+				this.count.tokens.toLocaleString() +
+				" of " +
+				this.count.contextWindow.toLocaleString() +
+				" tokens · " +
+				this.count.model +
+				" · measured " +
+				new Date(this.count.capturedAt).toLocaleTimeString()
+			)
+		},
 		json: (value) => JSON.stringify(value, null, 2),
 		get canExport() {
 			return (
@@ -628,6 +660,7 @@
 				{
 					settings: "Chat settings",
 					context: "Clara’s context",
+					count: "Context tokens",
 					rename: "Rename chat",
 					protect: "Make chat private",
 					unlock: "Unlock private chat",
@@ -671,6 +704,7 @@
 			this.password = ""
 			this.confirmation = ""
 			this.snapshot = null
+			this.count = null
 			this.target = null
 			this.name = ""
 			this.error = ""
@@ -724,6 +758,7 @@
 			this.confirmation = ""
 			this.error = ""
 			this.snapshot = null
+			this.count = null
 			this.$refs.dialog.showModal()
 			this.$nextTick(() => {
 				if (action === "rename") this.$refs.dialog.querySelector('[aria-label="Chat name"]').focus()
@@ -732,6 +767,7 @@
 			})
 			if (action === "settings") void this.chat.loadChatSettings()
 			if (action === "context") void this.loadContext()
+			if (action === "count") void this.countContext()
 		},
 		async settled(action, target, value, write) {
 			try {
@@ -883,6 +919,32 @@
 				this.error = error.message
 			} finally {
 				this.busy = false
+			}
+		},
+		async countContext() {
+			this.contextController?.abort()
+			const controller = new AbortController(),
+				target = this.target,
+				view = this.$store.chatView.current,
+				key = view?.contextInputKey
+			this.contextController = controller
+			this.contextLoading = true
+			this.error = ""
+			try {
+				const { count } = await clara.sessions.countContext(target.id, controller.signal)
+				if (controller.signal.aborted) return
+				this.count = count
+				if (
+					view &&
+					view === this.$store.chatView.current &&
+					view.selectedId === target.id &&
+					key === view.contextInputKey
+				)
+					view.rememberContextCount(count, key)
+			} catch (error) {
+				if (!controller.signal.aborted) this.error = error.message
+			} finally {
+				if (this.contextController === controller) this.contextLoading = false
 			}
 		},
 		async loadContext() {
