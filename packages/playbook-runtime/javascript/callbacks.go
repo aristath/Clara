@@ -84,9 +84,14 @@ func (r *execution) wire(value goja.Value, path []any, missing *[][]any, ancesto
 func appendPath(path []any, key any) []any { return append(append([]any{}, path...), key) }
 
 func (r *execution) prepareCall(method string, arguments []goja.Value) (Arguments, error) {
-	request := Arguments{Args: make([]any, len(arguments)), Env: map[string]string{}}
+	request := Arguments{Args: make([]any, len(arguments)), Env: map[string]any{}}
 	for _, key := range r.env.Keys() {
-		request.Env[key] = jsString(r.env.Get(key))
+		value := r.env.Get(key)
+		if value == nil || goja.IsUndefined(value) {
+			request.Env[key] = nil
+		} else {
+			request.Env[key] = jsString(value)
+		}
 	}
 	for i, arg := range arguments {
 		// Prompt templates enumerate context and serialize each value separately;

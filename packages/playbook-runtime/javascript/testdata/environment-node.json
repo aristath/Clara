@@ -1,0 +1,19 @@
+{
+	"predecessor": "0f30d6c1c16c2bb7eb8f4d83d64691bff7548547",
+	"source": "process.env.M42_DROP=undefined; process.env.M42_NULL=null;\nprocess.env.M42_NUMBER=3; process.env.M42_FALSE=false; process.env.M42_TEXT='undefined';\ndelete process.env.M42_GONE;\nconst output=await run('probe.sh'); await finish({ok:true,text:output});",
+	"files": {
+		"probe.sh": "printf '%s|%s|%s|%s|%s|%s' \"${M42_DROP-<absent>}\" \"${M42_NULL-<absent>}\" \"${M42_NUMBER-<absent>}\" \"${M42_FALSE-<absent>}\" \"${M42_TEXT-<absent>}\" \"${M42_GONE-<absent>}\""
+	},
+	"inputs": {
+		"M42_DROP": "before",
+		"M42_GONE": "before"
+	},
+	"env": {
+		"M42_DROP": null,
+		"M42_NULL": "null",
+		"M42_NUMBER": "3",
+		"M42_FALSE": "false",
+		"M42_TEXT": "undefined"
+	},
+	"output": "{\"type\":\"playbook-result\",\"result\":{\"ok\":true,\"text\":\"<absent>|null|3|false|undefined|<absent>\"}}"
+}

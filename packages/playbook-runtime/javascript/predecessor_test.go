@@ -3,13 +3,76 @@ package javascript
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
+	process "github.com/aristath/go-process-runtime"
 	"github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestActualOrchestratorEnvironmentPredecessor(t *testing.T) {
+	data, err := os.ReadFile("testdata/environment-node.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Predecessor, Source, Output string
+		Files, Inputs               map[string]string
+		Env                         map[string]any
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if fixture.Predecessor != "0f30d6c1c16c2bb7eb8f4d83d64691bff7548547" {
+		t.Fatal("unexpected predecessor fixture")
+	}
+	options := script(t, fixture.Source, fixture.Files)
+	for key, value := range fixture.Inputs {
+		options.Env[key] = value
+	}
+	var output string
+	options.Callback = func(ctx context.Context, call Call) (any, error) {
+		args, err := call.Prepare(ctx)
+		if err != nil {
+			return nil, err
+		}
+		env := map[string]any{}
+		for key, value := range args.Env {
+			if strings.HasPrefix(key, "M42_") {
+				env[key] = value
+			}
+		}
+		if !reflect.DeepEqual(env, fixture.Env) {
+			return nil, fmt.Errorf("environment %#v, want predecessor %#v", env, fixture.Env)
+		}
+		switch call.Method {
+		case "run":
+			result, err := testSpawn(ctx, process.Command{File: "/bin/sh", Args: []string{filepath.Join(options.CWD, args.Args[0].(string))}, Cwd: options.CWD, Env: args.Env})
+			if err != nil {
+				return nil, err
+			}
+			if result.ExitCode == nil || *result.ExitCode != 0 {
+				return nil, fmt.Errorf("environment probe failed: %s", result.Stderr)
+			}
+			return string(result.Stdout), nil
+		case "finish":
+			output = string(jsonvalue.Encode(jsonvalue.New("type", "playbook-result", "result", args.Args[0])))
+			return nil, nil
+		}
+		return nil, fmt.Errorf("unexpected helper %s", call.Method)
+	}
+	if err := Run(context.Background(), options); err != nil {
+		t.Fatal(err)
+	}
+	if output != fixture.Output {
+		t.Fatalf("output %q, want predecessor %q", output, fixture.Output)
+	}
+}
 
 func TestActualOrchestratorPredecessor(t *testing.T) {
 	data, err := os.ReadFile("testdata/orchestrator-node.json")

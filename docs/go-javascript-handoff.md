@@ -40,6 +40,9 @@ execution owner performs checkpoint preflight before calling lazy `Prepare`, so
 cached results do not evaluate context getters or `toJSON` again. Prompt context
 retains ordered entries and per-value serialization; undefined remains distinct
 from null. Script return values do not replace helper outputs.
+Captured helper environments retain strings and explicit variable deletions.
+Assigning JavaScript `undefined` removes the child variable; `null` remains the
+literal string `"null"`, matching the existing process boundary.
 
 Cancellation interrupts busy JavaScript and drains admitted native callbacks.
 Filesystem operations use shared storage. Physical children require the caller's
@@ -55,6 +58,9 @@ pinned TS `runOrchestrator`, using disposable data and Node 24.22.2.
 helper operations, including exact stdout and every written-file hash.
 The deployed LEDs script is included with controlled lighting replies; no
 physical lighting call is dispatched by its predecessor capture or native check.
+`javascript/testdata/environment-node.json` separately captures mutable environment
+values through the same TS runner and a real native shell child, including
+deletion, null, numeric and boolean values.
 
 Those comparisons and focused native race tests passed before application
 integration. They cover recursive image preparation, identity selection,

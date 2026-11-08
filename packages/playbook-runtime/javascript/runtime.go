@@ -34,7 +34,7 @@ type Call struct {
 
 type Arguments struct {
 	Args    []any
-	Env     map[string]string
+	Env     map[string]any // Strings, with nil retaining an explicit environment deletion.
 	Missing [][]any
 	Context []ContextEntry
 }
