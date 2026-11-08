@@ -535,7 +535,6 @@
 		chatReasoningOptions,
 		resolveChatReasoningEffort,
 		contextMessageView,
-		chatContextWindow,
 	} from "/generated/client.min.js"
 	const clara = createClaraClient({
 		fetcher: (input, init = {}) =>
@@ -639,28 +638,7 @@
 			)
 		},
 		get contextDetail() {
-			let cached = null
-			try {
-				cached = localStorage.getItem("clara-ui-context:" + this.chat.selectedId)
-			} catch {
-				/* Live context remains available without storage. */
-			}
-			const used =
-				this.chat.contextUsage?.totalTokens ??
-				(cached !== null && cached.trim() !== "" && Number.isFinite(Number(cached)) && Number(cached) >= 0
-					? Number(cached)
-					: null)
-			const limit = chatContextWindow(
-				this.chat.settings.contextSize,
-				this.chat.modelContexts[
-					this.chat.session?.chat_brain === "subconscious"
-						? (this.chat.settings.innerVoiceModel ?? "subconcious")
-						: this.chat.defaultModel
-				],
-			)
-			return used === null
-				? "No context usage reported yet"
-				: used.toLocaleString() + (limit ? " of " + limit.toLocaleString() : "") + " tokens"
+			return this.chat.contextReadout?.detail ?? "No context usage reported yet"
 		},
 
 		openOptions() {
@@ -853,12 +831,12 @@
 					updated = await this.settled(mode, target, null, () => clara.sessions.makePublic(target.id))
 				if (mode === "clear") {
 					await this.settled(mode, target, null, () => clara.sessions.clearMessages(target.id))
+					view?.resetContextUsage(target.id)
 					if (view && view === this.$store.chatView.current && target.id === view.selectedId) {
 						this.chat.transcriptGeneration++
 						this.chat.messages = []
 						this.chat.reactions = {}
 						this.chat.historyRevision = null
-						this.chat.contextUsage = null
 						this.chat.cancelEdit()
 					}
 				}

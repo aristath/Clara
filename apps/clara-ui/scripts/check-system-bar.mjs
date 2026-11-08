@@ -218,6 +218,7 @@ try {
 	assert.ok((await summary.innerText()).includes("98%"))
 	assert.ok((await summary.innerText()).includes("85°C"))
 	await page.setViewportSize({ width: 320, height: 640 })
+	assert.equal(await summary.locator(".summary-critical").isVisible(), true)
 	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
 	assert.ok(await summary.evaluate((button) => button.scrollWidth <= button.clientWidth))
 	metrics.gpus[0].temperatureCelsius = null

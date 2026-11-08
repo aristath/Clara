@@ -34,7 +34,7 @@ export { resourceValue, resourceSeverity } from "./src/shell/resource-reading"
 export { attachmentDetail } from "./src/features/chat/composer/attachment-detail"
 
 export { contextMessageView } from "./src/features/chat/context-message"
-export { chatContextWindow } from "./src/features/chat/context-window"
+export { chatContextWindow, chatContextReadout } from "./src/features/chat/context-window"
 
 export { createVoiceFocus } from "./src/features/chat/voice-focus-controller"
 export { readVoicePause, subscribeVoicePause } from "./src/features/chat/voice-pause-storage"

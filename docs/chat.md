@@ -154,6 +154,15 @@ seen merely because a message fetch, background tab, or sidebar is open.
 
 ## Chat history actions
 
+On chat pages, the systembar shows the last model-reported context usage, for
+example **42k / 128k · 33%**. Tap the counter to open **Inspect context**. The
+limit uses the configured/model context window; an em dash means usage has not
+been reported yet. This is the last request's usage, including its input and
+output tokens, not a live estimate of an unsent draft. Tool continuations can
+update the count, and a later request after compaction can reduce it. The last
+reported count is remembered per chat in this browser. Clearing a chat or
+changing its model clears the old count. Locked chats hide the counter.
+
 The chat options menu offers **Export Markdown** and **Export PDF**. Both download
 the complete saved conversation, including older messages hidden behind **Load
 more**. Exports contain user messages and Clara's public responses; reasoning,
