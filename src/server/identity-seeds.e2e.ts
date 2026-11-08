@@ -372,11 +372,24 @@ beforeAll(async () => {
 			tags: ["identity-seed"],
 		})
 	})
-	const registry = await import("$lib/server/tools/registry")
-	const callBuiltinTool = registry.callBuiltinTool
-	vi.spyOn(registry, "callBuiltinTool").mockImplementation((name, args, context) => {
-		if (context?.playbookId === "identity-seeds") directTools.push({ runId: "", name, args })
-		return callBuiltinTool(name, args, context)
+	const registered = new Set<string>()
+	const { domainEffects } = await import("./domain-effects")
+	const observe = domainEffects.domainObservations.bind(domainEffects)
+	vi.spyOn(domainEffects, "domainObservations").mockImplementation((state) => {
+		const result = observe(state)
+		const pending = (state as { pending?: Record<string, unknown> } | undefined)?.pending
+		const context = pending?.context as { playbookId?: string } | undefined
+		if (pending?.stage !== "registered" || context?.playbookId !== "identity-seeds") return result
+		const id = String(pending.callId)
+		if (registered.has(id)) return result
+		registered.add(id)
+		const origin = pending.toolInvocation as { name: string }
+		directTools.push({
+			runId: "",
+			name: origin.name,
+			args: structuredClone(pending.args as Record<string, unknown>),
+		})
+		return result
 	})
 })
 
