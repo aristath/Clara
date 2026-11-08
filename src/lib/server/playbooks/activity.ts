@@ -1,6 +1,6 @@
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
-import type { ExecutionEvent } from "./execution-engine"
+import type { ExecutionEvent } from "./execution-types"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 
 export type PlaybookActivitySource = Record<string, unknown>

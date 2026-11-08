@@ -1,9 +1,15 @@
 import { expect, it, vi } from "vitest"
 import { testTool, testToolContext } from "./native-tool-test-support"
 import { getBuiltinToolDefinitions } from "./registry"
-const physical = vi.hoisted(() => vi.fn<typeof import("../../../server/tool-playbook-effect").toolPlaybookEffect>())
+const physical = vi.hoisted(() =>
+	vi.fn<
+		(
+			...args: Parameters<typeof import("../../../server/tool-playbook-effect").manualPlaybookEffect>
+		) => Promise<unknown>
+	>(),
+)
 import { executionResources } from "./execution-policy"
-vi.mock("../../../server/tool-playbook-effect", () => ({ toolPlaybookEffect: physical }))
+vi.mock("../../../server/tool-playbook-effect", () => ({ manualPlaybookEffect: physical }))
 it("forwards one public video tool to its editable playbook without reserving a GPU", async () => {
 	expect(
 		getBuiltinToolDefinitions().filter(

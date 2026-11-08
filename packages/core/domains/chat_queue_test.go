@@ -66,12 +66,16 @@ func nativeQueueFixture(t *testing.T, complete func(http.ResponseWriter, *http.R
 	}))
 	t.Cleanup(provider.Close)
 	observations := nativeTestObservations()
+	models := nativeTestModelRequests(t)
 	h := New(t.TempDir(), contextApp(t), "user-1", func(_ context.Context, action, _ string, args any) (any, error) {
 		q := objectValue(args)
 		if action == "domainObservations" {
 			return observations(args), nil
 		}
 		if action == "jobProvider" {
+			if reply, handled := models(q); handled {
+				return reply, nil
+			}
 			return j.New("host", "queue-provider", "calls", []any{}), nil
 		}
 		if action == "contextProvider" && q.Get("provider") == "mcp-pool" {

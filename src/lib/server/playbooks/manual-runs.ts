@@ -17,6 +17,7 @@ import {
 	finishLiveRunStream,
 	getLiveRunStream,
 	startLiveRunStream,
+	replayLiveRunStream,
 } from "./live-run-streams"
 
 import { isRecord } from "../records.ts"
@@ -207,52 +208,28 @@ function streamLivePlaybookRun(streamId: string, headers: Record<string, string>
 	if (!entry) return new Response(null, { status: 204 })
 
 	const encoder = new TextEncoder()
-	let listener: ((line: string) => void) | null = null
+	let listener: ((line: string, terminal?: boolean) => void) | null = null
 
 	const stream = new ReadableStream({
 		start(controller) {
-			let isDone = entry.status !== "running"
-			if (entry.dropped > 0) {
-				const ev = { type: "live-stream:truncated", dropped: entry.dropped }
-				try {
-					controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`))
-				} catch {
-					/* stream consumer already disconnected */
-				}
-			}
-			for (const line of entry.events) {
+			const replay = replayLiveRunStream(entry)
+			for (const line of replay.lines) {
 				try {
 					controller.enqueue(encoder.encode(line))
 				} catch {
 					/* stream consumer already disconnected */
 				}
-				try {
-					const ev = JSON.parse(line.slice(6)) as { type?: string }
-					if (ev.type === "done" || ev.type === "error" || ev.type === "cancelled") isDone = true
-				} catch {
-					/* non-JSON keepalive or partial replay line — ignore */
-				}
-			}
-			for (const [stepId, text] of entry.tokenBuffers) {
-				if (!text) continue
-				const ev = { type: "node:token", id: stepId, text }
-				try {
-					controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`))
-				} catch {
-					/* stream consumer already disconnected */
-				}
 			}
 
-			if (isDone) {
+			if (replay.done) {
 				controller.close()
 				return
 			}
 
-			listener = (line: string) => {
+			listener = (line, terminal) => {
 				try {
 					controller.enqueue(encoder.encode(line))
-					const ev = JSON.parse(line.slice(6)) as { type?: string }
-					if (ev.type === "done" || ev.type === "error" || ev.type === "cancelled") {
+					if (terminal) {
 						if (listener) entry.listeners.delete(listener)
 						try {
 							controller.close()

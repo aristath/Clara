@@ -57,49 +57,63 @@ async function parentRun() {
 	return { work, app, parent }
 }
 
-it("keeps nested JavaScript and its Go child alive across Core replacement", async () => {
-	const { work, app, parent } = await parentRun()
-	const result = { ok: true, text: "Original nested output", data: { providerId: "accepted-once" } }
-	physical.video.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = () => resolve(result)
-			}),
-	)
-	const root = await enqueueToolJob({
-		name: "generate_video",
-		args: { prompt: "Original nested video" },
-		callId: "nested-video",
-		owner: { userId: "user-1", runId: parent, playbookRunId: parent, profile: "playbooks", workspace: work },
-		resources: [],
-		dependencies: [],
-	})
-	const outcome = waitForToolJob(root.id)
-	await vi.waitFor(() => expect(physical.video, testCoreOwnerDiagnostic()).toHaveBeenCalledOnce(), { timeout: 5000 })
-	const child = physical.video.mock.calls[0][0] as ToolJob
-	const nested = app.getPlaybookRun(child.owner.runId)
-	expect(child.name).toBe("video_render")
-	expect(child.resources).toEqual(["host:gpu-b60"])
-	expect(nested).toMatchObject({ playbookId: "generate-clara-video", status: "running" })
-	expect(app.listPlaybookRunEvents(parent)).toEqual(
-		expect.arrayContaining([
-			expect.objectContaining({
-				eventType: "child_run",
-				payload: { runId: child.owner.runId, playbookId: "generate-clara-video", callId: root.id },
-			}),
-		]),
-	)
-	expect(app.listPlaybookRunEvents(child.owner.runId)).toEqual(
-		expect.arrayContaining([expect.objectContaining({ eventType: "tool_origin", payload: { jobId: root.id } })]),
-	)
-	expect(getToolJobStore().get(root.id)?.status).toBe("running")
-	await restartTestCoreOwner()
-	expect(physical.video).toHaveBeenCalledOnce()
-	finish!()
-	expect(await outcome).toEqual(result)
-	expect(app.getPlaybookRun(child.owner.runId)?.status).toBe("succeeded")
-	expect(physical.video).toHaveBeenCalledOnce()
-}, 15000)
+it.each([false, true])(
+	"keeps nested JavaScript and its Go child alive across Core replacement, explicit parent=%s",
+	async (explicit) => {
+		const { work, app, parent } = await parentRun()
+		const result = { ok: true, text: "Original nested output", data: { providerId: "accepted-once" } }
+		physical.video.mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve(result)
+				}),
+		)
+		const root = await enqueueToolJob({
+			name: "generate_video",
+			args: { prompt: "Original nested video" },
+			callId: "nested-video",
+			owner: {
+				userId: "user-1",
+				runId: parent,
+				...(explicit ? { playbookRunId: parent } : {}),
+				profile: "playbooks",
+				workspace: work,
+			},
+			resources: [],
+			dependencies: [],
+		})
+		const outcome = waitForToolJob(root.id)
+		await vi.waitFor(() => expect(physical.video, testCoreOwnerDiagnostic()).toHaveBeenCalledOnce(), {
+			timeout: 5000,
+		})
+		const child = physical.video.mock.calls[0][0] as ToolJob
+		const nested = app.getPlaybookRun(child.owner.runId)
+		expect(child.name).toBe("video_render")
+		expect(child.resources).toEqual(["host:gpu-b60"])
+		expect(nested).toMatchObject({ playbookId: "generate-clara-video", status: "running" })
+		expect(app.listPlaybookRunEvents(parent)).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					eventType: "child_run",
+					payload: { runId: child.owner.runId, playbookId: "generate-clara-video", callId: root.id },
+				}),
+			]),
+		)
+		expect(app.listPlaybookRunEvents(child.owner.runId)).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ eventType: "tool_origin", payload: { jobId: root.id } }),
+			]),
+		)
+		expect(getToolJobStore().get(root.id)?.status).toBe("running")
+		await restartTestCoreOwner()
+		expect(physical.video).toHaveBeenCalledOnce()
+		finish!()
+		expect(await outcome).toEqual(result)
+		expect(app.getPlaybookRun(child.owner.runId)?.status).toBe("succeeded")
+		expect(physical.video).toHaveBeenCalledOnce()
+	},
+	15000,
+)
 
 it("cancels the nested child without releasing its resource before the physical call settles", async () => {
 	const { work, parent } = await parentRun()

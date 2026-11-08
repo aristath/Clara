@@ -35,6 +35,7 @@ current feature guide and inspect the actual operation's result.
 - [Architecture](architecture.md) — runtime boundaries and source owners.
 - [Go migration roadmap](go-migration-roadmap.md) — ordered TODOs, ownership handoffs, and release gates for the full application migration.
 - [JavaScript execution handoff](go-javascript-handoff.md) — script inventory, native engine boundary and qualification status.
+- [Playbook execution handoff](go-playbook-execution-handoff.md) — M4.1 ownership, callback migration and qualification status.
 - [Live run ownership handoff](go-live-runs-handoff.md) — native run state, activity, transports and qualification status.
 - [Native tool registry handoff](go-tool-registry-handoff.md) — M3.3 ownership, caller integration and remaining physical adapters.
 - [Saved tool results, checkpoints and recovery](go-result-recovery-handoff.md)

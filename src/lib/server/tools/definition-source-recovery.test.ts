@@ -63,7 +63,13 @@ it("rejects replacement of an observed copied folder and recovers when the origi
 	expect(deletePlaybook(id)).toBe(true)
 })
 
-const physical = vi.hoisted(() => vi.fn<typeof import("../../../server/tool-playbook-effect").toolPlaybookEffect>())
+const physical = vi.hoisted(() =>
+	vi.fn<
+		(
+			...args: Parameters<typeof import("../../../server/tool-playbook-effect").manualPlaybookEffect>
+		) => Promise<unknown>
+	>(),
+)
 const manual = vi.hoisted(() =>
 	vi.fn<
 		(
@@ -73,7 +79,13 @@ const manual = vi.hoisted(() =>
 		) => Promise<unknown>
 	>(),
 )
-vi.mock("../../../server/tool-playbook-effect", () => ({ toolPlaybookEffect: physical, manualPlaybookEffect: manual }))
+vi.mock("../../../server/tool-playbook-effect", () => ({
+	manualPlaybookEffect: (
+		effect: Parameters<typeof import("../../../server/tool-playbook-effect").manualPlaybookEffect>[0],
+		job: Parameters<typeof import("../../../server/tool-playbook-effect").manualPlaybookEffect>[1],
+		signal: AbortSignal,
+	) => (effect.queue ? physical : manual)(effect, job, signal),
+}))
 
 it("keeps an admitted generation pending while its copied schema is repaired across Core loss", async () => {
 	const { domainObservations } = await import("../core/domain-client")

@@ -13,8 +13,14 @@ import (
 // physical tool execution remain acknowledged data callbacks to their owners.
 // An interrupted pipe is not a queue and never replays an invocation.
 func ExecuteAgent(ctx context.Context, input *Object, emit Emit, callback Callback) error {
+	return ExecuteAgentWithRequest(ctx, input, emit, callback, Execute)
+}
+
+// ExecuteAgentWithRequest uses the same interpreter when the application owns
+// a retained physical request transport outside its replaceable Core process.
+func ExecuteAgentWithRequest(ctx context.Context, input *Object, emit Emit, callback Callback, request func(context.Context, *Object, Emit, Callback) error) error {
 	messages := append([]any{}, arr(input.Get("messages"))...)
-	rounds, maxRounds := 0, float64(40)
+	rounds, maxRounds := max(0, int(num(input.Get("rounds")))), float64(40)
 	if input.Get("maxRounds") != nil {
 		maxRounds = num(input.Get("maxRounds"))
 	}
@@ -41,7 +47,7 @@ func ExecuteAgent(ctx context.Context, input *Object, emit Emit, callback Callba
 		}
 		turnContent := ""
 		calls := Calls{}
-		err = Execute(ctx, New("client", input.Get("client"), "params", params, "protected", true, "templateDirectory", input.Get("templateDirectory"), "options", input.Get("options")), func(event *Object) error {
+		err = request(ctx, New("client", input.Get("client"), "params", params, "protected", true, "templateDirectory", input.Get("templateDirectory"), "options", input.Get("options")), func(event *Object) error {
 			if event.Get("type") != "chunk" {
 				return emit(event)
 			}

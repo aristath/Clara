@@ -86,20 +86,14 @@ func (x *executionRuntime) invokePreparedTool(ctx context.Context, job *j.Object
 	if err != nil {
 		return nil, err
 	}
-	if reply.Get("error") != nil {
-		message := stringValue(reply.Get("error"))
-		if reply.Get("storage") == true {
-			return reply.Get("result"), conversations.JobStorageUnavailable(message)
-		}
-		if reply.Get("outcomeUnknown") == true {
-			return reply.Get("result"), &conversations.JobOutcomeUnknown{Err: errors.New(message)}
-		}
-		return reply.Get("result"), errors.New(message)
+	value, err := toolInvocationResult(reply)
+	if err != nil {
+		return value, err
 	}
-	if reply.Get("result") == nil {
+	if value == nil {
 		return nil, fmt.Errorf("Tool %s is no longer available", stringValue(job.Get("name")))
 	}
-	return reply.Get("result"), nil
+	return value, nil
 }
 
 func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, maintenance bool) (*j.Object, error) {
@@ -212,7 +206,18 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 					// Formatting an already accepted diagnostic performs no action.
 					observing = publication
 				}
-				if effect.Get("kind") == "model-completion" {
+				if effect.Get("kind") == "playbook-agent" {
+					receipt, err = x.nativePlaybookAgent(observing, job, next, effect, operation)
+				} else if effect.Get("kind") == "tool-playbook" {
+					receipt, err = x.nativeToolPlaybook(observing, job, next, effect, operation)
+					var unavailable *conversations.JobStorageError
+					if errors.As(err, &unavailable) {
+						if executionPause(publication, 250*time.Millisecond, nil) != nil {
+							return nil, conversations.ErrJobDetached
+						}
+						continue
+					}
+				} else if effect.Get("kind") == "model-completion" {
 					receipt, err = x.nativeToolModel(observing, next, effect, operation)
 				} else {
 					receipt, err = x.waitProvider(observing, job, operation, j.New("operation", "tool-effect", "job", job, "effect", effect))
@@ -284,6 +289,7 @@ func (x *executionRuntime) acknowledgeTool(ctx context.Context, job *j.Object) (
 	// A pending action can outlive an interrupted status observation. Keep all
 	// its physical receipts until that continuation finishes after recovery;
 	// retrying an acknowledgement cannot advance an unfinished invocation.
+	continuations := map[string]*j.Object{}
 	for _, observation := range jobs {
 		next, err := x.toolContinuation(ctx, observation)
 		if err != nil {
@@ -292,8 +298,24 @@ func (x *executionRuntime) acknowledgeTool(ctx context.Context, job *j.Object) (
 		if !executionTerminal(job) && next != nil && next.Get("completed") == nil && next.Get("stage") != "registered" {
 			return false, nil
 		}
+		continuations[jobInvocation(observation)] = next
 	}
 	for _, job := range jobs {
+		if id := stringValue(continuations[jobInvocation(job)].Get("playbookAction")); id != "" {
+			a := &playbookActions{p: &playbookPump{x: x, user: jobUser(job)}}
+			frame, err := a.lookupFrame(id, nil)
+			if err != nil {
+				return false, err
+			}
+			if frame != nil {
+				if err := a.releaseFrame(ctx, frame); err != nil {
+					return false, err
+				}
+			}
+		}
+		if err := x.releasePlaybookAgent(ctx, jobUser(job), continuations[jobInvocation(job)]); err != nil {
+			return false, err
+		}
 		reply := x.registryTool(ctx, job, nil, j.New("callId", jobInvocation(job), "acknowledged", true))
 		if reply.Get("acknowledged") != true && reply.Get("error") != nil {
 			return false, conversations.JobStorageUnavailable(stringValue(reply.Get("error")))

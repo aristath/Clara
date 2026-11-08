@@ -52,6 +52,12 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 // Native invocation resumes enter above; their internal application step uses
 // this same domain dispatcher without recursively starting another invocation.
 func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "playbook-execution" {
+		return h.playbookExecution(ctx, input)
+	}
+	if input.Get("domain") == "playbook-stream" {
+		return h.playbookStreamCall(input)
+	}
 	if input.Get("domain") == "chat-queue" {
 		return h.chatQueueLifecycle(ctx, input)
 	}

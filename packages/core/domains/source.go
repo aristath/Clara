@@ -3,6 +3,7 @@ package domains
 import (
 	"context"
 	"errors"
+	"log"
 	"path/filepath"
 	"sync"
 
@@ -52,6 +53,19 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 			}
 			for _, state := range values(observed.Get("liveRuns")) {
 				h.liveRuns.Restore(objectValue(state))
+			}
+			for _, value := range values(observed.Get("playbookStreams")) {
+				stream := objectValue(value)
+				reply := h.playbookStreamCall(stream.Copy().Merge(j.New("command", "get")))
+				if reply.Has("error") {
+					log.Printf("Playbook live replay observation needs repair: %v", reply.Get("error"))
+					continue
+				}
+				if reply.Get("result") == nil {
+					// Replay may have expired while Core was being replaced. Free
+					// only its matching physical transport, never a newer run.
+					_, _ = h.contextProvider(ctx, h.defaultUser, "playbook-stream-expired", j.New("host", stream.Get("host"), "id", stream.Get("id"), "generation", objectValue(stream.Get("stream")).Get("generation")))
+				}
 			}
 			h.liveRestoreMu.Lock()
 			h.liveRestored = true

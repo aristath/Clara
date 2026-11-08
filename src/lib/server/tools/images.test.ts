@@ -6,8 +6,14 @@ import { getAsset, getAssetLocalPath, saveAssetBuffer } from "../chat/assets"
 import { testTool as tool, testToolContext, settleTestTools } from "./native-tool-test-support"
 import type { ToolResult } from "./types"
 
-const physical = vi.hoisted(() => vi.fn<typeof import("../../../server/tool-playbook-effect").toolPlaybookEffect>())
-vi.mock("../../../server/tool-playbook-effect", () => ({ toolPlaybookEffect: physical }))
+const physical = vi.hoisted(() =>
+	vi.fn<
+		(
+			...args: Parameters<typeof import("../../../server/tool-playbook-effect").manualPlaybookEffect>
+		) => Promise<unknown>
+	>(),
+)
+vi.mock("../../../server/tool-playbook-effect", () => ({ manualPlaybookEffect: physical }))
 const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
 	"base64",

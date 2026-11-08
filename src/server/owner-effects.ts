@@ -66,6 +66,10 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					return Response.json({ value: await conversationEffect(body.action, args) })
 				case "domainObservations": {
 					const value = domainEffects.domainObservations(body.args)
+					if (body.args == null) {
+						const { observeNativePlaybookStreams } = await import("$lib/server/playbooks/live-run-streams")
+						Object.assign(value, { playbookStreams: observeNativePlaybookStreams() })
+					}
 					if (isRecord(args.liveRun) && args.liveRun.retired === true) {
 						const { releaseChatRun } = await import("$lib/server/chat/run-state")
 						releaseChatRun(String(args.liveRun.userId), String(args.liveRun.id))

@@ -20,6 +20,26 @@ interface CommandResult {
 	cancelled?: boolean
 }
 
+/** Finite process transport shared by shells and exact executable invocations. */
+export async function runNativeProcess<T = CommandResult>(
+	request: Record<string, unknown>,
+	signal?: AbortSignal,
+): Promise<T> {
+	signal?.throwIfAborted()
+	const native = openNativeProcess<T>(request)
+	const abort = () => native.close()
+	signal?.addEventListener("abort", abort, { once: true })
+	try {
+		let result: T | undefined
+		for await (const event of native.events) if (event.type === "result") result = event.result
+		if (result === undefined) throw new Error("Native command ended without a result; execution was not replayed")
+		return result
+	} finally {
+		signal?.removeEventListener("abort", abort)
+		native.close()
+	}
+}
+
 /** A private invocation owns one operation. A lost reply never replays it. */
 export function openNativeProcess<T = CommandResult>(
 	request: Record<string, unknown>,

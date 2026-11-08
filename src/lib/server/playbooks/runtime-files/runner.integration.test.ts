@@ -1,13 +1,14 @@
 import { afterEach, it, expect, vi } from "vitest"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { createAppStore, __setAppHandleForTests } from "../../core/app-store"
 import { closePlaybookFiles } from "./files"
 import { pumpRun } from "../runner"
+import { startLiveRunStream } from "../live-run-streams"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 import type { Settings } from "$lib/types/settings"
-const engine = vi.hoisted(() => ({ effects: 0, failOutputCommit: false, failedCommits: 0 }))
+const engine = vi.hoisted(() => ({ failOutputCommit: false, failedCommits: 0 }))
 vi.mock("./engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./engine")>()
 	return {
@@ -29,33 +30,12 @@ vi.mock("./engine", async (importOriginal) => {
 		},
 	}
 })
-vi.mock("../activity", () => ({ emitPlaybookActivity: vi.fn(), emitPlaybookExecutionActivity: vi.fn() }))
-vi.mock("../executor", () => ({
-	playbookToExecutionTarget: () => ({ steps: [{ id: "save", type: "tool", resumePolicy: "non_resumable" }] }),
-	executePlaybook: function* (
-		_p: unknown,
-		_s: unknown,
-		_a: unknown,
-		_i: unknown,
-		_r: unknown,
-		resume: { completedOutputs: Map<string, string> } | undefined,
-	) {
-		if (!resume?.completedOutputs.has("save")) {
-			yield { type: "node:start", id: "save", label: "Save" }
-			engine.effects++
-			yield { type: "node:complete", id: "save", label: "Save", output: '{"asset_id":"same-asset"}' }
-		}
-		yield { type: "done" }
-	},
-}))
 let root: string | undefined
 afterEach(() => {
-	vi.useRealTimers()
 	vi.restoreAllMocks()
 	__setAppHandleForTests(null)
 	closePlaybookFiles()
 	if (root) rmSync(root, { recursive: true, force: true })
-	engine.effects = 0
 	engine.failOutputCommit = false
 	engine.failedCommits = 0
 })
@@ -68,8 +48,22 @@ it("holds the completion event through a failed disk save and reuses it on resta
 	app.markWorkItemRunning("run")
 	app.createPlaybookRun({ id: "run", playbookId: "test", mode: "manual", runAsUserId: "user-1", workItemId: "run" })
 	engine.failOutputCommit = true
-	vi.useFakeTimers()
-	const playbook: PlaybookDefinition = { id: "test", name: "Test", enabled: true, schedule: null, steps: [] }
+	const marker = join(root, "physical-effects")
+	const playbook: PlaybookDefinition = {
+		id: "test",
+		name: "Test",
+		enabled: true,
+		schedule: null,
+		cwd: root,
+		steps: [
+			{
+				id: "save",
+				type: "shell",
+				resumePolicy: "non_resumable",
+				config: { command: `printf x >> '${marker}'; printf '%s' '{"asset_id":"same-asset"}'` },
+			},
+		],
+	}
 	const settings = {
 		defaultModel: "mock",
 		llmBaseUrl: "http://mock.invalid",
@@ -81,12 +75,13 @@ it("holds the completion event through a failed disk save and reuses it on resta
 	const write = vi.fn(() => {
 		throw new Error("disconnected viewer")
 	})
+	startLiveRunStream("run")
 	const running = pumpRun("run", playbook, settings, { abort: new AbortController() }, write, {
 		durablePlaybookRunId: "run",
 	})
-	await vi.advanceTimersByTimeAsync(4000)
 	expect(await running).toBe("done")
-	expect(engine.effects).toBe(1)
+	expect(readFileSync(marker, "utf8")).toBe("x")
+	expect(write).toHaveBeenCalledOnce()
 	expect(engine.failedCommits).toBe(1)
 	expect(app.getWorkItem("run")?.status).toBe("done")
 	expect(app.listPlaybookRunEvents("run").filter((event) => event.eventType === "node:complete")).toHaveLength(1)
@@ -98,6 +93,6 @@ it("holds the completion event through a failed disk save and reuses it on resta
 			durablePlaybookRunId: "run",
 		}),
 	).toBe("done")
-	expect(engine.effects).toBe(1)
+	expect(readFileSync(marker, "utf8")).toBe("x")
 	expect(engine.failedCommits).toBe(1)
 })

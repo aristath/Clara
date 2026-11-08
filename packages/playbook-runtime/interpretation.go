@@ -123,10 +123,12 @@ func interpretationRequest(q *Object) (value any, err error) {
 	case "read-text":
 		data, err := storage.ReadFile(text(arg(0)))
 		return j.UTF8(string(data)), err
+	case "script-input":
+		return scriptInput(arg(0), object(arg(1)), object(arg(2)))
 	case "execution-start":
 		return startExecution(object(arg(0)))
 	case "execution-next":
-		return nextExecution(object(arg(0)), object(arg(1)))
+		return nextExecution(object(arg(0)), object(arg(1)), false)
 	case "execution-metadata":
 		return executionMetadata(array(arg(0))), nil
 	case "checkpoint-name":

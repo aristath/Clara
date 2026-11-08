@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { playbookToExecutionTarget } from "./executor"
+import { interpretationCall } from "./interpretation-engine"
+import type { ExecutionTarget } from "./execution-types"
 import type { PlaybookDefinition } from "$lib/types/playbook"
+
+const playbookToExecutionTarget = (value: PlaybookDefinition) => interpretationCall<ExecutionTarget>("target", [value])
 
 function playbook(overrides: Partial<PlaybookDefinition> = {}): PlaybookDefinition {
 	return {

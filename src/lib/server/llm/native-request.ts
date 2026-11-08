@@ -88,7 +88,7 @@ export type AgentCallback =
 	| { type: "xml-ids"; calls: ToolCall[] }
 
 /** Private, bounded-by-pipe streaming. A broken pipe is never replayed. */
-async function* nativeInvocation(
+export async function* nativeInvocation(
 	client: ModelClient,
 	input: Record<string, unknown>,
 	options: NativeRequestOptions,
@@ -193,6 +193,7 @@ async function* nativeInvocation(
 							throw new LLMOutputLoopError(event.error.detection)
 						throw Object.assign(new Error(event.error.message), event.error, {
 							headers: new Headers(event.error.headers),
+							provider: event.error,
 						})
 					case "warning":
 						console.warn(event.error.message)

@@ -36,6 +36,11 @@ type Handler struct {
 	chatMu                     sync.Mutex
 	chatOwner                  string
 	chatRuns                   map[string]*chatInvocation
+	playbookStreamMu           sync.Mutex
+	playbookStreams            map[string]*playbookStream
+	playbookRunMu              sync.Mutex
+	playbookRuns               map[string]*nativePlaybookRun
+	playbookRunWake            chan struct{}
 	agentWorkMu                sync.Mutex
 	agentWork                  map[string]*j.Object
 	agentWorkSeq               uint64
@@ -60,6 +65,7 @@ type Handler struct {
 	metricsSample              any
 	metricsActivity            bool
 	backgroundModels           atomic.Int64
+	toolSequence               atomic.Uint64
 	compactionMu               sync.Mutex
 	compactor                  *chatCompactor
 	compactionVersion          atomic.Uint64

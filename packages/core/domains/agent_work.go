@@ -13,14 +13,19 @@ import (
 // device/playbook consumers keep their local facts until those owners move.
 func (h *Handler) beginAgentWork(kind, id string) func() {
 	h.agentWorkMu.Lock()
+	release := h.beginAgentWorkLocked(kind, id)
+	h.agentWorkMu.Unlock()
+	h.notifyAgentWork()
+	return release
+}
+
+func (h *Handler) beginAgentWorkLocked(kind, id string) func() {
 	if h.agentWork == nil {
 		h.agentWork = map[string]*j.Object{}
 	}
 	h.agentWorkSeq++
 	key := fmt.Sprintf("%s:%s:%d", kind, id, h.agentWorkSeq)
 	h.agentWork[key] = j.New("kind", kind, "id", id, "startedAt", float64(time.Now().UnixMilli()))
-	h.agentWorkMu.Unlock()
-	h.notifyAgentWork()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -30,6 +35,22 @@ func (h *Handler) beginAgentWork(kind, id string) func() {
 			h.notifyAgentWork()
 		})
 	}
+}
+
+// Check and reserve native admission together. Concurrent playbook callbacks
+// cannot both observe an idle native owner before either publishes its work.
+func (h *Handler) beginIdlePlaybookWork(id string) func() {
+	h.agentWorkMu.Lock()
+	for _, work := range h.agentWork {
+		if work.Get("kind") != "inner" {
+			h.agentWorkMu.Unlock()
+			return nil
+		}
+	}
+	release := h.beginAgentWorkLocked("playbook", id)
+	h.agentWorkMu.Unlock()
+	h.notifyAgentWork()
+	return release
 }
 
 func (h *Handler) nativeAgentWork() []any {

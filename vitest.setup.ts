@@ -98,6 +98,7 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 						(request.domain === "execution-host" ||
 							request.domain === "chat-background" ||
 							request.domain === "chat-execution" ||
+							request.domain === "playbook-execution" ||
 							request.domain === "chat-queue" ||
 							request.domain === "live-runs" ||
 							request.domain === "automation-tool" ||

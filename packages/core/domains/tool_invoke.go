@@ -561,6 +561,13 @@ func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *
 	if input.Has("effectIndex") {
 		next.Set("effectIndex", input.Get("effectIndex"))
 	}
+	for _, field := range []string{"playbookAgent", "playbookAction"} {
+		// Selected connections and immediate child receipts stay with the same
+		// invocation through final formatting and canonical job publication.
+		if input.Has(field) {
+			next.Set(field, input.Get(field))
+		}
+	}
 	observations := j.New()
 	if input.Get("completed") == nil {
 		// Mirror updated guards globally without nesting them in completed

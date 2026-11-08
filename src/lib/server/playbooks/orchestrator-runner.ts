@@ -14,7 +14,6 @@ import type { StepControl } from "./step-control"
 import { yieldTokens } from "./llm-tokens"
 import { normalizeJsonOutput } from "./step-output"
 import { runShell } from "../integrations/shell"
-import { shellQuote } from "../integrations/shell-exec"
 import { callBuiltinTool, callTool, acknowledgeTool, type ToolPublication } from "../tools/registry"
 import { toolJobRunId } from "../tools/jobs/service"
 import { assertToolAllowed } from "../tools/permissions"
@@ -311,27 +310,25 @@ export async function* runOrchestrator(
 		options: { env?: Record<string, string>; timeoutSeconds?: number; cwd?: string } | undefined,
 		started: () => void,
 	): Promise<string> {
-		const scriptFile = file.startsWith("/") ? file : join(playbookDir, file)
-		const ext = file.split(".").pop()?.toLowerCase()
-		const interp = ext === "js" || ext === "mjs" ? "node" : ext === "py" ? "python" : ext === "sh" ? "sh" : "node"
-		const cmd = `${interp} ${shellQuote(scriptFile)}`
-		// Start from the shared orchestrator env (so process.env edits propagate), then
-		// layer the Clara vars and any per-call overrides on top.
-		const env = {
-			...orchestratorEnv,
-			CLARA_USER_ID: currentUserId(),
-			CLARA_DATA_DIR: CLARA_DIR,
-			CLARA_APP_ROOT: appRoot(),
-			...(options?.env ?? {}),
-		}
-		// cwd defaults to the working/artifacts dir; a script can opt into another (e.g. repo root).
-		const cwd = options?.cwd
-			? options.cwd.startsWith("/")
-				? options.cwd
-				: join(playbookDir, options.cwd)
-			: workDir
+		const prepared = interpretationCall<{
+			command: string
+			cwd: string
+			timeout?: number
+			env: Record<string, string>
+		}>("script-input", [
+			file,
+			options,
+			{
+				playbookDir,
+				workDir,
+				env: orchestratorEnv,
+				userId: currentUserId(),
+				claraDir: CLARA_DIR,
+				appRoot: appRoot(),
+			},
+		])
 		started()
-		const running = runShell(cmd, cwd, options?.timeoutSeconds, env, signal)
+		const running = runShell(prepared.command, prepared.cwd, prepared.timeout, prepared.env, signal)
 		const result = await stepControl.wait(running).catch(async (error) => {
 			await running.catch(() => undefined)
 			throw error

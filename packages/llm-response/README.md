@@ -16,6 +16,13 @@ replayed by process recovery. Explicit provider and repetition retries remain
 part of that invocation. Regular connections retain their thirty-minute idle
 limits; subconscious requests retain unlimited prefill waits and caller cancellation.
 
+`ExecuteAgentWithRequest` uses the same native loop with a caller-owned physical
+request capability. Playbook execution uses it to keep an admitted request alive
+outside a replaceable Core process. Its existing invocation retains the prepared
+round and response receipt, so restoring interpretation does not resend inference
+or repeat accepted tools. The response worker's private pipe stays with that
+physical owner; losing the pipe still cancels that request.
+
 The supervised calculation process handles routing data, request previews,
 visible-text projection and concurrent metadata reads. Metadata cancellation
 cannot block pure calculations. Replacing this process can repeat a calculation

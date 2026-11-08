@@ -21,6 +21,7 @@ type chatExposure struct {
 	settings, scope, toolContext                *j.Object
 	bindings, handles, states, discovered, used []any
 	songyaTypes                                 *j.Object
+	pinned                                      bool
 }
 
 func (h *Handler) chatMCP(ctx context.Context, user, operation string, fields *j.Object) (any, error) {
@@ -58,12 +59,14 @@ func (e *chatExposure) registry(op string, fields *j.Object) (any, error) {
 func (e *chatExposure) refresh() error {
 	// Reacquiring the same identity is idempotent. If the remaining provider
 	// process was replaced, this restores the lease instead of hiding all MCPs.
-	value, err := e.h.chatMCP(e.ctx, e.user, "acquire", j.New("id", e.lease, "configs", e.settings.Get("mcpServers")))
-	if err != nil {
-		return err
+	if !e.pinned {
+		value, err := e.h.chatMCP(e.ctx, e.user, "acquire", j.New("id", e.lease, "configs", e.settings.Get("mcpServers")))
+		if err != nil {
+			return err
+		}
+		snapshot := objectValue(value)
+		e.handles, e.states = values(snapshot.Get("handles")), values(snapshot.Get("states"))
 	}
-	snapshot := objectValue(value)
-	e.handles, e.states = values(snapshot.Get("handles")), values(snapshot.Get("states"))
 	definitions, err := e.registry("definitions", nil)
 	if err != nil {
 		return err
@@ -109,6 +112,17 @@ func (e *chatExposure) refresh() error {
 	}
 	e.bindings = bindings
 	return nil
+}
+
+func toolDefinitionNames(definitions []any) []any {
+	names := []any{}
+	for _, value := range definitions {
+		definition := objectValue(value)
+		if definition.Get("type") == "function" {
+			names = append(names, objectValue(definition.Get("function")).Get("name"))
+		}
+	}
+	return names
 }
 
 func (e *chatExposure) policy(command string, fields *j.Object) (any, error) {

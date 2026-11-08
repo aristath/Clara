@@ -104,6 +104,22 @@ func (h *Handler) selectSystemContext(ctx context.Context, user string, input *j
 	return selected, nil
 }
 
+// Selection leaves unchanged messages as nil patches. Restore their original
+// identity rather than sending those transport placeholders to the model.
+func selectedContextMessage(original []any, selected *j.Object, index int, patch any) any {
+	if selected.Has("headerIndex") && contextNumber(selected.Get("headerIndex")) == float64(index) && selected.Get("header") != nil {
+		return selected.Get("header")
+	}
+	if index < 0 {
+		return patch
+	}
+	message := objectValue(original[index])
+	if patch != nil {
+		return message.Copy().Merge(objectValue(patch))
+	}
+	return message
+}
+
 func contextText(message *j.Object) string {
 	var text strings.Builder
 	for _, entry := range values(conversations.NormalizeContent(message.Get("content")).Get("parts")) {

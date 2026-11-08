@@ -1,23 +1,26 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { randomUUID } from "node:crypto"
 import { createServer, type Server } from "node:http"
 import type OpenAI from "openai"
 import { expect, it } from "vitest"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
-import { jobProviderEffect } from "./job-effects"
-import { decodeGoValues } from "$lib/server/core/go-values"
-import { stopToolJobs } from "$lib/server/tools/jobs/service"
+import { invokeNativeTool, acknowledgeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
+import { llmString } from "$lib/server/llm/strings"
 import { acquireMcpPool, shutdownPool, type MCPPoolLease } from "$lib/server/integrations/mcp-pool"
 import { mcpGenerationIds } from "$lib/server/integrations/mcp-engine"
-import type { PlaybookAgentEffect } from "./tool-agent-effect"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
+import { CLARA_DIR } from "$lib/server/core/paths"
 
 it("uses the selected model through the real native loop and Go child execution", async () => {
 	const directory = mkdtempSync(join(tmpdir(), "clara-selected-agent-"))
 	const path = join(directory, "original.txt")
 	writeFileSync(path, "Original α🐾")
+	mkdirSync(join(CLARA_DIR, "agents"), { recursive: true })
+	writeFileSync(
+		join(CLARA_DIR, "agents/selected-model-fixture.md"),
+		"---\nname: Selected model fixture\ntemperature: 0.4\n---\nSelected agent instructions.",
+	)
 	const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 	const client = await modelTestClient((request) => {
 		requests.push(request)
@@ -45,36 +48,45 @@ it("uses the selected model through the real native loop and Go child execution"
 		callId: "selected-agent-call",
 		owner: { userId: "user-1", runId: "selected-agent-run", profile: "playbooks", workspace: directory },
 	} as ToolJob
-	const effect: PlaybookAgentEffect & { kind: string } = {
-		kind: "playbook-agent",
-		prompt: "Read the original file once and answer.",
-		systemPrompt: "Selected agent instructions.",
-		temperature: 0.4,
-		reasoningEffort: "selected-effort",
-		context: {
+	const abort = new AbortController()
+	const request = {
+		name: job.name,
+		callId: job.callId,
+		owner: job.owner,
+		args: {
+			agent: "selected-model-fixture",
+			prompt: "Read the original file once and answer.",
+			system_prompt: "Selected agent instructions.",
+			reasoning_effort: "selected-effort",
+		},
+		resources: [],
+		dependencies: [],
+		signal: abort.signal,
+		toolContext: {
 			playbookId: "selected-playbook",
 			playbookRunId: "selected-playbook-run",
-			agentRuntime: { client, model: "selected-model", mcpHandles: [], playbookCwd: directory },
+			agentRunner: true,
+			agentRuntime: {
+				client,
+				model: "selected-model",
+				mcpHandles: [],
+				playbookCwd: directory,
+				reasoningSettings: { reasoningLevels: ["selected-effort"] },
+			},
+			permissionScope: { profile: "playbooks", settings: {} },
 		},
-		scope: { profile: "playbooks", settings: {} },
 	}
-	const request = { command: "start", id: randomUUID(), input: { operation: "tool-effect", job, effect } }
-	let receipt: unknown
+	let accepted = false
 	try {
-		await jobProviderEffect(request)
-		let reply!: Record<string, unknown>
-		await expect
-			.poll(
-				async () => {
-					reply = decodeGoValues(await jobProviderEffect({ command: "status", id: request.id }))
-					return reply.status
-				},
-				{ timeout: 10000 },
-			)
-			.toBe("done")
-		receipt = reply.receipt
-		expect(reply.failure).toBeUndefined()
-		expect(reply.value).toEqual({ result: "Selected model read the original α🐾.", toolsSeen: ["read_file"] })
+		const reply = await invokeNativeTool(request)
+		accepted = true
+		expect(reply).toBe(
+			llmString("tool_results.subagent.summary", {
+				count: 1,
+				tools: "read_file",
+				result: "Selected model read the original α🐾.",
+			}),
+		)
 		expect(requests).toHaveLength(2)
 		for (const sent of requests) {
 			expect(sent.model).toBe("selected-model")
@@ -84,11 +96,11 @@ it("uses the selected model through the real native loop and Go child execution"
 		}
 		expect(JSON.stringify(requests[1].messages)).toContain("Original α🐾")
 		expect(readFileSync(path, "utf8")).toBe("Original α🐾")
-		expect(decodeGoValues(await jobProviderEffect(request))).toEqual(reply)
+		expect(await invokeNativeTool(request)).toEqual(reply)
 		expect(requests).toHaveLength(2)
 	} finally {
-		await jobProviderEffect({ command: "cancel", id: request.id })
-		if (receipt !== undefined) await jobProviderEffect({ command: "ack", id: request.id, receipt })
+		abort.abort()
+		if (accepted) await acknowledgeNativeTool(job)
 		await stopToolJobs()
 		rmSync(directory, { recursive: true, force: true })
 	}
@@ -125,8 +137,9 @@ it("keeps the selected real MCP connection until the agent's outer publication a
 	const held = new Promise<void>((resolve) => {
 		release = resolve
 	})
-	const id = randomUUID()
-	let receipt: unknown
+	const abort = new AbortController()
+	let accepted = false
+	let publication: Pick<ToolJob, "name" | "callId" | "owner"> | undefined
 	try {
 		const original = await endpoint("Original selected MCP result α🐾")
 		const replacement = await endpoint("Wrong replacement result")
@@ -155,19 +168,16 @@ it("keeps the selected real MCP connection until the agent's outer publication a
 				},
 			}
 		})
-		const effect: PlaybookAgentEffect & { kind: string } = {
-			kind: "playbook-agent",
-			prompt: "Call the selected echo tool and answer.",
-			context: {
-				playbookId: "selected-mcp-playbook",
-				agentRuntime: {
-					client,
-					model: "original-selected-model",
-					mcpHandles: [selected],
-					playbookCwd: directory,
-				},
+		const context = {
+			playbookId: "selected-mcp-playbook",
+			agentRunner: true,
+			agentRuntime: {
+				client,
+				model: "original-selected-model",
+				mcpHandles: [selected],
+				playbookCwd: directory,
 			},
-			scope: { profile: "playbooks", settings: {} },
+			permissionScope: { profile: "playbooks", settings: {} },
 		}
 		const job = {
 			id: "selected-mcp-job",
@@ -175,39 +185,49 @@ it("keeps the selected real MCP connection until the agent's outer publication a
 			callId: "selected-mcp-call",
 			owner: { userId: "user-1", runId: "selected-mcp-run", profile: "playbooks", workspace: directory },
 		} as ToolJob
-		const request = { command: "start", id, input: { operation: "tool-effect", job, effect } }
-		await jobProviderEffect(request)
+		publication = job
+		const request = {
+			name: job.name,
+			args: { prompt: "Call the selected echo tool and answer." },
+			callId: job.callId,
+			owner: job.owner,
+			resources: [],
+			dependencies: [],
+			toolContext: context,
+			signal: abort.signal,
+		}
+		const pending = invokeNativeTool(request).then(
+			(value) => ({ value }),
+			(error: unknown) => ({ error }),
+		)
 		await expect.poll(() => requests.length, { timeout: 10000 }).toBe(1)
 		await source.release()
 		expect(mcpGenerationIds().has(selected.generation!)).toBe(true)
 		release()
-		let reply!: Record<string, unknown>
-		await expect
-			.poll(
-				async () => {
-					reply = decodeGoValues(await jobProviderEffect({ command: "status", id }))
-					return reply.status
-				},
-				{ timeout: 15000 },
-			)
-			.toBe("done")
-		receipt = reply.receipt
-		expect(reply.failure).toBeUndefined()
-		expect(reply.value).toEqual({ result: "Original selected agent answer.", toolsSeen: ["mcp__fixture__echo"] })
+		const reply = await pending
+		accepted = true
+		expect(reply).toEqual({
+			value: llmString("tool_results.subagent.summary", {
+				count: 1,
+				tools: "mcp__fixture__echo",
+				result: "Original selected agent answer.",
+			}),
+		})
 		expect(requests).toHaveLength(2)
 		expect(JSON.stringify(requests[1].messages)).toContain("Original selected MCP result α🐾")
 		expect(original.calls()).toBe(1)
 		expect(replacement.calls()).toBe(0)
-		expect(decodeGoValues(await jobProviderEffect(request))).toEqual(reply)
+		expect(await invokeNativeTool(request)).toEqual("value" in reply ? reply.value : undefined)
 		expect(requests).toHaveLength(2)
 		expect(original.calls()).toBe(1)
 		expect(mcpGenerationIds().has(selected.generation!)).toBe(true)
-		await jobProviderEffect({ command: "ack", id, receipt })
+		await acknowledgeNativeTool(job)
+		accepted = false
 		await expect.poll(() => mcpGenerationIds().has(selected.generation!), { timeout: 10000 }).toBe(false)
 	} finally {
 		release()
-		await jobProviderEffect({ command: "cancel", id })
-		if (receipt !== undefined) await jobProviderEffect({ command: "ack", id, receipt })
+		abort.abort()
+		if (accepted && publication) await acknowledgeNativeTool(publication)
 		await stopToolJobs()
 		await source?.release()
 		await replacementSource?.release()

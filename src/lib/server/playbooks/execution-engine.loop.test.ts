@@ -2,7 +2,8 @@ import { afterAll, describe, expect, it } from "vitest"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { executeExecutionTarget, type ExecutionTarget } from "./execution-engine"
+import type { ExecutionTarget } from "./execution-types"
+import { collectNativeExecution } from "./native-execution-test-support"
 import type { Settings } from "$lib/types/settings"
 
 const settings: Settings = {
@@ -42,14 +43,10 @@ describe("execution engine — loop steps", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(
-			withTestPlaybookCwd(target),
-			settings,
-			undefined,
-			undefined,
-			"medium",
-			{ completedOutputs: new Map([["each[0]/read", "cached one"]]) },
-		))
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings, {
+			reasoningEffort: "medium",
+			resume: { completedOutputs: new Map([["each[0]/read", "cached one"]]) },
+		}))
 			events.push(event)
 
 		expect(
@@ -100,7 +97,7 @@ describe("execution engine — loop steps", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({
@@ -151,7 +148,7 @@ describe("execution engine — loop steps", () => {
 			}
 
 			const events = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), { ...settings, workspace }))
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(target), { ...settings, workspace }))
 				events.push(event)
 
 			expect(events).toContainEqual(
@@ -218,7 +215,7 @@ describe("execution engine — loop steps", () => {
 			}
 
 			const firstEvents = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(initialTarget), {
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(initialTarget), {
 				...settings,
 				workspace,
 			}))
@@ -259,7 +256,7 @@ describe("execution engine — loop steps", () => {
 			}
 
 			const secondEvents = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(resumedTarget), {
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(resumedTarget), {
 				...settings,
 				workspace,
 			}))
@@ -340,7 +337,7 @@ describe("execution engine — loop steps", () => {
 			}
 
 			const events = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), { ...settings, workspace }))
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(target), { ...settings, workspace }))
 				events.push(event)
 
 			expect(events.some((event) => event.type === "node:start" && event.id === "write-items")).toBe(false)
@@ -419,7 +416,7 @@ describe("execution engine — loop steps", () => {
 			}
 
 			const events = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), { ...settings, workspace }))
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(target), { ...settings, workspace }))
 				events.push(event)
 
 			expect(events.some((event) => event.type === "node:start" && event.id === "write-items")).toBe(false)
@@ -508,7 +505,7 @@ describe("execution engine — loop steps", () => {
 			}
 
 			const events = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), { ...settings, workspace }))
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(target), { ...settings, workspace }))
 				events.push(event)
 
 			expect(events.some((event) => event.type === "node:error")).toBe(false)
@@ -582,7 +579,7 @@ describe("execution engine — loop steps", () => {
 			}
 
 			const firstEvents = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(initialTarget), {
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(initialTarget), {
 				...settings,
 				workspace,
 			}))
@@ -640,7 +637,7 @@ describe("execution engine — loop steps", () => {
 			}
 
 			const secondEvents = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(resumedTarget), {
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(resumedTarget), {
 				...settings,
 				workspace,
 			}))
@@ -680,7 +677,7 @@ describe("execution engine — loop steps", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({

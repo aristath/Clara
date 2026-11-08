@@ -204,20 +204,10 @@ func (c *chatExecutionContext) refresh(omitted float64, newThought bool) error {
 	if err != nil {
 		return err
 	}
-	names := func(definitions []any) []any {
-		result := []any{}
-		for _, value := range definitions {
-			definition := objectValue(value)
-			if definition.Get("type") == "function" {
-				result = append(result, objectValue(definition.Get("function")).Get("name"))
-			}
-		}
-		return result
-	}
 	frame, err := c.h.systemContext(c.ctx, c.user, j.New("directory", c.directory, "sessionId", c.session, "settings", c.settings, "workspace", c.workspace,
 		"newThought", newThought, "followUp", newThought && c.body.Get("followUp") == true, "agent", c.agent, "forcedSkill", c.skill,
 		"additionalSystemPrompt", objectValue(objectValue(c.classification.Get("worker")).Get("system")).Get("systemPrompt"), "workingMemory", state.Get("value"),
-		"omittedMessages", c.initialOmissions+omitted, "permissionScope", c.exposure.scope, "visibleTools", names(visible), "availableTools", names(available), "discoveryToolNames", []any{"tools_list"}, "mcpHandles", c.exposure.handles))
+		"omittedMessages", c.initialOmissions+omitted, "permissionScope", c.exposure.scope, "visibleTools", toolDefinitionNames(visible), "availableTools", toolDefinitionNames(available), "discoveryToolNames", []any{"tools_list"}, "mcpHandles", c.exposure.handles))
 	if err == nil {
 		c.frame = frame
 	}

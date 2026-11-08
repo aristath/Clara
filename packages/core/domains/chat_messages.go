@@ -140,17 +140,9 @@ func (s *chatMessages) prepare(window float64, tools []any, newThought bool) (*j
 		s.references[objectValue(value)] = values(selected.Get("appendedReferences"))[index]
 	}
 	decode := func(index int, patch any) any {
-		if selected.Has("headerIndex") && contextNumber(selected.Get("headerIndex")) == float64(index) && selected.Get("header") != nil {
-			return selected.Get("header")
-		}
-		if index < 0 {
-			return patch
-		}
-		message := objectValue(original[index])
-		if patch != nil {
-			projected := message.Copy().Merge(objectValue(patch))
-			s.references[projected] = s.references[message]
-			return projected
+		message := selectedContextMessage(original, selected, index, patch)
+		if index >= 0 && patch != nil && message != selected.Get("header") {
+			s.references[objectValue(message)] = s.references[objectValue(original[index])]
 		}
 		return message
 	}

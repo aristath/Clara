@@ -2,7 +2,8 @@ import { afterAll, describe, expect, it, vi } from "vitest"
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { executeExecutionTarget, type ExecutionEvent, type ExecutionTarget } from "./execution-engine"
+import type { ExecutionEvent, ExecutionTarget } from "./execution-types"
+import { collectNativeExecution } from "./native-execution-test-support"
 import type { Settings } from "$lib/types/settings"
 
 const settings: Settings = {
@@ -40,13 +41,9 @@ describe("execution engine — step types", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(
-			withTestPlaybookCwd(target),
-			settings,
-			undefined,
-			undefined,
-			"medium",
-		))
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings, {
+			reasoningEffort: "medium",
+		}))
 			events.push(event)
 
 		expect(events).toContainEqual(
@@ -79,7 +76,7 @@ describe("execution engine — step types", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({
@@ -105,7 +102,7 @@ describe("execution engine — step types", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({
@@ -138,11 +135,10 @@ describe("execution engine — step types", () => {
 			}
 
 			const events = []
-			for await (const event of executeExecutionTarget(
+			for (const event of await collectNativeExecution(
 				withTestPlaybookCwd(target),
 				{ ...settings, workspace },
-				undefined,
-				{ source: samplePath },
+				{ initialOutputs: { source: samplePath } },
 			))
 				events.push(event)
 
@@ -176,7 +172,7 @@ describe("execution engine — step types", () => {
 		} satisfies ExecutionTarget)
 
 		const events = []
-		for await (const event of executeExecutionTarget(target, settings)) events.push(event)
+		for (const event of await collectNativeExecution(target, settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({
@@ -210,7 +206,7 @@ describe("execution engine — step types", () => {
 		} satisfies ExecutionTarget)
 
 		const events = []
-		for await (const event of executeExecutionTarget(target, settings)) events.push(event)
+		for (const event of await collectNativeExecution(target, settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({
@@ -238,7 +234,7 @@ describe("execution engine — step types", () => {
 		} satisfies ExecutionTarget)
 
 		const events = []
-		for await (const event of executeExecutionTarget(target, settings)) events.push(event)
+		for (const event of await collectNativeExecution(target, settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({
@@ -271,7 +267,7 @@ describe("execution engine — step types", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 		expect(events).toContainEqual({
 			type: "node:error",
@@ -304,7 +300,7 @@ describe("execution engine — step types", () => {
 		}
 
 		const events: ExecutionEvent[] = []
-		for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 		expect(events).toContainEqual({
 			type: "node:error",
@@ -345,7 +341,8 @@ it("cancels actual playbook shell work before completing the run", async () => {
 	}
 	const events: ExecutionEvent[] = []
 	const work = (async () => {
-		for await (const event of executeExecutionTarget(target, settings, controller.signal)) events.push(event)
+		for (const event of await collectNativeExecution(target, settings, { signal: controller.signal }))
+			events.push(event)
 	})()
 	try {
 		await vi.waitFor(() => expect(existsSync(ready)).toBe(true))
@@ -368,7 +365,7 @@ it("does not mark a signal-terminated shell step complete", async () => {
 		steps: [{ type: "shell", id: "work", label: "Work", config: { command: "kill -TERM $$" } }],
 	}
 	const events: ExecutionEvent[] = []
-	for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+	for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 	expect(events.some((event) => event.type === "node:error" && event.id === "work")).toBe(true)
 	expect(events.some((event) => event.type === "node:complete" && event.id === "work")).toBe(false)
 })

@@ -327,6 +327,9 @@ execution-driver callbacks, manual runs and the actual JavaScript engine.
 - [ ] **M4.1** Move model, shell, tool, nested-playbook and media callbacks,
       execution actions, run streams and cancellation into Go. Retain existing
       run/step/output/checkpoint formats, admission, permissions and accepted results.
+      JavaScript engine replacement remains M4.2; coordinate shared callback/runtime
+      boundaries and consume only qualified committed dependencies.
+      [Execution ownership and remaining implementation](go-playbook-execution-handoff.md).
 - [ ] **M4.2** Inventory JavaScript playbook behavior actually used by bundled and
       customized deployed workflows. Cover async helpers, module loading, filesystem
       access and the exposed `prompt`, `run`, `tool`, `magi`, `playbook`, `finish` and

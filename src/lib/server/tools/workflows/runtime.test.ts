@@ -109,7 +109,7 @@ vi.mock("../../integrations/mcp-engine", () => ({
 }))
 vi.mock("../../chat/search", () => ({ queueChatEmbeddingIndex: () => undefined }))
 vi.mock("../../../../server/tool-playbook-effect", () => ({
-	toolPlaybookEffect: () =>
+	manualPlaybookEffect: () =>
 		Promise.resolve({
 			run: { id: "controlled-image-run", status: "succeeded" },
 			output: {

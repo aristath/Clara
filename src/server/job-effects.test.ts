@@ -33,6 +33,48 @@ function input() {
 	}
 }
 
+it("keeps raw physical response pages through observer replacement until the original receipt is acknowledged", async () => {
+	let publish!: (event: unknown) => void,
+		finish!: (value: unknown) => void,
+		dispatched = 0
+	const calls = new JobProviderCalls((_input, _signal, _retain, observe) => {
+		dispatched++
+		publish = observe
+		return new Promise((resolve) => {
+			finish = resolve
+		})
+	})
+	const start = { command: "start", id: "streaming-request", input: input(), after: 0 }
+	await calls.request("user-1", start)
+	await Promise.resolve()
+	const events = Array.from({ length: 260 }, (_, index) => ({ type: "chunk", text: `original ${index} α🐾` }))
+	for (const event of events) publish(event)
+	const page = (after: number) => calls.request("user-1", { command: "status", id: start.id, after })
+	const first = await page(0)
+	expect(first).toMatchObject({
+		status: "running",
+		progress: { events: events.slice(0, 128), after: 128, more: true },
+	})
+	expect(await page(128)).toMatchObject({ progress: { events: events.slice(128, 256), after: 256, more: true } })
+	expect(await page(256)).toMatchObject({ progress: { events: events.slice(256), after: 260, more: false } })
+	first.progress!.events.length = 0
+	expect(await page(0)).toMatchObject({ progress: { events: events.slice(0, 128) } })
+	expect(await calls.request("clara", { command: "status", id: start.id, after: 0 })).toEqual({ status: "missing" })
+	finish("original completion")
+	await vi.waitFor(async () => expect((await page(260)).status).toBe("done"))
+	const completed = await calls.request("user-1", start)
+	expect(completed).toMatchObject({
+		status: "done",
+		value: "original completion",
+		progress: { events: events.slice(0, 128) },
+	})
+	expect(dispatched).toBe(1)
+	expect(await calls.request("user-1", { command: "ack", id: start.id, receipt: completed.receipt })).toEqual({
+		status: "missing",
+	})
+	expect(await page(0)).toEqual({ status: "missing" })
+})
+
 it("registers before execution and returns the same accepted result after a lost reply", async () => {
 	let finish!: (value: unknown) => void
 	const execute = vi.fn(

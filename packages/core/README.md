@@ -128,8 +128,29 @@ Their tool policy and result shaping are native; their background services remai
 
 Workflow tools use native producers for manual runs, media generation, selected
 agents and loop result readers. They dispatch through the canonical execution
-host and its current job linkage, receipts and resource leases. The remaining M4
-script/model runner is a finite physical adapter, not a second tool callback.
+host and its current job linkage, receipts and resource leases. Selected playbook
+agents compose the native response loop and tool/context owners directly. Their
+existing invocation retains the returned answer, immediate child receipts and
+selected MCP generation leases until canonical publication and acknowledgement.
+Preparation can recover before marking inference dispatched. Each physical model
+request runs in the existing Go response worker, retained by the same provider
+owner that holds physical commands. Core resumes its Go tool loop from the latest
+prepared round, replaying received response frames and reusing accepted tool IDs.
+The original request, returned answer and connection leases remain available
+until canonical acknowledgement. A missing accepted request retains its uncertain
+outcome instead of repeating inference.
+The queue's runner adapter now registers playbook invocations in Core. Native
+actions compose the canonical pump, cursor, prompts, tools and Go-hosted JavaScript
+helpers. Exact process effects and record publication use the existing retained
+physical/data adapters. The M4 handoff remains in progress; remaining caller
+retirement and complete interruption/recovery qualification are not yet finished.
+
+Core also owns bounded playbook replay, UTF-16 token tails, reconnect cursors,
+truncation, terminal events and expiry. Public playbook WebSocket subscriptions
+read the native stream directly. The retained Node adapter carries opaque replay
+observations and physical legacy SSE/abort handles; it supplies the canonical run
+record through the existing single storage owner. Core replacement restores the
+remaining expiry budget, and disconnecting a viewer does not cancel execution.
 
 Automation tools use the existing `agenda.Automations` owner and runtime file
 handle. One native `ruleStage` returns its public value and existing prepared

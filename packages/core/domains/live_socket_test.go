@@ -2,6 +2,7 @@ package domains
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -165,30 +166,36 @@ func TestNativeLiveSocketActivityRestartExpiryAndProfileIsolation(t *testing.T) 
 }
 
 func TestNativeLiveSocketPlaybookAndMetersUseFiniteSourcesAndPreserveVisibility(t *testing.T) {
-	_, conn := liveSocketFixture(t, func(h *Handler) {
+	h, conn := liveSocketFixture(t, func(h *Handler) {
+		h.effect = func(_ context.Context, action, user string, args any) (any, error) {
+			q := objectValue(args)
+			if action == "domainObservations" {
+				return j.New(), nil
+			}
+			if action != "contextProvider" || q.Get("provider") != "playbook-stream" || user != "user-1" {
+				t.Errorf("unexpected playbook data source %s %s %s", action, user, j.Encode(q))
+			}
+			owner := "user-1"
+			if q.Get("id") == "private" {
+				owner = "other"
+			}
+			return j.New("host", "physical", "record", j.New("id", q.Get("id"), "playbookId", "recipe", "runAsUserId", owner, "triggeringUserId", owner)), nil
+		}
+		for _, id := range []string{"recipe-run", "private"} {
+			base := j.New("host", "physical", "id", id)
+			h.playbookStreamCall(base.Copy().Merge(j.New("command", "start", "callId", "start")))
+			for index, event := range []any{j.New("type", "node:start", "id", "a"), j.New("type", "node:token", "id", "a", "text", "First"), j.New("type", "node:token", "id", "a", "text", " second")} {
+				h.playbookStreamCall(base.Copy().Merge(j.New("command", "emit", "callId", fmt.Sprint(index), "event", event)))
+			}
+			h.playbookStreamCall(base.Copy().Merge(j.New("command", "finish", "callId", "finish", "status", "done")))
+		}
 		h.streamEffect = func(_ context.Context, action, user string, args any) (*http.Response, error) {
 			q := objectValue(args)
-			if action != "liveSource" || user != "user-1" {
-				t.Errorf("wrong source scope %s %s", action, user)
+			if action != "liveSource" || user != "user-1" || q.Get("channel") == "playbook" {
+				t.Errorf("wrong physical meter scope %s %s %s", action, user, j.Encode(q))
 			}
-			frames := []any{}
-			if q.Get("channel") == "playbook" {
-				owner := "user-1"
-				if q.Get("runId") == "private" {
-					owner = "other"
-				}
-				frames = append(frames, j.New("type", "ready", "record", j.New("id", q.Get("runId"), "playbookId", "recipe", "runAsUserId", owner, "triggeringUserId", owner), "available", true),
-					j.New("type", "line", "data", "data: {\"type\":\"node:start\"}\n\n"),
-					j.New("type", "line", "data", "data: {\"type\":\"node:token\",\"text\":\"First second\",\"replace\":true}\n\n"))
-			} else {
-				frames = append(frames, j.New("type", "level", "peak", 0.75, "available", true))
-			}
-			var wire strings.Builder
-			for _, frame := range frames {
-				wire.Write(j.Encode(frame))
-				wire.WriteByte('\n')
-			}
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(wire.String()))}, nil
+			wire := string(j.Encode(j.New("type", "level", "peak", 0.75, "available", true))) + "\n"
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(wire))}, nil
 		}
 	})
 	socketWrite(t, conn, "type", "subscribe", "id", "playbook", "channel", "playbook", "playbookId", "recipe", "runId", "recipe-run")
@@ -205,6 +212,10 @@ func TestNativeLiveSocketPlaybookAndMetersUseFiniteSourcesAndPreserveVisibility(
 	}
 	if len(frames) != 4 || frames[0].Get("type") != "subscribed" || !strings.Contains(stringValue(frames[2].Get("data")), "First second") {
 		t.Fatal("playbook replay or token snapshots changed", frames)
+	}
+	state := objectValue(objectValue(h.playbookStreamCall(j.New("host", "physical", "id", "recipe-run", "command", "get")).Get("result")).Get("stream"))
+	if state.Get("aborted") == true {
+		t.Fatal("public subscription cancelled native execution")
 	}
 	for _, channel := range []string{"input", "output"} {
 		socketWrite(t, conn, "type", "subscribe", "id", channel, "channel", channel)

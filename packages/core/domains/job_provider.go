@@ -68,6 +68,12 @@ func executionPause(ctx context.Context, delay time.Duration, cancelled <-chan s
 // A cancelled HTTP observation never cancels a physical invocation. Explicit job
 // cancellation uses its stable handle and keeps observing its actual outcome.
 func (x *executionRuntime) waitProvider(ctx context.Context, job *j.Object, operation string, effect *j.Object) (*j.Object, error) {
+	return x.waitProviderProgress(ctx, job, operation, effect, nil)
+}
+
+func (x *executionRuntime) waitProviderProgress(ctx context.Context, job *j.Object, operation string, effect *j.Object, receive func(*j.Object) error) (*j.Object, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	user := stringValue(objectValue(job.Get("owner")).Get("userId"))
 	id := x.providerID(job, operation)
 	transport, stop := context.WithCancel(x.host.ObservationContext())
@@ -79,6 +85,8 @@ func (x *executionRuntime) waitProvider(ctx context.Context, job *j.Object, oper
 	})
 	defer unwatch()
 	observed, attempted, cancelled := false, false, false
+	after := 0
+	var receiveFailure error
 	warning := ""
 	for {
 		if transport.Err() != nil || errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
@@ -88,8 +96,12 @@ func (x *executionRuntime) waitProvider(ctx context.Context, job *j.Object, oper
 		if observed && ctx.Err() != nil && !cancelled {
 			command = "cancel"
 		}
-		reply, err := x.providerRequest(transport, user, j.New("command", command, "id", id,
-			"shutdown", command == "cancel" && errors.Is(context.Cause(ctx), conversations.ErrJobShutdown)))
+		observation := j.New("command", command, "id", id,
+			"shutdown", command == "cancel" && errors.Is(context.Cause(ctx), conversations.ErrJobShutdown))
+		if receive != nil {
+			observation.Set("after", after)
+		}
+		reply, err := x.providerRequest(transport, user, observation)
 		if err == nil && command == "cancel" {
 			cancelled = true
 		}
@@ -101,12 +113,27 @@ func (x *executionRuntime) waitProvider(ctx context.Context, job *j.Object, oper
 				return nil, context.Cause(ctx)
 			}
 			attempted = true
-			reply, err = x.providerRequest(transport, user, j.New("command", "start", "id", id,
-				"input", effect, "cancelled", ctx.Err() != nil, "shutdown", errors.Is(context.Cause(ctx), conversations.ErrJobShutdown)))
+			observation.Merge(j.New("command", "start", "input", effect, "cancelled", ctx.Err() != nil, "shutdown", errors.Is(context.Cause(ctx), conversations.ErrJobShutdown)))
+			reply, err = x.providerRequest(transport, user, observation)
 		}
 		if err == nil {
+			if progress := objectValue(reply.Get("progress")); progress != nil && receive != nil && receiveFailure == nil {
+				for _, event := range values(progress.Get("events")) {
+					if receiveFailure = receive(objectValue(event)); receiveFailure != nil {
+						cancel(receiveFailure)
+						break
+					}
+					after++
+				}
+				if progress.Get("more") == true && receiveFailure == nil {
+					continue
+				}
+			}
 			switch reply.Get("status") {
 			case "done":
+				if receiveFailure != nil {
+					return reply, receiveFailure
+				}
 				return reply, nil
 			case "running":
 				observed = true
@@ -144,14 +171,7 @@ func providerOutcome(reply *j.Object) (any, error) {
 	if problem == nil {
 		return reply.Get("value"), nil
 	}
-	message := stringValue(problem.Get("message"))
-	if problem.Get("storage") == true {
-		return nil, conversations.JobStorageUnavailable(message)
-	}
-	if problem.Get("outcomeUnknown") == true {
-		return nil, &conversations.JobOutcomeUnknown{Err: errors.New(message)}
-	}
-	return nil, errors.New(message)
+	return nil, invocationFailure(problem)
 }
 
 func (x *executionRuntime) media(ctx context.Context, job *j.Object, operation string) (any, error) {

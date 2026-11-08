@@ -75,6 +75,45 @@ func TestAgentOwnsRequestsAndPairedToolContinuation(t *testing.T) {
 	}
 }
 
+func TestAgentResumesItsSavedRoundThroughTheOwnedRequestTransport(t *testing.T) {
+	prior := []any{New("role", "user", "content", "original task"), New("role", "assistant", "content", "previous answer")}
+	input := New("messages", prior, "rounds", 2, "maxRounds", 3, "request", New("model", "selected", "contextWindow", 64000))
+	requests, tools := 0, 0
+	var result *Object
+	err := ExecuteAgentWithRequest(t.Context(), input, func(event *Object) error {
+		if event.Get("type") == "agent-result" {
+			result = obj(event.Get("result"))
+		}
+		return nil
+	}, func(event *Object) (*Object, error) {
+		switch event.Get("type") {
+		case "prepare":
+			if num(event.Get("round")) != float64(requests+2) {
+				t.Error("saved round was reset", event.Get("round"))
+			}
+			return New("request", New("messages", event.Get("messages"))), nil
+		case "tool":
+			tools++
+			return New("result", "accepted tool reply"), nil
+		}
+		return New(), nil
+	}, func(_ context.Context, request *Object, emit Emit, _ Callback) error {
+		requests++
+		params := obj(request.Get("params"))
+		if request.Get("protected") != true || params.Get("model") != "selected" || len(arr(params.Get("messages"))) != 2*requests {
+			t.Error("request lost the saved conversation", j.Encode(request))
+		}
+		delta := New("content", "final answer")
+		if requests == 1 {
+			delta = New("tool_calls", []any{New("index", 0, "id", "stable-tool", "function", New("name", "read_file", "arguments", `{}`))})
+		}
+		return emit(New("type", "chunk", "chunk", New("choices", []any{New("delta", delta)})))
+	})
+	if err != nil || requests != 2 || tools != 1 || result.Get("content") != "final answer" || num(result.Get("rounds")) != 3 {
+		t.Fatal("saved-round continuation changed", err, requests, tools, j.Encode(result))
+	}
+}
+
 func TestAgentToolArgumentsErrorsAndOutputProjection(t *testing.T) {
 	for _, arguments := range []string{"", `{"count":"3"}`, "null", "[1,2]", "{broken"} {
 		t.Run(arguments, func(t *testing.T) {

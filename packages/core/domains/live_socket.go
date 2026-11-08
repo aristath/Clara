@@ -359,6 +359,10 @@ func (h *Handler) liveSourceFrames(ctx context.Context, user string, q *j.Object
 				return false
 			}
 		}
+		if q.Get("channel") == "playbook" {
+			h.streamPlaybook(ctx, user, q, send)
+			return
+		}
 		if h.streamEffect == nil {
 			send(j.New("type", "error", "status", 503, "error", "Live source is unavailable"))
 			return

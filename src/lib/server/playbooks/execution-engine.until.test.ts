@@ -2,7 +2,8 @@ import { afterAll, describe, expect, it } from "vitest"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { executeExecutionTarget, type ExecutionTarget } from "./execution-engine"
+import type { ExecutionTarget } from "./execution-types"
+import { collectNativeExecution } from "./native-execution-test-support"
 import type { Settings } from "$lib/types/settings"
 
 const settings: Settings = {
@@ -65,7 +66,7 @@ describe("execution engine — until steps", () => {
 			}
 
 			const events = []
-			for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+			for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 			expect(events.filter((event) => event.type === "node:start" && event.id === "bump")).toHaveLength(2)
 			expect(events).toContainEqual(
@@ -104,7 +105,7 @@ describe("execution engine — until steps", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({

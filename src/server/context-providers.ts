@@ -8,6 +8,22 @@ import type { MCPClientHandle } from "$lib/server/integrations/mcp"
 /** Reads from providers still owned by the retained execution/services host. */
 export async function contextProvider(args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
 	switch (args.provider) {
+		case "playbook-transport": {
+			const { deliverNativePlaybookStream } = await import("$lib/server/playbooks/live-run-streams")
+			deliverNativePlaybookStream(args as unknown as Parameters<typeof deliverNativePlaybookStream>[0])
+			return null
+		}
+		case "playbook-stream": {
+			const { getAppHandle } = await import("$lib/server/core/app-store")
+			const { observeNativePlaybookStream } = await import("$lib/server/playbooks/live-run-streams")
+			const id = String(args.id)
+			return { record: getAppHandle().getPlaybookRun(id), ...observeNativePlaybookStream(id) }
+		}
+		case "playbook-stream-expired": {
+			const { expireNativePlaybookStream } = await import("$lib/server/playbooks/live-run-streams")
+			expireNativePlaybookStream(String(args.host), String(args.id), String(args.generation))
+			return null
+		}
 		case "chat-run": {
 			const { observeNativeChatRun } = await import("$lib/server/chat/run-state")
 			observeNativeChatRun(args.state as Parameters<typeof observeNativeChatRun>[0])
@@ -31,8 +47,10 @@ export async function contextProvider(args: Record<string, unknown>, signal?: Ab
 			const { mcpQuery, mcpQueryAsync } = await import("$lib/server/integrations/mcp-engine")
 			const operation = String(args.operation)
 			const fields = args.fields as Record<string, unknown>
-			if (operation === "acquire") return mcpQuery(operation, fields)
-			if (operation === "ensure" || operation === "release") return mcpQueryAsync(operation, fields, signal)
+			if (operation === "acquire" || operation === "retain-generation" || operation === "snapshot")
+				return mcpQuery(operation, fields)
+			if (operation === "ensure" || operation === "release" || operation === "initial")
+				return mcpQueryAsync(operation, fields, signal)
 			if (operation === "types") {
 				const { callMCPResult } = await import("$lib/server/integrations/mcp")
 				const { currentUserId } = await import("$lib/server/core/users")
@@ -48,6 +66,10 @@ export async function contextProvider(args: Record<string, unknown>, signal?: Ab
 		case "agent-work": {
 			const { listLocalAgentWork } = await import("$lib/server/core/agent-busy")
 			return listLocalAgentWork()
+		}
+		case "agent-idle-facts": {
+			const { listLocalAgentWork, latestChatMessageAt } = await import("$lib/server/core/agent-busy")
+			return { active: listLocalAgentWork(), latestChatMessageAt: latestChatMessageAt() }
 		}
 		case "image-catalog":
 			return readImageRecipe()

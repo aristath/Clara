@@ -213,7 +213,9 @@ func executionComplete(state, f *Object, display string) *Object {
 	return executionEvent(state, f, j.New("type", "node:complete", "id", step.Get("id"), "label", step.Get("label"), "output", display))
 }
 
-func nextExecution(state, input *Object) (value *Object, err error) {
+// The in-process host saves returned outcomes before a timeout can retire their
+// frames. The legacy transport still settles its input here before advancing.
+func nextExecution(state, input *Object, checkpointed bool) (value *Object, err error) {
 	// Transition input is independent of the previous native process generation.
 	if control := text(input.Get("controlError")); control != "" {
 		for _, v := range array(state.Get("frames")) {
@@ -243,8 +245,10 @@ func nextExecution(state, input *Object) (value *Object, err error) {
 		for _, v := range array(state.Get("frames")) {
 			f := object(v)
 			if f.Get("waiting") != nil && f.Get("waiting") == input.Get("id") {
-				if err := finishExecutionCall(state, f, input); err != nil {
-					return nil, err
+				if !checkpointed {
+					if err := finishExecutionCall(state, f, input); err != nil {
+						return nil, err
+					}
 				}
 				f.Set("waiting", nil)
 				f.Set("returned", input.Get("value"))
@@ -255,6 +259,7 @@ func nextExecution(state, input *Object) (value *Object, err error) {
 					f.Set("last", "")
 				}
 				if input.Get("cancelled") == true {
+					f.Set("failure", nil)
 					f.Set("phase", "leave")
 					f.Set("stopped", true)
 				}

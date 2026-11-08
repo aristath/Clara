@@ -61,6 +61,9 @@ func (e *chatExposure) dispatch(name string, input *j.Object, callID string, own
 	}
 	request := j.New("name", name, "args", args, "callId", callID, "owner", owner, "dependencies", dependencies)
 	selected := e.toolContext.Copy().Merge(j.New("pathsPrepared", true, "profile", e.scope.Get("profile"), "permissionScope", e.scope, "modelFacing", true, "messageId", owner.Get("messageId")))
+	if e.toolContext.Get("modelFacing") == false {
+		selected.Set("modelFacing", false)
+	}
 	if binding.Has("selectedMcp") {
 		selected.Set("selectedMcp", binding.Get("selectedMcp"))
 	}
@@ -112,7 +115,7 @@ func chatToolRetry(x *executionRuntime, err error) bool {
 
 func (e *chatExposure) dispatchRequest(x *executionRuntime, request, selected *j.Object, acceptedJob string, budget float64) (any, error) {
 	name := stringValue(request.Get("name"))
-	if immediateTool(name) {
+	if immediateTool(name) || selected.Get("modelFacing") == false {
 		if len(values(request.Get("dependencies"))) > 0 {
 			return nil, errors.New("This tool requires an immediate result without dependencies")
 		}
@@ -126,20 +129,23 @@ func (e *chatExposure) dispatchRequest(x *executionRuntime, request, selected *j
 		go func() { finished <- x.directInvocation(e.user, fields) }()
 		select {
 		case reply := <-finished:
-			if reply.Has("error") {
-				if reply.Get("retryable") == true {
-					return nil, conversations.JobStorageUnavailable(stringValue(reply.Get("error")))
-				}
-				return nil, errors.New(stringValue(reply.Get("error")))
+			value, err := toolInvocationResult(reply)
+			if err != nil {
+				return value, err
 			}
-			if reply.Get("result") == nil {
+			if value == nil {
 				return nil, fmt.Errorf("Immediate tool %s is unavailable", name)
 			}
-			return reply.Get("result"), nil
+			return value, nil
 		case <-e.ctx.Done():
 			return nil, context.Cause(e.ctx)
 		}
 	}
+	return e.dispatchQueued(x, request, selected, acceptedJob)
+}
+
+func (e *chatExposure) dispatchQueued(x *executionRuntime, request, selected *j.Object, acceptedJob string) (any, error) {
+	name := stringValue(request.Get("name"))
 	profile, err := x.profile(e.user)
 	if err != nil {
 		return nil, err
@@ -173,7 +179,7 @@ func chatJobResult(job *j.Object) *j.Object {
 }
 
 func (e *chatExposure) acknowledge(name, callID string, owner *j.Object) error {
-	if !immediateTool(name) {
+	if !immediateTool(name) && e.toolContext.Get("modelFacing") != false {
 		return nil
 	}
 	owner = owner.Copy().Merge(j.New("userId", e.user, "profile", e.scope.Get("profile")))

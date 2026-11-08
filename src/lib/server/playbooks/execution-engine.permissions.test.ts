@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Settings } from "$lib/types/settings"
-import { executeExecutionTarget, type ExecutionTarget } from "./execution-engine"
+import type { ExecutionTarget } from "./execution-types"
+import { collectNativeExecution } from "./native-execution-test-support"
 
 const playbookCwdRoot = mkdtempSync(join(tmpdir(), "clara-playbook-permissions-"))
 
@@ -46,7 +47,7 @@ describe("execution engine — tool permissions", () => {
 		}
 
 		const events = []
-		for await (const event of executeExecutionTarget(withTestPlaybookCwd(target), settings)) events.push(event)
+		for (const event of await collectNativeExecution(withTestPlaybookCwd(target), settings)) events.push(event)
 
 		expect(events).toContainEqual(
 			expect.objectContaining({

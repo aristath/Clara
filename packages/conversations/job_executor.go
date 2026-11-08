@@ -87,8 +87,9 @@ var ErrJobDetached = errors.New("Execution owner replacing; retain physical invo
 // JobOutcomeUnknown preserves uncertainty reported by a physical provider.
 type JobOutcomeUnknown struct{ Err error }
 
-func (e *JobOutcomeUnknown) Error() string { return e.Err.Error() }
-func (e *JobOutcomeUnknown) Unwrap() error { return e.Err }
+func (e *JobOutcomeUnknown) Error() string        { return e.Err.Error() }
+func (e *JobOutcomeUnknown) Unwrap() error        { return e.Err }
+func (e *JobOutcomeUnknown) OutcomeUnknown() bool { return true }
 
 func jobEffect[T any](call func() (T, error)) (value T, err error) {
 	defer func() {

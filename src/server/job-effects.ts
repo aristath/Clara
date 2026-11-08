@@ -16,11 +16,13 @@ interface ProviderInput {
 }
 interface ProviderReply {
 	status: "missing" | "running" | "done"
+	progress?: { events: unknown[]; after: number; more: boolean }
 	receipt?: string
 	value?: unknown
 	failure?: {
 		message: string
 		storage: boolean
+		provider?: unknown
 		outcomeUnknown: boolean
 		status?: number | string
 		body?: string
@@ -38,6 +40,7 @@ interface ProviderCall {
 	fingerprint: string
 	abort: AbortController
 	reply: ProviderReply
+	events: unknown[]
 	release?: () => Promise<void>
 	releasing?: Promise<void>
 }
@@ -52,6 +55,7 @@ export class JobProviderCalls {
 			input: ProviderInput,
 			signal: AbortSignal,
 			retain: (release: () => Promise<void>) => void,
+			publish: (event: unknown) => void,
 		) => Promise<unknown>,
 	) {}
 
@@ -79,15 +83,23 @@ export class JobProviderCalls {
 					fingerprint,
 					abort: new AbortController(),
 					reply: { status: "running" },
+					events: [],
 				}
 				// Register before invoking a provider, including one that throws synchronously.
 				this.calls.set(key, (call = entry))
 				void Promise.resolve()
 					.then(() => {
 						entry.abort.signal.throwIfAborted()
-						return this.execute(structuredClone(input), entry.abort.signal, (release) => {
-							entry.release = release
-						})
+						return this.execute(
+							structuredClone(input),
+							entry.abort.signal,
+							(release) => {
+								entry.release = release
+							},
+							(event) => {
+								entry.events.push(structuredClone(event))
+							},
+						)
 					})
 					.then(
 						(value) => {
@@ -103,6 +115,7 @@ export class JobProviderCalls {
 											errno?: unknown
 											timeout?: unknown
 											reason?: unknown
+											provider?: unknown
 											outcomeUnknown?: unknown
 											published?: unknown
 										})
@@ -123,6 +136,9 @@ export class JobProviderCalls {
 								failure: {
 									message: errorMessage(error),
 									storage: error instanceof JobStorageError,
+									...(details.provider && typeof details.provider === "object"
+										? { provider: details.provider }
+										: {}),
 									...(typeof details.status === "number" || typeof details.status === "string"
 										? { status: details.status }
 										: {}),
@@ -162,11 +178,17 @@ export class JobProviderCalls {
 				call = undefined
 			}
 		} else if (args.command !== "status") throw new Error("Unknown provider invocation operation")
-		return structuredClone(call?.reply ?? { status: "missing" })
+		const reply: ProviderReply = structuredClone(call?.reply ?? { status: "missing" })
+		if (call && typeof args.after === "number" && Number.isSafeInteger(args.after) && args.after >= 0) {
+			const events = call.events.slice(args.after, args.after + 128),
+				after = args.after + events.length
+			reply.progress = { events: structuredClone(events), after, more: after < call.events.length }
+		}
+		return reply
 	}
 }
 
-const providers = new JobProviderCalls(async ({ operation, job, effect }, signal, retain) => {
+const providers = new JobProviderCalls(async ({ operation, job, effect }, signal, retain, publish) => {
 	signal.throwIfAborted()
 	switch (operation) {
 		case "render-image":
@@ -178,14 +200,17 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 		case "cancel":
 			return (await import("$lib/server/tools/jobs/backend")).cancelVideoJobs(job)
 		case "tool-effect": {
-			if (effect?.kind === "playbook-agent") {
-				const { playbookAgentEffect } = await import("./tool-agent-effect")
-				return playbookAgentEffect(
-					effect as unknown as Parameters<typeof playbookAgentEffect>[0],
-					job,
+			if (effect?.kind === "playbook-model-request") {
+				const { playbookModelRequest } = await import("./playbook-model-effect")
+				return playbookModelRequest(
+					effect.request as Parameters<typeof playbookModelRequest>[0],
 					signal,
-					retain,
+					publish,
 				)
+			}
+			if (effect?.kind === "playbook-record") {
+				const { playbookRecordEffect } = await import("./playbook-record-effect")
+				return playbookRecordEffect(effect.operations as Parameters<typeof playbookRecordEffect>[0])
 			}
 			if (effect?.kind === "presence-dates") {
 				const { resolvePresenceDates } = await import("$lib/server/presence/engine")
@@ -269,6 +294,20 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 					signal,
 				})
 			}
+			if (effect?.kind === "playbook-process") {
+				const { runNativeProcess } = await import("$lib/server/integrations/process-runtime")
+				return runNativeProcess(effect.request as Record<string, unknown>, signal)
+			}
+			if (effect?.kind === "playbook-guard") {
+				const { acquirePlaybookRun } = await import("$lib/server/playbooks/run-guard")
+				const release = acquirePlaybookRun(String(effect.playbookId), {
+					source: "manual",
+					runId: String(effect.runId),
+					title: String(effect.title),
+				})
+				retain(() => Promise.resolve(release()))
+				return null
+			}
 			if (effect?.kind === "url-summarizer") {
 				const baseURL = new URL(effect.baseURL as string).toString().replace(/\/$/, "")
 				const response = await fetch(`${baseURL}/v1/articles/read`, {
@@ -278,10 +317,6 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 				})
 				const body: unknown = response.ok ? await response.json() : await response.text().catch(() => "")
 				return { status: response.status, body }
-			}
-			if (effect?.kind === "tool-playbook") {
-				const { toolPlaybookEffect } = await import("./tool-playbook-effect")
-				return toolPlaybookEffect(effect as Parameters<typeof toolPlaybookEffect>[0], job, signal)
 			}
 			if (effect?.kind === "mcp-connect") {
 				const selected = effect.selectedMcp as
