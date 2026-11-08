@@ -8,7 +8,6 @@ import {
 	cancelManualPlaybookRun,
 	ManualPlaybookRunError,
 	startManualPlaybookRun,
-	streamManualPlaybookRun,
 	streamManualPlaybookRunById,
 } from "$lib/server/playbooks/manual-runs"
 import { readOptionalJsonBody } from "$lib/server/http"
@@ -56,10 +55,12 @@ export function DELETE(event: RequestEvent) {
 
 export function GET(event: RequestEvent) {
 	const { params, request } = event
+	const id = activeStreamIdForPlaybook(params.id)
+	const record = id ? getAppHandle().getPlaybookRun(id) : null
+	const visibleId =
+		record?.playbookId === params.id && playbookRunVisibleToUser(record, requestUserId(event)) ? id : null
 	if (request.headers.get(LIVE_RECEIPT_HEADER) === "1") {
-		const id = activeStreamIdForPlaybook(params.id)
-		const record = id ? getAppHandle().getPlaybookRun(id) : null
-		return json({ playbookRunId: record && playbookRunVisibleToUser(record, requestUserId(event)) ? id : null })
+		return json({ playbookRunId: visibleId })
 	}
-	return streamManualPlaybookRun(params.id)
+	return visibleId ? streamManualPlaybookRunById(visibleId) : new Response(null, { status: 204 })
 }

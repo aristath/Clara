@@ -417,7 +417,7 @@ func (s *liveSocket) sourceFrame(sub *liveSocketSubscription) bool {
 		switch frame.Get("type") {
 		case "ready":
 			run := objectValue(frame.Get("record"))
-			if run == nil || run.Get("id") != sub.sourceRunID || run.Get("playbookId") != sub.playbookID || !(run.Get("runAsUserId") == "clara" || run.Get("runAsUserId") == s.user || run.Get("triggeringUserId") == s.user) {
+			if run == nil || run.Get("id") != sub.sourceRunID || run.Get("playbookId") != sub.playbookID || !playbookVisible(run, s.user) {
 				s.problem(sub.id, 404, "Playbook run not found")
 				return false
 			}

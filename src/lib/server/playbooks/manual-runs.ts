@@ -194,11 +194,6 @@ export function cancelManualPlaybookRun(playbookId: string, expectedRunId?: stri
 	return true
 }
 
-export function streamManualPlaybookRun(playbookId: string, headers: Record<string, string> = {}): Response {
-	const streamId = activeStreamIdForPlaybook(playbookId)
-	return streamId ? streamLivePlaybookRun(streamId, headers) : new Response(null, { status: 204 })
-}
-
 export function streamManualPlaybookRunById(playbookRunId: string, headers: Record<string, string> = {}): Response {
 	return streamLivePlaybookRun(playbookRunId, headers)
 }
