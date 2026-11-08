@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -371,6 +372,124 @@ func TestUnclearFileInputsPreserveExistingContentsAndRandomBoundsCannotPanic(t *
 	}
 	if out.String() != "kept contents\nkept object out of text file\nkept unnamed target\nretained also retained\ninvalid random bounds\ninvalid random bounds\ninvalid random bounds\n0\n" {
 		t.Fatal(out.String())
+	}
+}
+
+type uncertainCallbackError struct{ error }
+
+func (uncertainCallbackError) OutcomeUnknown() bool { return true }
+
+func TestCallbackFilesystemErrorProperties(t *testing.T) {
+	options := script(t, `
+	try { await prompt('missing.md'); }
+	catch(error) { console.log(error.code,error.errno,error.syscall,error.path); }
+	`, nil)
+	options.Callback = func(context.Context, Call) (any, error) {
+		return nil, &os.PathError{Op: "open", Path: "missing.md", Err: syscall.ENOENT}
+	}
+	var output strings.Builder
+	options.Output = func(_, text string) { output.WriteString(text) }
+	if err := Run(context.Background(), options); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "ENOENT -2 open missing.md\n" {
+		t.Fatal(output.String())
+	}
+}
+
+func TestCallbackErrorsPreserveUncertainOutcomes(t *testing.T) {
+	options := script(t, `
+	for(const name of ['direct','wrapped','ordinary']) {
+	 try { await tool(name); }
+	 catch(error) { console.log(name,error.outcomeUnknown===true,Object.hasOwn(error,'outcomeUnknown')); }
+	}`, nil)
+	options.Callback = func(ctx context.Context, call Call) (any, error) {
+		args, err := call.Prepare(ctx)
+		if err != nil {
+			return nil, err
+		}
+		unknown := uncertainCallbackError{errors.New("Inspect the accepted result before repeating")}
+		switch args.Args[0] {
+		case "direct":
+			return nil, unknown
+		case "wrapped":
+			return nil, &os.PathError{Op: "callback", Path: "effect", Err: unknown}
+		default:
+			return nil, errors.New("Ordinary failure")
+		}
+	}
+	var output strings.Builder
+	options.Output = func(_, text string) { output.WriteString(text) }
+	if err := Run(context.Background(), options); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "direct true true\nwrapped true true\nordinary false false\n" {
+		t.Fatal(output.String())
+	}
+}
+
+func TestScriptFailuresPreserveUncertainOutcomes(t *testing.T) {
+	for _, test := range []struct {
+		name, source string
+		unknown      bool
+	}{
+		{"callback", `await tool('accepted');`, true},
+		{"rethrow", `try { await tool('accepted'); } catch(error) { throw error; }`, true},
+		{"ordinary", `throw new Error('ordinary');`, false},
+		{"truthy", `throw {message:'ordinary',outcomeUnknown:'true'};`, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			options := script(t, test.source, nil)
+			options.Callback = func(context.Context, Call) (any, error) {
+				return nil, uncertainCallbackError{errors.New("Inspect accepted work before repeating")}
+			}
+			err := Run(context.Background(), options)
+			var failure *ScriptError
+			if !errors.As(err, &failure) || failure.OutcomeUnknown() != test.unknown {
+				t.Fatal("lost script outcome classification", err, test.unknown)
+			}
+		})
+	}
+}
+
+func TestModuleSpawnErrorPreservesUncertainOutcome(t *testing.T) {
+	options := script(t, `
+	const {error}=require('node:child_process').spawnSync('/controlled-provider',[]);
+	if(error) throw error;
+	`, nil)
+	options.Module = true
+	calls := 0
+	options.Spawn = func(context.Context, process.Command) (process.Output, error) {
+		calls++
+		return process.Output{}, uncertainCallbackError{errors.New("Inspect the accepted provider result")}
+	}
+	err := Run(context.Background(), options)
+	var failure *ScriptError
+	if !errors.As(err, &failure) || !failure.OutcomeUnknown() || calls != 1 {
+		t.Fatal("lost module process uncertainty", err, calls)
+	}
+}
+
+func TestCancelledInvocationDoesNotStart(t *testing.T) {
+	for name, module := range map[string]bool{"playbook": false, "module": true} {
+		t.Run(name, func(t *testing.T) {
+			options := script(t, `console.log('started');require('node:fs').writeFileSync('unexpected','started')`, nil)
+			options.Module = module
+			started := false
+			options.Output = func(_, _ string) { started = true }
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if err := Run(ctx, options); !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(options.CWD, "unexpected")); started || !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("started a cancelled invocation", started, err)
+			}
+			options.Filename += ".missing"
+			if err := Run(ctx, options); !errors.Is(err, context.Canceled) {
+				t.Fatal("read a script after invocation was cancelled", err)
+			}
+		})
 	}
 }
 

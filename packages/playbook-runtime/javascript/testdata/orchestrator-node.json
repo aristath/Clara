@@ -256,6 +256,14 @@
 			"output": "saved prompt",
 			"error": null,
 			"toolCalls": []
+		},
+		{
+			"name": "throw-string",
+			"source": "throw 'executor crashed';",
+			"logs": [],
+			"output": "",
+			"error": "executor crashed",
+			"toolCalls": []
 		}
 	]
 }

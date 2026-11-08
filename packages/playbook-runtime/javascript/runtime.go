@@ -63,13 +63,20 @@ type ExitError struct{ Code int }
 
 func (e *ExitError) Error() string { return fmt.Sprintf("Orchestrator exited with code %d", e.Code) }
 
-type ScriptError struct{ Message, Stack string }
+type ScriptError struct {
+	Message, Stack string
+	unknown        bool
+}
 
-func (e *ScriptError) Error() string { return e.Message }
+func (e *ScriptError) Error() string        { return e.Message }
+func (e *ScriptError) OutcomeUnknown() bool { return e.unknown }
 
 // Run keeps every JS access on its event loop. Cancellation can interrupt busy
 // JavaScript, and admitted native calls settle before the invocation is released.
 func Run(parent context.Context, options Options) error {
+	if err := parent.Err(); err != nil {
+		return err
+	}
 	cwd := options.CWD
 	if !filepath.IsAbs(cwd) {
 		base, err := filepath.Abs(".")
@@ -122,6 +129,10 @@ func Run(parent context.Context, options Options) error {
 			done <- err
 			return
 		}
+		if err := ctx.Err(); err != nil {
+			done <- err
+			return
+		}
 		finish := func(value goja.Value) {
 			if value == nil {
 				done <- nil
@@ -141,6 +152,9 @@ func Run(parent context.Context, options Options) error {
 			if err := inRuntime(vm, func() {
 				failure.Message = value.String()
 				if object, ok := value.(*goja.Object); ok {
+					if unknown := object.Get("outcomeUnknown"); unknown != nil {
+						failure.unknown = unknown.StrictEquals(vm.ToValue(true))
+					}
 					if message := object.Get("message"); message != nil && !goja.IsUndefined(message) {
 						failure.Message = jsString(message)
 					}

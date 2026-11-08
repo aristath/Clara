@@ -50,9 +50,17 @@ registered process capability. Recursive JavaScript children reuse the engine
 with ordinary helper-script globals; they do not receive playbook capabilities.
 No JavaScript heap or additional durable journal is serialized.
 
+Callback failures preserve filesystem `code`, negative `errno`, `syscall` and
+`path` from standard Go error causes. A wrapped native error reporting
+`OutcomeUnknown() bool` retains `outcomeUnknown: true` in JavaScript so a script
+can inspect an uncertain action instead of treating it as an ordinary failure.
+If that failure escapes the script, `ScriptError.OutcomeUnknown()` retains its
+classification for the native callback owner.
+Already-cancelled invocations stop before reading or executing their source.
+
 ## Qualification so far
 
-`javascript/testdata/orchestrator-node.json` captures 19 cases through the actual
+`javascript/testdata/orchestrator-node.json` captures 20 cases through the actual
 pinned TS `runOrchestrator`, using disposable data and Node 24.22.2.
 `javascript/testdata/helpers-node.json` captures 15 actual bundled/customized
 helper operations, including exact stdout and every written-file hash.

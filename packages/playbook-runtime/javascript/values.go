@@ -158,10 +158,15 @@ func jsError(vm *goja.Runtime, err error) {
 func errorValue(vm *goja.Runtime, err error) *goja.Object {
 	value := vm.NewGoError(err)
 	_ = value.Set("name", "Error")
+	var uncertain interface{ OutcomeUnknown() bool }
+	if errors.As(err, &uncertain) && uncertain.OutcomeUnknown() {
+		_ = value.Set("outcomeUnknown", true)
+	}
 	var path *os.PathError
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
 		_ = value.Set("code", unix.ErrnoName(errno))
+		_ = value.Set("errno", -int(errno))
 	}
 	if errors.As(err, &path) && errors.As(err, &errno) {
 		code := unix.ErrnoName(errno)
