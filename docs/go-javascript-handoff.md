@@ -61,6 +61,23 @@ integration. They cover recursive image preparation, identity selection,
 reference composition, video preparation, module caching, UTF-16, async behavior,
 cached-helper replay, cancellation and admitted-callback settlement.
 
+The standalone engine dependency passed the normal commit gate: 3,621 unit and
+164 browser tests, native race/vet/filesystem, types, documentation and build.
+All 116 tests in the image workflow, video render, generation references and
+identity selection families passed through a test-only native executable,
+preserving their existing assertions. It is not an application execution path.
+
+The shared process request also accepts an exact argument vector, replacement
+environment, capture size and binary result. Binary results retain raw bytes as
+base64 through the existing transport, including the overflow fact needed for
+`spawnSync` errors. Ordinary shell results keep their existing wire shape. The
+registered execution owner still admits, cancels and retains each process.
+
+The separate image-provider orchestration in `integrations/imagegen.ts` still
+selects Node for custom JavaScript render scripts; the deployed image renderer is
+Python. That physical executor belongs to M4.4. Helper preparation and recursive
+JavaScript execution belong to M4.2; this does not claim a Node-free application.
+
 Remaining work includes native application integration with qualified M4.1,
 complete source-review rounds, normal repository gates, removal of the replaced
 Node evaluator, coordinated deployment and one brief production verification.

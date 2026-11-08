@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { completeVideo, renderVideo, videoOrigin } from "./video-render"
 import type { ToolJob } from "../tools/jobs/store"
-import { execFileSync } from "node:child_process"
+import { runJavascriptHelper } from "./javascript-test-helper"
 import { mkdtempSync, rmSync, readFileSync } from "node:fs"
 import { submitVideo, videoJobStatus, type VideoRequest } from "../integrations/videogen"
 import { saveAssetFile, getAsset } from "../chat/assets"
@@ -66,17 +66,12 @@ const signal = new AbortController().signal
 const script = resolve("data/playbooks/generate-clara-video/files.mjs")
 function shell<T = Record<string, unknown>>(operation: string, inputs: Record<string, unknown>, cwd: string): T {
 	return JSON.parse(
-		execFileSync(process.execPath, [script], {
-			cwd,
-			env: {
-				...process.env,
-				OPERATION: operation,
-				...Object.fromEntries(
-					Object.entries(inputs).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
-				),
-			},
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
+		runJavascriptHelper(script, cwd, {
+			...process.env,
+			OPERATION: operation,
+			...Object.fromEntries(
+				Object.entries(inputs).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
+			),
 		}),
 	) as T
 }

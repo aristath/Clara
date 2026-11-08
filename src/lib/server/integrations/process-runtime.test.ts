@@ -21,6 +21,31 @@ it("matches actual predecessor command results", async () => {
 	for (const entry of predecessor.commands)
 		expect(await runCommand(entry.command, entry.options), entry.name).toEqual(entry.result)
 })
+it("transports exact argv and binary output through the existing process owner", async () => {
+	const literal = "literal; $(not-a-command) Καλημέρα\n"
+	const native = openNativeProcess<{
+		stdout: string
+		stderr: string
+		stdoutBytes: string
+		stderrBytes: string
+		exitCode: number
+	}>({
+		file: "/bin/sh",
+		args: ["-c", `printf '\\377\\000%s' "$1"; printf '%s' "$VALUE" >&2`, "fixture", literal],
+		env: { VALUE: "child" },
+		replaceEnv: true,
+		binary: true,
+	})
+	let result
+	for await (const event of native.events) if (event.type === "result") result = event.result
+	if (!result) throw new Error("Native process did not return its binary result")
+	expect(result.exitCode).toBe(0)
+	expect(Buffer.from(result.stdoutBytes, "base64")).toEqual(
+		Buffer.concat([Buffer.from([255, 0]), Buffer.from(literal)]),
+	)
+	expect(Buffer.from(result.stderrBytes, "base64").toString()).toBe("child")
+	expect(result).toMatchObject({ stdout: "", stderr: "" })
+})
 it("preserves detached background command behavior", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-process-background-")),
 		marker = join(root, "done")

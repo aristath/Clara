@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { runJavascriptHelper } from "./javascript-test-helper"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -21,20 +21,15 @@ function metadata(entities: Record<string, unknown>[]) {
 }
 function prepare(entities: string[], count?: string | number) {
 	return JSON.parse(
-		execFileSync(process.execPath, [join(appRoot, "data/playbooks/generation-references/files.mjs")], {
-			cwd,
-			env: {
-				...process.env,
-				OPERATION: "prepare",
-				CLARA_APP_ROOT: appRoot,
-				CLARA_DATA_DIR: root,
-				CLARA_USER_ID: "test",
-				prompt: "  Original scene\nunchanged  ",
-				entities: JSON.stringify(entities),
-				...(count === undefined ? {} : { count: String(count) }),
-			},
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
+		runJavascriptHelper(join(appRoot, "data/playbooks/generation-references/files.mjs"), cwd, {
+			...process.env,
+			OPERATION: "prepare",
+			CLARA_APP_ROOT: appRoot,
+			CLARA_DATA_DIR: root,
+			CLARA_USER_ID: "test",
+			prompt: "  Original scene\nunchanged  ",
+			entities: JSON.stringify(entities),
+			...(count === undefined ? {} : { count: String(count) }),
 		}),
 	) as {
 		entities: { id: string; name: string; kind: string; minimumReferences: number; preferredReferences: number }[]
@@ -109,19 +104,15 @@ it("freezes registry and style in the prepared request rather than looking them 
 	writeFileSync(join(isolatedApp, "data/image-styles/clara-anime.json"), "broken")
 	const subject = { ...request.entities[0], count: 1, images: [{ id: "owned-image" }] }
 	const result = JSON.parse(
-		execFileSync(process.execPath, [join(appRoot, "data/playbooks/generation-references/files.mjs")], {
-			cwd,
-			env: {
-				...process.env,
-				OPERATION: "compose",
-				CLARA_APP_ROOT: isolatedApp,
-				CLARA_DATA_DIR: root,
-				CLARA_USER_ID: "test",
-				REQUEST: JSON.stringify(request),
-				SUBJECT_REFERENCES: JSON.stringify([subject]),
-				SETTING_REFERENCES: "[]",
-			},
-			encoding: "utf8",
+		runJavascriptHelper(join(appRoot, "data/playbooks/generation-references/files.mjs"), cwd, {
+			...process.env,
+			OPERATION: "compose",
+			CLARA_APP_ROOT: isolatedApp,
+			CLARA_DATA_DIR: root,
+			CLARA_USER_ID: "test",
+			REQUEST: JSON.stringify(request),
+			SUBJECT_REFERENCES: JSON.stringify([subject]),
+			SETTING_REFERENCES: "[]",
 		}),
 	) as { prompt: string; reference_ids: string[] }
 	expect(result.prompt).toContain("Human anatomy for Mary")

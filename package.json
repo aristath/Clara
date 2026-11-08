@@ -39,7 +39,7 @@
 		"pretest:coverage": "npm run tools:build && npm run auth:test-build && npm run core:test-build",
 		"audio:build": "cd packages/audio-transcription && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-transcribe ./cmd/audio-transcribe && go build -trimpath -tags netgo,osusergo -o ../../.bin/audio-runtime ./cmd/audio-runtime",
 		"audio:check": "cd packages/audio-transcription && go test -race ./... && go vet ./...",
-		"core:test-build": "cd packages/core && go build -trimpath -tags netgo,osusergo -o ../../.bin/core-test-owner ./cmd/test-owner && go test -c -o ../../.bin/core-test-host && cd ../todos && go build -trimpath -o ../../.bin/test-todos ./cmd/test-owner",
+		"core:test-build": "cd packages/core && go build -trimpath -tags netgo,osusergo -o ../../.bin/core-test-owner ./cmd/test-owner && go test -c -o ../../.bin/core-test-host && cd ../todos && go build -trimpath -o ../../.bin/test-todos ./cmd/test-owner && cd ../playbook-runtime && go build -trimpath -o ../../.bin/test-javascript ./cmd/test-javascript",
 		"core:build": "cd packages/core && go build -trimpath -tags netgo,osusergo -o ../../.bin/core ./cmd/core && go build -trimpath -tags netgo,osusergo -o ../../.bin/clara-configure ./cmd/configure",
 		"core:check": "cd packages/core && go test -race ./... && go vet ./...",
 		"tools:build": "npm run songya:build && npm run audio:build && npm run calendar:build && npm run playbooks:build && npm run sounds:build && npm run context:build && npm run lighting:build && npm run responses:build && npm run mcp:build && npm run process:build && npm run core:build",

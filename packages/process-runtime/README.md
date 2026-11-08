@@ -7,7 +7,7 @@ context and retains authentication, tool presentation, and WebSocket delivery.
 runs native race tests and vet. Normal application builds include the executable.
 
 Each invocation receives one JSON request over a private pipe. Core acknowledges
-the child’s identity before its shell can execute; losing the admission pipe
+the child’s identity before its command can execute; losing the admission pipe
 starts no command. Commands return
 separate stdout/stderr, exit status, signal and timeout/cancellation information.
 Terminals stream output and accept input, resize and acknowledgement messages.
@@ -22,6 +22,9 @@ writer failures stop and reap the owned process. Shell result strings retain
 their existing decoding and result shape.
 `Command.ReplaceEnv` supplies a complete child environment and resolves commands
 using its search path. The default retains inherited-environment behavior.
+Pipe requests can also supply `file`/`args`, `replaceEnv` and `maxBuffer` directly.
+With `binary: true`, results carry base64 `stdoutBytes`/`stderrBytes` and an
+overflow flag; ordinary shell result strings keep their existing shape.
 
 EOF or cancellation stops the owned session, including terminal job-control
 process groups. A native owner lost after admission is followed only by native

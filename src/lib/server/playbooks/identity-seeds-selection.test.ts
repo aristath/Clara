@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { runJavascriptHelper } from "./javascript-test-helper"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -19,18 +19,13 @@ afterEach(() => rmSync(cwd, { recursive: true, force: true }))
 
 function run(operation: string, purpose = "character"): unknown {
 	return JSON.parse(
-		execFileSync(process.execPath, [helper], {
-			cwd,
-			env: {
-				...process.env,
-				OPERATION: operation,
-				PURPOSE: purpose,
-				PERSON: "Clara",
-				COUNT: "2",
-				prompt: "Original scene\nwith a second line",
-			},
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
+		runJavascriptHelper(helper, cwd, {
+			...process.env,
+			OPERATION: operation,
+			PURPOSE: purpose,
+			PERSON: "Clara",
+			COUNT: "2",
+			prompt: "Original scene\nwith a second line",
 		}),
 	)
 }

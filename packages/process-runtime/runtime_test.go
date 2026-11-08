@@ -96,8 +96,30 @@ func TestFileOutputFailureStopsAndReapsTheCommand(t *testing.T) {
 func TestStreamedOutputRetainsTheConfiguredCaptureSafeguard(t *testing.T) {
 	var written bytes.Buffer
 	out, err := runDirect(context.Background(), Command{File: "python3", Args: []string{"-c", "import os;os.write(1,b'x'*65536)"}, Stdout: &written, MaxBuffer: 1024}, nil)
-	if err != nil || written.Len() != 1024 || out.ExitCode != nil || !strings.Contains(string(out.Stderr), "exceeded") {
+	if err != nil || written.Len() != 1024 || out.ExitCode != nil || !out.BufferExceeded || !strings.Contains(string(out.Stderr), "exceeded") {
 		t.Fatal(written.Len(), out, err)
+	}
+}
+
+func TestVectorRequestRetainsBinaryArgumentsAndExactEnvironment(t *testing.T) {
+	t.Setenv("CLARA_PROCESS_TEST_INHERITED", "parent")
+	literal := "literal; $(not-a-command) Καλημέρα\n"
+	q := Request{File: "/bin/sh", Args: []string{"-c", `printf '\377\000%s' "$1"; printf '%s:%s' "${CLARA_PROCESS_TEST_INHERITED-missing}" "$VALUE" >&2`, "fixture", literal}, Env: map[string]any{"VALUE": "child"}, ReplaceEnv: true, Binary: true}
+	r := testCommand(context.Background(), q, func(Event) bool { return true })
+	if r.ExitCode == nil || *r.ExitCode != 0 || !bytes.Equal(r.StdoutBytes, append([]byte{255, 0}, []byte(literal)...)) || string(r.StderrBytes) != "missing:child" || r.Stdout != "" || r.Stderr != "" {
+		t.Fatal(r)
+	}
+	data, err := json.Marshal(r)
+	var decoded Result
+	if err != nil || json.Unmarshal(data, &decoded) != nil || !reflect.DeepEqual(r, decoded) {
+		t.Fatal("binary result changed through JSON", string(data), err)
+	}
+}
+
+func TestVectorRequestRetainsConfiguredBufferFact(t *testing.T) {
+	r := testCommand(context.Background(), Request{File: "/bin/sh", Args: []string{"-c", "printf '%0256d' 0"}, MaxBuffer: "64", Binary: true}, func(Event) bool { return true })
+	if !r.BufferExceeded || len(r.StdoutBytes) != 64 || r.ExitCode != nil {
+		t.Fatal(r)
 	}
 }
 

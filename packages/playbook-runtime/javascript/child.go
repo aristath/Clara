@@ -51,6 +51,9 @@ func (r *execution) childProcessModule(vm *goja.Runtime, module *goja.Object) {
 				timeout = time.Duration(value.ToInteger()) * time.Millisecond
 			}
 		}
+		if limit <= 0 {
+			limit = process.DefaultMaxBuffer
+		}
 		ctx := r.ctx
 		if timeout > 0 {
 			var cancel context.CancelFunc
@@ -71,9 +74,6 @@ func (r *execution) childProcessModule(vm *goja.Runtime, module *goja.Object) {
 			var out, diagnostics bytes.Buffer
 			childCtx, cancelChild := context.WithCancel(ctx)
 			defer cancelChild()
-			if limit <= 0 {
-				limit = process.DefaultMaxBuffer
-			}
 			overflow := false
 			err = Run(childCtx, Options{Filename: args[0], Args: args[1:], CWD: cwd, Env: env, Module: true, Output: func(stream, text string) {
 				target := &out
@@ -129,6 +129,13 @@ func (r *execution) childProcessModule(vm *goja.Runtime, module *goja.Object) {
 				output, err = r.options.Spawn(ctx, process.Command{File: file, Args: args, Cwd: cwd, Env: overrides, ReplaceEnv: true, MaxBuffer: limit})
 			}
 			stdout, stderr, status, signal = output.Stdout, output.Stderr, output.ExitCode, output.Signal
+			if err == nil {
+				if output.BufferExceeded {
+					err = syscall.ENOBUFS
+				} else {
+					err = ctx.Err()
+				}
+			}
 		}
 		result := vm.NewObject()
 		if status == nil {

@@ -439,6 +439,28 @@ func TestInterpreterWithoutScriptCannotLaunchAnotherApplicationOwner(t *testing.
 	}
 }
 
+func TestChildTimeoutAndPhysicalCaptureReturnErrorCodes(t *testing.T) {
+	options := script(t, `
+	const {spawnSync}=require('node:child_process');
+	for(const result of [
+	 spawnSync(process.execPath,['busy.mjs'],{timeout:10,encoding:'utf8'}),
+	 spawnSync('/bin/sh',['-c','while :; do :; done'],{timeout:10,encoding:'utf8'})
+	]) console.log(result.status,result.error?.code);
+	const large=spawnSync('/bin/sh',['-c',"printf '%0256d' 0"],{maxBuffer:64,encoding:'utf8'});
+	console.log(large.status,large.error?.code,large.stdout.length);
+	`, map[string]string{"busy.mjs": `while(true){}`})
+	var out strings.Builder
+	options.Output = func(_, text string) { out.WriteString(text) }
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := Run(ctx, options); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "null ETIMEDOUT\nnull ETIMEDOUT\nnull ENOBUFS 64\n" {
+		t.Fatal(out.String())
+	}
+}
+
 func TestFetchUsesNativeHTTPAndJSONValues(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.Header.Get("X-Test") != "yes" {

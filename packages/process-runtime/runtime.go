@@ -25,13 +25,18 @@ const DefaultMaxBuffer = 8 * 1024 * 1024
 const stopGrace = 250 * time.Millisecond
 
 type Request struct {
-	Terminal  bool           `json:"terminal"`
-	Command   string         `json:"command"`
-	Cwd       string         `json:"cwd"`
-	Env       map[string]any `json:"env"`
-	TimeoutMs any            `json:"timeoutMs"`
-	Cols      any            `json:"cols"`
-	Rows      any            `json:"rows"`
+	Terminal   bool           `json:"terminal"`
+	Command    string         `json:"command"`
+	File       string         `json:"file"`
+	Args       []string       `json:"args"`
+	Cwd        string         `json:"cwd"`
+	Env        map[string]any `json:"env"`
+	ReplaceEnv bool           `json:"replaceEnv"`
+	MaxBuffer  any            `json:"maxBuffer"`
+	Binary     bool           `json:"binary"`
+	TimeoutMs  any            `json:"timeoutMs"`
+	Cols       any            `json:"cols"`
+	Rows       any            `json:"rows"`
 }
 type Control struct {
 	Type  string `json:"type"`
@@ -41,12 +46,15 @@ type Control struct {
 	Bytes any    `json:"bytes"`
 }
 type Result struct {
-	Stdout    string  `json:"stdout"`
-	Stderr    string  `json:"stderr"`
-	ExitCode  *int    `json:"exitCode"`
-	TimedOut  bool    `json:"timedOut"`
-	Signal    *string `json:"signal"`
-	Cancelled bool    `json:"cancelled,omitempty"`
+	Stdout         string  `json:"stdout"`
+	Stderr         string  `json:"stderr"`
+	ExitCode       *int    `json:"exitCode"`
+	TimedOut       bool    `json:"timedOut"`
+	Signal         *string `json:"signal"`
+	Cancelled      bool    `json:"cancelled,omitempty"`
+	BufferExceeded bool    `json:"bufferExceeded,omitempty"`
+	StdoutBytes    []byte  `json:"stdoutBytes,omitempty"`
+	StderrBytes    []byte  `json:"stderrBytes,omitempty"`
 }
 type Event struct {
 	Type     string  `json:"type"`
@@ -149,19 +157,29 @@ type Output struct {
 	Stdout, Stderr      []byte
 	ExitCode            *int
 	TimedOut, Cancelled bool
+	BufferExceeded      bool
 	Signal              *string
 }
 
 func command(ctx context.Context, q Request, controls <-chan Control, emit func(Event) bool) Result {
-	if q.Command == "" {
+	if q.Command == "" && q.File == "" {
 		return Result{Stderr: "The argument 'file' cannot be empty. Received ''"}
 	}
-	out, err := Run(ctx, Command{File: "/bin/sh", Args: []string{"-c", q.Command}, Cwd: q.Cwd, Env: q.Env, Timeout: time.Duration(number(q.TimeoutMs) * float64(time.Millisecond))}, controls, emit)
+	file, args := q.File, q.Args
+	if file == "" {
+		file, args = "/bin/sh", []string{"-c", q.Command}
+	}
+	out, err := Run(ctx, Command{File: file, Args: args, Cwd: q.Cwd, Env: q.Env, ReplaceEnv: q.ReplaceEnv, MaxBuffer: int(number(q.MaxBuffer)), Timeout: time.Duration(number(q.TimeoutMs) * float64(time.Millisecond))}, controls, emit)
 	if err != nil {
 		return launchFailure(ctx, q.Cwd, err)
 	}
-	stderr := utf8Text(out.Stderr)
-	return Result{Stdout: utf8Text(out.Stdout), Stderr: stderr, ExitCode: out.ExitCode, TimedOut: out.TimedOut, Cancelled: out.Cancelled, Signal: out.Signal}
+	result := Result{ExitCode: out.ExitCode, TimedOut: out.TimedOut, Cancelled: out.Cancelled, Signal: out.Signal}
+	if q.Binary {
+		result.StdoutBytes, result.StderrBytes, result.BufferExceeded = out.Stdout, out.Stderr, out.BufferExceeded
+	} else {
+		result.Stdout, result.Stderr = utf8Text(out.Stdout), utf8Text(out.Stderr)
+	}
+	return result
 }
 
 func Run(ctx context.Context, q Command, controls <-chan Control, emit func(Event) bool) (Output, error) {
@@ -235,6 +253,7 @@ func Run(ctx context.Context, q Command, controls <-chan Control, emit func(Even
 		select {
 		case <-overflow:
 			failure = overflowMessage
+			result.BufferExceeded = true
 		default:
 		}
 	case runError = <-readErrors:
@@ -247,6 +266,7 @@ func Run(ctx context.Context, q Command, controls <-chan Control, emit func(Even
 		failure = "Command timed out"
 	case <-overflow:
 		failure = overflowMessage
+		result.BufferExceeded = true
 	}
 	if failure != "" {
 		stopSession(pid, syscall.SIGTERM)

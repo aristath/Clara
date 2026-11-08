@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { runJavascriptHelper } from "./javascript-test-helper"
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, cpSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -11,20 +11,15 @@ afterEach(() => rmSync(cwd, { recursive: true, force: true }))
 const script = resolve("data/playbooks/generate-clara-image/files.mjs")
 function call(operation: string, env: Record<string, unknown>, file = script) {
 	return JSON.parse(
-		execFileSync(process.execPath, [file], {
-			cwd,
-			env: {
-				...process.env,
-				OPERATION: operation,
-				...Object.fromEntries(
-					Object.entries(env).map(([key, value]) => [
-						key,
-						typeof value === "string" ? value : JSON.stringify(value),
-					]),
-				),
-			},
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
+		runJavascriptHelper(file, cwd, {
+			...process.env,
+			OPERATION: operation,
+			...Object.fromEntries(
+				Object.entries(env).map(([key, value]) => [
+					key,
+					typeof value === "string" ? value : JSON.stringify(value),
+				]),
+			),
 		}),
 	) as Record<string, unknown>
 }
