@@ -20,7 +20,8 @@ import (
 	"golang.org/x/text/encoding/unicode"
 )
 
-const captureLimit = 8 * 1024 * 1024
+// DefaultMaxBuffer is the shared per-stream command capture safeguard.
+const DefaultMaxBuffer = 8 * 1024 * 1024
 const stopGrace = 250 * time.Millisecond
 
 type Request struct {
@@ -105,11 +106,13 @@ func Serve(parent context.Context, input io.Reader, output io.Writer) error {
 	return nil
 }
 
-func environment(overrides map[string]any) []string {
+func environment(overrides map[string]any, replace bool) []string {
 	values := map[string]string{}
-	for _, entry := range os.Environ() {
-		key, value, _ := strings.Cut(entry, "=")
-		values[key] = value
+	if !replace {
+		for _, entry := range os.Environ() {
+			key, value, _ := strings.Cut(entry, "=")
+			values[key] = value
+		}
 	}
 	for key, value := range overrides {
 		if value == nil {
@@ -133,13 +136,14 @@ func utf8Text(data []byte) string {
 // Command executes an argument vector without a shell. Stdout may stream directly
 // to a caller-owned file; capture limits and process cleanup remain shared.
 type Command struct {
-	File      string
-	Args      []string
-	Cwd       string
-	Env       map[string]any
-	Timeout   time.Duration
-	MaxBuffer int
-	Stdout    io.Writer
+	File       string
+	Args       []string
+	Cwd        string
+	Env        map[string]any
+	ReplaceEnv bool // Env is complete, including executable lookup; false inherits the host.
+	Timeout    time.Duration
+	MaxBuffer  int
+	Stdout     io.Writer
 }
 type Output struct {
 	Stdout, Stderr      []byte
@@ -164,17 +168,21 @@ func Run(ctx context.Context, q Command, controls <-chan Control, emit func(Even
 	result := Output{}
 	limit := q.MaxBuffer
 	if limit <= 0 {
-		limit = captureLimit
+		limit = DefaultMaxBuffer
 	}
 	overflowMessage := fmt.Sprintf("Command output exceeded %d bytes", limit)
-	if limit == captureLimit {
+	if limit == DefaultMaxBuffer {
 		overflowMessage = "Command output exceeded 8 MiB"
 	}
 	overflow := make(chan struct{}, 1)
 	stdout, stderr := &capture{overflow: overflow, limit: limit, output: q.Stdout}, &capture{overflow: overflow, limit: limit}
-	cmd := exec.Command(q.File, q.Args...)
+	file, err := executable(q)
+	if err != nil {
+		return result, err
+	}
+	cmd := exec.Command(file, q.Args...)
 	cmd.Dir = q.Cwd
-	cmd.Env = environment(q.Env)
+	cmd.Env = environment(q.Env, q.ReplaceEnv)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	outRead, outWrite, err := os.Pipe()
 	if err != nil {

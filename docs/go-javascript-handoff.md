@@ -1,0 +1,66 @@
+# JavaScript playbook execution
+
+M4.2 is in progress, from committed predecessor `0f30d6c1`. This document does not claim an application cutover or release.
+M4.1 owns execution callbacks and their durable results; M4.2 owns JavaScript
+evaluation. M4.3 owns bundled helper rewrites, M4.4 provider orchestration and
+M4.5 the final queue-supervisor handoff.
+
+## Actual script inventory
+
+The scripts use CommonJS and ES modules, sibling `import.meta.url` paths,
+async functions/promises, mutable script inputs, structured console output,
+filesystem reads/writes/directories/removal, SHA-256, random integers, and child
+processes. Image preparation recursively runs JavaScript via `process.execPath`;
+Python and shell pipeline scripts also remain supported.
+
+The exposed application helpers are `prompt`, `run`, `tool`, `magi`,
+`runPlaybook`, `toolResult`, `finish`, `imageSource`, `renderImage`, `videoSource`
+and `renderVideo`, plus the `playbook` value. Existing predecessor tests also
+require timers, Buffer, URL and fetch.
+The top body's `__dirname` remains the definition root, while ordinary relative
+filesystem paths use the application working directory. Child scripts use their
+prepared working directory and their own module location.
+
+## Native boundary
+
+`packages/playbook-runtime/javascript` evaluates scripts with
+[Goja](https://github.com/dop251/goja). It reuses
+[goja_nodejs](https://github.com/dop251/goja_nodejs) for module resolution,
+timers, buffers, URLs and standalone-helper console formatting.
+[esbuild's Go transform API](https://esbuild.github.io/api/#transform) handles
+the actual `.mjs` imports and per-file `import.meta.url`; it does not invoke Node.
+
+Focused probes exposed relative-URL resolution and lone-surrogate JSON gaps.
+Relative references are resolved before constructing URL objects. JSON parsing
+and boundary values reuse storage's ordered UTF-16-preserving `jsonvalue` code.
+
+Every runtime belongs to one invocation. JavaScript accesses stay on its event
+loop. Helper IDs are allocated synchronously in invocation order. The native
+execution owner performs checkpoint preflight before calling lazy `Prepare`, so
+cached results do not evaluate context getters or `toJSON` again. Prompt context
+retains ordered entries and per-value serialization; undefined remains distinct
+from null. Script return values do not replace helper outputs.
+
+Cancellation interrupts busy JavaScript and drains admitted native callbacks.
+Filesystem operations use shared storage. Physical children require the caller's
+registered process capability. Recursive JavaScript children reuse the engine
+with ordinary helper-script globals; they do not receive playbook capabilities.
+No JavaScript heap or additional durable journal is serialized.
+
+## Qualification so far
+
+`javascript/testdata/orchestrator-node.json` captures 19 cases through the actual
+pinned TS `runOrchestrator`, using disposable data and Node 24.22.2.
+`javascript/testdata/helpers-node.json` captures 15 actual bundled/customized
+helper operations, including exact stdout and every written-file hash.
+The deployed LEDs script is included with controlled lighting replies; no
+physical lighting call is dispatched by its predecessor capture or native check.
+
+Those comparisons and focused native race tests passed before application
+integration. They cover recursive image preparation, identity selection,
+reference composition, video preparation, module caching, UTF-16, async behavior,
+cached-helper replay, cancellation and admitted-callback settlement.
+
+Remaining work includes native application integration with qualified M4.1,
+complete source-review rounds, normal repository gates, removal of the replaced
+Node evaluator, coordinated deployment and one brief production verification.

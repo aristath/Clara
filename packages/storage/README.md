@@ -5,6 +5,8 @@ is the native filesystem boundary; it preserves errno, caller permissions and
 workspace symlink behavior. Record owners use `ReadRegularFile` and `ReadDirectory`
 for private runtime data. Authorization, record formats, transactions, retry
 scheduling and incomplete-work protection remain in their domain packages.
+`ExecutableFile` checks effective execute access, including symlinks and ACLs,
+for owners resolving commands in a caller-selected search path.
 
 `AtomicWrite` and `WriteFile` report publication separately from a failed final
 flush. Keep published work and retry confirmation with `ConfirmPublication`.

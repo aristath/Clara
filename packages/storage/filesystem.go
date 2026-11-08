@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"golang.org/x/sys/unix"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -49,6 +50,22 @@ func Remove(path string) error                          { return os.Remove(path)
 func RemoveAll(path string) error                       { return os.RemoveAll(path) }
 func Chmod(path string, mode fs.FileMode) error         { return os.Chmod(path, mode) }
 func CanonicalPath(path string) (string, error)         { return filepath.EvalSymlinks(path) }
+
+// ExecutableFile follows links and checks the effective user's execute access,
+// including filesystem ACLs. Directories cannot be command executables.
+func ExecutableFile(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return &os.PathError{Op: "access", Path: path, Err: syscall.EACCES}
+	}
+	if err := unix.Faccessat(unix.AT_FDCWD, path, unix.X_OK, unix.AT_EACCESS); err != nil {
+		return &os.PathError{Op: "access", Path: path, Err: err}
+	}
+	return nil
+}
 
 // RemoveRegular confirms a missing file as well as a completed unlink. A retry
 // after a failed directory flush is safe, including an already removed parent.

@@ -26,6 +26,44 @@ func runDirect(ctx context.Context, q Command, started func(int)) (Output, error
 		return true
 	})
 }
+
+func TestDirectCommandCanReplaceEnvironmentWithoutChangingItsParent(t *testing.T) {
+	t.Setenv("CLARA_PROCESS_TEST_INHERITED", "parent")
+	for _, replace := range []bool{false, true} {
+		out, err := runDirect(context.Background(), Command{File: "/bin/sh", Args: []string{"-c", `printf '%s:%s' "${CLARA_PROCESS_TEST_INHERITED-missing}" "$CHILD_VALUE"`}, Env: map[string]any{"CHILD_VALUE": "child"}, ReplaceEnv: replace}, nil)
+		want := "parent:child"
+		if replace {
+			want = "missing:child"
+		}
+		if err != nil || out.ExitCode == nil || *out.ExitCode != 0 || string(out.Stdout) != want {
+			t.Fatal(replace, out, err)
+		}
+		if os.Getenv("CLARA_PROCESS_TEST_INHERITED") != "parent" {
+			t.Fatal("child modified parent environment")
+		}
+	}
+}
+
+func TestExactEnvironmentSearchesChildPATHAndWorkingDirectory(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "custom-bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "clara-test-executable"), []byte("#!/bin/sh\nprintf child-path"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{bin, "custom-bin"} {
+		out, err := runDirect(context.Background(), Command{File: "clara-test-executable", Cwd: root, Env: map[string]any{"PATH": path}, ReplaceEnv: true}, nil)
+		if err != nil || out.ExitCode == nil || *out.ExitCode != 0 || string(out.Stdout) != "child-path" {
+			t.Fatal(path, out, err)
+		}
+	}
+	_, err := runDirect(context.Background(), Command{File: "sh", Cwd: root, Env: map[string]any{"PATH": bin}, ReplaceEnv: true}, nil)
+	if !errors.Is(err, syscall.ENOENT) {
+		t.Fatal("used parent PATH despite exact child PATH", err)
+	}
+}
 func TestDirectArgvPreservesLiteralArgumentsAndBinaryFileOutput(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "must-not-exist")
 	literal := "a; $(touch '" + marker + "') Καλημέρα\n"
@@ -120,7 +158,7 @@ func TestCancelRetainsOutputAndStopsIgnoringDescendants(t *testing.T) {
 }
 func TestCaptureOverflow(t *testing.T) {
 	r := testCommand(context.Background(), Request{Command: `python3 -c 'import sys;sys.stdout.write("x" * (9 * 1024 * 1024))'`}, func(Event) bool { return true })
-	if len(r.Stdout) != captureLimit || r.ExitCode != nil || r.Stderr != "Command output exceeded 8 MiB" {
+	if len(r.Stdout) != DefaultMaxBuffer || r.ExitCode != nil || r.Stderr != "Command output exceeded 8 MiB" {
 		t.Fatalf("Invalid overflow result: bytes=%d, exit=%v, error=%s", len(r.Stdout), r.ExitCode, r.Stderr)
 	}
 }

@@ -20,6 +20,8 @@ stream into a caller-owned writer without UTF-8 conversion. These operations
 share command admission, capture safeguards, deadlines and session cleanup;
 writer failures stop and reap the owned process. Shell result strings retain
 their existing decoding and result shape.
+`Command.ReplaceEnv` supplies a complete child environment and resolves commands
+using its search path. The default retains inherited-environment behavior.
 
 EOF or cancellation stops the owned session, including terminal job-control
 process groups. A native owner lost after admission is followed only by native

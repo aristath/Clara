@@ -334,6 +334,11 @@ execution-driver callbacks, manual runs and the actual JavaScript engine.
       `vm`, `require`, `process` and related globals; choose the smallest compatible
       Go-hosted execution approach from that inventory. Do not declare completion
       while a Node subprocess still runs the scripts.
+      Coordinate the JavaScript/callback boundary with M4.1; consume only its
+      qualified committed changes before final integrated qualification.
+      [JavaScript handoff](go-javascript-handoff.md) records the actual script
+      inventory, native boundary and preparation evidence; application integration
+      and release are still pending.
 - [ ] **M4.3** Replace Node dependencies in bundled `.mjs` helpers for
       `generate-clara-image`, `generate-clara-video`, `generation-references`,
       `identity-seeds`. Preserve user-customized copied recipes

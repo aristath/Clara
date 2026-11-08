@@ -30,7 +30,7 @@ func terminal(ctx context.Context, q Request, controls <-chan Control, emit func
 	q.Env["TERM"] = "xterm-256color"
 	q.Env["COLORTERM"] = "truecolor"
 	q.Env["PWD"] = cwd
-	cmd.Env = environment(q.Env)
+	cmd.Env = environment(q.Env, false)
 	master, slave, err := pty.Open()
 	if err != nil {
 		return err

@@ -9,6 +9,33 @@ import (
 	"testing"
 )
 
+func TestExecutableFileFollowsLinksAndRejectsNonExecutableEntries(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "command")
+	if err := os.WriteFile(file, []byte("#!/bin/sh\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExecutableFile(file); !errors.Is(err, syscall.EACCES) {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "linked")
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExecutableFile(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExecutableFile(root); !errors.Is(err, syscall.EACCES) {
+		t.Fatal(err)
+	}
+	if err := ExecutableFile(filepath.Join(root, "missing")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
 func TestConcurrentGeneralDirectoryCreationDoesNotMistakeNewParentsForDanglingLinks(t *testing.T) {
 	for range 25 {
 		path := filepath.Join(t.TempDir(), "shared", "profile", "nested")
