@@ -29,7 +29,8 @@ file identity and permissions for ordinary in-place edits. It flushes bytes and
 the destination directory; `ConfirmFileWrite` confirms already matching contents
 after an interrupted acknowledgment. Owners retain intended bytes through partial
 writes and schedule recovery. `RemoveTree` confirms recursive removal and can
-retry its final directory flush without following a target symlink.
+retry its final directory flush without following a target symlink. It preserves
+symlink-parent and trailing-directory semantics; an empty target is a no-op.
 `ClaimWriter` shares exclusive writer ownership and PID-reuse checks;
 callers retain a published claim even if its flush needs recovery.
 `SnapshotDirectory` and `DirectoryIdentity.Check` bind retained work to the

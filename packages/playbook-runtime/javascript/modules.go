@@ -82,6 +82,9 @@ func (r *execution) path(value goja.Value) string {
 	}
 	path, err := fileURL(value)
 	jsError(r.vm, err)
+	if path == "" {
+		return path
+	}
 	if !filepath.IsAbs(path) {
 		// Raw filesystem paths retain kernel symlink/.. and trailing-slash
 		// behavior. path.join/resolve perform lexical cleaning when requested.

@@ -326,6 +326,34 @@ func TestFilesystemPathsRetainSymlinkParentAndTrailingSlashMeaning(t *testing.T)
 	}
 }
 
+func TestRemovalKeepsEmptyPathsAndRawDirectoryTargets(t *testing.T) {
+	options := script(t, `
+	const fs=require('node:fs');
+	fs.rmSync('',{recursive:true,force:true});
+	console.log(fs.existsSync(''));
+	for(const operation of [
+	 ()=>fs.readFileSync(''),
+	 ()=>fs.rmSync('',{recursive:true}),
+	 ()=>fs.rmSync('canary/',{recursive:true,force:true}),
+	 ()=>fs.rmSync('./',{recursive:true,force:true})
+	]) {try{operation()}catch(error){console.log(error.code)}}
+	fs.rmSync('target/',{recursive:true,force:true});
+	fs.rmSync('link/../victim',{recursive:true,force:true});
+	console.log(fs.readFileSync('canary','utf8'),fs.existsSync('target'),fs.existsSync('victim'),fs.existsSync('actual/victim'));
+	`, map[string]string{"canary": "keep", "target/file": "remove", "actual/deep/file": "keep", "actual/victim/file": "remove", "victim/file": "keep"})
+	if err := os.Symlink(filepath.Join(options.CWD, "actual/deep"), filepath.Join(options.CWD, "link")); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	options.Output = func(_, text string) { out.WriteString(text) }
+	if err := Run(context.Background(), options); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "false\nENOENT\nENOENT\nENOTDIR\nEINVAL\nkeep false true false\n" {
+		t.Fatal(out.String())
+	}
+}
+
 func TestUnclearFileInputsPreserveExistingContentsAndRandomBoundsCannotPanic(t *testing.T) {
 	options := script(t, `
 	const fs=require('node:fs'),crypto=require('node:crypto');

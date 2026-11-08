@@ -73,6 +73,12 @@ base64 through the existing transport, including the overflow fact needed for
 `spawnSync` errors. Ordinary shell results keep their existing wire shape. The
 registered execution owner still admits, cancels and retains each process.
 
+Focused removal regressions confirm that shared storage retains the actual
+symlink-parent target and trailing-directory meaning. Empty paths do not select
+the working directory, and native final-dot guards remain intact. Storage and
+JavaScript race checks and all 116 helper workflow tests passed with this repair;
+its final integrated qualification is still pending.
+
 The separate image-provider orchestration in `integrations/imagegen.ts` still
 selects Node for custom JavaScript render scripts; the deployed image renderer is
 Python. That physical executor belongs to M4.4. Helper preparation and recursive
