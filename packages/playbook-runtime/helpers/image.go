@@ -4,13 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
-
-	process "github.com/aristath/go-process-runtime"
 	"github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
+	"path/filepath"
 )
 
 func (h helper) restore(folder string, sources *j.Object) error {
@@ -57,20 +53,9 @@ func (h helper) pipeline(ctx context.Context, entry, folder string, request *j.O
 		return h.prepareKrea2(request, snapshot)
 	}
 	path := filepath.Join(folder, entry)
-	interpreter := ""
-	args := []string{path}
-	switch {
-	case strings.HasSuffix(entry, ".py"):
-		interpreter = "python3"
-	case strings.HasSuffix(entry, ".sh"):
-		interpreter = "sh"
-	default:
-		var err error
-		interpreter, err = os.Executable()
-		if err != nil {
-			return nil, err
-		}
-		args = []string{"--javascript-module", path}
+	command, err := ScriptCommand(path)
+	if err != nil {
+		return nil, err
 	}
 	env := map[string]any{}
 	for key, value := range h.Env {
@@ -86,7 +71,8 @@ func (h helper) pipeline(ctx context.Context, entry, folder string, request *j.O
 	if h.Spawn == nil {
 		return nil, errors.New("Pipeline requires its physical process owner")
 	}
-	result, err := h.Spawn(ctx, process.Command{File: interpreter, Args: args, Cwd: h.CWD, Env: env, ReplaceEnv: true, OwnDescendantSessions: true, MaxBuffer: 8 * 1024 * 1024})
+	command.Cwd, command.Env, command.ReplaceEnv, command.MaxBuffer = h.CWD, env, true, 8*1024*1024
+	result, err := h.Spawn(ctx, command)
 	if err != nil {
 		return nil, err
 	}
@@ -249,9 +235,6 @@ func (h helper) image(ctx context.Context) (any, error) {
 			return nil, errors.New("Image preparation must return a settings object")
 		}
 		inputs := settings.Without("parameters")
-		if args := object(request.Get("args")); args.Has("nsfw") {
-			inputs.Set("nsfw", args.Get("nsfw"))
-		}
 		sourceValue, err := parse(envDefault(h.Env, "IMAGE_SOURCE", "null"))
 		if err != nil {
 			return nil, err
@@ -265,9 +248,6 @@ func (h helper) image(ctx context.Context) (any, error) {
 			hasSHA = source.Has("sha256")
 		}
 		effective := object(settings.Get("parameters")).Copy()
-		if inputs.Has("nsfw") {
-			effective.Set("nsfw", inputs.Get("nsfw"))
-		}
 		generation := j.New("pipeline", pipeline, "recipe", request.Get("recipe"), "settings", inputs, "parameters", effective)
 		if hasSHA {
 			generation.Set("source_sha256", sha)

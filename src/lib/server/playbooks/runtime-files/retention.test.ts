@@ -4,10 +4,10 @@ import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { createAppStore } from "../../core/app-store"
 import { closePlaybookFiles, playbookFiles } from "./files"
-import { prunePlaybookHistory, PLAYBOOK_RETENTION_MS } from "./retention"
 import { queuePath, runPath } from "./records"
 
 let root: string
+const PLAYBOOK_RETENTION_MS = 24 * 60 * 60 * 1000
 const now = 10 * PLAYBOOK_RETENTION_MS
 const old = now - PLAYBOOK_RETENTION_MS - 1
 const recent = now - PLAYBOOK_RETENTION_MS + 1
@@ -21,7 +21,8 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true })
 })
 const runtime = () => join(root, "playbook-runtime")
-const prune = (protectedIds = new Set<string>()) => prunePlaybookHistory(playbookFiles(runtime()), protectedIds, now)
+const prune = (protectedIds = new Set<string>()) =>
+	playbookFiles(runtime()).call<number>("prune", [[...protectedIds], now])
 function completed(id: string, time = old, status: "succeeded" | "failed" | "cancelled" | "interrupted" = "succeeded") {
 	const app = createAppStore(root)
 	app.enqueueWorkItem(request(id), time - 2)
@@ -77,7 +78,7 @@ describe("one-day playbook retention", () => {
 		expect(app.getPlaybookRunOutput("child")?.output).toBe("saved output")
 		app.updatePlaybookRun("parent", { status: "succeeded", completedAt: recent }, recent)
 		expect(prune()).toBe(0)
-		expect(prunePlaybookHistory(playbookFiles(runtime()), new Set(), now + PLAYBOOK_RETENTION_MS)).toBe(3)
+		expect(playbookFiles(runtime()).call("prune", [[], now + PLAYBOOK_RETENTION_MS])).toBe(3)
 	})
 	it("preserves linked queue/run pairs and runs still needed by pending tool jobs", () => {
 		const app = completed("linked")

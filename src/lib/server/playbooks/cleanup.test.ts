@@ -1,96 +1,51 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, expect, it } from "vitest"
+import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs"
+import { join } from "node:path"
+import { CLARA_DIR, USERS_DIR } from "../core/paths"
+import { createAppStore } from "../core/app-store"
+import { runWithUserContext } from "../core/users"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
+import { cleanupPlaybookHistory } from "./cleanup"
+import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
 
-const mocks = vi.hoisted(() => ({
-	users: ["user-1", "clara"],
-	inventory: vi.fn(),
-	jobs: [
-		{
-			id: "job-run",
-			owner: { runId: "parent-run", parentJobId: "parent-job" },
-			callOutcomeIds: ["completed-child"],
-		},
-	],
-	check: vi.fn(),
-	prune: vi.fn(() => 2),
-}))
-vi.mock("./interpretation-engine", () => ({ interpretationCall: mocks.inventory }))
-vi.mock("../core/paths", () => ({ CLARA_DIR: "/runtime", USERS_DIR: "/runtime/users" }))
-vi.mock("../tools/jobs/runtime-store", () => ({
-	getToolJobStore: () => ({
-		files: {
-			requireInventory: mocks.check,
-			list: () => mocks.jobs,
-		},
-	}),
-}))
-vi.mock("./runtime-files/files", () => ({ playbookFiles: () => "writer" }))
-vi.mock("./runtime-files/retention", () => ({ prunePlaybookHistory: mocks.prune }))
+beforeAll(() => enableTestCoreEffects(CLARA_DIR))
+afterAll(() => rmSync(CLARA_DIR, { recursive: true, force: true }))
 
-beforeEach(() => {
-	vi.resetModules()
-	vi.clearAllMocks()
-	vi.useFakeTimers()
-	mocks.check.mockReset()
-	mocks.inventory.mockReturnValue(mocks.users)
-})
-afterEach(() => {
-	vi.useRealTimers()
-	vi.restoreAllMocks()
-})
-
-it("protects pending tool-job owners and completed child calls across user profiles", async () => {
-	const { cleanupPlaybookHistory } = await import("./cleanup")
-	expect(cleanupPlaybookHistory(123)).toBe(2)
-	expect(mocks.check).toHaveBeenCalledTimes(4)
-	expect(mocks.prune).toHaveBeenCalledWith(
-		"writer",
-		new Set(["job-run", "parent-run", "parent-job", "completed-child"]),
-		123,
-	)
-})
-
-it("runs on startup and every five minutes, and stops with Core", async () => {
-	const { startPlaybookCleanup, stopPlaybookCleanup } = await import("./cleanup")
-	startPlaybookCleanup()
-	startPlaybookCleanup()
-	expect(mocks.prune).toHaveBeenCalledTimes(1)
-	vi.advanceTimersByTime(5 * 60 * 1000)
-	expect(mocks.prune).toHaveBeenCalledTimes(2)
-	stopPlaybookCleanup()
-	vi.advanceTimersByTime(10 * 60 * 1000)
-	expect(mocks.prune).toHaveBeenCalledTimes(2)
-})
-
-it("defers cleanup if a tool-job inventory cannot be read, and retries later", async () => {
-	const { startPlaybookCleanup, stopPlaybookCleanup } = await import("./cleanup")
-	vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	mocks.check.mockImplementationOnce(() => {
-		throw new Error("Unreadable job")
-	})
-	startPlaybookCleanup()
-	expect(mocks.prune).not.toHaveBeenCalled()
-	vi.advanceTimersByTime(5 * 60 * 1000)
-	expect(mocks.prune).toHaveBeenCalledTimes(1)
-	stopPlaybookCleanup()
-})
-
-it("does not start if asynchronous startup recovery finishes after shutdown", async () => {
-	const { startPlaybookCleanup, stopPlaybookCleanup } = await import("./cleanup")
-	stopPlaybookCleanup()
-	startPlaybookCleanup()
-	vi.advanceTimersByTime(5 * 60 * 1000)
-	expect(mocks.prune).not.toHaveBeenCalled()
-})
-
-it("retains history when the user directory inventory is unavailable and retries later", async () => {
-	const { startPlaybookCleanup, stopPlaybookCleanup } = await import("./cleanup")
-	vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	mocks.inventory.mockImplementationOnce(() => {
-		throw new Error("User inventory unavailable")
-	})
-	startPlaybookCleanup()
-	expect(mocks.prune).not.toHaveBeenCalled()
-	vi.advanceTimersByTime(5 * 60 * 1000)
-	expect(mocks.prune).toHaveBeenCalledOnce()
-	stopPlaybookCleanup()
+it("prunes through the sole writer, protects pending tool owners across profiles, and recovers source guards after Core loss", async () => {
+	const app = createAppStore(CLARA_DIR)
+	const now = Date.now()
+	const old = now - 2 * 24 * 60 * 60 * 1000
+	for (const id of ["user-1-parent", "clara-parent", "expired"]) {
+		app.createPlaybookRun({ id, playbookId: "test", mode: "manual", runAsUserId: "user-1", inputs: {} }, old)
+		app.updatePlaybookRun(id, { status: "succeeded", completedAt: old }, old)
+	}
+	for (const user of ["user-1", "clara"]) {
+		mkdirSync(join(USERS_DIR, user), { recursive: true })
+		runWithUserContext(user, () =>
+			getToolJobStore().create({
+				name: "image_render",
+				callId: "pending",
+				args: {},
+				resources: [],
+				dependencies: [],
+				owner: { userId: user, runId: user + "-parent", workspace: CLARA_DIR },
+			}),
+		)
+	}
+	expect(await cleanupPlaybookHistory(now)).toBe(1)
+	expect(app.getPlaybookRun("expired")).toBeNull()
+	for (const user of ["user-1", "clara"]) expect(app.getPlaybookRun(user + "-parent")).not.toBeNull()
+	const retained = readFileSync(join(CLARA_DIR, "playbook-runtime/state.json"))
+	const actions = join(USERS_DIR, "clara/actions")
+	renameSync(actions, actions + ".held")
+	try {
+		await restartTestCoreOwner()
+		await expect(cleanupPlaybookHistory(now)).rejects.toThrow()
+		expect(readFileSync(join(CLARA_DIR, "playbook-runtime/state.json"))).toEqual(retained)
+		for (const user of ["user-1", "clara"]) expect(app.getPlaybookRun(user + "-parent")).not.toBeNull()
+	} finally {
+		renameSync(actions + ".held", actions)
+	}
+	expect(await cleanupPlaybookHistory(now)).toBe(0)
+	app.close()
 })

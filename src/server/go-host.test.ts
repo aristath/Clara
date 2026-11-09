@@ -1,3 +1,4 @@
+import { imageRenderArgs } from "./native-image-test-support"
 import { WebSocket } from "ws"
 import { LIVE_PROTOCOL } from "@clara/shared"
 import { beforeAll, afterAll, expect, it, vi } from "vitest"
@@ -13,7 +14,15 @@ import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession } from "$lib/server/chat/file-test-support"
 const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("$lib/server/playbooks/image-render", () => ({ renderImage: physical.image }))
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("./native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 
 vi.unmock("$lib/server/core/go-engine")
 let core: ClaraServerHandle
@@ -80,7 +89,7 @@ it("keeps the real execution owner and resource lease alive across a Go crash an
 	const makeJob = (callId: string) =>
 		enqueueToolJob({
 			name: "image_render",
-			args: {},
+			args: imageRenderArgs(),
 			callId,
 			owner: {
 				userId: "user-1",
@@ -111,7 +120,7 @@ it("keeps the real execution owner and resource lease alive across a Go crash an
 		expect(response.status).toBe(200)
 		await response.json()
 		release()
-		expect((await waitForToolJob(accepted.id, undefined, 5000)).text).toBe("accepted fixture output")
+		expect((await waitForToolJob(accepted.id, undefined, 5000)).data?.asset_id).toBe(accepted.id)
 		expect((await waitForToolJob(waiting.id, undefined, 5000)).ok).toBe(true)
 		expect(execute).toHaveBeenCalledTimes(2)
 	} finally {

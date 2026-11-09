@@ -1,3 +1,4 @@
+import { imageRenderArgs, imageResult } from "./native-image-test-support"
 import { randomUUID } from "node:crypto"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { dispatchToolJob, enqueueToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
@@ -9,7 +10,15 @@ import type { ToolJob } from "$lib/server/tools/jobs/model"
 import { interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 
 const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("$lib/server/playbooks/image-render", () => ({ renderImage: physical.image }))
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("./native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 let finish: (() => void) | undefined
 beforeEach(() => {
 	physical.image.mockReset()
@@ -39,7 +48,7 @@ async function target() {
 				finish = () => resolve(raw)
 			}),
 	)
-	const job = await enqueueToolJob(input("image_render", {}))
+	const job = await enqueueToolJob(input("image_render", imageRenderArgs()))
 	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce(), { timeout: 5000 })
 	return job
 }
@@ -57,7 +66,7 @@ it("observes and waits through native job controls without resubmitting the targ
 	expect(getToolJobStore().get(job.id)?.status).toBe("running")
 	const waiting = dispatchToolJob(input("tool_job_wait", { job_id: job.id, timeout_seconds: "1e100" }))
 	finish!()
-	expect(await waiting).toEqual(raw)
+	expect(await waiting).toEqual(imageResult(job.id))
 	expect(physical.image).toHaveBeenCalledOnce()
 })
 
@@ -75,7 +84,7 @@ it("cancels through the existing owner and returns the actual target cancellatio
 				)
 			}),
 	)
-	const job = await enqueueToolJob(input("image_render", {}))
+	const job = await enqueueToolJob(input("image_render", imageRenderArgs()))
 	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce(), { timeout: 5000 })
 	const result = await dispatchToolJob(input("tool_job_cancel", { job_id: job.id }))
 	expect(result).toMatchObject({ ok: true, data: { job_id: job.id, status: "cancelled", result: { ok: false } } })
@@ -103,7 +112,7 @@ it("retains a job-wait reply across Core loss after the target has completed", a
 		await vi.waitFor(() => expect(paused).toBe(true), { timeout: 5000 })
 		await restartTestCoreOwner()
 		release()
-		expect(await waiting).toEqual(raw)
+		expect(await waiting).toEqual(imageResult(job.id))
 		expect(physical.image).toHaveBeenCalledOnce()
 	} finally {
 		release()
@@ -115,14 +124,11 @@ it("keeps a large model-facing wait result readable in the existing conversation
 	fixtureSession(chatStore(), sessionId)
 	const messageId = fixtureMessage(chatStore(), sessionId, "assistant", JSON.stringify({ parts: [] }), 1)
 	const original = { ok: true, text: "🐾".repeat(2200), data: { values: [0, false, "literal"] } }
-	physical.image.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = () => resolve(original)
-			}),
-	)
-	const job = await enqueueToolJob(input("image_render", {}))
-	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce(), { timeout: 5000 })
+
+	const store = getToolJobStore()
+	const job = store.create(input("fixture", {}))
+	store.claim(job.id)
+	store.finish(job.id, "succeeded", original)
 	const control = input("tool_job_wait", { job_id: job.id })
 	const waiting = dispatchToolJob({
 		...control,
@@ -135,21 +141,12 @@ it("keeps a large model-facing wait result readable in the existing conversation
 			invocationId: "large-control-result",
 		},
 	})
-	await vi.waitFor(
-		() =>
-			expect(
-				getToolJobStore()
-					.listMetadata(["running"])
-					.some((item) => item.name === "tool_job_wait"),
-			).toBe(true),
-		{ timeout: 5000 },
-	)
-	finish!()
+
 	const projected = await waiting
 	expect(projected.ok).toBe(true)
 	expect(projected.data?.output_omitted).toBe(true)
 	expect(typeof projected.resultId).toBe("string")
 	const saved = await readStoredToolResult(projected.resultId!, sessionId)
 	expect(JSON.parse(saved.text)).toEqual(original)
-	expect(physical.image).toHaveBeenCalledOnce()
+	expect(physical.image).not.toHaveBeenCalled()
 })

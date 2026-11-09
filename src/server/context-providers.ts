@@ -1,4 +1,3 @@
-import { readImageRecipe } from "$lib/server/integrations/image-recipes"
 import { soundCatalogContext } from "$lib/server/integrations/sound-library"
 import { currentRoomWeather } from "$lib/server/presence/weather"
 import { resolvePresenceDates } from "$lib/server/presence/engine"
@@ -71,8 +70,6 @@ export async function contextProvider(args: Record<string, unknown>, signal?: Ab
 			const { listLocalAgentWork, latestChatMessageAt } = await import("$lib/server/core/agent-busy")
 			return { active: listLocalAgentWork(), latestChatMessageAt: latestChatMessageAt() }
 		}
-		case "image-catalog":
-			return readImageRecipe()
 		case "sound-catalog":
 			try {
 				return soundCatalogContext()

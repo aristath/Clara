@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import {
 	chmodSync,
 	mkdirSync,
@@ -11,9 +11,23 @@ import {
 	readFileSync,
 } from "node:fs"
 import { join } from "node:path"
-vi.mock("$lib/server/chat/media-references", () => ({
-	mediaReferences: () => ({ assets: new Set<string>(), pending: "" }),
-}))
+const cleanup = vi.hoisted(() => ({ attempts: 0 }))
+vi.mock("../integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("../integrations/process-runtime")>()
+	return {
+		...actual,
+		runNativeProcess: async <T>(request: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
+			if (String((request.args as unknown[])?.[0]).endsWith("clara_media_cleanup.py")) {
+				cleanup.attempts++
+				throw new Error("A shared backend must not reach physical cleanup")
+			}
+			return actual.runNativeProcess<T>(request, signal)
+		},
+	}
+})
+import { CLARA_DIR } from "../core/paths"
+import { enableTestCoreEffects } from "../../../server/test-core-owner"
+beforeAll(() => enableTestCoreEffects(CLARA_DIR))
 import { userDataDir, runWithUserContext } from "$lib/server/core/users"
 import { mediaCatalog, visibleMediaRecords } from "$lib/server/chat/media-catalog"
 import { writeAtomicFile } from "../files/atomic"
@@ -63,8 +77,8 @@ function clearFiles(path: string) {
 	}
 	for (const name of readdirSync(path)) clearFiles(join(path, name))
 }
-afterEach(() => {
-	stopMediaCleanup()
+afterEach(async () => {
+	await stopMediaCleanup()
 	vi.restoreAllMocks()
 	for (const user of ["user-1", "clara", "other", "broken"]) clearFiles(userDataDir(user))
 	for (const user of ["user-1", "clara", "other", "broken"]) as(user, () => mediaCatalog().close())
@@ -94,6 +108,7 @@ it("protects a backend whose other-profile ownership was externally added", asyn
 	await new Promise((resolve) => setTimeout(resolve, 60))
 	await as("user-1", () => deleteAsset("root"))
 	expect(calls).toEqual([])
+	expect(cleanup.attempts).toBe(0)
 })
 it("reads an owned asset even if the optional shared directory is unusable", () => {
 	as("user-1", () => seed("own"))

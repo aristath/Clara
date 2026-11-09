@@ -28,7 +28,7 @@ export async function mediaEffect(action: string, args: Record<string, unknown>,
 		} else {
 			const media = await import("$lib/server/chat/media-library")
 			result =
-				action === "mediaDelete"
+				action === "mediaBreathing" && args.op === "delete"
 					? await media.deleteMedia(String(args.id))
 					: await media.updateMedia(String(args.id), args.value)
 		}

@@ -1,11 +1,13 @@
-import { afterEach, afterAll, expect, it } from "vitest"
+import { afterEach, afterAll, beforeAll, expect, it } from "vitest"
 import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { CLARA_DIR, USERS_DIR, PLAYBOOKS_DIR } from "../core/paths"
-import { mediaReferences } from "./media-references"
+import { mediaQuery } from "./media-engine"
 import { serializeAction, serializeMarkdownChat } from "./markdown"
-import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
+beforeAll(() => enableTestCoreEffects(CLARA_DIR))
+const mediaReferences = () => mediaQuery.async<{ assets: string[]; pending: string }>({ op: "references" })
 const data = { image: "", historical: "" }
 let root = "",
 	artifact = ""
@@ -41,20 +43,20 @@ it.each(["chats", "user"])("retains the original %s source guard across Core rep
 			messages: [],
 		}),
 	)
-	expect(mediaReferences().assets.has(asset)).toBe(true)
+	expect((await mediaReferences()).assets.includes(asset)).toBe(true)
 	const target = scope === "user" ? root : directory
 	renameSync(target, held)
 	try {
 		await restartTestCoreOwner()
-		expect(() => mediaReferences()).toThrow()
+		await expect(mediaReferences()).rejects.toThrow()
 	} finally {
 		renameSync(held, target)
 	}
-	expect(mediaReferences().assets.has(asset)).toBe(true)
+	expect((await mediaReferences()).assets.includes(asset)).toBe(true)
 })
 it.each(["", "archived", "workers"])(
 	"protects media in %s chats and pending work while excluding historical tool output",
-	(folder) => {
+	async (folder) => {
 		root = join(USERS_DIR, "media-reference-" + randomUUID())
 		mkdirSync(join(root, "chats", folder), { recursive: true })
 		data.image = randomUUID()
@@ -113,11 +115,11 @@ it.each(["", "archived", "workers"])(
 		artifact = join(PLAYBOOKS_DIR, "artifacts/media-reference-" + randomUUID())
 		mkdirSync(artifact, { recursive: true })
 		writeFileSync(join(artifact, "historical.json"), JSON.stringify({ assetId: data.historical }))
-		const refs = mediaReferences()
-		expect(refs.assets.has(data.image)).toBe(true)
-		expect(refs.assets.has(configured)).toBe(true)
-		expect(refs.assets.has(pending)).toBe(true)
-		expect(refs.assets.has(data.historical)).toBe(false)
+		const refs = await mediaReferences()
+		expect(refs.assets.includes(data.image)).toBe(true)
+		expect(refs.assets.includes(configured)).toBe(true)
+		expect(refs.assets.includes(pending)).toBe(true)
+		expect(refs.assets.includes(data.historical)).toBe(false)
 		expect(refs.pending).toContain("active-backend")
 	},
 )
@@ -136,24 +138,24 @@ it("gets pending playbook references through the owner and preserves protection 
 				Date.now(),
 			]),
 		)
-		expect(mediaReferences().assets.has(asset)).toBe(true)
+		expect((await mediaReferences()).assets.includes(asset)).toBe(true)
 		const path = join(runtime, queuePath(id), "meta.json"),
 			original = readFileSync(path)
 		writeFileSync(path, "damaged")
-		expect(() => mediaReferences()).toThrow()
+		await expect(mediaReferences()).rejects.toThrow()
 		writeFileSync(path, original)
-		expect(mediaReferences().assets.has(asset)).toBe(true)
+		expect((await mediaReferences()).assets.includes(asset)).toBe(true)
 
 		unlinkSync(path)
-		expect(() => mediaReferences()).toThrow()
+		await expect(mediaReferences()).rejects.toThrow()
 		writeFileSync(path, original)
-		expect(mediaReferences().assets.has(asset)).toBe(true)
+		expect((await mediaReferences()).assets.includes(asset)).toBe(true)
 		const directory = dirname(path),
 			retained = join(runtime, "temporarily-unavailable")
 		renameSync(directory, retained)
-		expect(() => mediaReferences()).toThrow()
+		await expect(mediaReferences()).rejects.toThrow()
 		renameSync(retained, directory)
-		expect(mediaReferences().assets.has(asset)).toBe(true)
+		expect((await mediaReferences()).assets.includes(asset)).toBe(true)
 	} finally {
 		closePlaybookFiles(runtime)
 		rmSync(runtime, { recursive: true, force: true })
@@ -186,15 +188,15 @@ it("protects step-only media and backend references after the parent run finishe
 			])
 			files.call("updatePlaybookRun", [id, { status: "failed" }, Date.now()])
 		})
-		const refs = mediaReferences()
-		expect(refs.assets.has(asset)).toBe(true)
+		const refs = await mediaReferences()
+		expect(refs.assets.includes(asset)).toBe(true)
 		expect(refs.pending).toContain(backend)
 		const path = join(runtime, stepPath(id, "generate"), "meta.json"),
 			original = readFileSync(path)
 		writeFileSync(path, "damaged step metadata")
-		expect(() => mediaReferences()).toThrow()
+		await expect(mediaReferences()).rejects.toThrow()
 		writeFileSync(path, original)
-		expect(mediaReferences().pending).toContain(backend)
+		expect((await mediaReferences()).pending).toContain(backend)
 	} finally {
 		closePlaybookFiles(runtime)
 		rmSync(runtime, { recursive: true, force: true })

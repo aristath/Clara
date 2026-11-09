@@ -2,22 +2,9 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { PLAYBOOKS_DIR } from "../core/paths"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { readImageRecipe, imageAvailability, imageCatalogValues } from "./image-recipes"
+import { readImageRecipe, imageCatalogValues } from "./image-recipes-test-support"
 import { builtinToolDefinition } from "../tools/native-registry"
-import { runCommand } from "./shell-exec"
-vi.mock("./shell-exec", async (original) => ({
-	...(await original<typeof import("./shell-exec")>()),
-	runCommand: vi.fn(),
-}))
-vi.mock("../playbooks/definitions", () => ({ getPlaybookByName: () => ({ playbookDir: "/playbook" }) }))
 const files = vi.hoisted(() => new Map<string, string>())
-vi.mock("../playbooks/folder-files", () => ({
-	readFolderPlaybookFile: (_id: string, file: string) => {
-		const content = files.get(file)
-		if (content === undefined) throw new Error(`Missing ${file}`)
-		return { content }
-	},
-}))
 const imageFolder = join(PLAYBOOKS_DIR, "generate-clara-image")
 const putRaw = (file: string, content: string) => {
 	files.set(file, content)
@@ -120,19 +107,6 @@ it("normalizes equivalent numeric and boolean defaults using the tool schema", (
 		defaults: { passes: 3, enabled: false },
 		fields: [{ min: 1 }, { key: "enabled" }],
 	})
-})
-
-it("isolates readiness failures so another pipeline can still report ready", async () => {
-	const catalog = readImageRecipe()
-	catalog.pipelines.drawing.describe = "bad.sh"
-	catalog.pipelines.healthy = { ...catalog.pipelines.drawing, describe: "ready.sh" }
-	vi.mocked(runCommand)
-		.mockRejectedValueOnce(new Error("Broken readiness script"))
-		.mockResolvedValueOnce({ exitCode: 0, stdout: '{"other":true}', stderr: "" } as Awaited<
-			ReturnType<typeof runCommand>
-		>)
-	expect(await imageAvailability(catalog)).toEqual({ other: true })
-	expect(catalog.warnings).toEqual([expect.stringContaining("drawing availability")])
 })
 
 it("keeps large ordered catalog choices out of tool enums and filters incompatible entries", () => {

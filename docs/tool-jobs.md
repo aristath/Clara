@@ -70,7 +70,7 @@ still awaiting dispatch is a separate minimal pending continuation; it retains
 only routing and a bounded outcome hint, and is removed after acknowledgement.
 
 [Executor](../packages/conversations/job_executor.go) and
-[backend](../src/lib/server/tools/jobs/backend.ts) distinguish local completion
+[video backend orchestration](../packages/core/domains/media_video.go) distinguish local completion
 from external phone/email/research acceptance. Startup recovery reconciles
 persisted state; uncertain actions are not treated as completed success.
 The one-second supervisor polls and delivers terminal results.

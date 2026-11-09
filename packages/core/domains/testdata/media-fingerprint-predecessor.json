@@ -1,0 +1,143 @@
+{
+	"predecessor": "67874fb5a9507f6520112388a827fd5149c5c8c7",
+	"node": "v24.22.2",
+	"cases": [
+		{
+			"name": "nested",
+			"input": {
+				"value": {
+					"model": "krea",
+					"parameters": {
+						"seed": -1,
+						"steps": 8
+					},
+					"references": ["a", "b"]
+				},
+				"numbers": []
+			},
+			"sha256": "49d7335826c1bff833ecac3c208791d1a1a414889222cb9b7585d89a4bab068d"
+		},
+		{
+			"name": "reordered",
+			"input": {
+				"value": {
+					"references": ["a", "b"],
+					"parameters": {
+						"steps": 8,
+						"seed": -1
+					},
+					"model": "krea"
+				},
+				"numbers": []
+			},
+			"sha256": "49d7335826c1bff833ecac3c208791d1a1a414889222cb9b7585d89a4bab068d"
+		},
+		{
+			"name": "unicode-keys",
+			"input": {
+				"value": {
+					"é": 1,
+					"e": 2,
+					"Ε": 3,
+					"ε": 4,
+					"A": 5,
+					"a": 6,
+					"🐾": 7,
+					"_a": 8,
+					"a-b": 9
+				},
+				"numbers": []
+			},
+			"sha256": "17b8be9039ccbc3edb5085bc25a5bd4e344b36e9844761a4375953273cf96568"
+		},
+		{
+			"name": "equivalent-key-stability",
+			"input": {
+				"value": {
+					"é": 1,
+					"é": 2,
+					"other": 3
+				},
+				"numbers": []
+			},
+			"sha256": "ee83fe20cee2f2778cff1a0364e2a6661e1d83b18df0bffea16b57864f2dc6a9"
+		},
+		{
+			"name": "numeric-keys",
+			"input": {
+				"value": {
+					"1": "first",
+					"2": "two",
+					"10": "ten",
+					"01": "one"
+				},
+				"numbers": []
+			},
+			"sha256": "c6424b68003c8d3988a5de1779c034d8a9acca00ce6be7e3bdbad0797dcfb826"
+		},
+		{
+			"name": "empty",
+			"input": {
+				"value": {},
+				"numbers": []
+			},
+			"sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+		},
+		{
+			"name": "null-and-absence",
+			"input": {
+				"value": {
+					"nil": null,
+					"empty": [],
+					"object": {}
+				},
+				"numbers": []
+			},
+			"sha256": "961b75f41a568229c49c40acad567435fadb92e6ec1392af3148340f527ab197"
+		},
+		{
+			"name": "special-numbers",
+			"input": {
+				"value": {
+					"nan": null,
+					"positive": null,
+					"negative": null,
+					"zero": null,
+					"finite": 1e30
+				},
+				"numbers": [
+					{
+						"path": ["value", "nan"],
+						"value": "NaN"
+					},
+					{
+						"path": ["value", "positive"],
+						"value": "Infinity"
+					},
+					{
+						"path": ["value", "negative"],
+						"value": "-Infinity"
+					},
+					{
+						"path": ["value", "zero"],
+						"value": "-0"
+					}
+				]
+			},
+			"sha256": "be5b195cfc18f9e0bb70b05f47cd946cf5fd4228897eddc1376929f0d9264869"
+		},
+		{
+			"name": "unicode-text",
+			"input": {
+				"value": {
+					"prompt": "α🐾\ud800",
+					"settings": {
+						"text": "\n\t\"<>&"
+					}
+				},
+				"numbers": []
+			},
+			"sha256": "344078e170766fb18f1514c824bd67e3cfb65a6aa6e1fc6374ca1188f93f4a07"
+		}
+	]
+}

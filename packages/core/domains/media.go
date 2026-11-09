@@ -16,12 +16,13 @@ func (h *Handler) mediaCheckpoint() *j.Object {
 	defer h.mediaStateMu.Unlock()
 	directories := wireObject(h.media.Checkpoint())
 	records := wireObject(h.media.RecordObservations())
-	encoded := string(j.Encode(j.New("directories", directories, "records", records)))
+	enabled := h.mediaCleanupEnabled.Load()
+	encoded := string(j.Encode(j.New("directories", directories, "records", records, "cleanupEnabled", enabled)))
 	if encoded != h.mediaStateJSON {
 		h.mediaVersion++
 		h.mediaStateJSON = encoded
 	}
-	return j.New("owner", h.mediaOwner, "version", h.mediaVersion, "directories", directories, "records", records)
+	return j.New("owner", h.mediaOwner, "version", h.mediaVersion, "directories", directories, "records", records, "cleanupEnabled", enabled)
 }
 
 func (h *Handler) observeMedia(value any) error {
@@ -39,6 +40,9 @@ func (h *Handler) observeMedia(value any) error {
 		return err
 	}
 	h.media.ObserveRecords(records)
+	if state.Get("owner") != h.mediaOwner && state.Get("cleanupEnabled") == true && h.mediaCleanupRestored.CompareAndSwap(false, true) {
+		h.startMediaCleanup()
+	}
 	return nil
 }
 
@@ -64,12 +68,12 @@ func (h *Handler) mediaCall(ctx context.Context, input *j.Object) *j.Object {
 		return fileReply(nil, err)
 	}
 	if !reflect.DeepEqual(previous, h.media.Checkpoint()) {
-		return j.New("next", input.Copy(), "media", checkpoint)
+		return j.New("next", input.Copy().Merge(j.New("media", checkpoint)), "media", checkpoint)
 	}
 	if request["op"] == "references" {
 		h.conversations.Observe(objectValue(input.Get("conversation")))
 		agendaAdmitted(ctx)
-		value, err := h.mediaReferences(values(input.Get("pendingReferences")))
+		value, err := h.currentMediaReferences(ctx)
 		return mediaReply(value, err)
 	}
 	if request["op"] == "asset-data-url" {
@@ -78,6 +82,28 @@ func (h *Handler) mediaCall(ctx context.Context, input *j.Object) *j.Object {
 			return mediaReply(nil, err)
 		}
 		value, err := h.assetDataURL(ctx, user, request)
+		return mediaReply(value, err)
+	}
+	switch request["op"] {
+	case "delete-files", "delete-library":
+		agendaAdmitted(ctx)
+		user, err := h.userID(stringValue(input.Get("user")))
+		if err != nil {
+			return mediaReply(nil, err)
+		}
+		remove := h.deleteMediaFiles
+		if request["op"] == "delete-library" {
+			remove = h.deleteLibraryMedia
+		}
+		value, err := remove(ctx, user, stringValue(request["id"]), input)
+		return mediaReply(value, err)
+	case "cleanup-retry":
+		agendaAdmitted(ctx)
+		return mediaReply(nil, h.retryMediaDeletions(ctx))
+	case "history-prune":
+		h.conversations.Observe(objectValue(input.Get("conversation")))
+		agendaAdmitted(ctx)
+		value, err := h.cleanupPlaybookHistory(ctx, contextNumber(request["now"]))
 		return mediaReply(value, err)
 	}
 	value, err := h.media.RunAdmitted(request, func() { agendaAdmitted(ctx) })

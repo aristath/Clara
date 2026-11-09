@@ -1,7 +1,6 @@
 import { join } from "node:path"
-import { runWithUserContext } from "../core/users"
 import type { Asset, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
-import { visibleMediaRecord, mediaScope } from "./media-catalog"
+import { mediaScope } from "./media-catalog"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
 	breathingPresetDir,
@@ -14,7 +13,7 @@ import {
 } from "../integrations/breathing-presets"
 import { breathingSelection } from "../integrations/breathing-output"
 import { configureDefaultBreathing, endBreathing } from "../integrations/breathing"
-import { deleteAsset } from "./assets"
+import { deleteMediaFiles } from "./media-deletion"
 
 import { mediaQuery } from "./media-engine"
 
@@ -89,9 +88,7 @@ export async function renameMedia(id: string, filename: unknown): Promise<Asset 
 
 export async function deleteMedia(id: string): Promise<boolean> {
 	if (!id.startsWith(PRESET_PREFIX)) {
-		if (await deleteAsset(id)) return true
-		const visible = visibleMediaRecord(id)
-		return visible?.shared ? runWithUserContext(visible.owner, () => deleteAsset(id)) : false
+		return deleteMediaFiles(id, true)
 	}
 	const wasActive = await editBreathingPresets(async () => {
 		if (!(await getMedia(id))) return null

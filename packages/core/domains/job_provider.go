@@ -2,9 +2,7 @@ package domains
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"log"
 	"strings"
 	"sync"
@@ -20,9 +18,10 @@ type executionRuntime struct {
 	host    *conversations.JobHost
 	node    string
 	// Native requests survive a physical provider replacement in this Go process.
-	nativeModels sync.RWMutex
-	stopped      atomic.Bool
-	started      sync.Once
+	nativeModels  sync.RWMutex
+	videoCancelMu sync.Mutex
+	stopped       atomic.Bool
+	started       sync.Once
 }
 
 func (x *executionRuntime) providerID(job *j.Object, operation string) string {
@@ -174,23 +173,6 @@ func providerOutcome(reply *j.Object) (any, error) {
 	return nil, invocationFailure(problem)
 }
 
-func (x *executionRuntime) media(ctx context.Context, job *j.Object, operation string) (any, error) {
-	reply, err := x.waitProvider(ctx, job, operation, j.New("operation", operation, "job", job))
-	if err != nil {
-		return nil, err
-	}
-	value, err := providerOutcome(reply)
-	if err == nil && operation == "poll" && value == nil {
-		// A deferred observation has no completion to publish. Retiring only
-		// this receipt lets the next observation see actual provider progress.
-		_, err = x.providerRequest(ctx, jobUser(job), j.New("command", "ack", "id", x.providerID(job, operation), "receipt", reply.Get("receipt")))
-		if err != nil {
-			return nil, conversations.JobStorageUnavailable(err.Error())
-		}
-	}
-	return value, err
-}
-
 func (x *executionRuntime) acknowledgeProviders(ctx context.Context, job *j.Object) error {
 	user := stringValue(objectValue(job.Get("owner")).Get("userId"))
 	reply, err := x.providerRequest(ctx, user, j.New("command", "list"))
@@ -204,9 +186,15 @@ func (x *executionRuntime) acknowledgeProviders(ctx context.Context, job *j.Obje
 		if !strings.HasPrefix(stringValue(call.Get("id")), prefix) || call.Get("status") != "done" {
 			continue
 		}
+		if !executionTerminal(job) && (job.Get("name") == "image_render" || job.Get("name") == "video_render") {
+			// Local checkpoint/publication repair can requeue a renderer after
+			// its process has finished. Keep that outcome until the media job
+			// settles; acknowledging it here could dispatch the pipeline again.
+			continue
+		}
 		input := objectValue(call.Get("input"))
 		failure := objectValue(call.Get("failure"))
-		if !executionTerminal(job) && (failure == nil || failure.Get("outcomeUnknown") == true) && (input.Get("operation") == "cancel" || objectValue(input.Get("job")).Get("name") == "mcp__sentinel__task_run_stop") {
+		if !executionTerminal(job) && (failure == nil || failure.Get("outcomeUnknown") == true) && objectValue(input.Get("job")).Get("name") == "mcp__sentinel__task_run_stop" {
 			// A confirmed stop still belongs to the pending action. Keep its
 			// receipt while later observations wait for the external outcome.
 			continue
@@ -275,14 +263,4 @@ func (x *executionRuntime) reconcileProviders(ctx context.Context, users []any) 
 		}
 	}
 	return nil
-}
-
-func cancelProviderOperation(job *j.Object) string {
-	targets := []any{}
-	externals, _ := job.Get("external").([]any)
-	for _, item := range externals {
-		external := objectValue(item)
-		targets = append(targets, j.New("kind", external.Get("kind"), "id", external.Get("id")))
-	}
-	return fmt.Sprintf("cancel:%x", sha256.Sum256(j.Encode(targets)))
 }

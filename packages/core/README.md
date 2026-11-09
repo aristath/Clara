@@ -254,10 +254,14 @@ uncommitted prefixes without replacing accepted metadata.
 Reference discovery uses the same conversation owner and notification guard.
 Pending playbook records come from their existing owner. Cleanup uses the existing
 canonical deletion intent, retiring each settled backend from its remaining target
-list. The Node timer and physical cleanup executor remain until M3-M5; accepted
-cleanup waits for local acknowledgement repair without redispatching the effect
-or blocking unrelated intents. Generation/playbooks, speech, preset editing and
-playback retain their actual execution hosts until those milestones.
+list. Core owns the cleanup timer, per-intent coalescing and acknowledgement
+recovery. Precise Python process and video DELETE effects retain their outcomes in
+the existing physical-call owner until local acknowledgement; Core replacement
+does not repeat accepted cleanup. Active cleanup remains in the native media-busy
+count even after its HTTP observer disconnects. History retention also runs in
+Core, using pending tool references from the conversation owner and pruning through
+the current sole playbook writer. The queue supervisor remains M4.5; speech,
+preset editing and playback retain their existing execution hosts.
 
 Go serves media headers, ranges and bytes, including the private reader used by
 remaining display/audio callers. Telemetry sampling and activity projection share

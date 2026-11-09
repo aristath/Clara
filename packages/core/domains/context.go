@@ -23,7 +23,11 @@ func contextNumber(value any) float64 {
 	}
 }
 
-func (h *Handler) contextCall(ctx context.Context, user string, input *j.Object) *j.Object {
+func (h *Handler) contextCall(ctx context.Context, user string, input *j.Object) (reply *j.Object) {
+	defer func() { reply.Set("definitionSources", wireObject(h.definitions.DefinitionSources())) }()
+	if err := h.definitions.ObserveDefinitionSources(objectValue(input.Get("definitionSources"))); err != nil {
+		return fileReply(nil, err)
+	}
 	var value any
 	var err error
 	switch input.Get("op") {

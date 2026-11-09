@@ -1,37 +1,50 @@
-import { afterAll, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import { createServer } from "node:http"
+import { once } from "node:events"
 import { existsSync, readdirSync, readFileSync, rmSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+const fixture = await vi.hoisted(async () => {
+	const fs = await import("node:fs")
+	const { tmpdir } = await import("node:os")
+	const { join, resolve } = await import("node:path")
+	const app = fs.mkdtempSync(join(tmpdir(), "clara-delete-app-"))
+	fs.cpSync(resolve("data"), join(app, "data"), { recursive: true })
+	for (const name of ["scripts", ".bin"]) fs.symlinkSync(resolve(name), join(app, name))
+	return { app }
+})
+vi.mock("../core/app-root", () => ({ appRoot: () => fixture.app }))
 import { saveAssetBuffer, deleteAsset, getAssetPath, getAsset } from "./assets"
 import { mediaCatalog } from "./media-catalog"
 import { userDataDir, runWithUserContext } from "../core/users"
+import { CLARA_DIR } from "../core/paths"
 import { retryMediaDeletions, stopMediaCleanup } from "./media-deletion"
-import runtime from "../core/runtime-config"
-import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { enableTestCoreEffects, interceptTestCoreEffect, restartTestCoreOwner } from "../../../server/test-core-owner"
+import { jobProviderEffect } from "../../../server/job-effects"
+import { serializeAction } from "./markdown"
 import { mediaQuery } from "./media-engine"
-import { domainObservations } from "../core/domain-client"
-const originalStores = runtime.media.imageStores
-const references = vi.hoisted(() => ({ assets: new Set<string>(), pending: "" }))
-const fault = vi.hoisted(() => ({ op: "", block: false, remaining: 0, after: false, attempts: 0 }))
-vi.mock("./media-references", () => ({ mediaReferences: () => references }))
-vi.mock("./media-engine", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("./media-engine")>()
-	const query = <T>(request: Record<string, unknown>): T => {
-		if (request.op === fault.op) {
-			fault.attempts++
-			if (fault.block || fault.remaining-- > 0) {
-				if (fault.after) actual.mediaQuery(request)
-				expect(domainObservations().active).toContainEqual(
-					expect.objectContaining({ domain: "media", op: "delete", id: request.id }),
-				)
-				throw Object.assign(new Error("Acknowledgement storage unavailable"), { errno: -5, code: "EIO" })
-			}
-		}
-		return actual.mediaQuery<T>(request)
-	}
-	return { ...actual, mediaQuery: Object.assign(query, { async: actual.mediaQuery.async }) }
+import { domainTransport } from "../core/domain-client"
+import { GoTransportError } from "../core/go-engine"
+const retired: string[] = []
+let requests: string[] = []
+let onDelete: (() => number | void) | undefined
+let imageStores: string[] = []
+beforeAll(() => enableTestCoreEffects(CLARA_DIR))
+afterAll(() => {
+	for (const path of retired) rmSync(path, { recursive: true, force: true })
+	rmSync(fixture.app, { recursive: true, force: true })
 })
+function protectPending(reference: string) {
+	mkdirSync(join(userDataDir(), "actions"), { recursive: true })
+	writeFileSync(
+		join(userDataDir(), "actions/reference.md"),
+		serializeAction("reference", {
+			meta: { id: "reference", status: "pending", deliveredAt: null },
+			payloads: { "args.json": { revision: 0, value: { reference } } },
+		}),
+	)
+}
 async function asset(filename: string, mimeType: string, backend_job_id?: string) {
-	const a = await saveAssetBuffer(Buffer.from(filename), {
+	return saveAssetBuffer(Buffer.from(filename), {
 		filename,
 		mimeType,
 		source: "tool",
@@ -47,33 +60,49 @@ async function asset(filename: string, mimeType: string, backend_job_id?: string
 				}
 			: {}),
 	})
-	return a
 }
-const retired: string[] = []
-afterAll(() => {
-	for (const path of retired) rmSync(path, { recursive: true, force: true })
-})
+async function retainedCleanup(id: string) {
+	const reply = (await jobProviderEffect({ command: "list" })) as {
+		calls: { id: string; receipt: string; status: string; input: { job: { mediaDeletion?: string } } }[]
+	}
+	return reply.calls.filter((call) => call.input.job.mediaDeletion === id && call.status === "done")
+}
 let fixtureId = 0
 function mediaTest(name: string, work: () => Promise<void>) {
 	it(name, () =>
 		runWithUserContext(`media-delete-${fixtureId++}`, async () => {
-			Object.assign(fault, { op: "", block: false, remaining: 0, after: false, attempts: 0 })
-			runtime.media.imageStores = [join(userDataDir(), "test-image-store")]
-			references.assets.clear()
-			references.pending = ""
-			vi.stubGlobal(
-				"fetch",
-				vi.fn(() => Promise.resolve(new Response(null, { status: 200 }))),
-			)
+			requests = []
+			onDelete = undefined
+			imageStores = [join(userDataDir(), "test-image-store")]
+			const server = createServer((request, response) => {
+				requests.push(`${request.method} ${request.url}`)
+				if (request.method !== "DELETE") throw new Error("Uncontrolled provider request")
+				response.writeHead(onDelete?.() ?? 200)
+				response.end()
+			})
+			server.listen(0, "127.0.0.1")
+			await once(server, "listening")
+			const address = server.address()
+			if (!address || typeof address === "string") throw new Error("Backend did not listen")
+			const path = join(fixture.app, "data/runtime.json")
+			const config = JSON.parse(readFileSync(path, "utf8")) as typeof import("../core/runtime-config").default
+			config.media.imageStores = imageStores
+			config.services.videoBaseUrl = `http://127.0.0.1:${address.port}`
+			writeFileSync(path, JSON.stringify(config))
 			try {
 				await work()
 			} finally {
-				stopMediaCleanup()
-				for (const path of runtime.media.imageStores) rmSync(path, { recursive: true, force: true })
-				runtime.media.imageStores = originalStores
+				interceptTestCoreEffect()
+				vi.restoreAllMocks()
+				await stopMediaCleanup()
+				await new Promise<void>((resolve, reject) =>
+					server.close((error) => (error ? reject(error) : resolve())),
+				)
+				for (const path of imageStores) rmSync(path, { recursive: true, force: true })
+				rmSync(join(userDataDir(), "actions/reference.md"), { force: true })
+				rmSync(join(userDataDir(), "kept-reference.json"), { force: true })
 				mediaCatalog().close()
 				retired.push(userDataDir())
-				vi.unstubAllGlobals()
 			}
 		}),
 	)
@@ -92,10 +121,7 @@ mediaTest("deletes the media, metadata, backup, owned preview and backend files"
 	for (const path of paths) {
 		expect(existsSync(path)).toBe(false)
 	}
-	expect(fetch).toHaveBeenCalledWith(
-		"http://127.0.0.1:8896/jobs/video-job",
-		expect.objectContaining({ method: "DELETE" }),
-	)
+	expect(requests).toEqual(["DELETE /jobs/video-job"])
 	expect(readdirSync(join(userDataDir(), "assets/.deletions"))).toEqual([])
 })
 mediaTest("recognises legacy video previews by their generating backend job", async () => {
@@ -114,19 +140,19 @@ mediaTest("preserves derivatives used independently by another item or conversat
 	expect(getAsset(shared.id)).not.toBeNull()
 	const second = await asset("second.json", "application/json")
 	mediaCatalog().update(second.id, { ownedAssetIds: [shared.id] })
-	references.assets.add(shared.id)
+	writeFileSync(join(userDataDir(), "kept-reference.json"), JSON.stringify({ assetId: shared.id }))
 	await deleteAsset(second.id)
 	expect(getAsset(shared.id)).not.toBeNull()
 })
 mediaTest("does not remove media used by pending work", async () => {
 	const image = await asset("image.png", "image/png")
-	references.pending = image.id
+	protectPending(image.id)
 	await expect(deleteAsset(image.id)).rejects.toThrow("in use by pending work")
 	expect(existsSync(getAssetPath(image.id)!)).toBe(true)
 })
 mediaTest("retains only a pending cleanup intent when backend deletion fails, then retries idempotently", async () => {
 	const image = await asset("image.png", "image/png", "0123456789abcdef0123456789abcdef")
-	const folder = join(runtime.media.imageStores[0], "jobs", "0123456789abcdef0123456789abcdef")
+	const folder = join(imageStores[0], "jobs", "0123456789abcdef0123456789abcdef")
 	mkdirSync(folder, { recursive: true })
 	writeFileSync(join(folder, "job.json"), JSON.stringify({ status: "generating" }))
 	await expect(deleteAsset(image.id)).rejects.toThrow("cleanup is pending")
@@ -140,71 +166,109 @@ mediaTest("retains only a pending cleanup intent when backend deletion fails, th
 mediaTest("keeps shared backend files until the last library owner is removed", async () => {
 	const a = await asset("a.png", "image/png", "0123456789abcdef0123456789abcdef"),
 		b = await asset("b.png", "image/png", "0123456789abcdef0123456789abcdef")
-	const folder = join(runtime.media.imageStores[0], "output", "0123456789abcdef0123456789abcdef")
+	const folder = join(imageStores[0], "output", "0123456789abcdef0123456789abcdef")
 	mkdirSync(folder, { recursive: true })
 	writeFileSync(join(folder, "image.png"), "retained")
 	await deleteAsset(a.id)
 	expect(existsSync(folder)).toBe(true)
 	await deleteAsset(b.id)
 	expect(existsSync(folder)).toBe(false)
-	expect(fetch).not.toHaveBeenCalled()
+	expect(requests).toEqual([])
 })
 mediaTest("protects an output still being imported by pending backend work", async () => {
 	const image = await asset("image.png", "image/png", "0123456789abcdef0123456789abcdef")
-	references.pending = "backend 0123456789abcdef0123456789abcdef"
+	protectPending("backend 0123456789abcdef0123456789abcdef")
 	await expect(deleteAsset(image.id)).rejects.toThrow("in use by pending work")
 	expect(getAsset(image.id)).not.toBeNull()
 })
 
-mediaTest("retains confirmed backend cleanup through local failure and actual Core replacement", async () => {
+mediaTest("retains confirmed backend cleanup through damaged acknowledgement and actual Core replacement", async () => {
 	const video = await asset("video.mp4", "video/mp4", "retained-job")
-	fault.op = "ack-delete-backend"
-	fault.block = true
+	const path = join(userDataDir(), "assets/.deletions", video.id + ".json")
+	let original: Buffer | undefined
+	onDelete = () => {
+		original = readFileSync(path)
+		writeFileSync(path, "damaged acknowledgement")
+	}
 	const deleting = deleteAsset(video.id)
 	void deleting.catch(() => undefined)
 	try {
-		await vi.waitFor(() => expect(fault.attempts).toBeGreaterThan(0))
-		expect(fetch).toHaveBeenCalledOnce()
+		await vi.waitFor(async () => expect(await retainedCleanup(video.id)).toHaveLength(1))
+		expect((await mediaQuery.async<{ active: number }>({ op: "activity" })).active).toBeGreaterThan(0)
+		expect(requests).toHaveLength(1)
 		await restartTestCoreOwner()
-		expect(existsSync(join(userDataDir(), "assets/.deletions", video.id + ".json"))).toBe(true)
-		fault.block = false
-		expect(await deleting).toBe(true)
-		expect(domainObservations().active).not.toContainEqual(
-			expect.objectContaining({ domain: "media", op: "delete", id: video.id }),
+		await vi.waitFor(async () =>
+			expect((await mediaQuery.async<{ active: number }>({ op: "activity" })).active).toBeGreaterThan(0),
 		)
-		expect(fetch).toHaveBeenCalledOnce()
+		expect(existsSync(path)).toBe(true)
+		expect(readFileSync(path, "utf8")).toBe("damaged acknowledgement")
+		writeFileSync(path, original!)
+		expect(await deleting).toBe(true)
+		expect(requests).toHaveLength(1)
+		expect(await retainedCleanup(video.id)).toHaveLength(0)
 	} finally {
-		fault.block = false
+		if (original && existsSync(path)) writeFileSync(path, original)
 		await deleting
 	}
 })
-
-for (const op of ["ack-delete-backend", "complete-delete"]) {
-	mediaTest(`does not repeat accepted backend cleanup after a lost ${op} reply`, async () => {
+for (const boundary of ["ack-delete-backend", "complete-delete"]) {
+	mediaTest(`does not repeat accepted backend cleanup after a lost ${boundary} reply`, async () => {
 		const video = await asset("video.mp4", "video/mp4", "accepted-job")
-		Object.assign(fault, { op, remaining: 1, after: true })
+		const path = join(userDataDir(), "assets/.deletions", video.id + ".json")
+		let interrupted = false
+		const transport = domainTransport.async
+		if (boundary === "complete-delete")
+			vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
+				const reply = await transport(request, signal)
+				if (
+					!interrupted &&
+					request.domain === "media" &&
+					(request.request as { op?: string })?.op === "delete-files" &&
+					(reply as { result?: boolean }).result === true
+				) {
+					interrupted = true
+					await restartTestCoreOwner()
+					throw new GoTransportError("Controlled loss of completed deletion reply")
+				}
+				return reply
+			})
+		interceptTestCoreEffect(async (request) => {
+			if (interrupted || requests.length !== 1) return
+			const args = request.args as { command?: string }
+			const completed = !existsSync(path)
+			const acknowledged =
+				!completed && (JSON.parse(readFileSync(path, "utf8")) as { backends: unknown[] }).backends.length === 0
+			if (
+				boundary === "ack-delete-backend" &&
+				request.action === "jobProvider" &&
+				args.command === "ack" &&
+				acknowledged
+			) {
+				interrupted = true
+				interceptTestCoreEffect()
+				await restartTestCoreOwner()
+			}
+		})
 		expect(await deleteAsset(video.id)).toBe(true)
-		expect(fetch).toHaveBeenCalledOnce()
+		expect(interrupted).toBe(true)
+		expect(requests).toHaveLength(1)
 		expect(readdirSync(join(userDataDir(), "assets/.deletions"))).toEqual([])
+		await retryMediaDeletions()
+		expect(await retainedCleanup(video.id)).toHaveLength(0)
 	})
 }
-
 mediaTest("retains accepted cleanup through damaged settlement data while other intents recover", async () => {
 	const video = await asset("video.mp4", "video/mp4", "accepted-damaged-intent")
 	const path = join(userDataDir(), "assets/.deletions", video.id + ".json")
 	let original: Buffer | undefined
-	vi.mocked(fetch).mockImplementation(() => {
+	onDelete = () => {
 		original = readFileSync(path)
 		writeFileSync(path, "damaged local receipt")
-		return Promise.resolve(new Response(null, { status: 200 }))
-	})
-	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
-	const logging = vi.spyOn(console, "error").mockImplementation(() => undefined)
+	}
 	const deleting = deleteAsset(video.id)
 	void deleting.catch(() => undefined)
 	try {
-		await vi.waitFor(() => expect(warning).toHaveBeenCalled())
-		expect(fetch).toHaveBeenCalledOnce()
+		await vi.waitFor(async () => expect(await retainedCleanup(video.id)).toHaveLength(1))
 		const healthy = await asset("healthy.txt", "text/plain")
 		mediaQuery({
 			op: "begin-delete",
@@ -217,12 +281,61 @@ mediaTest("retains accepted cleanup through damaged settlement data while other 
 		await retryMediaDeletions()
 		expect(getAsset(healthy.id)).toBeNull()
 		expect(existsSync(join(userDataDir(), "assets/.deletions", healthy.id + ".json"))).toBe(false)
-		expect(fetch).toHaveBeenCalledOnce()
+		expect(requests).toHaveLength(1)
 	} finally {
 		if (original) writeFileSync(path, original)
 		await deleting
-		warning.mockRestore()
-		logging.mockRestore()
 	}
-	expect(fetch).toHaveBeenCalledOnce()
+	expect(requests).toHaveLength(1)
+})
+
+mediaTest(
+	"preserves damaged progress when its accepted physical receipt is unavailable instead of issuing a fresh delete",
+	async () => {
+		const video = await asset("video.mp4", "video/mp4", "missing-cleanup-receipt")
+		const path = join(userDataDir(), "assets/.deletions", video.id + ".json")
+		let original: Buffer | undefined
+		onDelete = () => {
+			original = readFileSync(path)
+			writeFileSync(path, "damaged acknowledgement")
+		}
+		const deleting = deleteAsset(video.id)
+		void deleting.catch(() => undefined)
+		await vi.waitFor(async () => expect(await retainedCleanup(video.id)).toHaveLength(1))
+		const receipt = (await retainedCleanup(video.id))[0]
+		await jobProviderEffect({ command: "ack", id: receipt.id, receipt: receipt.receipt })
+		await restartTestCoreOwner()
+		await expect(deleting).rejects.toThrow("restore its canonical intent")
+		expect(requests).toHaveLength(1)
+		expect(readFileSync(path, "utf8")).toBe("damaged acknowledgement")
+		// The operator repairs the existing intent to reflect the already accepted
+		// deletion. No parallel receipt or journal is created for this repair.
+		const repaired = JSON.parse(original!.toString()) as { backends: unknown[] }
+		repaired.backends = []
+		writeFileSync(path, JSON.stringify(repaired))
+		await retryMediaDeletions()
+		expect(existsSync(path)).toBe(false)
+		expect(requests).toHaveLength(1)
+	},
+)
+
+mediaTest("keeps a rejected video cleanup pending and retries its original target after backend repair", async () => {
+	const video = await asset("video.mp4", "video/mp4", "rejected-cleanup")
+	const path = join(userDataDir(), "assets/.deletions", video.id + ".json")
+	onDelete = () => 503
+	await expect(deleteAsset(video.id)).rejects.toThrow("HTTP 503")
+	await vi.waitFor(async () =>
+		expect((await mediaQuery.async<{ active: number }>({ op: "activity" })).active).toBe(0),
+	)
+	expect(getAsset(video.id)).toBeNull()
+	expect((JSON.parse(readFileSync(path, "utf8")) as { backends: unknown[] }).backends).toEqual([
+		{ kind: "video", id: "rejected-cleanup" },
+	])
+	expect(await retainedCleanup(video.id)).toHaveLength(0)
+	const attempts = requests.length
+	onDelete = undefined
+	await retryMediaDeletions()
+	expect(existsSync(path)).toBe(false)
+	expect(requests).toHaveLength(attempts + 1)
+	expect(requests.every((request) => request === "DELETE /jobs/rejected-cleanup")).toBe(true)
 })

@@ -1,6 +1,8 @@
+import { imageRenderArgs } from "../../../server/native-image-test-support"
+import { controlledVideoBackend } from "../../../server/native-video-test-support"
 import { deleteChatSession } from "../../../server/test-conversation-api"
-import { afterEach, expect, it, vi } from "vitest"
-import { existsSync } from "node:fs"
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
+import { existsSync, rmSync } from "node:fs"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { chatStore } from "./file-store"
 import { appendChatMessage, createChatSession, updateChatSession } from "./sessions"
@@ -8,13 +10,40 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { enqueueToolJob, cancelToolJob, startToolJobs, stopToolJobs } from "../tools/jobs/service"
 import type { ToolJob } from "../tools/jobs/model"
 
-const physical = vi.hoisted(() => ({ image: vi.fn(), poll: vi.fn(), cancel: vi.fn() }))
-vi.mock("../playbooks/image-render", () => ({ renderImage: physical.image }))
-vi.mock("../tools/jobs/backend", () => ({ pollVideoJob: physical.poll, cancelVideoJobs: physical.cancel }))
+const physical = vi.hoisted(() => ({ image: vi.fn(), cancel: vi.fn<(id: string) => Promise<void>>() }))
+const fixture = vi.hoisted(() => ({ directory: "" }))
+vi.mock("$lib/server/core/app-root", async (original) => {
+	const actual = await original<typeof import("$lib/server/core/app-root")>()
+	const { mediaTestApp } = await import("../../../server/native-video-test-support")
+	fixture.directory = mediaTestApp(actual.appRoot())
+	return { ...actual, appRoot: () => fixture.directory }
+})
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("../../../server/native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
+let backend: Awaited<ReturnType<typeof controlledVideoBackend>>
+beforeAll(async () => {
+	backend = await controlledVideoBackend(
+		fixture.directory,
+		() => Promise.reject(new Error("Deletion submitted a new video")),
+		(id) => physical.cancel(id),
+	)
+})
+afterAll(async () => {
+	await backend.close()
+	rmSync(fixture.directory, { recursive: true, force: true })
+})
 const releases: (() => void)[] = []
 afterEach(async () => {
 	for (const release of releases.splice(0)) release()
 	await stopToolJobs()
+	expect(backend.errors).toEqual([])
 	vi.resetAllMocks()
 })
 
@@ -50,7 +79,7 @@ it.each([false, true])("removes the complete archived=%s file after an active ac
 		releases.push(release)
 		await enqueueToolJob({
 			name: "image_render",
-			args: { path: "discarded-input" },
+			args: imageRenderArgs(),
 			callId: "accepted",
 			owner: {
 				userId: currentUserId(),
@@ -92,17 +121,14 @@ it("shares an in-flight external cancellation and preserves the file until cance
 		const cancelExternal = vi.fn(async () => {
 			if (fail) throw new Error("Provider unavailable")
 			await gate
-			cancelled = true
+			backend.cancelled("accepted-handle")
 		})
 		physical.cancel.mockImplementation(cancelExternal)
-		let cancelled = false
-		physical.poll.mockImplementation(() =>
-			Promise.resolve(cancelled ? { ok: false, text: "External work cancelled" } : null),
-		)
+
 		releases.push(release)
 		const store = getToolJobStore()
 		const job = store.create({
-			name: "image_render",
+			name: "video_render",
 			args: {},
 			callId: "external",
 			owner: { userId: currentUserId(), sessionId: session.id, runId: "external-test", workspace: "/tmp" },
@@ -111,6 +137,7 @@ it("shares an in-flight external cancellation and preserves the file until cance
 		})
 		store.claim(job.id)
 		store.pending(job.id, [{ kind: "video", id: "accepted-handle" }], { ok: true, text: "Accepted" })
+		backend.pending("accepted-handle")
 		startToolJobs()
 		await expect(deleteChatSession(session.id)).rejects.toMatchObject({ status: 503 })
 		expect(existsSync(path)).toBe(true)

@@ -34,11 +34,11 @@ func (h *Handler) playbookToolDefinition(folder, name string) (*j.Object, error)
 	if folder == "generate-clara-video" {
 		return definition, nil
 	}
-	value, err = h.playbookJSON(folder, "recipe.json")
+	catalog, err := h.imageRecipe()
 	if err != nil {
 		return nil, err
 	}
-	recipe := objectValue(value)
+	recipe := objectValue(catalog.Get("recipe"))
 	operation := "generate"
 	if name == "edit_image" {
 		operation = "edit"
@@ -47,21 +47,9 @@ func (h *Handler) playbookToolDefinition(folder, name string) (*j.Object, error)
 	if properties == nil || objectValue(properties.Get("model")) == nil {
 		return nil, fmt.Errorf("Image playbook has no model parameter schema for %s", name)
 	}
-	pipelines := j.New()
-	for _, id := range objectValue(recipe.Get("pipelines")).Keys() {
-		pipeline := objectValue(objectValue(recipe.Get("pipelines")).Get(id))
-		value, err := h.playbookJSON(folder, stringValue(pipeline.Get("config")))
-		if err != nil {
-			continue // One damaged pipeline does not hide healthy models.
-		}
-		config := objectValue(value)
-		if operations, ok := config.Get("operations").(string); ok {
-			config.Set("operations", []any{operations})
-		}
-		if _, ok := config.Get("operations").([]any); !ok {
-			continue
-		}
-		pipelines.Set(id, config)
+	pipelines := objectValue(catalog.Get("pipelines"))
+	for _, id := range pipelines.Keys() {
+		config := objectValue(objectValue(pipelines.Get(id)).Get("config"))
 		if slices.Contains(arrayValue(config.Get("operations")), any(operation)) {
 			properties.Merge(objectValue(objectValue(config.Get("properties")).Get(operation)))
 			for _, value := range arrayValue(config.Get("fields")) {
@@ -77,8 +65,16 @@ func (h *Handler) playbookToolDefinition(folder, name string) (*j.Object, error)
 	for _, id := range models.Keys() {
 		model := objectValue(models.Get(id))
 		pipelineID := stringValue(model.Get("pipeline"))
-		config := objectValue(pipelines.Get(pipelineID))
-		fields, valid := h.imageDefinitionFields(folder, pipelineID, id, config)
+		config := objectValue(objectValue(pipelines.Get(pipelineID)).Get("config"))
+		var fields []any
+		valid := false
+		for _, value := range values(catalog.Get("models")) {
+			view := objectValue(value)
+			if view.Get("id") == id && view.Get("available") != false {
+				fields, valid = values(view.Get("fields")), true
+				break
+			}
+		}
 		if !valid {
 			continue
 		}
@@ -114,70 +110,4 @@ func (h *Handler) playbookToolDefinition(folder, name string) (*j.Object, error)
 		model.Del("enum")
 	}
 	return definition, nil
-}
-
-// Only model-field presentation needed by the tools is materialized here. The
-// generation recipe and provider execution remain with their M4 owner.
-func (h *Handler) imageDefinitionFields(folder, pipeline, model string, config *j.Object) ([]any, bool) {
-	operations := arrayValue(config.Get("operations"))
-	fields, ok := config.Get("fields").([]any)
-	if !ok || len(operations) == 0 {
-		return nil, false
-	}
-	properties := objectValue(objectValue(config.Get("properties")).Get(stringValue(operations[0])))
-	result := []any{}
-	for _, value := range fields {
-		field := objectValue(value).Copy()
-		property := objectValue(properties.Get(stringValue(field.Get("key"))))
-		if property == nil {
-			return nil, false
-		}
-		field.Set("type", property.Get("type"))
-		for _, bound := range []string{"min", "max", "step"} {
-			if field.Has(bound) {
-				number, ok := normalizeToolNumber(field.Get(bound)).(float64)
-				if !ok || !matchesToolSchema(number, j.New("type", "number"), nil, 0) {
-					return nil, false
-				}
-				field.Set(bound, number)
-			}
-		}
-		if catalog := stringValue(field.Get("catalog")); catalog != "" {
-			value, err := h.playbookJSON(folder, catalog)
-			choices, ok := value.([]any)
-			if err != nil || !ok {
-				return nil, false
-			}
-			names, options := map[string]bool{}, []any{}
-			for _, value := range choices {
-				choice := objectValue(value)
-				if selected := stringValue(choice.Get("pipeline")); selected != "" && selected != pipeline {
-					continue
-				}
-				if selected, ok := choice.Get("models").([]any); ok && !slices.Contains(selected, any(model)) {
-					continue
-				}
-				id := stringValue(choice.Get("id"))
-				if names[id] {
-					return nil, false
-				}
-				names[id] = true
-				options = append(options, choice.Get("id"))
-			}
-			items := objectValue(property.Get("items"))
-			if items.Get("type") == "object" {
-				strength := objectValue(objectValue(items.Get("properties")).Get("strength"))
-				for _, pair := range [][2]string{{"min", "minimum"}, {"max", "maximum"}} {
-					field.Del(pair[0])
-					if strength.Has(pair[1]) {
-						field.Set(pair[0], strength.Get(pair[1]))
-					}
-				}
-			} else {
-				field.Set("options", options)
-			}
-		}
-		result = append(result, field)
-	}
-	return result, true
 }

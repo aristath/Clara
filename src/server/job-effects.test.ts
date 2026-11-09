@@ -9,12 +9,13 @@ import { RuntimeShutdownError } from "$lib/server/core/shutdown"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
 
 const render = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("$lib/server/playbooks/image-render", () => ({ renderImage: render.image }))
+vi.mock("$lib/server/integrations/process-runtime", () => ({ runNativeProcess: render.image }))
 afterEach(() => vi.resetAllMocks())
 
 function input() {
 	return {
-		operation: "render-image" as const,
+		operation: "tool-effect" as const,
+		effect: { kind: "playbook-process", request: { command: "controlled", args: [], cwd: "/workspace" } },
 		job: {
 			id: "job",
 			callId: "call",

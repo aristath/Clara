@@ -129,6 +129,10 @@ func (o *Owner) Call(input *Object, checkpoint *Object) (reply *Object) {
 func (o *Owner) call(input *Object, checkpoint *Object, nativeJob bool) (reply *Object) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	return o.callLocked(input, checkpoint, nativeJob)
+}
+
+func (o *Owner) callLocked(input *Object, checkpoint *Object, nativeJob bool) (reply *Object) {
 	o.capturePush()
 	o.observe(checkpoint)
 	defer func() {

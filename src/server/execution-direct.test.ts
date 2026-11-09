@@ -12,13 +12,22 @@ import {
 	executionHostIdentity,
 } from "$lib/server/core/domain-client"
 import { GoTransportError } from "$lib/server/core/go-engine"
+import { imageRenderArgs } from "./native-image-test-support"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import type { ToolResult } from "$lib/server/tools/types"
 import { enableTestCoreEffects, interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 
 const physical = vi.hoisted(() => ({ shell: vi.fn(), image: vi.fn() }))
 vi.mock("$lib/server/integrations/shell-exec", () => ({ runCommand: physical.shell }))
-vi.mock("$lib/server/playbooks/image-render", () => ({ renderImage: physical.image }))
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("./native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 const directories: string[] = []
 let finish: (() => void) | undefined
 afterEach(async () => {
@@ -71,7 +80,7 @@ it("uses the same resource lease as queued jobs while preserving the raw callbac
 			}),
 	)
 	const held = await enqueueToolJob({
-		...input("image_render", {}),
+		...input("image_render", imageRenderArgs()),
 		toolContext: undefined,
 		resources: ["user-1:files"],
 	})
@@ -112,7 +121,7 @@ it("keeps immediate controls runnable when all ordinary slots are occupied", asy
 	)
 	const jobs = []
 	for (let index = 0; index < 8; index++)
-		jobs.push(await enqueueToolJob({ ...input("image_render", {}), toolContext: undefined }))
+		jobs.push(await enqueueToolJob({ ...input("image_render", imageRenderArgs()), toolContext: undefined }))
 	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledTimes(8), { timeout: 5000 })
 	const status = input("tool_job_status", { job_id: jobs[0].id })
 	expect(await invokeNativeTool(status)).toMatchObject({ ok: true, data: { status: "running" } })

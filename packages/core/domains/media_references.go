@@ -1,6 +1,7 @@
 package domains
 
 import (
+	"context"
 	"errors"
 	"golang.org/x/text/encoding/unicode"
 	"os"
@@ -15,6 +16,34 @@ import (
 )
 
 var mediaReferenceID = regexp.MustCompile(`(?i)[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}`)
+
+// Query the current playbook writer rather than opening a second runtime store.
+// These are live facts: retaining a snapshot as an effect receipt would miss
+// references admitted after the first scan.
+func (h *Handler) currentMediaReferences(ctx context.Context) (any, error) {
+	value, err := h.callback(ctx, "playbookReferences", h.defaultUser, nil)
+	if err != nil {
+		return nil, err
+	}
+	runs, ok := value.([]any)
+	if !ok {
+		return nil, errors.New("Pending playbook references are unavailable")
+	}
+	observed, err := h.callback(ctx, "domainObservations", h.defaultUser, nil)
+	if err != nil {
+		return nil, err
+	}
+	active, ok := objectValue(observed).Get("active").([]any)
+	if !ok {
+		return nil, errors.New("Pending tool references are unavailable")
+	}
+	for _, frame := range active {
+		if objectValue(frame).Get("toolInvocation") != nil {
+			runs = append(runs, frame)
+		}
+	}
+	return h.mediaReferences(runs)
+}
 
 func (h *Handler) mediaReferences(runs []any) (any, error) {
 	assets, seen, pending := []any{}, map[string]bool{}, []string{}

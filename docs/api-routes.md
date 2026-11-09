@@ -117,12 +117,12 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 - **GET** `/api/media` — [handler](../packages/core/domains/media_http.go)
 - **PATCH, DELETE, GET** `/api/media/[id]` — [handler](../packages/core/domains/media_http.go)
-- **POST** `/api/media/[id]/regenerate` — [handler](../src/server/routes/api/media/[id]/regenerate/route.ts)
+- **POST** `/api/media/[id]/regenerate` — [handler](../packages/core/domains/media_generation_http.go)
 
 ## media-generations
 
-- **GET, POST** `/api/media-generations` — [handler](../src/server/routes/api/media-generations/route.ts)
-- **GET, DELETE** `/api/media-generations/[id]` — [handler](../src/server/routes/api/media-generations/[id]/route.ts)
+- **GET, POST** `/api/media-generations` — [handler](../packages/core/domains/media_generation_http.go)
+- **GET, DELETE** `/api/media-generations/[id]` — [handler](../packages/core/domains/media_generation_http.go)
 
 ## memory
 

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { RuntimeShutdownError } from "../core/shutdown"
+import { runWithUserContext } from "../core/users"
 import { pumpRun } from "./runner"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 import type { Settings } from "$lib/types/settings"
@@ -50,6 +51,7 @@ it("forwards private scope and authored inputs to one native invocation with dis
 	expect(native.writer).toHaveBeenCalledWith("public-stream", write)
 	expect(native.query).toHaveBeenCalledExactlyOnceWith({
 		domain: "playbook-execution",
+		user: "user-1",
 		command: "run",
 		executionHost: "physical-host",
 		callId: expect.stringMatching(/^physical-host:playbook:durable-run:/) as unknown,
@@ -75,7 +77,7 @@ it("carries a pre-existing shutdown abort into registration before any native wo
 	)
 })
 
-it("keeps its physical writer until the native cancellation acknowledgement settles", async () => {
+it("keeps the original profile and writer until cancellation from another profile is acknowledged", async () => {
 	let finishRun!: (reply: { result: string }) => void
 	let acknowledge!: (reply: { result: boolean }) => void
 	native.query.mockImplementation((request: { command: string }) =>
@@ -89,13 +91,17 @@ it("keeps its physical writer until the native cancellation acknowledgement sett
 	)
 	const abort = new AbortController(),
 		finished = vi.fn(),
-		pending = pumpRun("stream", book, settings, { abort }, vi.fn(), {
-			durablePlaybookRunId: "run",
-			onFinished: finished,
-		})
-	abort.abort()
+		pending = runWithUserContext("clara", () =>
+			pumpRun("stream", book, settings, { abort }, vi.fn(), {
+				durablePlaybookRunId: "run",
+				onFinished: finished,
+			}),
+		)
+	expect(native.query).toHaveBeenCalledWith(expect.objectContaining({ command: "run", user: "clara" }))
+	runWithUserContext("user-1", () => abort.abort())
 	expect(native.query).toHaveBeenLastCalledWith({
 		domain: "playbook-execution",
+		user: "clara",
 		command: "cancel",
 		executionHost: "physical-host",
 		id: "stream",

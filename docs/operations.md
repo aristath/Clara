@@ -19,6 +19,11 @@ Node retains the playbook queue supervisor, background/device hosts and physical
 callback handles. JavaScript playbooks and helper modules execute in Go processes
 retained by that existing physical-call host. Replacing only Go Core leaves those
 VMs alive for reattachment; a full release drains them before replacing both hosts.
+Generation/provider orchestration and cleanup scheduling are native; the existing
+physical-call host retains image-script and backend-deletion receipts until
+canonical publication is acknowledged. See the [generation handoff](go-generation-handoff.md)
+for the M4.4 boundary and qualification status. M4.5 retains the final playbook
+queue/store supervisor transfer.
 Go owns chat admission, foreground and isolated model requests, queue dispatch,
 activity, transcript delivery and public subscriptions.
 Its physical callback handles retain accepted invocations and raw outcomes

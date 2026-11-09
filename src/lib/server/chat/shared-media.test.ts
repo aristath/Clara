@@ -1,16 +1,18 @@
-import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
-import { tmpdir } from "node:os"
-import { existsSync, readdirSync, mkdirSync, writeFileSync } from "node:fs"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { existsSync, readdirSync, mkdirSync, writeFileSync, readFileSync, rmSync, lstatSync } from "node:fs"
+import { afterEach, afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
 import runtime from "../core/runtime-config"
-const originalImageStores = runtime.media.imageStores
-const fixture = vi.hoisted(() => ({ root: "" }))
-vi.mock("../core/users", async (original) => {
-	const actual = await original<typeof import("../core/users")>()
-	return { ...actual, userDataDir: (userId = actual.currentUserId()) => join(fixture.root, userId) }
+const fixture = await vi.hoisted(async () => {
+	const fs = await import("node:fs")
+	const { tmpdir } = await import("node:os")
+	const { join, resolve } = await import("node:path")
+	const app = fs.mkdtempSync(join(tmpdir(), "clara-shared-app-"))
+	fs.cpSync(resolve("data"), join(app, "data"), { recursive: true })
+	for (const name of ["scripts", ".bin"]) fs.symlinkSync(resolve(name), join(app, name))
+	return { app }
 })
+vi.mock("../core/app-root", () => ({ appRoot: () => fixture.app }))
 vi.mock("../core/settings", () => ({ loadSettings: vi.fn(), saveUserPreferences: vi.fn() }))
 vi.mock("../integrations/breathing", () => ({ endBreathing: vi.fn(), configureDefaultBreathing: vi.fn() }))
 vi.mock("../integrations/breathing-output", () => ({ breathingSelection: vi.fn() }))
@@ -43,8 +45,11 @@ const png = Buffer.from(
 let expressionId: string, ownId: string
 let privateIds: string[]
 beforeEach(async () => {
-	fixture.root = await mkdtemp(join(tmpdir(), "clara-shared-media-"))
-	runtime.media.imageStores = [join(fixture.root, "image-store")]
+	runtime.media.imageStores = [join(fixture.app, "image-store")]
+	const path = join(fixture.app, "data/runtime.json")
+	const config = JSON.parse(readFileSync(path, "utf8")) as typeof runtime
+	config.media.imageStores = runtime.media.imageStores
+	writeFileSync(path, JSON.stringify(config))
 	privateIds = []
 	ownId = await runWithUserContext(
 		"user-1",
@@ -86,11 +91,11 @@ beforeEach(async () => {
 	})
 })
 afterEach(async () => {
-	stopMediaCleanup()
-	runtime.media.imageStores = originalImageStores
+	await stopMediaCleanup()
 	vi.unstubAllGlobals()
 	for (const user of ["user-1", "clara", "other"]) runWithUserContext(user, () => mediaCatalog().close())
-	await rm(fixture.root, { recursive: true, force: true })
+	for (const user of ["user-1", "clara"]) clearFiles(userDataDir(user))
+	rmSync(join(fixture.app, "image-store"), { recursive: true, force: true })
 })
 
 it("merges generated expressions before filtering and pagination without copying ownership", async () => {
@@ -257,3 +262,19 @@ it("prefers an owned record over a shared id collision, including cached image r
 		expect(runWithUserContext("clara", () => getAsset(expressionId))).not.toBeNull()
 	})
 })
+
+function clearFiles(path: string) {
+	if (!existsSync(path)) return
+	const info = lstatSync(path)
+	if (!info.isDirectory()) {
+		rmSync(path)
+		return
+	}
+	for (const name of readdirSync(path)) clearFiles(join(path, name))
+}
+beforeAll(async () => {
+	const { CLARA_DIR } = await import("../core/paths")
+	const { enableTestCoreEffects } = await import("../../../server/test-core-owner")
+	await enableTestCoreEffects(CLARA_DIR)
+})
+afterAll(() => rmSync(fixture.app, { recursive: true, force: true }))

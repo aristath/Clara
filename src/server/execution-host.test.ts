@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { existsSync, renameSync, readFileSync } from "node:fs"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import { imageRenderArgs, imageResult } from "./native-image-test-support"
+import { jobProviderEffect } from "./job-effects"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import {
 	domainQueryAsync,
@@ -23,7 +25,15 @@ import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
 
 const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("$lib/server/playbooks/image-render", () => ({ renderImage: physical.image }))
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("./native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 
 async function native<T>(command: string, fields: Record<string, unknown> = {}): Promise<T> {
 	const reply = await domainQueryAsync<T>({
@@ -44,7 +54,7 @@ function input() {
 	return {
 		name: "image_render",
 		callId: randomUUID(),
-		args: { prompt: "Controlled provider" } as Record<string, unknown>,
+		args: imageRenderArgs("Controlled provider") as Record<string, unknown>,
 		owner: { userId: "user-1", runId: randomUUID(), workspace: join(CLARA_DIR, "users", "user-1") },
 		resources: ["test:gpu"],
 		dependencies: [],
@@ -99,7 +109,7 @@ it("returns the retained reply after Core dies with an already-retired canonical
 	release()
 	const result = await waiting
 	expect(result.id).toBe(id)
-	expect(result.result?.text).toBe("Original reply retained before HTTP acknowledgement")
+	expect(result.result).toEqual(imageResult(id))
 	expect(physical.image).toHaveBeenCalledTimes(1)
 })
 
@@ -107,7 +117,7 @@ it("runs a physical provider through the actual Go host with its canonical resul
 	physical.image.mockResolvedValue({ ok: true, text: "Rendered once", data: { assetId: "original" } })
 	const job = await native<ToolJob>("dispatch", { input: input() })
 	expect(job.status).toBe("succeeded")
-	expect(job.result).toEqual({ ok: true, text: "Rendered once", data: { assetId: "original" } })
+	expect(job.result).toEqual(imageResult(job.id))
 	expect(physical.image).toHaveBeenCalledTimes(1)
 })
 
@@ -231,7 +241,7 @@ it("retains selected tool context while queued across actual Core replacement", 
 it("uses the public service facade to dispatch through the native owner", async () => {
 	physical.image.mockResolvedValue({ ok: true, text: "Public service, native execution" })
 	const result = await dispatchToolJob(input())
-	expect(result).toMatchObject({ ok: true, text: "Public service, native execution" })
+	expect(result).toEqual(imageResult((physical.image.mock.calls[0][0] as ToolJob).id))
 	expect(physical.image).toHaveBeenCalledTimes(1)
 })
 
@@ -277,7 +287,10 @@ it("drains the native owner after its lifecycle observer disconnects", async () 
 	await stopping
 	expect(getToolJobStore().get(job.id)).toMatchObject({
 		status: "succeeded",
-		result: { text: "Original result retained through observer loss" },
+		result: imageResult(
+			(physical.image.mock.calls[0][0] as ToolJob).id,
+			"Service shutting down; retain accepted work for recovery",
+		),
 	})
 	expect(physical.image).toHaveBeenCalledOnce()
 })
@@ -293,7 +306,7 @@ it("recovers a lost start acknowledgement and still drains the same native lifet
 		return reply
 	})
 	physical.image.mockResolvedValue({ ok: true, text: "Original action after start recovery" })
-	expect(await dispatchToolJob(input())).toMatchObject({ ok: true, text: "Original action after start recovery" })
+	expect(await dispatchToolJob(input())).toEqual(imageResult((physical.image.mock.calls[0][0] as ToolJob).id))
 	expect(starts).toBe(2)
 	await stopToolJobs()
 	expect(physical.image).toHaveBeenCalledOnce()
@@ -322,7 +335,7 @@ it("public dispatch cancellation targets its original native invocation", async 
 	const waiting = native<ToolJob>("wait", { id })
 	finish()
 	const completed = await waiting
-	expect(completed.result?.text).toBe("Physical result preserved after local cancellation")
+	expect(completed.result?.text).toContain("Image job: " + (physical.image.mock.calls[0][0] as ToolJob).id)
 	expect(physical.image).toHaveBeenCalledTimes(1)
 })
 
@@ -353,7 +366,7 @@ it("caller shutdown leaves accepted work for native drain rather than requesting
 	expect(signal.reason).toBeInstanceOf(RuntimeShutdownError)
 	finish()
 	await stopping
-	expect((await completed).result?.text).toBe("Completed during shutdown")
+	expect((await completed).result?.text).toContain("Image job: " + (physical.image.mock.calls[0][0] as ToolJob).id)
 	expect(physical.image).toHaveBeenCalledOnce()
 })
 
@@ -388,7 +401,7 @@ it("abandoning a public wait closes only its observation, preserving the physica
 		expect(domainObservations().active.some((call) => call.command === "wait" && call.id === job.id)).toBe(true),
 	)
 	finish()
-	expect((await completion).text).toBe("Still running after observer disconnected")
+	expect((await completion).text).toContain("Image job: " + (physical.image.mock.calls[0][0] as ToolJob).id)
 	expect(physical.image).toHaveBeenCalledTimes(1)
 })
 
@@ -415,7 +428,7 @@ it("keeps a physical lease and invocation through an actual Core SIGKILL", async
 	finish()
 	const original = await waiting
 	expect(original.status).toBe("succeeded")
-	expect(original.result?.text).toBe("Original accepted outcome")
+	expect(original.result?.text).toContain("Image job: " + (physical.image.mock.calls[0][0] as ToolJob).id)
 	expect((await second).status).toBe("succeeded")
 	expect(physical.image).toHaveBeenCalledTimes(2)
 })
@@ -477,7 +490,7 @@ it("recovers a pending stop across Core loss without dispatching queued work", a
 	finish()
 	await stopping
 	await supervisor
-	expect((await first).result?.text).toBe("Accepted action settled during shutdown")
+	expect((await first).result?.text).toContain("Image job: " + (physical.image.mock.calls[0][0] as ToolJob).id)
 	expect(physical.image).toHaveBeenCalledTimes(1)
 	await native("start")
 	supervisor = native("supervise")
@@ -544,16 +557,22 @@ it("retains a returned outcome through source loss and an actual Core replacemen
 	const waiting = native<ToolJob>("dispatch", { input: request })
 	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledTimes(1))
 	const id = (physical.image.mock.calls[0][0] as ToolJob).id
-	await vi.waitFor(() => {
-		const checkpoint = domainObservations().conversation as
-			{ jobs?: Record<string, { outcomes?: Record<string, unknown> }> } | undefined
-		expect(checkpoint?.jobs?.[actions]?.outcomes?.[id]).toBeDefined()
+	await vi.waitFor(async () => {
+		const inventory = await jobProviderEffect({ command: "list" })
+		expect(
+			(inventory.calls as { status: string; input: { job: { id: string }; effect?: { kind: string } } }[]).some(
+				(call) =>
+					call.status === "done" &&
+					call.input.job.id === id &&
+					call.input.effect?.kind === "playbook-process",
+			),
+		).toBe(true)
 	})
-	await restartTestCoreOwner()
+	await restartTestCoreOwner("SIGKILL")
 	expect(existsSync(actions)).toBe(false)
 	restore()
 	const job = await waiting
 	expect(job.status).toBe("succeeded")
-	expect(job.result?.text).toBe("Already rendered before storage failed")
+	expect(job.result?.text).toContain("Image job: " + (physical.image.mock.calls[0][0] as ToolJob).id)
 	expect(physical.image).toHaveBeenCalledTimes(1)
 })

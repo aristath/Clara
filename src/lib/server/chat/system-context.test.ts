@@ -86,7 +86,7 @@ it("omits image selection data when both image tools are denied and keeps it for
 })
 
 it("keeps every image preset visible within the context budget", async () => {
-	const { readImageRecipe } = await import("../integrations/image-recipes")
+	const { readImageRecipe } = await import("../integrations/image-recipes-test-support")
 	const exposure = createRunToolExposure({
 		mcpServers: [],
 		mcpLease: {

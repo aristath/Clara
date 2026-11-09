@@ -144,9 +144,9 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 		Execute: func(ctx context.Context, job *j.Object) (any, error) {
 			switch job.Get("name") {
 			case "image_render":
-				return x.media(ctx, job, "render-image")
+				return x.renderImage(ctx, job)
 			case "video_render":
-				return x.media(ctx, job, "render-video")
+				return x.renderVideo(ctx, job)
 			default:
 				return x.invokeTool(ctx, job)
 			}
@@ -230,8 +230,7 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 			if !video {
 				return x.pollExternal(ctx, job)
 			}
-			value, err := x.media(ctx, job, "poll")
-			return objectValue(value), err
+			return x.pollVideo(ctx, job)
 		},
 		Cancel: func(ctx context.Context, job *j.Object) error {
 			if workflowHandle(job) {
@@ -264,11 +263,7 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 				return nil
 			}
 			job = job.Copy().Merge(j.New("external", videos))
-			reply, err := x.waitProvider(ctx, job, cancelProviderOperation(job), j.New("operation", "cancel", "job", job))
-			if err == nil {
-				_, err = providerOutcome(reply)
-			}
-			return err
+			return x.cancelVideos(ctx, job)
 		},
 		Deliver:  x.deliverToolJob,
 		Continue: x.handler.dispatchToolFailures,
@@ -345,14 +340,7 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 	var value any
 	switch input.Get("command") {
 	case "enqueue":
-		value, err = profile.Enqueue(objectValue(input.Get("input")))
-		if err == nil {
-			go func() {
-				if err := profile.Tick(); err != nil {
-					log.Printf("Tool queue dispatch will retry: %v", err)
-				}
-			}()
-		}
+		value, err = enqueueToolJob(profile, objectValue(input.Get("input")))
 	case "dispatch":
 		value, err = profile.Dispatch(observing, objectValue(input.Get("input")))
 	case "wait":
@@ -443,6 +431,18 @@ func (h *Handler) executionCall(ctx context.Context, input *j.Object) (reply *j.
 		return j.New("result", value, "next", next)
 	}
 	return j.New("result", value)
+}
+
+func enqueueToolJob(profile *conversations.JobExecutor, input *j.Object) (*j.Object, error) {
+	job, err := profile.Enqueue(input)
+	if err == nil {
+		go func() {
+			if err := profile.Tick(); err != nil {
+				log.Printf("Tool queue dispatch will retry: %v", err)
+			}
+		}()
+	}
+	return job, err
 }
 
 func executionFailure(input *j.Object, err error) *j.Object {

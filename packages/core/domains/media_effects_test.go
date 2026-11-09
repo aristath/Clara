@@ -47,13 +47,13 @@ func TestMediaHTTPRetainsPresetEditingAndStreamingExecutionHosts(t *testing.T) {
 				}
 				preset.Set("displayName", objectValue(q.Get("value")).Get("filename"))
 				return j.New("result", orderedMedia(media.PresetAsset(plainMedia(preset).(media.Record)))), nil
+			case "delete":
+				if busy {
+					return j.New("error", "Generation busy", "status", 409), nil
+				}
+				deleted = true
+				return j.New("result", true), nil
 			}
-		case "mediaDelete":
-			if busy {
-				return j.New("error", "Generation busy", "status", 409), nil
-			}
-			deleted = true
-			return j.New("result", true), nil
 		}
 		t.Errorf("Unexpected execution callback %s", action)
 		return nil, nil

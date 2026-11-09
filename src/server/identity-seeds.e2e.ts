@@ -5,6 +5,8 @@ import { interpretationCall } from "$lib/server/playbooks/interpretation-engine"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createServer } from "node:http"
+import { once } from "node:events"
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
 import { randomUUID } from "node:crypto"
 import type OpenAI from "openai"
@@ -100,9 +102,25 @@ const mp4 = Buffer.from(
 	"AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAM6bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAPoAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmR0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAD6AAAAAAABAAAAAAHcbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAwAAAADABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABh21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUdzdGJsAAAAt3N0c2QAAAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2Mi4yOC4xMDMgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAK/+EAFmdCwAraJbARAAADAAEAAAMAMA8SJqABAARozg/IAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAUqAAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAYAAAIAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAYAAAABAAAALHN0c3oAAAAAAAAAAAAAAAYAAAJoAAAACQAAAAkAAAAJAAAACQAAAAkAAAAUc3RjbwAAAAAAAAABAAADagAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjIuMTIuMTAzAAAACGZyZWUAAAKdbWRhdAAAAlQGBf//UNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjIgYjM1NjA1YSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xIGRlYmxvY2s9MDowOjAgYW5hbHlzZT0wOjAgbWU9ZGlhIHN1Ym1lPTAgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9MjUwIGtleWludF9taW49MjQgc2NlbmVjdXQ9MCBpbnRyYV9yZWZyZXNoPTAgcmM9Y3JmIG1idHJlZT0wIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTAAgAAAAAxliIQ6JigACQLJ114AAAAFQZogJosAAAAFQZpAKosAAAAFQZpgKosAAAAFQZqAKosAAAAFQZqgKos=",
 	"base64",
 )
-const videoGenerations: import("$lib/server/integrations/videogen").VideoRequest[] = []
+type CapturedVideoRequest = Record<string, unknown> & {
+	id: string
+	prompt: string
+	width: number
+	height: number
+	duration_seconds: number
+	include_audio: boolean
+}
+interface VideoReceipt {
+	id: string
+	status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown"
+	error?: string
+	result?: Record<string, unknown>
+}
+const videoGenerations: CapturedVideoRequest[] = []
+let videoBackend: ReturnType<typeof createServer>
+const backendErrors: unknown[] = []
 const videoInvocations: { args: Record<string, unknown>; resources: string[] }[] = []
-const videoReceipts = new Map<string, import("$lib/server/integrations/videogen").VideoJob>()
+const videoReceipts = new Map<string, VideoReceipt>()
 const videoCancellations: string[] = []
 let holdVideo = false
 let unknownVideo = false
@@ -198,85 +216,138 @@ beforeAll(async () => {
 		}
 	}, "file")
 
-	vi.doMock("$lib/server/integrations/imagegen", async () => {
-		const original = await vi.importActual<typeof import("$lib/server/integrations/imagegen")>(
-			"$lib/server/integrations/imagegen",
+	vi.doMock("$lib/server/integrations/process-runtime", async () => {
+		const original = await vi.importActual<typeof import("$lib/server/integrations/process-runtime")>(
+			"$lib/server/integrations/process-runtime",
 		)
 		return {
 			...original,
-			generateImage: (
-				input: Parameters<typeof original.generateImage>[0],
-				options: Parameters<typeof original.generateImage>[1],
-			) => {
-				generations.push(input.settings)
+			runNativeProcess: async <T>(request: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
+				const directory = String(request.cwd)
+				if (!directory.startsWith(root + "/users/") || !directory.includes("/image-renders/"))
+					return original.runNativeProcess<T>(request, signal)
+				const input = (request.env as Record<string, unknown>)?.IMAGE_REQUEST_FILE
+				if (input !== join(directory, "request.json")) throw new Error("Uncontrolled image process request")
+				const settings = JSON.parse(readFileSync(String(input), "utf8")) as Record<string, unknown>
+				generations.push(settings)
+				const result = (value: unknown, exitCode = 0) =>
+					({
+						exitCode,
+						stdoutBytes: Buffer.from(JSON.stringify(value)).toString("base64"),
+						stderrBytes: "",
+						cancelled: false,
+						timedOut: false,
+						signal: null,
+					}) as T
 				if (unknownGeneration)
-					throw new original.ImageOutcomeUnknownError("Image backend result is uncertain; do not resubmit")
-				mkdirSync(options.directory, { recursive: true })
-				const path = join(options.directory, "fixture.png")
+					return result(
+						{ error: "Image backend result is uncertain; do not resubmit", outcomeUnknown: true },
+						3,
+					)
+				const path = join(directory, "fixture.png")
 				writeFileSync(path, png)
-				const result = { path, mimeType: "image/png", job_id: `fixture-image-${generations.length}` }
-				return holdImage
-					? new Promise<typeof result>((resolve) => {
-							releaseImage = () => resolve(result)
-						})
-					: Promise.resolve(result)
+				const output = { path, mimeType: "image/png", job_id: `fixture-image-${generations.length}` }
+				if (holdImage)
+					await new Promise<void>((resolve) => {
+						releaseImage = resolve
+					})
+				return result(output)
 			},
 		}
 	})
-	vi.doMock("$lib/server/integrations/videogen", async () => ({
-		...(await vi.importActual<typeof import("$lib/server/integrations/videogen")>(
-			"$lib/server/integrations/videogen",
-		)),
-		submitVideo: async (input: import("$lib/server/integrations/videogen").VideoRequest) => {
-			const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
-			const accepted = getToolJobStore().get(input.id)!
-			videoInvocations.push({ args: accepted.args, resources: accepted.resources })
-			videoGenerations.push(structuredClone(input))
-			const directory = join(root, "video-backend", input.id)
-			mkdirSync(directory, { recursive: true })
-			writeFileSync(join(directory, "video.mp4"), mp4)
-			writeFileSync(join(directory, "frame.png"), png)
-			writeFileSync(join(directory, "prompt.txt"), input.prompt + "\n")
-			writeFileSync(join(directory, "settings.json"), JSON.stringify(input))
-			const job: import("$lib/server/integrations/videogen").VideoJob = {
-				id: input.id,
-				status: "queued",
-				result: {
-					video_path: join(directory, "video.mp4"),
-					thumbnail_path: join(directory, "frame.png"),
-					report_path: join(directory, "report.json"),
-					width: input.width,
-					height: input.height,
-					duration_seconds: input.duration_seconds,
-					include_audio: input.include_audio,
-				},
+	videoBackend = createServer((request, response) => {
+		void (async () => {
+			const reply = (status: number, value: unknown) => {
+				response.writeHead(status, { "Content-Type": "application/json" })
+				response.end(JSON.stringify(value))
 			}
-			videoReceipts.set(input.id, job)
-			return job
-		},
-		videoJobStatus: (id: string) => {
-			const job = videoReceipts.get(id)
-			if (!job) return Promise.resolve(null)
-			if (videoPollFailures > 0) {
-				videoPollFailures--
-				return Promise.reject(new Error("Temporary video observation failure"))
+			if (request.method === "GET" && request.url === "/health")
+				return reply(200, {
+					backend: "CUDA ComfyUI",
+					capabilities: { api_version: 3 },
+					models: {
+						"wan-remix": {
+							model: "wan-remix",
+							encoder: "wan_remix_umt5_bf16_comfy.safetensors",
+							ready: true,
+						},
+						"minimax-h3": {
+							model: "minimax_h3_ref2va_pruned-Q4_K_M.gguf",
+							encoder: "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+							ready: true,
+						},
+					},
+				})
+			if (request.method === "POST" && request.url === "/jobs") {
+				const chunks: Buffer[] = []
+				for await (const chunk of request) chunks.push(Buffer.from(chunk as Uint8Array))
+				const input = JSON.parse(Buffer.concat(chunks).toString()) as CapturedVideoRequest
+				if (videoReceipts.has(input.id)) throw new Error("An accepted video was submitted twice")
+				const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
+				const accepted = readdirSync(join(root, "users"))
+					.map((user) => getToolJobStore(user).get(input.id))
+					.find(Boolean)
+				if (!accepted) throw new Error("Video POST has no original canonical tool job")
+				videoInvocations.push({ args: accepted.args, resources: accepted.resources })
+				videoGenerations.push(structuredClone(input))
+				const directory = join(root, "video-backend", input.id)
+				mkdirSync(directory, { recursive: true })
+				writeFileSync(join(directory, "video.mp4"), mp4)
+				writeFileSync(join(directory, "frame.png"), png)
+				writeFileSync(join(directory, "prompt.txt"), input.prompt + "\n")
+				writeFileSync(join(directory, "settings.json"), JSON.stringify(input))
+				const job: VideoReceipt = {
+					id: input.id,
+					status: "queued",
+					result: {
+						video_path: join(directory, "video.mp4"),
+						thumbnail_path: join(directory, "frame.png"),
+						report_path: join(directory, "report.json"),
+						width: input.width,
+						height: input.height,
+						duration_seconds: input.duration_seconds,
+						include_audio: input.include_audio,
+					},
+				}
+				videoReceipts.set(input.id, job)
+				return reply(202, job)
 			}
-			if (job.status === "queued" && !holdVideo) {
-				job.status = unknownVideo ? "unknown" : "succeeded"
-				if (unknownVideo) job.error = "Video result is uncertain"
+			const match = /^\/jobs\/([a-zA-Z0-9_-]+)(\/cancel)?$/.exec(request.url ?? "")
+			const id = match?.[1]
+			const job = id ? videoReceipts.get(id) : undefined
+			if (!job) return reply(404, {})
+			if (request.method === "GET" && !match![2]) {
+				if (videoPollFailures > 0) {
+					videoPollFailures--
+					return reply(503, { error: "Temporary video observation failure" })
+				}
+				if (job.status === "queued" && !holdVideo) {
+					job.status = unknownVideo ? "unknown" : "succeeded"
+					if (unknownVideo) job.error = "Video result is uncertain"
+				}
+				return reply(200, job)
 			}
-			return Promise.resolve(structuredClone(job))
-		},
-		cancelVideo: (id: string) => {
-			videoCancellations.push(id)
-			const job = videoReceipts.get(id)
-			if (job) job.status = "cancelled"
-			return Promise.resolve()
-		},
-	}))
+			if (request.method === "POST" && match![2]) {
+				videoCancellations.push(id!)
+				job.status = "cancelled"
+				return reply(200, { ok: true })
+			}
+			throw new Error(`Uncontrolled video request ${request.method} ${request.url}`)
+		})().catch((error: unknown) => {
+			backendErrors.push(error)
+			response.writeHead(500)
+			response.end(String(error))
+		})
+	})
+	videoBackend.listen(0, "127.0.0.1")
+	await once(videoBackend, "listening")
+	const videoAddress = videoBackend.address()
+	if (!videoAddress || typeof videoAddress === "string") throw new Error("Video fixture did not listen")
 	const { startClaraServer } = await import("./runtime")
 	application = await startClaraServer({ backgroundServices: false, log: false })
-	front = await startTestGoHost(root)
+	front = await startTestGoHost(root, {
+		services: { videoBaseUrl: `http://127.0.0.1:${videoAddress.port}`, inferenceGpuReleaseUrl: "" },
+	})
 	const { settingsMutation } = await import("$lib/server/core/settings-engine")
 	await settingsMutation("save-device", {
 		value: { llmBaseUrl: nativeFixture.baseURL, llmApiKey: nativeFixture.apiKey },
@@ -467,11 +538,13 @@ afterAll(async () => {
 	await (await import("$lib/server/tools/jobs/service")).stopToolJobs()
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	for (const name of ["paths", "settings"]) vi.doUnmock(`$lib/server/core/${name}`)
-	vi.doUnmock("$lib/server/integrations/imagegen")
-	vi.doUnmock("$lib/server/integrations/videogen")
+	vi.doUnmock("$lib/server/integrations/process-runtime")
 	vi.restoreAllMocks()
 	await front?.close()
 	await application?.close()
+	if (videoBackend)
+		await new Promise<void>((resolve, reject) => videoBackend.close((error) => (error ? reject(error) : resolve())))
+	expect(backendErrors).toEqual([])
 	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 	for (const result of acknowledgements) if (result.status === "rejected") throw result.reason
 })
@@ -1741,7 +1814,7 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 })
 
 it("supplies only the preset catalogue before the first image call, without generating an image", async () => {
-	const { imageCatalogValues } = await import("$lib/server/integrations/image-recipes")
+	const { imageCatalogValues } = await import("$lib/server/integrations/image-recipes-test-support")
 	const { readFolderPlaybookFile } = await import("$lib/server/playbooks/folder-files")
 	const before = generations.length
 	const entries = JSON.parse(readFolderPlaybookFile("generate-clara-image", "presets.json").content) as {

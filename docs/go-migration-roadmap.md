@@ -357,6 +357,8 @@ and build. Two existing application tests and one browser test remain skipped.
       regeneration, output/asset publication and retained-reference cleanup. Keep
       provider effects and local publication separate so repair does not regenerate
       an already accepted output. Reuse native media and process owners.
+      Implementation, reviews, qualification and release remain pending.
+      [Generation ownership and qualification](go-generation-handoff.md).
 - [ ] **M4.5** Transfer the playbook supervisor/queue once, then exercise manual,
       queued, nested, model/tool, image/video and interrupted runs. Prove restart and
       cancellation preserve useful outputs and do not repeat confirmed effects.

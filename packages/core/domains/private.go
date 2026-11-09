@@ -52,6 +52,25 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 // Native invocation resumes enter above; their internal application step uses
 // this same domain dispatcher without recursively starting another invocation.
 func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "media" && containsString([]string{"cleanup-start", "cleanup-stop", "history-start", "history-stop"}, stringValue(objectValue(input.Get("request")).Get("op"))) {
+		// Readiness and quiescence do not require opening application storage.
+		// Their native supervisors retry useful work against its original guards.
+		if err := h.observeMedia(input.Get("media")); err != nil {
+			return mediaReply(nil, err)
+		}
+		switch objectValue(input.Get("request")).Get("op") {
+		case "cleanup-start":
+			h.startMediaCleanup()
+		case "cleanup-stop":
+			h.stopMediaCleanup()
+		case "history-start":
+			h.conversations.Observe(objectValue(input.Get("conversation")))
+			h.startPlaybookCleanup()
+		case "history-stop":
+			h.stopPlaybookCleanup()
+		}
+		return j.New("result", nil, "media", h.mediaCheckpoint())
+	}
 	if input.Get("domain") == "playbook-execution" {
 		return h.playbookExecution(ctx, input)
 	}
@@ -295,6 +314,8 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return h.automationApplication(user, input)
 	case "media":
 		return h.mediaCall(ctx, input)
+	case "media-generation":
+		return h.mediaGenerationCall(input)
 	case "agenda-tool":
 		return h.agendaToolCall(ctx, input)
 	case "agenda":

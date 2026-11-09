@@ -4,6 +4,7 @@ import type { PlaybookInputs } from "@clara/shared"
 import { randomUUID } from "node:crypto"
 import { domainQueryAsync, executionHostIdentity, registerExecutionHost } from "../core/domain-client"
 import { RuntimeShutdownError } from "../core/shutdown"
+import { currentUserId } from "../core/users"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { setNativePlaybookWriter } from "./live-run-streams"
 
@@ -28,6 +29,7 @@ export async function pumpRun(
 	options: PumpRunOptions,
 ): Promise<"done" | "error" | "cancelled"> {
 	registerExecutionHost()
+	const user = currentUserId()
 	const { onFinished, ...request } = options
 	const release = setNativePlaybookWriter(id, write)
 	const signal = entry.abort.signal
@@ -35,6 +37,7 @@ export async function pumpRun(
 	const cancel = () => {
 		cancellation = domainQueryAsync({
 			domain: "playbook-execution",
+			user,
 			command: "cancel",
 			executionHost: executionHostIdentity,
 			id,
@@ -46,6 +49,7 @@ export async function pumpRun(
 	try {
 		const reply = await domainQueryAsync<"done" | "error" | "cancelled">({
 			domain: "playbook-execution",
+			user,
 			command: "run",
 			executionHost: executionHostIdentity,
 			callId: `${executionHostIdentity}:playbook:${options.durablePlaybookRunId}:${randomUUID()}`,

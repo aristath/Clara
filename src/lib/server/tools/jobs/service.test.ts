@@ -1,3 +1,4 @@
+import { imageRenderArgs, imageResult } from "../../../../server/native-image-test-support"
 import { join } from "node:path"
 import { CLARA_DIR } from "../../core/paths"
 import { domainQueryAsync } from "../../core/domain-client"
@@ -28,7 +29,15 @@ import { saveAssetBuffer } from "../../chat/assets"
 const mocks = vi.hoisted(() => ({
 	execute: vi.fn(),
 }))
-vi.mock("../../playbooks/image-render", () => ({ renderImage: mocks.execute }))
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("../../../../server/native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(mocks.execute, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 vi.mock("../../chat/tool-result-files", async (original) => ({
 	...(await original<typeof import("../../chat/tool-result-files")>()),
 	materializeToolResult: (i: { result: string }) => ({ contextResult: i.result }),
@@ -140,7 +149,7 @@ it("closes admission during shutdown while retaining an uninterruptible complete
 	const { RuntimeShutdownError } = await import("../../core/shutdown")
 	const job = await service.enqueueToolJob({
 		name: "image_render",
-		args: {},
+		args: imageRenderArgs(),
 		callId: "closing",
 		owner,
 		resources: [],
@@ -152,7 +161,7 @@ it("closes admission during shutdown while retaining an uninterruptible complete
 	await expect(
 		service.enqueueToolJob({
 			name: "image_render",
-			args: {},
+			args: imageRenderArgs(),
 			callId: "late",
 			owner,
 			resources: [],
@@ -161,13 +170,16 @@ it("closes admission during shutdown while retaining an uninterruptible complete
 	).rejects.toBeInstanceOf(RuntimeShutdownError)
 	resolve({ ok: true, text: "completed during shutdown" })
 	await stopping
-	expect(store.get(job.id)).toMatchObject({ status: "succeeded", result: { text: "completed during shutdown" } })
+	expect(store.get(job.id)).toMatchObject({
+		status: "succeeded",
+		result: imageResult(job.id, "Service shutting down; retain accepted work for recovery"),
+	})
 	expect(mocks.execute).toHaveBeenCalledOnce()
 })
 async function dispatch() {
 	return service.dispatchToolJob({
 		name: "image_render",
-		args: { prompt: "sky" },
+		args: imageRenderArgs("sky"),
 		callId: "call",
 		owner,
 		resources: [],
@@ -178,9 +190,17 @@ it.each([
 	["image", "image/png"],
 	["video", "video/mp4"],
 ])("attaches a completed %s to the original message exactly once", async (type, mimeType) => {
-	const waiting = dispatch()
-	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce(), { timeout: 5000 })
-	const id = getToolJobStore().listMetadata()[0].id
+	const store = getToolJobStore()
+	const job = store.create({
+		name: "image_render",
+		args: imageRenderArgs(),
+		callId: "call",
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+	store.claim(job.id)
+	const id = job.id
 	const asset = await saveAssetBuffer(Buffer.from("Stored attachment"), {
 		id: type,
 		filename: type + ".bin",
@@ -208,9 +228,12 @@ it.each([
 			message.content = normalizeContent(serializeContent(priorContent))
 		},
 	)
-	resolve({ ok: true, text: "Image generated.", attachments: [{ assetId: asset.id, filename: "message-label.png" }] })
-	const store = getToolJobStore()
-	await waiting
+	store.finish(id, "succeeded", {
+		ok: true,
+		text: "Image generated.",
+		attachments: [{ assetId: asset.id, filename: "message-label.png" }],
+	})
+	await service.waitForToolJob(id)
 	await vi.waitFor(() => {
 		expect(store.files.get(id)?.archived).toBe(true)
 	})
@@ -233,7 +256,7 @@ it.each([
 		content: string
 	}
 	expect(normalizeContent(delivered.content).parts.filter((part) => part.type === type)).toHaveLength(2)
-	expect(mocks.execute).toHaveBeenCalledOnce()
+	expect(mocks.execute).not.toHaveBeenCalled()
 	expect(store.failures()).toEqual([])
 	const { dispatchToolFailures } = await import("../../chat/tool-job-failures")
 	await dispatchToolFailures()
@@ -248,7 +271,14 @@ it("returns real data for wait rather than treating acceptance as the result", a
 	await settle()
 	expect(finished).toBe(false)
 	resolve({ ok: true, text: "Generated", data: { asset_id: "actual-image" } })
-	expect((await promise).data?.asset_id).toBe("actual-image")
+	const id = (mocks.execute.mock.calls[0][0] as { id: string }).id
+	expect((await promise).data?.asset_id).toBe(id)
+	expect(readFileSync(join(CLARA_DIR, "users", owner.userId, "assets", `${id}.png`))).toEqual(
+		Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
+			"base64",
+		),
+	)
 })
 it("recovers an interrupted failure without fabricating a user message and consumes it once", async () => {
 	const waiting = dispatch()
@@ -325,7 +355,7 @@ it("retains the originating agent, skill and generation options for an idle fail
 	const options = { agentId: "chosen-agent", skillId: "chosen-skill", temperature: 0.65, maxTokens: 2048 }
 	const waiting = service.dispatchToolJob({
 		name: "image_render",
-		args: { prompt: "sky" },
+		args: imageRenderArgs("sky"),
 		callId: "call",
 		owner: { ...owner, continuation: options },
 		resources: [],

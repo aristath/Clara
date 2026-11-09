@@ -37,9 +37,11 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	started = true
 	startPushDelivery()
 	startToolJobs()
-	startMediaCleanup()
+	void startMediaCleanup().catch((err: unknown) => console.error("Media cleanup start deferred:", errorMessage(err)))
 	startChatMessageQueue()
-	startChatCompaction()
+	void startChatCompaction().catch((err: unknown) =>
+		console.error("Chat compaction start deferred:", errorMessage(err)),
+	)
 	startMemoryRecall()
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>

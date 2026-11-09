@@ -4,18 +4,23 @@ import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { decodeGoReply, GoTransportError } from "../core/go-engine.ts"
 
-import { domainTransport, domainObservations, domainOwnerAddress, type DomainReply } from "../core/domain-client"
+import {
+	domainTransport,
+	domainObservations,
+	domainOwnerAddress,
+	domainQueryAsync,
+	type DomainReply,
+} from "../core/domain-client"
 import { encodeGoValues, decodeGoValues } from "../core/go-values"
 
 function mediaRequest(input: Record<string, unknown>) {
 	const { source, media, conversation } = domainObservations()
-	const { pendingReferences, ...request } = input
 	return encodeGoValues({
 		domain: "media",
-		request,
+		request: input,
 		source,
 		media,
-		...(input.op === "references" ? { conversation, pendingReferences } : {}),
+		...(input.op === "references" || String(input.op).startsWith("history-") ? { conversation } : {}),
 	})
 }
 function mediaResult<T>(reply: DomainReply<T>): T {
@@ -39,12 +44,7 @@ function query<T>(input: Record<string, unknown>): T {
 }
 export const mediaQuery = Object.assign(query, {
 	async: async <T>(input: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
-		mediaResult(domainTransport<DomainReply<unknown>>({ ...mediaRequest(input), prepareOnly: true }))
-		for (;;) {
-			const reply = await domainTransport.async<DomainReply<T>>(mediaRequest(input), signal)
-			const result = mediaResult(reply)
-			if (!reply.next) return result
-		}
+		return mediaResult(await domainQueryAsync<T>(mediaRequest(input), undefined, signal))
 	},
 })
 

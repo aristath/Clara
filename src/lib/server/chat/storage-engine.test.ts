@@ -1,3 +1,4 @@
+import { imageRenderArgs } from "../../../server/native-image-test-support"
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -11,7 +12,15 @@ import { startToolJobs, stopToolJobs } from "../tools/jobs/service"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { runWithUserContext, currentUserId } from "../core/users"
 const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("../playbooks/image-render", () => ({ renderImage: physical.image }))
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("../../../server/native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 import { recoverFileChats } from "./recovery"
 import { closeJobFiles } from "../tools/jobs/files"
 import { readCompactRecord, writeCompactRecord, compactSource } from "./compact-view"
@@ -96,7 +105,7 @@ it("cancels accepted work after reverting its source without executing it or ret
 		const job = jobs.create({
 			name: "image_render",
 			callId: "pending",
-			args: { prompt: "garden" },
+			args: imageRenderArgs("garden"),
 			owner: {
 				userId: currentUserId(),
 				sessionId: "chat",

@@ -27,7 +27,9 @@ type Deletion struct {
 
 var backendID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
 
-func parseDeletion(value any) (*Deletion, error) {
+// ParseDeletion validates an existing canonical intent or its retained native
+// continuation; recovery must not replace damaged storage with an empty plan.
+func ParseDeletion(value any) (*Deletion, error) {
 	r := object(value)
 	if r == nil || !isNumber(r["version"]) || number(r["version"]) != 1 || !SafeName(text(r["id"])) || !isStrings(r["assets"]) {
 		return nil, errors.New("Invalid pending media deletion")
@@ -238,7 +240,7 @@ func (e *Engine) beginDeletion(q Record) (*Deletion, error) {
 	return d, err
 }
 func (e *Engine) finishDeletion(q Record) ([]Backend, error) {
-	d, err := parseDeletion(q["deletion"])
+	d, err := ParseDeletion(q["deletion"])
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +376,7 @@ func readDeletion(c *Catalog, id string) (*Deletion, error) {
 	if err := decode(data, &value); err != nil {
 		return nil, err
 	}
-	return parseDeletion(value)
+	return ParseDeletion(value)
 }
 
 func (e *Engine) backendLive(q Record) (bool, error) {

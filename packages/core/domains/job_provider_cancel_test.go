@@ -1,89 +1,157 @@
 package domains
 
 import (
-	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
 
+	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestJobProviderRetiresRejectedStopsButKeepsConfirmedOrUncertainOnes(t *testing.T) {
+func TestNativeVideoCancellationRetiresRejectionsAndKeepsAcceptedOrUncertainStops(t *testing.T) {
 	for _, uncertain := range []bool{false, true} {
 		t.Run(map[bool]string{false: "rejected", true: "uncertain"}[uncertain], func(t *testing.T) {
-			var retained *j.Object
-			starts, acknowledgements := 0, 0
-			h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-				if action == "domainObservations" {
-					return j.New("active", []any{}), nil
+			var posts atomic.Int32
+			var settled atomic.Bool
+			f := newVideoRenderFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "GET" {
+					status := "running"
+					if settled.Load() {
+						status = "cancelled"
+					}
+					jsonResponse(w, 200, j.New("id", "accepted-video", "status", status))
+					return
 				}
-				if action != "jobProvider" {
-					return nil, errors.New("unexpected callback")
+				if r.Method != "POST" || r.URL.Path != "/jobs/accepted-video/cancel" {
+					t.Error("Unexpected cancellation", r.Method, r.URL.Path)
 				}
-				q := objectValue(args)
-				switch q.Get("command") {
-				case "start":
-					if retained == nil {
-						starts++
-						retained = j.New("id", q.Get("id"), "input", q.Get("input"), "host", "test-provider", "status", "done", "receipt", starts)
-						if starts == 1 {
-							retained.Set("failure", j.New("message", "Provider unavailable", "storage", false, "outcomeUnknown", uncertain))
+				if posts.Add(1) == 1 {
+					if uncertain {
+						connection, _, err := w.(http.Hijacker).Hijack()
+						if err != nil {
+							t.Error(err)
+							return
 						}
+						connection.Close()
+						return
 					}
-				case "list":
-					rows := []any{}
-					if retained != nil {
-						rows = append(rows, retained)
-					}
-					return j.New("host", "test-provider", "calls", rows), nil
-				case "ack":
-					if retained != nil && q.Get("receipt") == retained.Get("receipt") {
-						acknowledgements++
-						retained = nil
-					}
-				case "status":
-				default:
-					return nil, errors.New("unexpected provider operation")
+					jsonResponse(w, 503, j.New("error", "Temporarily unavailable"))
+					return
 				}
-				if retained == nil {
-					return j.New("host", "test-provider", "status", "missing"), nil
-				}
-				return retained.Copy(), nil
+				jsonResponse(w, 200, j.New("ok", true))
 			})
-			t.Cleanup(h.Close)
-			x, err := h.executionOwner(context.Background(), j.New("executionHost", "test-provider"))
+			if _, err := f.x.jobCall("user-1", "claim", f.job.Get("id")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.x.jobCall("user-1", "pending", f.job.Get("id"), []any{j.New("kind", "video", "id", "accepted-video")}, j.New("ok", true, "text", "Accepted")); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := f.x.jobCall("user-1", "get", f.job.Get("id"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			job := j.New("id", "original", "name", "video_render", "status", "pending", "owner", j.New("userId", "user-1"), "external", []any{j.New("kind", "video", "id", "accepted-video")})
-			ctx := context.Background()
-			if err := x.effects().Cancel(ctx, job); err == nil {
-				t.Fatal("provider failure was hidden")
+			job := objectValue(raw)
+			if err := f.x.effects().Cancel(t.Context(), job); err == nil {
+				t.Fatal("Provider failure was hidden")
 			}
-			if err := x.acknowledgeProviders(ctx, job); err != nil {
-				t.Fatal(err)
-			}
+			// The replacement has no local cancellation state. Canonical receipts must
+			// prevent repeats independently of a surviving Go invocation or Node cache.
+			replacement := &executionRuntime{handler: f.x.handler, host: f.x.host, node: f.x.node}
 			if uncertain {
-				if err := x.effects().Cancel(ctx, job); err == nil || starts != 1 || acknowledgements != 0 {
-					t.Fatal("uncertain stop was repeated", err, starts, acknowledgements)
+				var unknown *conversations.JobOutcomeUnknown
+				if err := replacement.effects().Cancel(t.Context(), job); !errors.As(err, &unknown) || posts.Load() != 1 {
+					t.Fatal("Uncertain stop was repeated", err, posts.Load())
 				}
-				return
-			}
-			for range 2 {
-				if err := x.effects().Cancel(ctx, job); err != nil {
-					t.Fatal("rejected stop could not recover", err)
+				settled.Store(true)
+				if err := replacement.effects().Cancel(t.Context(), job); err != nil || posts.Load() != 1 {
+					t.Fatal("Original stop did not reconcile", err, posts.Load())
 				}
-				if err := x.acknowledgeProviders(ctx, job); err != nil {
-					t.Fatal(err)
+			} else {
+				if err := replacement.effects().Cancel(t.Context(), job); err != nil {
+					t.Fatal("Rejected stop could not recover", err)
 				}
-			}
-			if starts != 2 || acknowledgements != 1 {
-				t.Fatal("confirmed stop repeated or rejection froze", starts, acknowledgements)
-			}
-			job.Set("status", "cancelled")
-			if err := x.acknowledgeProviders(ctx, job); err != nil || retained != nil || acknowledgements != 2 {
-				t.Fatal("terminal stop receipt did not settle", err, acknowledgements)
+				var workers sync.WaitGroup
+				for range 8 {
+					workers.Go(func() {
+						if err := replacement.effects().Cancel(t.Context(), job); err != nil {
+							t.Error(err)
+						}
+					})
+				}
+				workers.Wait()
+				if posts.Load() != 2 {
+					t.Fatal("Accepted stop was repeated", posts.Load())
+				}
 			}
 		})
+	}
+}
+
+func TestNativeVideoCancellationDoesNotOverwriteConcurrentPublication(t *testing.T) {
+	for _, publication := range []bool{false, true} {
+		t.Run(fmt.Sprintf("publication=%t", publication), func(t *testing.T) {
+			nativeVideoConcurrentCancellation(t, publication)
+		})
+	}
+}
+
+func nativeVideoConcurrentCancellation(t *testing.T, publication bool) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+	f := newVideoRenderFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			jsonResponse(w, 200, j.New("id", r.URL.Path[len("/jobs/"):], "status", "running"))
+			return
+		}
+		if r.Method != "POST" {
+			t.Error("Unexpected request", r.Method, r.URL.Path)
+		}
+		close(entered)
+		<-release
+		jsonResponse(w, 200, j.New("ok", true))
+	})
+	id := f.job.Get("id")
+	f.job.Set("external", []any{j.New("kind", "video", "id", id)})
+	initial := j.New("input", j.New("id", id, "source", "frozen bytes"))
+	if publication {
+		initial = j.New("accepted", true)
+	}
+	if _, err := f.x.jobCall("user-1", "saveCheckpoint", id, j.New("video-submission.json", initial)); err != nil {
+		t.Fatal(err)
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- f.x.cancelVideos(t.Context(), f.job) }()
+	select {
+	case <-entered:
+	case <-t.Context().Done():
+		t.Fatal("Cancellation did not reach controlled backend")
+	}
+	var result *j.Object
+	var err error
+	if publication {
+		result, err = f.x.completeVideo(t.Context(), f.job, videoOutputFixture(t, stringValue(id)), j.New())
+		if err != nil || result.Get("ok") != true {
+			t.Fatal(result, err)
+		}
+	} else {
+		result, err = f.x.pollVideo(t.Context(), f.job)
+		if err != nil || result != nil {
+			t.Fatal(result, err)
+		}
+	}
+	unblock()
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	raw, err := f.x.jobCall("user-1", "readCheckpoint", id, "video-submission.json")
+	checkpoint := objectValue(raw)
+	if err != nil || publication && (objectValue(checkpoint.Get("assets")).Get("video") != objectValue(result.Get("data")).Get("asset_id") || objectValue(checkpoint.Get("assets")).Get("thumbnail") != objectValue(result.Get("data")).Get("thumbnail_asset_id")) || objectValue(checkpoint.Get("cancellations")).Get(stringValue(id)) != "confirmed" || checkpoint.Get("accepted") != true || checkpoint.Has("input") {
+		t.Fatal("Cancellation overwrote publication or acceptance progress", raw, result, err)
 	}
 }

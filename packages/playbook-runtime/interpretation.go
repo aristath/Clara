@@ -98,18 +98,6 @@ func interpretationRequest(q *Object) (value any, err error) {
 	switch text(q.Get("op")) {
 	case "ensure-workspace":
 		return nil, ensureExecutionWorkspace(text(arg(0)))
-	case "runtime-user-directories":
-		entries, err := storage.ReadDir(text(arg(0)))
-		if err != nil {
-			return nil, storageError("Playbook retention user inventory is unavailable", err)
-		}
-		users := []any{}
-		for _, entry := range entries {
-			if entry.IsDir() {
-				users = append(users, entry.Name())
-			}
-		}
-		return users, nil
 	case "nested-invocation":
 		return nestedInvocation(text(arg(0)), text(arg(1)), text(arg(2)), array(arg(3)))
 	case "helper-checkpoint":

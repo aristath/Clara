@@ -29,6 +29,7 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 		return nil
 	}
 	var compaction, queue *j.Object
+	historyReady := false
 	if h.effect != nil {
 		var editors sync.WaitGroup
 		hasEditor := false
@@ -37,6 +38,7 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 			return err
 		}
 		if observed, ok := value.(*j.Object); ok {
+			historyReady = observed.Get("playbookCleanupReady") == true
 			compaction = objectValue(observed.Get("chatCompaction"))
 			queue = objectValue(observed.Get("chatQueue"))
 			if err := h.definitions.ObserveDefinitionSources(objectValue(observed.Get("definitionSources"))); err != nil {
@@ -154,6 +156,9 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 		}
 	}
 	h.restored = true
+	if historyReady {
+		h.startPlaybookCleanup()
+	}
 	if compaction.Get("enabled") == true {
 		h.startCompactor(compaction)
 	}

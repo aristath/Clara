@@ -19,6 +19,26 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
+				case "playbookReferences": {
+					// Data-only bridge to the sole runtime-store owner until M4.5.
+					const { playbookFiles } = await import("$lib/server/playbooks/runtime-files/files")
+					const { CLARA_DIR } = await import("$lib/server/core/paths")
+					const { join } = await import("node:path")
+					return Response.json({
+						value: playbookFiles(join(CLARA_DIR, "playbook-runtime")).query("pendingReferences"),
+					})
+				}
+				case "playbookPrune": {
+					const { playbookFiles } = await import("$lib/server/playbooks/runtime-files/files")
+					const { CLARA_DIR } = await import("$lib/server/core/paths")
+					const { join } = await import("node:path")
+					return Response.json({
+						value: playbookFiles(join(CLARA_DIR, "playbook-runtime")).call("prune", [
+							args.protectedIds,
+							args.now,
+						]),
+					})
+				}
 				case "liveFacts": {
 					const { liveFacts } = await import("./live-facts")
 					return Response.json({ value: liveFacts(args) })
@@ -53,8 +73,7 @@ export async function ownerEffect(request: Request): Promise<Response> {
 				}
 				case "streamSpeech":
 				case "mediaBreathing":
-				case "mediaProcessing":
-				case "mediaDelete": {
+				case "mediaProcessing": {
 					const { mediaEffect } = await import("./media-effects")
 					return mediaEffect(body.action, args, request)
 				}
@@ -68,7 +87,11 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					const value = domainEffects.domainObservations(body.args)
 					if (body.args == null) {
 						const { observeNativePlaybookStreams } = await import("$lib/server/playbooks/live-run-streams")
-						Object.assign(value, { playbookStreams: observeNativePlaybookStreams() })
+						const { playbookCleanupReady } = await import("$lib/server/playbooks/cleanup")
+						Object.assign(value, {
+							playbookStreams: observeNativePlaybookStreams(),
+							playbookCleanupReady: playbookCleanupReady(),
+						})
 					}
 					if (isRecord(args.liveRun) && args.liveRun.retired === true) {
 						const { releaseChatRun } = await import("$lib/server/chat/run-state")

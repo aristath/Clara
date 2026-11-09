@@ -237,7 +237,7 @@ it("preserves appearance details supplied in the prompt", () => {
 	expect(compose({ prompt, presets: [] }).result.prompt).toBe(prompt)
 })
 
-it("selects a different implementation entirely through playbook files", async () => {
+it("selects a different implementation entirely through playbook files", () => {
 	const folder = join(cwd, "playbook")
 	mkdirSync(folder)
 	copyFileSync(resolve("data/playbooks/generate-clara-image/tools.json"), join(folder, "tools.json"))
@@ -271,13 +271,9 @@ it("selects a different implementation entirely through playbook files", async (
 	const entry = folder
 	const request = call("prepare", { prompt: "Alternate" }, entry)
 	const result = call("compose", { REQUEST: request }, entry)
-	const { generateImage } = await import("../integrations/imagegen")
-	const output = await generateImage(result as unknown as Parameters<typeof generateImage>[0], {
-		directory: join(cwd, "render"),
-		signal: new AbortController().signal,
-	})
-	expect(output.parameters).toEqual({ implementation: "fixture" })
-	expect(readFileSync(output.path).subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+	// Actual frozen custom-script rendering and bytes are covered by
+	// TestCustomImagePipelineRendersOriginalPNGAndParameters in helpers/render_test.go.
+	expect(result).toMatchObject({ model_id: "fixture", prompt: "Alternate" })
 	expect(result).not.toHaveProperty("steps")
 	expect(result).not.toHaveProperty("adapters")
 })

@@ -16,7 +16,6 @@ vi.mock("../core/users", async (original) => {
 			actual.runWithUserContext(user.startsWith(state.prefix) ? user : state.prefix + user, fn),
 	}
 })
-vi.mock("../integrations/imagegen", () => ({ generateImage: vi.fn() }))
 import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
 import { runWithUserContext, userDataDir } from "../core/users"
 import {

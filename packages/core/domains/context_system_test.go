@@ -2,7 +2,6 @@ package domains
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,8 +25,6 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 		provider := stringValue(objectValue(args).Get("provider"))
 		providers = append(providers, provider)
 		switch provider {
-		case "image-catalog":
-			return j.New("recipe", j.New("default_model", "fixture"), "models", []any{j.New("id", "fixture", "name", "Fixture")}, "choices", j.New("fixture", []any{j.New("id", "watercolor", "name", "Soft watercolor style", "field", "presets", "kind", "style")}), "warnings", []any{}), nil
 		case "sound-catalog":
 			return "SOUND_MARKER", nil
 		case "weather":
@@ -37,6 +34,7 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 		return nil, nil
 	})
 	defer h.Close()
+	contextImageRecipe(t, root)
 	if err := os.WriteFile(filepath.Join(root, "CONTEXT.md"), []byte("{{IS_CHAT}} {{SPEECH_AVAILABLE}} {{SOUND_CATALOG}} {{IMAGE_MODELS}} {{IMAGE_STYLE_PRESETS}} {{#RUNTIME_CONTEXT}}{{ROOM}}{{/RUNTIME_CONTEXT}}{{CHAT_MESSAGES}}"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +47,7 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 	if values.Get("IS_CHAT") != true || values.Get("SPEECH_AVAILABLE") != true || values.Get("SOUND_CATALOG") != "SOUND_MARKER" || !strings.Contains(stringValue(values.Get("ROOM")), "Outside in Corinth: 14°C, overcast.") {
 		t.Fatal(string(j.Encode(snapshot)))
 	}
-	if strings.Join(providers, ",") != "image-catalog,sound-catalog,weather" || !strings.Contains(stringValue(values.Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") || !strings.Contains(stringValue(objectValue(snapshot.Get("compactValues")).Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") {
+	if strings.Join(providers, ",") != "sound-catalog,weather" || !strings.Contains(stringValue(values.Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") || !strings.Contains(stringValue(objectValue(snapshot.Get("compactValues")).Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") {
 		t.Fatal(providers, string(j.Encode(snapshot)))
 	}
 	providers = nil
@@ -194,24 +192,44 @@ func TestBriefRuntimePresenceKeepsFiveLatestStates(t *testing.T) {
 	}
 }
 
-func TestImageProviderFailureDoesNotBlockContext(t *testing.T) {
+func TestDamagedImageRecipeDoesNotBlockContext(t *testing.T) {
 	root := t.TempDir()
 	app, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := New(root, app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-		if action != "contextProvider" || objectValue(args).Get("provider") != "image-catalog" {
-			t.Fatal(action, args)
-		}
-		return nil, errors.New("catalog temporarily unavailable")
+		t.Fatalf("Image catalog must remain native: %s %v", action, args)
+		return nil, nil
 	})
 	defer h.Close()
+	contextImageRecipe(t, root)
+	if err := os.WriteFile(filepath.Join(root, "playbooks/generate-clara-image/recipe.json"), []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "CONTEXT.md"), []byte("Keep working. {{#IMAGE_MODELS}}{{IMAGE_MODELS}}{{/IMAGE_MODELS}}{{CHAT_MESSAGES}}"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := h.systemContext(context.Background(), "user-1", j.New("kind", "tool", "visibleTools", []any{"generate_image"}))
 	if err != nil || objectValue(snapshot.Get("values")).Get("IMAGE_MODELS") != nil {
 		t.Fatal(snapshot, err)
+	}
+}
+
+func contextImageRecipe(t *testing.T, root string) {
+	t.Helper()
+	directory := filepath.Join(root, "playbooks/generate-clara-image")
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"playbook.js":  "// Controlled editable image recipe.",
+		"recipe.json":  `{"default_model":"fixture","models":{"fixture":{"name":"Fixture","pipeline":"drawing"}},"pipelines":{"drawing":{"config":"drawing.json","prepare":"prepare.sh","render":"render.sh","files":[]}}}`,
+		"drawing.json": `{"operations":["generate"],"defaults":{},"fields":[{"key":"presets","catalog":"presets.json"}],"properties":{"generate":{"presets":{"type":"array","items":{"type":"object"}}}}}`,
+		"presets.json": `[{"id":"watercolor","name":"Soft watercolor style","kind":"style"}]`,
+	} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

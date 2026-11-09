@@ -9,7 +9,12 @@ import { appRoot } from "$lib/server/core/app-root"
 /** Real Go process and disposable configuration, sharing only fixture data. */
 export async function startTestGoHost(
 	claraDirectory: string,
-	options: { controlledClock?: boolean; port?: number; defaultUserId?: string } = {},
+	options: {
+		controlledClock?: boolean
+		port?: number
+		defaultUserId?: string
+		services?: { videoBaseUrl: string; inferenceGpuReleaseUrl?: string }
+	} = {},
 ) {
 	const directory = mkdtempSync(join(tmpdir(), "clara-go-host-"))
 	if (basename(claraDirectory) !== ".clara") throw new Error("Go fixture needs a real HOME/.clara directory")
@@ -50,6 +55,7 @@ export async function startTestGoHost(
 		writeFileSync(
 			join(directory, "data/runtime.json"),
 			JSON.stringify({
+				services: options.services,
 				server: {
 					hostname: "0.0.0.0",
 					port,

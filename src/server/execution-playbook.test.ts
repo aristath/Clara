@@ -1,7 +1,9 @@
-import { mkdirSync, writeFileSync } from "node:fs"
+import { imageRenderArgs } from "./native-image-test-support"
+import { controlledVideoBackend } from "./native-video-test-support"
+import { mkdirSync, writeFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { CLARA_DIR, PLAYBOOKS_DIR } from "$lib/server/core/paths"
 import { getAppHandle } from "$lib/server/core/app-store"
 import { settingsMutation } from "$lib/server/core/settings-engine"
@@ -9,11 +11,39 @@ import { loadDeviceSettings } from "$lib/server/core/settings"
 import { enqueueToolJob, waitForToolJob, stopToolJobs, cancelToolJob } from "$lib/server/tools/jobs/service"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
+import type { ToolResult } from "$lib/server/tools/types"
 import { restartTestCoreOwner, testCoreOwnerDiagnostic } from "./test-core-owner"
 
-const physical = vi.hoisted(() => ({ video: vi.fn(), image: vi.fn() }))
-vi.mock("$lib/server/playbooks/image-render", () => ({ renderImage: physical.image }))
-vi.mock("$lib/server/playbooks/video-render", () => ({ renderVideo: physical.video }))
+const physical = vi.hoisted(() => ({
+	video: vi.fn<(job: ToolJob | null, signal: AbortSignal) => Promise<ToolResult>>(),
+	image: vi.fn(),
+}))
+const fixture = vi.hoisted(() => ({ directory: "" }))
+vi.mock("$lib/server/core/app-root", async (original) => {
+	const actual = await original<typeof import("$lib/server/core/app-root")>()
+	const { mediaTestApp } = await import("./native-video-test-support")
+	fixture.directory = mediaTestApp(actual.appRoot())
+	return { ...actual, appRoot: () => fixture.directory }
+})
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("./native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
+let backend: Awaited<ReturnType<typeof controlledVideoBackend>>
+beforeAll(async () => {
+	backend = await controlledVideoBackend(fixture.directory, (id, signal) =>
+		physical.video(getToolJobStore().get(id), signal),
+	)
+})
+afterAll(async () => {
+	await backend.close()
+	rmSync(fixture.directory, { recursive: true, force: true })
+})
 let finish: (() => void) | undefined
 const releases: (() => void)[] = []
 beforeEach(() => {
@@ -25,6 +55,7 @@ afterEach(async () => {
 	finish?.()
 	for (const release of releases.splice(0)) release()
 	await stopToolJobs()
+	expect(backend.errors).toEqual([])
 	vi.restoreAllMocks()
 })
 
@@ -86,7 +117,7 @@ it.each([false, true])(
 		await vi.waitFor(() => expect(physical.video, testCoreOwnerDiagnostic()).toHaveBeenCalledOnce(), {
 			timeout: 5000,
 		})
-		const child = physical.video.mock.calls[0][0] as ToolJob
+		const child = physical.video.mock.calls[0][0]!
 		const nested = app.getPlaybookRun(child.owner.runId)
 		expect(child.name).toBe("video_render")
 		expect(child.resources).toEqual(["host:gpu-b60"])
@@ -108,7 +139,14 @@ it.each([false, true])(
 		await restartTestCoreOwner()
 		expect(physical.video).toHaveBeenCalledOnce()
 		finish!()
-		expect(await outcome).toEqual(result)
+		expect(await outcome).toMatchObject({
+			ok: true,
+			data: {
+				video_job_id: child.id,
+				asset_id: expect.any(String) as unknown,
+				thumbnail_asset_id: expect.any(String) as unknown,
+			},
+		})
 		expect(app.getPlaybookRun(child.owner.runId)?.status).toBe("succeeded")
 		expect(physical.video).toHaveBeenCalledOnce()
 	},
@@ -136,7 +174,7 @@ it("cancels the nested child without releasing its resource before the physical 
 	})
 	const outcome = waitForToolJob(root.id)
 	await vi.waitFor(() => expect(physical.video, testCoreOwnerDiagnostic()).toHaveBeenCalledOnce(), { timeout: 5000 })
-	const signal = physical.video.mock.calls[0][1] as AbortSignal
+	const signal = physical.video.mock.calls[0][1]
 	const competitor = await enqueueToolJob({
 		name: "video_render",
 		args: { prompt: "Next independent video" },
@@ -152,7 +190,7 @@ it("cancels the nested child without releasing its resource before the physical 
 	expect(physical.video).toHaveBeenCalledOnce()
 	expect(getToolJobStore().get(competitor.id)?.status).toBe("queued")
 	finish!()
-	expect(await next).toEqual(raw)
+	expect(await next).toMatchObject({ ok: true, data: { video_job_id: competitor.id } })
 	expect(await outcome).toMatchObject({ ok: false })
 	expect(physical.video).toHaveBeenCalledTimes(2)
 }, 15000)
@@ -167,7 +205,7 @@ it("leaves a worker slot for its nested child while ordinary native jobs fill th
 		ordinary.push(
 			await enqueueToolJob({
 				name: "image_render",
-				args: {},
+				args: imageRenderArgs(),
 				callId: `ordinary-${index}`,
 				owner: { userId: "user-1", runId: randomUUID(), workspace: work },
 				resources: [],
@@ -186,7 +224,10 @@ it("leaves a worker slot for its nested child while ordinary native jobs fill th
 		resources: [],
 		dependencies: [],
 	})
-	expect(await waitForToolJob(root.id)).toEqual(raw)
+	expect(await waitForToolJob(root.id)).toMatchObject({
+		ok: true,
+		data: { video_job_id: physical.video.mock.calls[0][0]!.id },
+	})
 	expect(physical.video).toHaveBeenCalledOnce()
 	for (const job of ordinary) expect(getToolJobStore().get(job.id)?.status).toBe("running")
 }, 15000)

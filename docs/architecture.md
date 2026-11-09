@@ -105,9 +105,11 @@ Go starts before legacy and remains available until legacy finishes draining.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
   planning, shared codec publication, reference discovery and HTTP streaming in
-  Go Core. Node retains generation provider callbacks, the playbook queue
-  supervisor, speech, preset editing/playback and the physical cleanup executor
-  until their later handoffs. Go owns playbook execution and JavaScript evaluation.
+  Go Core. Generation recipes, provider orchestration, output publication,
+  reference discovery and cleanup timers run in Go. Node retains precise physical
+  process/cleanup outcomes, the playbook queue supervisor, speech and preset
+  editing/playback until their later handoffs. Go owns playbook execution and
+  JavaScript evaluation.
 
 Routes validate HTTP input and delegate to services. Tools wrap those services;
 they do not create separate storage ownership. In-memory state supports active

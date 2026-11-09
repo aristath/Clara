@@ -9,7 +9,7 @@ import { testChatFiles, fixtureSession, fixtureMessage } from "../chat/file-test
 import { postUserNotification } from "../notifications/system-channel"
 import { readChatState } from "../chat/document"
 import { chatStore } from "../chat/file-store"
-import { mediaReferences } from "../chat/media-references"
+import { mediaQuery } from "../chat/media-engine"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { ensureAutonomySession } from "../autonomy/sessions"
 import { autonomySchedules } from "../autonomy/schedule"
@@ -504,7 +504,7 @@ it("retains accepted codec frames before lookup and keeps partial output through
 				context: { outcome: { result: asset.id } },
 			})
 			expect(accepted.next).toMatchObject({ stage: "asset-codec-accepted", assetCodecRaw: asset.id })
-			const references = mediaReferences()
+			const references = await mediaQuery.async<{ pending: string }>({ op: "references" })
 			expect(references.pending).toContain(asset.id)
 			expect(references.pending).not.toContain(unrelated.id)
 			renameSync(path, path + ".held")

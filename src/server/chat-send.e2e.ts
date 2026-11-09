@@ -1091,7 +1091,24 @@ it("does not resurrect reverted history when a pre-recovery snapshot arrives lat
 		await route.fulfill({ response })
 	})
 	try {
-		await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+		// Editing can become visible while the initial refresh is still finishing.
+		// Dispatch the fixture's wake only when that refresh can accept it.
+		await expect
+			.poll(async () => {
+				if (captured) return true
+				return page.evaluate(() => {
+					const composer = document.querySelector<
+						HTMLElement & {
+							_x_dataStack?: { refreshing: boolean; historyLoading: boolean; historyBusy: boolean }[]
+						}
+					>("[x-data=chatComposer]")?._x_dataStack?.[0]
+					if (!composer || composer.refreshing || composer.historyLoading || composer.historyBusy)
+						return false
+					window.dispatchEvent(new Event("focus"))
+					return true
+				})
+			})
+			.toBe(true)
 		await expect.poll(() => captured).toBe(true)
 		const sockets = await import("./test-server")
 		sockets.closeTestSockets(server)

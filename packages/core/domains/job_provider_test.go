@@ -3,6 +3,8 @@ package domains
 import (
 	"context"
 	"errors"
+	"net/http"
+	"sync/atomic"
 	"testing"
 
 	conversations "github.com/aristath/go-conversations"
@@ -58,58 +60,50 @@ func TestJobProviderPreservesShutdownAsDistinctFromUserCancellation(t *testing.T
 	}
 }
 
-// Physical observations can legitimately report "not ready". That response is
-// not an accepted completion and must not freeze the next observation forever.
-func TestJobProviderDeferredObservationCanAdvance(t *testing.T) {
-	var retained *j.Object
-	starts, acknowledgements := 0, 0
-	h := New(t.TempDir(), "", "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-		if action == "domainObservations" {
-			return j.New("active", []any{}), nil
+// A pending backend observation must not freeze the next poll. Once terminal,
+// the canonical pending job retains its receipt before publication.
+func TestNativeVideoDeferredObservationCanAdvance(t *testing.T) {
+	var observations atomic.Int32
+	f := newVideoRenderFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/jobs/accepted-video" {
+			t.Error("Polling resubmitted an action", r.Method, r.URL.Path)
 		}
-		if action != "jobProvider" || user != "user-1" {
-			return nil, errors.New("unexpected physical callback")
+		status := "running"
+		if observations.Add(1) > 1 {
+			status = "failed"
 		}
-		q := objectValue(args)
-		switch q.Get("command") {
-		case "start":
-			if retained == nil {
-				starts++
-				var value any
-				if starts > 1 {
-					value = j.New("ok", true, "text", "Finished on the next observation")
-				}
-				retained = j.New("status", "done", "receipt", starts, "value", value)
-			}
-		case "ack":
-			if retained != nil && q.Get("receipt") == retained.Get("receipt") {
-				acknowledgements++
-				retained = nil
-			}
-		case "status":
-		default:
-			return nil, errors.New("unexpected physical operation")
-		}
-		if retained == nil {
-			return j.New("host", "test-provider", "status", "missing"), nil
-		}
-		return retained.Copy().Merge(j.New("host", "test-provider")), nil
+		jsonResponse(w, 200, j.New("id", "accepted-video", "status", status, "error", "Controlled provider failure"))
 	})
-	t.Cleanup(h.Close)
-	x, err := h.executionOwner(context.Background(), j.New("executionHost", "test-provider"))
+	if _, err := f.x.jobCall("user-1", "claim", f.job.Get("id")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.x.jobCall("user-1", "pending", f.job.Get("id"), []any{j.New("kind", "video", "id", "accepted-video")}, j.New("ok", true, "text", "Accepted"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	job := j.New("id", "original", "owner", j.New("userId", "user-1"))
-	first, err := x.media(context.Background(), job, "poll")
+	raw, err := f.x.jobCall("user-1", "get", f.job.Get("id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := objectValue(raw)
+	first, err := f.x.effects().Poll(t.Context(), job)
 	if err != nil || first != nil {
-		t.Fatal("deferred observation changed", first, err)
+		t.Fatal("Deferred observation changed", first, err)
 	}
-	second, err := x.media(context.Background(), job, "poll")
-	if err != nil || starts != 2 || acknowledgements != 1 || objectValue(second).Get("ok") != true {
-		t.Fatal("next observation reused a deferred receipt or lost completion", second, err, starts, acknowledgements)
+	second, err := f.x.effects().Poll(t.Context(), job)
+	if err != nil || second.Get("ok") != false || observations.Load() != 2 {
+		t.Fatal("Next observation lost the terminal result", second, err, observations.Load())
 	}
-	if retained == nil {
-		t.Fatal("accepted completion was retired before canonical publication")
+	current, err := f.x.jobCall("user-1", "get", job.Get("id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := objectValue(objectValue(values(objectValue(current).Get("external"))[0]).Get("metadata")).Get("receipt")
+	if objectValue(receipt).Get("status") != "failed" {
+		t.Fatal("Accepted completion was lost before publication", current)
+	}
+	third, err := f.x.effects().Poll(t.Context(), objectValue(current))
+	if err != nil || !j.DeepEqual(second, third) || observations.Load() != 2 {
+		t.Fatal("Retained completion contacted the backend again", third, err, observations.Load())
 	}
 }

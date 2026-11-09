@@ -148,7 +148,16 @@ func (h *Handler) mediaHTTP(w http.ResponseWriter, r *http.Request, user string)
 		}
 		return 200, value, err, false
 	case "DELETE /api/media/[id]":
-		value, err := h.mediaEffect(r.Context(), "mediaDelete", user, j.New("id", id))
+		var value any
+		var err error
+		if strings.HasPrefix(id, "breathing:") {
+			value, err = h.mediaEffect(r.Context(), "mediaBreathing", user, j.New("op", "delete", "id", id))
+		} else {
+			value, err = h.deleteLibraryMedia(r.Context(), user, id, nil)
+			if errors.Is(err, media.ErrInUse) {
+				err = failure{409, err.Error()}
+			}
+		}
 		if value != true && err == nil {
 			err = failure{404, missing}
 		}

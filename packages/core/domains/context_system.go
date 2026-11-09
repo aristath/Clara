@@ -79,7 +79,7 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 	topic := ""
 	var compactValues *j.Object
 	if tools && template.UsesPrefix("IMAGE_") && (slices.Contains(visible, any("generate_image")) || slices.Contains(visible, any("edit_image"))) {
-		catalog, readErr := h.contextProvider(ctx, user, "image-catalog", nil)
+		catalog, readErr := h.imageRecipe()
 		if readErr != nil {
 			log.Printf("image catalog context lookup skipped: %v", readErr)
 		} else {

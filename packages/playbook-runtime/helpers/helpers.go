@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,6 +22,22 @@ type Options struct {
 	DefinitionDir, CWD string
 	Env                map[string]string
 	Spawn              func(context.Context, process.Command) (process.Output, error)
+}
+
+// ScriptCommand shares the supported Python, shell and Go-hosted JavaScript
+// entry points across preparation, rendering and readiness checks.
+func ScriptCommand(path string) (process.Command, error) {
+	command := process.Command{File: "python3", Args: []string{path}, OwnDescendantSessions: true}
+	if strings.HasSuffix(path, ".sh") {
+		command.File = "sh"
+	} else if !strings.HasSuffix(path, ".py") {
+		file, err := os.Executable()
+		if err != nil {
+			return process.Command{}, err
+		}
+		command.File, command.Args = file, []string{"--javascript-module", path}
+	}
+	return command, nil
 }
 
 func Known(name string) bool {

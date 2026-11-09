@@ -4,6 +4,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"time"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
@@ -12,7 +13,13 @@ import (
 // copying the full owner checkpoint into each internal job read or mutation.
 // The application restores surviving observations before entering this owner.
 func (o *Owner) JobCall(request *Object) *Object {
-	reply := o.call(request.Copy().Merge(New("op", "job")), nil, true)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.jobCallLocked(request)
+}
+
+func (o *Owner) jobCallLocked(request *Object) *Object {
+	reply := o.callLocked(request.Copy().Merge(New("op", "job")), nil, true)
 	if reply.Has("error") {
 		return reply.Copy().Merge(New("storage", true))
 	}
@@ -23,6 +30,47 @@ func (o *Owner) JobCall(request *Object) *Object {
 		result.Set("value", nil)
 	}
 	return result
+}
+
+// PendingJobHistory collects one consistent snapshot of pending jobs and their
+// accepted child references. Callers must retain history when any source fails.
+func (o *Owner) PendingJobHistory(roots []string) ([]any, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	protected, seen := []any{}, map[string]bool{}
+	for _, root := range roots {
+		query := func(method string, args ...any) (any, error) {
+			reply := o.jobCallLocked(New("root", root, "method", method, "args", args, "now", float64(time.Now().UnixMilli())))
+			if reply.Has("error") {
+				return nil, jobStorage(str(reply.Get("error")))
+			}
+			return reply.Get("value"), nil
+		}
+		// Re-read known rows before the final inventory gate so restored files
+		// can repair earlier failed reads without weakening completeness checks.
+		value, err := query("files.list", []any{"queued", "running", "pending"})
+		if err != nil {
+			return nil, err
+		}
+		jobs, ok := value.([]any)
+		if !ok {
+			return nil, jobStorage("Pending tool-job inventory is unavailable")
+		}
+		for _, value := range jobs {
+			job := obj(value)
+			owner := obj(job.Get("owner"))
+			ids := append([]any{job.Get("id"), owner.Get("runId"), owner.Get("parentJobId")}, arr(job.Get("callOutcomeIds"))...)
+			for _, value := range ids {
+				if id := str(value); id != "" && !seen[id] {
+					protected, seen[id] = append(protected, id), true
+				}
+			}
+		}
+		if _, err := query("files.requireInventory"); err != nil {
+			return nil, err
+		}
+	}
+	return protected, nil
 }
 
 // Accepted action guards travel with the existing opaque owner checkpoint.

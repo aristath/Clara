@@ -1,6 +1,17 @@
 import { expect, it } from "vitest"
-import { canRegenerateMedia, mediaRegenerationInput } from "./media-regeneration"
+import { mediaQuery } from "./media-engine"
 import type { MediaProvenance } from "./media-records"
+
+function mediaRegenerationInput(mime: string, provenance: MediaProvenance | null) {
+	return mediaQuery<{ name: string; args: Record<string, unknown> }>({
+		op: "regeneration-input",
+		mimeType: mime,
+		provenance,
+	})
+}
+function canRegenerateMedia(mime: string, provenance: MediaProvenance | null): boolean {
+	return mediaQuery({ op: "can-regenerate", mimeType: mime, provenance })
+}
 
 const image = (settings: Record<string, unknown> = {}): MediaProvenance => ({
 	tool: "generate_image",

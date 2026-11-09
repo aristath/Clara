@@ -10,7 +10,7 @@ import { JobStorageError } from "$lib/server/tools/jobs/records"
 import { MediaPublishedError } from "$lib/server/chat/media-records"
 
 interface ProviderInput {
-	operation: "render-image" | "render-video" | "poll" | "cancel" | "tool-effect"
+	operation: "tool-effect"
 	job: ToolJob & { direct?: boolean }
 	effect?: Record<string, unknown>
 }
@@ -236,14 +236,6 @@ export class JobProviderCalls {
 const providers = new JobProviderCalls(async ({ operation, job, effect }, signal, retain, publish, control) => {
 	signal.throwIfAborted()
 	switch (operation) {
-		case "render-image":
-			return (await import("$lib/server/playbooks/image-render")).renderImage(job, signal)
-		case "render-video":
-			return (await import("$lib/server/playbooks/video-render")).renderVideo(job, signal)
-		case "poll":
-			return (await import("$lib/server/tools/jobs/backend")).pollVideoJob(job, signal)
-		case "cancel":
-			return (await import("$lib/server/tools/jobs/backend")).cancelVideoJobs(job)
 		case "tool-effect": {
 			if (effect?.kind === "playbook-javascript") {
 				const { playbookJavascript } = await import("./playbook-javascript-effect")
@@ -268,6 +260,14 @@ const providers = new JobProviderCalls(async ({ operation, job, effect }, signal
 			if (effect?.kind === "playbook-record") {
 				const { playbookRecordEffect } = await import("./playbook-record-effect")
 				return playbookRecordEffect(effect.operations as Parameters<typeof playbookRecordEffect>[0])
+			}
+			if (effect?.kind === "media-backend-delete") {
+				const response = await fetch(String(effect.url), {
+					method: "DELETE",
+					signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+				})
+				await response.body?.cancel()
+				return { status: response.status }
 			}
 			if (effect?.kind === "presence-dates") {
 				const { resolvePresenceDates } = await import("$lib/server/presence/engine")

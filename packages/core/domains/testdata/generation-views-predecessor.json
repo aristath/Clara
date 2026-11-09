@@ -1,0 +1,653 @@
+{
+  "predecessor": "67874fb5a9507f6520112388a827fd5149c5c8c7",
+  "node": "v24.22.2",
+  "cases": [
+    {
+      "name": "queued-image",
+      "jobs": [
+        {
+          "id": "pending-image",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        }
+      ],
+      "records": [],
+      "id": "pending-image",
+      "result": {
+        "id": "pending-image",
+        "kind": "image",
+        "model": "krea",
+        "prompt": "Original prompt",
+        "status": "queued",
+        "createdAt": 1000,
+        "updatedAt": 1001,
+        "assetIds": [],
+        "error": null
+      }
+    },
+    {
+      "name": "pending-video",
+      "jobs": [
+        {
+          "id": "pending-video",
+          "name": "generate_video",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "pending",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        }
+      ],
+      "records": [],
+      "id": "pending-video",
+      "result": {
+        "id": "pending-video",
+        "kind": "video",
+        "model": "krea",
+        "prompt": "Original prompt",
+        "status": "pending",
+        "createdAt": 1000,
+        "updatedAt": 1001,
+        "assetIds": [],
+        "error": null
+      }
+    },
+    {
+      "name": "failed-edit-and-attachments",
+      "jobs": [
+        {
+          "id": "pending-image",
+          "name": "edit_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "frozen",
+            "instruction": "Original edit"
+          },
+          "status": "failed",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": {
+            "ok": false,
+            "text": "Recorded failure",
+            "attachments": [
+              {
+                "assetId": "image-a"
+              },
+              {
+                "assetId": "speech",
+                "speech": true
+              },
+              {
+                "assetId": "image-a"
+              },
+              {
+                "assetId": "image-b"
+              }
+            ]
+          }
+        }
+      ],
+      "records": [],
+      "id": "pending-image",
+      "result": {
+        "id": "pending-image",
+        "kind": "image",
+        "model": "frozen",
+        "prompt": "Original edit",
+        "status": "failed",
+        "createdAt": 1000,
+        "updatedAt": 1001,
+        "assetIds": [
+          "image-a",
+          "image-b"
+        ],
+        "error": "Recorded failure"
+      }
+    },
+    {
+      "name": "foreign-user-hidden",
+      "jobs": [
+        {
+          "id": "pending-image",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-2",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        }
+      ],
+      "records": [
+        {
+          "shared": false,
+          "owner": "user-1",
+          "record": {
+            "id": "image-a",
+            "mimeType": "image/png",
+            "createdAt": 2000,
+            "provenance": {
+              "tool": "generate_image",
+              "invocation_id": "media-library:request:create",
+              "job_id": "retired",
+              "parameters": {
+                "model_id": "recorded-model",
+                "prompt": "Saved original prompt"
+              }
+            }
+          }
+        }
+      ],
+      "id": "pending-image",
+      "error": "Creation not found"
+    },
+    {
+      "name": "session-bound-hidden",
+      "jobs": [
+        {
+          "id": "pending-image",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled",
+            "sessionId": "private"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        }
+      ],
+      "records": [],
+      "id": "pending-image",
+      "error": "Creation not found"
+    },
+    {
+      "name": "nonlibrary-hidden",
+      "jobs": [
+        {
+          "id": "pending-image",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "private-run",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        }
+      ],
+      "records": [],
+      "id": "pending-image",
+      "error": "Creation not found"
+    },
+    {
+      "name": "nongeneration-hidden",
+      "jobs": [
+        {
+          "id": "pending-image",
+          "name": "run_shell",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        }
+      ],
+      "records": [],
+      "id": "pending-image",
+      "error": "Creation not found"
+    },
+    {
+      "name": "completed-still-readable",
+      "jobs": [
+        {
+          "id": "pending-image",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "succeeded",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": {
+            "ok": true,
+            "text": "Saved",
+            "attachments": [
+              {
+                "assetId": "image-a"
+              }
+            ]
+          }
+        }
+      ],
+      "records": [],
+      "id": "pending-image",
+      "result": {
+        "id": "pending-image",
+        "kind": "image",
+        "model": "krea",
+        "prompt": "Original prompt",
+        "status": "succeeded",
+        "createdAt": 1000,
+        "updatedAt": 1001,
+        "assetIds": [
+          "image-a"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "missing-creation",
+      "jobs": [],
+      "records": [],
+      "id": "gone",
+      "error": "Creation is no longer pending"
+    },
+    {
+      "name": "retired-image-from-outputs",
+      "jobs": [],
+      "records": [
+        {
+          "shared": false,
+          "owner": "user-1",
+          "record": {
+            "id": "image-a",
+            "mimeType": "image/png",
+            "createdAt": 2000,
+            "provenance": {
+              "tool": "generate_image",
+              "invocation_id": "media-library:request:create",
+              "job_id": "retired",
+              "parameters": {
+                "model_id": "recorded-model",
+                "prompt": "Saved original prompt"
+              }
+            }
+          }
+        },
+        {
+          "shared": false,
+          "owner": "user-1",
+          "record": {
+            "id": "image-b",
+            "mimeType": "image/png",
+            "createdAt": 2000,
+            "provenance": {
+              "tool": "generate_image",
+              "invocation_id": "media-library:request:create",
+              "job_id": "retired",
+              "parameters": {
+                "model_id": "recorded-model",
+                "prompt": "Saved original prompt"
+              }
+            }
+          }
+        },
+        {
+          "shared": true,
+          "owner": "user-1",
+          "record": {
+            "id": "shared",
+            "mimeType": "image/png",
+            "createdAt": 2000,
+            "provenance": {
+              "tool": "generate_image",
+              "invocation_id": "media-library:request:create",
+              "job_id": "retired",
+              "parameters": {
+                "model_id": "recorded-model",
+                "prompt": "Saved original prompt"
+              }
+            }
+          }
+        }
+      ],
+      "id": "retired",
+      "result": {
+        "id": "retired",
+        "kind": "image",
+        "model": "recorded-model",
+        "prompt": "Saved original prompt",
+        "status": "succeeded",
+        "createdAt": 2000,
+        "updatedAt": 2000,
+        "assetIds": [
+          "image-a",
+          "image-b"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "retired-video-excludes-thumbnail",
+      "jobs": [],
+      "records": [
+        {
+          "shared": false,
+          "owner": "user-1",
+          "record": {
+            "id": "video",
+            "mimeType": "video/mp4",
+            "createdAt": 2000,
+            "provenance": {
+              "tool": "generate_video",
+              "invocation_id": "media-library:request:create",
+              "job_id": "retired",
+              "parameters": {
+                "model": "wan-remix",
+                "prompt": "Saved motion"
+              }
+            }
+          }
+        },
+        {
+          "shared": false,
+          "owner": "user-1",
+          "record": {
+            "id": "preview",
+            "mimeType": "image/png",
+            "createdAt": 2000,
+            "provenance": {
+              "tool": "generate_video",
+              "invocation_id": "media-library:request:create",
+              "job_id": "retired",
+              "parameters": {
+                "model_id": "recorded-model",
+                "prompt": "Saved original prompt"
+              }
+            }
+          }
+        }
+      ],
+      "id": "retired",
+      "result": {
+        "id": "retired",
+        "kind": "video",
+        "model": "wan-remix",
+        "prompt": "Saved motion",
+        "status": "succeeded",
+        "createdAt": 2000,
+        "updatedAt": 2000,
+        "assetIds": [
+          "video"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "shared-only-hidden",
+      "jobs": [],
+      "records": [
+        {
+          "shared": true,
+          "owner": "user-1",
+          "record": {
+            "id": "image-a",
+            "mimeType": "image/png",
+            "createdAt": 2000,
+            "provenance": {
+              "tool": "generate_image",
+              "invocation_id": "media-library:request:create",
+              "job_id": "retired",
+              "parameters": {
+                "model_id": "recorded-model",
+                "prompt": "Saved original prompt"
+              }
+            }
+          }
+        }
+      ],
+      "id": "retired",
+      "error": "Creation is no longer pending"
+    },
+    {
+      "name": "private-origin-hidden",
+      "jobs": [],
+      "records": [
+        {
+          "shared": false,
+          "owner": "user-1",
+          "record": {
+            "id": "image-a",
+            "mimeType": "image/png",
+            "createdAt": 2000,
+            "provenance": {
+              "tool": "generate_image",
+              "invocation_id": "private:create",
+              "job_id": "retired",
+              "parameters": {
+                "model_id": "recorded-model",
+                "prompt": "Saved original prompt"
+              }
+            }
+          }
+        }
+      ],
+      "id": "retired",
+      "error": "Creation is no longer pending"
+    },
+    {
+      "name": "active-list-ordered-and-filtered",
+      "jobs": [
+        {
+          "id": "pending-image",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        },
+        {
+          "id": "newer",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "running",
+          "createdAt": 3000,
+          "updatedAt": 1001,
+          "result": null
+        },
+        {
+          "id": "completed",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "succeeded",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        },
+        {
+          "id": "foreign",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-2",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        },
+        {
+          "id": "private",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled",
+            "sessionId": "private"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        },
+        {
+          "id": "ordinary",
+          "name": "read_file",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "media-library:request",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        },
+        {
+          "id": "not-library",
+          "name": "generate_image",
+          "callId": "create",
+          "owner": {
+            "userId": "user-1",
+            "runId": "ordinary",
+            "workspace": "/controlled"
+          },
+          "args": {
+            "model": "krea",
+            "prompt": "Original prompt"
+          },
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "result": null
+        }
+      ],
+      "records": [],
+      "op": "jobs",
+      "result": [
+        {
+          "id": "newer",
+          "kind": "image",
+          "model": "krea",
+          "prompt": "Original prompt",
+          "status": "running",
+          "createdAt": 3000,
+          "updatedAt": 1001,
+          "assetIds": [],
+          "error": null
+        },
+        {
+          "id": "pending-image",
+          "kind": "image",
+          "model": "krea",
+          "prompt": "Original prompt",
+          "status": "queued",
+          "createdAt": 1000,
+          "updatedAt": 1001,
+          "assetIds": [],
+          "error": null
+        }
+      ]
+    }
+  ]
+}

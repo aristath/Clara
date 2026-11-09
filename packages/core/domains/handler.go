@@ -70,6 +70,18 @@ type Handler struct {
 	compactor                  *chatCompactor
 	compactionVersion          atomic.Uint64
 	mediaStateMu               sync.Mutex
+	videoSubmissionMu          sync.Mutex
+	mediaDeleteMu              sync.Mutex
+	mediaDeletes               map[string]*mediaDeletionCall
+	mediaCleanupMu             sync.Mutex
+	mediaCleanupCancel         context.CancelFunc
+	mediaCleanupDone           chan struct{}
+	mediaCleanupEnabled        atomic.Bool
+	mediaCleanupRestored       atomic.Bool
+	historyCleanupMu           sync.Mutex
+	historyCleanupCancel       context.CancelFunc
+	historyCleanupDone         chan struct{}
+	historyCleanupStopped      bool
 	mediaOwner                 string
 	mediaVersion               uint64
 	mediaStateJSON             string
@@ -230,7 +242,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		h.liveHTTP(w, r, user, ownerRequest)
 		return true
 	}
-	if mediaPath(path) || strings.HasPrefix(path, "/_clara/media/") {
+	if generationPath(path) || mediaPath(path) || strings.HasPrefix(path, "/_clara/media/") {
 		h.mediaActive.Add(1)
 		defer h.mediaActive.Add(-1)
 	}
@@ -249,7 +261,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		return true
 	}
 	postChat := r.Method+" "+path == "POST /api/chat"
-	owned := postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || path == "/api/memory/recall-preview" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || path == "/api/memory/recall-preview" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 
 	if !owned {
 		return false
@@ -354,7 +366,9 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 	var status int
 	var value any
 	var err error
-	if mediaPath(path) {
+	if generationPath(path) {
+		status, value, err = h.generationHTTP(w, r, user)
+	} else if mediaPath(path) {
 		var streamed bool
 		status, value, err, streamed = h.mediaHTTP(w, r, user)
 		if streamed {

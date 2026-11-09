@@ -1,3 +1,4 @@
+import { imageRenderArgs } from "../../../server/native-image-test-support"
 import { deleteChatMessages } from "../../../server/test-conversation-api"
 import { afterEach, expect, it, vi } from "vitest"
 import { runWithUserContext, currentUserId } from "../core/users"
@@ -7,7 +8,15 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { enqueueToolJob, stopToolJobs, waitForToolJob } from "../tools/jobs/service"
 
 const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("../playbooks/image-render", () => ({ renderImage: physical.image }))
+vi.mock("$lib/server/integrations/process-runtime", async (original) => {
+	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
+	const { controlledImageProcess } = await import("../../../server/native-image-test-support")
+	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
+})
+vi.mock("$lib/server/display/client", async (original) => ({
+	...(await original<typeof import("$lib/server/display/client")>()),
+	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
+}))
 const releases: (() => void)[] = []
 afterEach(async () => {
 	for (const release of releases.splice(0)) release()
@@ -58,7 +67,7 @@ it.each([
 				input = {
 					name: when === "after" ? "image_render" : "fixture",
 					callId: "failed",
-					args: { accepted: true },
+					args: when === "after" ? imageRenderArgs() : { accepted: true },
 					owner: {
 						userId: currentUserId(),
 						sessionId: session.id,
@@ -130,7 +139,7 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 		const originalJob = await enqueueToolJob({
 			name: "image_render",
 			callId: "old-independent",
-			args: {},
+			args: imageRenderArgs(),
 			resources: [],
 			dependencies: [],
 			owner: {
@@ -203,7 +212,7 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 			await expect.poll(() => jobs.getMetadata(originalJob.id)?.cancelRequested).toBe(true)
 			expect(jobs.get(newerJob)?.cancelRequested).toBe(false)
 			finishOriginal()
-			await expect(outcome).resolves.toMatchObject({ ok: true, text: "Retained original output" })
+			await expect(outcome).resolves.toMatchObject({ ok: true, data: { asset_id: originalJob.id } })
 			expect(physical.image).toHaveBeenCalledOnce()
 		} finally {
 			if (newer) await finishRun(newer, "done")

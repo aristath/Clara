@@ -215,6 +215,8 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
+	h.stopMediaCleanup()
+	h.stopPlaybookCleanup()
 	playbookClose, stopPlaybookClose := context.WithTimeout(context.Background(), 25*time.Second)
 	if err := h.detachPlaybooks(playbookClose); err != nil {
 		log.Printf("Playbook replacement retains its original invocation: %v", err)

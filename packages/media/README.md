@@ -26,11 +26,17 @@ with another media owner, and pending work retain their existing protections.
 Go Core discovers current conversation/action/profile references using their
 existing owners. The playbook execution host supplies its actual pending records;
 no second playbook store or reference database is created.
+Core owns deletion coalescing, backend selection, settlement and the retry timer.
+Its existing physical-call owner retains Python cleanup and video DELETE replies
+until canonical acknowledgement. Lost replies and Core replacement reuse those
+outcomes. A damaged intent cannot block independent cleanup; unavailable reference
+inventories prevent destructive decisions.
 
 Go Core composes one shared `media.Owner` for the application APIs and all
 remaining Node callers. It owns authentication/profile integration, streaming,
-ranges and catalogue application policy. Generation jobs, speech and breathing
-playback keep their existing execution hosts until their later handoffs.
+ranges and catalogue application policy. Core also owns generation recipe/provider
+orchestration and publication. Speech and breathing playback keep their existing
+execution hosts until their later handoffs.
 Breathing presets retain their existing files and serialized playback lifecycle.
 
 Retained imports and metadata edits use positive record observations from the
