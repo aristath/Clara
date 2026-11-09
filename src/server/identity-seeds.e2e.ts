@@ -1051,14 +1051,24 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 				(tool) => tool.type === "function" && tool.function.name === "generate_image",
 			),
 		).toMatchObject({ function: { description: "Custom image instructions" } })
-		const scriptPath = join(imageFolder, "krea2.mjs")
+		// A customized recipe may still choose its own editable JS preparation.
+		const frozen = JSON.parse(
+			readFileSync("packages/playbook-runtime/javascript/testdata/helpers-node-sources.json", "utf8"),
+		) as { files: Record<string, string> }
+		const scriptPath = join(imageFolder, "custom-krea2.mjs")
 		writeFileSync(
 			scriptPath,
-			readFileSync(scriptPath, "utf8").replace(
+			frozen.files["generate-clara-image/krea2.mjs"].replace(
 				'const edit = operation === "edit"',
 				'if(operation === "generate") args.prompt += " Custom workflow."; const edit = operation === "edit"',
 			),
 		)
+		const customRecipe = JSON.parse(readFileSync(join(imageFolder, "recipe.json"), "utf8")) as {
+			pipelines: Record<string, { prepare: string; files: string[] }>
+		}
+		customRecipe.pipelines.krea2.prepare = "custom-krea2.mjs"
+		customRecipe.pipelines.krea2.files.push("custom-krea2.mjs")
+		writeFileSync(join(imageFolder, "recipe.json"), JSON.stringify(customRecipe))
 		const completed = { result: await nativeImage("generate_image", { prompt: "Scene", adapters: [] }) }
 		expect(completed.result.ok, completed.result.text).toBe(true)
 		expect(generations.at(-1)).toMatchObject({

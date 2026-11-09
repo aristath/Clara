@@ -45,9 +45,31 @@ func TestActualHelpersMatchCapturedNodeResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Runtime source is intentionally retired by M4.3. Keep the original fixture
+	// scripts and sibling bytes independent from the replacement implementation.
+	sources, err := os.ReadFile("testdata/helpers-node-sources.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frozen struct {
+		Files map[string]string `json:"files"`
+	}
+	if err := json.Unmarshal(sources, &frozen); err != nil {
+		t.Fatal(err)
+	}
+	definitions := t.TempDir()
+	for name, source := range frozen.Files {
+		path := filepath.Join(definitions, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, test := range wire.Cases {
 		t.Run(test.Name, func(t *testing.T) {
-			filename := filepath.Join(app, "data/playbooks", test.Helper)
+			filename := filepath.Join(definitions, test.Helper)
 			if source, ok := wire.CustomSources[test.SourceSHA256]; ok {
 				filename = filepath.Join(t.TempDir(), "files.mjs")
 				if err := os.WriteFile(filename, []byte(source), 0o600); err != nil {

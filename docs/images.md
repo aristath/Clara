@@ -2,8 +2,8 @@
 
 `generate_image` and `edit_image` execute the editable `generate-clara-image`
 playbook. Its recipe selects a pipeline implementation and model. Pipeline
-scripts own model loading, prompts, sampling, adapters, editing, and backend
-interaction. Clara Core runs the selected script durably, stores its image,
+preparation resolves prompts, sampling, adapters and editing controls in Go.
+Pipeline scripts own model loading and backend interaction. Clara Core runs the selected script durably, stores its image,
 returns an attachment, and sends it to the phone display.
 
 The current implementation is Krea2. Changing implementations requires editing
@@ -16,7 +16,8 @@ An implementation can use a backend other than ComfyUI.
   the default model and identity subjects, and pipeline script entrypoints.
 - Each pipeline declares `prepare`, `render`, `config`, and its required `files`.
   An optional `snapshot` script reduces definitions to the selected entries before checkpointing. An optional `describe` script checks installation readiness without loading a
-  model. The current pipeline uses `krea2.mjs`, `krea2.py`, and `krea2.json`.
+  model. The current pipeline selects `native:krea2` for preparation/snapshots,
+  with `krea2.py` for rendering and `krea2.json` for editable configuration.
 - `krea2.json` owns Krea2's encoder, VAE, ReID adapter, runtime paths, custom
   nodes, default presets, controls, and tool properties.
 - `presets.json` defines named adapter combinations, descriptions, keywords, and the adjustable adapter.
@@ -25,9 +26,14 @@ An implementation can use a backend other than ComfyUI.
 - `tools.json` supplies common tool schemas and instructions. Core fills model
   and control choices from the selected pipeline definitions. The media library
   reads the same definitions, including labels, ranges, and option defaults.
-- `playbook.js` and `files.mjs` perform generic orchestration. The pipeline's
+- `playbook.js` calls the native Go preparation helper. The pipeline's
   preparation script composes its resolved request; its render script produces
   the image.
+
+Recipes may still select custom JavaScript, Python or shell preparation scripts.
+JavaScript preparation uses the existing Go-hosted engine. Select such a script
+in `prepare` and include it in `files`; the selected source is frozen with the
+request. The built-in native preparation reads the same editable definitions.
 
 Custom entries belong in `~/.clara/playbooks/generate-clara-image/adapters.json`
 and `presets.json`. Override catalogues

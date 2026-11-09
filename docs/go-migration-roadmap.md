@@ -346,6 +346,7 @@ and build. Two existing application tests and one browser test remain skipped.
       `generate-clara-image`, `generate-clara-video`, `generation-references`,
       `identity-seeds`. Preserve user-customized copied recipes
       and helper settings; coordinate with their owner before updating live copies.
+      [Helper ownership and qualification](go-playbook-helpers-handoff.md).
 - [ ] **M4.4** Move image/video recipe/provider orchestration, generation and
       regeneration, output/asset publication and retained-reference cleanup. Keep
       provider effects and local publication separate so repair does not regenerate

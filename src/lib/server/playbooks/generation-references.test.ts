@@ -1,4 +1,4 @@
-import { runJavascriptHelper } from "./javascript-test-helper"
+import { runNativeHelper } from "./javascript-test-helper"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -21,7 +21,7 @@ function metadata(entities: Record<string, unknown>[]) {
 }
 function prepare(entities: string[], count?: string | number) {
 	return JSON.parse(
-		runJavascriptHelper(join(appRoot, "data/playbooks/generation-references/files.mjs"), cwd, {
+		runNativeHelper("references", join(appRoot, "data/playbooks/generation-references"), cwd, {
 			...process.env,
 			OPERATION: "prepare",
 			CLARA_APP_ROOT: appRoot,
@@ -104,7 +104,7 @@ it("freezes registry and style in the prepared request rather than looking them 
 	writeFileSync(join(isolatedApp, "data/image-styles/clara-anime.json"), "broken")
 	const subject = { ...request.entities[0], count: 1, images: [{ id: "owned-image" }] }
 	const result = JSON.parse(
-		runJavascriptHelper(join(appRoot, "data/playbooks/generation-references/files.mjs"), cwd, {
+		runNativeHelper("references", join(appRoot, "data/playbooks/generation-references"), cwd, {
 			...process.env,
 			OPERATION: "compose",
 			CLARA_APP_ROOT: isolatedApp,

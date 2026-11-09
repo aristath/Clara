@@ -14,6 +14,7 @@ import (
 	conversations "github.com/aristath/go-conversations"
 	response "github.com/aristath/go-llm-response"
 	playbooks "github.com/aristath/go-playbook-runtime"
+	"github.com/aristath/go-playbook-runtime/helpers"
 	javascript "github.com/aristath/go-playbook-runtime/javascript"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
@@ -538,6 +539,10 @@ func (s *playbookScript) execute(ctx context.Context, method string, frame, prep
 }
 
 func (s *playbookScript) run(ctx context.Context, frame, prepared *j.Object, file string, options *j.Object) (string, error) {
+	native, isNative := strings.CutPrefix(file, "native:")
+	if isNative && !helpers.Known(native) {
+		return "", fmt.Errorf("Unknown native playbook helper: %s", native)
+	}
 	h := s.a.p.x.handler
 	value, err := h.playbookInterpret("script-input", file, options, j.New("playbookDir", s.dir, "workDir", s.a.cwd, "env", prepared.Get("env"), "userId", s.a.p.user, "claraDir", h.root, "appRoot", h.appRoot))
 	if err != nil {
@@ -581,6 +586,9 @@ func (s *playbookScript) run(ctx context.Context, frame, prepared *j.Object, fil
 		}
 		request.Set("file", executable)
 		request.Set("args", []any{"--javascript-module", path})
+		if isNative {
+			request.Set("args", []any{"--playbook-helper", native, s.dir})
+		}
 		request.Set("replaceEnv", true)
 		request.Set("ownDescendantSessions", true)
 	}

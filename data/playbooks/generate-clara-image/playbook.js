@@ -5,10 +5,10 @@ const { join } = require("node:path")
 if (!playbook.runId) throw new Error("Image generation requires a durable playbook run ID")
 const runDir = join(playbook.cwd, playbook.runId)
 mkdirSync(runDir, { recursive: true })
-const request = JSON.parse(await run("files.mjs", { cwd: runDir, env: { OPERATION: "prepare" } }))
+const request = JSON.parse(await run("native:image", { cwd: runDir, env: { OPERATION: "prepare" } }))
 const source = request.operation === "edit" ? await imageSource(request.args.input_path) : null
 const args = JSON.parse(
-	await run("files.mjs", {
+	await run("native:image", {
 		cwd: runDir,
 		env: {
 			OPERATION: "compose",

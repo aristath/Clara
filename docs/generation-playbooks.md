@@ -8,8 +8,9 @@ User playbook overrides take precedence over bundled files.
 ## Images
 
 The editable `generate-clara-image/recipe.json` selects models and pipeline
-entrypoints. Current Krea2 scripts, definitions, controls, and backend handling
-live inside that playbook. The generic orchestration freezes the selected files
+entrypoints. Krea2 definitions, controls and backend scripts live inside that
+playbook; Go owns request preparation and selected-definition snapshots.
+The generic orchestration freezes the selected files
 and settings for recovery and regeneration. Core executes the pipeline script,
 stores its returned image, and handles attachments and delivery. Tools and the
 media library derive choices from the same playbook definitions. See
@@ -18,7 +19,7 @@ media library derive choices from the same playbook definitions. See
 ## Videos
 
 The video folder's `tools.json` supplies the public schema and instructions.
-`playbook.js` runs the editable `files.mjs` script for defaults, prompt
+`playbook.js` calls the native Go helper for defaults, prompt
 preparation and timing; Core handles the private durable render job, media
 access, backend transport and saved-video delivery.
 
@@ -47,7 +48,7 @@ defaults or workflows, preserving unrelated customizations.
 ## Explicit reference selectors
 
 The `identity-seeds` playbook selects owned library images.
-`generation-references` plans visual references for MiniMax video generation.
+`generation-references` plans visual references for image or video generation.
 Call these explicitly when needed.
 
 `identity-seeds` searches the caller's owned `identity-seed` image catalog for a
@@ -59,8 +60,12 @@ caller’s ordering preserved. It never borrows another user’s assets.
 
 `generation-references` resolves explicit reference entities configured in
 [data/reference-entities.json](../data/reference-entities.json) and caller-owned
-overrides, plans up to nine image slots for a video, optionally selects a home reference, and returns
+overrides, plans up to nine image slots for a video or ten for an explicit
+`medium: "image"`, optionally selects a home reference, and returns
 ordered reference IDs and prompt roles. These references are selected explicitly.
+Omitting `medium` retains the existing video contract. Image roles use `<image1>`
+labels; video roles use `<Picture 1>`. The native helpers keep selection prompts,
+registries, styles, recipes and catalogs in their existing editable files.
 
 ## Delivery and recovery
 

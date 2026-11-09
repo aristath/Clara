@@ -168,5 +168,23 @@ module process cleanup includes child sessions explicitly owned by that helper.
 Console output uses acknowledged pages for backpressure, without a total-event
 limit or another durable journal. The root VM retains the last helper output,
 including a structured finish result, until its original process receipt is
-acknowledged. M4.3 owns bundled helper source rewrites, M4.4 media provider
-orchestration and M4.5 the remaining queue supervisor.
+acknowledged. M4.4 owns media provider orchestration and M4.5 the remaining queue
+supervisor.
+
+## Bundled preparation helpers
+
+The `helpers` package supplies image/video preparation, Krea2 selected-definition
+snapshots, reference planning and identity selection. Editable JavaScript workflows
+call `run("native:image")`, `native:video`, `native:references` or `native:identity`.
+Core's `--playbook-helper` utility runs these operations through the same retained
+physical process and checkpoint boundary. It starts no application store, queue
+or service. Filesystem work uses shared storage; custom pipeline descendants use
+the existing process owner. Recipes, catalogs, templates, registry overrides and
+saved generation inputs retain their existing formats and authority.
+
+Native tests replay all 19 immutable Node helper captures, including customized
+image/video reference planning. Direct differential tests compare Krea preparation
+and snapshots, numeric-looking reference IDs and Unicode label whitespace with
+the pinned source. Retired helper sources and sibling bytes live only in
+`javascript/testdata/helpers-node-sources.json`; expectations retain their original
+provenance. Existing application tests exercise the Go utilities directly.

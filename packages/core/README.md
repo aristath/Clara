@@ -148,8 +148,9 @@ original processes, unanswered preparation requests and results survive Core
 replacement in the existing physical-call owner. Core retains each helper frame
 before its intent, so argument preparation can resume without repeating accepted
 work. No Node evaluator or duplicate application supervisor is started. The
-remaining bundled helper source, media provider and queue-supervisor handoffs are
-M4.3, M4.4 and M4.5 respectively.
+bundled preparation and reference helpers also execute directly in Go through
+`--playbook-helper`, using the same physical receipt and checkpoint path. Media
+provider and queue-supervisor handoffs remain M4.4 and M4.5 respectively.
 
 Core also owns bounded playbook replay, UTF-16 token tails, reconnect cursors,
 truncation, terminal events and expiry. Public playbook WebSocket subscriptions

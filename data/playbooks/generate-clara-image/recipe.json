@@ -112,10 +112,9 @@
   },
   "pipelines": {
     "krea2": {
-      "prepare": "krea2.mjs",
+      "prepare": "native:krea2",
       "render": "krea2.py",
       "files": [
-        "krea2.mjs",
         "krea2.py",
         "krea2-workflow.py",
         "krea2-worker.py",
@@ -125,7 +124,7 @@
       ],
       "config": "krea2.json",
       "describe": "krea2.py",
-      "snapshot": "krea2.mjs"
+      "snapshot": "native:krea2"
     }
   }
 }

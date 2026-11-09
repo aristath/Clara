@@ -7,7 +7,7 @@ if (!playbook.runId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(playbook.runId))
 	throw new Error("Video generation requires a durable playbook run ID")
 const runDir = join(playbook.cwd, playbook.runId)
 mkdirSync(runDir, { recursive: true })
-const request = JSON.parse(await run("files.mjs", { cwd: runDir, env: { OPERATION: "prepare" } }))
+const request = JSON.parse(await run("native:video", { cwd: runDir, env: { OPERATION: "prepare" } }))
 let startFrame = request.args.start_frame
 if (request.model === "wan-remix" && !startFrame) {
 	const receipt = JSON.parse(
@@ -23,7 +23,7 @@ if (request.model === "wan-remix" && !startFrame) {
 }
 const source = startFrame ? await videoSource(startFrame) : null
 const args = JSON.parse(
-	await run("files.mjs", {
+	await run("native:video", {
 		cwd: runDir,
 		env: {
 			OPERATION: "compose",

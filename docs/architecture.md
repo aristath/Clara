@@ -8,7 +8,8 @@ presence application APIs, together with events, todos, calendar projections and
 cooking tool policy. One embedded agenda composition serves their remaining
 Node callers. Go owns tool execution, host-wide resource leases, live run state,
 activity and transcript transports. Go also executes JavaScript playbooks and their
-modules. Node retains physical callback handles, the playbook queue supervisor and
+modules. Bundled generation preparation, reference planning and identity selection
+also run in Go. Node retains physical callback handles, the playbook queue supervisor and
 service/device hosts scheduled for later handoffs. Clients share the same contracts. Inference and auxiliary
 services keep their separate process lifecycles.
 

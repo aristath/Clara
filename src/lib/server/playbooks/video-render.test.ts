@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { completeVideo, renderVideo, videoOrigin } from "./video-render"
 import type { ToolJob } from "../tools/jobs/store"
-import { runJavascriptHelper } from "./javascript-test-helper"
+import { runNativeHelper } from "./javascript-test-helper"
 import { mkdtempSync, rmSync, readFileSync } from "node:fs"
 import { submitVideo, videoJobStatus, type VideoRequest } from "../integrations/videogen"
 import { saveAssetFile, getAsset } from "../chat/assets"
@@ -63,10 +63,10 @@ vi.mock("../chat/media-catalog", async (original) => ({
 	mediaCatalog: () => ({ update: vi.fn() }),
 }))
 const signal = new AbortController().signal
-const script = resolve("data/playbooks/generate-clara-video/files.mjs")
+const script = resolve("data/playbooks/generate-clara-video")
 function shell<T = Record<string, unknown>>(operation: string, inputs: Record<string, unknown>, cwd: string): T {
 	return JSON.parse(
-		runJavascriptHelper(script, cwd, {
+		runNativeHelper("video", script, cwd, {
 			...process.env,
 			OPERATION: operation,
 			...Object.fromEntries(

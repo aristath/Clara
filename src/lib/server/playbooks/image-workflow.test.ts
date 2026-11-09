@@ -1,4 +1,4 @@
-import { runJavascriptHelper } from "./javascript-test-helper"
+import { runNativeHelper } from "./javascript-test-helper"
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, cpSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -8,10 +8,10 @@ beforeEach(() => {
 	cwd = mkdtempSync(join(tmpdir(), "clara-image-workflow-"))
 })
 afterEach(() => rmSync(cwd, { recursive: true, force: true }))
-const script = resolve("data/playbooks/generate-clara-image/files.mjs")
-function call(operation: string, env: Record<string, unknown>, file = script) {
+const definitionDir = resolve("data/playbooks/generate-clara-image")
+function call(operation: string, env: Record<string, unknown>, directory = definitionDir) {
 	return JSON.parse(
-		runJavascriptHelper(file, cwd, {
+		runNativeHelper("image", directory, cwd, {
 			...process.env,
 			OPERATION: operation,
 			...Object.fromEntries(
@@ -146,7 +146,7 @@ it("resolves presets, applies only their adjustable strength, and adds keywords 
 it("uses presets for edits and freezes their definitions for queued work and regeneration", () => {
 	const folder = join(cwd, "presets")
 	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
-	const entry = join(folder, "files.mjs")
+	const entry = folder
 	const request = call(
 		"prepare",
 		{
@@ -240,7 +240,6 @@ it("preserves appearance details supplied in the prompt", () => {
 it("selects a different implementation entirely through playbook files", async () => {
 	const folder = join(cwd, "playbook")
 	mkdirSync(folder)
-	copyFileSync(script, join(folder, "files.mjs"))
 	copyFileSync(resolve("data/playbooks/generate-clara-image/tools.json"), join(folder, "tools.json"))
 	writeFileSync(
 		join(folder, "recipe.json"),
@@ -269,7 +268,7 @@ it("selects a different implementation entirely through playbook files", async (
 		join(folder, "render.mjs"),
 		`import {writeFileSync} from 'node:fs';import {resolve} from 'node:path';writeFileSync('image.png',Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=','base64'));console.log(JSON.stringify({path:resolve('image.png'),mimeType:'image/png',parameters:{implementation:'fixture'}}))`,
 	)
-	const entry = join(folder, "files.mjs")
+	const entry = folder
 	const request = call("prepare", { prompt: "Alternate" }, entry)
 	const result = call("compose", { REQUEST: request }, entry)
 	const { generateImage } = await import("../integrations/imagegen")
@@ -286,12 +285,14 @@ it("selects a different implementation entirely through playbook files", async (
 it("keeps queued preparation bound to its frozen scripts and definitions", () => {
 	const folder = join(cwd, "editable")
 	cpSync(resolve("data/playbooks/generate-clara-image"), folder, { recursive: true })
-	const entry = join(folder, "files.mjs")
+	const entry = folder
 	const request = call("prepare", { prompt: "Frozen scene", adapters: [] }, entry)
-	writeFileSync(join(folder, "krea2.mjs"), "throw new Error('Changed implementation')")
 	const recipe = JSON.parse(readFileSync(join(folder, "recipe.json"), "utf8")) as {
 		models: Record<string, { steps: number }>
+		pipelines: Record<string, { prepare: string }>
 	}
+	writeFileSync(join(folder, "changed.mjs"), "throw new Error('Changed implementation')")
+	recipe.pipelines.krea2.prepare = "changed.mjs"
 	recipe.models.krea.steps = 31
 	writeFileSync(join(folder, "recipe.json"), JSON.stringify(recipe))
 	const result = call("compose", { REQUEST: request, RUN_ID: "queued" }, entry)
@@ -338,14 +339,14 @@ it("freezes only selected definitions and weights from a large editable catalog"
 	}
 	writeFileSync(join(folder, "adapters.json"), JSON.stringify(entries))
 	writeFileSync(join(folder, "krea2.json"), JSON.stringify(config))
-	const prepared = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
+	const prepared = call("prepare", { prompt: "Scene" }, folder)
 	const pipeline = prepared.pipeline as { sources: Record<string, string> }
 	expect(JSON.parse(pipeline.sources["adapters.json"])).toHaveLength(2)
 	expect(Object.keys((JSON.parse(pipeline.sources["krea2.json"]) as typeof config).weights)).toHaveLength(5)
 	expect(JSON.stringify(prepared).length).toBeLessThan(100000)
 	// A selected entry cannot change after preparation, even when its catalog is edited.
 	writeFileSync(join(folder, "adapters.json"), "[]")
-	expect(call("compose", { REQUEST: prepared, RUN_ID: "large" }, join(folder, "files.mjs"))).toMatchObject({
+	expect(call("compose", { REQUEST: prepared, RUN_ID: "large" }, folder)).toMatchObject({
 		prompt: "Scene\n\nArt Deco watercolor style",
 	})
 })
@@ -364,16 +365,12 @@ it("honors model-specific defaults and rejects incompatible selections before re
 	}[]
 	catalog.find((entry) => entry.id === "darkbrush")!.models = ["krea"]
 	writeFileSync(join(folder, "adapters.json"), JSON.stringify(catalog))
-	const request = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
-	expect(call("compose", { REQUEST: request, RUN_ID: "model" }, join(folder, "files.mjs"))).toMatchObject({
+	const request = call("prepare", { prompt: "Scene" }, folder)
+	expect(call("compose", { REQUEST: request, RUN_ID: "model" }, folder)).toMatchObject({
 		adapters: [{ id: "darkbrush", strength: 0.6 }],
 	})
 	expect(() =>
-		call(
-			"prepare",
-			{ prompt: "Scene", model: "krea2", adapters: [{ id: "darkbrush" }] },
-			join(folder, "files.mjs"),
-		),
+		call("prepare", { prompt: "Scene", model: "krea2", adapters: [{ id: "darkbrush" }] }, folder),
 	).toThrow("incompatible")
 })
 
@@ -402,7 +399,7 @@ it("combines style, content and scene presets, loading shared adapters once with
 		},
 	)
 	writeFileSync(file, JSON.stringify(presets))
-	const entry = join(folder, "files.mjs")
+	const entry = folder
 	const prepared = call(
 		"prepare",
 		{
@@ -461,7 +458,7 @@ it("accepts override-only presets and adapters", () => {
 			},
 		]),
 	)
-	const entry = join(folder, "files.mjs")
+	const entry = folder
 	const request = call("prepare", { prompt: "Scene", presets: [{ id: "private-combination", strength: 0.8 }] }, entry)
 	expect(call("compose", { REQUEST: request, RUN_ID: "override" }, entry)).toMatchObject({
 		prompt: "Scene\n\ncustom scene",
@@ -497,16 +494,12 @@ it("reads orientation sizes and their default from editable frozen JSON", () => 
 	config.defaults.orientation = "portrait"
 	config.orientations.portrait = { width: 800, height: 1280 }
 	writeFileSync(file, JSON.stringify(config))
-	const request = call("prepare", { prompt: "Scene" }, join(folder, "files.mjs"))
+	const request = call("prepare", { prompt: "Scene" }, folder)
 	config.orientations.portrait = { width: 768, height: 1344 }
 	writeFileSync(file, JSON.stringify(config))
-	const result = call("compose", { REQUEST: request, RUN_ID: "orientation" }, join(folder, "files.mjs"))
+	const result = call("compose", { REQUEST: request, RUN_ID: "orientation" }, folder)
 	expect(result).toMatchObject({ width: 800, height: 1280 })
-	const restored = call(
-		"compose",
-		{ REQUEST: { ...request, saved: result }, RUN_ID: "again" },
-		join(folder, "files.mjs"),
-	)
+	const restored = call("compose", { REQUEST: { ...request, saved: result }, RUN_ID: "again" }, folder)
 	expect(restored).toMatchObject({ width: 800, height: 1280 })
 })
 

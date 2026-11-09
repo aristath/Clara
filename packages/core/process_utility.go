@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	media "github.com/aristath/go-media"
+	"github.com/aristath/go-playbook-runtime/helpers"
 	javascript "github.com/aristath/go-playbook-runtime/javascript"
 	process "github.com/aristath/go-process-runtime"
 )
@@ -28,6 +29,9 @@ func ProcessUtility() (bool, error) {
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--cleanup-workspace" {
 		return true, media.CleanupWorkspace(os.Args[2])
+	}
+	if handled, err := helpers.ProcessUtility(); handled {
+		return true, err
 	}
 	return javascript.ProcessUtility()
 }

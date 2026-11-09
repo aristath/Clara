@@ -7,7 +7,7 @@ if (!playbook.runId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(playbook.runId))
 	throw new Error("Reference planning requires a durable playbook run ID")
 const runDir = join(playbook.cwd, playbook.runId)
 mkdirSync(runDir, { recursive: true })
-const request = JSON.parse(await run("files.mjs", { cwd: runDir, env: { OPERATION: "prepare" } }))
+const request = JSON.parse(await run("native:references", { cwd: runDir, env: { OPERATION: "prepare" } }))
 const counts = []
 for (const entity of request.entities) {
 	const result = await toolResult("media_list", {
@@ -25,7 +25,7 @@ const settingImages = JSON.parse(
 	await runPlaybook("identity-seeds", { prompt: request.prompt, person: "house", purpose: "home-setting" }),
 )
 const allocation = JSON.parse(
-	await run("files.mjs", {
+	await run("native:references", {
 		cwd: runDir,
 		env: {
 			OPERATION: "allocate",
@@ -49,7 +49,7 @@ for (const entity of allocation.entities) {
 	selected.push({ ...entity, images })
 }
 writeFileSync(join(runDir, "selected-entities.json"), JSON.stringify(selected))
-await run("files.mjs", {
+await run("native:references", {
 	cwd: runDir,
 	env: {
 		OPERATION: "compose",

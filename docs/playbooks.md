@@ -249,7 +249,7 @@ identity-seeds/
 ├── playbook.json
 ├── select-images.md
 ├── select-setting.md
-└── files.mjs
+└── select-dogs.md
 ```
 
 For a research pipeline, the same structure can include prompts and several
@@ -364,9 +364,15 @@ user's media library. Ordinary text and JSON outputs retain their existing forma
 
 ### `run(file, options)`
 
-Runs a helper process and returns its stdout as text. `.js` and `.mjs` use Node,
-`.py` uses `python`, and `.sh` uses `sh`. Other extensions fall back to Node.
+Runs a helper process and returns its stdout as text. `.js` and `.mjs` use the
+Go-hosted JavaScript engine, `.py` uses `python`, and `.sh` uses `sh`. Other
+extensions use the same JavaScript engine.
 A nonzero exit code fails the helper and includes stderr in the error.
+
+The bundled workflows use `native:image`, `native:video`, `native:references`
+and `native:identity` for their Go preparation helpers. These calls retain the
+same working-directory, environment, timeout and checkpoint behavior. They run
+before application startup in the existing Core executable and open no stores.
 
 Relative files are resolved in the definition folder. The default child
 working directory is the playbook's resolved `cwd`. A relative `options.cwd`
@@ -384,7 +390,7 @@ Children inherit the orchestrator environment and its inputs. They also receive
 `process.env` in the orchestrator carry into later `run()` calls; per-call `env`
 values override them. A child cannot change its parent's environment.
 
-Use stdout for results, for example `JSON.stringify(result)` in Node or
+Use stdout for results, for example `JSON.stringify(result)` in JavaScript or
 `json.dumps(result)` in Python. Diagnostic output belongs on stderr if the
 caller will parse stdout as JSON.
 

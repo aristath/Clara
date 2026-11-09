@@ -15,11 +15,32 @@ import (
 // Retain the old engine's exact canonical-consumer interruption boundaries.
 // Browser observation is deliberately not used as publication acknowledgement.
 func TestNativePlaybookResumeRetainsHelperOutputAfterWorkspaceCleanup(t *testing.T) {
+	for _, native := range []bool{false, true} {
+		t.Run(fmt.Sprintf("native=%v", native), func(t *testing.T) { playbookResumeRetainsHelperOutput(t, native) })
+	}
+}
+
+func playbookResumeRetainsHelperOutput(t *testing.T, native bool) {
 	f := nativeScriptFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("resume dispatched inference") })
 	h := f.pump.x.handler
-	nativePlaybookProcessTransport(t, h, nil)
+	helperCalls := 0
+	nativePlaybookProcessTransport(t, h, func(effect, result *j.Object) error {
+		helperCalls++
+		if native {
+			request := objectValue(effect.Get("request"))
+			args := values(request.Get("args"))
+			executable, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			if len(args) != 3 || args[0] != "--playbook-helper" || args[1] != "identity" || request.Get("file") != executable || request.Get("replaceEnv") != true {
+				t.Error("bundled helper did not use the native utility", request)
+			}
+		}
+		return nil
+	})
 	dir := stringValue(objectValue(f.request.Get("playbook")).Get("cwd"))
-	for name, source := range map[string]string{
+	files := map[string]string{
 		"playbook.js": `const fs=require("node:fs"),path=require("node:path");
 const dir=path.join(playbook.cwd,playbook.runId);
 fs.mkdirSync(dir,{recursive:true});
@@ -29,7 +50,20 @@ fs.rmSync(dir,{recursive:true,force:true});`,
 appendFileSync(process.env.COUNTER,"x");
 writeFileSync("result.json",'{"images":["seed"]}');
 console.log('{"images":["seed"]}');`,
-	} {
+	}
+	expected := "{\"images\":[\"seed\"]}\n"
+	if native {
+		expected = "[{\"id\":\"seed\"}]\n"
+		files["playbook.js"] = `const fs=require("node:fs"),path=require("node:path");
+const dir=path.join(playbook.cwd,playbook.runId);
+fs.mkdirSync(dir,{recursive:true});
+fs.writeFileSync(path.join(dir,"available-images.json"),'[{"id":"seed","description":"Seed"}]');
+fs.writeFileSync(path.join(dir,"selected-image-ids.json"),'["seed"]');
+fs.writeFileSync(path.join(dir,"resolved-images.json"),'[{"id":"seed"}]');
+await run("native:identity",{cwd:dir,env:{OPERATION:"save-result",COUNT:"1"}});
+fs.rmSync(dir,{recursive:true,force:true});`
+	}
+	for name, source := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -64,13 +98,13 @@ console.log('{"images":["seed"]}');`,
 				return nil
 			},
 		})
-		if attempt == 0 && !errors.Is(err, stopped) || attempt == 1 && err != nil || completed != "{\"images\":[\"seed\"]}\n" {
+		if attempt == 0 && !errors.Is(err, stopped) || attempt == 1 && err != nil || completed != expected {
 			t.Fatal("canonical replay changed the final helper output", err, completed)
 		}
 		counter, readErr := os.ReadFile(filepath.Join(dir, "counter"))
 		_, workErr := os.Stat(filepath.Join(dir, "run"))
 		_, checkpointErr := os.Stat(checkpoint)
-		if readErr != nil || string(counter) != "x" || !os.IsNotExist(workErr) || attempt == 0 && checkpointErr != nil || attempt == 1 && !os.IsNotExist(checkpointErr) {
+		if (!native && (readErr != nil || string(counter) != "x")) || helperCalls != 1 || !os.IsNotExist(workErr) || attempt == 0 && checkpointErr != nil || attempt == 1 && !os.IsNotExist(checkpointErr) {
 			t.Fatal("replay repeated the helper or lost its checkpoint/cleanup", attempt, readErr, string(counter), workErr, checkpointErr)
 		}
 	}

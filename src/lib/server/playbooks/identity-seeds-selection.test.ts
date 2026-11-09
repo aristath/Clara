@@ -1,10 +1,10 @@
-import { runJavascriptHelper } from "./javascript-test-helper"
+import { runNativeHelper } from "./javascript-test-helper"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterEach, beforeEach, expect, it } from "vitest"
 
-const helper = resolve("data/playbooks/identity-seeds/files.mjs")
+const helper = resolve("data/playbooks/identity-seeds")
 let cwd: string
 const images = [
 	{ id: "image-a", description: "Frontal portrait" },
@@ -19,7 +19,7 @@ afterEach(() => rmSync(cwd, { recursive: true, force: true }))
 
 function run(operation: string, purpose = "character"): unknown {
 	return JSON.parse(
-		runJavascriptHelper(helper, cwd, {
+		runNativeHelper("identity", helper, cwd, {
 			...process.env,
 			OPERATION: operation,
 			PURPOSE: purpose,

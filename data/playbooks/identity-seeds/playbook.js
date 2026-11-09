@@ -42,7 +42,7 @@ for (;;) {
 // in the run folder rather than being passed through subprocess environment vars.
 writeFileSync(join(runDir, "available-images.json"), JSON.stringify(available))
 const prepared = JSON.parse(
-	await run("files.mjs", { cwd: runDir, env: { ...selectionEnv, KIND: kind, OPERATION: "prepare" } }),
+	await run("native:identity", { cwd: runDir, env: { ...selectionEnv, KIND: kind, OPERATION: "prepare" } }),
 )
 const selectionFile = purpose === "character" ? "selected-image-ids.json" : "setting-selection.json"
 if (purpose === "home-setting" && prepared.candidates.length === 0) {
@@ -56,7 +56,7 @@ if (purpose === "home-setting" && prepared.candidates.length === 0) {
 	writeFileSync(join(runDir, "selection-response.txt"), response.data.output)
 }
 const selected = JSON.parse(
-	await run("files.mjs", { cwd: runDir, env: { ...selectionEnv, OPERATION: "read-selection" } }),
+	await run("native:identity", { cwd: runDir, env: { ...selectionEnv, OPERATION: "read-selection" } }),
 )
 const images = []
 for (const id of selected) {
@@ -88,5 +88,5 @@ for (const id of selected) {
 }
 writeFileSync(join(runDir, "resolved-images.json"), JSON.stringify(images))
 // The final helper's result is checkpointed before this run folder is removed.
-await run("files.mjs", { cwd: runDir, env: { ...selectionEnv, OPERATION: "save-result" } })
+await run("native:identity", { cwd: runDir, env: { ...selectionEnv, OPERATION: "save-result" } })
 rmSync(runDir, { recursive: true, force: true })

@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/aristath/go-playbook-runtime/helpers"
 	javascript "github.com/aristath/go-playbook-runtime/javascript"
 	process "github.com/aristath/go-process-runtime"
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -21,6 +22,13 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == "--child" {
 		if process.Child() != nil {
 			os.Exit(127)
+		}
+		return
+	}
+	if handled, err := helpers.ProcessUtility(); handled {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
 		}
 		return
 	}

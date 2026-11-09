@@ -18,7 +18,7 @@ owned video attachments and reproducible settings.
 
 Call `generate_video` with `prompt`. The tool runs `generate-clara-video`; its
 editable `tools.json` supplies the schema and instructions. The playbook runs
-`files.mjs` to prepare the request, then submits a private durable render job.
+the native Go helper to prepare the request, then submits a private durable render job.
 Its editable [recipe](../data/playbooks/generate-clara-video/recipe.json) defines
 the default model, subjects and settings for each model. Optional arguments
 override these defaults. The initial default is `wan-remix`: 576×320, 49 frames,
