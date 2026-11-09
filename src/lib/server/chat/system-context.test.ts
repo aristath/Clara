@@ -146,7 +146,8 @@ it("keeps permitted guidance stable while TODOs, events and the note become empt
 		fixtureSession(chatStore(), "stable-state")
 		const input = { settings, workspace: "/tmp", sessionId: "stable-state" }
 		const empty = await prepareSystemContext({ ...input, workingMemory: '{"content":""}' })
-		todoId = (await todos.createItem({ title: "TODO_ENTRY" })).id
+		todoId = (await todos.createItem({ title: "TODO_ENTRY", dueAt: new Date(Date.now() + 3600000).toISOString() }))
+			.id
 		eventId = (await events.createItem({ title: "EVENT_ENTRY", at: new Date(Date.now() + 3600000).toISOString() }))
 			.id
 		const filled = await prepareSystemContext({ ...input, workingMemory: '{"content":"NOTE_ENTRY"}' })
@@ -160,7 +161,7 @@ it("keeps permitted guidance stable while TODOs, events and the note become empt
 			expect(filled.runtime!()).toContain(marker)
 			expect(cleared.runtime!()).not.toContain(marker)
 		}
-		expect(empty.runtime!()).toContain("No open TODO reminders.")
+		expect(empty.runtime!()).toContain("No overdue reminders or reminders due in the next 24 hours.")
 		expect(empty.runtime!()).toContain("No calendar events included in this request.")
 	} finally {
 		if (todoId !== undefined) todos.deleteItem(todoId)

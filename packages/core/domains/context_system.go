@@ -53,6 +53,7 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 	meta, _ := j.Decode([]byte(stringValue(session.Get("meta"))))
 	classification := conversations.ContextMetadata(objectValue(meta))
 	mode := stringValue(classification.Get("mode"))
+	runtimeInput := input.Copy().Merge(j.New("brief", mode == "chat" && (input.Get("kind") == "chat" || truthy(input.Get("sessionId")))))
 	autonomy, worker := objectValue(classification.Get("autonomy")), objectValue(classification.Get("worker"))
 	inner := classification.Get("innerThought") == true
 	template, err := chatcontext.LoadContextTemplate(h.root, h.appRoot, mode)
@@ -129,9 +130,9 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 			}
 		}
 		if todos {
-			values.Set("TODOS", h.contextTodos(ctx))
+			values.Set("TODOS", h.contextTodos(ctx, runtimeInput))
 		}
-		values.Set("ROOM", h.contextRoom(ctx, user, setting, input))
+		values.Set("ROOM", h.contextRoom(ctx, user, setting, runtimeInput))
 		if inner {
 			path := filepath.Join(h.root, "INNER_THOUGHT.md")
 			content, readErr := readContextText(path)
@@ -155,10 +156,11 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 				}
 			}
 		}
-		if events, readErr := h.contextEvents(ctx, nil); readErr == nil {
+		if events, readErr := h.contextEvents(ctx, runtimeInput); readErr == nil {
 			values.Set("EVENTS", events)
 		} else {
 			log.Printf("event context lookup skipped: %v", readErr)
+			values.Set("EVENTS", "Calendar events are temporarily unavailable; existing events were not changed.")
 		}
 	}
 	if ctx.Err() != nil {
@@ -169,6 +171,9 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 
 func (h *Handler) contextRoom(ctx context.Context, user string, setting, input *j.Object) string {
 	q := j.New("op", "context", "usersRoot", filepath.Join(h.root, "users"), "user", user, "defaultUser", h.defaultUser, "limit", settings.PresenceContextLimit(setting.Get("presenceContextMessages")))
+	if input.Get("brief") == true && contextNumber(q.Get("limit")) > 0 {
+		q.Set("limit", float64(5))
+	}
 	reply := identity.RunPresence(q)
 	if reply.Get("dates") != nil {
 		if dates, err := h.contextProvider(ctx, user, "presence-dates", reply); err == nil {
@@ -204,15 +209,70 @@ func (h *Handler) contextRoom(ctx context.Context, user string, setting, input *
 	return room
 }
 
-func (h *Handler) contextTodos(ctx context.Context) string {
+func (h *Handler) contextTodos(ctx context.Context, input *j.Object) string {
 	fields := j.New("options", j.New("done", false, "archived", false))
 	value, err := h.agendaRunContext(ctx, "todos", "query", fields)
 	if err != nil {
 		return "Shared TODO reminders are temporarily unavailable; no items were changed."
 	}
 	items := values(value)
+	brief := input.Get("brief") == true
+	dueTimes := map[float64]float64{}
+	if brief {
+		now := float64(time.Now().UnixMilli())
+		if input.Get("now") != nil {
+			now = contextNumber(input.Get("now"))
+		}
+		dated, events := []any{}, []any{}
+		for _, entry := range items {
+			item := objectValue(entry)
+			if truthy(item.Get("dueAt")) {
+				dated = append(dated, item)
+				events = append(events, j.New("id", item.Get("id"), "title", item.Get("title"), "at", item.Get("dueAt"), "duration", "PT0S"))
+			}
+		}
+		var bounds any
+		var boundsErr error
+		if len(events) > 0 {
+			// The date owner uses a subprocess: batch the ordinary path.
+			bounds, boundsErr = h.dateQuery(ctx, j.New("operation", "bounds", "events", events))
+		}
+		selected := []any{}
+		for index, entry := range dated {
+			item := objectValue(entry)
+			var bound *j.Object
+			if rows := values(bounds); boundsErr == nil && len(rows) == len(dated) {
+				bound = objectValue(rows[index])
+			} else {
+				// Isolate a damaged date without losing the other reminders.
+				one, err := h.dateQuery(ctx, j.New("operation", "bounds", "events", []any{events[index]}))
+				if rows := values(one); err == nil && len(rows) == 1 {
+					bound = objectValue(rows[0])
+				}
+			}
+			due := now
+			if bound != nil {
+				due = contextNumber(bound.Get("startEpochMs"))
+			}
+			// An unreadable date keeps its concise reminder available for repair.
+			if due <= now+float64(24*time.Hour/time.Millisecond) {
+				selected = append(selected, item)
+				dueTimes[contextNumber(item.Get("id"))] = due
+			}
+		}
+		items = selected
+	}
 	slices.SortStableFunc(items, func(a, b any) int {
 		x, y := objectValue(a), objectValue(b)
+		if brief {
+			xDue, yDue := dueTimes[contextNumber(x.Get("id"))], dueTimes[contextNumber(y.Get("id"))]
+			if xDue < yDue {
+				return -1
+			}
+			if xDue > yDue {
+				return 1
+			}
+		}
 		delta := contextNumber(y.Get("createdAt")) - contextNumber(x.Get("createdAt"))
 		if delta == 0 {
 			delta = contextNumber(y.Get("id")) - contextNumber(x.Get("id"))
@@ -231,11 +291,17 @@ func (h *Handler) contextTodos(ctx context.Context) string {
 			break
 		}
 		item := objectValue(entry)
-		row := j.New("id", item.Get("id"), "title", item.Get("title"), "description", item.Get("description"))
+		row := j.New("id", item.Get("id"), "title", item.Get("title"))
+		if !brief {
+			row.Set("description", item.Get("description"))
+		}
 		if truthy(item.Get("dueAt")) {
 			row.Set("due", item.Get("dueAt"))
 		}
 		lines = append(lines, string(j.Encode(row)))
+	}
+	if brief && len(lines) == 0 {
+		return "No overdue reminders or reminders due in the next 24 hours. Other open TODOs remain available through todo_query."
 	}
 	return strings.Join(lines, "\n")
 }
@@ -247,8 +313,9 @@ func (h *Handler) contextEvents(ctx context.Context, input *j.Object) (string, e
 	}
 	lines := []string{}
 	warnings := []string{}
+	brief := input.Get("brief") == true
 	for _, past := range []bool{true, false} {
-		if past && input.Get("includePast") == false || !past && input.Get("includeUpcoming") == false {
+		if past && (brief || input.Get("includePast") == false) || !past && input.Get("includeUpcoming") == false {
 			continue
 		}
 		from, to := now, now+14*24*60*60*1000
@@ -256,6 +323,10 @@ func (h *Handler) contextEvents(ctx context.Context, input *j.Object) (string, e
 			from, to = now-14*24*60*60*1000, now-1
 		}
 		fields := j.New("eventsDirectory", filepath.Join(h.root, "shared/events"), "from", float64(from), "to", float64(to), "limit", float64(10), "descending", past, "startsOnly", !past)
+		if brief {
+			fields.Set("to", float64(now+int64(24*time.Hour/time.Millisecond)))
+			fields.Set("startsOnly", false)
+		}
 		for _, key := range []string{"eventsDirectory", "eventHandle"} {
 			if input.Get(key) != nil {
 				fields.Set(key, input.Get(key))
@@ -297,10 +368,10 @@ func (h *Handler) contextEvents(ctx context.Context, input *j.Object) (string, e
 				parts = append(parts, "recurring=true")
 			}
 			body := stringValue(item.Get("title"))
-			if description := j.Trim(stringValue(item.Get("description"))); description != "" {
+			if description := j.Trim(stringValue(item.Get("description"))); !brief && description != "" {
 				body += ": " + description
 			}
-			if meta := objectValue(item.Get("metadata")); len(meta.Keys()) > 0 {
+			if meta := objectValue(item.Get("metadata")); !brief && len(meta.Keys()) > 0 {
 				body += " metadata=" + string(j.Encode(meta))
 			}
 			lines = append(lines, fmt.Sprintf("- (%s) %s", strings.Join(parts, " "), body))

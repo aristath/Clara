@@ -354,7 +354,7 @@ Thought-session guidance from `@/INNER_THOUGHT.md` or the shipped default. Avail
 
 ### `{{TODOS}}`
 
-The latest ten incomplete, unarchived shared TODOs, ordered by creation time and ID descending. Each line is a JSON object with ID, title, description and an optional due date. Reloaded each generation; completed/archived items disappear. Empty when there are no open items or the session is denied TODO query access. Unreadable storage produces an availability notice. This is reminder context, not a new instruction, mandatory agenda or an exhaustive task list. Stored TODOs are unchanged; discover their tools for older items and details.
+Ordinary chats receive up to ten overdue reminders or reminders due within the next 24 hours, ordered by due time. Each line contains only ID, title and due date. Undated and later TODOs remain available through tools. An unreadable date retains its concise reminder for inspection. Private modes retain the latest ten incomplete, unarchived shared TODOs, with descriptions, ordered by creation time and ID descending. Reloaded each generation; completed/archived items disappear. Denied sessions receive no TODO data. Unreadable storage produces an availability notice rather than an empty list. This is reminder context, not a new instruction, mandatory agenda or an exhaustive task list. Stored TODOs are unchanged.
 
 ### `{{TODOS_AVAILABLE}}`
 
@@ -391,11 +391,11 @@ Boolean automatic-recall master switch for chats; empty/false in tool/playbook p
 
 ### `{{EVENTS}}`
 
-Formatted past/upcoming occurrence sections within 14 days on either side of now, at most ten each. Includes event identities and metadata, without the common Events heading. Empty if no occurrences, provider failure, or tool/playbook call; failures are logged.
+Ordinary chats receive up to ten ongoing or upcoming occurrences in the next 24 hours, with event identities, titles and timing. Descriptions, sync metadata and past events are omitted from this routine projection; full details remain available through tools. Private modes and explicit event-context queries retain past/upcoming occurrence sections within 14 days on either side of now, at most ten each, with descriptions and metadata. No common Events heading is included. Empty if no occurrences or a tool/playbook call; provider failures produce an availability notice and are logged.
 
 ### `{{ROOM}}`
 
-Current profile's configured recent unique presence entries, newest first with saved ISO UTC timestamps to whole seconds, plus optional cached outside weather. Timestamps remain stable as time passes. Contains data/status lines without the common presence instructions. Empty for tool/playbook calls. Empty/disabled/unavailable presence has explicit status lines; missing weather is omitted.
+Ordinary chats receive the five latest presence entries, plus optional cached outside weather. Private modes retain the current profile's configured recent unique presence entries. A configured zero still disables presence context. Entries use saved ISO UTC timestamps to whole seconds, which remain stable as time passes. Contains data/status lines without the common presence instructions. Empty for tool/playbook calls. Empty/disabled/unavailable presence has explicit status lines; missing weather is omitted.
 
 ### `{{DISCOVERY_TOOL_NAMES}}`
 

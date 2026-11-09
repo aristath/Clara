@@ -190,7 +190,7 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	if err != nil {
 		return nil, nil, err
 	}
-	// Newest source claims duplicate memories first, as in the predecessor.
+	// Rank new evidence by the newest source, without relocating earlier injections.
 	for a, b := 0, len(messages)-1; a < b; a, b = a+1, b-1 {
 		messages[a], messages[b] = messages[b], messages[a]
 	}
@@ -229,9 +229,8 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	for _, message := range current {
 		eligible[contextNumber(message.Get("id"))] = chatcontext.RecallSource(message)
 	}
-	result := []any{}
-	memories := map[float64][]any{}
-	seen := map[string]bool{}
+	candidates, fallback := []any{}, []any{}
+	initialAnchors := map[string]float64{}
 	for index, message := range messages {
 		id := contextNumber(message.Get("id"))
 		if eligible[id] != sources[id] {
@@ -242,7 +241,7 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 			if previous[id] == nil {
 				continue
 			}
-			items = cachedRecall(previous[id])
+			fallback = append(fallback, cachedRecall(previous[id])...)
 		} else {
 			batch := objectValue(batches[index])
 			items = append(items, values(batch.Get("items"))...)
@@ -254,22 +253,76 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 				}
 				for _, item := range cachedRecall(previous[id]) {
 					if !ids[stringValue(objectValue(item).Get("id"))] {
-						items = append(items, item)
+						fallback = append(fallback, item)
 					}
 				}
 			}
-			unique := []any{}
-			for _, item := range items {
-				mid := stringValue(objectValue(item).Get("id"))
-				if !seen[mid] {
-					seen[mid] = true
-					unique = append(unique, item)
-				}
-			}
-			items = unique
 		}
-		memories[id] = items
-		result = append(result, []any{id, items})
+		for _, item := range items {
+			mid := stringValue(objectValue(item).Get("id"))
+			if _, exists := initialAnchors[mid]; !exists {
+				initialAnchors[mid] = id
+			}
+		}
+		candidates = append(candidates, items...)
+	}
+	// Fresh evidence takes precedence over outage copies from any source.
+	candidates = append(candidates, fallback...)
+	byID := map[string]*j.Object{}
+	for _, item := range candidates {
+		memory := objectValue(item)
+		if id := stringValue(memory.Get("id")); byID[id] == nil {
+			byID[id] = memory
+		}
+	}
+	result := []any{}
+	memories := map[float64][]any{}
+	seen := map[string]bool{}
+	latestID := float64(0)
+	for _, message := range messages {
+		id := contextNumber(message.Get("id"))
+		if eligible[id] != sources[id] || err != nil && previous[id] == nil {
+			continue
+		}
+		if latestID == 0 {
+			latestID = id
+		}
+		memories[id] = []any{}
+		for _, item := range previous[id] {
+			oldMemory := objectValue(item)
+			mid := stringValue(oldMemory.Get("id"))
+			if fresh := byID[mid]; fresh != nil && !seen[mid] {
+				// Scores and retrieval paths can change while the record does not.
+				// Preserve the exact earlier block unless its evidence changed.
+				memory := fresh
+				if j.DeepEqual(fresh.Get("content"), oldMemory.Get("content")) {
+					memory = oldMemory
+				}
+				memories[id] = append(memories[id], memory)
+				seen[mid] = true
+			}
+		}
+	}
+	if latestID != 0 {
+		for _, item := range candidates {
+			mid := stringValue(objectValue(item).Get("id"))
+			if !seen[mid] {
+				anchor := latestID
+				if len(old.sources) == 0 {
+					if initial := initialAnchors[mid]; memories[initial] != nil {
+						anchor = initial
+					}
+				}
+				memories[anchor] = append(memories[anchor], byID[mid])
+				seen[mid] = true
+			}
+		}
+	}
+	for _, message := range messages {
+		id := contextNumber(message.Get("id"))
+		if items, ok := memories[id]; ok {
+			result = append(result, []any{id, items})
+		}
 	}
 	if err == nil {
 		h.recallMu.Lock()

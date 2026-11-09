@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	chatcontext "github.com/aristath/go-chat-context"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -31,6 +32,79 @@ func recallFixture(t *testing.T) (*Handler, *j.Object) {
 	}
 	fields.Set("settings", j.New("memoryContext", j.New("enabled", true)))
 	return h, fields
+}
+
+func TestContextRecallKeepsExistingBlocksAndAppendsNewEvidence(t *testing.T) {
+	h, fields := recallFixture(t)
+	var phase atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Messages []string `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+			t.Error(err)
+		}
+		results := []any{}
+		for _, text := range input.Messages {
+			items := []any{}
+			if phase.Load() != 3 {
+				content := "Unchanged record"
+				if phase.Load() == 2 {
+					content = "Corrected record"
+				}
+				items = append(items, j.New("id", "shared", "content", content, "score", float64(phase.Load())/10+0.5))
+			}
+			if phase.Load() > 0 && text == "First source" {
+				// Even evidence newly found through old history belongs in the new suffix.
+				items = append(items, j.New("id", "new", "content", "Newly discovered evidence"))
+			}
+			results = append(results, j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", items))
+		}
+		_ = json.NewEncoder(w).Encode(j.New("results", results))
+	}))
+	defer server.Close()
+	objectValue(fields.Get("settings")).Set("songyaBaseUrl", server.URL)
+	lookup := func(value any, source float64) []any {
+		for _, row := range values(value) {
+			pair := values(row)
+			if pair[0] == source {
+				return values(pair[1])
+			}
+		}
+		return nil
+	}
+	value, state, err := h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil || len(lookup(value, 2)) != 1 {
+		t.Fatal(value, err)
+	}
+	original := chatcontext.Recollection(float64(2), objectValue(lookup(value, 2)[0]))
+	if _, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "append", "role", "user", "content", "Third source", "requestId", "third", "now", float64(3000)))); err != nil {
+		t.Fatal(err)
+	}
+	// Exercise restored run state as well as the process-local cache.
+	h.recalls = nil
+	fields.Set("recallState", state)
+	phase.Store(1)
+	value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil || len(lookup(value, 2)) != 1 || len(lookup(value, 3)) != 1 || len(lookup(value, 1)) != 0 {
+		t.Fatal(value, err)
+	}
+	if block := chatcontext.Recollection(float64(2), objectValue(lookup(value, 2)[0])); !j.DeepEqual(original, block) {
+		t.Fatal("unchanged memory moved or its relevance changed", original, block)
+	}
+	if objectValue(lookup(value, 3)[0]).Get("id") != "new" {
+		t.Fatal("new evidence was inserted into earlier history", value)
+	}
+	phase.Store(2)
+	value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil || objectValue(lookup(value, 2)[0]).Get("content") != "Corrected record" {
+		t.Fatal("record correction was hidden", value, err)
+	}
+	phase.Store(3)
+	value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil || len(lookup(value, 2)) != 0 || len(lookup(value, 3)) != 1 {
+		t.Fatal("complete recall retained removed evidence", value, err)
+	}
 }
 
 func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *testing.T) {

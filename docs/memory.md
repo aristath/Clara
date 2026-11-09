@@ -69,8 +69,13 @@ ownership scope. Songya owns embedding generation, thresholds, direct/connected
 counts, searched/returned types and bounded relationship traversal.
 
 Clara consumes Songya's results without applying its own relevance policy. It
-retains conversation selection, newest-occurrence deduplication and general
-context-window handling. Direct matches retain cosine similarity; connected
+retains conversation selection, stable injection deduplication and general
+context-window handling. Existing recollections retain their position, ordering,
+and serialized relevance metadata while their source and evidence are unchanged.
+New evidence is appended after the latest selected message, including evidence
+newly found through older history. A fresh match on a newer message does not move
+an existing block. Changed record content is refreshed in place; deselected or
+edited sources cannot retain old injections. Direct matches retain cosine similarity; connected
 context retains its origin and path, without a fabricated semantic score.
 Recollections remain projections beside source messages, separate from the
 stored transcript. Incomplete/outage refreshes retain clearly marked previous

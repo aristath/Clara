@@ -17,7 +17,7 @@ beforeAll(async () => {
 	await saveSoulDefinition(coreSoul("SOUL_MARKER"), 0)
 	await saveIdentity("user", "USER_MARKER", 0)
 	presenceStore().write("ROOM_MARKER", "fixture")
-	await getTodoHandle().createItem({ title: "TODO_MARKER" })
+	await getTodoHandle().createItem({ title: "TODO_MARKER", dueAt: new Date(Date.now() + 3600000).toISOString() })
 	await getEventHandle().createItem({ title: "EVENT_MARKER", at: new Date(Date.now() + 3600000).toISOString() })
 	writeFileSync(join(CLARA_DIR, "INNER_THOUGHT.md"), "INNER_MARKER")
 })

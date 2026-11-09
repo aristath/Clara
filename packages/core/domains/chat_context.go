@@ -204,7 +204,7 @@ func (c *chatExecutionContext) refresh(omitted float64, newThought bool) error {
 	if err != nil {
 		return err
 	}
-	frame, err := c.h.systemContext(c.ctx, c.user, j.New("directory", c.directory, "sessionId", c.session, "settings", c.settings, "workspace", c.workspace,
+	frame, err := c.h.systemContext(c.ctx, c.user, j.New("kind", "chat", "directory", c.directory, "sessionId", c.session, "settings", c.settings, "workspace", c.workspace,
 		"newThought", newThought, "followUp", newThought && c.body.Get("followUp") == true, "agent", c.agent, "forcedSkill", c.skill,
 		"additionalSystemPrompt", objectValue(objectValue(c.classification.Get("worker")).Get("system")).Get("systemPrompt"), "workingMemory", state.Get("value"),
 		"omittedMessages", c.initialOmissions+omitted, "permissionScope", c.exposure.scope, "visibleTools", toolDefinitionNames(visible), "availableTools", toolDefinitionNames(available), "discoveryToolNames", []any{"tools_list"}, "mcpHandles", c.exposure.handles))
