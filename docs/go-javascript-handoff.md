@@ -1,8 +1,8 @@
 # JavaScript playbook execution
 
-The M4.2 implementation is integrated with the qualified M4.1 callbacks and
-stream correction. The TS predecessor is `0f30d6c1`. Final combined qualification,
-main integration and deployment remain pending.
+M4.2 is complete in runtime revision `87f2f2dd`, integrated with M4.1 callbacks
+and stream visibility. The TS predecessor is `0f30d6c1`. The exact integrated
+source passed qualification and the shared production release described below.
 M4.1 owns execution callbacks and their durable results; M4.2 owns JavaScript
 evaluation. M4.3 owns bundled helper rewrites, M4.4 provider orchestration and
 M4.5 the final queue-supervisor handoff.
@@ -116,12 +116,18 @@ results, buffer-overflow facts, exit codes and cancellation. Filesystem operatio
 reuse shared storage, including append, symlink-parent and trailing-directory
 semantics. Empty paths cannot select the working directory.
 
-The final callback and stream dependency `6d02a65d` passed the normal gate:
-3,581 application tests and 164 browser tests, plus native race/vet/filesystem,
-types, lint, documentation and build checks. The final combined retirement
-candidate still requires its complete clean review round and normal gate.
+All four source reviews were clear on the unchanged integrated tree
+`4d53dd1603bc0c7ca6a4dcf8c65ee1f323868ec6`, including an independent repeat
+review after the final cleanup. The normal Node 24 gate passed 3,529 application
+tests and 166 browser tests (two existing application skips and one browser skip),
+plus native race/vet/filesystem, types and build checks.
+Final qualification also corrected compaction source identity: the original
+canonical message supplies the stored fingerprint, while a separate normalized
+projection supplies model segments. Image/video store-and-scheduler regressions
+prove that the accepted summary is saved once and subsequent ticks do not repeat
+inference. The exact final source passed the normal gate.
 
-## Remaining boundaries and release
+## Remaining boundaries
 
 The separate image-provider orchestration in `integrations/imagegen.ts` still
 selects Node for custom JavaScript render scripts; the deployed image renderer is
@@ -129,7 +135,8 @@ Python. That physical executor belongs to M4.4. Bundled helper source rewrites
 belong to M4.3, and the final queue/supervisor transfer belongs to M4.5. This
 implementation does not claim a Node-free application.
 
-Deploy only the qualified integrated revision, after useful active work settles.
-Preserve customized workflows and canonical data. Verify the exact loaded
-artifacts, health, affected JavaScript workflow and served assets once, then stop.
-Record release evidence and complete task-owned cleanup before marking M4.2 done.
+## Production release
+
+M4.2 is complete in runtime revision `87f2f2dd`. Release verification covers
+root and module JavaScript, recursive helpers, shell commands, filesystem and
+environment behavior, canonical completion and console delivery.

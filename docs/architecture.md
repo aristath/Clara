@@ -104,8 +104,9 @@ Go starts before legacy and remains available until legacy finishes draining.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
   planning, shared codec publication, reference discovery and HTTP streaming in
-  Go Core. Node retains generation/playbook execution, speech, preset
-  editing/playback and the physical cleanup executor until their later handoffs.
+  Go Core. Node retains generation provider callbacks, the playbook queue
+  supervisor, speech, preset editing/playback and the physical cleanup executor
+  until their later handoffs. Go owns playbook execution and JavaScript evaluation.
 
 Routes validate HTTP input and delegate to services. Tools wrap those services;
 they do not create separate storage ownership. In-memory state supports active
@@ -132,7 +133,7 @@ previews and tool/playbook calls share native rendering and selection;
 structured conversation projection and tool schemas remain outside Markdown.
 [Native tool exposure](../packages/core/domains/chat_exposure.go) presents discovery
 and opens operational schema groups. Execution uses its exact selected binding.
-Remaining playbook loops still use their TS turn/exposure adapters until M4.
+Native playbook model loops reuse the Go response, context and tool owners.
 Go owns [saved results, attachments, checkpoints and result recovery](go-result-recovery-handoff.md).
 Remaining TS callers pass data to those owners; failure continuations and queued
 input share the native admission and execution owner. Go also owns title requests,

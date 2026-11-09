@@ -320,40 +320,28 @@ is no longer the chat execution or resource-admission authority.
 
 ### M4 — Complete playbook execution, including JavaScript
 
-Native playbook storage, validation, interpretation, coordination and queue policy
-already exist. The integrated M4.1/M4.2 candidate moves registered execution and
-callbacks into Go and executes root JavaScript and module helpers through the
-same native executable. Its final combined qualification and release are pending;
-the existing Node queue and physical/data adapters retain their later boundaries.
+M4.1 and M4.2 are integrated in runtime revision `87f2f2dd`. Go owns registered
+playbook execution, callbacks and root/module JavaScript evaluation. The existing
+Node queue supervisor and physical/data adapters retain their later boundaries;
+this does not complete M4 as a whole.
 
-Qualified M4.1 dependency `6d02a65d`
-includes the callback/parity and run-stream visibility corrections.
-See the [execution handoff](go-playbook-execution-handoff.md).
+All four reviews, including an independent repeat round, were clear on integrated
+tree `4d53dd1603bc0c7ca6a4dcf8c65ee1f323868ec6`. Normal Node 24 hooks passed
+3,529 application tests and 166 browser tests, native race/vet/filesystem, types,
+and build. Two existing application tests and one browser test remain skipped.
 
-The M4.2 candidate removes the Node VM
-execution graph after porting the meaningful predecessor coverage. The actual
-79-case identity/image/video workflow suite passes, including interruption and
-cancellation; final same-source reviews, the combined gate and deployment remain.
-See the [JavaScript handoff](go-javascript-handoff.md).
-
-- [ ] **M4.1** Move model, shell, tool, nested-playbook and media callbacks,
-      execution actions, run streams and cancellation into Go. Retain existing
-      run/step/output/checkpoint formats, admission, permissions and accepted results.
-      JavaScript engine replacement remains M4.2; coordinate shared callback/runtime
-      boundaries and consume only qualified committed dependencies.
-      [Execution ownership and remaining implementation](go-playbook-execution-handoff.md).
-- [ ] **M4.2** Inventory JavaScript playbook behavior actually used by bundled and
-      customized deployed workflows. Cover async helpers, module loading, filesystem
-      access and the exposed `prompt`, `run`, `tool`, `magi`, `playbook`, `finish` and
-      image/video helpers. Preserve required behavior currently provided by Node's
-      `vm`, `require`, `process` and related globals; choose the smallest compatible
-      Go-hosted execution approach from that inventory. Do not declare completion
-      while a Node subprocess still runs the scripts.
-      Coordinate the JavaScript/callback boundary with M4.1; consume only its
-      qualified committed changes before final integrated qualification.
-      [JavaScript handoff](go-javascript-handoff.md) records the actual script
-      inventory, native boundary and preparation evidence; application integration
-      and release are still pending.
+- [x] **M4.1** Move model, shell, tool, nested-playbook and media callbacks,
+      execution actions, run streams and cancellation into Go. Existing
+      run/step/output/checkpoint formats, admission, permissions and accepted
+      results are preserved in the shared M4.1/M4.2 release.
+      [Execution ownership and release proof](go-playbook-execution-handoff.md).
+- [x] **M4.2** Inventory and implement the JavaScript behavior actually used by
+      bundled and customized deployed workflows, including async helpers, module
+      loading, filesystem access and the exposed application helpers. Root scripts
+      and recursive JavaScript helpers execute through the Go-hosted runtime;
+      the Node evaluator and its unused execution graph are removed after porting
+      meaningful predecessor coverage.
+      [JavaScript inventory, ownership and release proof](go-javascript-handoff.md).
 - [ ] **M4.3** Replace Node dependencies in bundled `.mjs` helpers for
       `generate-clara-image`, `generate-clara-video`, `generation-references`,
       `identity-seeds`. Preserve user-customized copied recipes
@@ -529,7 +517,7 @@ release record; this document should remain a usable checklist.
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
 | M3 | Complete: M3.1-M3.8 | `1d8e46eb` (M3.7/M3.8) | Native race, unit and browser checks | Queue dispatch, deduplication, settlement, background titles and recall |
-| M4                   | Planned; inventory JS compatibility early                                  | —                                                          | —                                                                                                        | —                                                                                           |
+| M4.1-M4.2 | Complete; M4.3-M4.5 pending | `87f2f2dd` | Native race, application and browser checks | Native JavaScript, canonical completion and console delivery |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |

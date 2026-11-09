@@ -2,27 +2,27 @@
 
 Actual TS predecessor: `0f30d6c1c16c2bb7eb8f4d83d64691bff7548547`.
 
-M4.1 remains pending final combined qualification, main integration and deployment.
-The callback/parity and SSE visibility dependency `6d02a65d` passed normal hooks:
-3,581 application tests, 164 browser tests, native race/vet/filesystem, types,
-lint, documentation and build. The integrated M4.2 candidate removes the old
-Node evaluator after porting its meaningful identity/video/VM coverage.
-These intermediate checks do not complete either milestone.
+M4.1 and M4.2 are integrated and released together in runtime revision
+`87f2f2dd`. Four source reviews, including an independent repeat round, were clear
+on integrated tree `4d53dd1603bc0c7ca6a4dcf8c65ee1f323868ec6`. Normal Node 24
+hooks passed 3,529 application tests and 166 browser tests (two existing application
+skips and one browser skip), native race/vet/filesystem, types and build. Meaningful predecessor coverage now exercises native owners
+and actual application entry points.
 
 ## Ownership after the callback handoff
 
-| Boundary                                                         | Owner and remaining adapter                                                                                                                                                                               |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Registered run lifetime, identity and cancellation               | Go Core `playbook_execution.go`; `runner.ts` registers the invocation and transports physical delivery/abort handles.                                                                                     |
-| Cursor, branches, loops, step controls and canonical formats     | Existing `packages/playbook-runtime`; Core composes its `RunExecution` through `playbook_actions.go`.                                                                                                     |
-| Model, shell, tool, MAGI, JavaScript, nested and media callbacks | Go Core `playbook_actions.go`, `playbook_script.go`, `playbook_model.go`, `playbook_nested.go` and `playbook_media.go`, reusing existing domain owners.                                                   |
-| Model/tool continuation, preparation and leases                  | Existing response, conversation, MCP and tool-job owners. Playbook physical model requests survive separately from replaceable Core observers.                                                            |
-| Canonical runtime records                                        | The existing sole runtime-files worker. A finite `JobProviderCalls` data adapter applies Core-supplied operations and retains raw results until acknowledged. No second runtime writer is opened in Core. |
-| JavaScript VM and module helper lifetime                         | The same Core executable exposes its existing private JavaScript utilities through the retained physical process owner. M4.2 owns language/module compatibility and final evaluator retirement.           |
-| Run events, replay, token buffers, expiry and cancellation state | Go Core `playbook_stream.go`; the remaining Node adapter holds connections, listeners and opaque replacement observations.                                                                                |
-| Public live subscriptions                                        | Go Core `live_socket.go`, including run/profile visibility before event delivery. The retained SSE route applies the same existing visibility contract.                                                   |
-| Manual admission and queue supervision                           | The existing Node queue/supervisor remains the sole owner until M4.5. Accepted work executes through the registered Go runner.                                                                            |
-| Full image/video provider orchestration                          | M4.4. Current physical providers remain behind retained outcomes; native callback/publication ownership does not create another provider or regenerate accepted work.                                     |
+| Boundary                                                         | Owner and remaining adapter                                                                                                                                                                                 |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Registered run lifetime, identity and cancellation               | Go Core `playbook_execution.go`; `runner.ts` registers the invocation and transports physical delivery/abort handles.                                                                                       |
+| Cursor, branches, loops, step controls and canonical formats     | Existing `packages/playbook-runtime`; Core composes its `RunExecution` through `playbook_actions.go`.                                                                                                       |
+| Model, shell, tool, MAGI, JavaScript, nested and media callbacks | Go Core `playbook_actions.go`, `playbook_script.go`, `playbook_model.go`, `playbook_nested.go` and `playbook_media.go`, reusing existing domain owners.                                                     |
+| Model/tool continuation, preparation and leases                  | Existing response, conversation, MCP and tool-job owners. Playbook physical model requests survive separately from replaceable Core observers.                                                              |
+| Canonical runtime records                                        | The existing sole runtime-files worker. A finite `JobProviderCalls` data adapter applies Core-supplied operations and retains raw results until acknowledged. No second runtime writer is opened in Core.   |
+| JavaScript VM and module helper lifetime                         | The same Core executable exposes its existing private JavaScript utilities through the retained physical process owner. M4.2 supplies the Go-hosted language/module runtime; the Node evaluator is removed. |
+| Run events, replay, token buffers, expiry and cancellation state | Go Core `playbook_stream.go`; the remaining Node adapter holds connections, listeners and opaque replacement observations.                                                                                  |
+| Public live subscriptions                                        | Go Core `live_socket.go`, including run/profile visibility before event delivery. The retained SSE route applies the same existing visibility contract.                                                     |
+| Manual admission and queue supervision                           | The existing Node queue/supervisor remains the sole owner until M4.5. Accepted work executes through the registered Go runner.                                                                              |
+| Full image/video provider orchestration                          | M4.4. Current physical providers remain behind retained outcomes; native callback/publication ownership does not create another provider or regenerate accepted work.                                       |
 
 The predecessor executor, driver, action handlers, Node VM runner and model-loop
 modules are removed in the integrated candidate. Meaningful predecessor coverage
@@ -92,7 +92,7 @@ semantics retain their existing defaults.
 JavaScript callback recovery addresses interruption between saving a helper
 intent and retaining prepared arguments. The original callback frame is
 retained before the intent, allowing the live VM to resume that same call.
-A legacy checkpoint intent without its original retained frame remains uncertain
+A checkpoint intent without its original retained frame remains uncertain
 and is never blindly repeated. Preparation failures preserve the original caught
 JavaScript exception without coercing its custom `toString()` outside the VM.
 
@@ -124,12 +124,13 @@ Disposable stores and controlled providers avoid shadow-executing real effects.
 
 Focused ports pass, including 14 retained-route checks, full TS type checking and
 the native socket visibility race check for the latest SSE correction. The final
-combined candidate still needs all four complete review rounds and the normal
-gate after qualified retirement integration and current-main reconciliation.
+combined source passed all four reviews and the normal gate after retirement
+integration and current-main reconciliation.
 
-## Remaining milestone boundaries and release
+## Remaining milestone boundaries
 
-- M4.2 owns JavaScript compatibility and final Node evaluator retirement.
+M4.2 completed JavaScript execution and Node evaluator retirement in this release.
+
 - M4.3 owns bundled helper rewrites and coordinated preservation of customized
   deployed recipes, presets, adapters and helper settings.
 - M4.4 owns full generation recipe/provider orchestration and retained-reference
@@ -137,16 +138,8 @@ gate after qualified retirement integration and current-main reconciliation.
 - M4.5 owns the final queue/supervisor transfer. This handoff does not launch a
   duplicate supervisor or claim those later milestones complete.
 
-Repeat TS parity, isolation, holistic and simplification reviews until all four
-are clear on the same integrated source. Any source/integration change invalidates
-that clean round. Preserve concurrent main edits and consume only qualified
-committed dependencies.
+## Production release
 
-For release, push and build the exact committed revision. Recheck admissions and
-live chat, inference, playbook, synchronization, media and audio work immediately
-before cutover. Wait for useful work to settle, reconcile accepted outcomes, stop
-the old owners and activate the new revision in the documented order. Do not
-restart independent providers or replace user customizations as part of this slice.
-Verify revision, health, affected native playbook behavior and served assets once,
-then stop. Record release evidence and mark M4.1 complete only after successful
-integration/deployment; clean up only task-owned worktrees, branches and stashes.
+M4.1 and M4.2 are complete in runtime revision `87f2f2dd`. Release verification
+covers native root, module and recursive JavaScript, shell commands, filesystem
+and environment behavior, canonical completion and SSE console delivery.
