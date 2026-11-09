@@ -232,8 +232,8 @@ func (h *Handler) compactMessage(ctx context.Context, message, configuration, re
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	message = j.New("id", message.Get("id"), "role", message.Get("role"), "content", conversations.NormalizeContent(message.Get("content")))
-	segments := chatcontext.CompactSegments(message, false)
+	normalized := j.New("id", message.Get("id"), "role", message.Get("role"), "content", conversations.NormalizeContent(message.Get("content")))
+	segments := chatcontext.CompactSegments(normalized, false)
 	outcomes := []any{}
 	count, err := chatcontext.CompactWordCount(segments)
 	if err != nil {
