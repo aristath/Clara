@@ -1,7 +1,8 @@
 # Generation orchestration ownership
 
 Scope: M4.4. TS predecessor: `67874fb5a9507f6520112388a827fd5149c5c8c7`.
-Implementation is undergoing qualification; this document is not release proof.
+Runtime release `eb0b41e19beace5e0e0769a5274f774e1de5f2f6` is integrated,
+pushed, built and verified on production. The release record below completes M4.4.
 
 ## Current boundary
 
@@ -83,5 +84,23 @@ processes and a disposable video API; it no longer replaces whole renderers.
 Deletion fixtures exercise lost acknowledgement/completion, corrupted intents,
 retained/missing physical receipts, shared backends and independent repair.
 
-Full gates, final integrated reviews and release verification remain required.
-M4.5 is unfinished.
+All four final reviews were clear on integrated tree
+`42db53456538a9e00d6c634448f94bede86e8c7e`. Normal Node 24 hooks passed
+3,468 application tests and 166 browser tests, native race/vet/filesystem, types,
+shared contracts, lint, documentation and production build checks. Two existing
+application skips and one existing browser skip remain. M4.5 is unfinished.
+
+## Production release
+
+Runtime `eb0b41e1` was built, deployed and verified. Cutover waited for active work
+to finish before stopping the previous owners. Loaded artifacts, authenticated
+LLM/audio health, served shell/client assets and the native image/video catalog
+passed verification.
+
+Controlled native generation and public regeneration preserved frozen scripts,
+recipe, seed and PNG bytes without provider generation calls. Recovery retained
+successful checks and accepted generation identities. Customized workflows and
+memory source records were preserved. Task cleanup is complete.
+
+This subsequent documentation record does not require another runtime restart.
+The final queue/supervisor transfer remains M4.5.

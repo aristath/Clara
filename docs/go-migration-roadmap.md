@@ -353,12 +353,17 @@ and build. Two existing application tests and one browser test remain skipped.
       lint, docs and build. One controlled native-helper workflow verified all four
       families, exact loaded artifacts, health, console/results and served assets.
       [Helper ownership, qualification and release proof](go-playbook-helpers-handoff.md).
-- [ ] **M4.4** Move image/video recipe/provider orchestration, generation and
+- [x] **M4.4** Move image/video recipe/provider orchestration, generation and
       regeneration, output/asset publication and retained-reference cleanup. Keep
       provider effects and local publication separate so repair does not regenerate
       an already accepted output. Reuse native media and process owners.
-      Implementation, reviews, qualification and release remain pending.
-      [Generation ownership and qualification](go-generation-handoff.md).
+      Complete: runtime `eb0b41e1` is merged, built, deployed and verified;
+      predecessor `67874fb5`. Four clean reviews and normal application, browser,
+      native, type, lint, documentation and build checks passed. Controlled native
+      generation and public regeneration preserved frozen scripts, seed and bytes
+      without provider generation calls. Customized workflows and memory source
+      records were preserved. Task cleanup is complete.
+      [Generation ownership and release proof](go-generation-handoff.md).
 - [ ] **M4.5** Transfer the playbook supervisor/queue once, then exercise manual,
       queued, nested, model/tool, image/video and interrupted runs. Prove restart and
       cancellation preserve useful outputs and do not repeat confirmed effects.
@@ -527,7 +532,8 @@ release record; this document should remain a usable checklist.
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
 | M3 | Complete: M3.1-M3.8 | `1d8e46eb` (M3.7/M3.8) | Native race, unit and browser checks | Queue dispatch, deduplication, settlement, background titles and recall |
 | M4.1-M4.2 | Complete | `87f2f2dd` | Native race, application and browser checks | Native JavaScript, canonical completion and console delivery |
-| M4.3 | Complete; M4.4-M4.5 pending | `c3e92133` | Native race, application and browser checks | Native preparation helpers for image, video, references and identity |
+| M4.3 | Complete | `c3e92133` | Native race, application and browser checks | Native preparation helpers for image, video, references and identity |
+| M4.4 | Complete; M4.5 pending | `eb0b41e1` | Native race, application and browser checks | Frozen generation, public regeneration, publication and recovery |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
