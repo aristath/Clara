@@ -1,8 +1,9 @@
 # M4.3 bundled preparation helpers
 
+Completed in runtime release `c3e9213383d8b047fa4abc47989c99aee4a40ba2`.
 Pinned JS/TS predecessor: `90238150cf748e3c5c50f7b480371fa161e9f7e0`.
-Implementation is in progress; final reviews, normal qualification, integration,
-customized-copy reconciliation and deployment remain required.
+The qualified source is merged, pushed, built, deployed and verified. M4.4 provider
+orchestration and M4.5 queue supervision remain separate, unfinished milestones.
 
 ## Ownership
 
@@ -44,7 +45,14 @@ original scripts. Existing helper assertions invoke the native utility; actual
 assembled workflow checks cover identity, image/video, nested runs, cancellation
 and Core replacement without repeated accepted generation.
 
-Final same-source parity, isolation, holistic and simplification reviews and the
-normal commit gate are pending. Mark the roadmap item complete only after the
-qualified source is integrated, pushed, built, deployed and briefly verified, with
-task-owned cleanup complete.
+Parity, isolation, holistic and simplification reviews were repeated until all
+four were clear on unchanged tree `94a8f0f9952e21b124fb81f0e2b67fb4d4b72163`.
+Main integration was a content-identical fast-forward. Normal Node 24 hooks passed
+3,529 application tests (two existing skips), 166 browser tests (one existing skip),
+native race/vet/filesystem checks, types, lint, documentation and production build.
+
+## Production release
+
+M4.3 is complete in runtime revision `c3e92133`. Release verification covers
+native preparation helpers for image, video, references and identity, canonical
+results and console delivery.

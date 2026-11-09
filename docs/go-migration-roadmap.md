@@ -342,11 +342,17 @@ and build. Two existing application tests and one browser test remain skipped.
       the Node evaluator and its unused execution graph are removed after porting
       meaningful predecessor coverage.
       [JavaScript inventory, ownership and release proof](go-javascript-handoff.md).
-- [ ] **M4.3** Replace Node dependencies in bundled `.mjs` helpers for
+- [x] **M4.3** Replace Node dependencies in bundled `.mjs` helpers for
       `generate-clara-image`, `generate-clara-video`, `generation-references`,
       `identity-seeds`. Preserve user-customized copied recipes
       and helper settings; coordinate with their owner before updating live copies.
-      [Helper ownership and qualification](go-playbook-helpers-handoff.md).
+      Runtime release `c3e92133`
+      is merged, pushed, built, deployed and verified; predecessor `90238150`.
+      Four clean reviews on unchanged tree `94a8f0f9`; normal hooks passed
+      3,529 application and 166 browser tests, native race/vet/filesystem, types,
+      lint, docs and build. One controlled native-helper workflow verified all four
+      families, exact loaded artifacts, health, console/results and served assets.
+      [Helper ownership, qualification and release proof](go-playbook-helpers-handoff.md).
 - [ ] **M4.4** Move image/video recipe/provider orchestration, generation and
       regeneration, output/asset publication and retained-reference cleanup. Keep
       provider effects and local publication separate so repair does not regenerate
@@ -518,7 +524,8 @@ release record; this document should remain a usable checklist.
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
 | M3 | Complete: M3.1-M3.8 | `1d8e46eb` (M3.7/M3.8) | Native race, unit and browser checks | Queue dispatch, deduplication, settlement, background titles and recall |
-| M4.1-M4.2 | Complete; M4.3-M4.5 pending | `87f2f2dd` | Native race, application and browser checks | Native JavaScript, canonical completion and console delivery |
+| M4.1-M4.2 | Complete | `87f2f2dd` | Native race, application and browser checks | Native JavaScript, canonical completion and console delivery |
+| M4.3 | Complete; M4.4-M4.5 pending | `c3e92133` | Native race, application and browser checks | Native preparation helpers for image, video, references and identity |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
