@@ -1,3 +1,4 @@
+import { testTokenCount } from "../../../server/test-tokenizer"
 import { createServer } from "node:http"
 import { once } from "node:events"
 import { describe, expect, it } from "vitest"
@@ -12,6 +13,11 @@ describe("LLM streaming transport", () => {
 				body += chunk.toString()
 			})
 			request.on("end", () => {
+				if (request.url === "/api/token-count") {
+					response.writeHead(200, { "content-type": "application/json" })
+					response.end(JSON.stringify(testTokenCount(JSON.parse(body))))
+					return
+				}
 				received.push({ priority: request.headers["x-inference-priority"], body: JSON.parse(body) as unknown })
 				response.writeHead(200, { "content-type": "application/json" })
 				response.end(JSON.stringify({ choices: [{ message: { content: "ready" } }] }))
@@ -26,6 +32,7 @@ describe("LLM streaming transport", () => {
 			model: "test",
 			messages: [{ role: "user" as const, content: "Same prompt" }],
 			stream: false as const,
+			max_tokens: 128,
 		}
 		try {
 			await createChatCompletion(client, body)
@@ -38,7 +45,12 @@ describe("LLM streaming transport", () => {
 		}
 	})
 	it("uses thirty-minute idle limits and streams a response delayed after headers", async () => {
-		const server = createServer((_request, response) => {
+		const server = createServer((request, response) => {
+			if (request.url === "/api/token-count") {
+				response.writeHead(200, { "content-type": "application/json" })
+				response.end(JSON.stringify({ tokens: 128, contextWindow: 200000 }))
+				return
+			}
 			response.writeHead(200, { "Content-Type": "text/event-stream" })
 			response.flushHeaders()
 			setTimeout(() => {

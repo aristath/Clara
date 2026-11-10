@@ -210,7 +210,10 @@ templates and reload the user daemon when changing this ordering. Node shutdown
 stops admissions and drains useful playbook work before closing its callback
 listener and integrations. A Go-only restart reattaches to the retained native
 execution lifetime and remaining Node physical invocations; it does not preserve
-Go-owned foreground model connections.
+Go-owned foreground model connections. Automation model requests retain their
+original physical identity in the native provider, and calendar synchronization
+reconciles accepted remote writes against its existing pending link. Both services
+start directly in Go Core; restarting the legacy Node host does not stop them.
 
 The host and retained execution toolbox both need ICU 78's `libicui18n`, `libicuuc`
 and `libicudata` runtime libraries. Provision them before activating the native

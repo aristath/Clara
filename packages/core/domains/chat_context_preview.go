@@ -36,8 +36,8 @@ func (h *Handler) previewChatContext(ctx context.Context, user string, body *j.O
 	for index, message := range messages.current {
 		references[index] = messages.references[objectValue(message)]
 	}
-	selected, err := frame.Project(messages.current, j.New("tools", tools, "recollections", c.assembled.Get("recollections"),
-		"references", references, "tokenLimit", window-chatcontext.Margin(window)-chatcontext.Reserve(window, nil)))
+	selected, err := frame.ProjectCounted(messages.current, j.New("tools", tools, "recollections", c.assembled.Get("recollections"),
+		"references", references, "tokenLimit", window-chatcontext.Margin(window)-chatcontext.Reserve(window, nil)), h.contextTokenCounter(ctx, j.New("settings", c.settings, "frame", c.frame)))
 	if err != nil {
 		return nil, err
 	}

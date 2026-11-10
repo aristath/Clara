@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	calendar "github.com/aristath/go-calendar"
@@ -15,6 +16,7 @@ import (
 )
 
 type agendaObservation struct {
+	CalendarSync      json.RawMessage                        `json:"calendarSync,omitempty"`
 	Automations       storage.DirectoryObservations          `json:"automations"`
 	AutomationRecords map[string]map[string]bool             `json:"automationRecords"`
 	Owner             string                                 `json:"owner"`
@@ -28,7 +30,18 @@ type agendaObservation struct {
 func (h *Handler) agendaCheckpoint() *j.Object {
 	h.agendaStateMu.Lock()
 	defer h.agendaStateMu.Unlock()
-	state := wireObject(agendaObservation{Automations: h.agenda.Automations.Checkpoint(), AutomationRecords: h.agenda.Automations.KnownRecords(), Events: h.agenda.Events.Checkpoint(), Todos: h.agenda.Todos.Checkpoint(), EventRecords: h.agenda.Events.KnownRecords(), TodoRecords: h.agenda.Todos.KnownRecords()})
+	calendarState := h.calendarSyncGuard
+	h.calendarSyncMu.Lock()
+	service := h.calendarSync
+	h.calendarSyncMu.Unlock()
+	if service != nil {
+		calendarState = j.New().Merge(calendarState).Merge(j.New("status", service.Status()))
+	}
+	var calendarData json.RawMessage
+	if calendarState != nil {
+		calendarData = j.Encode(calendarState)
+	}
+	state := wireObject(agendaObservation{CalendarSync: calendarData, Automations: h.agenda.Automations.Checkpoint(), AutomationRecords: h.agenda.Automations.KnownRecords(), Events: h.agenda.Events.Checkpoint(), Todos: h.agenda.Todos.Checkpoint(), EventRecords: h.agenda.Events.KnownRecords(), TodoRecords: h.agenda.Todos.KnownRecords()})
 	encoded := string(j.Encode(state))
 	if encoded != h.agendaStateJSON {
 		h.agendaVersion++
@@ -52,6 +65,13 @@ func (h *Handler) observeAgenda(value any) error {
 	h.agenda.Todos.Observe(observation.Todos)
 	h.agenda.Events.ObserveRecords(observation.EventRecords)
 	h.agenda.Todos.ObserveRecords(observation.TodoRecords)
+	if len(observation.CalendarSync) > 0 {
+		calendarState, err := j.Decode(observation.CalendarSync)
+		if err != nil {
+			return err
+		}
+		h.observeCalendarSync(objectValue(calendarState))
+	}
 	return nil
 }
 
@@ -97,6 +117,9 @@ func (h *Handler) agendaCall(ctx context.Context, input *j.Object) *j.Object {
 	reply, err := j.Decode(data)
 	if err != nil {
 		return j.New("error", err.Error())
+	}
+	if (q.Get("domain") == "events" || q.Get("domain") == "todos") && containsString([]string{"create", "update", "delete", "enqueue"}, stringValue(q.Get("op"))) {
+		h.wakeAutomations(true)
 	}
 	return j.New("result", reply, "agenda", h.agendaCheckpoint())
 }
@@ -335,6 +358,18 @@ func agendaMutation(q *j.Object) bool {
 // Library handles keep independent caches, but the application's canonical
 // event store is one shared view for HTTP, tools, sync and the legacy runtime.
 func (h *Handler) canonicalAgenda(q *j.Object) {
+	if q.Get("domain") == "automations" {
+		root, err := filepath.Abs(stringValue(q.Get("directory")))
+		if err == nil {
+			relative, err := filepath.Rel(filepath.Join(h.root, "users"), root)
+			parts := strings.Split(relative, string(filepath.Separator))
+			if err == nil && len(parts) == 2 && parts[1] == "automations" {
+				if user, err := h.userID(parts[0]); err == nil && user == parts[0] {
+					q.Set("handle", "native")
+				}
+			}
+		}
+	}
 	canonical, _ := filepath.Abs(filepath.Join(h.root, "shared/events"))
 	same := func(value any) bool {
 		path, ok := value.(string)

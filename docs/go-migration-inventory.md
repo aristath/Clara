@@ -265,6 +265,14 @@ Calendar/todo HTTP and tool callbacks share agendaQuery. Date/recurrence, canoni
 `events/store.ts`, `todos/context.ts`, `todos/engine.ts`, `todos/outbox.ts`, `todos/store.ts`,
 `todos/types.ts`
 
+M5.1 candidate update: automation application APIs, activity subscriptions,
+runtime supervision and calendar MCP synchronization now have native Core owners.
+The replaced `src/lib/server/automations/`, automation tool adapter and automation
+HTTP modules are removed in the candidate. See the
+[handoff](go-automation-runtime-handoff.md) for current scope and qualification;
+this does not mark the milestone integrated or released. The baseline file lists
+below remain historical inventory, not a claim that those paths still execute.
+
 ### G11 — Calendar provider synchronization
 
 **Target:** M5.1. **Existing owner/boundary:** calendar/sync in agenda; external Evolution MCP.

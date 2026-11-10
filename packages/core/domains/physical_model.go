@@ -82,13 +82,17 @@ func physicalCompletion(ctx context.Context, templates string, effect *j.Object)
 	}
 	started := time.Now()
 	var completion any
-	err := response.Execute(ctx, j.New("client", effect.Get("client"), "params", effect.Get("params"),
-		"templateDirectory", templates, "options", j.New("maxRetries", 0)), func(event *j.Object) error {
+	execute, options := response.Execute, j.New("maxRetries", 0)
+	if effect.Get("kind") == "automation-completion" {
+		execute, options = response.ExecuteCompletion, j.New()
+	}
+	err := execute(ctx, j.New("client", effect.Get("client"), "params", effect.Get("params"),
+		"templateDirectory", templates, "options", options), func(event *j.Object) error {
 		if event.Get("type") == "result" {
 			completion = event.Get("result")
 		}
 		return nil
-	}, nil)
+	}, func(*j.Object) (*j.Object, error) { return j.New(), nil })
 	if err != nil {
 		return physicalFailure(err)
 	}
@@ -103,7 +107,8 @@ func (p *ExecutionProvider) subconsciousActive() bool {
 	calls := []*physicalCall{}
 	for _, value := range p.calls.calls.Values() {
 		call := value.(*physicalCall)
-		if objectValue(call.input.Get("effect")).Get("kind") == "subconscious-completion" {
+		kind := objectValue(call.input.Get("effect")).Get("kind")
+		if kind == "subconscious-completion" || kind == "automation-completion" {
 			calls = append(calls, call)
 		}
 	}

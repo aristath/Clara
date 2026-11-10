@@ -1,3 +1,4 @@
+import { testTokenCount } from "./test-tokenizer"
 import { createServer, type ServerResponse } from "node:http"
 
 export interface TestModelInput {
@@ -11,6 +12,13 @@ export async function startTestModelServer(
 ) {
 	const server = createServer((request, response) => {
 		void (async () => {
+			if (request.url === "/api/token-count") {
+				let body = ""
+				for await (const chunk of request) body += String(chunk)
+				response.setHeader("Content-Type", "application/json")
+				response.end(JSON.stringify(testTokenCount(JSON.parse(body), 262144)))
+				return
+			}
 			if (request.url === "/v1/models" || request.url === "/api/models" || request.url === "/api/aliases") {
 				response.setHeader("Content-Type", "application/json")
 				response.end(

@@ -19,7 +19,7 @@ import (
 func TestNativeToolModelRetainsAcceptedCompletionThroughPublicationRepair(t *testing.T) {
 	var requests atomic.Int32
 	var h *Handler
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		work := h.nativeAgentWork()
 		if len(work) != 1 || objectValue(work[0]).Get("kind") != "review" || objectValue(work[0]).Get("id") != "isolated-agent" {
@@ -32,7 +32,7 @@ func TestNativeToolModelRetainsAcceptedCompletionThroughPublicationRepair(t *tes
 		}
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"id":"original-completion","choices":[{"finish_reason":"stop","message":{"content":"Accepted α🐾 response"}}]}`)
-	}))
+	})))
 	defer server.Close()
 	var mu sync.Mutex
 	var retained *j.Object
@@ -122,12 +122,12 @@ func TestNativeToolModelRetainsAcceptedCompletionThroughPublicationRepair(t *tes
 func TestNativeToolModelRetainsProviderFailureWithoutAnotherRequest(t *testing.T) {
 	var calls atomic.Int32
 	const body = `{"error":{"message":"Original model transport failure"}}`
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(503)
 		fmt.Fprint(w, body)
-	}))
+	})))
 	defer server.Close()
 	h := New(t.TempDir(), t.TempDir(), "user-1", func(_ context.Context, action, _ string, value any) (any, error) {
 		if action == "contextProvider" && objectValue(value).Get("provider") == "agent-work-change" {

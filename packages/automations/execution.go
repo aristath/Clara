@@ -38,6 +38,10 @@ func storageError(err error) bool {
 	var record *records.Error
 	var path *os.PathError
 	var errno syscall.Errno
+	var temporary interface{ Temporary() bool }
+	if errors.As(err, &temporary) && temporary.Temporary() {
+		return true
+	}
 	return errors.As(err, &failure) || errors.As(err, &record) || errors.As(err, &path) || errors.As(err, &errno)
 }
 
@@ -66,10 +70,11 @@ func (e *executor) query(ctx context.Context, scope *Object, op string, args *Ob
 		}
 		e.engine.mu.Lock()
 		var err error
-		if e.engine.transactionBusy(scope, prepared != nil) {
+		busy := e.engine.transactionBusy(scope, prepared != nil)
+		if busy {
 			err = unavailable("Automation transaction is busy; will retry", nil)
 		} else if prepared != nil {
-			_, err = e.engine.run(scope.Copy().Merge(newObject("op", "filesCommitPrepared", "prepared", prepared)))
+			// The prepared frame and original result below own this retry.
 		} else if write {
 			var admitted any
 			admitted, err = e.engine.run(scope.Copy().Merge(newObject("op", "filesBegin")))
@@ -84,14 +89,31 @@ func (e *executor) query(ctx context.Context, scope *Object, op string, args *Ob
 				}
 				if err != nil {
 					_, _ = e.engine.run(scope.Copy().Merge(newObject("op", "filesAbort")))
-				} else if prepared != nil {
-					_, err = e.engine.run(scope.Copy().Merge(newObject("op", "filesCommitPrepared", "prepared", prepared)))
 				}
 			}
 		} else {
 			result, err = e.engine.run(q)
 		}
 		e.engine.mu.Unlock()
+		if err != nil && !busy && op == "evaluationPlan" && ctx.Value(dispatchProgress{}) != nil {
+			// The durable source still owns this event. Before admission, let
+			// its existing failure/backoff path retry an unavailable profile;
+			// holding a page of blocked readers would hide later healthy work.
+			return nil, err
+		}
+		if err == nil && prepared != nil {
+			err = e.engine.retainPublication(ctx, scope, prepared, result, false)
+			if err == nil {
+				e.engine.mu.Lock()
+				_, err = e.engine.run(scope.Copy().Merge(newObject("op", "filesCommitPrepared", "prepared", prepared)))
+				e.engine.mu.Unlock()
+			}
+			if err == nil {
+				err = e.engine.retainPublication(ctx, scope, prepared, result, true)
+			}
+		} else if err == nil {
+			err = e.engine.retain(ctx)
+		}
 		if err == nil || !storageError(err) {
 			return result, err
 		}
@@ -106,6 +128,26 @@ func (e *executor) query(ctx context.Context, scope *Object, op string, args *Ob
 			return nil, err
 		}
 	}
+}
+
+func (e *Engine) retain(ctx context.Context) error {
+	if e.Retain != nil {
+		if err := e.Retain(ctx, nil); err != nil {
+			return unavailable("Automation observations remain pending", err)
+		}
+	}
+	return nil
+}
+
+// The existing application observation host carries this prepared frame, not
+// another journal. Publication and acknowledgement reuse its exact identity.
+func (e *Engine) retainPublication(ctx context.Context, scope, prepared *Object, value any, published bool) error {
+	if e.Retain != nil {
+		if err := e.Retain(ctx, newObject("scope", scope, "prepared", prepared, "value", value, "published", published)); err != nil {
+			return unavailable("Automation publication remains retained for recovery", err)
+		}
+	}
+	return nil
 }
 
 func now(scope *Object) float64 {
@@ -217,7 +259,11 @@ func (e *executor) returned(ctx context.Context, q *Object) error {
 }
 
 func (e *executor) complete(ctx context.Context, scope, run *Object, status string, result any, cause any) (any, error) {
-	return e.query(ctx, scope, "runComplete", newObject("id", run.Get("id"), "status", status, "result", result, "error", cause, "now", now(scope)), true)
+	value, err := e.query(ctx, scope, "runComplete", newObject("id", run.Get("id"), "status", status, "result", result, "error", cause, "now", now(scope)), true)
+	if err == nil && e.engine.Reconcile != nil {
+		err = e.engine.Reconcile(ctx, scope, obj(value))
+	}
+	return value, err
 }
 
 func (e *executor) action(ctx context.Context, scope, run, event *Object, call action) (any, error) {
@@ -281,9 +327,6 @@ func (e *executor) advance(ctx context.Context, scope, run, event *Object, call 
 		var value any
 		var err error
 		if execute {
-			if err := e.engine.callbacks.waitHeld(ctx, scope, text(run.Get("id"))); err != nil {
-				return nil, err
-			}
 			value, err = e.query(ctx, scope, "runGet", newObject("id", run.Get("id")), false)
 			if err != nil {
 				return nil, err
@@ -324,6 +367,9 @@ func (e *executor) advance(ctx context.Context, scope, run, event *Object, call 
 			}
 		}
 		if err != nil {
+			if storageError(err) || ctx.Err() != nil {
+				return nil, err
+			}
 			return e.fail(ctx, scope, run, err, call)
 		}
 		return value, nil
@@ -355,7 +401,7 @@ func (e *executor) Evaluate(ctx context.Context, scope, input *Object, call acti
 			continue
 		}
 		run := obj(obj(begun).Get("run"))
-		if (obj(begun).Get("duplicate") == true && scope.Get("resumeInterrupted") != true) || run.Get("completedAt") != nil {
+		if obj(begun).Get("duplicate") == true || run.Get("completedAt") != nil {
 			runs = append(runs, run)
 			continue
 		}
@@ -397,22 +443,7 @@ func (e *executor) Approve(ctx context.Context, scope *Object, id, actor string,
 }
 
 func (e *executor) Cancel(scope *Object, id, actor string) (any, error) {
-	// Canonicalize before inspecting active executions, including equivalent IDs.
-	canonical, err := ruleID(id, "automation_run_id_invalid")
-	if err != nil {
-		return nil, err
-	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	active := e.active[executionKey(scope, canonical)] != nil || e.engine.callbacks.heldRun(scope, canonical)
-	e.engine.mu.Lock()
-	defer e.engine.mu.Unlock()
-	value, err := e.engine.run(scope.Copy().Merge(newObject("op", "runCancelReceipt", "id", canonical, "actor", actor, "active", active, "now", now(scope))))
-	if err != nil {
-		return nil, err
-	}
-	receipt := obj(value)
-	return e.engine.run(scope.Copy().Merge(newObject("op", "runComplete", "id", receipt.Get("runId"), "status", "cancelled", "result", newObject("cancellation", receipt.Get("cancellation")), "error", nil, "now", obj(receipt.Get("cancellation")).Get("at"))))
+	return e.query(e.engine.ctx, scope, "runCancel", newObject("id", id, "actor", actor, "now", now(scope)), true)
 }
 
 func (e *executor) Recover(ctx context.Context, scope *Object, call action, report func(error)) error {
@@ -428,15 +459,26 @@ func (e *executor) Recover(ctx context.Context, scope *Object, call action, repo
 			continue
 		}
 		seen[id] = true
-		if e.engine.callbacks.heldRun(scope, id) {
-			continue
-		}
 		pending.Add(1)
 		go func() {
 			defer pending.Done()
 			value, err := e.engine.readCommitted(scope.Copy().Merge(newObject("op", "runGet", "id", id)))
 			run := obj(value)
-			if err == nil && run != nil && run.Get("completedAt") == nil {
+			if err == nil && run != nil {
+				if e.engine.Reconcile != nil {
+					if err = e.engine.Reconcile(ctx, scope, run); err != nil {
+						if !storageError(err) && ctx.Err() == nil {
+							_, err = e.fail(ctx, scope, run, err, call)
+						}
+						if err != nil {
+							report(err)
+						}
+						return
+					}
+				}
+				if run.Get("completedAt") != nil {
+					return
+				}
 				var cancellation any
 				cancellation, err = e.engine.readCommitted(scope.Copy().Merge(newObject("op", "filesRead", "kind", "effects", "id", string(j.Encode([]any{id, "cancellation"})))))
 				if err == nil {

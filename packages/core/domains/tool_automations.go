@@ -14,15 +14,8 @@ import (
 type automationApplicationError struct{ detail *j.Object }
 
 func (e automationApplicationError) Error() string { return stringValue(e.detail.Get("message")) }
-
-// The caller carries its existing automation file handle and transaction frame.
-// All operations reach the same agenda.Automations engine; no store is opened.
-func (h *Handler) automationApplication(user string, input *j.Object) *j.Object {
-	value, err := h.automationApplicationValue(user, input)
-	if err != nil {
-		return automationFailure(err)
-	}
-	return h.automationApplicationResult(input, value)
+func (e automationApplicationError) Temporary() bool {
+	return e.detail.Get("code") != "automation_domain"
 }
 
 func (h *Handler) automationApplicationResult(input *j.Object, value any) *j.Object {
@@ -77,9 +70,6 @@ func publicAutomationRun(run *j.Object) *j.Object {
 
 func (h *Handler) automationApplicationValue(user string, input *j.Object) (any, error) {
 	op := stringValue(input.Get("op"))
-	if op == "public-run" {
-		return publicAutomationRun(objectValue(input.Get("run"))), nil
-	}
 	args := objectValue(input.Get("args"))
 	addFields := []string{"name", "trigger", "action", "authority", "enabled", "cooldown_minutes", "retention_days"}
 	allowed := map[string][]string{

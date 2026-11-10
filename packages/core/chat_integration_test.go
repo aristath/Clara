@@ -25,6 +25,10 @@ func TestChatApplicationOwnsPOSTAndIsolatesEphemeralReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/token-count" {
+			authJSON(w, 200, j.New("tokens", 128, "contextWindow", 200000))
+			return
+		}
 		if r.URL.Path == "/api/models" {
 			authJSON(w, 200, []any{j.New("id", "cutover-model", "context", 200000)})
 			return

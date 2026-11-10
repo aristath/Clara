@@ -419,6 +419,7 @@ it("bounds job controls and loop pages while keeping canonical results available
 	expect((directRows[0].result.data!.large as string).length).toBe(20000)
 }, 30_000) // Includes 100 durable iterations with large results through Go.
 it("runs builtins, MCP, nested agents and nested loops through the normal persistent chat runner", async () => {
+	const origin = await holdWorkflowDelivery("all-tools-parent")
 	const result = await dispatch("spawn_clara_agent", {
 		prompt: "worker-all-tools",
 		system_prompt: "WORKER_MARKER",
@@ -462,13 +463,19 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 		agentJobs,
 		JSON.stringify(agentJobs.map(({ id, owner, status, deliveredAt }) => ({ id, owner, status, deliveredAt }))),
 	).toHaveLength(1)
+	expect(agentJobs[0].owner).toMatchObject({ runId: origin.id, messageId: origin.assistantMessageId })
 	expect(
 		chatStore()
 			.list()
 			.filter((chat) => !chat.metadata.meta.system)
 			.map((chat) => ({ id: chat.metadata.id })),
 	).toMatchObject([{ id: "parent" }])
-	expect(allChatRunRecords().filter((run) => !run.refId?.startsWith("system_worker_"))).toHaveLength(0)
+	// The actual parent is the only public run; all generated workers stay internal.
+	expect(
+		allChatRunRecords()
+			.filter((run) => !run.refId?.startsWith("system_worker_"))
+			.map(({ id, refId }) => ({ id, refId })),
+	).toEqual([{ id: origin.id, refId: "parent" }])
 	expect(getToolJobStore().failures()).toHaveLength(0)
 }, 30000)
 it("executes direct tool loops with no model inference and returns paginated stored results", async () => {

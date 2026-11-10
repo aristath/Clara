@@ -106,12 +106,6 @@ func (s *chatMessages) prepare(window float64, tools []any, newThought bool) (*j
 		return nil, err
 	}
 	reserved := chatcontext.Reserve(window, c.body.Get("maxTokens"))
-	mandatory := append([]any{}, values(c.assembled.Get("systemMessages"))...)
-	mandatory = append(mandatory, s.active...)
-	mandatory = append(mandatory, s.transient...)
-	if err := chatcontext.AssertBudget(mandatory, tools, window, reserved); err != nil {
-		return nil, err
-	}
 	protected, identities, refs := []any{}, []any{}, []any{}
 	first := map[*j.Object]int{}
 	for index, value := range s.current {

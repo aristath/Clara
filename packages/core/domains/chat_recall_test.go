@@ -32,7 +32,7 @@ func TestChatRecallPreview(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			calls := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls++
 				input, err := body(r)
 				if err != nil || r.Method != "POST" || r.URL.Path != "/api/recall" {
@@ -62,7 +62,7 @@ func TestChatRecallPreview(t *testing.T) {
 					}
 				}
 				jsonResponse(w, 200, j.New("results", []any{j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", items)}))
-			}))
+			})))
 			defer server.Close()
 			h := settingsApplication(t, nil)
 			for op, settings := range map[string]*j.Object{
@@ -141,7 +141,7 @@ func TestNativeForegroundUsesConfiguredRecallRegardlessOfPublicPreparationFlag(t
 		t.Run(fmt.Sprint(flag), func(t *testing.T) {
 			var mu sync.Mutex
 			queries := []any{}
-			recall := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			recall := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				input, err := body(r)
 				if err != nil {
 					t.Error(err)
@@ -156,7 +156,7 @@ func TestNativeForegroundUsesConfiguredRecallRegardlessOfPublicPreparationFlag(t
 						"items", []any{j.New("id", "memory", "content", "A remembered garden preference", "score", 0.9)}))
 				}
 				jsonResponse(w, 200, j.New("results", results))
-			}))
+			})))
 			defer recall.Close()
 			var models atomic.Int32
 			h := nativeQueueFixture(t, func(w http.ResponseWriter, _ *http.Request, input *j.Object) {

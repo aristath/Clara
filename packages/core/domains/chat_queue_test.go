@@ -27,7 +27,7 @@ func nativeTestObservations() func(any) *j.Object {
 
 func nativeQueueFixture(t *testing.T, complete func(http.ResponseWriter, *http.Request, *j.Object)) *Handler {
 	t.Helper()
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/models" {
 			jsonResponse(w, 200, []any{j.New("id", "queue-model", "context", float64(200000))})
 			return
@@ -46,7 +46,7 @@ func nativeQueueFixture(t *testing.T, complete func(http.ResponseWriter, *http.R
 			return
 		}
 		complete(w, r, input)
-	}))
+	})))
 	t.Cleanup(provider.Close)
 	observations := nativeTestObservations()
 	models := nativeTestModelRequests(t)

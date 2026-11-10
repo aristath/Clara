@@ -1,7 +1,5 @@
 import { join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
-import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
-import { notifyWakeListeners } from "../automations/event-outbox"
 import { TodoOutbox } from "./outbox"
 import { todoQuery, todoQueryAsync } from "./engine"
 import type { TodoItem, TodoItemInput, TodoItemPatch, TodoMutationContext, TodoQuery } from "./types"
@@ -26,29 +24,20 @@ export interface TodoHandle {
 }
 export function createTodoStore(root = join(CLARA_DIR, "shared", "todos")): TodoHandle {
 	const query = <T>(request: Record<string, unknown>) => todoQuery<T>({ directory: root, ...request })
-	function changed<T>(result: T): T {
-		if (result) {
-			requestAutomationScheduleRefresh()
-			queueMicrotask(notifyWakeListeners)
-		}
-		return result
-	}
 
 	return {
 		root,
 		outbox: new TodoOutbox(root),
 		async createItem(input, context) {
-			return changed(await todoQueryAsync<TodoItem>({ directory: root, op: "create", input, context }))
+			return todoQueryAsync<TodoItem>({ directory: root, op: "create", input, context })
 		},
 		async updateItem(id, patch, context) {
 			// JSON omits undefined object properties, but an explicitly supplied
 			// undefined patch field has the predecessor's reset semantics.
 			const supplied = Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, value ?? null]))
-			return changed(
-				await todoQueryAsync<TodoItem | null>({ directory: root, op: "update", id, patch: supplied, context }),
-			)
+			return todoQueryAsync<TodoItem | null>({ directory: root, op: "update", id, patch: supplied, context })
 		},
-		deleteItem: (id, context) => changed(query<boolean>({ op: "delete", id, context })),
+		deleteItem: (id, context) => query<boolean>({ op: "delete", id, context }),
 		getItem: (id) => query({ op: "get", id }),
 		getSuccessor: (id) => query({ op: "successor", id }),
 		queryItems: (options = {}) => query({ op: "query", options }),

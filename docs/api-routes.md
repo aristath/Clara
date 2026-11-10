@@ -48,14 +48,14 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## automations
 
-- **GET, POST** `/api/automations` — [handler](../src/server/routes/api/automations/route.ts)
-- **GET, PATCH, DELETE** `/api/automations/[id]` — [handler](../src/server/routes/api/automations/[id]/route.ts)
-- **POST** `/api/automations/[id]/restore` — [handler](../src/server/routes/api/automations/[id]/restore/route.ts)
-- **GET** `/api/automations/[id]/runs` — [handler](../src/server/routes/api/automations/[id]/runs/route.ts)
-- **GET** `/api/automations/runs` — [handler](../src/server/routes/api/automations/runs/route.ts)
-- **POST** `/api/automations/runs/[id]/approve` — [handler](../src/server/routes/api/automations/runs/[id]/approve/route.ts)
-- **POST** `/api/automations/runs/[id]/cancel` — [handler](../src/server/routes/api/automations/runs/[id]/cancel/route.ts)
-- **POST** `/api/automations/runs/[id]/deny` — [handler](../src/server/routes/api/automations/runs/[id]/deny/route.ts)
+- **GET, POST** `/api/automations` — [handler](../packages/core/domains/automation_http.go)
+- **GET, PATCH, DELETE** `/api/automations/[id]` — [handler](../packages/core/domains/automation_http.go)
+- **POST** `/api/automations/[id]/restore` — [handler](../packages/core/domains/automation_http.go)
+- **GET** `/api/automations/[id]/runs` — [handler](../packages/core/domains/automation_http.go)
+- **GET** `/api/automations/runs` — [handler](../packages/core/domains/automation_http.go)
+- **POST** `/api/automations/runs/[id]/approve` — [handler](../packages/core/domains/automation_http.go)
+- **POST** `/api/automations/runs/[id]/cancel` — [handler](../packages/core/domains/automation_http.go)
+- **POST** `/api/automations/runs/[id]/deny` — [handler](../packages/core/domains/automation_http.go)
 
 ## calendar
 

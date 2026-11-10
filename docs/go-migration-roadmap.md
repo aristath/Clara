@@ -385,6 +385,7 @@ timers only after their effect endpoints and state owners are ready.
 - [ ] **M5.1** Move automations' callback/event bridge, runtime supervisor and user
       scheduling. Move calendar provider/MCP synchronization and its recovery loop.
       Reuse native rule, event and calendar decisions; transfer each dispatcher once.
+      Implementation and qualification in progress; predecessor `73ba2c47`.
 - [ ] **M5.2** Move autonomy and follow-up timers, live-busy observations and chat
       launch, then inner-voice model/chat execution. Preserve privacy, source-bound
       contributions, fairness, cancellation and resumed work.

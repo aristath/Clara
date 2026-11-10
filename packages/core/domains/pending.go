@@ -217,6 +217,8 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
+	h.detachAutomations()
+	h.stopCalendarSync()
 	playbookClose, stopPlaybookClose := context.WithTimeout(context.Background(), 25*time.Second)
 	if err := h.detachPlaybookQueue(playbookClose); err != nil {
 		// A permanently unavailable publication must not trap replacement. End

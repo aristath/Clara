@@ -36,6 +36,7 @@ func (h *Handler) selectSystemContext(ctx context.Context, user string, input *j
 		return nil, err
 	}
 	messages := append([]any{}, values(input.Get("messages"))...)
+	count := h.contextTokenCounter(ctx, input)
 	options := objectValue(input.Get("options")).Copy()
 	appended, appendedRefs := []any{}, []any{}
 	if input.Get("refreshObservations") == true && truthy(input.Get("sessionId")) {
@@ -69,7 +70,7 @@ func (h *Handler) selectSystemContext(ctx context.Context, user string, input *j
 	memories := options.Get("recollections")
 	recallState := objectValue(input.Get("recallState"))
 	if truthy(input.Get("sessionId")) && input.Get("retrieveMemories") != false {
-		preliminary, err := frame.Project(messages, options.Copy().Without("recollections"))
+		preliminary, err := frame.ProjectCounted(messages, options.Copy().Without("recollections"), count)
 		if err != nil {
 			return nil, err
 		}
@@ -93,7 +94,7 @@ func (h *Handler) selectSystemContext(ctx context.Context, user string, input *j
 		memories = []any{}
 	}
 	options.Set("recollections", memories)
-	selected, err := frame.Project(messages, options)
+	selected, err := frame.ProjectCounted(messages, options, count)
 	if err != nil {
 		return nil, err
 	}
@@ -244,16 +245,45 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 			return nil, err
 		}
 	}
-	options := []*j.Object{}
+	projections := []*j.Object{}
+	unavailable := float64(0)
+	latestUser := -1
+	for index, entry := range views {
+		if objectValue(objectValue(entry).Get("message")).Get("role") == "user" {
+			latestUser = index
+		}
+	}
 	for viewIndex, entry := range views {
 		view := objectValue(entry)
 		message := objectValue(view.Get("message"))
 		option := j.New("model", setting.Get("defaultModel"), "sessionId", input.Get("sessionId"), "preserveReasoning", input.Has("newThoughtMessageId") && message.Get("id") == input.Get("newThoughtMessageId"), "runtimeInput", runtimeInput)
-		options = append(options, option)
-		projection, err := h.projectContextMessage(ctx, user, view.Copy().Merge(j.New("planning", true, "options", option, "supportsTools", response.ModelCapabilities(stringValue(setting.Get("defaultModel"))).Get("tools"))))
+		project := view.Copy().Merge(j.New("options", option, "supportsTools", response.ModelCapabilities(stringValue(setting.Get("defaultModel"))).Get("tools")))
+		projection, err := h.projectContextMessage(ctx, user, project)
 		if err != nil {
-			return nil, err
+			media := false
+			for _, value := range values(conversations.NormalizeContent(message.Get("content")).Get("parts")) {
+				kind := objectValue(value).Get("type")
+				media = media || kind == "image" || kind == "video"
+			}
+			id := message.Get("id")
+			protected := viewIndex == latestUser || id != nil && (slices.Contains(requestIDs, id) || id == input.Get("newThoughtMessageId"))
+			if !media || protected || ctx.Err() != nil {
+				return nil, err
+			}
+			// An unavailable older attachment is not an empty source or a guessed
+			// token cost. Omit its whole source from this model view, count the
+			// remaining real messages, and retry it on the next assembly.
+			planned, failure := h.projectContextMessage(ctx, user, project.Copy().Merge(j.New("planning", true)))
+			if failure != nil {
+				return nil, err
+			}
+			unavailable += float64(len(values(planned.Get("messages"))))
+			log.Printf("Older chat attachment omitted from model context; original source retained: %v", err)
+			projections = append(projections, nil)
+			entryIndices = append(entryIndices, nil)
+			continue
 		}
+		projections = append(projections, projection)
 		indices := []int{}
 		for _, wire := range values(projection.Get("messages")) {
 			indices = append(indices, len(combined))
@@ -279,7 +309,7 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 		}
 	}
 	selection := j.New("tools", input.Get("tools"), "tokenLimit", window-chatcontext.Margin(window)-chatcontext.Reserve(window, input.Get("maxTokens")), "protectedIndices", protected, "identities", identities, "references", refs)
-	selected, err := h.selectSystemContext(ctx, user, input.Copy().Merge(j.New("messages", combined, "options", selection)))
+	selected, err := h.selectSystemContext(ctx, user, input.Copy().Merge(j.New("messages", combined, "options", selection, "frame", frameSnapshot.Copy().Merge(j.New("omittedMessages", frame.Omitted+unavailable)))))
 	if err != nil {
 		return nil, err
 	}
@@ -301,10 +331,7 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 		}
 		view := objectValue(entry)
 		message := objectValue(view.Get("message"))
-		projection, err := h.projectContextMessage(ctx, user, view.Copy().Merge(j.New("options", options[index], "supportsTools", response.ModelCapabilities(stringValue(setting.Get("defaultModel"))).Get("tools"))))
-		if err != nil {
-			return nil, err
-		}
+		projection := projections[index]
 		for _, wire := range values(projection.Get("messages")) {
 			if autonomous && objectValue(projection.Get("reference")).Get("messageId") == autonomyID {
 				autonomyIndices = append(autonomyIndices, float64(len(clean)))
@@ -323,7 +350,7 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 			cleanRefs = append(cleanRefs, refs[combinedIndex])
 		}
 	}
-	omitted := contextNumber(selected.Get("omittedMessages"))
+	omitted := contextNumber(selected.Get("omittedMessages")) + unavailable
 	snapshot := frameSnapshot.Copy().Merge(j.New("omittedMessages", frame.Omitted+omitted))
 	return j.New("requestMessageIds", requestIDs, "cleanMessages", clean, "references", cleanRefs, "autonomyInputIndices", autonomyIndices, "autonomous", autonomous, "recollections", selected.Get("recollections"), "recallState", selected.Get("recallState"), "systemMessages", []any{selected.Get("header")}, "frame", snapshot, "omittedMessages", omitted), nil
 }

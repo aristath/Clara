@@ -30,8 +30,8 @@ func BuildModelRequest(input *Object, tool bool, templates string) (*Object, err
 	} else if truth(effort) {
 		params.Set("reasoning_effort", effort)
 	}
-	budgetOp := "completion-budget"
-	budgetArgs := []any{input}
+	budgetOp := "output-limit"
+	budgetArgs := []any{input.Get("maxTokens")}
 	if tool {
 		budgetOp, budgetArgs = "reserve", []any{input.Get("contextWindow"), input.Get("maxTokens")}
 	} else {
@@ -76,7 +76,7 @@ func CompletionRequest(input *Object) *Object {
 
 func IsolatedRequest(input *Object) (*Object, error) {
 	params := CompletionRequest(input)
-	budget, err := contextValue("budget-model-request", params, input)
+	budget, err := contextValue("output-limit", input.Get("maxTokens"))
 	if err != nil {
 		return nil, err
 	}

@@ -55,6 +55,11 @@ func testNativePlaybookBoot(t *testing.T, mode string) {
 	var releaseOnce sync.Once
 	releaseModel := func() { releaseOnce.Do(func() { close(modelRelease) }) }
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/token-count" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"tokens":128,"contextWindow":200000}`)
+			return
+		}
 		if modelRequests.Add(1) != 1 {
 			t.Error("Core replacement repeated selector inference")
 		}

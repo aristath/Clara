@@ -25,13 +25,13 @@ func TestForegroundTurnCapturedOutputsAndEventOrder(t *testing.T) {
 	for index, raw := range arr(decoded) {
 		t.Run(strconv.Itoa(index), func(t *testing.T) {
 			fixture := obj(raw)
-			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				for _, chunk := range arr(fixture.Get("chunks")) {
 					fmt.Fprintf(w, "data: %s\n\n", j.Encode(chunk))
 				}
 				fmt.Fprint(w, "data: [DONE]\n\n")
-			}))
+			})))
 			defer provider.Close()
 			value := obj(fixture.Get("value"))
 			var result *Object
@@ -78,11 +78,11 @@ func TestForegroundTurnCapturedOutputsAndEventOrder(t *testing.T) {
 
 func TestRetryAdmissionPrecedesBudgetAndSnapshot(t *testing.T) {
 	requests, snapshots, checks := 0, 0, 0
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(New("choices", []any{New("delta", New("reasoning_content", strings.Repeat("repeat-", 30)))})))
-	}))
+	})))
 	defer provider.Close()
 	var current, result *Object
 	err := ExecuteTurn(context.Background(), New("client", New("baseURL", provider.URL), "request", New("model", "configured", "contextWindow", 8192, "messages", []any{}, "tools", []any{}), "requestIndex", 1), func(event *Object) error {
@@ -151,7 +151,7 @@ func TestForegroundChannelsProtocolRecoveryAndUsage(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				for _, part := range test.chunks {
 					fmt.Fprintf(w, "data: %s\n\n", j.Encode(part))
@@ -161,7 +161,7 @@ func TestForegroundChannelsProtocolRecoveryAndUsage(t *testing.T) {
 				} else {
 					fmt.Fprint(w, "data: [DONE]\n\n")
 				}
-			}))
+			})))
 			defer provider.Close()
 			var result, usage *Object
 			prose := ""
@@ -210,14 +210,14 @@ func TestForegroundChannelsProtocolRecoveryAndUsage(t *testing.T) {
 
 func TestFailedRollbackCannotRepublishDiscardedProse(t *testing.T) {
 	requests := 0
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		w.Header().Set("Content-Type", "text/event-stream")
 		for _, delta := range []*Object{New("content", "FAILED RESPONSE"), New("reasoning_content", strings.Repeat("repeat-", 30))} {
 			fmt.Fprintf(w, "data: %s\n\n", j.Encode(New("choices", []any{New("delta", delta)})))
 		}
 		fmt.Fprint(w, "data: [DONE]\n\n")
-	}))
+	})))
 	defer provider.Close()
 	prose, completed := "", false
 	err := ExecuteTurn(context.Background(), New("client", New("baseURL", provider.URL), "request", New("model", "configured", "messages", []any{}, "tools", []any{})), func(event *Object) error {

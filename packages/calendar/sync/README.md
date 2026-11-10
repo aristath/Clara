@@ -3,7 +3,7 @@
 This subpackage owns calendar-sync validation, content hashes, link records,
 conflict/deletion decisions, pending writes, and recovery. Agenda supplies its
 existing event engine, preserving one local writer, revisions, deletion receipts,
-and the automation outbox. Core retains MCP calls, timers, cancellation, and API
+and the automation outbox. Native Core owns MCP calls, timers, cancellation, and API
 status. It performs remote calls between native operations, outside store locks.
 
 The `calendar-sync` agenda domain validates configuration, discovers work from a
@@ -20,7 +20,7 @@ protect concurrent edits. Missing records without deletion receipts cannot
 justify remote deletion.
 
 Filesystem operations use storage. Observed directory identities and filenames
-are retained by the Core adapter across worker replacement. Missing or replaced
+are retained by the existing Core agenda checkpoint across owner replacement. Missing or replaced
 storage reports a repair error; healthy unrelated links continue. A fresh missing
 sync directory is valid. Each existing calendar directory is flushed once while
 loading a pass, confirming visible publications after interruption. Per-event
@@ -37,5 +37,5 @@ remote calendar meaning. Other fixtures compare exact outputs.
 Tests exercise the real event owner, temporary files, file/directory-flush faults,
 concurrent local edits during import, missing local records, configuration, real
 native-worker interruption, lost replies, malformed acknowledgements, damaged and
-replaced storage, recurring-series recovery, cancellation, and the MCP/lifecycle
-adapter. Build and check through the existing calendar and agenda commands.
+replaced storage, recurring-series recovery, cancellation, and the native MCP/lifecycle
+service. Build and check through the existing calendar and agenda commands.

@@ -98,6 +98,9 @@ func (a *Application) DetachExecution(ctx context.Context) error {
 	return a.domains.DetachExecution(ctx)
 }
 
-// The application entry owns the supervisor, independently of legacy services.
-// Starting it does not fail startup while a retained owner reconnects.
-func (a *Application) StartPlaybooks() { a.domains.StartPlaybooks() }
+// The application entry owns these dispatchers independently of legacy startup.
+func (a *Application) StartBackgroundServices() {
+	a.domains.StartAutomations()
+	a.domains.StartCalendarSync()
+	a.domains.StartPlaybooks()
+}

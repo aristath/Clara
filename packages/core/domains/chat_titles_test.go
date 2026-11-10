@@ -32,7 +32,7 @@ func TestNativeChatTitleUsesSelectedModelAndPreservesManualRename(t *testing.T) 
 		t.Run(fmt.Sprint(rename), func(t *testing.T) {
 			h, fields := titleFixture(t)
 			var calls atomic.Int32
-			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				input, err := body(r)
 				if err != nil {
@@ -53,7 +53,7 @@ func TestNativeChatTitleUsesSelectedModelAndPreservesManualRename(t *testing.T) 
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
 				fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"### Chat title: Garden Planning\"}}]}\n\ndata: [DONE]\n\n")
-			}))
+			})))
 			defer provider.Close()
 			input := j.New("domain", "chat-background", "command", "title", "user", "user-1", "directory", fields.Get("directory"), "sessionId", "chat", "callId", "title-call", "client", j.New("baseURL", provider.URL, "priority", "normal"), "model", "selected-model")
 			reply := h.chatTitle(context.Background(), input)
@@ -80,11 +80,11 @@ func TestNativeChatTitleUsesSelectedModelAndPreservesManualRename(t *testing.T) 
 func TestNativeChatTitleRetainsAcceptedOutputAcrossPublicationRepair(t *testing.T) {
 	h, fields := titleFixture(t)
 	var calls atomic.Int32
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Accepted Model Answer\"}}]}\n\ndata: [DONE]\n\n")
-	}))
+	})))
 	defer provider.Close()
 	var retained *j.Object
 	h.effect = func(_ context.Context, action, _ string, args any) (any, error) {

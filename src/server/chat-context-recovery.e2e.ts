@@ -45,47 +45,53 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 		PLAYBOOKS_DIR: directory + "/playbooks",
 	}))
-	const model = await modelTestClient((params: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
-		modelRequests.push(structuredClone(params))
-		return (async function* () {
-			await Promise.resolve()
-			if (retrievalPath) {
-				if (retrievalStep < 2) {
-					const name = retrievalStep++ === 0 ? "chat_search_files" : "chat_read_file"
-					const args =
-						name === "chat_search_files"
-							? { path: retrievalPath, query: "frame 1" }
-							: { path: retrievalPath, max_chars: 16000 }
+	const model = await modelTestClient(
+		(params: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			modelRequests.push(structuredClone(params))
+			return (async function* () {
+				await Promise.resolve()
+				if (retrievalPath) {
+					if (retrievalStep < 2) {
+						const name = retrievalStep++ === 0 ? "chat_search_files" : "chat_read_file"
+						const args =
+							name === "chat_search_files"
+								? { path: retrievalPath, query: "frame 1" }
+								: { path: retrievalPath, max_chars: 16000 }
+						yield {
+							choices: [
+								{
+									index: 0,
+									delta: {
+										tool_calls: [
+											{
+												index: 0,
+												id: `history-${retrievalStep}`,
+												type: "function",
+												function: { name, arguments: JSON.stringify(args) },
+											},
+										],
+									},
+								},
+							],
+						}
+						return
+					}
+					const retrieved = params.messages.filter((message) => message.role === "tool")
+					expect(JSON.stringify(retrieved)).toContain("Clara appears in frame 1")
+					expect(JSON.stringify(retrieved)).toContain("avatar enters later")
 					yield {
 						choices: [
-							{
-								index: 0,
-								delta: {
-									tool_calls: [
-										{
-											index: 0,
-											id: `history-${retrievalStep}`,
-											type: "function",
-											function: { name, arguments: JSON.stringify(args) },
-										},
-									],
-								},
-							},
+							{ index: 0, delta: { content: "Frame 1 features Clara; your avatar enters later." } },
 						],
 					}
 					return
 				}
-				const retrieved = params.messages.filter((message) => message.role === "tool")
-				expect(JSON.stringify(retrieved)).toContain("Clara appears in frame 1")
-				expect(JSON.stringify(retrieved)).toContain("avatar enters later")
-				yield {
-					choices: [{ index: 0, delta: { content: "Frame 1 features Clara; your avatar enters later." } }],
-				}
-				return
-			}
-			yield { choices: [{ index: 0, delta: { content: "Reply after recovery" } }] }
-		})()
-	}, "file")
+				yield { choices: [{ index: 0, delta: { content: "Reply after recovery" } }] }
+			})()
+		},
+		"file",
+		[{ id: "e2e-model", context: 262144 }],
+	)
 	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
 		createLoopProtectedChatCompletion: () =>
 			Promise.resolve({ choices: [{ message: { content: "Semantic summary of the earlier conversation." } }] }),

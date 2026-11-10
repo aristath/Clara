@@ -143,12 +143,10 @@ func TestReturnedAnswerSurvivesWorkerReplacement(t *testing.T) {
 				notices++
 				return float64(41), nil
 			}
-			scope.Set("resumeInterrupted", true)
-			result, err := engine.executor.Evaluate(ctx, scope, event, call)
-			if err != nil {
+			if err := engine.executor.Recover(ctx, scope, call, func(err error) { t.Error(err) }); err != nil {
 				t.Fatal(err)
 			}
-			run := obj(arr(obj(result).Get("runs"))[0])
+			run := obj(must("runGet", newObject("id", id)))
 			if models != 0 || notices != 1 {
 				t.Fatalf("Repeated model request or lost notice: %d %d", models, notices)
 			}

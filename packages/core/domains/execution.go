@@ -511,6 +511,8 @@ func (x *executionRuntime) publishPendingResults(ctx context.Context, job *j.Obj
 }
 
 func (h *Handler) DetachExecution(ctx context.Context) error {
+	h.detachAutomations()
+	h.stopCalendarSync()
 	// The queue may be settling a canonical claim. Detach its dispatcher before
 	// ending the observation lifetime needed to acknowledge that publication.
 	queueError := h.detachPlaybookQueue(ctx)
@@ -518,7 +520,19 @@ func (h *Handler) DetachExecution(ctx context.Context) error {
 	x := h.execution
 	h.executionMu.Unlock()
 	if x != nil {
-		return errors.Join(queueError, x.host.Detach(ctx))
+		// A caller can observe canonical completion just before its worker
+		// retires the physical receipts. Reconcile those confirmed outcomes
+		// while the observation lifetime is still available; active work stays
+		// retained for the replacement as before.
+		var retirement error
+		if !x.stopped.Load() && x.host.ObservationContext().Err() == nil && h.executionProfiles != nil {
+			var users []any
+			users, retirement = h.executionProfiles(ctx)
+			if retirement == nil {
+				retirement = x.reconcileProviders(ctx, users)
+			}
+		}
+		return errors.Join(queueError, retirement, x.host.Detach(ctx))
 	}
 	return queueError
 }

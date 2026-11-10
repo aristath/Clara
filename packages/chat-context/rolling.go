@@ -35,6 +35,20 @@ type projected struct {
 
 // Rolling selects whole source/tool groups. It never changes the supplied messages.
 func Rolling(messages []any, options *Object) (*Object, error) {
+	return rolling(messages, options, nil)
+}
+
+// TokenCounter measures the complete chat prompt, including its tools/template.
+type TokenCounter func(messages, tools []any) (float64, error)
+
+func RollingCounted(messages []any, options *Object, count TokenCounter) (*Object, error) {
+	if count == nil {
+		return nil, errors.New("A model tokenizer is required for context selection")
+	}
+	return rolling(messages, options, count)
+}
+
+func rolling(messages []any, options *Object, count TokenCounter) (*Object, error) {
 	limit := number(options.Get("tokenLimit"))
 	if !finite(limit) || limit <= 0 {
 		return nil, errors.New("Invalid rolling context budget")
@@ -111,10 +125,15 @@ func Rolling(messages []any, options *Object) (*Object, error) {
 				g.protected = true
 			}
 		}
-		g.cost = Estimate(g.messages, nil, "safety")
+		if count == nil {
+			g.cost = Estimate(g.messages, nil, "safety")
+		}
 		groups = append(groups, g)
 	}
 	tools := array(options.Get("tools"))
+	if count != nil {
+		return selectCounted(messages, groups, memories, tools, limit, count)
+	}
 	toolsCost := Estimate(nil, tools, "safety")
 	essential := toolsCost
 	for _, g := range groups {

@@ -209,6 +209,7 @@ func (c *chatExecutionContext) refresh(omitted float64, newThought bool) error {
 		"additionalSystemPrompt", objectValue(objectValue(c.classification.Get("worker")).Get("system")).Get("systemPrompt"), "workingMemory", state.Get("value"),
 		"omittedMessages", c.initialOmissions+omitted, "permissionScope", c.exposure.scope, "visibleTools", toolDefinitionNames(visible), "availableTools", toolDefinitionNames(available), "discoveryToolNames", []any{"tools_list"}, "mcpHandles", c.exposure.handles))
 	if err == nil {
+		frame.Set("tokenRequest", j.New("model", c.settings.Get("defaultModel"), "reasoningEffort", c.route.Get("effectiveReasoningEffort"), "newThought", newThought))
 		c.frame = frame
 	}
 	return err

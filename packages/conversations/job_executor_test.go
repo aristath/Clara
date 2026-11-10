@@ -791,3 +791,51 @@ func TestJobHostForegroundReplyTimeoutKeepsTheCompletedOutcome(t *testing.T) {
 		t.Fatal("reply recovery repeated or discarded the completed action", result, executions.Load())
 	}
 }
+
+// A new admission can arrive after a tick took its queue snapshot but while it
+// is still publishing an older result. The requested tick must survive that
+// overlap even when no periodic supervisor has been started.
+func TestJobTickDoesNotLoseAnAdmissionDuringAnotherResultsDelivery(t *testing.T) {
+	entered, release, executed := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
+	var unblock sync.Once
+	defer func() { unblock.Do(func() { close(release) }) }()
+	_, profile := executionFixture(t, JobEffects{
+		Execute: func(context.Context, *Object) (any, error) {
+			executed <- struct{}{}
+			return New("ok", true, "text", "New result"), nil
+		},
+		Deliver: func(_ context.Context, job *Object) (bool, error) {
+			if job.Get("callId") == "older" {
+				close(entered)
+				<-release
+				return true, nil
+			}
+			return false, nil
+		},
+	}, 8)
+	old := enqueueExecution(t, profile, executionInput("older"))
+	if _, err := profile.call("complete", old.Get("id"), New("ok", true, "text", "Older result")); err != nil {
+		t.Fatal(err)
+	}
+	first := make(chan error, 1)
+	go func() { first <- profile.Tick() }()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("older delivery did not reach controlled boundary")
+	}
+	enqueueExecution(t, profile, executionInput("newer"))
+	// Tick remains nonblocking while another result is being published.
+	if err := profile.Tick(); err != nil {
+		t.Fatal(err)
+	}
+	unblock.Do(func() { close(release) })
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-executed:
+	case <-time.After(time.Second):
+		t.Fatal("new admission lost its only scheduling wake")
+	}
+}

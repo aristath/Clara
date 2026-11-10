@@ -14,7 +14,7 @@ import (
 
 func TestAgentOwnsRequestsAndPairedToolContinuation(t *testing.T) {
 	var requests []*Object
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var raw json.RawMessage
 		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
 			t.Error(err)
@@ -29,7 +29,7 @@ func TestAgentOwnsRequestsAndPairedToolContinuation(t *testing.T) {
 			chunk = New("choices", []any{New("delta", New("reasoning_content", "Inspect first", "tool_calls", []any{New("index", 0, "id", "call-one", "function", New("name", "view_image", "arguments", `{"path":"image.png"}`))}))})
 		}
 		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(chunk))
-	}))
+	})))
 	defer provider.Close()
 	events := []*Object{}
 	callbacks := []string{}

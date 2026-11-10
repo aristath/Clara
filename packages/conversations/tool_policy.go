@@ -37,16 +37,17 @@ func IsInnerProfile(profile string) bool {
 // A snapshot lasts one calculation. Its reader reuses rows across parent checks,
 // never across requests, so live privacy and permission changes stay authoritative.
 type toolAccess struct {
-	a              *autonomyRequest
-	scope, profile *Object
-	reads          map[string]inspectedRead
+	a                           *autonomyRequest
+	scope, profile, permissions *Object
+	reads                       map[string]inspectedRead
 }
 
 func (a *autonomyRequest) toolAccess() *toolAccess {
 	scope := obj(a.q.Get("scope"))
 	p := &toolAccess{a: a, scope: scope, reads: map[string]inspectedRead{}}
 	if scope != nil {
-		profiles := obj(settings.NormalizeToolPermissions(obj(scope.Get("settings")).Get("toolPermissions")).Get("profiles"))
+		p.permissions = settings.NormalizeToolPermissions(obj(scope.Get("settings")).Get("toolPermissions"))
+		profiles := obj(p.permissions.Get("profiles"))
 		p.profile = obj(profiles.Get(str(scope.Get("profile"))))
 		// Retained legacy jobs use the predecessor's base defaults for unknown profiles.
 		if p.profile == nil {
@@ -409,11 +410,10 @@ func (a *autonomyRequest) toolPolicy() (any, error) {
 		discovered, used, called := arr(q.Get("discovered")), arr(q.Get("used")), arr(q.Get("called"))
 		if command == "visible" {
 			names := []any{}
-			profile := str(p.scope.Get("profile"))
 			for _, v := range bindings {
 				b := obj(v)
 				name := str(b.Get("name"))
-				direct := p.scope != nil && settings.ToolExposureFor(p.profile, profile, name) == "exposed"
+				direct := p.scope != nil && settings.ToolExposureFor(p.permissions, name) == "exposed"
 				image := p.scope == nil && slices.Contains([]string{"generate_image", "edit_image"}, name)
 				if direct || image || slices.Contains(discovered, any(name)) || slices.Contains(used, any(name)) {
 					names = append(names, b.Get("name"))
@@ -426,7 +426,7 @@ func (a *autonomyRequest) toolPolicy() (any, error) {
 			for _, v := range bindings {
 				b := obj(v)
 				c := obj(b.Get("catalog"))
-				if slices.Contains(called, b.Get("name")) && obj(p.profile.Get("exposure")).Get(str(b.Get("name"))) != "exposed" && (c.Get("source") == "mcp" || c.Get("category") == "Conversation memory") {
+				if slices.Contains(called, b.Get("name")) && obj(p.permissions.Get("exposure")).Get(str(b.Get("name"))) != "exposed" && (c.Get("source") == "mcp" || c.Get("category") == "Conversation memory") {
 					families = append(families, b.Get("parentId"))
 				}
 			}

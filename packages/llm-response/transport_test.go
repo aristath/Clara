@@ -27,8 +27,15 @@ func TestTransportMatchesRealTypeScriptCapture(t *testing.T) {
 	}
 	value, _ := j.Decode(data)
 	fixture := obj(value)
+	// Exact final budgeting now makes the existing default output cap explicit.
+	for _, v := range arr(fixture.Get("wire")) {
+		obj(obj(v).Get("body")).Set("max_tokens", float64(32768))
+	}
+	for _, v := range arr(fixture.Get("callbacks")) {
+		obj(v).Set("max_tokens", float64(32768))
+	}
 	var wires, callbacks, chunks []any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		body, _ := j.Decode(data)
 		wires = append(wires, New("path", r.URL.Path, "priority", r.Header.Get("x-inference-priority"), "authorization", r.Header.Get("authorization"), "body", body))
@@ -47,7 +54,7 @@ func TestTransportMatchesRealTypeScriptCapture(t *testing.T) {
 			}
 			_, _ = io.WriteString(w, "data: [DONE]\n\n")
 		}
-	}))
+	})))
 	defer server.Close()
 	input := inputRequest(server.URL, true)
 	obj(input.Get("options")).Set("onRequest", true)
@@ -100,7 +107,7 @@ func TestRepetitionHealingPreservesSeedAndCallbacks(t *testing.T) {
 	var attempts atomic.Int32
 	var seeds []any
 	var lock sync.Mutex
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		v, _ := j.Decode(data)
 		lock.Lock()
@@ -113,7 +120,7 @@ func TestRepetitionHealingPreservesSeedAndCallbacks(t *testing.T) {
 			content = "abcabcabc"
 		}
 		_, _ = io.WriteString(w, "data: "+js(New("choices", []any{New("index", 0, "delta", New("content", content), "finish_reason", "stop")}))+"\n\ndata: [DONE]\n\n")
-	}))
+	})))
 	defer server.Close()
 	input := inputRequest(server.URL, true)
 	options := obj(input.Get("options"))
@@ -145,7 +152,7 @@ func TestCancellationClosesProviderAndDoesNotReplay(t *testing.T) {
 			started := make(chan struct{})
 			closed := make(chan struct{})
 			var calls atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				io.Copy(io.Discard, r.Body)
 				if phase == "backoff" {
@@ -164,7 +171,7 @@ func TestCancellationClosesProviderAndDoesNotReplay(t *testing.T) {
 				close(started)
 				<-r.Context().Done()
 				close(closed)
-			}))
+			})))
 			defer server.Close()
 			finished := make(chan error, 1)
 			go func() {
@@ -195,7 +202,7 @@ func TestModelDiscoveryCacheAndAliases(t *testing.T) {
 	var unavailable atomic.Bool
 	var authoritativeEmpty atomic.Bool
 	var missingCapacity atomic.Bool
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if unavailable.Load() {
 			w.WriteHeader(503)
 			return
@@ -214,7 +221,7 @@ func TestModelDiscoveryCacheAndAliases(t *testing.T) {
 		default:
 			w.WriteHeader(404)
 		}
-	}))
+	})))
 	defer server.Close()
 	client := Client(New("baseURL", server.URL+"/v1"))
 	defer client.HTTP.CloseIdleConnections()
@@ -244,7 +251,7 @@ func TestModelDiscoveryCacheAndAliases(t *testing.T) {
 func TestDiscardedPipeCancelsWithoutReplay(t *testing.T) {
 	var calls atomic.Int32
 	stopped := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -252,7 +259,7 @@ func TestDiscardedPipeCancelsWithoutReplay(t *testing.T) {
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
 		close(stopped)
-	}))
+	})))
 	defer server.Close()
 	input, send := io.Pipe()
 	receive, output := io.Pipe()
@@ -330,7 +337,7 @@ func TestRetryDelaysAndDefaultTimeouts(t *testing.T) {
 	bare.HTTP.CloseIdleConnections()
 }
 func TestExpiredCacheAndMalformedDiscovery(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"unexpected":"unavailable"}`) }))
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"unexpected":"unavailable"}`) })))
 	defer server.Close()
 	client := Client(New("baseURL", server.URL+"/v1"))
 	defer client.HTTP.CloseIdleConnections()
@@ -432,7 +439,7 @@ func TestNonstreamTransportRetryPolicy(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var calls atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				io.Copy(io.Discard, r.Body)
 				call := calls.Add(1)
 				w.Header().Set("retry-after-ms", "0")
@@ -443,7 +450,7 @@ func TestNonstreamTransportRetryPolicy(t *testing.T) {
 					return
 				}
 				io.WriteString(w, `{"choices":[{"message":{"content":"complete"},"finish_reason":"stop"}]}`)
-			}))
+			})))
 			defer server.Close()
 			input := inputRequest(server.URL, false)
 			obj(input.Get("params")).Set("stream", false)
@@ -466,11 +473,11 @@ func TestNonstreamTransportRetryPolicy(t *testing.T) {
 }
 func TestNonstreamAcceptedHeadersDoNotReplayBrokenBody(t *testing.T) {
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		io.Copy(io.Discard, r.Body)
 		io.WriteString(w, `{"choices":`)
-	}))
+	})))
 	defer server.Close()
 	input := inputRequest(server.URL, false)
 	obj(input.Get("params")).Set("stream", false)

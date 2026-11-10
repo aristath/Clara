@@ -33,7 +33,7 @@ func TestNativePlaybookDrainWaitsForAcceptedChatToLaunchItsLaterPlaybook(t *test
 			close(release)
 		}
 	}
-	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	model := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/models" {
 			jsonResponse(w, 200, []any{j.New("id", "controlled-chat", "context", 64000)})
 			return
@@ -54,7 +54,7 @@ func TestNativePlaybookDrainWaitsForAcceptedChatToLaunchItsLaterPlaybook(t *test
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(j.New("choices", []any{j.New("index", 0, "delta", delta)})))
-	}))
+	})))
 	t.Cleanup(model.Close)
 	t.Cleanup(finish)
 	if err := os.MkdirAll(filepath.Join(h.root, "users", "user-1"), 0700); err != nil {

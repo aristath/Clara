@@ -30,13 +30,13 @@ func TestNativeChatPreparationUsesCanonicalHistorySelectedModelAndSharedPool(t *
 	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Stable instructions {{CHAT_MESSAGES}}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	model := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/models" {
 			jsonResponse(w, 200, []any{j.New("id", "chosen-chat", "context", float64(200000)), j.New("id", "new-chat", "context", float64(240000))})
 		} else {
 			jsonResponse(w, 200, []any{})
 		}
-	}))
+	})))
 	defer model.Close()
 	operations := []string{}
 	h.effect = func(_ context.Context, action, user string, args any) (any, error) {
@@ -274,7 +274,7 @@ func TestNativeChatLeaseCleanupSurvivesChatCancellationButStopsWithItsOwner(t *t
 func TestNativeChatContinuationBudgetsRefreshedNoteBeforeRecallingSelectedSources(t *testing.T) {
 	var mu sync.Mutex
 	queries := [][]any{}
-	recall := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	recall := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		request, err := body(r)
 		if err != nil {
 			t.Error(err)
@@ -288,7 +288,7 @@ func TestNativeChatContinuationBudgetsRefreshedNoteBeforeRecallingSelectedSource
 			results = append(results, j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", []any{}))
 		}
 		jsonResponse(w, 200, j.New("results", results))
-	}))
+	})))
 	defer recall.Close()
 	h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) {
 		t.Error("context selection must not invoke completion")

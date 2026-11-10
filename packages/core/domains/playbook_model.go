@@ -218,16 +218,7 @@ func (x *executionRuntime) nativePlaybookModel(ctx context.Context, job, frame, 
 					return nil, err
 				}
 				reserved := chatcontext.Reserve(modelWindow, nil)
-				mandatory := []any{}
-				for _, message := range bounded.current {
-					if role := objectValue(message).Get("role"); role == "system" || role == "user" {
-						mandatory = append(mandatory, message)
-					}
-				}
-				if err := chatcontext.AssertBudget(mandatory, tools, modelWindow, reserved); err != nil {
-					return nil, err
-				}
-				projected, err := h.selectSystemContext(ctx, user, j.New("frame", frame, "messages", bounded.current, "retrieveMemories", false,
+				projected, err := h.selectSystemContext(ctx, user, j.New("frame", frame, "settings", settings, "tokenClient", runtime.Get("client"), "tokenRequest", request, "messages", bounded.current, "retrieveMemories", false,
 					"options", j.New("tokenLimit", modelWindow-chatcontext.Margin(modelWindow)-reserved, "tools", tools)))
 				if err != nil {
 					return nil, err
@@ -236,9 +227,7 @@ func (x *executionRuntime) nativePlaybookModel(ctx context.Context, job, frame, 
 				for at, index := range values(projected.Get("indices")) {
 					wire = append(wire, selectedContextMessage(bounded.current, projected, int(contextNumber(index)), values(projected.Get("messages"))[at]))
 				}
-				if err := chatcontext.AssertBudget(wire, tools, modelWindow, reserved); err != nil {
-					return nil, err
-				}
+
 				prepared := j.New("request", j.New("messages", wire, "tools", tools))
 				retained.Set("request", j.New("round", data.Get("round"), "messages", data.Get("messages"), "prepared", prepared, "published", 0))
 				if err := retain(); err != nil {

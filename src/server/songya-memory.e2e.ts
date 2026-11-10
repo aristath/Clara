@@ -1,3 +1,4 @@
+import { testTokenCount } from "./test-tokenizer"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import { tmpdir } from "node:os"
@@ -35,6 +36,11 @@ beforeAll(async () => {
 		let raw = ""
 		req.on("data", (b: Buffer) => (raw += b.toString()))
 		req.on("end", () => {
+			if (req.url === "/api/token-count") {
+				res.setHeader("content-type", "application/json")
+				res.end(JSON.stringify(testTokenCount(JSON.parse(raw), 262144)))
+				return
+			}
 			const { input } = JSON.parse(raw) as { input: string }
 			res.setHeader("content-type", "application/json")
 			res.end(JSON.stringify({ data: [{ embedding: /cello|orchestra/i.test(input) ? [1, 0] : [0, 1] }] }))

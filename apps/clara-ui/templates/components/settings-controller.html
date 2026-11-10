@@ -740,14 +740,12 @@
 				values.profiles[profile] = current
 				this.draft.toolPermissions = values
 			},
-			exposed(profile, name) {
-				return toolExposureFor({ toolPermissions: this.draft.toolPermissions }, profile, name) === "exposed"
+			exposed(name) {
+				return toolExposureFor({ toolPermissions: this.draft.toolPermissions }, name) === "exposed"
 			},
-			exposure(profile, name, exposed) {
-				const values = normalizeToolPermissions(this.draft.toolPermissions),
-					current = values.profiles[profile] ?? defaultToolPermissionProfile(profile)
-				current.exposure = { ...current.exposure, [name]: exposed ? "exposed" : "discoverable" }
-				values.profiles[profile] = current
+			exposure(name, exposed) {
+				const values = normalizeToolPermissions(this.draft.toolPermissions)
+				values.exposure = { ...values.exposure, [name]: exposed ? "exposed" : "discoverable" }
 				this.draft.toolPermissions = values
 			},
 			permissionDefault(profile) {

@@ -91,6 +91,13 @@ func (b *activityBus) emitLocked(event *j.Object, retain bool) *j.Object {
 // Stop waiting with the producing observer, while keeping the publication's
 // identity for its replacement and the existing internal-consumer receipt.
 func (h *Handler) publishRunActivity(ctx context.Context, user, id string, event *j.Object, retain bool) *j.Object {
+	// A newly configured profile can publish before the periodic user refresh.
+	// Attach its native consumer before accepting that first private publication.
+	if user != "" {
+		if valid, err := h.userID(user); err == nil {
+			h.startAutomationBridge(h.rawAutomationScope(valid))
+		}
+	}
 	b := h.activity
 	b.mu.Lock()
 	key := user + ":" + id

@@ -229,17 +229,17 @@ func normalizedPermissions(v any) any {
 			}
 		}
 		fallback.Set("tools", m)
-		if given := object(input.Get("exposure")); given != nil {
-			exposure := j.New()
-			for _, name := range given.Keys() {
-				value := given.Get(name)
-				if n := j.Trim(name); n != "" && (value == "exposed" || value == "discoverable") {
-					exposure.Set(n, value)
-				}
-			}
-			fallback.Set("exposure", exposure)
-		}
 
+	}
+	if given := object(object(v).Get("exposure")); given != nil {
+		exposure := j.New()
+		for _, name := range given.Keys() {
+			value := given.Get(name)
+			if n := j.Trim(name); n != "" && (value == "exposed" || value == "discoverable") {
+				exposure.Set(n, value)
+			}
+		}
+		result.Set("exposure", exposure)
 	}
 	return result
 }
@@ -468,15 +468,13 @@ func URLSummarizerBaseURL(value any) string {
 }
 
 // ToolExposureFor resolves model visibility separately from access permissions.
-func ToolExposureFor(profile *j.Object, profileID, name string) string {
-	if value := object(profile.Get("exposure")).Get(name); value == "exposed" || value == "discoverable" {
+func ToolExposureFor(permissions *j.Object, name string) string {
+	if value := object(permissions.Get("exposure")).Get(name); value == "exposed" || value == "discoverable" {
 		return value.(string)
 	}
-	if profileID != "playbooks" {
-		switch name {
-		case "presence_write", "display_set", "display_attention", "display_status", "inner_thought_terminate", "generate_image", "edit_image":
-			return "exposed"
-		}
+	switch name {
+	case "presence_write", "display_set", "display_attention", "display_status", "inner_thought_terminate", "generate_image", "edit_image":
+		return "exposed"
 	}
 	return "discoverable"
 }

@@ -30,6 +30,9 @@ func recallFixture(t *testing.T) (*Handler, *j.Object) {
 			t.Fatal(err)
 		}
 	}
+	counter := httptest.NewServer(withTestTokenizer(http.NotFoundHandler()))
+	t.Cleanup(counter.Close)
+	fields.Set("tokenClient", j.New("baseURL", counter.URL+"/v1", "apiKey", "fixture", "priority", "normal", "idleTimeoutMs", 0))
 	fields.Set("settings", j.New("memoryContext", j.New("enabled", true)))
 	return h, fields
 }
@@ -37,7 +40,7 @@ func recallFixture(t *testing.T) (*Handler, *j.Object) {
 func TestContextRecallKeepsExistingBlocksAndAppendsNewEvidence(t *testing.T) {
 	h, fields := recallFixture(t)
 	var phase atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Messages []string `json:"messages"`
 		}
@@ -61,7 +64,7 @@ func TestContextRecallKeepsExistingBlocksAndAppendsNewEvidence(t *testing.T) {
 			results = append(results, j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", items))
 		}
 		_ = json.NewEncoder(w).Encode(j.New("results", results))
-	}))
+	})))
 	defer server.Close()
 	objectValue(fields.Get("settings")).Set("songyaBaseUrl", server.URL)
 	lookup := func(value any, source float64) []any {
@@ -110,7 +113,7 @@ func TestContextRecallKeepsExistingBlocksAndAppendsNewEvidence(t *testing.T) {
 func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *testing.T) {
 	h, fields := recallFixture(t)
 	var mode atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Messages []string `json:"messages"`
 			Owners   []string `json:"owners"`
@@ -134,7 +137,7 @@ func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *
 			results = append(results, j.New("mode", "semantic", "status", "ready", "incomplete", mode.Load() == 1, "items", items))
 		}
 		_ = json.NewEncoder(w).Encode(j.New("results", results))
-	}))
+	})))
 	defer server.Close()
 	objectValue(fields.Get("settings")).Set("songyaBaseUrl", server.URL)
 	path := filepath.Join(stringValue(fields.Get("directory")), "chat.md")
@@ -171,14 +174,14 @@ func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *
 func TestContextRecallDiscardsEditedSourcesAfterProviderReturns(t *testing.T) {
 	h, fields := recallFixture(t)
 	started, release := make(chan struct{}), make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(started)
 		<-release
 		_ = json.NewEncoder(w).Encode(j.New("results", []any{
 			j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", []any{j.New("id", "stale", "content", "Old source memory")}),
 			j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", []any{}),
 		}))
-	}))
+	})))
 	defer server.Close()
 	objectValue(fields.Get("settings")).Set("songyaBaseUrl", server.URL)
 	done := make(chan any, 1)
@@ -213,9 +216,9 @@ func TestContextRecallDiscardsEditedSourcesAfterProviderReturns(t *testing.T) {
 }
 
 func TestSongyaRecallCancellationAndMalformedResponses(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"results":[{"mode":"semantic","status":"ready","incomplete":false,"items":[{"id":"bad"}]}]}`))
-	}))
+	})))
 	defer server.Close()
 	settings := j.New("songyaBaseUrl", server.URL)
 	if _, err := songyaRecall(context.Background(), "user-1", settings, []any{"source"}); err == nil {

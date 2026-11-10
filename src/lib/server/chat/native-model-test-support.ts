@@ -1,3 +1,4 @@
+import { testTokenCount } from "../../../server/test-tokenizer"
 import type { ModelClient } from "../llm/native-request"
 import { errorMessage } from "@clara/shared"
 import { domainQueryAsync } from "../core/domain-client"
@@ -26,6 +27,11 @@ export async function nativeChatModel() {
 			const chunks: Buffer[] = []
 			for await (const chunk of request) chunks.push(Buffer.from(chunk as Uint8Array))
 			const input = JSON.parse(Buffer.concat(chunks).toString()) as NativeModelInput
+			if (request.url === "/api/token-count") {
+				response.setHeader("Content-Type", "application/json")
+				response.end(JSON.stringify(testTokenCount(input)))
+				return
+			}
 			if (input.max_tokens === 32) {
 				response.setHeader("Content-Type", "application/json")
 				response.end(

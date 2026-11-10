@@ -253,7 +253,10 @@ func (x *executionRuntime) reconcileProviders(ctx context.Context, users []any) 
 				if err != nil {
 					return err
 				}
-				if err := x.publishPendingResults(ctx, objectValue(full)); err != nil {
+				// The provider input is the admission snapshot. Retirement must use
+				// the canonical terminal state, especially for retained renderers.
+				job = objectValue(full)
+				if err := x.publishPendingResults(ctx, job); err != nil {
 					return err
 				}
 			}

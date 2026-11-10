@@ -56,6 +56,8 @@ func Run(q *Object) *Object {
 		value = Estimate(array(arg(0)), array(arg(1)), text(arg(2)))
 	case "margin":
 		value = Margin(number(arg(0)))
+	case "output-limit":
+		value = normalizedMaxTokens(arg(0))
 	case "reserve":
 		value = Reserve(number(arg(0)), arg(1))
 	case "window":

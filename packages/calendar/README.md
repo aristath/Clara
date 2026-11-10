@@ -75,4 +75,5 @@ normalization. Clara integration tests cover routes, tools, sync and occurrences
 
 The [sync subpackage](sync/README.md) owns two-way reconciliation and the existing
 calendar-sync link files. Agenda composes it with the same event engine; Core
-keeps MCP transport, application timers, cancellation, and status presentation.
+owns MCP transport, application timers, cancellation, and status presentation
+in its native calendar synchronization service.

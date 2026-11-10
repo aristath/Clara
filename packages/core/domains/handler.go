@@ -96,6 +96,11 @@ type Handler struct {
 	modelMedia                 []modelMediaURL
 	streamEffect               func(context.Context, string, string, any) (*http.Response, error)
 	agendaStateMu              sync.Mutex
+	automationMu               sync.Mutex
+	automationService          *automationService
+	calendarSyncMu             sync.Mutex
+	calendarSync               *calendarSyncService
+	calendarSyncGuard          *j.Object
 	automationTodoMu           sync.Mutex
 	agendaOwner                string
 	agendaVersion              uint64
@@ -142,6 +147,9 @@ func New(root, appRoot, defaultUser string, effect func(context.Context, string,
 	h.chatOwner = "chat:" + rand.Text()
 	h.chatRuns = map[string]*chatInvocation{}
 	h.liveRuns = conversations.NewLiveRuns(&h.conversations, conversations.LiveRunEffects{Retain: h.retainLiveRun, Changed: h.liveRunChanged})
+	h.agenda.Automations.Integration = h.automationAction
+	h.agenda.Automations.Reconcile = h.reconcileAutomation
+	h.agenda.Automations.Retain = h.retainAutomationPublication
 	return h
 }
 
@@ -275,7 +283,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		return true
 	}
 	postChat := r.Method+" "+path == "POST /api/chat"
-	owned := playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || path == "/api/memory/recall-preview" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || path == "/api/memory/recall-preview" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 
 	if !owned {
 		return false
@@ -428,6 +436,9 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 }
 
 func (h *Handler) route(r *http.Request, user string) (int, any, error) {
+	if automationPath(r.URL.Path) {
+		return h.automationHTTP(r, user)
+	}
 	if notificationPath(r.URL.Path) {
 		return h.notificationRoute(r, user)
 	}

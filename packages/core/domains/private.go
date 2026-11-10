@@ -111,6 +111,18 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return h.activityCall(ctx, input)
 	}
 	if input.Get("domain") == "execution-host" {
+		// Full releases drain these native owners while their execution and
+		// publication listeners are still available. A Node-only stop does not.
+		switch input.Get("command") {
+		case "quiesce-background":
+			h.StopAutomations()
+			h.stopCalendarSync()
+			return j.New("result", true)
+		case "resume-background":
+			h.StartAutomations()
+			h.StartCalendarSync()
+			return j.New("result", true)
+		}
 		return h.executionCall(ctx, input)
 	}
 
@@ -246,9 +258,6 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 			return h.tool(user, input)
 		}
 	}
-	if input.Get("domain") == "automation-application" && input.Get("op") == "public-run" {
-		return h.automationApplication("", input)
-	}
 	if input.Get("domain") == "instructions" && input.Get("op") == "sanitize-id" {
 		return wireObject(h.instructions.Call(instructions.Request{Op: "sanitize-id", ID: stringValue(input.Get("id"))}))
 	}
@@ -291,7 +300,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 	defer func() {
 		identity := wireObject(source)
 		reply.Set("source", identity)
-		if input.Get("domain") == "agenda" || input.Get("domain") == "agenda-tool" || input.Get("domain") == "automation-application" || input.Get("domain") == "automation-tool" || input.Get("domain") == "tool" && strings.HasPrefix(stringValue(input.Get("op")), "automation_") {
+		if input.Get("domain") == "agenda" || input.Get("domain") == "agenda-tool" || input.Get("domain") == "automation-tool" || input.Get("domain") == "tool" && strings.HasPrefix(stringValue(input.Get("op")), "automation_") {
 			reply.Set("agenda", h.agendaCheckpoint())
 		}
 		if input.Get("domain") == "media" {
@@ -332,11 +341,6 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return h.contextCall(ctx, user, input)
 	case "automation-tool":
 		return h.automationToolStep(ctx, user, input)
-	case "automation-application":
-		if err := h.observeAgenda(input.Get("agenda")); err != nil {
-			return fileReply(nil, err)
-		}
-		return h.automationApplication(user, input)
 	case "media":
 		return h.mediaCall(ctx, input)
 	case "media-generation":

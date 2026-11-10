@@ -137,8 +137,12 @@ it("retains source-checked recollections through actual Core replacement during 
 		tagMessageReference({ role: "user" as const, content: "orchestra" }, { sessionId, messageId: id }),
 	]
 	const frame = contextFrameFixture("Context")
+	const { modelTestClient } = await import("../llm/http-test-support")
+	const model = await modelTestClient(() => {
+		throw new Error("Recall projection must not generate a completion")
+	})
 	const settings = {
-		llmBaseUrl: "",
+		llmBaseUrl: model.baseURL,
 		llmApiKey: "",
 		defaultModel: "fixture",
 		mcpServers: [],

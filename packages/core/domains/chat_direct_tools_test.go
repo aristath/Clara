@@ -32,7 +32,7 @@ func TestDirectMCPToolsPrepareOnlyAllowedServersAndKeepSchemasStable(t *testing.
 				}
 				return j.Clone(j.New("handles", handles, "states", []any{})), nil
 			})
-			settings := j.New("mcpServers", []any{j.New("name", "example"), j.New("name", "denied")}, "toolPermissions", j.New("profiles", j.New("chat", j.New("default", "allow", "tools", j.New("mcp__denied__secret", "deny"), "exposure", j.New("mcp__example__lookup", "exposed", "mcp__denied__secret", "exposed")))))
+			settings := j.New("mcpServers", []any{j.New("name", "example"), j.New("name", "denied")}, "toolPermissions", j.New("exposure", j.New("mcp__example__lookup", "exposed", "mcp__denied__secret", "exposed"), "profiles", j.New("chat", j.New("default", "allow", "tools", j.New("mcp__denied__secret", "deny")))))
 			e := &chatExposure{h: h, ctx: context.Background(), user: "user-1", lease: "direct", settings: settings, scope: j.New("profile", "chat", "settings", settings), toolContext: j.New("agentRunner", true)}
 			definitions, err := e.definitions("visible")
 			if err != nil {
@@ -77,7 +77,7 @@ func TestDirectSongyaToolsLoadUserTypesBeforeFirstRequest(t *testing.T) {
 		}
 		return j.New("handles", handles, "states", []any{}), nil
 	})
-	settings := j.New("mcpServers", []any{j.New("name", "songya")}, "toolPermissions", j.New("profiles", j.New("chat", j.New("exposure", j.New("mcp__songya__save_memory", "exposed")))))
+	settings := j.New("mcpServers", []any{j.New("name", "songya")}, "toolPermissions", j.New("exposure", j.New("mcp__songya__save_memory", "exposed")))
 	e := &chatExposure{h: h, ctx: context.Background(), user: "user-1", lease: "songya-direct", settings: settings, scope: j.New("profile", "chat", "settings", settings), toolContext: j.New("agentRunner", true)}
 	definitions, err := e.definitions("visible")
 	if err != nil {

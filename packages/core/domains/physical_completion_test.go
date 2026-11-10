@@ -19,7 +19,7 @@ import (
 func completionInput(base string) *j.Object {
 	input := physicalTestInput("subconscious-completion")
 	objectValue(input.Get("effect")).Merge(j.New("client", j.New("baseURL", base+"/v1", "apiKey", "fixture", "priority", "background", "idleTimeoutMs", 0),
-		"params", j.New("model", "configured-subconscious", "messages", []any{j.New("role", "user", "content", "Literal identity request α🐾")}, "stream", false),
+		"params", j.New("model", "configured-subconscious", "messages", []any{j.New("role", "user", "content", "Literal identity request α🐾")}, "stream", false, "max_tokens", 128),
 		"options", j.New("maxRetries", 0)))
 	return input
 }
@@ -33,7 +33,7 @@ func TestNativeCompletionRetainsTheOriginalRequestAndRawOutcomeWithoutNode(t *te
 			var requests atomic.Int32
 			completion := j.New("id", "original", "model", "configured-subconscious", "choices", []any{j.New("finish_reason", "stop", "message", j.New("content", "Original literal selection α🐾"))}, "extra", []any{nil, true, "opaque"})
 			rawFailure := string(j.Encode(j.New("error", j.New("message", "Original model transport failure "+strings.Repeat("🐾", 300)))))
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if requests.Add(1) != 1 {
 					t.Error("completion was resubmitted")
 				}
@@ -52,7 +52,7 @@ func TestNativeCompletionRetainsTheOriginalRequestAndRawOutcomeWithoutNode(t *te
 				} else {
 					_, _ = io.WriteString(w, rawFailure)
 				}
-			}))
+			})))
 			defer server.Close()
 			defer unblock()
 			// No legacy effect callback exists at all in this qualification.
@@ -112,7 +112,7 @@ func TestNativeCompletionCancellationStopsOnlyItsOriginalTransport(t *testing.T)
 		t.Run(map[bool]string{false: "user", true: "shutdown"}[shutdown], func(t *testing.T) {
 			accepted, cancelled := make(chan struct{}), make(chan struct{})
 			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(200)
@@ -120,7 +120,7 @@ func TestNativeCompletionCancellationStopsOnlyItsOriginalTransport(t *testing.T)
 				close(accepted)
 				<-r.Context().Done()
 				close(cancelled)
-			}))
+			})))
 			defer server.Close()
 			provider := NewExecutionProvider(filepath.Join(t.TempDir(), ".clara"), nil)
 			defer func() {

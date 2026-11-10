@@ -14,11 +14,11 @@ import (
 // Reasoning is guarded even when the playbook formatter emits only content.
 func TestReasoningRepetitionStopsAfterItsConfiguredRetry(t *testing.T) {
 	var requests atomic.Int32
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(New("choices", []any{New("index", 0, "delta", New("reasoning_content", "think-think-think-"))})))
-	}))
+	})))
 	defer provider.Close()
 	input := inputRequest(provider.URL, true)
 	obj(input.Get("options")).Merge(New("loopGuard", New("repeats", 3, "checkIntervalMs", 0), "maxRetries", 1, "onLoopDetected", true))

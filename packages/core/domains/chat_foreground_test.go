@@ -19,7 +19,7 @@ import (
 func TestNativeForegroundOwnsModelToolContinuationAndCanonicalPublication(t *testing.T) {
 	var mu sync.Mutex
 	requests, snapshots := []any{}, []any{}
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/models" {
 			jsonResponse(w, 200, []any{j.New("id", "chosen-chat", "context", float64(200000))})
 			return
@@ -43,7 +43,7 @@ func TestNativeForegroundOwnsModelToolContinuationAndCanonicalPublication(t *tes
 			fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Your native answer.\"}}],\"usage\":{\"prompt_tokens\":200,\"completion_tokens\":8,\"total_tokens\":208}}\n\n")
 		}
 		fmt.Fprint(w, "data: [DONE]\n\n")
-	}))
+	})))
 	defer provider.Close()
 	h := settingsApplication(t, func(_ context.Context, action, user string, args any) (any, error) {
 		if action == "contextProvider" {

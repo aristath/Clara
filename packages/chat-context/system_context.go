@@ -56,6 +56,17 @@ func (f *SystemContextFrame) Render(part string, omitted float64, compact bool) 
 // controls, so every omission notice and compact catalogue fits the same budget.
 // Returned indices still identify the original source messages.
 func (f *SystemContextFrame) Project(input []any, options *Object) (*Object, error) {
+	return f.project(input, options, nil)
+}
+
+func (f *SystemContextFrame) ProjectCounted(input []any, options *Object, count TokenCounter) (*Object, error) {
+	if count == nil {
+		return nil, errors.New("A model tokenizer is required for context selection")
+	}
+	return f.project(input, options, count)
+}
+
+func (f *SystemContextFrame) project(input []any, options *Object, count TokenCounter) (*Object, error) {
 	messages := append([]any{}, input...)
 	headerIndex := -1
 	for i, message := range messages {
@@ -83,7 +94,7 @@ func (f *SystemContextFrame) Project(input []any, options *Object) (*Object, err
 				all = append(all, New("role", "system", "name", "clara_control", "content", content))
 			}
 		}
-		selected, err := Rolling(all, options.Copy().Merge(New("protectedIndices", protected)))
+		selected, err := rolling(all, options.Copy().Merge(New("protectedIndices", protected)), count)
 		if err != nil {
 			if !compact && f.CompactValues != nil && err.Error() == "System instructions, tools and the current request exceed the rolling context budget" {
 				compact = true

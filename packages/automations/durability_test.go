@@ -593,3 +593,30 @@ func TestInvalidInitializationGuardIsNotRead(t *testing.T) {
 		t.Fatalf("invalid guard admitted: %v", err)
 	}
 }
+
+// The former TS files adapter asserted pagination independently of the captured
+// CRUD trace: creation-time ties must stay stable after the owner is reopened.
+func TestPredecessorCreationTimeTiesKeepStablePaginationAcrossReopening(t *testing.T) {
+	root := t.TempDir()
+	e := NewEngine()
+	seed(t, e, root)
+	for i := 0; i < 4; i++ {
+		request(t, e, root, "runBegin", "ruleId", testRuleID, "eventId", string(rune('a'+i)), "payload", newObject(), "now", 2000)
+	}
+	all := arr(request(t, e, root, "runList", "ruleId", testRuleID))
+	if len(all) != 4 {
+		t.Fatal("history lost admissions", all)
+	}
+	page := request(t, e, root, "runList", "ruleId", testRuleID, "limit", 2, "afterId", obj(all[0]).Get("id"))
+	if !j.DeepEqual(page, all[1:3]) {
+		t.Fatal("cursor pagination changed", page, all)
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next := NewEngine()
+	t.Cleanup(func() { _ = next.Close() })
+	if reopened := request(t, next, root, "runList", "ruleId", testRuleID); !j.DeepEqual(reopened, all) {
+		t.Fatal("reopening reordered history", reopened, all)
+	}
+}

@@ -38,12 +38,14 @@ services keep their separate process lifecycles.
   and closure of persistent connections. Its private callback listener remains
   available until service cleanup has settled accepted work.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
-  activity heartbeat, MCP pool, autonomy, automation scheduler/event dispatcher,
+  activity heartbeat, MCP pool and autonomy,
   soul updates and remote web access once per process. It also owns their
   shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
   then remote web access, the MCP pool, and meters close. Integrations do not install
   process exit handlers. An active automation evaluation finishes its durable outcome
-  before the dispatcher stops; later outbox entries remain pending. Speech cleanup waits
+  before its native dispatcher stops; later outbox entries remain pending. Go Core
+  owns automation subscriptions/supervision and calendar MCP synchronization through
+  [native services](go-automation-runtime-handoff.md). Speech cleanup waits
   for the playback child to close and escalates an unresponsive child to SIGKILL after two seconds.
 - [app.ts](../src/server/app.ts) applies authentication/user context, mounts exported
   HTTP handlers, and retains application execution behind the private Unix socket. The public Go host serves the native UI.
@@ -91,7 +93,7 @@ Go starts before legacy and remains available until legacy finishes draining.
 - [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
   stores, recurrence, dependencies, and ordering. The [Go todos package](../packages/todos)
   owns task rules, file persistence, queries and automation outbox receipts.
-- [automations](../src/lib/server/automations): user-store rules, triggers, durable
+- [automations](../packages/automations): user-store rules, triggers, durable
   runs, decisions, scheduling, and event dispatch.
 - [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
 - [memory](../src/lib/server/memory): Songya MCP and query clients, record browsing, and automatic context recall.

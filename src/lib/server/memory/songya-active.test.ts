@@ -1,3 +1,4 @@
+import { testTokenCount } from "../../../server/test-tokenizer"
 import { contextFrameFixture } from "../chat/context-frame-test-support"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createServer, type Server } from "node:http"
@@ -50,6 +51,11 @@ beforeEach(async () => {
 		let raw = ""
 		req.on("data", (b: Buffer) => (raw += b.toString()))
 		req.on("end", () => {
+			if (req.url === "/api/token-count") {
+				res.setHeader("content-type", "application/json")
+				res.end(JSON.stringify(testTokenCount(JSON.parse(raw))))
+				return
+			}
 			const body = JSON.parse(raw) as { input: string; model: string }
 			inputs.push(body)
 			if (embeddingsUnavailable) {
@@ -85,7 +91,7 @@ beforeEach(async () => {
 	)
 	settings = {
 		mcpServers: [{ name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", store] }],
-		llmBaseUrl: "http://unused",
+		llmBaseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
 		llmApiKey: "",
 		defaultModel: "fixture",
 		workspace: root,

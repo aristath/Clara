@@ -125,8 +125,8 @@ func TestToolPolicyTypeScriptPredecessor(t *testing.T) {
 
 func TestExposedToolsStillRequireAccessAndDoNotExposeTheirWholeFamily(t *testing.T) {
 	name, other := "mcp__example__lookup", "mcp__example__write"
-	profile := New("default", "allow", "tools", New(), "exposure", New(name, "exposed"))
-	q := New("command", "visible", "scope", New("profile", "chat", "settings", New("toolPermissions", New("profiles", New("chat", profile)))), "bindings", []any{
+	profile := New("default", "allow", "tools", New())
+	q := New("command", "visible", "scope", New("profile", "chat", "settings", New("toolPermissions", New("exposure", New(name, "exposed"), "profiles", New("chat", profile)))), "bindings", []any{
 		New("name", name, "catalog", New("source", "mcp", "serverName", "example", "category", "MCP")),
 		New("name", other, "catalog", New("source", "mcp", "serverName", "example", "category", "MCP")),
 	}, "servers", []any{New("name", "example")}, "handles", []any{New("name", "example")})
@@ -147,6 +147,15 @@ func TestExposedToolsStillRequireAccessAndDoNotExposeTheirWholeFamily(t *testing
 	if used := arr(obj(complete).Get("used")); len(used) != 1 || used[0] != name {
 		t.Fatal("direct call exposed unrelated tools", string(Encode(complete)))
 	}
+	for _, id := range []string{"chat", "playbooks", "inner_thought", "inner_autonomy"} {
+		obj(q.Get("scope")).Set("profile", id)
+		q.Set("command", "visible")
+		visible, err = a.toolPolicy()
+		if err != nil || (len(arr(obj(visible).Get("names"))) != 1 || arr(obj(visible).Get("names"))[0] != name) {
+			t.Fatal("global exposure missing for profile", id, visible, err)
+		}
+	}
+	obj(q.Get("scope")).Set("profile", "chat")
 	obj(profile.Get("tools")).Set(name, "deny")
 	q.Set("command", "visible")
 	visible, err = a.toolPolicy()

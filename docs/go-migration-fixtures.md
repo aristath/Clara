@@ -204,14 +204,14 @@ is not required behavior coverage here.
 Asynchronous fixture waits allow for scheduler load without changing production
 deadlines. [Interpretation recovery](../src/lib/server/playbooks/interpretation-recovery.test.ts)
 waits for the interrupted native owner to exit before checking recovery; the
-[automation timer case](../src/lib/server/automations/runtime.test.ts) still
+[automation timer case](../packages/core/domains/automation_runtime_test.go) still
 asserts that its real timer fires no earlier than scheduled and exactly once.
 
 Run the following from the checkout root. `npm test` builds the existing native
 executables before the selected unit suites:
 
 ```sh
-npm test -- src/lib/server/core src/lib/server/chat src/lib/server/subconscious src/lib/server/tools/jobs src/lib/server/tools/workflows src/lib/server/automations src/lib/server/playbooks src/lib/server/notifications src/server/go-host.test.ts src/server/local-service-request.test.ts src/server/live-source.test.ts src/server/routes/api/playbooks apps/clara-ui/src/live-client.test.ts
+npm test -- src/lib/server/core src/lib/server/chat src/lib/server/subconscious src/lib/server/tools/jobs src/lib/server/tools/workflows src/lib/server/playbooks src/lib/server/notifications src/server/go-host.test.ts src/server/local-service-request.test.ts src/server/live-source.test.ts src/server/routes/api/playbooks apps/clara-ui/src/live-client.test.ts
 npm run build
 npx vitest run --config vitest.e2e.config.ts src/server/chat-send.e2e.ts src/server/chat-privacy.e2e.ts src/server/mobile-web.e2e.ts src/server/playbook-pipeline.e2e.ts apps/clara-ui/native.e2e.ts
 ```

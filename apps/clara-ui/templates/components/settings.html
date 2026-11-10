@@ -168,6 +168,59 @@
 		display: block;
 		width: 100%;
 	}
+
+	.settings-page .tool-exposure-switch {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		padding: 0.4rem;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.settings-page .tool-exposure-track {
+		display: inline-block;
+		position: relative;
+		width: 2.5rem;
+		height: 1.4rem;
+		border: 1px solid #6c7086;
+		border-radius: 999px;
+		background: #45475a;
+		transition: background 0.15s ease;
+		flex: none;
+	}
+	.settings-page .tool-exposure-thumb {
+		position: absolute;
+		top: 0.15rem;
+		left: 0.15rem;
+		width: 1rem;
+		height: 1rem;
+		border-radius: 50%;
+		background: #cdd6f4;
+		transition: transform 0.15s ease;
+	}
+	.settings-page .tool-exposure-switch[aria-checked="true"] .tool-exposure-track {
+		background: #a6e3a1;
+		border-color: #a6e3a1;
+	}
+	.settings-page .tool-exposure-switch[aria-checked="true"] .tool-exposure-thumb {
+		transform: translateX(1.1rem);
+		background: #1e1e2e;
+	}
+	.settings-page .tool-exposure-switch:focus-visible {
+		outline: 2px solid #89b4fa;
+		outline-offset: 2px;
+		border-radius: 0.4rem;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.settings-page .tool-exposure-track,
+		.settings-page .tool-exposure-thumb {
+			transition: none;
+		}
+	}
 </style>
 <main
 	class="workbench-page settings-page"
@@ -807,8 +860,8 @@
 					<section x-show="tab==='tools'" aria-label="Tools settings">
 						<h2>Tools</h2>
 						<p class="muted">
-							Choose access for each agent. Exposed tools are available from the start; discoverable tools
-							are available through tool search.
+							Choose access for each agent. Each tool has one shared exposure switch: Exposed is available
+							from the start for agents with access; Discoverable is available through tool search.
 						</p>
 						<button class="button-green" type="button" @click="openServer()">Add MCP server</button>
 						<p role="alert" x-show="toolsError" x-text="toolsError"></p>
@@ -847,6 +900,7 @@
 										<thead>
 											<tr>
 												<th>Tool</th>
+												<th>Exposure</th>
 												<template x-for="profile in toolProfiles" :key="profile.id"
 													><th x-text="profile.label"></th
 												></template>
@@ -861,6 +915,22 @@
 														></strong>
 														<p class="muted" x-text="tool.description??''"></p>
 													</td>
+													<td>
+														<button
+															type="button"
+															class="tool-exposure-switch"
+															role="switch"
+															:aria-label="tool.name+' exposure'"
+															:aria-checked="exposed(tool.name)"
+															@click="exposure(tool.name,!exposed(tool.name))"
+														>
+															<span class="tool-exposure-track" aria-hidden="true"
+																><span class="tool-exposure-thumb"></span></span
+															><span
+																x-text="exposed(tool.name)?'Exposed':'Discoverable'"
+															></span>
+														</button>
+													</td>
 													<template x-for="profile in toolProfiles" :key="profile.id"
 														><td>
 															<input
@@ -868,18 +938,7 @@
 																:aria-label="profile.label+' '+tool.name"
 																:checked="allowed(profile.id,tool.name)"
 																@change="permission(profile.id,tool.name,$event.target.checked)"
-															/>
-															<label class="check-label"
-																><input
-																	type="checkbox"
-																	role="switch"
-																	:aria-label="profile.label+' '+tool.name+' exposure'"
-																	:checked="exposed(profile.id,tool.name)"
-																	:disabled="!allowed(profile.id,tool.name)"
-																	@change="exposure(profile.id,tool.name,$event.target.checked)" /><span
-																	x-text="exposed(profile.id,tool.name)?'Exposed':'Discoverable'"
-																></span
-															></label></td
+															/></td
 													></template></tr
 											></template>
 										</tbody>
@@ -900,6 +959,7 @@
 										<thead>
 											<tr>
 												<th>Tool</th>
+												<th>Exposure</th>
 												<template x-for="profile in toolProfiles" :key="profile.id"
 													><th x-text="profile.label"></th
 												></template>
@@ -912,6 +972,22 @@
 														<strong x-text="tool.name"></strong>
 														<p class="muted" x-text="tool.description??''"></p>
 													</td>
+													<td>
+														<button
+															type="button"
+															class="tool-exposure-switch"
+															role="switch"
+															:aria-label="tool.name+' exposure'"
+															:aria-checked="exposed(tool.name)"
+															@click="exposure(tool.name,!exposed(tool.name))"
+														>
+															<span class="tool-exposure-track" aria-hidden="true"
+																><span class="tool-exposure-thumb"></span></span
+															><span
+																x-text="exposed(tool.name)?'Exposed':'Discoverable'"
+															></span>
+														</button>
+													</td>
 													<template x-for="profile in toolProfiles" :key="profile.id"
 														><td>
 															<input
@@ -919,18 +995,7 @@
 																:aria-label="profile.label+' '+tool.name"
 																:checked="allowed(profile.id,tool.name)"
 																@change="permission(profile.id,tool.name,$event.target.checked)"
-															/>
-															<label class="check-label"
-																><input
-																	type="checkbox"
-																	role="switch"
-																	:aria-label="profile.label+' '+tool.name+' exposure'"
-																	:checked="exposed(profile.id,tool.name)"
-																	:disabled="!allowed(profile.id,tool.name)"
-																	@change="exposure(profile.id,tool.name,$event.target.checked)" /><span
-																	x-text="exposed(profile.id,tool.name)?'Exposed':'Discoverable'"
-																></span
-															></label></td
+															/></td
 													></template></tr
 											></template>
 										</tbody>

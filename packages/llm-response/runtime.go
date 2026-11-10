@@ -120,6 +120,14 @@ func Execute(ctx context.Context, input *Object, emit Emit, callback Callback) e
 				if err := attemptCtx.Err(); err != nil {
 					return context.Cause(attemptCtx)
 				}
+				body, err := WithTemplates(request, text(input.Get("templateDirectory")))
+				if err != nil {
+					return err
+				}
+				request, err = BudgetRequest(attemptCtx, obj(input.Get("client")), body, input.Get("contextWindow"))
+				if err != nil {
+					return err
+				}
 				if truth(options.Get("onRequest")) {
 					ack, err := callback(New("type", "request", "request", request))
 					if err != nil {
@@ -129,7 +137,7 @@ func Execute(ctx context.Context, input *Object, emit Emit, callback Callback) e
 						request = obj(ack.Get("request"))
 					}
 				}
-				body, err := WithTemplates(request, text(input.Get("templateDirectory")))
+				body, err = WithTemplates(request, text(input.Get("templateDirectory")))
 				if err != nil {
 					return err
 				}

@@ -16,7 +16,7 @@ import (
 
 type Engine struct {
 	ctx         context.Context
-	stop        context.CancelFunc
+	stop        context.CancelCauseFunc
 	mu          sync.Mutex
 	stores      map[string]*fileStore
 	guards      storage.DirectoryObservations
@@ -24,15 +24,19 @@ type Engine struct {
 	Todos       func(string) ([]any, error)
 	Occurrences func(context.Context, *Object) (*Object, error)
 	executor    *executor
-	callbacks   *callbacks
 	Outbox      func(*Object, string, *Object) (any, error)
+	Integration func(context.Context, *Object, string, string, *Object) (any, error)
+	Reconcile   func(context.Context, *Object, *Object) error
+	Retain      func(context.Context, *Object) error
 	runtimeMu   sync.Mutex
 	runtime     *runtime
+	quiesced    bool
+	executing   sync.WaitGroup
 }
 
 func NewEngine() *Engine {
-	ctx, stop := context.WithCancel(context.Background())
-	e := &Engine{ctx: ctx, stop: stop, stores: map[string]*fileStore{}, guards: storage.DirectoryObservations{}, known: map[string]map[string]bool{}, callbacks: newCallbacks(ctx)}
+	ctx, stop := context.WithCancelCause(context.Background())
+	e := &Engine{ctx: ctx, stop: stop, stores: map[string]*fileStore{}, guards: storage.DirectoryObservations{}, known: map[string]map[string]bool{}}
 	e.executor = &executor{engine: e, active: map[string]*executionResult{}}
 	return e
 }
@@ -212,6 +216,8 @@ func (e *Engine) run(q *Object) (any, error) {
 		value, err = s.evaluationPlan(obj(q.Get("event")))
 	case "activityConsumer":
 		value, err = s.activityConsumer(text(q.Get("eventType")))
+	case "activityEnqueue":
+		value, err = s.enqueueActivity(obj(q.Get("envelope")), text(q.Get("userId")))
 	case "normalizeRule":
 		value, err = normalizedRule(obj(q.Get("input")), obj(q.Get("current")), now, s.config)
 	case "close":
@@ -330,6 +336,19 @@ func (e *Engine) run(q *Object) (any, error) {
 		value, err = s.annotate(q.Get("id"), q.Get("result"))
 	case "runDeny":
 		value, err = s.deny(q.Get("id"), q.Get("actor"), now)
+	case "runCancel":
+		var id string
+		id, err = ruleID(q.Get("id"), "automation_run_id_invalid")
+		if err == nil {
+			e.executor.mu.Lock()
+			active := e.executor.active[executionKey(q, id)] != nil
+			e.executor.mu.Unlock()
+			value, err = s.cancelReceipt(id, q.Get("actor"), active, now)
+			if err == nil {
+				receipt := obj(value)
+				value, err = s.complete(receipt.Get("runId"), "cancelled", newObject("cancellation", receipt.Get("cancellation")), nil, num(obj(receipt.Get("cancellation")).Get("at")))
+			}
+		}
 	case "runCancelReceipt":
 		value, err = s.cancelReceipt(q.Get("id"), q.Get("actor"), boolean(q.Get("active")), now)
 	case "runApprove":

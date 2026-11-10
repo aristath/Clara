@@ -137,8 +137,7 @@ func (e *chatExposure) prepareDirectTools() error {
 	if e.scope == nil {
 		return nil
 	}
-	profile := stringValue(e.scope.Get("profile"))
-	permission := objectValue(objectValue(settings.NormalizeToolPermissions(e.settings.Get("toolPermissions")).Get("profiles")).Get(profile))
+	permission := settings.NormalizeToolPermissions(e.settings.Get("toolPermissions"))
 	requested := []any{}
 	exposure := objectValue(permission.Get("exposure"))
 	for _, name := range exposure.Keys() {

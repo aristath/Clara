@@ -190,4 +190,17 @@ func TestNativeAssemblyDoesNotResolveEvictedMedia(t *testing.T) {
 	if len(values(result.Get("cleanMessages"))) != 2 || strings.Contains(string(j.Encode(result)), "must-not-read") || !strings.Contains(string(j.Encode(result)), "Second source") {
 		t.Fatal(result)
 	}
+	if result.Get("omittedMessages") != float64(3) {
+		t.Fatal("unavailable source disappeared without an omission observation", result)
+	}
+	// A deliberately protected thought must retain its media error rather than
+	// becoming a successful empty source. The canonical transcript is untouched.
+	input.Set("newThoughtMessageId", first.Get("id"))
+	if _, err := h.assembleChatContext(t.Context(), "user-1", input); err == nil {
+		t.Fatal("protected media was silently omitted")
+	}
+	stored, err := h.contextDocument(fields)
+	if err != nil || !j.DeepEqual(stored.Get("messages"), chat.Get("messages")) {
+		t.Fatal("unavailable media changed the source transcript", err)
+	}
 }

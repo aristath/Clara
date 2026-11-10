@@ -16,7 +16,7 @@ func TestChatContinuationRecoveryAndAcceptedToolIdentity(t *testing.T) {
 	for _, mode := range []string{"silent", "tool-silent", "context", "guard", "lost-result"} {
 		t.Run(mode, func(t *testing.T) {
 			requests := []*Object{}
-			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body, err := io.ReadAll(r.Body)
 				request, parseErr := j.Decode(body)
 				if err == nil {
@@ -45,7 +45,7 @@ func TestChatContinuationRecoveryAndAcceptedToolIdentity(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
 				fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(New("choices", []any{New("delta", delta)})))
-			}))
+			})))
 			defer provider.Close()
 			input := New("client", New("baseURL", provider.URL, "apiKey", "fixture"), "modelWindow", 64000, "requiresAnswer", true, "request", New("model", "configured-model"), "toolIntentGuard", New("enabled", mode == "guard"))
 			messages := []any{New("role", "user", "content", "Hello")}
@@ -148,7 +148,7 @@ func TestChatIterationLimitDoesNotDrainAnotherSteer(t *testing.T) {
 
 func TestChatRebudgetsChangedToolDefinitionsBeforeInference(t *testing.T) {
 	requests := []*Object{}
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(r.Body)
 		value, parseErr := j.Decode(data)
 		if err != nil || parseErr != nil {
@@ -158,7 +158,7 @@ func TestChatRebudgetsChangedToolDefinitionsBeforeInference(t *testing.T) {
 		requests = append(requests, obj(value))
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"}}]}\n\ndata: [DONE]\n\n")
-	}))
+	})))
 	defer provider.Close()
 	initial := []any{New("type", "function", "function", New("name", "tools_list", "parameters", New("type", "object")))}
 	connected := append(append([]any{}, initial...), New("type", "function", "function", New("name", "mcp__search__web_search", "parameters", New("type", "object"))))

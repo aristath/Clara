@@ -4,8 +4,6 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
-import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
-import { notifyWakeListeners } from "../automations/event-outbox"
 import { eventQuery, eventQueryAsync } from "./storage-engine"
 import { EventOutbox } from "./outbox"
 import type { EventRecord } from "./records"
@@ -58,10 +56,6 @@ export interface OccurrenceQuery {
 }
 
 const EVENT_ROOT = join(CLARA_DIR, "shared", "events")
-export function notifyEventChange(): void {
-	requestAutomationScheduleRefresh()
-	queueMicrotask(notifyWakeListeners)
-}
 export function createEventStore(root = EVENT_ROOT): EventHandle {
 	const temporary = root === ":memory:"
 	if (temporary) root = mkdtempSync(join(tmpdir(), "clara-events-"))
@@ -69,12 +63,7 @@ export function createEventStore(root = EVENT_ROOT): EventHandle {
 	const query = <T>(request: Record<string, unknown>) => eventQuery<T>({ directory: root, handle, ...request })
 	const queryAsync = <T>(request: Record<string, unknown>) =>
 		eventQueryAsync<T>({ directory: root, handle, ...request })
-	function changed<T>(result: T): T {
-		if (result) {
-			notifyEventChange()
-		}
-		return result
-	}
+
 	const queryItemsResult = (options: { query?: string }) =>
 		query<{ items: EventItem[]; warnings: string[] }>({ op: "queryResult", options })
 	return {
@@ -90,13 +79,13 @@ export function createEventStore(root = EVENT_ROOT): EventHandle {
 			if (temporary) rmSync(root, { recursive: true, force: true })
 		},
 		async createItem(input, context) {
-			return changed(await queryAsync<EventItem>({ op: "create", input, context }))
+			return queryAsync<EventItem>({ op: "create", input, context })
 		},
 		async updateItem(id, patch, context) {
 			const supplied = Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, value ?? null]))
-			return changed(await queryAsync<EventItem | null>({ op: "update", id, patch: supplied, context }))
+			return queryAsync<EventItem | null>({ op: "update", id, patch: supplied, context })
 		},
-		deleteItem: (id, context) => changed(query<boolean>({ op: "delete", id, context })),
+		deleteItem: (id, context) => query<boolean>({ op: "delete", id, context }),
 		getItem: (id) => query({ op: "get", id }),
 		queryItems: (options) => query({ op: "query", options }),
 		queryItemsResult,

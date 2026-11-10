@@ -1,5 +1,7 @@
-import type { AutomationEvent } from "../automations/evaluator"
-import { notifyWakeListeners, type AutomationEventOutboxEntry } from "../automations/event-outbox"
+import type {
+	AgendaEvent as AutomationEvent,
+	AgendaOutboxEntry as AutomationEventOutboxEntry,
+} from "../core/agenda-engine"
 import { todoQuery } from "./engine"
 
 export interface TodoOutboxRecord extends AutomationEventOutboxEntry {
@@ -12,9 +14,7 @@ export class TodoOutbox {
 		return todoQuery<T>({ directory: this.root, op, ...request })
 	}
 	enqueue(event: AutomationEvent, createdAt = Date.now()): boolean {
-		const added = this.query<boolean>("enqueue", { event, createdAt })
-		if (added) queueMicrotask(notifyWakeListeners)
-		return added
+		return this.query<boolean>("enqueue", { event, createdAt })
 	}
 	has(id: string): boolean {
 		return this.query("has", { id })

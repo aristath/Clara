@@ -120,7 +120,7 @@ func TestNativeChatSessionWaitIncludesExpiredTerminalCleanup(t *testing.T) {
 						}
 					}
 				} else {
-					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.Serve(w, r, "user-1", false) }))
+					server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.Serve(w, r, "user-1", false) })))
 					defer server.Close()
 					dial := websocket.Dialer{Subprotocols: []string{"clara-live-v1"}}
 					conn, _, err := dial.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/live/ws", nil)
@@ -221,7 +221,7 @@ func TestNativeChatLifetimeSurvivesLostObservationAndCancelsItsExactModel(t *tes
 				cleanup.Do(func() { close(releaseAllowed) })
 			}
 			var models, released atomic.Int32
-			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/api/models" {
 					jsonResponse(w, 200, []any{j.New("id", "lifetime-model", "context", float64(200000))})
 					return
@@ -238,7 +238,7 @@ func TestNativeChatLifetimeSurvivesLostObservationAndCancelsItsExactModel(t *tes
 				}
 				<-r.Context().Done()
 				close(disconnected)
-			}))
+			})))
 			defer provider.Close()
 			var physical atomic.Value
 			physical.Store("retained-provider")

@@ -26,7 +26,7 @@ func nativeContextReadFixture(t *testing.T, effect func(context.Context, string,
 			if len(tokenizer) > 0 {
 				tokenizer[0](w, r)
 			} else {
-				http.Error(w, "Tokenizer unavailable", 503)
+				jsonResponse(w, 200, j.New("tokens", float64(1000), "contextWindow", float64(200000)))
 			}
 		case "/api/models":
 			jsonResponse(w, 200, []any{j.New("id", "preview-model", "context", float64(200000))})
@@ -63,8 +63,9 @@ func nativeContextReadFixture(t *testing.T, effect func(context.Context, string,
 	return h, fields, completions
 }
 
-func TestNativeChatCountMeasuresPreparedRequestAndKeepsPreviewOnTokenizerFailure(t *testing.T) {
+func TestNativeChatCountUsesTokenizerAndRecoversWithoutGuessing(t *testing.T) {
 	var calls atomic.Int32
+	var unavailable atomic.Bool
 	var submitted *j.Object
 	h, fields, completions := nativeContextReadFixture(t, func(_ context.Context, action, _ string, args any) (any, error) {
 		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" {
@@ -74,37 +75,33 @@ func TestNativeChatCountMeasuresPreparedRequestAndKeepsPreviewOnTokenizerFailure
 	}, func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		submitted, _ = body(r)
-		switch calls.Load() {
-		case 1:
-			jsonResponse(w, 200, j.New("tokens", "4321", "model", "physical-model"))
-		case 2:
-			jsonResponse(w, 503, j.New("error", "Load the selected model to count its context tokens"))
-		default:
-			jsonResponse(w, 200, j.New("tokens", "broken"))
+		if unavailable.Load() {
+			jsonResponse(w, 503, j.New("error", "Tokenizer unavailable"))
+			return
 		}
+		jsonResponse(w, 200, j.New("tokens", float64(4321), "model", "physical-model", "contextWindow", float64(200000)))
 	})
 	path := filepath.Join(stringValue(fields.Get("directory")), "chat.md")
 	before, _ := os.ReadFile(path)
-	input := j.New("domain", "chat-background", "command", "preview-context", "user", "user-1", "callId", "count",
-		"body", j.New("sessionId", "chat", "messages", []any{}, "countTokens", true))
+	input := j.New("domain", "chat-background", "command", "preview-context", "user", "user-1", "callId", "count", "body", j.New("sessionId", "chat", "messages", []any{}, "countTokens", true))
 	for index := range 3 {
+		unavailable.Store(index == 1)
 		reply := h.privateCall(input.Copy().Merge(j.New("callId", "count-"+string(rune('a'+index)))))
+		if index == 1 {
+			if !strings.Contains(stringValue(reply.Get("error")), "Tokenizer") {
+				t.Fatal("tokenizer failure was replaced with a guessed budget", string(j.Encode(reply)))
+			}
+			continue
+		}
 		snapshot := objectValue(reply.Get("result"))
 		count := objectValue(snapshot.Get("tokenCount"))
-		if reply.Has("error") || snapshot.Get("request") == nil || count == nil || count.Get("contextWindow") != float64(200000) {
-			t.Fatal("count lost its prepared preview", string(j.Encode(reply)))
-		}
-		if index == 0 {
-			if count.Get("tokens") != float64(4321) || count.Get("model") != "physical-model" || string(j.Encode(submitted)) != string(j.Encode(snapshot.Get("request"))) {
-				t.Fatal("token count did not use the exact normalized request", string(j.Encode(reply)), string(j.Encode(submitted)))
-			}
-		} else if count.Get("tokens") != nil || stringValue(count.Get("error")) == "" {
-			t.Fatal("unavailable or invalid count was reported as zero", string(j.Encode(count)))
+		if reply.Has("error") || count.Get("tokens") != float64(4321) || count.Get("model") != "physical-model" || string(j.Encode(submitted)) != string(j.Encode(snapshot.Get("request"))) {
+			t.Fatal("count did not measure the exact prepared request", string(j.Encode(reply)))
 		}
 	}
 	after, _ := os.ReadFile(path)
-	if string(before) != string(after) || completions.Load() != 0 || calls.Load() != 3 {
-		t.Fatal("counting changed the transcript or generated a reply", completions.Load(), calls.Load())
+	if string(before) != string(after) || completions.Load() != 0 || calls.Load() < 3 {
+		t.Fatal("counting changed transcript or generated a reply", completions.Load(), calls.Load())
 	}
 }
 

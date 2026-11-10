@@ -1,7 +1,6 @@
 import { calendarOwnerConfig, calculationQuery } from "../core/agenda-engine"
 
 interface CalendarConfig {
-	sync?: import("../calendar/sync").CalendarSyncConfig
 	timeZone: string
 	maxRequestBytes: number
 	maxResponseBytes: number

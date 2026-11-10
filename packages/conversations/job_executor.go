@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -71,6 +72,7 @@ type JobExecutor struct {
 	host          *JobHost
 	user, root    string
 	tickMu        sync.Mutex
+	kickPending   atomic.Bool
 	admitMu       sync.Mutex
 	active        map[string]*jobExecution
 	cancellations map[string]*jobCancellation
@@ -485,6 +487,7 @@ func (h *JobHost) resourcesAvailable() bool {
 // executing effect. Other profiles share the same physical resource leases.
 func (p *JobExecutor) Tick() error {
 	if !p.tickMu.TryLock() {
+		p.kick()
 		return nil
 	}
 	defer p.tickMu.Unlock()
@@ -492,11 +495,15 @@ func (p *JobExecutor) Tick() error {
 }
 
 func (p *JobExecutor) kick() {
-	if !p.tickMu.TryLock() {
+	// Coalesce overlapping wakeups, but retain one until a busy snapshot or
+	// delivery releases its slot. Dropping it could strand a new admission.
+	if !p.kickPending.CompareAndSwap(false, true) {
 		return
 	}
 	go func() {
+		p.tickMu.Lock()
 		defer p.tickMu.Unlock()
+		p.kickPending.Store(false)
 		if err := p.tick(); err != nil {
 			log.Printf("Tool queue supervision will retry: %v", err)
 		}
@@ -504,6 +511,12 @@ func (p *JobExecutor) kick() {
 }
 
 func (p *JobExecutor) tick() error {
+	p.host.mu.Lock()
+	stopping := p.host.stopping
+	p.host.mu.Unlock()
+	if stopping {
+		return nil
+	}
 	if err := p.schedule(); err != nil {
 		return err
 	}

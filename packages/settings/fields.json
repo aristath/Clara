@@ -36,25 +36,22 @@
 		"profiles": {
 			"chat": {
 				"default": "string",
-				"tools": "stringRecord",
-				"exposure": "stringRecord"
+				"tools": "stringRecord"
 			},
 			"playbooks": {
 				"default": "string",
-				"tools": "stringRecord",
-				"exposure": "stringRecord"
+				"tools": "stringRecord"
 			},
 			"inner_thought": {
 				"default": "string",
-				"tools": "stringRecord",
-				"exposure": "stringRecord"
+				"tools": "stringRecord"
 			},
 			"inner_autonomy": {
 				"default": "string",
-				"tools": "stringRecord",
-				"exposure": "stringRecord"
+				"tools": "stringRecord"
 			}
-		}
+		},
+		"exposure": "stringRecord"
 	},
 	"toolIntentGuard": {
 		"enabled": "boolean",

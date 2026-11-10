@@ -47,7 +47,7 @@ func ExecuteAgentWithRequest(ctx context.Context, input *Object, emit Emit, call
 		}
 		turnContent := ""
 		calls := Calls{}
-		err = request(ctx, New("client", input.Get("client"), "params", params, "protected", true, "templateDirectory", input.Get("templateDirectory"), "options", input.Get("options")), func(event *Object) error {
+		err = request(ctx, New("client", input.Get("client"), "contextWindow", requestInput.Get("contextWindow"), "params", params, "protected", true, "templateDirectory", input.Get("templateDirectory"), "options", input.Get("options")), func(event *Object) error {
 			if event.Get("type") != "chunk" {
 				return emit(event)
 			}

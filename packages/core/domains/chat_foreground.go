@@ -301,9 +301,7 @@ func (f *chatForeground) callback(event *j.Object) (*j.Object, error) {
 		return f.prepare(data)
 	case "begin-turn":
 		f.requestIndex = data.Get("requestIndex")
-		if err := chatcontext.AssertBudget(values(f.prepared.Get("messages")), f.tools, f.window, chatcontext.Reserve(f.window, f.c.body.Get("maxTokens"))); err != nil {
-			return nil, err
-		}
+
 		if _, err := f.live("phase", j.New("phase", "responding")); err != nil {
 			return nil, err
 		}
@@ -502,7 +500,7 @@ func (f *chatForeground) prepare(data *j.Object) (*j.Object, error) {
 	}
 	f.window = window
 	if contextNumber(f.prepared.Get("omittedMessages")) > 0 {
-		if err := f.activity("chat.context.window_changed", j.New("requestIndex", data.Get("requestIndex"), "omittedMessages", f.prepared.Get("omittedMessages"), "safetyTokens", f.prepared.Get("safetyTokens"))); err != nil {
+		if err := f.activity("chat.context.window_changed", j.New("requestIndex", data.Get("requestIndex"), "omittedMessages", f.prepared.Get("omittedMessages"), "inputTokens", f.prepared.Get("inputTokens"))); err != nil {
 			return nil, err
 		}
 	}

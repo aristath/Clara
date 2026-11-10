@@ -36,7 +36,7 @@ func TestNativeCompactionModelPreservesPredecessorAcceptance(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			calls := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls++
 				input, err := body(r)
 				if err != nil {
@@ -55,7 +55,7 @@ func TestNativeCompactionModelPreservesPredecessorAcceptance(t *testing.T) {
 					finish = test.finish
 				}
 				jsonResponse(w, 200, j.New("choices", []any{j.New("message", j.New("content", test.output), "finish_reason", finish)}))
-			}))
+			})))
 			defer server.Close()
 			h := settingsApplication(t, nil)
 			message := j.New("id", 1, "role", "assistant", "content", test.source)
@@ -83,7 +83,7 @@ func TestNativeCompactionModelPreservesPredecessorAcceptance(t *testing.T) {
 
 func TestNativeCompactionCountsVisibleSpansAndPreservesMarkers(t *testing.T) {
 	prompts := []string{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		input, err := body(r)
 		if err != nil {
 			t.Error(err)
@@ -91,7 +91,7 @@ func TestNativeCompactionCountsVisibleSpansAndPreservesMarkers(t *testing.T) {
 		}
 		prompts = append(prompts, stringValue(objectValue(values(input.Get("messages"))[0]).Get("content")))
 		jsonResponse(w, 200, j.New("choices", []any{j.New("message", j.New("content", "Wait."), "finish_reason", "stop")}))
-	}))
+	})))
 	defer server.Close()
 	h := settingsApplication(t, nil)
 	configuration := j.New("llmBaseUrl", server.URL)

@@ -3,12 +3,12 @@
 Automations are structured rules in the active user's server-owned `automations/` files.
 The [Go automations package](../packages/automations/README.md) owns rule normalization,
 matching, scheduling, event dispatch, execution coordination, recovery, and durable event/effect records. It runs inside Go Core
-through `packages/agenda` with the existing calendar and todo owners. TypeScript supplies user context,
-activity subscriptions, and calls to the existing action integrations.
+through `packages/agenda` with the existing calendar and todo owners. Go Core supplies profile context, native activity subscriptions, and direct
+notification, todo and retained model integrations.
 See [storage and recovery](automation-storage.md).
 [Playbooks](playbooks.md) provide executable
 procedures. Device-global coordination does not mean automation rules are stored
-in server-owned `playbook-runtime/` files. Rules belong to their user and execute in Core. [store.ts](../src/lib/server/automations/store.ts) preserves the application contract.
+in server-owned `playbook-runtime/` files. Rules belong to their user and execute in Core. [Native application policy](../packages/core/domains/tool_automations.go) preserves the public contract.
 
 ## Rule contract
 
@@ -34,7 +34,7 @@ Durable run states include observed, recommended, prepared, pending confirmation
 pending execution, executed, denied, skipped, failed, and cancelled. Each run freezes its rule revision; the rule ID/trigger event identifies the decision across revisions. Actions execute in Core with durable effect records.
 Sources: [native runtime](../packages/automations/runtime.go),
 [native execution](../packages/automations/execution.go), and
-[Core integration](../src/lib/server/automations/execution.ts).
+[Core integration](../packages/core/domains/automation_integration.go).
 
 ## API and tools
 
@@ -60,7 +60,7 @@ The tools are `automation_add`, `automation_change`, `automation_archive`,
 ```
 
 For changes/archive, include `id` and `expected_revision`; never infer the revision
-from a stale client copy. [Tool schemas](../src/lib/server/tools/automations.ts) define the
+from a stale client copy. [Tool schemas](../data/tools/registry.json) define the
 complete argument shapes and bounds.
 
 ## Writing and maintaining rules with tools
@@ -138,7 +138,7 @@ invoke tools. Use fields actually present in the selected event payload.
 
 ## Verification
 
-Core coverage lives in [automation tests](../src/lib/server/automations), [tool tests](../src/lib/server/tools/automations.test.ts), and [HTTP tests](../src/server/routes/api/automations/automations.test.ts). See [development](development.md) for the normal gates.
+Core coverage lives in [native automation tests](../packages/automations), [native tool tests](../src/lib/server/tools/automation-native.test.ts), and [HTTP tests](../packages/core/domains/automation_http_test.go). See [development](development.md) for the normal gates.
 
 Time triggers use the shared [Go calendar engine](calendar-engine.md), including
 its DST and recurrence-ending semantics. The UI exposes structured recurrence

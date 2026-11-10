@@ -267,3 +267,18 @@ remaining display/audio callers. Telemetry sampling and activity projection shar
 one native sampler; the execution host supplies its current activity fact after
 collection. Diagnostics uses native settings/path expansion, LLM metadata and disk
 reads, with narrow actual MCP/audio/playbook facts from their retained owners.
+
+## Automation and calendar services
+
+The application starts automation supervision/activity subscriptions and calendar
+MCP synchronization directly in Go. Node startup does not control these services.
+Automation actions compose the existing notification, agenda and retained native
+model owners. Calendar sync composes the existing reconciliation engine and MCP
+pool; remote calls do not hold event-store locks.
+
+Prepared automation frames/results and calendar directory observations cross Core
+replacement through the existing retained checkpoint. Model recovery observes the
+original physical request. Calendar recovery confirms accepted pending writes in
+complete snapshots before acknowledging them. The application creates no parallel
+journal or scheduler. See the [handoff](../../docs/go-automation-runtime-handoff.md)
+for qualification status; the milestone remains open until integration and release.

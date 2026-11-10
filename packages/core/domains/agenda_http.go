@@ -70,14 +70,12 @@ func (h *Handler) agendaHTTP(r *http.Request, user string) (int, any, error) {
 	}
 
 	if path == "/api/calendar/sync" {
-		action := "calendarSyncStatus"
+		service := h.calendarService()
 		if r.Method == "POST" {
-			action = "runCalendarSync"
-		} else if r.Method != "GET" {
-			return notFound()
+			value, err := service.Run(r.Context())
+			return 200, value, err
 		}
-		value, err := h.callback(r.Context(), action, user, nil)
-		return 200, value, err
+		return 200, service.Status(), nil
 	}
 	if path == "/api/calendar" && r.Method == "GET" {
 		return h.calendarHTTP(r)
@@ -468,14 +466,7 @@ func (h *Handler) previewHTTP(r *http.Request) (int, any, error) {
 	}
 	return 200, rows[0], nil
 }
-func (h *Handler) agendaChanged(ctx context.Context, user string) {
-	// The native dispatcher sees store changes even if its Node subscriber is
-	// reconnecting. The latter still owns its physical callbacks until M5.
-	<-h.agenda.Automations.Dispatch(j.Encode(j.New("op", "executionWake", "schedule", true)))
-	if h.effect != nil {
-		_, _ = h.callback(context.WithoutCancel(ctx), "agendaChanged", user, nil)
-	}
-}
+func (h *Handler) agendaChanged(_ context.Context, _ string) { h.wakeAutomations(true) }
 
 // Disposable mixed-runtime fixtures use the same explicit store roots supported
 // by the private native clients. Browser requests cannot supply this context.

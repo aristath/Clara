@@ -27,7 +27,7 @@ func TestPlaybookDirectSongyaToolsUseTheirSelectedGenerationAndUserSchemas(t *te
 	})
 	// This is the selected snapshot supplied by nativePlaybookModel: connection
 	// configuration is deliberately absent; its original handles remain pinned.
-	settings := j.New("mcpServers", []any{}, "toolPermissions", j.New("profiles", j.New("playbooks", j.New("exposure", j.New("mcp__songya__save_memory", "exposed")))))
+	settings := j.New("mcpServers", []any{}, "toolPermissions", j.New("exposure", j.New("mcp__songya__save_memory", "exposed")))
 	e := &chatExposure{h: h, ctx: t.Context(), user: "user-1", settings: settings,
 		scope: j.New("profile", "playbooks", "settings", settings), toolContext: j.New("agentRunner", true, "profile", "playbooks"), pinned: true, handles: handles}
 	first, err := e.definitions("visible")

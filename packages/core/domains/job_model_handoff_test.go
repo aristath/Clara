@@ -24,7 +24,7 @@ func TestNativeIsolatedModelSurvivesPhysicalProviderReplacement(t *testing.T) {
 			started, held := make(chan struct{}), make(chan struct{})
 			release := sync.OnceFunc(func() { close(held) })
 			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if r.Method == "GET" {
 					fmt.Fprint(w, `[{"id":"handoff-model","context":200000}]`)
@@ -44,7 +44,7 @@ func TestNativeIsolatedModelSurvivesPhysicalProviderReplacement(t *testing.T) {
 				}
 				<-held
 				fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","message":{"content":"Retained native answer"}}]}`)
-			}))
+			})))
 			t.Cleanup(func() { release(); server.Close() })
 			var provider atomic.Value
 			provider.Store("original-provider")

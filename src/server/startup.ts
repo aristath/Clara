@@ -16,9 +16,6 @@ import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
 import { startSoulUpdate, stopSoulUpdate } from "$lib/server/soul/update"
 
-import { startAutomationRuntime, stopAutomationRuntime } from "$lib/server/automations/runtime"
-import { startCalendarSync, stopCalendarSync } from "$lib/server/calendar/sync"
-import { startClaraAutomationEventBridge, stopClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
 import { reconcileMcpPool, shutdownPool } from "$lib/server/integrations/mcp-pool"
 import { configureVoiceListener, shutdownVoiceListener } from "$lib/server/audio/voice-listener"
 import { configureDefaultBreathing, shutdownBreathing } from "$lib/server/integrations/breathing"
@@ -45,7 +42,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	void configureDefaultBreathing().catch((err: unknown) =>
 		console.error("Failed to configure default breathing:", errorMessage(err)),
 	)
-	startClaraAutomationEventBridge()
 
 	try {
 		const settings = loadDeviceSettings()
@@ -58,8 +54,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	startAutonomy()
 	startInnerVoice()
 	startFollowUps()
-	startAutomationRuntime()
-	startCalendarSync()
 	startSoulUpdate()
 	startMobileAccess(corePort)
 }
@@ -79,9 +73,6 @@ export async function stopBackgroundServices(playbooksDrained: () => void): Prom
 		stopChatMessageQueue,
 		stopChatCompaction,
 		stopMemoryRecall,
-		stopAutomationRuntime,
-		stopCalendarSync,
-		stopClaraAutomationEventBridge,
 		stopSoulUpdate,
 		stopActivityHeartbeat,
 		stopAutonomy,

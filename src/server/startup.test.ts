@@ -6,8 +6,6 @@ const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
 	drainPlaybooks: vi.fn(),
 	stopCompaction: vi.fn(),
-	stopAutomationRuntime: vi.fn(),
-	stopBridge: vi.fn(),
 	stopSoul: vi.fn(),
 	stopHeartbeat: vi.fn(),
 	stopAutonomy: vi.fn(),
@@ -29,14 +27,6 @@ vi.mock("$lib/server/chat/message-queue", () => ({
 vi.mock("$lib/server/chat/compaction-service", () => ({
 	startChatCompaction: vi.fn(),
 	stopChatCompaction: mocks.stopCompaction,
-}))
-vi.mock("$lib/server/automations/runtime", () => ({
-	startAutomationRuntime: vi.fn(),
-	stopAutomationRuntime: mocks.stopAutomationRuntime,
-}))
-vi.mock("$lib/server/automations/clara-events", () => ({
-	startClaraAutomationEventBridge: vi.fn(),
-	stopClaraAutomationEventBridge: mocks.stopBridge,
 }))
 vi.mock("$lib/server/soul/update", () => ({ startSoulUpdate: vi.fn(), stopSoulUpdate: mocks.stopSoul }))
 vi.mock("$lib/server/observability/activity", () => ({
@@ -79,33 +69,12 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 	await vi.waitFor(() => expect(mocks.stopRuns).toHaveBeenCalledOnce())
 	const assertion = expect(close).rejects.toThrow("Core shutdown failed")
 	expect(mocks.stopMcp).not.toHaveBeenCalled()
-	for (const mock of [mocks.stopQueue, mocks.stopAutomationRuntime, mocks.stopBridge, mocks.stopHeartbeat]) {
+	for (const mock of [mocks.stopQueue, mocks.stopHeartbeat]) {
 		expect(mock.mock.invocationCallOrder[0]).toBeLessThan(mocks.stopRuns.mock.invocationCallOrder[0])
 	}
 	drain()
 	await assertion
 	for (const mock of Object.values(mocks)) expect(mock).toHaveBeenCalledOnce()
-})
-
-it("retains integrations until the automation runtime finishes its active evaluation", async () => {
-	let drain!: () => void
-	mocks.stopAutomationRuntime.mockImplementation(
-		() =>
-			new Promise<void>((resolve) => {
-				drain = resolve
-			}),
-	)
-	let stopped = false
-	const closing = stopBackgroundServices(() => undefined).then(() => {
-		stopped = true
-	})
-	await Promise.resolve()
-	expect(stopped).toBe(false)
-	expect(mocks.stopMcp).not.toHaveBeenCalled()
-	drain()
-	await closing
-	expect(stopped).toBe(true)
-	expect(mocks.stopMcp).toHaveBeenCalledOnce()
 })
 
 it("keeps tool admission and integrations alive until accepted playbooks and their children finish", async () => {
@@ -114,8 +83,7 @@ it("keeps tool admission and integrations alive until accepted playbooks and the
 	const drained = vi.fn()
 	const closing = stopBackgroundServices(drained)
 	await vi.waitFor(() => expect(mocks.drainPlaybooks).toHaveBeenCalledOnce())
-	for (const mock of [mocks.stopQueue, mocks.stopAutomationRuntime, mocks.stopBridge, mocks.stopHeartbeat])
-		expect(mock).toHaveBeenCalledOnce()
+	for (const mock of [mocks.stopQueue, mocks.stopHeartbeat]) expect(mock).toHaveBeenCalledOnce()
 	for (const mock of [mocks.stopRuns, mocks.stopJobs, mocks.stopMcp, drained]) expect(mock).not.toHaveBeenCalled()
 	accepted.resolve()
 	await closing

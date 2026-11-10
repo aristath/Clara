@@ -130,6 +130,8 @@ current feature guide and inspect the actual operation's result.
 - [Product contract](../apps/clara-app/PRODUCT.md).
 - [Replacement and authentication](android-replacement.md).
 
+- [Automation and calendar runtime handoff](go-automation-runtime-handoff.md) — M5.1 ownership and qualification in progress.
+
 ## Historical evidence and proposals
 
 - [History index](history/README.md).

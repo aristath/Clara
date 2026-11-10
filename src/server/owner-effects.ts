@@ -62,14 +62,6 @@ export async function ownerEffect(request: Request): Promise<Response> {
 				case "conversationVoice":
 				case "conversationReadChanged":
 					return Response.json({ value: await conversationEffect(body.action, args) })
-				case "automationContext":
-					return Response.json({ value: await domainEffects.automationContext() })
-				case "agendaChanged":
-					return Response.json({ value: await domainEffects.agendaChanged(args) })
-				case "calendarSyncStatus":
-					return Response.json({ value: await domainEffects.calendarSyncStatus() })
-				case "runCalendarSync":
-					return Response.json({ value: await domainEffects.runCalendarSync() })
 				case "settingsDeviceApplied":
 					return Response.json({ value: await domainEffects.settingsDeviceApplied(args) })
 				case "validateBreathingPreset":

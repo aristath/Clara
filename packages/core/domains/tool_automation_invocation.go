@@ -30,7 +30,12 @@ func automationToolRequest(input *j.Object) bool {
 
 func (h *Handler) automationNative(request *j.Object) (any, error) {
 	request = request.Copy().Merge(j.New("domain", "automations", "calendarConfig", filepath.Join(h.appRoot, "data/calendar.json")))
-	value, err := j.Decode(<-h.agenda.Dispatch(j.Encode(request)))
+	h.canonicalAgenda(request)
+	return automationOwnerValue(<-h.agenda.Dispatch(j.Encode(request)))
+}
+
+func automationOwnerValue(data []byte) (any, error) {
+	value, err := j.Decode(data)
 	if err != nil {
 		return nil, err
 	}
@@ -71,13 +76,10 @@ func (h *Handler) automationToolStep(ctx context.Context, user string, input *j.
 	op := strings.TrimPrefix(stringValue(next.Get("op")), "automation_")
 	scope := objectValue(next.Get("scope"))
 	if scope == nil {
-		value, err := h.callback(ctx, "automationContext", user, j.New())
+		var err error
+		scope, err = h.automationScope(user)
 		if err != nil {
 			return h.retainAutomationTool(ctx, user, next, err)
-		}
-		scope = objectValue(value)
-		if stringValue(scope.Get("directory")) == "" || stringValue(scope.Get("handle")) == "" {
-			return h.retainAutomationTool(ctx, user, next, fmt.Errorf("Automation runtime scope is unavailable"))
 		}
 		next.Set("scope", scope)
 	}
@@ -111,14 +113,10 @@ func (h *Handler) automationToolStep(ctx context.Context, user string, input *j.
 		next.Set("published", true)
 	}
 	if (op == "add" || op == "change" || op == "archive") && next.Get("notified") != true {
-		if h.effect != nil {
-			if _, err := h.callback(context.WithoutCancel(ctx), "agendaChanged", user, j.New("automationOnly", true)); err != nil {
-				return h.retainAutomationTool(ctx, user, next, err)
-			}
-		}
+		h.wakeAutomations(true)
 		next.Set("notified", true)
 	}
-	reply := h.automationApplicationResult(j.New("op", op, "toolResult", true), next.Get("savedValue"))
+	reply := h.automationApplicationResult(j.New("op", op, "toolResult", next.Get("rawResult") != true), next.Get("savedValue"))
 	if reply.Get("error") != nil {
 		return h.retainAutomationTool(ctx, user, next, fmt.Errorf("%s", stringValue(reply.Get("error"))))
 	}

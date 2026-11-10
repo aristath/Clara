@@ -8,12 +8,12 @@ Before executing a Core action, an effect record captures its intent. A returned
 
 The dispatcher stops admitting events before shutdown, drains active evaluations, and keeps required integrations alive until those evaluations finish. Storage failures retain pending work for retry rather than reporting success.
 
-Core retains each integration result until the native owner acknowledges its durable receipt. A replacement owner receives the identities of callbacks still held by Core; recovery waits for those callbacks instead of repeating them. One unavailable user's storage or callback save does not block healthy users. Established storage that disappears remains unavailable until restored; it is never initialized as an empty replacement.
+The retained native execution owner keeps accepted model requests and results until their automation outcome is durable. A replacement Core observes the original physical identity and result; recovery never submits replacement inference. One unavailable user's storage or publication does not block healthy users. Established storage that disappears remains unavailable until restored; it is never initialized as an empty replacement.
 
 Automated todo creation reuses its run metadata after a lost reply. An incomplete todo inventory cannot prove that creation is missing, so that lookup waits for repair before trying again.
 
-[Storage tests](../src/lib/server/automations/files.test.ts) and [recovery tests](../src/lib/server/automations/recovery.test.ts) exercise local fixtures.
+[Storage tests](../packages/automations/durability_test.go) and [recovery tests](../packages/core/domains/automation_integration_test.go) exercise local fixtures.
 
-The application adapter retains a prepared publication and its returned result before asking Go to commit it. A lost worker reply retries those exact envelopes rather than regenerating IDs or repeating effects. If the worker restarts before the journal reaches disk, later requests restore retained pending publications before admitting new work. Completed canonical records are recognized without reintroducing a pending admission block.
+Go Core retains a prepared publication and its returned result before asking Go to commit it. A lost worker reply retries those exact envelopes rather than regenerating IDs or repeating effects. If Core restarts before the journal reaches disk, later requests restore retained pending publications before admitting new work. Completed canonical records are recognized without reintroducing a pending admission block.
 
-The owner reuses the shared Go record codec and filesystem primitives. Its journal, writer ownership, indexes, and recovery remain specific to automations. Tests include captured TypeScript results and exact final file bytes, native interrupted-write recovery, and application-level worker-reply failures.
+The owner reuses the shared Go record codec and filesystem primitives. Its journal, writer ownership, indexes, and recovery remain specific to automations. Tests include captured TypeScript results and exact final file bytes, native interrupted-write recovery, and application-level lost replies and actual Core process loss.

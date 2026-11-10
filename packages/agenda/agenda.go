@@ -350,8 +350,8 @@ func project(rows []calendar.Occurrence, todos []any) []any {
 	return entries
 }
 
-// Close stops scheduling and local calculations. Physical callbacks remain in
-// their existing host, which retains their outcomes across this owner's restart.
+// Close stops scheduling and local calculations. Accepted physical model work
+// remains in the native execution provider across this owner's replacement.
 func (e *Engine) Close() error {
 	e.Automations.Shutdown()
 	e.mu.Lock()

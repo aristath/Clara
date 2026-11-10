@@ -12,26 +12,6 @@ import { getDefaultBreathingPreset } from "$lib/server/integrations/sound-breath
 // These effects stay with the existing execution/resource owner. Persistence and
 // ordering belong to Go; callbacks run only after its record lock is released.
 export const domainEffects = {
-	async automationContext() {
-		const { getAutomationStore } = await import("$lib/server/automations/store")
-		return getAutomationStore().files.runtimeContext()
-	},
-	async agendaChanged(args?: { automationOnly?: unknown }) {
-		if (args?.automationOnly === true) {
-			const { requestAutomationScheduleRefresh } = await import("$lib/server/automations/reschedule-signal")
-			requestAutomationScheduleRefresh()
-			return null
-		}
-		const { notifyEventChange } = await import("$lib/server/events/store")
-		notifyEventChange()
-		return null
-	},
-	async calendarSyncStatus() {
-		return (await import("$lib/server/calendar/sync")).calendarSyncStatus()
-	},
-	async runCalendarSync() {
-		return (await import("$lib/server/calendar/sync")).runCalendarSync()
-	},
 	async settingsDeviceApplied(args: unknown): Promise<null> {
 		const { previous, saved } = args as SettingsChange<DeviceSettings>
 		if (saved.breathingVolume !== previous.breathingVolume) applyBreathingVolume(saved.breathingVolume ?? 0.25)

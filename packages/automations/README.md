@@ -12,11 +12,11 @@ calendar owners through that coordinator; it does not open additional writers fo
 their data. Date normalization and recurrence calculations use the calendar
 package and the timezone in `data/calendar.json`.
 
-TypeScript adapters supply user contexts, activity subscriptions and calls to
-the existing notification, todo and model integrations. Native timers refresh
-users, expand schedules and drain the existing outboxes. The existing Node execution host invokes integration
-callbacks through the private Core transport; returned results are saved before
-acknowledgement, including after a lost reply. Model selection remains
+Go Core supplies configured profile discovery, private activity subscriptions and
+native notification, todo and model integrations. Native timers refresh users,
+expand schedules and drain the existing outboxes. Accepted model work and returned
+results belong to the retained native execution provider; Core replacement observes
+the original identity instead of submitting new inference. Model selection remains
 in Clara's existing settings. There is no separate service or configuration path.
 
 Each user's `automations/` directory retains its existing hashed collections,
@@ -26,24 +26,21 @@ from `packages/storage`; transactions and recovery belong to this package.
 
 Tool invocations stage a rule mutation and its result together through `ruleStage`,
 then retain the existing prepared envelope before publication. The Core invocation
-receipt owns those tool continuations. Other callback transactions still use their
-existing adapter. Directory identities and known record observations cross owner
-replacement in the existing agenda checkpoint, without adding stored records.
-
-For callback transactions, Go prepares fixed record envelopes and the adapter
-retains them with the callback's result before publication. Commit retries reuse
-those envelopes. A replacement worker adopts retained unpublished writes before
-processing later requests, preserving duplicate suppression and IDs. Native
-recovery waits while a synchronous callback transaction is staged or awaiting its
-first commit. Returned effects are saved before a run advances; uncertain model
+receipt owns those tool continuations. Native execution publications retain the
+same fixed record envelopes and returned result in the existing continuation before
+commit. A replacement Core adopts unpublished frames before admitting later work.
+Retries reuse their original IDs; completed canonical publications are recognized
+without rewriting newer state. Directory identities and known record observations
+cross replacement in the existing agenda checkpoint. No parallel journal or callback
+mailbox is used. Returned effects are saved before a run advances; uncertain model
 outcomes are not reissued.
 
 Build using `npm run calendar:build`; run native race tests and vet using
 `npm run automations:check`. `testdata/predecessor.json` was captured from the
 TypeScript implementation at `23549eb1` using synthetic data. It covers rule/run
 operations, filters, normalization, Unicode templates, outbox behavior, and the
-exact final canonical files. Native fault tests and the existing TypeScript
-integration tests exercise interruption, corruption, restart, and lost replies.
+exact final canonical files. Native fault and Core integration tests exercise interruption, corruption, restart,
+and lost replies. Native tool tests also replace the actual Core process.
 
 `testdata/execution-predecessor.json` compares action calls and complete run results
 against captured TypeScript execution traces. Agenda schedule fixtures cover time,

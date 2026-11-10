@@ -498,9 +498,9 @@ export interface ToolPermissionProfileOption {
 export interface ToolPermissionProfileSettings {
 	default: ToolPermissionValue
 	tools: Record<string, ToolPermissionValue>
-	exposure?: Record<string, ToolExposureValue>
 }
 export interface ToolPermissionsSettings {
+	exposure?: Record<string, ToolExposureValue>
 	profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>>
 }
 export interface ToolIntentGuardSettings {

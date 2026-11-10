@@ -96,7 +96,7 @@ func ExecuteTurn(ctx context.Context, input *Object, emit Emit, callback Callbac
 	if err != nil {
 		return err
 	}
-	streamErr := Execute(ctx, New("client", input.Get("client"), "params", params, "protected", true, "templateDirectory", input.Get("templateDirectory"), "options", New("onRequest", true, "onLoopDetected", true)), func(event *Object) error {
+	streamErr := Execute(ctx, New("client", input.Get("client"), "contextWindow", requestInput.Get("contextWindow"), "params", params, "protected", true, "templateDirectory", input.Get("templateDirectory"), "options", New("onRequest", true, "onLoopDetected", true)), func(event *Object) error {
 		if event.Get("type") != "chunk" {
 			return emit(event)
 		}
@@ -179,12 +179,7 @@ func ExecuteTurn(ctx context.Context, input *Object, emit Emit, callback Callbac
 					return nil, errSuperseded
 				}
 			}
-			request := obj(event.Get("request"))
-			budget, err := contextValue("budget-model-request", request, requestInput)
-			if err != nil {
-				return nil, err
-			}
-			request.Set("max_tokens", budget)
+
 		}
 		ack, err := callback(event)
 		if err == nil && truth(ack.Get("superseded")) {

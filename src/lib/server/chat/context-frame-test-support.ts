@@ -1,3 +1,4 @@
+import { modelTestClient } from "../llm/http-test-support"
 import type OpenAI from "openai"
 import { chatStore } from "./file-store"
 import { contextOwner } from "./context-owner"
@@ -29,7 +30,10 @@ export function contextFrameFixture(
 }
 
 /** Inspect actual native assembly without admitting a model or effect. */
-export function assembledContextFixture(sessionId: string, files = chatStore()) {
+export async function assembledContextFixture(sessionId: string, files = chatStore()) {
+	const model = await modelTestClient(() => {
+		throw new Error("Assembly inspection must not generate a completion")
+	})
 	return contextOwner<{
 		cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
 		references: (MessageReference | null)[]
@@ -38,6 +42,12 @@ export function assembledContextFixture(sessionId: string, files = chatStore()) 
 		directory: files.directory,
 		sessionId,
 		frame: contextFrameFixture("Context").snapshot,
-		settings: { contextSize: Number.MAX_SAFE_INTEGER, memoryContext: { enabled: false } },
+		settings: {
+			llmBaseUrl: model.baseURL,
+			llmApiKey: model.apiKey,
+			defaultModel: "fixture",
+			contextSize: Number.MAX_SAFE_INTEGER,
+			memoryContext: { enabled: false },
+		},
 	})
 }

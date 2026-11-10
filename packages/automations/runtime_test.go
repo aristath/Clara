@@ -68,7 +68,7 @@ func TestRuntimeDispatchAndShutdownDrain(t *testing.T) {
 	engine := NewEngine()
 	defer engine.Close()
 	scope := newObject("directory", t.TempDir(), "calendarConfig", "../../data/calendar.json", "callbackScope", "runtime-test", "userId", "user-1", "usersDirectory", t.TempDir(), "defaultUserId", "user-1")
-	ctx := engine.callbacks.start("runtime-test")
+	ctx := context.Background()
 	runtime := newRuntime(engine, scope, ctx)
 	engine.Outbox = func(_ *Object, op string, _ *Object) (any, error) {
 		if op == "pending" {
@@ -90,32 +90,19 @@ func TestRuntimeDispatchAndShutdownDrain(t *testing.T) {
 	release := make(chan struct{})
 	var callsMu sync.Mutex
 	calls := 0
-	go func() {
-		for {
-			requests := engine.callbacks.poll(ctx, "runtime-test")
-			if ctx.Err() != nil {
-				return
-			}
-			for _, item := range requests {
-				request := obj(item)
-				value := any([]any{scope})
-				if request.Get("kind") == "notify" {
-					callsMu.Lock()
-					calls++
-					callsMu.Unlock()
-					close(entered)
-					<-release
-					value = float64(41)
-				}
-				q := scope.Copy().Merge(newObject("id", request.Get("id"), "value", value))
-				if err := engine.executor.returned(context.Background(), q); err != nil {
-					t.Error(err)
-					return
-				}
-				engine.callbacks.returned(q)
-			}
+	engine.Integration = func(ctx context.Context, scope *Object, id, kind string, input *Object) (any, error) {
+		if kind == "users" {
+			return []any{scope}, nil
 		}
-	}()
+		callsMu.Lock()
+		calls++
+		callsMu.Unlock()
+		close(entered)
+		<-release
+		value := float64(41)
+		err := engine.executor.returned(ctx, scope.Copy().Merge(newObject("id", executionKey(scope, id), "value", value)))
+		return value, err
+	}
 	go runtime.run()
 	select {
 	case <-entered:
@@ -134,7 +121,6 @@ func TestRuntimeDispatchAndShutdownDrain(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Shutdown failed to drain")
 	}
-	engine.callbacks.stop("runtime-test")
 	callsMu.Lock()
 	defer callsMu.Unlock()
 	if calls != 1 {
@@ -168,6 +154,11 @@ func TestDispatchFailureBackoffAndRepair(t *testing.T) {
 	runtime.users["user-1"] = &runtimeUser{scope: scope}
 	runtime.dispatch(scope, float64(time.Now().UnixMilli()))
 	runtime.workers.Wait()
+	select {
+	case <-runtime.wake:
+	default:
+		t.Fatal("Published failure backoff did not wake the supervisor")
+	}
 	saved := obj(call("filesRead", newObject("kind", "events", "id", "repair-event")))
 	if saved.Get("attempts") != float64(1) || saved.Get("deliveredAt") != nil || num(saved.Get("nextAttemptAt")) <= float64(time.Now().UnixMilli()) {
 		t.Fatalf("Failure was not retained for retry: %v", saved)
@@ -225,7 +216,7 @@ func TestOutboxBatchIsPagingAndWakeFollowsSlotRelease(t *testing.T) {
 	request(t, e, text(scope.Get("directory")), "filesCommitPrepared", "prepared", prepared)
 	runtime := newRuntime(e, scope, context.Background())
 	runtime.users["user-1"] = &runtimeUser{scope: scope}
-	for i, want := range []bool{true, true, false} {
+	for i, want := range []bool{true, true, true, false} {
 		if again := runtime.dispatch(scope, float64(1000)); again != want {
 			t.Fatalf("Batch %d: rescan=%v want %v", i, again, want)
 		}
@@ -233,6 +224,12 @@ func TestOutboxBatchIsPagingAndWakeFollowsSlotRelease(t *testing.T) {
 	}
 	if rows := arr(request(t, e, text(scope.Get("directory")), "eventPending", "now", float64(1000))); len(rows) != 0 {
 		t.Fatalf("Batch capped delivery: %d pending", len(rows))
+	}
+	// Completed events now also wake after publishing their next-at changes.
+	// Isolate the source-release wake from those already-settled batches.
+	select {
+	case <-runtime.wake:
+	default:
 	}
 	runtime.launch("source:batch", func() bool { return true })
 	select {
@@ -303,4 +300,104 @@ func TestRecoveryReadFailureDoesNotHoldShutdown(t *testing.T) {
 		t.Fatal("A read-only recovery scan kept shutdown waiting")
 	}
 	runtime.workers.Wait()
+}
+
+func TestUnavailableProfileCannotHideHealthyWorkBeyondTheFirstOutboxPage(t *testing.T) {
+	e := NewEngine()
+	defer e.Close()
+	users := t.TempDir()
+	scopes := []*Object{}
+	for _, user := range []string{"user-1", "user-2"} {
+		directory := filepath.Join(users, user)
+		request(t, e, directory, "ruleCreate", "input", newObject("id", testRuleID, "name", "Observe shared", "trigger", newObject("kind", "todo", "event", "created"), "action", newObject("kind", "record"), "authority", "observation"))
+		scopes = append(scopes, newObject("directory", directory, "userId", user))
+	}
+	offline := filepath.Join(t.TempDir(), "offline")
+	if err := os.Rename(filepath.Join(users, "user-2"), offline); err != nil {
+		t.Fatal(err)
+	}
+	var restore sync.Once
+	repair := func() {
+		restore.Do(func() {
+			if err := os.Rename(offline, filepath.Join(users, "user-2")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	defer repair()
+	var mu sync.Mutex
+	due := map[string]float64{}
+	events := []*Object{}
+	for i := range 101 {
+		id := fmt.Sprintf("shared-%03d", i)
+		event := newObject("id", id, "kind", "todo", "occurredAt", 1000, "payload", newObject("event", "created"))
+		events = append(events, event)
+		if i < 100 {
+			// The prefix already reached the healthy user before the other
+			// profile went offline; only that profile keeps these rows pending.
+			request(t, e, text(scopes[0].Get("directory")), "runBegin", "ruleId", testRuleID, "eventId", id, "payload", storedPayload(event, testRuleID), "now", 1000)
+		}
+		due[id] = 0
+	}
+	e.Outbox = func(source *Object, op string, args *Object) (any, error) {
+		if source.Get("domain") != "todos" {
+			return nil, nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch op {
+		case "pending":
+			rows := []any{}
+			for _, event := range events {
+				if at, ok := due[text(event.Get("id"))]; ok && at <= num(args.Get("at")) {
+					rows = append(rows, newObject("event", event))
+				}
+				if len(rows) >= int(num(args.Get("limit"))) {
+					break
+				}
+			}
+			return rows, nil
+		case "failed":
+			due[text(args.Get("id"))] = num(args.Get("at")) + 1000
+		case "delivered":
+			delete(due, text(args.Get("id")))
+		case "nextAttemptAt":
+			var next any
+			for _, at := range due {
+				if next == nil || at < num(next) {
+					next = at
+				}
+			}
+			return next, nil
+		}
+		return nil, nil
+	}
+	e.Integration = func(_ context.Context, _ *Object, _ string, kind string, _ *Object) (any, error) {
+		if kind == "users" {
+			return []any{scopes[0], scopes[1]}, nil
+		}
+		t.Errorf("observation unexpectedly performed %s", kind)
+		return nil, nil
+	}
+	scope := scopes[0].Copy().Merge(newObject("usersDirectory", users, "defaultUserId", "user-1", "todosDirectory", filepath.Join(t.TempDir(), "todos"), "eventsDirectory", filepath.Join(t.TempDir(), "events"), "calendarConfig", "../../data/calendar.json"))
+	runtime := newRuntime(e, scope, context.Background())
+	go runtime.run()
+	defer func() { repair(); runtime.Stop(); <-runtime.done }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		value, err := e.Run(scopes[0].Copy().Merge(newObject("op", "findRun", "ruleId", testRuleID, "eventId", "shared-100")))
+		if err == nil && obj(value).Get("status") == "observed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("unavailable profile hid healthy work behind the first pending page")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	mu.Lock()
+	pending := len(due)
+	mu.Unlock()
+	if pending != 101 {
+		t.Fatal("shared events were acknowledged before the unavailable profile accepted them", pending)
+	}
 }

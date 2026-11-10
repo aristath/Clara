@@ -370,14 +370,14 @@ connection attempt or closing a healthy connection used by other callers.
 ## Exposed and discoverable tools
 
 Settings -> Tools keeps access checkboxes and a separate Exposed/Discoverable
-switch for each tool and agent profile. Exposed tools include their full function
+switch for each tool, shared by all agent profiles. Exposed tools include their full function
 schema from the first model request. Discoverable tools use the existing
 `tools_list` flow; discovery or prior use can retain them in later requests.
 Denied tools remain unavailable regardless of exposure. Disabling access retains
 the exposure choice, and re-enabling access restores that choice.
 
 Exposure overrides live beside access settings at
-`toolPermissions.profiles.<profile>.exposure`, mapping canonical tool names to
+`toolPermissions.exposure`, mapping canonical tool names to
 `exposed` or `discoverable`. Missing overrides preserve the existing defaults;
 MCP tools remain discoverable by default. Older clients that omit exposure keep
 saved choices. An explicit empty map clears overrides.

@@ -36,12 +36,27 @@ adapters, keywords and weight metadata stay out of the context. Catalogue data
 counts toward the normal request budget. If necessary, shorter descriptions retain
 every preset ID without another model request. See [images](images.md#image-presets).
 
+## Token budgets
+
+Production context selection uses the selected model's tokenizer through the
+inference router. Complete candidate prompts include the selected chat template,
+tools, reasoning controls and materialized media. History is removed only when
+the measured prompt exceeds the input allowance; source/tool groups stay intact,
+and omitted memories retain explicit omission records. The final normalized
+outgoing request is counted again before setting its response allowance.
+
+The context capacity, response reserve and explicit headroom remain allocation
+policies. Byte/word estimates and per-media constants do not decide whether a
+production request fits. A transient tokenizer outage retries without substituting
+an estimate. Budgeting may start the selected backend; standalone token-count
+inspection retains its read-only behavior.
+
 ## Message timestamps
 
 Context selection, budgeting, recalled-memory projection, and deterministic
 compaction run in [the Go context package](../packages/chat-context/README.md).
 Go Core gathers dynamic values, renders editable templates, reads source-bound
-Songya recollections and working memory, and materializes retained media through
+Songya recollections and working memory, and materializes media before tokenizer selection through
 its existing owners. The execution host supplies current model/tool facts and
 retained provider callbacks. Chat files, settings, context inspection and
 model-facing behavior keep their existing formats and interfaces.
@@ -447,3 +462,10 @@ See [chat](chat.md), [compaction](chat-compaction.md), [memory](memory.md),
 
 See [Runtime messages](runtime-messages.md) for role choices, fallback boundaries,
 vision exceptions, and context-window retention.
+
+Older attachments that cannot be read are omitted as whole sources from the current
+model view, with an omission observation and a recovery diagnostic. Their stored
+messages remain unchanged and the next assembly retries them. Protected current
+requests and thoughts retain actionable media errors. Available candidates are
+still measured with the selected model tokenizer; unavailable media never receives
+a guessed token cost.

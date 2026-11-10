@@ -37,8 +37,7 @@ type runtimeUser struct {
 	generation uint64
 }
 
-// runtime composes the existing owners. Only calls to Core integrations cross
-// the callback mailbox; timer, dispatch and recovery state stays in agenda.
+// runtime composes the existing owners and direct application integrations.
 type runtime struct {
 	engine      *Engine
 	executor    *executor
@@ -125,7 +124,7 @@ func (r *runtime) userScopes() []*Object {
 }
 
 func (r *runtime) refresh() bool {
-	value, err := r.engine.callbacks.action(r.scope)(r.ctx, "runtime:users", "users", newObject())
+	value, err := r.engine.integration(r.scope)(r.ctx, "runtime:users", "users", newObject())
 	if err != nil {
 		report(err)
 		return false
@@ -135,7 +134,6 @@ func (r *runtime) refresh() bool {
 	for _, value := range arr(value) {
 		scope := obj(value).Copy()
 		scope.Set("calendarConfig", r.scope.Get("calendarConfig"))
-		scope.Set("callbackScope", r.scope.Get("callbackScope"))
 		key := text(scope.Get("userId"))
 		if r.users[key] == nil {
 			r.users[key] = &runtimeUser{scope: scope}
@@ -173,7 +171,11 @@ func (r *runtime) sourceQueryContext(ctx context.Context, source *Object, op str
 	if r.engine.Outbox == nil {
 		return nil, fmt.Errorf("Automation %s source is unavailable", text(source.Get("domain")))
 	}
-	return r.engine.Outbox(source, op, args)
+	value, err := r.engine.Outbox(source, op, args)
+	if err == nil {
+		err = r.engine.retain(ctx)
+	}
+	return value, err
 }
 
 func (r *runtime) sharedSources() []*Object {
@@ -280,7 +282,7 @@ func (r *runtime) evaluate(ctx context.Context, event, source *Object) error {
 		all.Add(1)
 		go func() {
 			defer all.Done()
-			_, err := r.executor.Evaluate(ctx, scope, event, r.engine.callbacks.action(scope))
+			_, err := r.executor.Evaluate(ctx, scope, event, r.engine.integration(scope))
 			if err != nil {
 				errors <- err
 			}
@@ -300,7 +302,6 @@ func (r *runtime) dispatch(source *Object, at float64) bool {
 		report(err)
 		return false
 	}
-	more := len(arr(value)) == 100
 	admitted := false
 	for _, item := range arr(value) {
 		r.mu.Lock()
@@ -329,7 +330,9 @@ func (r *runtime) dispatch(source *Object, at float64) bool {
 				report(saveErr)
 				report(err)
 			}
-			return false
+			// Delivery or failure may have changed the source's next-at value
+			// after its dispatch worker yielded to a retained publication.
+			return true
 		})
 		if started {
 			admitted = true
@@ -356,20 +359,12 @@ func (r *runtime) dispatch(source *Object, at float64) bool {
 		if source.Get("domain") == "automations" {
 			_, err = r.executor.query(r.scanContext, source, "runPrune", newObject("now", at), true)
 			report(err)
-			value, err = r.executor.query(r.scanContext, source, "filesMetadata", newObject("kind", "effects"), false)
-			report(err)
-			if err == nil {
-				for _, item := range arr(value) {
-					row := obj(item)
-					if strings.HasPrefix(text(row.Get("id")), "pipe:") && row.Get("state") == "returned" && num(row.Get("createdAt")) < at-86400000 {
-						_, err = r.executor.query(r.scanContext, source, "filesRemove", newObject("kind", "effects", "id", row.Get("id")), true)
-						report(err)
-					}
-				}
-			}
+
 		}
 	}
-	return more && admitted
+	// Recompute the next wake after any admitted batch. Even a partial batch
+	// can publish failure backoff after the supervisor read nextAttemptAt.
+	return admitted
 }
 
 func (r *runtime) run() {
@@ -410,13 +405,22 @@ func (r *runtime) run() {
 		r.mu.Unlock()
 		for _, scope := range r.userScopes() {
 			r.launch("recover:"+text(scope.Get("userId")), func() bool {
-				report(r.executor.Recover(r.ctx, scope, r.engine.callbacks.action(scope), report))
+				report(r.executor.Recover(r.ctx, scope, r.engine.integration(scope), report))
 				return false
 			})
 		}
 		for _, source := range r.sources() {
 			r.launch("source:"+sourceKey(source), func() bool { return r.dispatch(source, at) })
 			next, err := r.sourceQuery(source, "nextAttemptAt", newObject())
+			r.mu.Lock()
+			busy := r.busy["source:"+sourceKey(source)]
+			r.mu.Unlock()
+			// A wake can arrive after a source took its snapshot while its slot
+			// is still busy. Even an empty next-at snapshot must retry on the
+			// existing busy-source interval instead of sleeping for 30 seconds.
+			if busy && delay > 3000 {
+				delay = 3000
+			}
 			if err != nil {
 				report(err)
 				if delay > 3000 {
@@ -426,12 +430,9 @@ func (r *runtime) run() {
 				until := num(next) - at
 				if until < 1 {
 					until = 1
-				}
-				r.mu.Lock()
-				busy := r.busy["source:"+sourceKey(source)]
-				r.mu.Unlock()
-				if busy && until < 3000 {
-					until = 3000
+					if busy {
+						until = 3000
+					}
 				}
 				if until < delay {
 					delay = until
@@ -460,13 +461,8 @@ func (r *runtime) drainAccepted() {
 		pending.Add(1)
 		go func() {
 			defer pending.Done()
-			for _, id := range r.engine.callbacks.heldRuns(scope) {
-				if r.engine.callbacks.waitHeld(r.ctx, scope, id) != nil {
-					return
-				}
-			}
 			if r.ctx.Err() == nil {
-				report(r.executor.Recover(r.ctx, scope, r.engine.callbacks.action(scope), report))
+				report(r.executor.Recover(r.ctx, scope, r.engine.integration(scope), report))
 			}
 		}()
 	}

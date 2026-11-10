@@ -287,7 +287,7 @@ func (p *ExecutionProvider) execute(ctx context.Context, input *j.Object, call *
 		return j.New("value", value)
 	case "playbook-run":
 		return p.runPlaybook(ctx, call.user, input, call)
-	case "subconscious-completion":
+	case "subconscious-completion", "automation-completion":
 		return physicalCompletion(ctx, p.templates, effect)
 	case "presence-dates":
 		value, err := resolvePresenceDates(values(effect.Get("dates")), objectValue(effect.Get("known")))

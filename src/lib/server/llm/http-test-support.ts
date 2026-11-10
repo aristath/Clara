@@ -1,3 +1,4 @@
+import { testTokenCount } from "../../../server/test-tokenizer"
 import { createServer } from "node:http"
 import { once } from "node:events"
 import { afterEach, afterAll } from "vitest"
@@ -18,6 +19,7 @@ afterAll(() => close(fileServers))
 export async function modelTestEndpoint(
 	fetch: typeof globalThis.fetch,
 	scope: "test" | "file" = "test",
+	models?: { id: string; context: number }[],
 ): Promise<string> {
 	const server = createServer((incoming, outgoing) => {
 		void (async () => {
@@ -25,6 +27,14 @@ export async function modelTestEndpoint(
 			outgoing.on("close", () => abort.abort())
 			let body = ""
 			for await (const part of incoming) body += part
+			if (incoming.url === "/api/token-count") {
+				outgoing.writeHead(200, { "Content-Type": "application/json" })
+				const input = JSON.parse(body) as { model?: string }
+				outgoing.end(
+					JSON.stringify(testTokenCount(input, models?.find((model) => model.id === input.model)?.context)),
+				)
+				return
+			}
 			try {
 				const response = await fetch(`http://fixture${incoming.url}`, {
 					method: incoming.method,
@@ -60,55 +70,61 @@ export async function modelTestClient(
 	scope: "test" | "file" = "test",
 	models?: { id: string; context: number }[],
 ) {
-	const baseURL = await modelTestEndpoint(async (url, init) => {
-		if (models && typeof url === "string") {
-			if (url.endsWith("/api/models")) return Response.json(models)
-			if (url.endsWith("/api/aliases")) return Response.json([])
-		}
-		// Metadata and tokenizer requests must never reach the completion fixture.
-		if (typeof url === "string" && !new URL(url).pathname.endsWith("/chat/completions"))
-			return Response.json({ error: "Fixture model endpoint unavailable" }, { status: 404 })
-		if (!init?.body) return Response.json({ error: "Fixture model metadata unavailable" }, { status: 404 })
-		const request = JSON.parse(init?.body as string) as OpenAI.Chat.ChatCompletionCreateParamsStreaming
-		try {
-			const reply = await create(request, {
-				signal: init.signal!,
-				headers: Object.fromEntries(new Headers(init?.headers)),
-			})
-			if (!request.stream) return Response.json(reply)
-			const iterator = (reply as AsyncIterable<unknown>)[Symbol.asyncIterator]()
-			return new Response(
-				new ReadableStream({
-					async pull(controller) {
-						try {
-							const next = await iterator.next()
-							if (next.done) {
-								controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"))
+	const baseURL = await modelTestEndpoint(
+		async (url, init) => {
+			if (models && typeof url === "string") {
+				if (url.endsWith("/api/models")) return Response.json(models)
+				if (url.endsWith("/api/aliases")) return Response.json([])
+			}
+			// Metadata and tokenizer requests must never reach the completion fixture.
+			if (typeof url === "string" && !new URL(url).pathname.endsWith("/chat/completions"))
+				return Response.json({ error: "Fixture model endpoint unavailable" }, { status: 404 })
+			if (!init?.body) return Response.json({ error: "Fixture model metadata unavailable" }, { status: 404 })
+			const request = JSON.parse(init?.body as string) as OpenAI.Chat.ChatCompletionCreateParamsStreaming
+			try {
+				const reply = await create(request, {
+					signal: init.signal!,
+					headers: Object.fromEntries(new Headers(init?.headers)),
+				})
+				if (!request.stream) return Response.json(reply)
+				const iterator = (reply as AsyncIterable<unknown>)[Symbol.asyncIterator]()
+				return new Response(
+					new ReadableStream({
+						async pull(controller) {
+							try {
+								const next = await iterator.next()
+								if (next.done) {
+									controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"))
+									controller.close()
+								} else
+									controller.enqueue(
+										new TextEncoder().encode(`data: ${JSON.stringify(next.value)}\n\n`),
+									)
+							} catch (error) {
+								controller.enqueue(
+									new TextEncoder().encode(
+										`data: ${JSON.stringify({ error: { message: error instanceof Error ? error.message : String(error) } })}\n\n`,
+									),
+								)
 								controller.close()
-							} else
-								controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(next.value)}\n\n`))
-						} catch (error) {
-							controller.enqueue(
-								new TextEncoder().encode(
-									`data: ${JSON.stringify({ error: { message: error instanceof Error ? error.message : String(error) } })}\n\n`,
-								),
-							)
-							controller.close()
-						}
-					},
-					async cancel() {
-						await iterator.return?.()
-					},
-				}),
-				{ headers: { "content-type": "text/event-stream" } },
-			)
-		} catch (error) {
-			const failure = error as { message?: string; status?: number; headers?: HeadersInit }
-			return Response.json(
-				{ error: { message: failure.message ?? String(error) } },
-				{ status: failure.status ?? 500, headers: failure.headers },
-			)
-		}
-	}, scope)
+							}
+						},
+						async cancel() {
+							await iterator.return?.()
+						},
+					}),
+					{ headers: { "content-type": "text/event-stream" } },
+				)
+			} catch (error) {
+				const failure = error as { message?: string; status?: number; headers?: HeadersInit }
+				return Response.json(
+					{ error: { message: failure.message ?? String(error) } },
+					{ status: failure.status ?? 500, headers: failure.headers },
+				)
+			}
+		},
+		scope,
+		models,
+	)
 	return { baseURL, apiKey: "test", priority: "normal" as const }
 }

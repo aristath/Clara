@@ -23,7 +23,7 @@ func compactFixture(t *testing.T, model func(http.ResponseWriter, *http.Request)
 		}
 		return nil, nil
 	}
-	server := httptest.NewServer(http.HandlerFunc(model))
+	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(model)))
 	t.Cleanup(server.Close)
 	configuration := j.New("llmBaseUrl", server.URL, "llmApiKey", "", "chatCompaction", j.New("model", "chosen-compactor", "prompt", "Keep the essential facts.", "recentMessages", 10))
 	if reply := h.setting("user-1", "save-device", configuration); reply.Has("error") {

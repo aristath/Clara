@@ -15,7 +15,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createEventStore, type EventHandle } from "../events/store"
 import { calendarQuery } from "../events/engine"
-import { syncCalendars, type CalendarSyncConfig, type SyncRemote } from "./sync"
+import { syncCalendars, type CalendarSyncConfig, type SyncRemote } from "./sync-test-support"
 
 const transport = vi.hoisted(() => ({ afterStep: undefined as (() => Promise<void>) | undefined, loseReply: "" }))
 vi.mock("../core/agenda-engine", async (original) => {
