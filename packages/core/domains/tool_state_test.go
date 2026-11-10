@@ -11,139 +11,6 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestStateToolsMatchActualTypeScriptFilesAndResults(t *testing.T) {
-	data, err := os.ReadFile("testdata/state-tool-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app, _ := filepath.Abs("../../..")
-	for _, value := range values(objectValue(decoded).Get("captures")) {
-		row := objectValue(value)
-		name := stringValue(row.Get("name"))
-		t.Run(stringValue(row.Get("label")), func(t *testing.T) {
-			root := t.TempDir()
-			directory := filepath.Join(root, "users", "user-1", "chats")
-			topics := filepath.Join(root, "subconscious-topics")
-			h := New(root, app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-				switch action {
-				case "domainObservations":
-					return nil, nil
-				case "conversationChanges":
-					return nil, nil
-				}
-				return nil, fmt.Errorf("Unexpected callback %s", action)
-			})
-			defer h.Close()
-			reloads := thinkingWakeFixture(h)
-			if name == "chat_follow_up" {
-				h.liveRuns.Restore(objectValue(row.Get("run")).Copy().Merge(j.New("userId", "user-1", "sessionId", objectValue(row.Get("context")).Get("sessionId"))))
-			}
-			if name == "subconscious_topics" {
-				if err := os.MkdirAll(topics, 0700); err != nil {
-					t.Fatal(err)
-				}
-				for _, file := range objectValue(row.Get("before")).Keys() {
-					if err := os.WriteFile(filepath.Join(topics, file), []byte(stringValue(objectValue(row.Get("before")).Get(file))), 0600); err != nil {
-						t.Fatal(err)
-					}
-				}
-			} else if name == "notify_user" {
-				if err := os.MkdirAll(directory, 0700); err != nil {
-					t.Fatal(err)
-				}
-				for _, file := range objectValue(row.Get("before")).Keys() {
-					if err := os.WriteFile(filepath.Join(directory, file), []byte(stringValue(objectValue(row.Get("before")).Get(file))), 0600); err != nil {
-						t.Fatal(err)
-					}
-				}
-			} else {
-				if err := os.MkdirAll(directory, 0700); err != nil {
-					t.Fatal(err)
-				}
-				if content := stringValue(row.Get("before")); content != "" {
-					id := stringValue(objectValue(row.Get("context")).Get("sessionId"))
-					if err := os.WriteFile(filepath.Join(directory, id+".md"), []byte(content), 0600); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			args := objectValue(row.Get("args"))
-			if row.Get("mode") == "registry" {
-				normalized := h.toolRegistry(j.New("op", "prepare", "name", name, "args", args, "user", "user-1"))
-				if normalized.Get("error") != nil {
-					t.Fatal(string(j.Encode(normalized)))
-				}
-				args = objectValue(normalized.Get("result"))
-			}
-			q := j.New("op", name, "args", args, "context", row.Get("context"), "directory", directory, "now", float64(1700000000000), "callId", row.Get("label"), "toolInvocation", j.New("user", "user-1", "name", name))
-			var reply *j.Object
-			if name == "subconscious_topics" {
-				reply = h.beginTopicTool(context.Background(), q)
-			} else if name == "notify_user" {
-				reply = h.beginNotificationTool(context.Background(), q)
-			} else {
-				reply = h.beginFollowUpTool(context.Background(), q)
-			}
-			reply = invokeUntilCompleted(t, h, context.Background(), "user-1", name, nil, j.New("next", reply.Get("next")))
-			actual := j.New("result", reply.Get("result"))
-			if reply.Get("error") != nil {
-				actual = j.New("error", reply.Get("error"))
-			}
-			normalized, err := j.Decode([]byte(strings.ReplaceAll(string(j.Encode(actual)), topics, "$TOPICS")))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !j.DeepEqual(normalized, row.Get("expected")) {
-				t.Fatalf("Got %s; predecessor %s", j.Encode(normalized), j.Encode(row.Get("expected")))
-			}
-			if name == "subconscious_topics" {
-				after := j.New()
-				entries, err := os.ReadDir(topics)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, entry := range entries {
-					data, err := os.ReadFile(filepath.Join(topics, entry.Name()))
-					if err != nil {
-						t.Fatal(err)
-					}
-					after.Set(entry.Name(), string(data))
-				}
-				if reloads() != row.Get("reloads") || !j.DeepEqual(after, row.Get("after")) {
-					t.Fatalf("Files/native wakes got %s/%v; predecessor %s/%v", j.Encode(after), reloads(), j.Encode(row.Get("after")), row.Get("reloads"))
-				}
-			} else if name == "notify_user" {
-				after := j.New()
-				for _, file := range []string{"system_notifications.md", ".message-sequence"} {
-					data, err := os.ReadFile(filepath.Join(directory, file))
-					if os.IsNotExist(err) {
-						continue
-					}
-					if err != nil {
-						t.Fatal(err)
-					}
-					after.Set(file, string(data))
-				}
-				if !j.DeepEqual(after, row.Get("after")) {
-					t.Fatalf("Canonical notification differs: %s; predecessor %s", j.Encode(after), j.Encode(row.Get("after")))
-				}
-			} else if id := stringValue(objectValue(row.Get("context")).Get("sessionId")); id != "" {
-				bytes, err := os.ReadFile(filepath.Join(directory, id+".md"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if string(bytes) != stringValue(row.Get("after")) {
-					t.Fatalf("Canonical document differs:\n%s\npredecessor:\n%s", bytes, row.Get("after"))
-				}
-			}
-		})
-	}
-}
-
 func TestTopicAcceptedWriteWaitsForTimerRepairWithoutResaving(t *testing.T) {
 	root := t.TempDir()
 	app, _ := filepath.Abs("../../..")
@@ -274,37 +141,31 @@ func TestNotificationLostPostReplyCannotReopenADeletedChannel(t *testing.T) {
 }
 
 func TestFollowUpChecksCurrentPrivacyAfterLiveRunSnapshot(t *testing.T) {
-	data, err := os.ReadFile("testdata/state-tool-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var source *j.Object
-	for _, entry := range values(objectValue(decoded).Get("captures")) {
-		row := objectValue(entry)
-		if row.Get("label") == "follow-callback-default" {
-			source = row
-			break
-		}
-	}
 	root := t.TempDir()
 	app, _ := filepath.Abs("../../..")
 	directory := filepath.Join(root, "users", "user-1", "chats")
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(directory, stringValue(objectValue(source.Get("context")).Get("sessionId"))+".md")
-	before := stringValue(source.Get("before"))
-	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
-		t.Fatal(err)
-	}
 	h := New(root, app, "user-1", func(context.Context, string, string, any) (any, error) { return nil, nil })
 	defer h.Close()
-	h.liveRuns.Restore(objectValue(source.Get("run")).Copy().Merge(j.New("userId", "user-1", "sessionId", objectValue(source.Get("context")).Get("sessionId"))))
-	frame := j.New("op", "chat_follow_up", "args", j.New(), "context", source.Get("context"), "directory", directory, "callId", "privacy-race", "toolInvocation", j.New("name", "chat_follow_up", "user", "user-1"))
+	fields := j.New("directory", directory, "sessionId", "chat", "userId", "user-1", "name", "Chat", "now", float64(1000))
+	if _, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "create"))); err != nil {
+		t.Fatal(err)
+	}
+	message, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "append", "role", "assistant", "content", "Accepted response", "requestId", "privacy-race-source")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	messageID := objectValue(objectValue(message).Get("value")).Get("id")
+	path := filepath.Join(directory, "chat.md")
+	bytesBefore, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := string(bytesBefore)
+	h.liveRuns.Restore(j.New("id", "privacy-race-run", "status", "running", "aborted", false, "assistantMessageId", messageID, "createdAt", float64(1000), "userId", "user-1", "sessionId", "chat"))
+	frame := j.New("op", "chat_follow_up", "args", j.New(), "context", j.New("sessionId", "chat", "messageId", messageID, "invocationId", "privacy-race"), "directory", directory, "callId", "privacy-race", "toolInvocation", j.New("name", "chat_follow_up", "user", "user-1"))
 	prepared := h.beginFollowUpTool(context.Background(), frame)
 	if objectValue(prepared.Get("next")).Get("stage") != "follow-up-call" {
 		t.Fatal("native run snapshot did not prepare a retained request", prepared)

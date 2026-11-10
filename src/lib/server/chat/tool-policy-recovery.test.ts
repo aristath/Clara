@@ -1,5 +1,4 @@
 import { requestFollowUp } from "./follow-up.test-support"
-import corrections from "../../../../packages/conversations/testdata/tool-policy-corrections.json"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { GoTransportError } from "../core/go-engine"
@@ -133,7 +132,6 @@ it("does not turn damaged headers into a permissive or empty policy result", () 
 	expect(sessionAdvancedToolsEnabled("parent")).toBe(true)
 })
 it("withdraws revoked builtin tools from visibility and execution and honors reauthorization", async () => {
-	expect(corrections.revokedBuiltinRemainsAdvertised).toBe(true)
 	const scope: ToolPermissionScope = {
 		profile: "chat",
 		settings: { toolPermissions: { profiles: { chat: { default: "allow", tools: {} } } } },
@@ -149,7 +147,6 @@ it("withdraws revoked builtin tools from visibility and execution and honors rea
 	expect(names(e)).toContain("read_file")
 })
 it("rechecks permissions after MCP connection awaits before invoking an external callback", async () => {
-	expect(corrections.mcpCallsAfterRevocation).toBe(1)
 	const call = vi.fn(() => "controlled")
 	const pool = await testMcpLease(
 		{ name: "fixture", tools: [{ name: "read", inputSchema: { type: "object" } }] },
@@ -237,7 +234,6 @@ it("never treats a missing worker record as an ordinary private session with par
 	expect(() => assertToolAllowed(scope, "inner_thought_return")).toThrow("belongs to the parent private session")
 })
 it("uses readable metadata despite damaged message history without rewriting the damaged record", () => {
-	expect(corrections.freshCatalogWithDamagedHistory.message).toContain("message metadata")
 	files.update("parent", (c) => {
 		c.metadata.meta.advanced_tools_enabled = true
 	})

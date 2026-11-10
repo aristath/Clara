@@ -596,7 +596,7 @@ func TestInvalidInitializationGuardIsNotRead(t *testing.T) {
 
 // The former TS files adapter asserted pagination independently of the captured
 // CRUD trace: creation-time ties must stay stable after the owner is reopened.
-func TestPredecessorCreationTimeTiesKeepStablePaginationAcrossReopening(t *testing.T) {
+func TestCreationTimeTiesKeepStablePaginationAcrossReopening(t *testing.T) {
 	root := t.TempDir()
 	e := NewEngine()
 	seed(t, e, root)

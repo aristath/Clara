@@ -14,10 +14,18 @@ const defaults = draftFromSettings(
 )
 it("restores equivalent numeric switches and unfinished text without restoring credentials", () => {
 	const restored = settingsDraftFromJournal(
-		{ ...defaults, contextSize: "8192", audioAutoPlay: "false", llmApiKey: "old-key", user: "unfinished **text" },
+		{
+			...defaults,
+			contextSize: "8192",
+			recentHistoryPercent: "1.25",
+			audioAutoPlay: "false",
+			llmApiKey: "old-key",
+			user: "unfinished **text",
+		},
 		defaults,
 	)
 	expect(restored.contextSize).toBe(8192)
+	expect(restored.recentHistoryPercent).toBe(1.25)
 	expect(restored.audioAutoPlay).toBe(false)
 	expect(restored.llmApiKey).toBe("fresh-key")
 	expect(restored.user).toBe("unfinished **text")

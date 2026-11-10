@@ -13,9 +13,6 @@ import (
 
 func (h *Handler) retainLiveRun(ctx context.Context, state *j.Object) error {
 	user, id := stringValue(state.Get("userId")), stringValue(state.Get("id"))+":steer-deferred"
-	if state.Get("retired") != true && state.Get("status") == "done" && stringValue(state.Get("sessionId")) != "" && contextNumber(state.Get("assistantMessageId")) > 0 {
-		_, _ = h.scheduleCompaction(compactEntry{user: user, directory: stringValue(state.Get("directory")), session: stringValue(state.Get("sessionId")), through: contextNumber(state.Get("assistantMessageId")), priority: true})
-	}
 	if state.Get("retired") != true && state.Get("status") != "running" && len(values(state.Get("steeringQueue"))) > 0 {
 		event := j.New("type", "chat.steer.deferred", "scope", "chat", "runId", state.Get("id"), "userId", user,
 			"count", len(values(state.Get("steeringQueue"))))

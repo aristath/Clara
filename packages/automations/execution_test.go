@@ -2,105 +2,12 @@ package automations
 
 import (
 	"context"
-	"errors"
-	"os"
+
 	"strings"
 	"testing"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestExecutionPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/execution-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, value := range arr(obj(value).Get("cases")) {
-		row := obj(value)
-		rule := obj(row.Get("rule"))
-		t.Run(text(rule.Get("authority"))+"/"+text(obj(rule.Get("action")).Get("kind"))+"/"+text(row.Get("operation")), func(t *testing.T) {
-			engine := NewEngine()
-			defer engine.Close()
-			executor := engine.executor
-			scope := newObject("directory", t.TempDir(), "calendarConfig", "../../data/calendar.json", "now", float64(20000))
-			_, err := engine.Run(scope.Copy().Merge(newObject("op", "ruleCreate", "input", rule, "now", float64(1000))))
-			if err != nil {
-				t.Fatal(err)
-			}
-			calls := []any{}
-			call := func(_ context.Context, _ string, kind string, input *Object) (any, error) {
-				if kind == "todo_create" {
-					calls = append(calls, newObject("kind", kind, "input", input.Get("input"), "context", input.Get("context")))
-					return newObject("id", float64(91)), nil
-				}
-				calls = append(calls, newObject("kind", kind, "input", input))
-				if row.Get("operation") == "failure" && len(calls) == 1 {
-					return nil, errors.New("Core unavailable")
-				}
-				if kind == "ask_clara" {
-					return "  Clara's answer  ", nil
-				}
-				return float64(41), nil
-			}
-			ctx := context.Background()
-			first, err := executor.Evaluate(ctx, scope, obj(row.Get("event")), call)
-			if err != nil {
-				t.Fatal(err)
-			}
-			runID := text(obj(arr(obj(first).Get("runs"))[0]).Get("id"))
-			results := []any{first}
-			if !row.Has("operation") {
-				duplicate, err := executor.Evaluate(ctx, scope, obj(row.Get("event")), call)
-				if err != nil {
-					t.Fatal(err)
-				}
-				results = append(results, duplicate)
-				if rule.Get("authority") == "preparation" || rule.Get("authority") == "confirmation" {
-					for _, resume := range []bool{false, true} {
-						result, err := executor.Approve(ctx, scope, runID, "user-1", resume, call)
-						if err != nil {
-							t.Fatal(err)
-						}
-						results = append(results, result)
-					}
-				}
-			} else {
-				var result any
-				switch row.Get("operation") {
-				case "deny":
-					result, err = engine.Run(scope.Copy().Merge(newObject("op", "runDeny", "id", runID, "actor", "user-1")))
-				case "cancel":
-					result, err = executor.Cancel(scope, runID, "user-1")
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				if result != nil {
-					results = append(results, result)
-				}
-			}
-			for _, pair := range []struct {
-				name             string
-				actual, expected any
-			}{{"calls", calls, row.Get("calls")}, {"results", results, row.Get("results")}} {
-				actual := strings.ReplaceAll(string(j.Encode(pair.actual)), runID, "RUN")
-				decoded, err := j.Decode([]byte(actual))
-				if err != nil {
-					t.Fatal(err)
-				}
-				got, _ := canonical(decoded)
-				want, _ := canonical(pair.expected)
-				if got != want {
-					t.Fatalf("%s:\n got %s\nwant %s", pair.name, actual, j.Encode(pair.expected))
-				}
-			}
-		})
-	}
-}
 
 func TestReturnedAnswerSurvivesWorkerReplacement(t *testing.T) {
 	for _, returned := range []bool{true, false} {

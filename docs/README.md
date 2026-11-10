@@ -46,7 +46,7 @@ current feature guide and inspect the actual operation's result.
 - [Coordinated chat cutover preparation](go-chat-cutover-handoff.md) — M3.8 native execution preparation and remaining integration/release work.
 - [First Go host handoff](go-host-handoff.md) — current owners, proxy trust, process lifetimes, and the M1 cutover.
 - [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
-- [Go migration behavior baseline](go-migration-fixtures.md) — reusable fixtures and recovery checks for the application rewrite.
+- [Current test policy](development.md#test-isolation) — behavioral tests, controlled providers, and verification.
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
 - [Device settings](device-settings.md) — file storage, recovery.
@@ -70,7 +70,8 @@ current feature guide and inspect the actual operation's result.
 - [Chat](chat.md) — transport, persistence, replay, steering, privacy, and rolling context.
 - [Markdown chats](markdown-chats.md) — authoritative conversation files and recovery.
 - [Clara reliability](clara-reliability.md) — simple actions, memory, continuity, tool audit and context measurements.
-- [Chat compaction](chat-compaction.md) — per-message compact context, original retrieval, and local model provisioning.
+- [Recent context](recent-context.md) — whole-message token window, stable recalled memory and conversation notes.
+- [Chat compaction](chat-compaction.md) — the previous message-summary policy and retained summary records.
 - [Web live updates](web-live-updates.md) — shared transport, recovery, and connection ownership.
 - [Chat queue](chat-queue.md) — durable composer ordering and recovery.
 - [Agents](agents.md) — instruction overlays and delegated runs.

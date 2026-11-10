@@ -4,7 +4,7 @@ import "errors"
 
 // Selection always measures complete candidate prompts. Costs are not additive:
 // templates and token boundaries can change when a source or memory is removed.
-func selectCounted(messages []any, groups []*contextGroup, memories map[any][]any, tools []any, limit float64, count TokenCounter) (*Object, error) {
+func selectCounted(messages []any, groups []*contextGroup, memories map[any][]any, tools []any, limit float64, count TokenCounter, options *Object) (*Object, error) {
 	optional := []*contextGroup{}
 	for _, g := range groups {
 		if !g.protected {
@@ -27,6 +27,9 @@ func selectCounted(messages []any, groups []*contextGroup, memories map[any][]an
 			if len(g.messages) == 0 || g.messageID == nil {
 				continue
 			}
+			if options.Get("stableRecollections") == true {
+				continue
+			}
 			for _, value := range memories[g.messageID] {
 				m := object(value)
 				id, version := text(m.Get("id")), RecollectionKey(m)
@@ -43,7 +46,8 @@ func selectCounted(messages []any, groups []*contextGroup, memories map[any][]an
 				memoryIndex++
 			}
 		}
-		return out, omissions
+		out, prefixOmissions := stableContextPrefix(out, options, memoryLimit)
+		return out, append(omissions, prefixOmissions...)
 	}
 	measure := func() (float64, error) {
 		out, _ := render()
@@ -53,9 +57,69 @@ func selectCounted(messages []any, groups []*contextGroup, memories map[any][]an
 		}
 		return count(wire, tools)
 	}
+	historyDropped := 0
 	setDropped := func(n int) {
+		if n < historyDropped {
+			n = historyDropped
+		}
 		for at, g := range optional {
 			g.retained = at >= n
+		}
+	}
+	// The history allowance excludes instructions, memory, notes and tool schemas.
+	// Count complete source/tool groups with the provider's real chat template.
+	if budget := number(options.Get("historyTokenLimit")); options.Has("historyTokenLimit") && finite(budget) && budget >= 0 {
+		measureHistory := func() (float64, error) {
+			wire := []any{}
+			for _, g := range groups {
+				if !g.retained {
+					continue
+				}
+				for _, m := range g.messages {
+					if role := object(m).Get("role"); role != "system" && role != "developer" || g.messageID != nil {
+						wire = append(wire, m)
+					}
+				}
+			}
+			if len(wire) == 0 {
+				return 0, nil
+			}
+			return count(wire, nil)
+		}
+		n, err := measureHistory()
+		if err != nil {
+			return nil, err
+		}
+		if n > budget {
+			low, high := 0, len(optional)
+			for low < high {
+				mid := (low + high) / 2
+				setDropped(mid)
+				n, err := measureHistory()
+				if err != nil {
+					return nil, err
+				}
+				if n <= budget {
+					high = mid
+				} else {
+					low = mid + 1
+				}
+			}
+			historyDropped = low
+			setDropped(low)
+			// Check the selected boundary too. Templates need not have perfectly
+			// additive costs; only protected current work may exceed this target.
+			for historyDropped < len(optional) {
+				n, err := measureHistory()
+				if err != nil {
+					return nil, err
+				}
+				if n <= budget {
+					break
+				}
+				historyDropped++
+				setDropped(historyDropped)
+			}
 		}
 	}
 	tokens, err := measure()

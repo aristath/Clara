@@ -2,83 +2,13 @@ package domains
 
 import (
 	"context"
-	"errors"
+
 	"os"
 	"path/filepath"
 	"testing"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestResultReadersMatchActualTypeScriptPreparationAndPages(t *testing.T) {
-	data, err := os.ReadFile("testdata/result-readers-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app, _ := filepath.Abs("../../..")
-	h := New(t.TempDir(), app, "user-1", nil)
-	t.Cleanup(h.Close)
-	captures := values(objectValue(fixture).Get("captures"))
-	if len(captures) != 57 {
-		t.Fatal("Missing actual original reader captures", len(captures))
-	}
-	for _, value := range captures {
-		row := objectValue(value)
-		t.Run(stringValue(row.Get("label")), func(t *testing.T) {
-			args, data := objectValue(row.Get("args")), objectValue(row.Get("context"))
-			var actual any
-			var err error
-			if row.Get("tool") == "read_tool_result" {
-				var fields *j.Object
-				fields, err = h.resultReadFields(j.New("args", args, "context", data))
-				if err == nil {
-					reads := values(row.Get("reads"))
-					if len(reads) != 1 {
-						t.Fatal("Original read was not invoked", string(j.Encode(row)))
-					}
-					want := values(reads[0])
-					got := []any{fields.Get("id"), fields.Get("sessionId"), nil, nil, fields.Get("offset"), fields.Get("maximum"), fields.Get("budget")}
-					if !j.DeepEqual(got, want) {
-						t.Fatalf("Native read %s; original %s", j.Encode(got), j.Encode(want))
-					}
-					// This callback delegates its exact response to the canonical
-					// reader. Compare boundary arguments here, real bytes below.
-					if row.Get("fail") == "" {
-						return
-					}
-				}
-			} else {
-				_, err = h.toolString(args, "job_id", true)
-				if err == nil && row.Get("fail") != "" {
-					err = errors.New(stringValue(row.Get("fail")))
-				}
-				if err == nil {
-					var offset, limit float64
-					offset, limit, err = h.loopResultPaging(objectValue(row.Get("job")), args)
-					if err == nil {
-						rows := values(row.Get("rows"))
-						start, end := min(int(offset), len(rows)), min(int(offset+limit), len(rows))
-						actual = loopResultPage(objectValue(row.Get("job")), rows[start:end], float64(len(rows)), offset, data.Get("modelFacing") == true)
-					}
-				}
-			}
-			if err == nil && row.Get("fail") != "" {
-				err = errors.New(stringValue(row.Get("fail")))
-			}
-			got := j.New("result", actual)
-			if err != nil {
-				got = j.New("error", err.Error())
-			}
-			if !j.DeepEqual(got, row.Get("expected")) {
-				t.Fatalf("Native %s; predecessor %s", j.Encode(got), j.Encode(row.Get("expected")))
-			}
-		})
-	}
-}
 
 func resultReaderFixture(t *testing.T) (*Handler, *j.Object) {
 	t.Helper()

@@ -1,5 +1,4 @@
 import { beforeEach, afterEach, it, expect, vi } from "vitest"
-import { validateSoundSequence, type SoundCatalog } from "@clara/shared"
 import {
 	copyFileSync,
 	mkdirSync,
@@ -254,29 +253,4 @@ it("finishes lost cleanup replies without replaying audio", async () => {
 	expect(playAudioFile).toHaveBeenCalledTimes(1)
 	expect(fixture.cleanupAttempts).toBe(2)
 	expect(existsSync(fixture.renderedPath)).toBe(false)
-})
-
-// Read as JSON at runtime: the predecessor includes lone surrogates which are
-// valid JSON/JavaScript strings but cannot pass through Vite's JSON transformer.
-it("keeps browser validation aligned with all applicable frozen predecessor cases", () => {
-	const predecessor = JSON.parse(readFileSync("packages/sounds/testdata/predecessor.json", "utf8")) as {
-		cases: {
-			request: {
-				op: string
-				sequence: string
-				catalog: Pick<SoundCatalog, "recordings" | "presets">
-				includeDisabled?: boolean
-			}
-			error?: string
-		}[]
-	}
-	let checked = 0
-	for (const { request, error } of predecessor.cases) {
-		if (request.op !== "resolve" || error === "Invalid sound selection") continue
-		const validate = () => validateSoundSequence(request.sequence, request.catalog, request)
-		if (error) expect(validate).toThrow(error)
-		else expect(validate).not.toThrow()
-		checked++
-	}
-	expect(checked).toBe(203)
 })

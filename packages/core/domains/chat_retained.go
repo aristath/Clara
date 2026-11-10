@@ -101,7 +101,8 @@ func (f *chatForeground) captureChat(ctx context.Context, loop *j.Object) error 
 			identities[message] = identity
 		}
 		entries = append(entries, j.New("message", message, "identity", float64(identity), "reference", f.messages.references[message],
-			"active", slices.Contains(f.messages.active, raw), "transient", slices.Contains(f.messages.transient, raw)))
+			"active", slices.Contains(f.messages.active, raw), "transient", slices.Contains(f.messages.transient, raw),
+			"activeSource", f.messages.activeSources[objectValue(f.messages.references[message]).Get("messageId")]))
 	}
 	f.retained.Set("loop", loop)
 	f.retained.Set("context", j.New("settings", c.settings, "classification", c.classification, "route", c.route, "agent", c.agent, "skill", c.skill,
@@ -182,7 +183,7 @@ func (f *chatForeground) restoreChat() {
 	c.exposure = &chatExposure{h: c.h, ctx: c.ctx, user: c.user, lease: stringValue(f.retained.Get("lease")), settings: c.settings, scope: objectValue(e.Get("scope")), toolContext: objectValue(e.Get("toolContext")),
 		bindings: values(e.Get("bindings")), handles: values(e.Get("handles")), states: values(e.Get("states")), discovered: values(e.Get("discovered")), used: values(e.Get("used")), songyaTypes: objectValue(e.Get("songyaTypes")), pinned: e.Get("pinned") == true,
 		deferAcks: true, acknowledgements: values(e.Get("acknowledgements"))}
-	f.messages = &chatMessages{c: c, references: map[*j.Object]any{}, omitted: contextNumber(state.Get("omitted"))}
+	f.messages = &chatMessages{c: c, references: map[*j.Object]any{}, activeSources: map[any]bool{}, omitted: contextNumber(state.Get("omitted"))}
 	identities := map[float64]*j.Object{}
 	for _, raw := range values(state.Get("messages")) {
 		entry := objectValue(raw)
@@ -194,6 +195,9 @@ func (f *chatForeground) restoreChat() {
 		}
 		f.messages.current = append(f.messages.current, message)
 		f.messages.references[message] = entry.Get("reference")
+		if entry.Get("activeSource") == true {
+			f.messages.activeSources[objectValue(entry.Get("reference")).Get("messageId")] = true
+		}
 		if entry.Get("active") == true {
 			f.messages.active = append(f.messages.active, message)
 		}

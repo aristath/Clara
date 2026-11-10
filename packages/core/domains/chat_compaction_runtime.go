@@ -41,6 +41,11 @@ func (h *Handler) startCompactor(observation *j.Object) {
 	c := newChatCompactor(h)
 	for _, value := range values(observation.Get("entries")) {
 		entry := objectValue(value)
+		// Finish publishing already accepted summaries, but do not resume
+		// speculative inference for history the recent window no longer uses.
+		if entry.Get("record") == nil {
+			continue
+		}
 		c.pending = append(c.pending, compactEntry{user: stringValue(entry.Get("user")), directory: stringValue(entry.Get("directory")), session: stringValue(entry.Get("session")), through: contextNumber(entry.Get("through")), due: int64(contextNumber(entry.Get("due"))), priority: entry.Get("priority") == true, record: objectValue(entry.Get("record"))})
 	}
 	h.compactor = c
@@ -101,16 +106,6 @@ func (h *Handler) detachCompactor() {
 			<-c.loopDone
 		}
 	}
-}
-
-func (h *Handler) scheduleCompaction(entry compactEntry) (bool, error) {
-	h.compactionMu.Lock()
-	c := h.compactor
-	h.compactionMu.Unlock()
-	if c == nil {
-		return false, nil
-	}
-	return true, c.schedule(entry)
 }
 
 func (h *Handler) compactionLifecycle(ctx context.Context, input *j.Object) *j.Object {

@@ -1,0 +1,59 @@
+{
+	"sources": [
+		{
+			"name": "jabra",
+			"description": "Jabra",
+			"monitor_of_sink": 4294967295,
+			"mute": false
+		},
+		{
+			"name": "plantronics",
+			"description": "Plantronics",
+			"mute": true
+		},
+		{
+			"name": "missing",
+			"description": "Unplugged",
+			"active_port": "usb",
+			"ports": [
+				{
+					"name": "usb",
+					"availability": "not available"
+				}
+			]
+		},
+		{
+			"name": "speaker.monitor",
+			"description": "Monitor"
+		},
+		{
+			"name": "also-monitor",
+			"description": "Monitor numeric",
+			"monitor_of_sink": 2
+		}
+	],
+	"sinks": [
+		{
+			"name": "jabra",
+			"description": "Jabra speaker"
+		},
+		{
+			"name": "plantronics",
+			"description": "Plantronics speaker"
+		},
+		{
+			"name": "missing",
+			"active_port": "usb",
+			"ports": [
+				{
+					"name": "usb",
+					"availability": "not available"
+				}
+			]
+		},
+		{
+			"name": "clara_outputs_hidden",
+			"description": "Combined"
+		}
+	]
+}

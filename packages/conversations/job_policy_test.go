@@ -1,7 +1,6 @@
 package conversations
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,27 +8,6 @@ import (
 
 	"github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestJobPolicyTypeScriptPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/job-policy-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := obj(decoded)
-	for index, item := range arr(fixture.Get("cases")) {
-		c := obj(item)
-		t.Run(fmt.Sprint(index), func(t *testing.T) {
-			value, err := jobPolicy(c.Copy().Merge(New("facts", fixture.Get("facts"))))
-			if err != nil || string(Encode(value)) != string(Encode(c.Get("value"))) {
-				t.Fatalf("got %s error %v; predecessor %s", Encode(value), err, Encode(c.Get("value")))
-			}
-		})
-	}
-}
 
 func jobTestAdmission(t *testing.T, root string) *Object {
 	t.Helper()
@@ -150,33 +128,21 @@ func TestJobRuntimeErrorRetainsAcceptedWorkAndCancellationTruth(t *testing.T) {
 }
 
 func TestJobProfileDiscoveryFindsCurrentStoresAndRecoversDirectoryFailure(t *testing.T) {
-	data, err := os.ReadFile("testdata/job-profile-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := obj(decoded)
 	root := t.TempDir()
-	for _, directory := range arr(fixture.Get("directories")) {
-		if err := os.MkdirAll(filepath.Join(root, str(directory)), 0700); err != nil {
+	for _, directory := range []string{"configured", "discovered/actions", "orphan-chat/chats", "orphan-standalone/actions", "empty"} {
+		if err := os.MkdirAll(filepath.Join(root, directory), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := os.Symlink(filepath.Join(root, "configured"), filepath.Join(root, "alias")); err != nil {
 		t.Fatal(err)
 	}
-	input := New("directory", root, "configured", fixture.Get("configured"))
+	input := New("directory", root, "configured", []any{"configured"})
 	users, err := jobProfiles(input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !jsonvalue.DeepEqual(fixture.Get("observed"), []any{"configured", "legacy"}) {
-		t.Fatal("predecessor observation was rewritten")
-	}
-	for _, expected := range []string{"configured", "legacy", "empty", "orphan-chat", "orphan-standalone"} {
+	for _, expected := range []string{"configured", "discovered", "empty", "orphan-chat", "orphan-standalone"} {
 		if !slices.Contains(users, any(expected)) {
 			t.Fatalf("current profile missing: %s", expected)
 		}

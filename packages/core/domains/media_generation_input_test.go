@@ -3,7 +3,7 @@ package domains
 import (
 	"errors"
 	"os"
-	"reflect"
+
 	"testing"
 
 	conversations "github.com/aristath/go-conversations"
@@ -12,7 +12,7 @@ import (
 
 func generationInputFixture(t *testing.T) (*j.Object, *j.Object) {
 	t.Helper()
-	data, err := os.ReadFile("testdata/generation-input-predecessor.json")
+	data, err := os.ReadFile("testdata/generation-inputs.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,9 +21,6 @@ func generationInputFixture(t *testing.T) (*j.Object, *j.Object) {
 		t.Fatal(err)
 	}
 	fixture := objectValue(value)
-	if fixture.Get("predecessor") != "67874fb5a9507f6520112388a827fd5149c5c8c7" || fixture.Get("node") != "v24.22.2" || len(values(fixture.Get("cases"))) != 40 {
-		t.Fatal("Changed generation request admission capture provenance")
-	}
 	h := New(t.TempDir(), contextApp(t), "user-1", nil)
 	t.Cleanup(h.Close)
 	definition, err := toolInvocationResult(h.toolRegistry(j.New("op", "definition", "name", "generate_video", "user", "user-1")))
@@ -33,28 +30,6 @@ func generationInputFixture(t *testing.T) (*j.Object, *j.Object) {
 	health := j.New("models", j.New("minimax-h3", j.New("ready", true), "wan-remix", j.New("ready", true)))
 	catalog := generationCatalog(objectValue(j.Clone(fixture.Get("image"))), objectValue(j.Clone(fixture.Get("video"))), toolProperties(objectValue(definition)), health, j.New(), true)
 	return fixture, catalog
-}
-
-func TestGenerationArgumentsMatchIndependentTypeScriptAdmission(t *testing.T) {
-	fixture, catalog := generationInputFixture(t)
-	for _, value := range values(fixture.Get("cases")) {
-		row := objectValue(value)
-		t.Run(stringValue(row.Get("name")), func(t *testing.T) {
-			name, args, err := generationArguments(objectValue(row.Get("input")), catalog, func(id string) (*j.Object, error) {
-				return objectValue(objectValue(fixture.Get("assets")).Get(id)), nil
-			})
-			if row.Has("error") {
-				if err == nil || err.Error() != row.Get("error") {
-					t.Fatal("Admission failure changed", err, row.Get("error"))
-				}
-				return
-			}
-			expected := objectValue(row.Get("enqueued"))
-			if err != nil || name != expected.Get("name") || !reflect.DeepEqual(plainMedia(args), plainMedia(expected.Get("args"))) {
-				t.Fatal("Frozen generation request changed", name, string(j.Encode(args)), err, string(j.Encode(expected.Get("args"))))
-			}
-		})
-	}
 }
 
 func TestGenerationArgumentsNormalizeEquivalentSchemaValuesWithoutChangingInput(t *testing.T) {

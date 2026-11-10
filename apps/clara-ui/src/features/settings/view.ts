@@ -50,6 +50,7 @@ export function draftFromSettings(settings: Settings, identity: Identity) {
 		wakeThreshold: settings.wakeWord?.threshold ?? 0.1,
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: settings.contextSize ?? 0,
+		recentHistoryPercent: settings.recentHistoryPercent ?? 2.5,
 		workspace: settings.workspace ?? "",
 		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
 		soulDefinition: structuredClone(identity.soulDefinition ?? coreSoul(identity.soul ?? "")),
@@ -92,6 +93,7 @@ export function payloadFromDraft(draft: SettingsDraft): {
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,
 		contextSize: Math.max(0, Math.floor(draft.contextSize)),
+		recentHistoryPercent: Math.min(100, Math.max(0, draft.recentHistoryPercent)),
 
 		memoryContext: { enabled: draft.memoryContextEnabled },
 		songyaBaseUrl: draft.songyaBaseUrl.trim() || undefined,

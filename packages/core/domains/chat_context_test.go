@@ -150,7 +150,7 @@ func TestNativeChatDiscoveryUsesOnlySelectedSourcesAndPreservesSchemas(t *testin
 	}
 }
 
-func TestNativeChatSlashSkillMatchesPredecessorGrammar(t *testing.T) {
+func TestChatSlashSkillGrammar(t *testing.T) {
 	for _, test := range []struct{ text, want string }{
 		{"/critic new request", "critic"}, {"normal follow-up", ""}, {"/clear", ""}, {"/foo.bar normal text", ""},
 		{"/HELP explain", ""}, {"/critic", ""}, {"\uFEFF/RESEARCH\u00A0''", "research"}, {"/research \"quoted \\\"input\"", "research"},
@@ -293,11 +293,11 @@ func TestNativeChatContinuationBudgetsRefreshedNoteBeforeRecallingSelectedSource
 	h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) {
 		t.Error("context selection must not invoke completion")
 	})
-	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Stable instructions {{#RUNTIME_CONTEXT}}{{WORKING_MEMORY}}{{/RUNTIME_CONTEXT}}{{CHAT_MESSAGES}}"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Stable instructions {{#WORKING_MEMORY_AVAILABLE}}{{#RUNTIME_CONTEXT}}{{WORKING_MEMORY}}{{/RUNTIME_CONTEXT}}{{/WORKING_MEMORY_AVAILABLE}}{{CHAT_MESSAGES}}"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	settings := objectValue(h.setting("user-1", "load-device", nil).Get("result"))
-	settings.Merge(j.New("contextSize", float64(6000), "songyaBaseUrl", recall.URL, "memoryContext", j.New("enabled", true),
+	settings.Merge(j.New("contextSize", float64(6000), "recentHistoryPercent", float64(100), "songyaBaseUrl", recall.URL, "memoryContext", j.New("enabled", true),
 		"toolPermissions", j.New("profiles", j.New("chat", j.New("default", "deny", "tools", j.New("conversation_memory_read", "allow", "conversation_memory_write", "allow"))))))
 	if reply := h.setting("user-1", "save-device", settings); reply.Has("error") {
 		t.Fatal(string(j.Encode(reply)))
@@ -335,7 +335,7 @@ func TestNativeChatContinuationBudgetsRefreshedNoteBeforeRecallingSelectedSource
 	firstWire, secondWire := string(j.Encode(first.Get("messages"))), string(j.Encode(second.Get("messages")))
 	mu.Lock()
 	defer mu.Unlock()
-	if !strings.Contains(firstWire, "History History") || strings.Contains(secondWire, "History History") || !strings.Contains(secondWire, "Current question") || strings.Contains(secondWire, "Small note") || strings.Count(secondWire, "context_state") != 1 || !strings.Contains(secondWire, "Working note") {
+	if !strings.Contains(firstWire, "History History") || strings.Contains(secondWire, "History History") || !strings.Contains(secondWire, "Current question") || strings.Contains(secondWire, "Small note") || strings.Count(secondWire, "conversation_note") != 1 || !strings.Contains(secondWire, "Working note") {
 		t.Fatal("refreshed runtime state was not budgeted before source selection", firstWire, secondWire)
 	}
 	if len(queries) < 2 || len(queries[len(queries)-1]) != 1 || queries[len(queries)-1][0] != "Current question" {

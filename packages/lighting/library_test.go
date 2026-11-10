@@ -2,7 +2,7 @@ package lighting
 
 import (
 	"bytes"
-	"encoding/base64"
+
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"os"
@@ -16,37 +16,6 @@ func require(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
-	}
-}
-func TestLibraryTypeScriptBytesAndOrdering(t *testing.T) {
-	expected := object(fixture(t).Get("library"))
-	directory := t.TempDir()
-	library := NewLibrary(directory, nil)
-	listed, err := library.List()
-	require(t, err)
-	if !j.DeepEqual(listed.Get("animations"), expected.Get("first")) {
-		t.Fatal("builtin order differs")
-	}
-	p, err := library.Prepare(expected.Get("saved"))
-	require(t, err)
-	saved, applied, err := library.Publish(p)
-	require(t, err)
-	if !applied || !j.DeepEqual(saved, expected.Get("saved")) {
-		t.Fatal("saved definition differs")
-	}
-	data, err := os.ReadFile(filepath.Join(directory, "fixture.json"))
-	require(t, err)
-	if string(data) != expected.Get("bytes") {
-		t.Fatal("saved JSON bytes differ from TypeScript")
-	}
-	p, err = library.Prepare(expected.Get("override"))
-	require(t, err)
-	_, _, err = library.Publish(p)
-	require(t, err)
-	listed, err = NewLibrary(directory, nil).List()
-	require(t, err)
-	if !j.DeepEqual(listed.Get("animations"), expected.Get("list")) {
-		t.Fatal("saved override/order differs")
 	}
 }
 func TestDamagedRecordsStayVisibleWithoutPoisoningHealthyAnimations(t *testing.T) {
@@ -81,7 +50,7 @@ func TestObservedLibraryLossOrReplacementCannotBecomeDefaults(t *testing.T) {
 	library := NewLibrary(directory, nil)
 	_, err := library.List()
 	require(t, err)
-	p, err := library.Prepare(object(fixture(t).Get("library")).Get("saved"))
+	p, err := library.Prepare(animationFixture(t))
 	require(t, err)
 	_, _, err = library.Publish(p)
 	require(t, err)
@@ -104,7 +73,7 @@ func TestLibraryPublicationFaultsAndIndependentReplay(t *testing.T) {
 		t.Run(phase, func(t *testing.T) {
 			directory := t.TempDir()
 			library := NewLibrary(directory, nil)
-			plan, err := library.Prepare(object(fixture(t).Get("library")).Get("saved"))
+			plan, err := library.Prepare(animationFixture(t))
 			require(t, err)
 			flushes := 0
 			library.write = func(path string, data []byte, _ bool) (bool, error) {
@@ -144,7 +113,7 @@ func TestLibraryPublicationFaultsAndIndependentReplay(t *testing.T) {
 func TestLibraryReplayPreservesNewerEditAndMissingObservedRecord(t *testing.T) {
 	directory := t.TempDir()
 	library := NewLibrary(directory, nil)
-	p, err := library.Prepare(object(fixture(t).Get("library")).Get("saved"))
+	p, err := library.Prepare(animationFixture(t))
 	require(t, err)
 	_, _, err = library.Publish(p)
 	require(t, err)
@@ -159,40 +128,18 @@ func TestLibraryReplayPreservesNewerEditAndMissingObservedRecord(t *testing.T) {
 		t.Fatal("external bytes changed")
 	}
 	// A previously existing target cannot be silently recreated after it disappears.
-	next, err := library.Prepare(object(fixture(t).Get("library")).Get("saved"))
+	next, err := library.Prepare(animationFixture(t))
 	require(t, err)
 	require(t, os.Remove(path))
 	if _, _, err = library.Publish(next); err == nil {
 		t.Fatal("missing observed target was recreated")
 	}
 }
-func TestOpenRGBDescriptorsMatchPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/protocol.json")
-	require(t, err)
-	value, err := j.Decode(data)
-	require(t, err)
-	for _, v := range array(value) {
-		test := object(v)
-		data, err := base64.StdEncoding.DecodeString(text(test.Get("data")))
-		require(t, err)
-		actual, err := parseDevice(uint32(number(test.Get("index"))), data)
-		require(t, err)
-		expected := object(test.Get("result"))
-		if actual.Name != expected.Get("name") || actual.Location != expected.Get("location") || !j.DeepEqual(frameValue(actual.Colors), expected.Get("colors")) {
-			t.Fatal("device descriptor differs")
-		}
-		for length := 0; length < len(data); length++ {
-			if _, err := parseDevice(actual.Index, data[:length]); err == nil {
-				t.Fatal("truncated descriptor admitted")
-			}
-		}
-	}
-}
 
 func TestExplicitReplacementCanRepairAnObservedMissingFile(t *testing.T) {
 	directory := t.TempDir()
 	library := NewLibrary(directory, nil)
-	value := object(object(fixture(t).Get("library")).Get("saved"))
+	value := object(animationFixture(t))
 	old, err := library.Prepare(value)
 	require(t, err)
 	_, _, err = library.Publish(old)

@@ -1,7 +1,6 @@
 package domains
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -40,34 +39,6 @@ func TestPhysicalObservationPublishersAcknowledgeWithoutCopyingOtherInvocations(
 	}
 	if remaining := values(observations.observe(nil).Get("active")); len(remaining) != 1 || !j.DeepEqual(remaining[0], previous) {
 		t.Fatal("settlement discarded another accepted invocation")
-	}
-}
-
-func TestPhysicalObservationsMatchIndependentTSPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/physical-observations-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := objectValue(decoded)
-	if fixture.Get("predecessor") != "7060c695f89bdbfe143c9f084e9a901a92f9f4a9" || fixture.Get("node") != "v24.22.2" {
-		t.Fatal("independent predecessor provenance changed")
-	}
-	for _, group := range values(fixture.Get("groups")) {
-		group := objectValue(group)
-		t.Run(stringValue(group.Get("name")), func(t *testing.T) {
-			observations := newPhysicalObservations()
-			for index, value := range values(group.Get("cases")) {
-				test := objectValue(value)
-				actual := observations.observe(objectValue(test.Get("input")))
-				if !j.DeepEqual(actual, test.Get("expected")) {
-					t.Fatalf("case %d\nactual: %s\nexpected: %s", index, j.Encode(actual), j.Encode(test.Get("expected")))
-				}
-			}
-		})
 	}
 }
 

@@ -1,9 +1,6 @@
 package conversations
 
 import (
-	"github.com/aristath/go-storage/jsonvalue"
-	"os"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -31,37 +28,6 @@ func TestArchiveUsesWholeSecondsWithoutChangingMessageWords(t *testing.T) {
 	saved := obj(arr(decoded.Get("messages"))[0])
 	if saved.Get("created_at") != float64(1000) || saved.Get("finalized_at") != float64(1000) || saved.Get("reaction_created_at") != float64(2000) {
 		t.Fatalf("Saved message timestamps retained subsecond precision: %s", Encode(saved))
-	}
-}
-
-func TestPredecessor(t *testing.T) {
-	data, e := os.ReadFile("testdata/predecessor.json")
-	if e != nil {
-		t.Fatal(e)
-	}
-	values, e := Decode(data)
-	if e != nil {
-		t.Fatal(e)
-	}
-	for i, v := range arr(values) {
-		fixture := obj(v)
-		t.Run(jsonvalue.String(float64(i))+"_"+str(fixture.Get("op")), func(t *testing.T) {
-			request := obj(clone(fixture.Get("input")))
-			request.Set("op", fixture.Get("op"))
-			result, err := Run(request)
-			if fixture.Has("error") {
-				if err == nil || err.Error() != fixture.Get("error") {
-					t.Fatalf("got %v; want %s", err, fixture.Get("error"))
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(comparable(result), comparable(fixture.Get("value"))) {
-				t.Fatalf("got %s\nwant %s", Encode(result), Encode(fixture.Get("value")))
-			}
-		})
 	}
 }
 

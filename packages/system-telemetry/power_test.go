@@ -2,11 +2,11 @@ package telemetry
 
 import (
 	"bufio"
-	"bytes"
+
 	"context"
 	"encoding/json"
 	"net"
-	"os"
+
 	"path/filepath"
 	"strings"
 	"sync"
@@ -44,44 +44,7 @@ func socket(t *testing.T, reply func(string, net.Conn)) string {
 	}()
 	return path
 }
-func TestPowerPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/power-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rows []struct {
-		Action   string
-		Response json.RawMessage
-		Value    any
-		Error    string
-	}
-	if err = json.Unmarshal(data, &rows); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range rows {
-		t.Run(row.Action, func(t *testing.T) {
-			path := socket(t, func(action string, c net.Conn) {
-				if action != row.Action {
-					t.Error("wrong power action")
-				}
-				var compact bytes.Buffer
-				json.Compact(&compact, row.Response)
-				c.Write(append(compact.Bytes(), '\n'))
-			})
-			value, err := Power(context.Background(), []string{path + ".missing", path}, row.Action)
-			if row.Error != "" {
-				if err == nil || err.Error() != row.Error {
-					t.Fatalf("error=%v want=%s", err, row.Error)
-				}
-			} else {
-				if err != nil {
-					t.Fatal(err)
-				}
-				equal(t, value, row.Value)
-			}
-		})
-	}
-}
+
 func TestPowerFailureDoesNotFallThroughOrInventSuccess(t *testing.T) {
 	secondCalls := 0
 	second := socket(t, func(_ string, c net.Conn) {

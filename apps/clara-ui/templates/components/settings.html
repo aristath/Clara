@@ -567,6 +567,23 @@
 											min="0"
 											step="1024"
 									/></label>
+									<label
+										>Recent conversation (% of context window)
+										<span class="muted"
+											>Whole messages and tool evidence share this allowance. Instructions,
+											recalled memories and the conversation note sit before recent history. At
+											200,000 tokens, 2.5% gives 5,000 tokens. Current requests and active tool
+											exchanges remain intact.</span
+										>
+										<input
+											aria-label="Recent conversation (% of context window)"
+											x-model.number="draft.recentHistoryPercent"
+											type="number"
+											min="0"
+											max="100"
+											step="0.1"
+										/>
+									</label>
 									<p class="muted">
 										Chats are stored as Markdown files. Context keeps the latest messages within the
 										model limit, with room reserved for its response. Older entries stay in the file
@@ -583,6 +600,11 @@
 						<h2>Compaction</h2>
 						<div class="settings-card">
 							<h3>Conversation compaction</h3>
+							<p class="muted">
+								Recent conversations use the percentage allowance under Context and preferences. Opening
+								or completing a chat no longer generates message summaries. The summary settings below
+								do not change that recent-history allowance.
+							</p>
 							<p class="muted">
 								Older messages use short summaries in Clara’s context. Full conversations remain on
 								disk.

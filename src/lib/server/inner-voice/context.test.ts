@@ -15,6 +15,8 @@ beforeAll(async () => {
 		defaultModel: "outer",
 		innerVoiceModel: "chosen-inner",
 		contextSize: 32768,
+		// Placement tests keep their anchor; eviction is exercised with an explicit small budget below.
+		recentHistoryPercent: 100,
 	})
 	await saveSoulDefinition(coreSoul("PROTECTED_SOUL"), readIdentity("soul")?.version ?? 0)
 	await saveIdentity("user", "USER_CONTEXT", readIdentity("user")?.version ?? 0)

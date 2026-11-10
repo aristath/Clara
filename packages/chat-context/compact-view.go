@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -131,6 +132,35 @@ func recentView(message *Object, retain bool) *Object {
 		}
 	}
 	return New("segments", segments, "compacted", !retain && hasMarker, "content", New("version", 2, "parts", kept))
+}
+
+// HistoryView retains original visible wording, while activity is a bounded,
+// deterministic observation with a reference to the complete saved result.
+// It neither consumes prepared summaries nor changes as a message gets older.
+func HistoryView(message *Object, resultBytes float64) *Object {
+	view := recentView(message, true)
+	for _, value := range array(view.Get("segments")) {
+		segment := object(value)
+		if segment.Get("type") != "marker" {
+			continue
+		}
+		parsed, err := j.Decode([]byte(text(segment.Get("text"))))
+		facts := object(parsed)
+		if err != nil || facts == nil || facts.Get("kind") != "tool_result" {
+			continue
+		}
+		result := text(facts.Get("result"))
+		if float64(len(j.UTF8(result))) <= resultBytes {
+			continue
+		}
+		facts.Set("result", previewText(result, resultBytes))
+		facts.Set("compacted", true)
+		if id := text(facts.Get("result_id")); id != "" {
+			facts.Set("instruction", conversations.ResultRetrievalInstruction(id))
+		}
+		segment.Set("text", runtimeJSON(facts))
+	}
+	return view
 }
 func prose(segments []any) string {
 	out := []string{}

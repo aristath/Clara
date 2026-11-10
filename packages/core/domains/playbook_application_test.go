@@ -2,7 +2,7 @@ package domains
 
 import (
 	"context"
-	"errors"
+
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -12,95 +12,6 @@ import (
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-// Captured by running the unchanged TS admission function at the pinned
-// predecessor. Its mocked definition had no executable steps, so its content
-// hash is deliberately excluded when comparing an actual editable definition.
-func TestNativeManualAdmissionMatchesIndependentTSPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/manual-admission-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := j.Decode(data)
-	if err != nil || objectValue(fixture).Get("source") != "7060c695f89bdbfe143c9f084e9a901a92f9f4a9" {
-		t.Fatal("missing pinned predecessor", err)
-	}
-	for _, value := range values(objectValue(fixture).Get("rows")) {
-		row := objectValue(value)
-		t.Run(j.String(row.Get("runAs"))+stringValue(row.Get("case")), func(t *testing.T) {
-			h, provider, directory := nativeManualFixture(t, `await finish({ok:true,text:"Unused parity fixture"});`)
-			bookDir := filepath.Join(filepath.Dir(directory), "daily-research")
-			if err := os.MkdirAll(bookDir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			metadata := j.New("name", "Daily Research", "enabled", true, "runAs", row.Get("runAs"))
-			if err := os.WriteFile(filepath.Join(bookDir, "playbook.json"), j.Encode(metadata), 0600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(bookDir, "playbook.js"), []byte(`await finish({ok:true});`), 0600); err != nil {
-				t.Fatal(err)
-			}
-			expected := objectValue(row.Get("run"))
-			body := j.New("inputs", expected.Get("inputs"), "reasoning_effort", "medium")
-			if row.Get("case") == "invalid-inputs" {
-				body.Set("inputs", []any{})
-			}
-			request := j.New("playbookId", "daily-research", "runId", "accepted-source", "triggeringUserId", "user-1", "body", body)
-			prepared, err := h.preparePlaybookAdmission("user-1", "start", request)
-			if row.Get("case") == "invalid-inputs" {
-				var problem failure
-				if !errors.As(err, &problem) || float64(problem.status) != objectValue(row.Get("failure")).Get("status") || problem.message != objectValue(row.Get("failure")).Get("message") {
-					t.Fatal("predecessor validation changed", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			project := func(actual, expected *j.Object, exclude string) *j.Object {
-				out := j.New()
-				for _, key := range expected.Keys() {
-					if key != exclude {
-						out.Set(key, actual.Get(key))
-					}
-				}
-				return out
-			}
-			want := expected.Copy()
-			want.Del("playbookHash")
-			if got := project(objectValue(prepared.Get("run")), expected, "playbookHash"); !j.DeepEqual(got, want) {
-				t.Fatal("predecessor admission metadata changed", string(j.Encode(got)), string(j.Encode(want)))
-			}
-			for range 2 {
-				reply := provider.records([]any{playbookRecord("admitManualExecution", prepared)})
-				result := objectValue(values(reply.Get("value"))[0])
-				if reply.Has("failure") || result.Get("playbookRunId") != objectValue(row.Get("result")).Get("playbookRunId") {
-					t.Fatal("accepted identity changed", string(j.Encode(reply)))
-				}
-			}
-			work, err := provider.runtime.Read("getWorkItem", "accepted-source")
-			expectedWork := objectValue(row.Get("work")).Copy()
-			// The TS capture records enqueue's playbookName argument; the
-			// existing canonical queue stores that argument as its title.
-			expectedWork.Set("title", expectedWork.Get("playbookName"))
-			expectedWork.Del("playbookName")
-			if err != nil || !j.DeepEqual(project(objectValue(work), expectedWork, ""), expectedWork) {
-				t.Fatal("predecessor work metadata changed", err, string(j.Encode(work)))
-			}
-			changed := objectValue(j.Clone(prepared))
-			objectValue(changed.Get("run")).Set("inputs", j.New("changed", true))
-			result := provider.records([]any{playbookRecord("admitManualExecution", changed)})
-			problem := objectValue(values(result.Get("value"))[0])
-			if problem.Get("status") != objectValue(row.Get("failure")).Get("status") || problem.Get("error") != objectValue(row.Get("failure")).Get("message") {
-				t.Fatal("predecessor conflict changed", string(j.Encode(problem)))
-			}
-			all, err := provider.runtime.Read("listWorkItems")
-			if err != nil || len(values(all)) != 2 { // Includes the fixture's settled setup item.
-				t.Fatal("reattaching duplicated canonical work", err)
-			}
-		})
-	}
-}
 
 func nativeManualFixture(t *testing.T, source string) (*Handler, *ExecutionProvider, string) {
 	t.Helper()

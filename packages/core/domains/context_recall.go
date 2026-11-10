@@ -225,7 +225,7 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	if readErr != nil {
 		return nil, nil, readErr
 	}
-	current, readErr := h.recallMessages(input, currentChat)
+	current, readErr := h.recallMessages(input.Copy().Without("messageIds"), currentChat)
 	if readErr != nil {
 		return nil, nil, readErr
 	}
@@ -233,19 +233,11 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	for _, message := range current {
 		eligible[contextNumber(message.Get("id"))] = chatcontext.RecallSource(message)
 	}
-	selectedIDs, selected := input.Get("messageIds").([]any)
-	wanted := map[float64]bool{}
-	for _, id := range selectedIDs {
-		wanted[contextNumber(id)] = true
-	}
 	carriers := map[float64]string{}
 	order := []float64{}
 	for _, value := range values(currentChat.Get("messages")) {
 		message := objectValue(value)
 		id := contextNumber(message.Get("id"))
-		if selected && !wanted[id] {
-			continue
-		}
 		carriers[id] = "@anchor:" + string(j.Encode([]any{message.Get("created_at"), message.Get("role")}))
 		order = append(order, id)
 	}

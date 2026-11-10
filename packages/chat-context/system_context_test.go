@@ -16,7 +16,7 @@ func TestContextFrameSelectsOmissionsAndRetainsSourceIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if selected.Get("omittedMessages") != float64(1) || !strings.Contains(text(object(selected.Get("header")).Get("content")), "Omitted 1 older entries") || before != js(messages) {
+	if selected.Get("omittedMessages") != float64(1) || (strings.Contains(text(object(selected.Get("header")).Get("content")), "Omitted") || !strings.Contains(js(selected.Get("messages")), "Omitted 1 older entries")) || before != js(messages) {
 		t.Fatal(js(selected), "input mutated=", before != js(messages))
 	}
 	if js(selected.Get("sourceIndices")) != "[0,2]" || number(selected.Get("safetyTokens")) >= 350 {

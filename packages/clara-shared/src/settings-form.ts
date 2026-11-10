@@ -24,6 +24,7 @@ export function deviceSettingsFromSettings(
 		...(settings.speechVolume !== undefined ? { speechVolume: settings.speechVolume } : {}),
 		...(settings.breathingVolume !== undefined ? { breathingVolume: settings.breathingVolume } : {}),
 		contextSize: settings.contextSize,
+		recentHistoryPercent: settings.recentHistoryPercent,
 		songyaBaseUrl: settings.songyaBaseUrl,
 		...(settings.memoryContext !== undefined ? { memoryContext: settings.memoryContext } : {}),
 		...(settings.innerVoiceModel !== undefined ? { innerVoiceModel: settings.innerVoiceModel } : {}),

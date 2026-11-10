@@ -51,8 +51,4 @@ backend loading. Media handoff follows its normal configuration.
 
 ## Verification
 
-Unit tests cover source-bound creation, delivery, permission inheritance and
-separate mechanical transport controls. The opt-in synthetic private thought test
-is `src/lib/server/inner-voice/live.test.ts`; set `innerLiveUrl` in `.test-config.json` only after
-coordinating real-model testing. `scripts/tests/live_clara_subconcious.mjs` runs
-that isolated qualification. No real-model test runs in ordinary checks.
+Unit tests cover source-bound creation, delivery, permission inheritance and mechanical transport controls using controlled provider doubles. Tests never run live inference.

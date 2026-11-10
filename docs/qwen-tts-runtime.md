@@ -74,12 +74,7 @@ curl --fail http://127.0.0.1:8898/v1/voices
 ```
 
 Run `scripts/tests/test_qwen_tts_cpu.py` and `scripts/tests/test_qwen_speech.py`
-with the provisioned Qwen interpreter. `scripts/tests/live_qwen_tts.py` checks
-custom/design/clone generation, JSON prompt reuse and truncation. Measure time
-to first audio separately from full generation time, cancel a stream and prove
-its worker exits, and verify speech does not change GPU admission or unload the
-chat model. Listen to natural and directed takes: transcription alone cannot
-establish voice identity, delivery or continuity. See [usage](qwen-tts.md).
+with the provisioned Qwen interpreter. Tests use controlled speech-provider doubles; they do not run live inference.
 
 ## Existing speech
 

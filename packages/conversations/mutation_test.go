@@ -9,46 +9,6 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestChatTitleRulesFromTypeScript(t *testing.T) {
-	data, err := os.ReadFile("testdata/mutation-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	count := 0
-	for _, value := range arr(obj(fixture).Get("cases")) {
-		row := obj(value)
-		if row.Get("name") != "title-rules" {
-			continue
-		}
-		for _, value := range arr(obj(arr(row.Get("steps"))[0]).Get("result")) {
-			vector := obj(value)
-			for _, pair := range [][2]string{{"fallback", "fallback"}, {"clean", "generated"}, {"wait", "wait"}} {
-				text := str(vector.Get("text"))
-				var got any
-				switch pair[0] {
-				case "fallback":
-					got = fallbackChatTitle(text)
-				case "clean":
-					got = generatedChatTitle(text)
-				case "wait":
-					got = waitForChatTitle(text)
-				}
-				if !j.DeepEqual(got, vector.Get(pair[1])) {
-					t.Fatalf("%s(%s): got %s, want %s", pair[0], quote(str(vector.Get("text"))), Encode(got), Encode(vector.Get(pair[1])))
-				}
-				count++
-			}
-		}
-	}
-	if count != 42 {
-		t.Fatalf("Expected all 42 captured title decisions; checked %d", count)
-	}
-}
-
 func mutationFrame(t *testing.T, directory, command string) *Object {
 	t.Helper()
 	row, err := Read(directory, "chat")

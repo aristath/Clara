@@ -30,7 +30,7 @@ try {
 		const seed = JSON.parse(sessionStorage.getItem("fixture.draftRecord") || "null")
 		if (seed) {
 			localStorage.removeItem(seed.key)
-			;(seed.legacy ? sessionStorage : localStorage).setItem(seed.key, seed.raw)
+			localStorage.setItem(seed.key, seed.raw)
 			sessionStorage.removeItem("fixture.draftRecord")
 		}
 		window.blockDraftReads = sessionStorage.getItem("fixture.blockDraftReads") === "true"
@@ -85,7 +85,6 @@ try {
 	page = await open()
 	input = page.getByRole("textbox", { name: "Message", exact: true })
 	assert.equal(await input.inputValue(), draft + "\nLast keystroke")
-	assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), key), null)
 	// Other chats and authenticated profiles have independent unfinished replies.
 	await page.close()
 	page = await open("two")
@@ -100,13 +99,12 @@ try {
 	profile = "user-1"
 	page = await open()
 	assert.equal(await page.getByLabel("Message", { exact: true }).inputValue(), draft + "\nLast keystroke")
-	// Upgrade existing tab-only work without replaying an unconfirmed send.
+	// Retain an unconfirmed current-format send without replaying it.
 	await page.evaluate((key) => {
 		sessionStorage.setItem(
 			"fixture.draftRecord",
 			JSON.stringify({
 				key,
-				legacy: true,
 				raw: JSON.stringify({
 					draft: "Existing draft",
 					attachments: [],
@@ -125,7 +123,6 @@ try {
 	await page.reload()
 	await page.getByRole("button", { name: "Retry", exact: true }).waitFor()
 	assert.equal(await page.getByLabel("Message", { exact: true }).inputValue(), "Existing draft")
-	assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), key), null)
 	await page.close()
 	page = await open()
 	await page.getByRole("button", { name: "Retry", exact: true }).waitFor()
@@ -187,7 +184,7 @@ try {
 	)
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: chat drafts survive rotation, reload and a fresh WebView; immediate composing input saves, chat/profile isolation, tab-only draft/outbox migration, request identity, and unreadable-record recovery; no sends replayed.",
+		"PASS: chat drafts survive rotation, reload and a fresh WebView; immediate composing input saves, chat/profile isolation, persisted draft/outbox recovery, request identity, and unreadable-record recovery; no sends replayed.",
 	)
 } finally {
 	await fixture.close()

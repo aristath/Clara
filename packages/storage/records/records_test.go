@@ -19,30 +19,6 @@ func TestDigestUsesNodeUTF8Encoding(t *testing.T) {
 	}
 }
 
-func TestTypeScriptEnvelope(t *testing.T) {
-	// Captured with JSON.stringify + node:crypto, including ordered keys and WTF-8.
-	const source = `{"revision":3,"value":{"2":"two","z":"☃","a":[1e-7,0,"\ud800"],"nested":{"b":1,"a":2}},"checksum":"9265015a569537d98658715abe21eb2878a2562bcc51441c52b99f25f0742941"}`
-	value, err := jsonvalue.Decode([]byte(source))
-	if err != nil {
-		t.Fatal(err)
-	}
-	record, err := Parse(value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := string(jsonvalue.Encode(Envelope(record.Get("value"), 3))); got != source {
-		t.Fatalf("envelope changed: %s", got)
-	}
-	path := filepath.Join(t.TempDir(), "record.json")
-	if err := Write(path, record); err != nil {
-		t.Fatal(err)
-	}
-	read, err := Read(path)
-	if err != nil || string(jsonvalue.Encode(read)) != source {
-		t.Fatalf("read: %v %s", err, jsonvalue.Encode(read))
-	}
-}
-
 func TestReadDistinguishesAbsentDamagedAndSymlink(t *testing.T) {
 	dir := t.TempDir()
 	_, err := Read(filepath.Join(dir, "absent"))

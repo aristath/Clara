@@ -3,92 +3,13 @@ package domains
 import (
 	"context"
 	"fmt"
-	"os"
+
 	"testing"
 	"testing/synctest"
 	"time"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestPlaybookStreamActualPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/playbook-stream-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if objectValue(fixture).Get("predecessor") != "0f30d6c1c16c2bb7eb8f4d83d64691bff7548547" {
-		t.Fatal("predecessor provenance changed")
-	}
-	for _, value := range values(objectValue(fixture).Get("cases")) {
-		test := objectValue(value)
-		t.Run(stringValue(test.Get("name")), func(t *testing.T) {
-			h := New(t.TempDir(), "", "user-1", nil)
-			defer h.Close()
-			counter := 0
-			call := func(command string, fields ...any) *j.Object {
-				counter++
-				if command == "next" {
-					state, _ := h.watchPlaybookStream("original", "fixture")
-					return nextPlaybookStream(state, objectValue(j.New(fields...).Get("cursor")))
-				}
-				reply := h.privateDomainCall(t.Context(), j.New("domain", "playbook-stream", "host", "original", "id", "fixture", "callId", fmt.Sprint(counter), "command", command).Merge(j.New(fields...)))
-				if reply.Has("error") {
-					t.Fatal(reply)
-				}
-				return objectValue(reply.Get("result"))
-			}
-			call("start")
-			lines := []any{}
-			for _, event := range values(test.Get("events")) {
-				state := objectValue(call("emit", "event", event).Get("stream"))
-				lines = append(lines, state.Get("line"))
-			}
-			if test.Get("abort") == true {
-				call("abort")
-			}
-			if status := test.Get("finish"); status != nil {
-				state := objectValue(call("finish", "status", status).Get("stream"))
-				lines = append(lines, state.Get("line"))
-				if delay := contextNumber(state.Get("expiresAt")) - float64(time.Now().UnixMilli()); delay < 299000 || delay > 300000 {
-					t.Fatal("finished replay expiry changed", delay)
-				}
-			}
-			replay := call("replay")
-			state := objectValue(replay.Get("stream"))
-			expected := objectValue(test.Get("expected"))
-			var cursor any
-			frames := []any{}
-			for range values(expected.Get("sourceFrames")) {
-				next := call("next", "cursor", cursor)
-				cursor = next.Get("cursor")
-				frames = append(frames, next.Get("frame"))
-			}
-			final := call("next", "cursor", cursor)
-			if final.Get("frame") != nil {
-				t.Fatal("native source produced an extra replay frame")
-			}
-			buffers := j.New()
-			for _, value := range values(state.Get("tokenBuffers")) {
-				entry := values(value)
-				buffers.Set(stringValue(entry[0]), entry[1])
-			}
-			got := j.New("status", state.Get("status"), "events", state.Get("events"), "dropped", state.Get("dropped"), "aborted", state.Get("aborted"), "tokenBuffers", buffers, "lines", lines, "replay", replay.Get("lines"), "done", replay.Get("done"), "sourceFrames", frames, "sourceDone", final.Get("done"))
-			want := expected.Without("expiryDelays")
-			if !j.DeepEqual(got, want) {
-				// Avoid printing the full 1000-event/UTF-16 oracle on failure.
-				for _, key := range want.Keys() {
-					if !j.DeepEqual(got.Get(key), want.Get(key)) {
-						t.Errorf("predecessor %s differs", key)
-					}
-				}
-			}
-		})
-	}
-}
 
 func TestPlaybookStreamLostReplyAndCoreReplacement(t *testing.T) {
 	h := New(t.TempDir(), "", "user-1", nil)

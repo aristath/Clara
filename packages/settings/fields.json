@@ -1,6 +1,7 @@
 {
 	"subconsciousEnabled": "boolean",
 	"contextSize": "number",
+	"recentHistoryPercent": "number",
 	"memoryContext": {
 		"enabled": "boolean"
 	},

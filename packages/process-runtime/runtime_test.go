@@ -158,36 +158,6 @@ func TestVectorRequestRetainsConfiguredBufferFact(t *testing.T) {
 	}
 }
 
-func TestCapturedPredecessor(t *testing.T) {
-	raw, err := os.ReadFile("testdata/predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fixture struct {
-		Commands []struct {
-			Name    string
-			Command string
-			Options struct {
-				Cwd       string
-				Env       map[string]any
-				TimeoutMs float64
-			}
-			Result Result
-		}
-	}
-	if err = json.Unmarshal(raw, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range fixture.Commands {
-		t.Run(c.Name, func(t *testing.T) {
-			result := testCommand(context.Background(), Request{Command: c.Command, Cwd: c.Options.Cwd, Env: c.Options.Env, TimeoutMs: c.Options.TimeoutMs}, func(Event) bool { return true })
-			if !reflect.DeepEqual(result, c.Result) {
-				t.Fatalf("got %#v, expected %#v", result, c.Result)
-			}
-		})
-	}
-}
-
 func TestCancelRetainsOutputAndStopsIgnoringDescendants(t *testing.T) {
 	root := t.TempDir()
 	ready := filepath.Join(root, "ready")

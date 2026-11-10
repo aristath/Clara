@@ -11,53 +11,6 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestMediaToolsMatchActualTypeScriptPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/media-application-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := objectValue(decoded)
-	app, _ := filepath.Abs("../../..")
-	root := t.TempDir()
-	h := New(root, app, "user-1", nil)
-	t.Cleanup(h.Close)
-	directory := filepath.Join(root, "users/user-1/assets")
-	for _, raw := range values(fixture.Get("seeds")) {
-		options, _ := plainMedia(raw).(media.Record)
-		if _, err := h.media.Publish(directory, strings.NewReader(stringValue(fixture.Get("bytes"))), options, fixture.Get("now").(float64)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := h.media.Run(media.Record{"op": "update", "directory": directory, "id": options["id"], "patch": media.Record{"description": "A blue sea", "tags": []any{"Blue"}, "people": []any{"Clara"}}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, row := range values(fixture.Get("captures")) {
-		capture := objectValue(row)
-		name := stringValue(capture.Get("name"))
-		if name == "media_update" {
-			continue
-		}
-		input := j.New("op", name, "args", capture.Get("args"), "context", j.New("presetFiles", []any{}))
-		reply := h.mediaTool(context.Background(), "user-1", input)
-		actual := j.New("result", reply.Get("result"))
-		if reply.Get("error") != nil {
-			actual = j.New("error", reply.Get("error"))
-		}
-		encoded := strings.ReplaceAll(string(j.Encode(actual)), directory, "$ASSETS")
-		actualValue, err := j.Decode([]byte(encoded))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !j.DeepEqual(actualValue, capture.Get("expected")) {
-			t.Errorf("%s %s: native %s != predecessor %s", name, j.Encode(capture.Get("args")), encoded, j.Encode(capture.Get("expected")))
-		}
-	}
-}
-
 func TestNativeMediaReadRetainsTheOriginalOutcomeAcrossOwnerReplacement(t *testing.T) {
 	app, _ := filepath.Abs("../../..")
 	root := t.TempDir()

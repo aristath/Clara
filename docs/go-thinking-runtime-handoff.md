@@ -3,6 +3,9 @@
 Status: **implementation and qualification in progress; not released**.
 M5.2 remains unchecked in the [roadmap](go-migration-roadmap.md).
 The immutable TS comparison baseline is `3f020c05dc3734816035b4da5c181622a475782c`.
+The isolated implementation is committed as `b12e7b55`. Integration includes
+main through `677f950e`, preserving its recent-history context behavior and test
+cleanup. Integrated reviews, checks and deployment remain pending.
 
 ## Ownership
 
@@ -64,28 +67,30 @@ Removed production TS autonomy service/scheduler, inner-voice service, follow-up
 timers/completion subscription and local agent-busy bookkeeping. Startup, settings,
 control and topic tools no longer start or reload those Node timers.
 
-Useful low-level predecessor/query adapters are explicitly `*.test-support.ts`;
+Useful low-level native query adapters are explicitly `*.test-support.ts`;
 they have no production callers or timers. The follow-up test driver collects
 native plans and captured request bodies. It contains no scheduling policy,
 profile polling or lifecycle. The old coordinators are not kept as test support.
 
 | Previous coverage                                    | Native or retained contract coverage                                                                                                                        |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Autonomy timer ordering/fairness/rest/restart        | `autonomy_scheduler_test.go`, including the exact pinned TS scheduler trace, schedule bytes and modes                                                       |
-| Generic/topic prompts                                | Actual pinned TS prompt fixture in Core; canonical topic/session/rest predecessor cases remain compared by test-only native callers                         |
+| Autonomy timer ordering/fairness/rest/restart        | `autonomy_scheduler_test.go`: current fairness, busy, rest, cancellation and recovery assertions                                                            |
+| Generic/topic prompts                                | Native prompt assertions for local time, scope and whole-cycle rest; current canonical topic/session/rest tests                                             |
 | User eligibility and notification context            | Native events-only wake, five newest per-account notices, no generic agenda replay, actual user chat/model/session reuse                                    |
 | Busy/disablement/discovery                           | Native chat/inner work, quiet boundaries for terminal empty turns, unavailable known history, active profiles, disabled work and healthy-scope discovery    |
 | Whole-cycle completion                               | Actual streamed rest tool, held continuation, minimum/rest deadlines and explicit cancellation                                                              |
 | Private service lifecycle                            | Actual repeated generations under foreground work, pause/history retention, source removal, failed-frame isolation and selected source-bound return/archive |
 | Follow-up scheduler                                  | Actual native timer waits for the originating tool continuation, launches once without a browser, and drains its accepted ordinary chat during quiescence   |
-| Existing follow-up/source/privacy/recovery contracts | Retained predecessor/native-plan tests and native conversations queue/follow-up tests                                                                       |
+| Existing follow-up/source/privacy/recovery contracts | Current native-plan callers and native conversations queue/follow-up tests                                                                                  |
 | Node subscriber callbacks                            | Native bounded wake/read-state assertions and held legacy-observer test                                                                                     |
 | Interruption and accepted effects                    | Actual Core process kill with Node absent; retained stream/result/write-tool and lost model-ACK fault tests                                                 |
 
 The baseline run records 238 passing TS contracts and one existing opt-in skip.
 After retirement, the focused native-caller/TS contract run records 278 passing
 checks and one existing opt-in skip across 26 files. These counts describe
-specific runs, not final release gates or a clean review round.
+specific historical runs, not final release gates or a clean review round.
+Following main’s test cleanup, historical replay fixtures stay outside the shipped
+source; current behavioral and recovery assertions remain in the native suites.
 
 Full normal gates, four clean reviews of the same integrated candidate,
 current-main reconciliation and release are pending.
@@ -105,6 +110,7 @@ live-run admission without aborting existing runs, reconcile canonical work and
 physical observations, stop old owners, transfer the existing guards/receipts and
 activate the exact committed build. Follow [operations](operations.md).
 
-No M5.2 commit, push, deployment, live verification or cleanup is claimed here.
+The isolated implementation commit is recorded above. No M5.2 push, deployment,
+live verification or cleanup is claimed here.
 Record the final review candidate, gates, revisions, first-cutover proof and
 task-owned cleanup before marking the milestone complete.

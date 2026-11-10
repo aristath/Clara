@@ -188,7 +188,10 @@ describe("functional chat with a rolling context window", () => {
 			const events = await send(id, "Continue the comic using our earlier character decisions.")
 			expect(events.filter((event) => event.type === "error")).toEqual([])
 			expect(JSON.stringify(modelRequests[start].messages)).not.toContain("Clara appears in frame 1")
-			expect(JSON.stringify(modelRequests[start].messages[0])).toContain("older context entries were omitted")
+			expect(JSON.stringify(modelRequests[start].messages[0])).not.toContain("older context entries were omitted")
+			expect(JSON.stringify(modelRequests[start].messages.slice(1))).toContain(
+				"older context entries were omitted",
+			)
 			expect(events).toContainEqual(
 				expect.objectContaining({ type: "text", text: "Frame 1 features Clara; your avatar enters later." }),
 			)

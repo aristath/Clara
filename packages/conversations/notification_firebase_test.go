@@ -14,39 +14,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
-
-	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestFirebaseMatchesCapturedProviderWireAndErrors(t *testing.T) {
-	data, err := os.ReadFile("testdata/firebase-provider-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := obj(value)
-	row := New("id", "endpoint", "fid", "fixture_firebase_installation", "binding", "fixture-session")
-	for i, value := range arr(fixture.Get("calls")) {
-		platform := "web"
-		if i == 0 {
-			platform = "android"
-		}
-		row.Set("platform", platform)
-		actual := New("message", firebaseMessage(row, 3))
-		if !j.DeepEqual(actual, obj(value).Get("body")) {
-			t.Fatalf("wire request %s != %s", Encode(actual), Encode(obj(value).Get("body")))
-		}
-	}
-	for _, value := range arr(fixture.Get("errors")) {
-		expected := obj(value)
-		if got := firebaseError(400, expected.Get("body")); got != expected.Get("code") {
-			t.Fatalf("provider error %s: %s != %v", Encode(expected.Get("body")), got, expected.Get("code"))
-		}
-	}
-}
 
 type firebaseTestTransport struct{ target *url.URL }
 

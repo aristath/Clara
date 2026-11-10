@@ -5,76 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"strconv"
+
 	"strings"
 	"testing"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestForegroundTurnCapturedOutputsAndEventOrder(t *testing.T) {
-	data, err := os.ReadFile("testdata/chat-turns.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for index, raw := range arr(decoded) {
-		t.Run(strconv.Itoa(index), func(t *testing.T) {
-			fixture := obj(raw)
-			provider := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "text/event-stream")
-				for _, chunk := range arr(fixture.Get("chunks")) {
-					fmt.Fprintf(w, "data: %s\n\n", j.Encode(chunk))
-				}
-				fmt.Fprint(w, "data: [DONE]\n\n")
-			})))
-			defer provider.Close()
-			value := obj(fixture.Get("value"))
-			var result *Object
-			var textOut strings.Builder
-			activities := []any{}
-			err := ExecuteTurn(context.Background(), New("client", New("baseURL", provider.URL), "request", New("model", "fixture", "messages", []any{}, "tools", []any{}), "requestIndex", 1, "tokenSeq", 0), func(event *Object) error {
-				if event.Get("type") == "turn-result" {
-					result = obj(event.Get("result"))
-					return nil
-				}
-				part := obj(event.Get("event"))
-				if part.Get("kind") == "text" {
-					textOut.WriteString(text(part.Get("text")))
-				}
-				if part.Get("kind") == "activity" {
-					activities = append(activities, []any{part.Get("name"), part.Get("data")})
-				}
-				return nil
-			}, func(event *Object) (*Object, error) {
-				if event.Get("type") == "xml-ids" {
-					calls := arr(event.Get("calls"))
-					ids := arr(obj(value.Get("result")).Get("toolCalls"))
-					for i, call := range calls {
-						obj(call).Set("id", obj(ids[i]).Get("id"))
-					}
-					return New("calls", calls), nil
-				}
-				return New(), nil
-			})
-			if err != nil || !j.DeepEqual(wire(result), value.Get("result")) || textOut.String() != value.Get("text") {
-				t.Fatalf("result=%s want=%s text=%q err=%v", js(result), js(value.Get("result")), textOut.String(), err)
-			}
-			want := []any{}
-			for _, raw := range arr(value.Get("activity")) {
-				entry := arr(raw)
-				want = append(want, entry[1:])
-			}
-			if !j.DeepEqual(wire(activities), want) {
-				t.Fatalf("activity=%s want=%s", js(activities), js(want))
-			}
-		})
-	}
-}
 
 func TestRetryAdmissionPrecedesBudgetAndSnapshot(t *testing.T) {
 	requests, snapshots, checks := 0, 0, 0

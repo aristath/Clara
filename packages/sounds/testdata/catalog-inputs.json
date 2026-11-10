@@ -1,0 +1,59 @@
+{
+	"io": {
+		"input": {
+			"revision": "missing",
+			"recordings": [
+				{
+					"id": "expressions/v1-laugh-short-01.opus",
+					"file": "v1-laugh-short-01.opus",
+					"folder": "expressions",
+					"name": "laugh",
+					"description": "Take 0",
+					"performer": "v1",
+					"enabled": true
+				},
+				{
+					"id": "expressions/v1-laugh-short-02.opus",
+					"file": "v1-laugh-short-02.opus",
+					"folder": "expressions",
+					"name": "laugh",
+					"description": "Take 1",
+					"performer": "v1",
+					"enabled": false
+				}
+			],
+			"presets": [
+				{
+					"name": "public",
+					"description": "A public loop",
+					"enabled": true,
+					"loop": true,
+					"sequence": "oneOf(laugh,private) pause-1s"
+				},
+				{
+					"name": "private",
+					"description": "Private",
+					"enabled": false,
+					"sequence": "laugh laugh"
+				}
+			]
+		}
+	},
+	"rendered": {
+		"catalog": {
+			"revision": "fd279aeda8ab96b063277d4ca6cb43771597d0a55886c55ea1655ec82d8b3b0e",
+			"recordings": [
+				{
+					"id": "expressions/v1-laugh-short-01.opus",
+					"file": "v1-laugh-short-01.opus",
+					"folder": "expressions",
+					"name": "laugh",
+					"description": "Take 0",
+					"performer": "v1",
+					"enabled": true
+				}
+			],
+			"presets": []
+		}
+	}
+}

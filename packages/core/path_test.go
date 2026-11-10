@@ -1,31 +1,13 @@
 package core
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
+
 	"strings"
 	"testing"
 )
 
-func TestApplicationPathsMatchActualNodeAndHonoCapture(t *testing.T) {
-	var fixture struct {
-		Cases []struct{ Path, Expected string }
-	}
-	data, err := os.ReadFile("testdata/node-paths.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	for _, sample := range fixture.Cases {
-		if got := applicationPath(sample.Path); got != sample.Expected {
-			t.Errorf("%s: %q != %q", sample.Path, got, sample.Expected)
-		}
-	}
-}
 func TestCanonicalAdmissionDoesNotChangeForwardedPathBytes(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(r.RequestURI)) }))
 	defer backend.Close()

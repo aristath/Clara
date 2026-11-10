@@ -16,6 +16,51 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
+func TestRetainedChatKeepsCurrentToolExchangeAtZeroHistory(t *testing.T) {
+	h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) {
+		t.Error("Preparing recovered context must not generate a model response")
+	})
+	seedThinkingChat(t, h, "user-1", "chat", j.New(), 1000)
+	thinkingDevice(t, h, j.New("recentHistoryPercent", float64(0)))
+	ctx := t.Context()
+	input := j.New("sessionId", "chat", "messages", []any{j.New("role", "user", "content", "Original conversation")})
+	c, err := h.prepareChatContext(ctx, "user-1", input, "retained-tools")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.exposure.close()
+	f := &chatForeground{c: c, id: "retained-tools", retained: j.New("domain", "chat-runtime", "callId", "chat-runtime:user-1:retained-tools", "user", "user-1", "runId", "retained-tools", "sessionId", "chat")}
+	f.messages = newChatMessages(c)
+	f.messages.append([]any{
+		j.New("role", "assistant", "content", nil, "tool_calls", []any{j.New("id", "accepted-tool", "type", "function", "function", j.New("name", "tools_list", "arguments", "{}"))}),
+		j.New("role", "tool", "tool_call_id", "accepted-tool", "content", "Useful accepted tool result"),
+	}, j.New("messageId", float64(77)), false)
+	if err := f.captureChat(ctx, j.New("phase", "step")); err != nil {
+		t.Fatal(err)
+	}
+	retained, err := h.retainedChat(ctx, "user-1", "retained-tools")
+	if err != nil || retained == nil {
+		t.Fatal("Original checkpoint unavailable", retained, err)
+	}
+	restored := &chatForeground{c: &chatExecutionContext{h: h, ctx: ctx, user: "user-1", session: "chat", directory: c.directory, body: input}, id: f.id, retained: retained}
+	restored.restoreChat()
+	prepared, err := restored.messages.prepare(200000, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call, result := false, false
+	for _, raw := range values(prepared.Get("messages")) {
+		message := objectValue(raw)
+		for _, raw := range values(message.Get("tool_calls")) {
+			call = call || objectValue(raw).Get("id") == "accepted-tool"
+		}
+		result = result || message.Get("role") == "tool" && message.Get("tool_call_id") == "accepted-tool" && message.Get("content") == "Useful accepted tool result"
+	}
+	if !call || !result {
+		t.Fatal("Recovered context dropped part of the active tool exchange", prepared.Get("messages"))
+	}
+}
+
 func TestThinkingChatRetainsAcceptedStreamAndPublicationAcrossCoreReplacement(t *testing.T) {
 	for _, phase := range []string{"stream", "returned"} {
 		t.Run(phase, func(t *testing.T) {

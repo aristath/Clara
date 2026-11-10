@@ -183,9 +183,16 @@ func TestOwnerRechecksRevokedAccessBeforePublicHistoryWork(t *testing.T) {
 }
 
 func TestOwnerInspectorRechecksCurrentGrantsInsteadOfCallerSnapshot(t *testing.T) {
-	q, _, root := inspectionFixture(t, func(row *Object) bool {
-		return row.Get("name") == "detail" && containsAny(arr(obj(row.Get("unlocked")).Get("clara")), "thought")
-	})
+	q, root := inspectionFixture(t, "detail", false)
+	row, err := Read(str(q.Get("directory")), "thought")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := obj(row.Get("chat"))
+	obj(obj(chat.Get("metadata")).Get("meta")).Set("privacy", New("private", true))
+	if _, err := Write(str(q.Get("directory")), chat, false, "", str(row.Get("fingerprint"))); err != nil {
+		t.Fatal(err)
+	}
 	owner := &Owner{}
 	begin := owner.Call(New("op", "access", "command", "begin", "change", "unlock", "userId", "clara", "sessionId", "thought"), nil)
 	owner.Call(New("op", "access", "command", "finish", "userId", "clara", "sessionId", "thought", "slot", obj(begin.Get("value")).Get("slot"), "result", New("grant", true)), nil)

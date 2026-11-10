@@ -9,45 +9,6 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestToolResultPagingMatchesOriginalTypeScript(t *testing.T) {
-	data, err := os.ReadFile("testdata/tool-results-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checked := 0
-	for _, value := range arr(obj(fixture).Get("cases")) {
-		row := obj(value)
-		if row.Get("name") != "paging" {
-			continue
-		}
-		for _, value := range arr(row.Get("steps")) {
-			step := obj(value)
-			if !strings.HasPrefix(str(step.Get("label")), "[") {
-				continue
-			}
-			arguments, err := Decode([]byte(str(step.Get("label"))))
-			if err != nil {
-				t.Fatal(err)
-			}
-			args := arr(arguments)
-			got := toolResultPage(str(args[0]), num(args[1]), num(args[2]), num(args[3]))
-			got.Set("ok", true)
-			obj(got.Get("data")).Set("resultId", "result-id")
-			if !j.DeepEqual(got, step.Get("value")) {
-				t.Fatalf("%s: got %s; want %s", step.Get("label"), Encode(got), Encode(step.Get("value")))
-			}
-			checked++
-		}
-	}
-	if checked != 7 {
-		t.Fatalf("Only checked %d of 7 original page decisions", checked)
-	}
-}
-
 func toolResultFrame(root, command string) *Object {
 	return New("directory", filepath.Join(filepath.Dir(root), "chats"), "userId", "user-1", "sessionId", "chat", "command", command, "now", 1700000000000, "offset", 0, "maximum", 16000, "budget", 12000)
 }

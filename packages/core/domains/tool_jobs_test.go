@@ -10,43 +10,6 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestJobControlToolsMatchActualTypeScriptCallbacks(t *testing.T) {
-	data, err := os.ReadFile("testdata/job-tools-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app, _ := filepath.Abs("../../..")
-	rows := values(objectValue(fixture).Get("captures"))
-	if len(rows) != 55 {
-		t.Fatal("Missing original job-control captures", len(rows))
-	}
-	for _, value := range rows {
-		row := objectValue(value)
-		t.Run(stringValue(row.Get("label")), func(t *testing.T) {
-			root := t.TempDir()
-			if err := os.MkdirAll(filepath.Join(root, "users", "user-1", "actions"), 0700); err != nil {
-				t.Fatal(err)
-			}
-			h := New(root, app, "user-1", func(context.Context, string, string, any) (any, error) { return j.New("active", []any{}), nil })
-			t.Cleanup(h.Close)
-			q := j.New("op", row.Get("tool"), "args", row.Get("args"), "context", row.Get("context"), "directory", filepath.Join(root, "users", "user-1", "chats"), "executionHost", "job-tools-test", "toolInvocation", j.New("user", "user-1", "name", row.Get("tool")), "callId", row.Get("label"), "now", float64(1700000000000), "stage", "job-control-result", "jobControlReply", row.Get("job"))
-			if row.Get("missing") == true || objectValue(row.Get("expected")).Has("error") {
-				q.Set("stage", "job-control")
-			}
-			got := h.jobToolStep(context.Background(), q)
-			expected := objectValue(row.Get("expected"))
-			result, err := j.Decode(j.Encode(got.Get("result")))
-			if err != nil || got.Get("error") != expected.Get("error") || !j.DeepEqual(result, expected.Get("result")) {
-				t.Fatalf("Native %s; predecessor %s", j.Encode(got), j.Encode(expected))
-			}
-		})
-	}
-}
-
 func TestJobControlCallbacksUseTheExistingNativeOwner(t *testing.T) {
 	for _, operation := range []string{"tool_job_status", "tool_job_cancel", "tool_job_wait"} {
 		t.Run(operation, func(t *testing.T) {

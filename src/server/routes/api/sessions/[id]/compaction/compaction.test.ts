@@ -14,12 +14,12 @@ afterEach(async () => {
 	await stopChatCompaction()
 	chatStore().delete(id)
 })
-it("queues the unlocked chat without waiting for inference", async () => {
+it("keeps opening an unlocked chat free of summary inference", async () => {
 	fixtureSession(chatStore(), id)
 	const result = await POST(event())
 	expect(result.status).toBe(202)
 	expect(result.headers.get("Cache-Control")).toBe("no-store")
-	expect(await result.json()).toEqual({ queued: true })
+	expect(await result.json()).toEqual({ queued: false })
 })
 it("reports when compaction is disabled", async () => {
 	fixtureSession(chatStore(), id)

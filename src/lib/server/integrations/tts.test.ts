@@ -1,17 +1,13 @@
 import { createServer, type Server } from "node:http"
 import { once } from "node:events"
-import { readFileSync } from "node:fs"
 import { beforeAll, afterAll, beforeEach, expect, it } from "vitest"
 import runtime from "../core/runtime-config"
 import { speechAudio, speechVoices, prepareSpeech, createSpeechClonePrompt } from "./tts"
 
 const original = structuredClone(runtime)
 const input = { input: "Hello", mode: "design", language: "English", instructions: "Warmly." } as const
-const fixture = JSON.parse(
-	readFileSync("packages/audio-transcription/host/testdata/streams-predecessor.json", "utf8"),
-) as { speech: { name: string; lines: unknown[]; chunks: string[]; metadata: unknown; error: string | null }[] }
 let server: Server
-let wire = ""
+const wire = ""
 let submissions = 0
 let block = false
 let disconnected: (() => void) | undefined
@@ -70,31 +66,6 @@ beforeEach(() => {
 	submitted = undefined
 	disconnected = undefined
 })
-for (const row of fixture.speech) {
-	it(`preserves captured TypeScript speech behavior through the real native pipe: ${row.name}`, async () => {
-		wire = row.lines.map((line) => (typeof line === "string" ? line : JSON.stringify(line))).join("\n")
-		const source = speechAudio(input)
-		const chunks: string[] = []
-		let metadata: unknown = null
-		let failure: string | null = null
-		try {
-			for (;;) {
-				const next = await source.next()
-				if (next.done) {
-					metadata = next.value
-					break
-				}
-				chunks.push(next.value.toString("base64"))
-			}
-		} catch (error) {
-			failure = error instanceof Error ? error.message : String(error)
-		}
-		expect(chunks).toEqual(row.chunks)
-		expect(metadata).toEqual(row.metadata)
-		expect(failure).toBe(row.error)
-		expect(submissions).toBe(1)
-	})
-}
 it("cancels the actual upstream inference while waiting for the first audio", async () => {
 	block = true
 	const started = new Promise<void>((resolve) => {

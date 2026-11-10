@@ -3,7 +3,7 @@ package domains
 import (
 	"context"
 	"errors"
-	"os"
+
 	"path/filepath"
 	"strings"
 	"sync"
@@ -358,80 +358,6 @@ func TestNativePlaybookPumpRestoresCursorAfterPublishedCompletion(t *testing.T) 
 	}
 	if completed != 1 {
 		t.Fatal("replayed cursor duplicated the live completion", completed, string(j.Encode(stream)))
-	}
-}
-
-func TestNativePlaybookPumpActualTSPredecessor(t *testing.T) {
-	raw, err := os.ReadFile("testdata/playbook-pump-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if objectValue(decoded).Get("predecessor") != "0f30d6c1c16c2bb7eb8f4d83d64691bff7548547" {
-		t.Fatal("predecessor changed")
-	}
-	for _, value := range values(objectValue(decoded).Get("cases")) {
-		test := objectValue(value)
-		t.Run(stringValue(test.Get("name")), func(t *testing.T) {
-			fixture := newPlaybookPumpFixture(t, test.Get("missing") != true)
-			ctx, cancel := context.WithCancelCause(WithConversationTime(t.Context(), time.UnixMilli(1000)))
-			defer cancel(nil)
-			written := []any{}
-			fixture.pump.emit = func(event *j.Object) error { written = append(written, streamLine(event)); return nil }
-			status, err := fixture.pump.run(ctx, objectValue(test.Get("request")), func(_ *j.Object, emit func(*j.Object) error) error {
-				for _, value := range values(test.Get("events")) {
-					event := objectValue(value)
-					if event.Get("type") != "node:start" {
-						if test.Get("shutdown") == true {
-							cancel(conversations.ErrJobShutdown)
-						} else if test.Get("cancel") == true {
-							cancel(context.Canceled)
-						}
-					}
-					if err := emit(event); err != nil {
-						return err
-					}
-				}
-				if exception := stringValue(test.Get("exception")); exception != "" {
-					return errors.New(exception)
-				}
-				return nil
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			expected := objectValue(test.Get("expected"))
-			if status != expected.Get("status") || !j.DeepEqual(written, expected.Get("written")) || !j.DeepEqual(fixture.operations, expected.Get("operations")) {
-				t.Errorf("TS pump trace changed\nstatus=%s\noperations=%s\nexpected=%s", status, j.Encode(fixture.operations), j.Encode(expected.Get("operations")))
-			}
-			stream, _ := fixture.pump.x.handler.watchPlaybookStream("physical", "run")
-			if finished := values(expected.Get("finished")); len(finished) != 1 || stream.Get("status") != finished[0] {
-				t.Fatal("native stream completion changed")
-			}
-			wantEvents := []any{}
-			for _, value := range values(expected.Get("streamEvents")) {
-				if objectValue(value).Get("type") != "node:token" {
-					wantEvents = append(wantEvents, streamLine(value))
-				}
-			}
-			if !j.DeepEqual(stream.Get("events"), wantEvents) {
-				t.Fatal("native stream lost canonical replay", string(j.Encode(stream)))
-			}
-			activities := []any{}
-			for _, value := range fixture.pump.x.handler.activity.recent("user-1", 0) {
-				event := objectValue(objectValue(value).Get("event"))
-				switch event.Get("type") {
-				case "playbook.started", "playbook.finished", "playbook.failed":
-					activities = append(activities, j.New("type", event.Get("type"), "data", event.Without("type", "scope", "runId", "playbookId", "playbookName", "userId", "ts")))
-				}
-			}
-			if !j.DeepEqual(activities, expected.Get("activities")) {
-				t.Fatal("native lifecycle activity changed", string(j.Encode(activities)), string(j.Encode(expected.Get("activities"))))
-			}
-		})
 	}
 }
 

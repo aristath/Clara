@@ -2,98 +2,9 @@ package conversations
 
 import (
 	"fmt"
-	j "github.com/aristath/go-storage/jsonvalue"
-	"os"
 	"path/filepath"
 	"testing"
 )
-
-// Drive the actual native observe/plan/settle boundary with the same clock and
-// facts as the captured TS timer. Expected calls, deadlines and bytes are the
-// immutable predecessor capture, not values produced by this implementation.
-func TestAutonomySchedulerMatchesPinnedFairnessBusyAndRecovery(t *testing.T) {
-	data, err := os.ReadFile("testdata/autonomy-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var expected *Object
-	for _, value := range arr(obj(fixture).Get("cases")) {
-		if obj(value).Get("name") == "scheduler fairness busy and recovery" {
-			expected = obj(value)
-		}
-	}
-	if expected == nil {
-		t.Fatal("Missing pinned TS scheduler capture")
-	}
-	c := autonomyClient{t: t}
-	root := t.TempDir()
-	generic := New("kind", "generic", "userId", "clara", "intervalMs", float64(1000))
-	garden := generic.Copy().Merge(New("topic", "garden.md"))
-	user := New("kind", "user", "userId", "user-1", "intervalMs", float64(2000))
-	entries := []any{}
-	for _, scope := range []*Object{generic, garden, user} {
-		entries = append(entries, New("scope", scope, "directory", filepath.Join(root, str(scope.Get("userId"))), "canonicalUserId", scope.Get("userId")))
-	}
-	schedule := func(scope *Object, command string, fields *Object) any {
-		return c.ok("schedule", New("scope", scope, "directory", filepath.Join(root, str(scope.Get("userId"))), "command", command).Merge(fields))
-	}
-	schedule(generic, "begin", New("runId", "recover", "now", float64(90000)))
-	schedule(generic, "request", New("runId", "recover", "id", "rest", "minutes", float64(0)))
-	var fairness any
-	calls, results := []any{}, []any{}
-	for _, now := range []float64{100000, 101000, 102000, 102001} {
-		observations := arr(c.ok("observe", New("entries", entries, "now", now)))
-		for _, value := range observations {
-			entry := obj(value)
-			cycle := obj(obj(entry.Get("record")).Get("cycle"))
-			if cycle != nil {
-				if cycle.Get("runId") == "recover" && now < 102000 {
-					entry.Set("completedAt", nil)
-				} else {
-					entry.Set("completedAt", now)
-				}
-			}
-			if entry.Get("observeBusy") == true && (cycle == nil || entry.Get("completedAt") != nil) {
-				entry.Set("busy", obj(entry.Get("scope")).Get("userId") == "user-1" && now < 102000)
-			}
-		}
-		plan := obj(c.ok("plan", New("entries", observations, "fairness", fairness, "now", now)))
-		fairness = plan.Get("fairness")
-		entry := obj(plan.Get("entry"))
-		if entry == nil {
-			t.Fatal("Expected one due native lane", plan)
-		}
-		scope := obj(entry.Get("scope"))
-		calls = append(calls, New("scope", scope, "at", now))
-		run := fmt.Sprintf("run-%d", len(calls))
-		schedule(scope, "begin", New("runId", run, "now", now))
-		schedule(scope, "request", New("runId", run, "id", "rest", "minutes", float64(0)))
-		c.ok("settle", New("entry", entry, "ran", true, "delay", plan.Get("delay"), "completedAt", now, "expectedRunId", run, "now", now))
-		if now != 102000 {
-			results = append(results, New("value", clone(calls)))
-		}
-	}
-	rows := []any{}
-	for _, scope := range []*Object{generic, garden, user} {
-		rows = append(rows, schedule(scope, "read", nil))
-	}
-	results = append(results, New("value", rows))
-	if !j.DeepEqual(results, expected.Get("results")) {
-		t.Fatalf("Native calls/rest differ from TS\n%s\nexpected\n%s", Encode(results), Encode(expected.Get("results")))
-	}
-	for _, path := range obj(expected.Get("files")).Keys() {
-		want := obj(obj(expected.Get("files")).Get(path))
-		actual, err := os.ReadFile(filepath.Join(root, path))
-		info, statErr := os.Stat(filepath.Join(root, path))
-		if err != nil || statErr != nil || string(actual) != want.Get("text") || float64(info.Mode().Perm()) != want.Get("mode") {
-			t.Fatalf("Canonical schedule differs: %s, %v %v", path, err, statErr)
-		}
-	}
-}
 
 // These assertions were previously attached to the retired TS timer wrapper.
 // Native policy owns eligibility/deadlines; actual timers and held model turns

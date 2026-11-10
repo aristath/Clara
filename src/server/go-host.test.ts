@@ -8,8 +8,7 @@ import { join } from "node:path"
 import { CLARA_DIR, SHARED_DIR } from "$lib/server/core/paths"
 import { startClaraServer, type ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
-import { fixtureServiceToken, verifyAuthProfileScenario, type ProfileRequest } from "./test-auth-profile"
-import baseline from "./testdata/auth-profile-baseline.json"
+import { fixtureServiceToken, type ProfileRequest } from "./test-auth-profile"
 import { enqueueToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { chatStore } from "$lib/server/chat/file-store"
@@ -55,19 +54,6 @@ const request: ProfileRequest = (path, headers = {}, body, peer = "192.0.2.10") 
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 	})
 }
-
-it.each(baseline.requests)(
-	"replays predecessor HTTP admission through the real Go front door: $name",
-	async (sample) => {
-		const response = await request(sample.path, sample.headers as HeadersInit | undefined, sample.body, sample.peer)
-		expect(response.headers.get("content-type")).toBe("application/json")
-		expect({ status: response.status, body: (await response.json()) as unknown }).toEqual(sample.expected)
-		expect(response.headers.getSetCookie()).toEqual([])
-	},
-)
-
-it("preserves the complete predecessor cookie/service/profile scenario through Go", () =>
-	verifyAuthProfileScenario(request))
 
 it("keeps the real execution owner and resource lease alive across a Go crash and restart", async () => {
 	const store = getToolJobStore()

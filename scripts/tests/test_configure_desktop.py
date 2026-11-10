@@ -1,4 +1,4 @@
-"""Exercise fresh setup and migration without a real GNOME session or credentials."""
+"""Exercise fresh setup and repeated configuration without a real GNOME session or credentials."""
 
 import contextlib
 import io
@@ -54,7 +54,7 @@ class DesktopSetupTest(unittest.TestCase):
                 [cmd for cmd, _ in commands],
             )
 
-    def test_migration_preserves_existing_config_and_tls(self):
+    def test_repeated_setup_preserves_existing_config_and_tls(self):
         with tempfile.TemporaryDirectory() as directory:
             home = pathlib.Path(directory)
             folder = home / ".clara/desktop"
@@ -85,7 +85,7 @@ class DesktopSetupTest(unittest.TestCase):
             self.assertEqual(credentials[0][1]["input"], "test-only-password\n")
             self.assertFalse(list(folder.glob("before-*")))
 
-    def test_migration_rejects_account_or_port_changes_before_mutating_services(self):
+    def test_setup_rejects_account_or_port_changes_before_mutating_services(self):
         with tempfile.TemporaryDirectory() as directory:
             home = pathlib.Path(directory)
             path = home / ".clara/shared/desktop.json"

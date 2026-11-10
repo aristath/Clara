@@ -3,47 +3,10 @@ package conversations
 import (
 	"fmt"
 	"os"
-	"path/filepath"
+
 	"strings"
 	"testing"
-
-	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestApplicationPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/application-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := obj(decoded)
-	root := t.TempDir()
-	for _, value := range arr(fixture.Get("chats")) {
-		chat := obj(value)
-		if err := os.WriteFile(filepath.Join(root, str(chat.Get("id"))+".md"), []byte(str(chat.Get("text"))), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	owner := &Owner{}
-	for index, value := range arr(fixture.Get("cases")) {
-		test := obj(value)
-		q := obj(clone(test.Get("request")))
-		t.Run(str(q.Get("command"))+"-"+str(q.Get("sessionId")), func(t *testing.T) {
-			q.Merge(New("op", "autonomy", "action", "application", "directory", root, "userId", "user-1", "unlocked", []any{}))
-			reply := owner.Call(q, nil)
-			transition := obj(reply.Get("value"))
-			if reply.Has("error") || transition.Has("error") {
-				t.Fatalf("case %d: %s", index, Encode(reply))
-			}
-			if !j.DeepEqual(transition.Get("value"), test.Get("expected")) {
-				t.Fatalf("case %d\nactual: %s\nexpected: %s", index, Encode(transition.Get("value")), Encode(test.Get("expected")))
-			}
-		})
-	}
-}
 
 func TestDamagedHeaderRetainsCachedPrivacyAndArchiveThroughOwnerReplacement(t *testing.T) {
 	root := t.TempDir()

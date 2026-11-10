@@ -534,6 +534,8 @@ export interface DeviceSettings {
 	subconsciousEnabled?: boolean
 	/** Shared context ceiling; 0 uses the selected model's advertised capacity. */
 	contextSize?: number
+	/** Whole recent messages and tool evidence, as a percentage of the trusted context window. */
+	recentHistoryPercent?: number
 	memoryContext?: { enabled?: boolean }
 	/** Songya HTTP service connection; retrieval policy belongs to Songya. */
 	songyaBaseUrl?: string

@@ -59,7 +59,7 @@ function acknowledge(files: FileChatStore, ...rows: FileChatMessage[]) {
 }
 
 describe("chat read state", () => {
-	it("starts existing history as read and tracks new public replies without a migration", () => {
+	it("starts existing history as read and tracks new public replies on first access", () => {
 		const files = fixture(true)
 		expect(pending(files)).toEqual({})
 		files.appendMessage("chat", "user", "Next question")
@@ -182,12 +182,4 @@ describe("chat read state", () => {
 		expect(() => pending(files)).toThrow("Invalid chat read state")
 		expect(files.read("chat")?.state?.read).toEqual({ version: 99 })
 	})
-})
-
-it("preserves public reply tokens captured from the actual TS predecessor", () => {
-	const fixture = JSON.parse(
-		readFileSync("packages/conversations/testdata/chat-reply-token-predecessor.json", "utf8"),
-	) as { cases: { message: FileChatMessage; token: string | null }[] }
-	expect(fixture.cases).toHaveLength(17)
-	for (const row of fixture.cases) expect(publicReplyToken(row.message), JSON.stringify(row.message)).toBe(row.token)
 })

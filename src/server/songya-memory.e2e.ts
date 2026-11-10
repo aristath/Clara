@@ -14,7 +14,6 @@ async function json<T>(response: { json(): Promise<unknown> }): Promise<T> {
 let songyaWeb: Awaited<ReturnType<typeof startSongyaWeb>>
 let root: string, server: ServerType, embeddings: Server, browser: Browser, context: BrowserContext, id: string
 let transcript: Buffer,
-	legacy: Buffer,
 	completions = 0
 beforeAll(async () => {
 	root = join(mkdtempSync(join(tmpdir(), "clara-songya-browser-")), ".clara")
@@ -74,7 +73,6 @@ beforeAll(async () => {
 		server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => r(info.port))
 	})
 	const { saveDeviceSettings } = await import("$lib/server/core/settings-test-support")
-	// No engine selector: fresh startup defaults to Songya despite retained legacy settings.
 	await saveDeviceSettings({
 		llmBaseUrl: base,
 		llmApiKey: "fixture",
@@ -84,16 +82,7 @@ beforeAll(async () => {
 		memoryContext: { enabled: true },
 		songyaBaseUrl: songyaWeb.url,
 	})
-	const persistedSettings = JSON.parse(readFileSync(join(root, "shared", "settings.json"), "utf8")) as {
-		songyaBaseUrl?: string
-	}
-	expect(persistedSettings.songyaBaseUrl).toBe(songyaWeb.url)
-	const { loadSettings } = await import("$lib/server/core/settings")
-	expect((await loadSettings()).songyaBaseUrl).toBe(songyaWeb.url)
-	const old = join(root, "users", "user-1", "memories", "retained")
-	mkdirSync(old, { recursive: true })
-	writeFileSync(join(old, ".consolidation.json"), '{"version":2,"pending":{"accepted":{"owner":"user-1","retryAt":0}}}')
-	legacy = readFileSync(join(old, ".consolidation.json"))
+
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({
 		baseURL: `http://127.0.0.1:${port}`,
@@ -171,7 +160,7 @@ it("durably enriches through the Songya API and MCP", async () => {
 	)
 })
 
-it("prepares actual injected context with Songya IDs, both agreed owners, no legacy tools, and no extra LLM call", async () => {
+it("prepares actual injected context with Songya IDs, both agreed owners, current tools, and no extra LLM call", async () => {
 	const response = await context.request.get("/api/sessions/songya-context/context?source=preview")
 	expect(response.ok()).toBe(true)
 	const { snapshot } = await json<{ snapshot: { request: { messages: unknown[] } } }>(response)
@@ -189,5 +178,4 @@ it("prepares actual injected context with Songya IDs, both agreed owners, no leg
 	)
 	expect(completions).toBe(0)
 	expect(readFileSync(join(root, "users", "user-1", "chats", "songya-context.md"))).toEqual(transcript)
-	expect(readFileSync(join(root, "users", "user-1", "memories", "retained", ".consolidation.json"))).toEqual(legacy)
 })

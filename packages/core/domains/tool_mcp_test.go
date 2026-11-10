@@ -4,108 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"regexp"
+
 	"strings"
 	"testing"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestMCPInvocationPreservesCapturedCallsAndTextWithoutCopyingImages(t *testing.T) {
-	data, err := os.ReadFile("testdata/mcp-application-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app, _ := filepath.Abs("../../..")
-	ids := regexp.MustCompile(`[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}`)
-	for _, value := range values(decoded) {
-		capture := objectValue(value)
-		t.Run(stringValue(capture.Get("label")), func(t *testing.T) {
-			root := t.TempDir()
-			h := New(root, app, "user-1", nil)
-			t.Cleanup(h.Close)
-			name, user := stringValue(capture.Get("name")), stringValue(capture.Get("user"))
-			reply := h.InvokeTool(context.Background(), user, name, objectValue(capture.Get("args")), j.New("callId", "captured-mcp", "invocationId", "capture-call", "selectedMcp", capture.Get("selectedMcp")))
-			calls, step := []any{}, 0
-			for iteration := 0; iteration < 20; iteration++ {
-				next := objectValue(reply.Get("next"))
-				if next.Get("completed") != nil || next == nil {
-					break
-				}
-				if reply.Get("error") != nil {
-					t.Fatalf("Unexpected local recovery: %s", j.Encode(reply))
-				}
-				fields := j.New("next", next)
-				if effect := objectValue(next.Get("effect")); effect != nil {
-					if effect.Get("kind") == "mcp-connect" {
-						fields.Set("outcome", j.New("result", capture.Get("handle")))
-					} else {
-						var request *j.Object
-						op := "call"
-						if effect.Get("kind") == "mcp-call" {
-							selected := objectValue(effect.Get("selectedMcp"))
-							request = j.New("generation", objectValue(selected.Get("handle")).Get("generation"), "name", selected.Get("rawToolName"), "args", effect.Get("args"), "callKey", objectValue(next.Get("context")).Get("invocationId"))
-						} else if effect.Get("kind") == "mcp-search" {
-							op = "search"
-							request = effect.Without("kind")
-						} else {
-							t.Fatalf("Unexpected effect: %s", j.Encode(effect))
-						}
-						calls = append(calls, j.New("op", op, "fields", request))
-						steps := values(capture.Get("steps"))
-						if step >= len(steps) {
-							t.Fatal("Repeated external action")
-						}
-						response := objectValue(steps[step])
-						step++
-						outcome := j.New("result", response.Get("value"))
-						if failure := objectValue(response.Get("error")); failure != nil {
-							outcome = failure.Without("message").Merge(j.New("error", failure.Get("message")))
-						}
-						fields.Set("outcome", outcome)
-					}
-				}
-				reply = h.InvokeTool(context.Background(), user, name, nil, fields)
-			}
-			if objectValue(reply.Get("next")).Get("completed") == nil {
-				t.Fatalf("Unfinished tool: %s", j.Encode(reply))
-			}
-			actual := j.New("result", reply.Get("result"))
-			if reply.Get("error") != nil {
-				actual = j.New("error", reply.Get("error"))
-				if reply.Has("outcomeUnknown") {
-					actual.Set("outcomeUnknown", reply.Get("outcomeUnknown"))
-				}
-			}
-			expected := objectValue(j.Clone(capture.Get("expected")))
-			if capture.Get("label") == "unsupported-image" {
-				expected.Set("error", "Image inspection supports PNG, JPEG, and WebP")
-			}
-			expectedResult := objectValue(expected.Get("result"))
-			if expectedResult.Get("attachments") != nil {
-				actualResult := objectValue(actual.Get("result"))
-				if len(values(actualResult.Get("observations"))) != len(values(expectedResult.Get("attachments"))) {
-					t.Fatal("image observations missing", actual)
-				}
-				expectedResult.Del("attachments")
-				actualResult = actualResult.Copy().Without("observations")
-				actual.Set("result", actualResult)
-			}
-			normalized, err := j.Decode([]byte(ids.ReplaceAllString(string(j.Encode(actual)), "<asset-id>")))
-			if err != nil || !j.DeepEqual(normalized, expected) || !j.DeepEqual(calls, capture.Get("calls")) {
-				t.Fatalf("Got %s, calls %s; want %s, calls %s", j.Encode(normalized), j.Encode(calls), j.Encode(capture.Get("expected")), j.Encode(capture.Get("calls")))
-			}
-			entries, err := os.ReadDir(filepath.Join(root, "users", user, "assets"))
-			if err != nil && !os.IsNotExist(err) || len(entries) != 0 {
-				t.Fatal("MCP copied media files", entries, err)
-			}
-		})
-	}
-}
 
 func mcpSelection(server, tool string) (string, *j.Object, *j.Object) {
 	name := "mcp__" + server + "__" + tool

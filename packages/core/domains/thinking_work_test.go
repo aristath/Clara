@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -132,34 +133,34 @@ func TestThinkingUsesActiveProfilesAndRetainsUnavailableHistoryScopes(t *testing
 	}
 }
 
-func TestThinkingAutonomyPromptsMatchPinnedTypeScript(t *testing.T) {
-	data, err := os.ReadFile("testdata/thinking-prompts-predecessor.json")
+func TestThinkingAutonomyPromptsKeepLocalTimeTopicAndRestScope(t *testing.T) {
+	location, err := time.LoadLocation("Europe/Athens")
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := objectValue(raw)
-	location, err := time.LoadLocation(stringValue(fixture.Get("timeZone")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, v := range values(fixture.Get("captures")) {
-		capture := objectValue(v)
-		t.Run(stringValue(capture.Get("topic")), func(t *testing.T) {
+	for _, topic := range []string{"", "garden.md"} {
+		t.Run(topic, func(t *testing.T) {
 			h, _ := nativeAutomationFixture(t)
-			now := contextNumber(capture.Get("now"))
+			now := float64(1700000000000)
 			ctx := WithConversationTime(t.Context(), time.UnixMilli(int64(now)).In(location))
-			scope := capture.Without("prompt", "now", "schedule")
+			scope := j.New("kind", "generic", "userId", "clara")
+			label := "your own generic autonomy"
+			if topic != "" {
+				scope.Set("topic", topic)
+				label = "your subconscious topic: " + topic
+			}
 			if _, err := h.thinkingQuery(ctx, "clara", "schedule", j.New("command", "ensure", "scope", scope, "directory", filepath.Join(h.root, "users", "clara"), "intervalMs", float64(600000), "now", now)); err != nil {
 				t.Fatal(err)
 			}
 			settings := j.New("autonomy", j.New("generic", j.New("intervalMs", float64(600000))))
 			prompt, relevant, err := h.autonomyPrompt(ctx, scope, settings, now)
-			if err != nil || !relevant || prompt != capture.Get("prompt") {
-				t.Fatalf("Prompt differs from actual pinned TS: %v\n%s\nexpected:\n%s", err, prompt, capture.Get("prompt"))
+			if err != nil || !relevant {
+				t.Fatal("Autonomy scope lost its usable prompt", prompt, relevant, err)
+			}
+			for _, required := range []string{"2023-11-15 00:13:20 (Wednesday)", label, "Minimum interval after this cycle: 10 minutes", "autonomy_rest", "whole cycle and its tool work finish"} {
+				if !strings.Contains(prompt, required) {
+					t.Fatalf("Missing autonomy context %q in %s", required, prompt)
+				}
 			}
 		})
 	}

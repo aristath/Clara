@@ -10,7 +10,6 @@ import (
 	chatcontext "github.com/aristath/go-chat-context"
 	conversations "github.com/aristath/go-conversations"
 	response "github.com/aristath/go-llm-response"
-	settings "github.com/aristath/go-settings"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -196,42 +195,24 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 			requestIDs = append(requestIDs, id)
 		}
 	}
-	compaction := settings.ResolveChatCompaction(setting.Get("chatCompaction"))
-	views := entries
-	if truthy(input.Get("sessionId")) {
-		sources, counts, records := []any{}, []any{}, []any{}
-		compactionReady := true
-		for _, entry := range entries {
-			message := objectValue(objectValue(entry).Get("message"))
-			source := message.Copy().Merge(j.New("content", conversations.NormalizeContent(message.Get("content"))))
-			sources = append(sources, source)
-			count, err := chatcontext.CompactWordCount(chatcontext.CompactSegments(source, false))
-			if err != nil {
-				log.Printf("Compaction word boundaries unavailable; retaining original messages: %v", err)
-				compactionReady = false
-				break
-			}
-			counts = append(counts, float64(count))
+	window := chatcontext.PlanningWindow(setting.Get("contextSize"), input.Get("modelContextWindow"))
+	views := []any{}
+	for _, entry := range entries {
+		original := objectValue(entry)
+		message := objectValue(original.Get("message"))
+		if message.Get("id") == input.Get("newThoughtMessageId") && input.Has("newThoughtMessageId") || message.Get("role") == "user" && slices.Contains(requestIDs, message.Get("id")) {
+			views = append(views, original)
+			continue
 		}
-		if compactionReady {
-			for _, message := range values(chat.Get("messages")) {
-				row := objectValue(message)
-				if row.Get("state") == "final" {
-					records = append(records, row.Get("compact"))
-				}
-			}
-			views = []any{}
-			for index, entry := range chatcontext.CompactViews(sources, records, counts, contextNumber(compaction.Get("recentMessages")), chatcontext.Fingerprint(compaction)) {
-				view, original := objectValue(entry), objectValue(entries[index])
-				message := objectValue(original.Get("message"))
-				if view.Get("unchanged") == true || message.Get("id") == input.Get("newThoughtMessageId") || message.Get("role") == "user" && slices.Contains(requestIDs, message.Get("id")) {
-					views = append(views, original)
-					continue
-				}
-				views = append(views, j.New("message", message.Copy().Merge(j.New("content", view.Get("content"))), "segments", view.Get("segments"), "compacted", view.Get("compacted") == true))
-			}
+		source := message.Copy().Merge(j.New("content", conversations.NormalizeContent(message.Get("content"))))
+		view := chatcontext.HistoryView(source, chatcontext.ResultContextBudget(window*historyPercent(setting)/100))
+		if view.Get("unchanged") == true {
+			views = append(views, original)
+		} else {
+			views = append(views, j.New("message", message.Copy().Merge(j.New("content", view.Get("content"))), "segments", view.Get("segments"), "compacted", false))
 		}
 	}
+
 	inner := classification.Get("innerThought") == true
 	worker := objectValue(classification.Get("worker"))
 	privateWorker := worker != nil && conversations.IsInnerProfile(stringValue(objectValue(worker.Get("system")).Get("profile")))
@@ -319,7 +300,6 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 			}
 		}
 	}
-	window := chatcontext.PlanningWindow(setting.Get("contextSize"), input.Get("modelContextWindow"))
 	protected, identities := []any{}, []any{}
 	for index := range combined {
 		identities = append(identities, float64(index))
@@ -328,7 +308,7 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 			protected = append(protected, float64(index))
 		}
 	}
-	selection := j.New("tools", input.Get("tools"), "tokenLimit", window-chatcontext.Margin(window)-chatcontext.Reserve(window, input.Get("maxTokens")), "protectedIndices", protected, "identities", identities, "references", refs)
+	selection := j.New("tools", input.Get("tools"), "tokenLimit", window-chatcontext.Margin(window)-chatcontext.Reserve(window, input.Get("maxTokens")), "protectedIndices", protected, "identities", identities, "references", refs, "stableRecollections", true, "historyTokenLimit", window*historyPercent(setting)/100)
 	selected, err := h.selectSystemContext(ctx, user, input.Copy().Merge(j.New("messages", combined, "options", selection, "frame", frameSnapshot.Copy().Merge(j.New("omittedMessages", frame.Omitted+unavailable)))))
 	if err != nil {
 		return nil, err
