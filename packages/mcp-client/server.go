@@ -60,17 +60,28 @@ func (s *Server) Accept(data []byte) func() []byte {
 		ctx, cancel = context.WithTimeout(s.ctx, time.Duration(*q.TimeoutMs)*time.Millisecond)
 	}
 	s.mu.Lock()
-	if q.Op == "cancel" {
-		if stop := s.requests[q.RequestID]; stop != nil {
-			stop()
+	if q.Op == "cancel" && q.RequestID != "" {
+		if stop, admitted := s.requests[q.RequestID]; admitted {
+			if stop != nil {
+				stop()
+			}
+		} else {
+			// The control channel can overtake admission on the async channel.
+			// Retain this cancellation until its matching request arrives.
+			s.requests[q.RequestID] = nil
 		}
-	} else if q.RequestID != "" {
+	} else if q.Op != "cancel" && q.RequestID != "" {
+		if stop, cancelled := s.requests[q.RequestID]; cancelled && stop == nil {
+			cancel()
+		}
 		s.requests[q.RequestID] = cancel
 	}
 	s.mu.Unlock()
 	return func() []byte {
 		defer cancel()
-		defer func() { s.mu.Lock(); delete(s.requests, q.RequestID); s.mu.Unlock() }()
+		if q.Op != "cancel" && q.RequestID != "" {
+			defer func() { s.mu.Lock(); delete(s.requests, q.RequestID); s.mu.Unlock() }()
+		}
 		var value any
 		if err == nil {
 			switch q.Op {
