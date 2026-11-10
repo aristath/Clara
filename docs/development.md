@@ -16,6 +16,16 @@ disabled. Development, production builds and npm unit/coverage tests build these
 tools first. The deployed runtime needs the binaries alongside the Clara checkout,
 not a Go installation. See [memory integration](markdown-memory-engine.md).
 
+Replacing Songya executables does not update existing MCP connections. In
+production, those connections belong to `clara-execution.service`, which survives
+restarts of `clara.service`. After deploying a new Songya binary, drain application
+work, stop `clara.service`, restart `clara-execution.service`, and start
+`clara.service` again. Verify `memory_maintenance` with
+`action=status` through Clara's retained connection: its `runtime` reports the
+running Songya version and attachment capabilities. Restarting only the public
+service or testing a fresh standalone MCP process does not verify that connection.
+Other stdio clients, including Codex, must reconnect their own Songya session.
+
 The host running Go Core and native fixtures, and the retained execution toolbox,
 need the ICU 78 runtime libraries
 (`libicui18n.so.78`, `libicuuc.so.78` and `libicudata.so.78`; Fedora's `libicu`). Filename ordering and
