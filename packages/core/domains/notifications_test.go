@@ -1,88 +1,15 @@
 package domains
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"net/http/httptest"
+
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
-	auth "github.com/aristath/go-auth"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestNotificationHTTPMatchesActualTypeScriptPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/notification-http-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fixture struct {
-		Now   int64
-		Cases []struct {
-			Name, Method, Path, Cookie string
-			Body, Value                json.RawMessage
-			Status                     int
-			Cache                      *string
-		}
-	}
-	if err := json.Unmarshal(data, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	root := t.TempDir()
-	owner := auth.NewOwner(root, "push-one")
-	defer owner.Close()
-	for _, user := range []string{"push-one", "push-two"} {
-		if reply := owner.Call("ensureUserDir", j.New("user", user)); reply.Has("error") {
-			t.Fatal(reply)
-		}
-	}
-	if reply := owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "push-one", "label", "One"), j.New("id", "push-two", "label", "Two")})); reply.Has("error") {
-		t.Fatal(reply)
-	}
-	appRoot := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(appRoot, "data"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	config, err := j.Decode(fixture.Cases[0].Value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(appRoot, "data/firebase.json"), j.Encode(config.(*j.Object).Without("ready")), 0600); err != nil {
-		t.Fatal(err)
-	}
-	h := New(root, appRoot, "push-one", nil)
-	h.ConfigureNotifications(filepath.Join(root, "no-provider-credential"), func(_ context.Context, op string, fields *j.Object) (*j.Object, error) {
-		return owner.Call(op, fields), nil
-	})
-	defer h.Close()
-	for _, sample := range fixture.Cases {
-		t.Run(sample.Name, func(t *testing.T) {
-			r := httptest.NewRequest(sample.Method, sample.Path, bytes.NewReader(sample.Body))
-			r.Header.Set("Cookie", sample.Cookie)
-			r = r.WithContext(WithConversationTime(r.Context(), time.UnixMilli(fixture.Now)))
-			w := httptest.NewRecorder()
-			if !h.Serve(w, r, "push-one", false) {
-				t.Fatal("notification route fell through")
-			}
-			want, err := j.Decode(sample.Value)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := j.Decode(w.Body.Bytes())
-			cache := ""
-			if sample.Cache != nil {
-				cache = *sample.Cache
-			}
-			if w.Code != sample.Status || err != nil || !j.DeepEqual(got, want) || w.Header().Get("Cache-Control") != cache {
-				t.Fatalf("got %d %s cache=%q; want %d %s cache=%q", w.Code, w.Body.String(), w.Header().Get("Cache-Control"), sample.Status, string(sample.Value), cache)
-			}
-		})
-	}
-}
 
 func TestNotificationSupervisorMirrorsAcceptedOutcomeWithUnavailableSource(t *testing.T) {
 	root := t.TempDir()

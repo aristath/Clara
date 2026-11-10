@@ -5,50 +5,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
+
 	"strings"
 	"testing"
 
 	process "github.com/aristath/go-process-runtime"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestGenerationCatalogMatchesIndependentTypeScriptPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/generation-catalog-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := objectValue(value)
-	if fixture.Get("predecessor") != "67874fb5a9507f6520112388a827fd5149c5c8c7" || fixture.Get("node") != "v24.22.2" || len(values(fixture.Get("cases"))) != 8 {
-		t.Fatal("Changed combined catalog capture provenance")
-	}
-	h := New(t.TempDir(), contextApp(t), "user-1", nil)
-	defer h.Close()
-	definition, err := toolInvocationResult(h.toolRegistry(j.New("op", "definition", "name", "generate_video", "user", "user-1")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range values(fixture.Get("cases")) {
-		row := objectValue(entry)
-		t.Run(stringValue(row.Get("name")), func(t *testing.T) {
-			image := objectValue(j.Clone(row.Get("image")))
-			if row.Get("healthError") == true {
-				image.Set("warnings", append(values(image.Get("warnings")), "Video service availability could not be checked."))
-			}
-			if row.Get("availabilityError") == true {
-				image.Set("warnings", append(values(image.Get("warnings")), "Image pipeline availability could not be checked."))
-			}
-			actual := generationCatalog(image, objectValue(j.Clone(row.Get("video"))), toolProperties(objectValue(definition)), objectValue(row.Get("health")), objectValue(row.Get("availability")), row.Get("healthError") != true)
-			if !reflect.DeepEqual(plainMedia(actual), plainMedia(row.Get("result"))) {
-				t.Fatalf("native %s\npredecessor %s", j.Encode(actual), j.Encode(row.Get("result")))
-			}
-		})
-	}
-}
 
 func TestNativeGenerationCatalogRunsObservedReadinessThroughExistingProcessOwner(t *testing.T) {
 	for _, available := range []bool{true, false} {

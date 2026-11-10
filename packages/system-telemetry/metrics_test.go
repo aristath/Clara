@@ -89,70 +89,7 @@ func fixture(t *testing.T) (*Engine, *atomic.Int64) {
 	}
 	return e, clock
 }
-func TestPredecessor(t *testing.T) {
-	data, err := os.ReadFile("testdata/predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var captured struct {
-		Samples []struct {
-			Scenario string
-			Value    map[string]any
-		}
-		Nvidia []struct {
-			CSV   string
-			Value any
-		}
-		Intel []struct {
-			Input json.RawMessage
-			Value any
-			Error string
-		}
-	}
-	if err = json.Unmarshal(data, &captured); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range captured.Samples {
-		t.Run(row.Scenario, func(t *testing.T) {
-			e, _ := fixture(t)
-			switch row.Scenario {
-			case "stale-intel":
-				put(t, e.root, "snapshot.json", `{"sampledAt":0,"devices":[]}`)
-			case "missing-sensors":
-				os.RemoveAll(filepath.Join(e.root, "sys/class/hwmon"))
-				os.RemoveAll(filepath.Join(e.root, "devices/0000:10:00.0/hwmon"))
-			case "failed-nvidia":
-				put(t, e.root, "bin/nvidia-smi", "#!/bin/sh\nexit 1\n")
-			}
-			got, err := e.Metrics(context.Background())
-			if err != nil {
-				t.Fatal(err)
-			}
-			delete(row.Value, "subconsciousActive")
-			equal(t, got, row.Value)
-		})
-	}
-	for _, row := range captured.Nvidia {
-		equal(t, parseNvidia(row.CSV), row.Value)
-	}
-	for _, row := range captured.Intel {
-		value, err := j.Decode(row.Input)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := parseIntel(value, 10000)
-		if row.Error != "" {
-			if err == nil || err.Error() != row.Error {
-				t.Fatalf("Intel error=%v want=%s", err, row.Error)
-			}
-		} else {
-			if err != nil {
-				t.Fatal(err)
-			}
-			equal(t, got, row.Value)
-		}
-	}
-}
+
 func TestCoalescingAndCPU(t *testing.T) {
 	e, clock := fixture(t)
 	ctx := context.Background()

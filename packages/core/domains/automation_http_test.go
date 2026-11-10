@@ -36,7 +36,7 @@ func automationHTTPFixture(t *testing.T, h *Handler) func(string, string, string
 	}
 }
 
-func TestNativeAutomationHTTPPredecessorCRUDHistoryAndProfileIsolation(t *testing.T) {
+func TestAutomationHTTPCRUDHistoryAndProfileIsolation(t *testing.T) {
 	h, _ := nativeAutomationFixture(t)
 	call := automationHTTPFixture(t, h)
 	created := call("user-1", "POST", "/api/automations", j.New("name", "Evening review", "trigger", j.New("kind", "time", "at", j.New("year", 2026, "month", 8, "day", 28, "hour", 21, "timeZone", "Europe/Athens")), "action", j.New("kind", "notify", "title", "Review", "body", "Review the day."), "authority", "confirmation", "cooldown_minutes", 15), 201)
@@ -95,7 +95,7 @@ func TestNativeAutomationHTTPPredecessorCRUDHistoryAndProfileIsolation(t *testin
 	call("user-1", "POST", "/api/automations", j.New("name", "Broken", "trigger", j.New("kind", "unknown"), "action", j.New("kind", "record")), 400)
 }
 
-func TestNativeAutomationHTTPPredecessorApprovalDenialCancellationAndTrustedActor(t *testing.T) {
+func TestAutomationHTTPApprovalDenialCancellationAndTrustedActor(t *testing.T) {
 	h, _ := nativeAutomationFixture(t)
 	call := automationHTTPFixture(t, h)
 	scope, err := h.automationScope("user-1")

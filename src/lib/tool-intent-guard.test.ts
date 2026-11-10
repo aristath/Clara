@@ -9,7 +9,7 @@ import {
 } from "@clara/shared"
 
 describe("tool intent guard", () => {
-	it("keeps legacy phrase settings while filling notices and honoring custom wording", () => {
+	it("preserves configured phrases and recovers empty notices", () => {
 		const guard = normalizeToolIntentGuard({
 			enabled: false,
 			preTurnPhrases: [],

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	chatcontext "github.com/aristath/go-chat-context"
 	media "github.com/aristath/go-media"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
@@ -22,91 +21,6 @@ func contextApp(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return path
-}
-
-func TestContextMessagesMatchCapturedTSProjections(t *testing.T) {
-	data, err := os.ReadFile("../../chat-context/testdata/message-projection-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := objectValue(decoded)
-	h := New(t.TempDir(), contextApp(t), "user-1", nil)
-	defer h.Close()
-	cases := values(fixture.Get("cases"))
-	if len(cases) != 792 {
-		t.Fatal("captured coverage changed", len(cases))
-	}
-	asset := func(id string) (string, error) {
-		if id == "missing" {
-			return "", os.ErrNotExist
-		}
-		return "data:image/png;base64," + id, nil
-	}
-	for index, entry := range cases {
-		sample := objectValue(entry)
-		for _, planning := range []bool{true, false} {
-			label := "wire"
-			if planning {
-				label = "planning"
-			}
-			input := normalizeContextMessage(j.New("message", sample.Get("source"), "options", sample.Get("options"), "segments", sample.Get("segments"), "compacted", sample.Get("compacted"), "supportsTools", sample.Get("tools"), "planning", planning))
-			message := objectValue(input.Get("message"))
-			parts := values(objectValue(message.Get("content")).Get("parts"))
-			resolved := make([]contextMedia, len(parts))
-			videos := []string{}
-			if !planning && message.Get("role") == "user" {
-				for at, part := range parts {
-					p := objectValue(part)
-					if p.Get("type") == "external_context" {
-						videos = append(videos, "https://example.invalid/video")
-					}
-					if p.Get("type") == "image" || p.Get("type") == "video" {
-						id := stringValue(p.Get("assetId"))
-						url, err := asset(id)
-						resolved[at] = contextMedia{url: url, path: "/assets/" + id, unavailable: err != nil}
-					}
-				}
-			}
-			projection, err := h.contextMessageProjection(input, resolved, videos)
-			if err != nil {
-				t.Fatalf("%d %s: %v", index, label, err)
-			}
-			if !planning {
-				if err := hydrateContextMedia(context.Background(), projection, resolved, videos, asset); err != nil {
-					t.Fatal(index, err)
-				}
-			}
-			expected := objectValue(sample.Get(label))
-			actual := string(j.Encode(projection.Get("messages")))
-			if actual != expected.Get("json") {
-				t.Fatalf("%d %s\nactual: %s\nexpected: %s", index, label, actual, expected.Get("json"))
-			}
-			refs := []any{}
-			for range values(projection.Get("messages")) {
-				if ref := objectValue(projection.Get("reference")); ref != nil {
-					refs = append(refs, ref)
-				} else {
-					refs = append(refs, nil)
-				}
-			}
-			if !j.DeepEqual(refs, expected.Get("references")) {
-				t.Fatalf("%d %s references changed: %s", index, label, j.Encode(refs))
-			}
-		}
-	}
-	// The captured provider catalogue exposes these four entries. The final
-	// source disappears between metadata selection and hydration, as captured.
-	projection := chatcontext.ProjectMessages(j.New("toolMedia", true, "parts", []any{j.New("type", "image", "assetId", "png", "alt", ""), j.New("type", "video", "assetId", "gif"), j.New("type", "video", "assetId", "clipmp4"), j.New("type", "image", "assetId", "missing")}))
-	if err := hydrateContextMedia(context.Background(), projection, nil, nil, asset); err != nil {
-		t.Fatal(err)
-	}
-	if !j.DeepEqual(projection.Get("messages"), fixture.Get("toolMedia")) {
-		t.Fatal("tool media capture changed", string(j.Encode(projection.Get("messages"))))
-	}
 }
 
 func TestContextMaterializationUsesSingleMediaOwnerAndKeepsPlanningIOFree(t *testing.T) {

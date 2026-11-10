@@ -68,7 +68,7 @@ func TestNativeDrainWaitsForAcceptedForegroundExecutionAndStopsNewAdmission(t *t
 	}
 }
 
-func TestNativeApprovalPreservesThePredecessorsReviewAndImmutableActionSnapshot(t *testing.T) {
+func TestApprovalRequiresReviewAndPreservesImmutableActionSnapshot(t *testing.T) {
 	e := NewEngine()
 	defer e.Close()
 	scope := newObject("directory", t.TempDir(), "now", float64(20000))

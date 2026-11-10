@@ -14,7 +14,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestNativeChatReplayCursorKeepsForgivingPredecessorDefaults(t *testing.T) {
+func TestReplayCursorNormalizesEquivalentValues(t *testing.T) {
 	for _, tc := range []struct {
 		raw  string
 		want int

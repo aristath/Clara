@@ -12,7 +12,7 @@ import { readContextSnapshot, saveContextSnapshot } from "../chat/context-snapsh
 import type { ChatContextSnapshot } from "@clara/shared"
 import { conversationTool } from "../chat/tool-application"
 
-it("lists and searches canonical IDs in the predecessor's locale order", () => {
+it("lists and searches canonical IDs in locale order", () => {
 	const files = testChatFiles()
 	const ids = ["_chat", "-chat", "a", "A", "a-1", "a_1", "a1", "A1", "b", "B", "b10", "b2", "0", "9"]
 	for (const id of ids) fixtureSession(files, id, "Shared searchable title")

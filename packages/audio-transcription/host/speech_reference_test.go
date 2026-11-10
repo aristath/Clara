@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestSpeechReferenceWAVPreservesPredecessorAndBoundsNativePCM(t *testing.T) {
+func TestSpeechReferenceWAVBoundsPCMAndPreservesAudio(t *testing.T) {
 	const limit = 24000 * 2 * 30
 	for _, size := range []int{4, limit, limit + 2} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
@@ -53,9 +53,6 @@ func TestSpeechReferenceWAVPreservesPredecessorAndBoundsNativePCM(t *testing.T) 
 			}
 			if len(wave) != len(pcm)+44 || !bytes.Equal(wave[44:], pcm) || string(wave[:4]) != "RIFF" || string(wave[8:16]) != "WAVEfmt " || string(wave[36:40]) != "data" || binary.LittleEndian.Uint32(wave[24:]) != 24000 || binary.LittleEndian.Uint16(wave[22:]) != 1 || binary.LittleEndian.Uint16(wave[34:]) != 16 || int(binary.LittleEndian.Uint32(wave[40:])) != len(pcm) {
 				t.Fatal("WAV changed the captured PCM or format")
-			}
-			if size == 4 && encoded != "UklGRigAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQQAAAABAAIA" {
-				t.Fatal("WAV differs from the actual TypeScript clone-reference capture", encoded)
 			}
 		})
 	}

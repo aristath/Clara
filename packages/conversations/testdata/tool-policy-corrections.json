@@ -1,8 +1,0 @@
-{
-	"revokedBuiltinRemainsAdvertised": true,
-	"mcpCallsAfterRevocation": 1,
-	"freshCatalogWithDamagedHistory": {
-		"name": "Error",
-		"message": "Invalid message metadata at line 5: expected a complete JSON object and block ending"
-	}
-}

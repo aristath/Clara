@@ -62,7 +62,7 @@ func canonicalPhysicalRun(t *testing.T, p *ExecutionProvider, status string) {
 
 // These are the original job-playbook-effects terminal-result assertions,
 // exercised through the retained native owner and its actual canonical store.
-func TestNativePhysicalPlaybookRetainsEveryPredecessorTerminalOutcome(t *testing.T) {
+func TestPhysicalPlaybookRetainsTerminalOutcomes(t *testing.T) {
 	for _, status := range []string{"succeeded", "failed", "cancelled", "interrupted"} {
 		t.Run(status, func(t *testing.T) {
 			var admissions atomic.Int32

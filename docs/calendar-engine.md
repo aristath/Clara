@@ -137,7 +137,7 @@ not replace the calculation dependency.
   and request/reply failures.
 - [Native event storage tests](../packages/calendar/store/files_test.go) cover
   interrupted publication, replay, deletion timestamps, secure files and strict
-  snapshots. [Predecessor fixtures](../packages/calendar/store/predecessor_test.go)
+  snapshots. Predecessor fixtures
   compare TypeScript results; concurrency tests verify revision rechecks.
 - [Agenda coordinator tests](../packages/agenda/coordinator_test.go) cover shared
   ownership, mixed paging, source recovery and cancellation during active
@@ -145,7 +145,7 @@ not replace the calculation dependency.
   `npm run calendar:check` checks calendar, agenda and shared storage.
 - [Event integration](../src/lib/server/events/store.test.ts),
   [todo successors](../src/lib/server/todos/store.test.ts), and
-  [automation scheduling](../packages/agenda/schedule_predecessor_test.go) verify
+  automation scheduling verify
   their respective consumers. [Context](../src/lib/server/events/context.ts)
   requests bounded previous/next pages from the same engine.
 - [Shared recurrence editor](../apps/clara-ui/templates/components/calendar-editors.html)

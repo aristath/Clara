@@ -5,7 +5,7 @@ The M1 implementation follows this boundary in [packages/core](../packages/core)
 It moves the public host while retaining the existing domain execution owners.
 
 M1 input baseline: `b7504509997753d10e507f8836965ab1fcc319ba`, including the
-Songya-only retirement and [M0.4 predecessor checks](go-migration-fixtures.md). The [M0.2 inventory](go-migration-inventory.md) supplies the complete file census and migration
+Songya-only retirement and M0.4 predecessor checks. The [M0.2 inventory](go-migration-inventory.md) supplies the complete file census and migration
 assignments. This map follows the process, trust and state boundaries affected by
 the first handoff instead of repeating that census or the [API inventory](api-routes.md).
 Refresh source and active release ownership before implementation.
@@ -393,8 +393,8 @@ Eight TS route modules, the TS tool bodies, Node calculation/model supervisors,
 and unused agenda/Epicure command hosts are removed. The optional cooking QA client
 now calls the running local Core.
 
-Pinned [tool captures](../packages/core/domains/testdata/agenda-tool-predecessor.json)
-and [HTTP captures](../packages/core/domains/testdata/agenda-http-predecessor.json)
+Pinned tool captures
+and HTTP captures
 exercise 29 tool operations and 25 HTTP requests through the native application.
 Only generated recurrence-series IDs and live admission timestamps are normalized.
 Existing native numerical, recurrence, storage and predecessor fixtures remain.

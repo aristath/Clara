@@ -2,7 +2,7 @@ package conversations
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
+
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,57 +12,35 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func inspectionFixture(t *testing.T, selectCase func(*Object) bool) (*Object, *Object, string) {
+func inspectionFixture(t *testing.T, command string, autonomous bool) (*Object, string) {
 	t.Helper()
-	data, err := os.ReadFile("testdata/inspector-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := obj(value)
-	var selected *Object
-	for _, entry := range arr(fixture.Get("cases")) {
-		if selectCase(obj(entry)) {
-			selected = obj(entry)
-			break
-		}
-	}
-	if selected == nil {
-		t.Fatal("Required predecessor case missing")
-	}
 	root := t.TempDir()
-	files := obj(obj(fixture.Get("states")).Get(str(selected.Get("state"))))
-	for _, key := range files.Keys() {
-		path := filepath.Join(root, filepath.FromSlash(key))
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	directory := filepath.Join(root, "clara", "chats")
+	chat := testChat()
+	id := "thought"
+	meta := New("system", New("kind", "inner_thought", "ownerUserId", "clara"), "innerThought", New("status", "active", "source", New("userId", "user-1", "sessionId", "source")))
+	if autonomous {
+		id = "own-time"
+		meta = New("system", New("kind", "autonomy", "autonomyKind", "generic", "ownerUserId", "clara"))
+		if err := os.MkdirAll(filepath.Join(root, "clara", "autonomy"), 0700); err != nil {
 			t.Fatal(err)
 		}
-		body, err := base64.StdEncoding.DecodeString(str(files.Get(key)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, body, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "clara", "autonomy", "generic.json"), []byte(`{"nextWakeAt":100,"completedAt":20,"lastRestMinutes":30,"cycle":null}`), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	directory := filepath.Join(root, "clara", "chats")
-	row, err := Read(directory, "thought")
-	if err != nil {
+	obj(chat.Get("metadata")).Merge(New("id", id, "meta", meta))
+	obj(arr(chat.Get("messages"))[0]).Set("session_id", id)
+	if _, err := Write(directory, chat, true, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	primary := str(obj(obj(obj(obj(obj(row.Get("chat")).Get("metadata")).Get("meta")).Get("innerThought")).Get("source")).Get("userId"))
-	request := New("op", "autonomy", "action", "inspect", "command", selected.Get("name"), "directory", directory, "sourceDirectory", filepath.Join(root, primary, "chats"), "scheduleDirectory", filepath.Join(root, "clara"), "primaryUserId", primary, "unlocked", selected.Get("unlocked"))
-	args := arr(selected.Get("args"))
-	if len(args) > 0 {
-		request.Set("id", args[0])
+	source := testChat()
+	obj(source.Get("metadata")).Set("id", "source")
+	obj(arr(source.Get("messages"))[0]).Set("session_id", "source")
+	if _, err := Write(filepath.Join(root, "user-1", "chats"), source, true, "", ""); err != nil {
+		t.Fatal(err)
 	}
-	if len(args) > 1 {
-		request.Set("key", args[1])
-	}
-	return request, selected, root
+	return New("op", "autonomy", "action", "inspect", "command", command, "id", id, "directory", directory, "sourceDirectory", filepath.Join(root, "user-1", "chats"), "scheduleDirectory", filepath.Join(root, "clara"), "primaryUserId", "user-1", "unlocked", New()), root
 }
 func inspectionDisk(t *testing.T, root string) string {
 	t.Helper()
@@ -97,9 +75,7 @@ func inspectionDisk(t *testing.T, root string) string {
 	return string(Encode(state))
 }
 func TestInspectionReadOnlyConcurrentViews(t *testing.T) {
-	request, selected, root := inspectionFixture(t, func(row *Object) bool {
-		return row.Get("name") == "detail" && len(arr(obj(row.Get("value")).Get("jobs"))) > 0
-	})
+	request, root := inspectionFixture(t, "detail", false)
 	before := inspectionDisk(t, root)
 	var wg sync.WaitGroup
 	for range 12 {
@@ -111,8 +87,8 @@ func TestInspectionReadOnlyConcurrentViews(t *testing.T) {
 				t.Error(reply.Get("error"))
 				return
 			}
-			if !j.DeepEqual(obj(reply.Get("value")).Without("pendingRunIds"), selected.Get("value")) {
-				t.Error("Native stored view differs from actual TS fixture")
+			if obj(obj(reply.Get("value")).Get("session")).Get("id") != "thought" || len(arr(obj(reply.Get("value")).Get("messages"))) != 1 {
+				t.Error("inspection lost the current session or its message")
 			}
 		}()
 	}
@@ -122,7 +98,7 @@ func TestInspectionReadOnlyConcurrentViews(t *testing.T) {
 	}
 }
 func TestInspectionKnownDirectoryRestoration(t *testing.T) {
-	request, _, root := inspectionFixture(t, func(row *Object) bool { return row.Get("name") == "sessions" })
+	request, root := inspectionFixture(t, "sessions", false)
 	reply := obj(autonomy(request))
 	if reply.Get("error") != nil {
 		t.Fatal(reply.Get("error"))
@@ -154,9 +130,7 @@ func TestInspectionKnownDirectoryRestoration(t *testing.T) {
 }
 
 func TestInspectionScheduleObservationDoesNotConfirmPublication(t *testing.T) {
-	request, _, root := inspectionFixture(t, func(row *Object) bool {
-		return row.Get("name") == "detail" && obj(obj(row.Get("value")).Get("schedule")).Get("nextWakeAt") == float64(100)
-	})
+	request, root := inspectionFixture(t, "detail", true)
 	before := inspectionDisk(t, root)
 	reply := obj(autonomy(request))
 	if reply.Get("error") != nil {

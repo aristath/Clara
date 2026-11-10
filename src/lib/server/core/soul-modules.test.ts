@@ -66,7 +66,7 @@ describe("modular SOUL", () => {
 		expect(id.loadIdentity().soul).toBe(composeSoul(definition()))
 		expect(id.nextIdentityVersion("soul")).toBe(4)
 	})
-	it("recovers a complete predecessor if a module is damaged without mixing revisions or reusing its number", async () => {
+	it("recovers the last complete revision if a module is damaged without mixing revisions or reusing its number", async () => {
 		const id = await import("./identity-test-support")
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		await id.saveSoulDefinition(coreSoul("First"), 0)

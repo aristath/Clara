@@ -109,7 +109,7 @@ func TestPhysicalMCPDiscoveryAndMissingSelectedSourceKeepTheirOwnLeases(t *testi
 	}
 }
 
-func TestPhysicalMCPOutcomePreservesExactPredecessorRawResultAndTimeoutFacts(t *testing.T) {
+func TestMCPOutcomePreservesRawResultsAndTimeoutFacts(t *testing.T) {
 	raw := j.New("text", "Original raw output", "images", []any{"original-image-bytes"}, "isError", false, "structuredContent", j.New("value", 7))
 	if result := physicalMCPOutcome(j.New("value", raw), nil); !j.DeepEqual(result, j.New("value", raw)) {
 		t.Fatal("raw MCP result was reshaped", string(j.Encode(result)))

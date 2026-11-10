@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
+
 	"testing"
 	"time"
 
@@ -110,46 +110,5 @@ func TestPrivateSeedUsesConfiguredApplicationSeedAndSoulOwnership(t *testing.T) 
 	read := h.privateCall(j.New("domain", "identity", "op", "read", "target", "soul", "user", "user-1"))
 	if read.Get("result").(*j.Object).Get("content") != "configured seed" {
 		t.Fatal(string(j.Encode(read)))
-	}
-}
-
-func TestIdentityApplicationRetainsCapturedModuleOrdering(t *testing.T) {
-	data, err := os.ReadFile("../../identity/testdata/predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var captured *j.Object
-	for _, value := range decoded.(*j.Object).Get("operations").([]any) {
-		row := value.(*j.Object)
-		if row.Get("name") != "saveSoulDefinition" {
-			continue
-		}
-		expected, _ := row.Get("expected").(*j.Object).Get("value").(*j.Object)
-		if expected != nil {
-			captured = expected
-			break
-		}
-	}
-	if captured == nil {
-		t.Fatal("missing captured module definition")
-	}
-	root := t.TempDir()
-	h := New(root, root, "user-1", nil)
-	reply := finishDomain(h, j.New("domain", "identity", "op", "mutate", "action", "save-definition", "definition", captured.Get("soulDefinition"), "expected", float64(0), "callId", "definition"))
-	if reply.Get("error") != nil {
-		t.Fatal(string(j.Encode(reply)))
-	}
-	definition := reply.Get("result").(*j.Object).Get("soulDefinition").(*j.Object)
-	expected := captured.Get("soulDefinition").(*j.Object).Get("modules").(*j.Object).Keys()
-	if actual := definition.Get("modules").(*j.Object).Keys(); !reflect.DeepEqual(actual, expected) {
-		t.Fatal("module order changed", actual, expected)
-	}
-	read := h.privateCall(j.New("domain", "identity", "op", "snapshot"))
-	if actual := read.Get("result").(*j.Object).Get("soulDefinition").(*j.Object).Get("modules").(*j.Object).Keys(); !reflect.DeepEqual(actual, expected) {
-		t.Fatal("snapshot module order changed", actual, expected)
 	}
 }

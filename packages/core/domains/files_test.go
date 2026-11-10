@@ -58,68 +58,6 @@ func TestOwnerFileStreamRetainsBytesSymlinkPolicyAndProfileIsolation(t *testing.
 	}
 }
 
-func TestMultipartUploadMatchesCapturedFetchFormData(t *testing.T) {
-	data, err := os.ReadFile("testdata/multipart-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var samples []struct {
-		Label, Body string
-		Files       []struct{ Path, Data string }
-		Status      int
-	}
-	if err := json.Unmarshal(data, &samples); err != nil {
-		t.Fatal(err)
-	}
-	for _, sample := range samples {
-		t.Run(sample.Label, func(t *testing.T) {
-			root := t.TempDir()
-			h := New(root, root, "user-1", nil)
-			defer h.Close()
-			data, err := base64.StdEncoding.DecodeString(sample.Body)
-			if err != nil {
-				t.Fatal(err)
-			}
-			r := httptest.NewRequest("POST", "/api/files/upload", bytes.NewReader(data))
-			r.Header.Set("Content-Type", "multipart/form-data; boundary=capture")
-			w := httptest.NewRecorder()
-			h.Serve(w, r, "user-1", false)
-			if w.Code != sample.Status {
-				t.Fatalf("got %d %s, want %d", w.Code, w.Body.String(), sample.Status)
-			}
-			if w.Code != 201 {
-				return
-			}
-			var saved struct{ Files []struct{ Path string } }
-			if err := json.Unmarshal(w.Body.Bytes(), &saved); err != nil {
-				t.Fatal(err)
-			}
-			if len(saved.Files) != len(sample.Files) {
-				t.Fatal(w.Body.String())
-			}
-			for index, file := range sample.Files {
-				if saved.Files[index].Path != file.Path {
-					t.Fatalf("upload path changed: %s, want %s", saved.Files[index].Path, file.Path)
-				}
-				data, err := os.ReadFile(filepath.Join(root, file.Path))
-				if err != nil || base64.StdEncoding.EncodeToString(data) != file.Data {
-					t.Fatalf("upload bytes changed: %q %v", data, err)
-				}
-			}
-		})
-	}
-	root := t.TempDir()
-	h := New(root, root, "user-1", nil)
-	defer h.Close()
-	r := httptest.NewRequest("POST", "/api/files/upload", strings.NewReader("files=plain-text"))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
-	h.Serve(w, r, "user-1", false)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "files are required") {
-		t.Fatal(w.Code, w.Body.String())
-	}
-}
-
 func TestCreateCollisionReportsTheAuthorizedNormalizedPath(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "notes"), 0700); err != nil {

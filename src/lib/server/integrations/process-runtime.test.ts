@@ -2,25 +2,9 @@ import { readFileSync, mkdtempSync, existsSync, rmSync, writeFileSync } from "no
 import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { expect, it, vi } from "vitest"
-import { runCommand, type ShellExecResult } from "./shell-exec"
+import { runCommand } from "./shell-exec"
 import { openNativeProcess, runNativeProcess } from "./process-runtime"
 
-const predecessor = JSON.parse(readFileSync("packages/process-runtime/testdata/predecessor.json", "utf8")) as {
-	commands: {
-		name: string
-		command: string
-		options: Parameters<typeof runCommand>[1]
-		result: Awaited<ReturnType<typeof runCommand>>
-	}[]
-	terminal: { first: string; modes: string; second: string; exitCode: number }
-}
-const boundaryPredecessor = JSON.parse(
-	readFileSync("packages/process-runtime/testdata/boundary-predecessor.json", "utf8"),
-) as { environment: ShellExecResult; invalidCwd: ShellExecResult }
-it("matches actual predecessor command results", async () => {
-	for (const entry of predecessor.commands)
-		expect(await runCommand(entry.command, entry.options), entry.name).toEqual(entry.result)
-})
 it("transports exact argv and binary output through the existing process owner", async () => {
 	const literal = "literal; $(not-a-command) Καλημέρα\n"
 	const native = openNativeProcess<{
@@ -83,11 +67,10 @@ it("preserves real PTY mode, Unicode, resize, and exit behavior", async () => {
 			data: "stty -echo; printf '\\nFIRST:'; test -t 0 && printf tty; printf ':%s:%s:' \"$TERM\" \"$COLORTERM\"; stty size; printf 'MODES:'; stty -g; printf 'READY\\n'\n",
 		})
 		await work
-		expect(/FIRST:(tty:[^\r\n]+)/.exec(text)?.[1]).toBe(predecessor.terminal.first)
-		expect(/\r\nMODES:([0-9a-f:]+)/.exec(text)?.[1]).toBe(predecessor.terminal.modes)
-		expect(/SECOND:([^\r\n]+)/.exec(text)?.[1]).toBe(predecessor.terminal.second)
+		expect(/FIRST:(tty:[^\r\n]+)/.exec(text)?.[1]).toBe("tty:xterm-256color:truecolor:25 81")
+		expect(/SECOND:([^\r\n]+)/.exec(text)?.[1]).toBe("37 101")
 		expect(text).toContain("UNICODE:Καλημέρα\r\n")
-		expect(exit).toBe(predecessor.terminal.exitCode)
+		expect(exit).toBe(7)
 	} finally {
 		native.close()
 		await work
@@ -283,7 +266,7 @@ it("preserves child environment coercion and explicit removal", async () => {
 			`printf '%s|%s|%s' "\${CLARA_PROCESS_REMOVED-unset}" "$CLARA_PROCESS_NUMBER" "$CLARA_PROCESS_NULL"`,
 			{ env },
 		)
-		expect(result).toEqual(boundaryPredecessor.environment)
+		expect(result).toEqual({ stdout: "unset|3|null", stderr: "", exitCode: 0, timedOut: false, signal: null })
 	} finally {
 		if (previous === undefined) delete process.env.CLARA_PROCESS_REMOVED
 		else process.env.CLARA_PROCESS_REMOVED = previous
@@ -315,7 +298,7 @@ it("preserves native launch errno without silently changing an unavailable worki
 	const result = await runCommand("printf unreachable", { cwd: "/does-not-exist-clara-process-fixture" })
 	expect(result).toMatchObject({
 		stdout: "",
-		exitCode: boundaryPredecessor.invalidCwd.exitCode,
+		exitCode: -2,
 		timedOut: false,
 		signal: null,
 	})

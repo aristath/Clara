@@ -1,0 +1,38 @@
+{
+	"name": "fixture",
+	"description": "Definition",
+	"steps": [
+		{
+			"colors": [
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"112233",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef",
+				"abcdef"
+			],
+			"fade_ms": 125.5,
+			"hold_ms": 20,
+			"easing": "smooth"
+		}
+	],
+	"repeat": 1
+}

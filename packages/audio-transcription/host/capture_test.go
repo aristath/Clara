@@ -2,13 +2,12 @@ package host
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
+
 	"strings"
 	"testing"
 	"time"
@@ -88,58 +87,6 @@ func TestCompletedCaptureRecoversAfterNativeStateLossWithoutRecordingAgain(t *te
 				t.Fatal("confirmed recording scratch file remained", err)
 			}
 		})
-	}
-}
-
-func TestRealCaptureMatchesTypeScriptWaveAndSelection(t *testing.T) {
-	r, fixture, dir := setupCapture(t)
-	record, err := r.Capture(context.Background(), "user-1", "first", "jabra", 1, false, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !r.RecordingActive() {
-		t.Fatal("capture reservation was released before asset publication")
-	}
-	data, err := os.ReadFile(record.Path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expected := fixture["recording"].(map[string]any)
-	digest := sha256.Sum256(data)
-	if hex.EncodeToString(digest[:]) != expected["wavSHA256"] || len(data) != int(expected["wavBytes"].(float64)) {
-		t.Fatal("WAV bytes differ from actual TypeScript output")
-	}
-	if record.Device != expected["device"] || record.Microphone != expected["microphone"] || record.DurationMS != expected["durationMs"] || record.Peak != expected["peak"] {
-		t.Fatalf("capture metadata differs: %#v", record)
-	}
-	var command any
-	data, err = os.ReadFile(filepath.Join(dir, "capture-args.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = json.Unmarshal(data, &command); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(command, fixture["captureArgs"]) {
-		t.Fatalf("actual capture command differs: %#v != %#v", command, fixture["captureArgs"])
-	}
-	if err = r.DiscardCapture("other", "first"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = os.Stat(record.Path); err != nil {
-		t.Fatal("another user removed the recording")
-	}
-	if err = r.ConfirmCapture("user-1", "first"); err != nil {
-		t.Fatal(err)
-	}
-	if r.RecordingActive() {
-		t.Fatal("confirmed capture retained its microphone reservation")
-	}
-	if err = r.DiscardCapture("user-1", "first"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = os.Stat(record.Path); !os.IsNotExist(err) {
-		t.Fatal("confirmed publication did not release temporary capture")
 	}
 }
 

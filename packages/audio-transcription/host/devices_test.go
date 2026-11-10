@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
+
 	"strings"
 	"sync"
 	"testing"
@@ -14,7 +14,7 @@ import (
 
 func fixtureRuntime(t *testing.T) (*Runtime, map[string]any, string) {
 	t.Helper()
-	data, err := os.ReadFile("testdata/predecessor.json")
+	data, err := os.ReadFile("testdata/devices.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,18 +54,6 @@ elif args[0]=='load-module':
 	return r, fixture, dir
 }
 
-func jsonValue(t *testing.T, v any) any {
-	t.Helper()
-	data, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out any
-	if err = json.Unmarshal(data, &out); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
 func commands(t *testing.T, dir string) []any {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, "commands.jsonl"))
@@ -81,64 +69,6 @@ func commands(t *testing.T, dir string) []any {
 		rows = append(rows, row)
 	}
 	return rows
-}
-
-func TestTypeScriptDeviceAndRoutingPredecessor(t *testing.T) {
-	r, fixture, dir := fixtureRuntime(t)
-	ctx := context.Background()
-	inputs, err := r.Inputs(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := jsonValue(t, map[string]any{"inputs": inputs}); !reflect.DeepEqual(got, fixture["inputs"]) {
-		t.Fatalf("inputs: %#v != %#v", got, fixture["inputs"])
-	}
-	outputs, err := r.Outputs(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := jsonValue(t, outputs); !reflect.DeepEqual(got, fixture["outputs"]) {
-		t.Fatalf("outputs: %#v != %#v", got, fixture["outputs"])
-	}
-	devices, err := r.devices(ctx, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The extra enumeration above is test setup, outside the captured operation trace.
-	if err = os.WriteFile(filepath.Join(dir, "commands.jsonl"), nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	for _, value := range fixture["routes"].([]any) {
-		row := value.(map[string]any)
-		selection := []string{}
-		for _, id := range row["selection"].([]any) {
-			selection = append(selection, id.(string))
-		}
-		lease, err := r.acquireOutput(ctx, selection, devices)
-		if expected, ok := row["error"]; ok {
-			if err == nil || err.Error() != expected {
-				t.Fatalf("route failure: %v != %v", err, expected)
-			}
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if lease.ID != row["id"] {
-			t.Fatalf("route: %#v != %#v", lease, row)
-		}
-		if err = lease.Release(); err != nil {
-			t.Fatal(err)
-		}
-		if err = lease.Release(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got := commands(t, dir)
-	expected := fixture["commands"].([]any)[4 : 4+len(got)]
-	if !reflect.DeepEqual(got, expected) {
-		t.Fatalf("actual process commands differ from TS: %#v != %#v", got, expected)
-	}
 }
 
 func TestSharedOutputLease(t *testing.T) {

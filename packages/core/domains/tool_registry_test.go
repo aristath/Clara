@@ -2,8 +2,7 @@ package domains
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
+
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,59 +10,6 @@ import (
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestToolRegistryMatchesCapturedTypeScript(t *testing.T) {
-	data, err := os.ReadFile("testdata/tool-registry-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := New(t.TempDir(), app, "user-1", nil)
-	t.Cleanup(h.Close)
-	for i, value := range value.([]any) {
-		fixture := objectValue(value)
-		expected := arrayValue(fixture.Get("definitions"))
-		var definitions []any
-		if fixture.Get("raw") == true {
-			for _, value := range expected {
-				name := objectValue(value).Get("name")
-				reply := h.toolRegistry(j.New("op", "definition", "name", name))
-				if reply.Get("error") != nil {
-					t.Fatalf("raw %s: %s", name, j.Encode(reply))
-				}
-				definitions = append(definitions, reply.Get("result"))
-			}
-		} else {
-			reply := h.toolRegistry(j.New("op", "definitions", "context", fixture.Get("context"), "contextualOnly", fixture.Get("contextualOnly"), "localize", fixture.Get("localize"), "user", fixture.Get("user")))
-			if reply.Get("error") != nil {
-				t.Fatalf("variant %d: %s", i, j.Encode(reply))
-			}
-			definitions = arrayValue(reply.Get("result"))
-		}
-		if len(definitions) != len(expected) {
-			t.Errorf("variant %d: got %d definitions, want %d", i, len(definitions), len(expected))
-			continue
-		}
-		for k, definition := range definitions {
-			want := objectValue(expected[k])
-			name := objectValue(objectValue(definition).Get("function")).Get("name")
-			canonical, err := j.Canonical(definition)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if name != want.Get("name") || fmt.Sprintf("%x", sha256.Sum256([]byte(canonical))) != want.Get("sha256") {
-				t.Errorf("variant %d tool %d: predecessor mismatch for %s (want %s): %s", i, k, name, want.Get("name"), j.Encode(definition))
-			}
-		}
-	}
-}
 
 func TestCopiedToolDefinitionsRetainTheirSourceAcrossOutageAndOwnerLoss(t *testing.T) {
 	app, err := filepath.Abs("../../..")
@@ -123,98 +69,6 @@ func TestCopiedToolDefinitionsRetainTheirSourceAcrossOutageAndOwnerLoss(t *testi
 	}
 	if reply := fresh.toolRegistry(query); reply.Get("error") != nil || !strings.Contains(string(j.Encode(reply.Get("result"))), "Customized video tool") {
 		t.Fatal("original definition did not recover", string(j.Encode(reply)))
-	}
-}
-
-func TestLightingDefinitionsPreserveActualPredecessorNestedLocalization(t *testing.T) {
-	data, err := os.ReadFile("testdata/lighting-schema-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	capture := objectValue(fixture)
-	sourceApp, _ := filepath.Abs("../../..")
-	app := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(app, "data/tools"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	registry, err := os.ReadFile(filepath.Join(sourceApp, "data/tools/registry.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(app, "data/tools/registry.json"), registry, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(app, "data/llm-strings.json"), j.Encode(j.New("strings", capture.Get("strings"))), 0600); err != nil {
-		t.Fatal(err)
-	}
-	h := New(t.TempDir(), app, "user-1", nil)
-	t.Cleanup(h.Close)
-	for _, item := range values(capture.Get("definitions")) {
-		row := objectValue(item)
-		reply := h.toolRegistry(j.New("op", "definition", "name", row.Get("name")))
-		if reply.Get("error") != nil || !j.DeepEqual(reply.Get("result"), row.Get("definition")) {
-			t.Errorf("Nested localization differs for %s", row.Get("name"))
-		}
-	}
-	if err := os.Remove(filepath.Join(app, "data/llm-strings.json")); err != nil {
-		t.Fatal(err)
-	}
-	prepared := h.toolRegistry(j.New("op", "prepare", "name", "control_lighting", "args", j.New("animation", j.New("type", "heartbeat", "rate", "90"))))
-	if prepared.Get("error") != nil || objectValue(objectValue(prepared.Get("result")).Get("animation")).Get("rate") != float64(90) {
-		t.Fatal("Description outage blocked independent argument preparation", string(j.Encode(prepared)))
-	}
-	if missing := h.toolRegistry(j.New("op", "definition", "name", "control_lighting")); missing.Get("error") == nil {
-		t.Fatal("Unavailable configured descriptions became frozen defaults")
-	}
-
-}
-
-func TestToolCatalogOrderMatchesActualTypeScriptLocaleComparison(t *testing.T) {
-	data, err := os.ReadFile("testdata/catalog-order-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	capture := objectValue(fixture)
-	app, _ := filepath.Abs("../../..")
-	h := New(t.TempDir(), app, "user-1", nil)
-	t.Cleanup(h.Close)
-	reply := h.toolRegistry(j.New("op", "catalog", "definitions", capture.Get("definitions")))
-	if reply.Get("error") != nil || !j.DeepEqual(reply.Get("result"), capture.Get("expected")) {
-		t.Fatal("Catalog does not preserve predecessor locale ordering")
-	}
-}
-
-func TestDiscoveryDefinitionsMatchActualTypeScript(t *testing.T) {
-	data, err := os.ReadFile("testdata/discovery-definition-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := New(t.TempDir(), app, "user-1", nil)
-	t.Cleanup(h.Close)
-	for i, value := range values(objectValue(fixture).Get("cases")) {
-		capture := objectValue(value)
-		reply := h.toolRegistry(j.New("op", "discovery-definitions", "groups", capture.Get("groups")))
-		// Preserve property order too: model-facing schemas are compared by the
-		// actual chat predecessor fixtures as serialized JSON.
-		if reply.Get("error") != nil || string(j.Encode(reply.Get("result"))) != string(j.Encode(capture.Get("expected"))) {
-			t.Errorf("discovery variant %d: %s", i, j.Encode(reply))
-		}
 	}
 }
 

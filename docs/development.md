@@ -75,12 +75,15 @@ address stays in `server.hostname`/`port`; private Node uses
 
 ## Verification commands
 
+Run development checks and tests on the workstation in `/home/aristath/clara`. `clara.local` is the deployment target; do not run test suites or test-only builds there.
+
 - `npm run docs:check`: local links/anchors, fences, navigation, generated API/tool inventories.
 - `npm run check` / `check:strict`: Core TypeScript; strict also rejects unused locals/parameters.
 - `npm run shared:check`: shared workspace types; `npm run check` includes native browser sources.
 - `npm run lint`: ESLint. `npm run format:check`: repository Prettier check.
 - `npm test`: TypeScript/web/workspace Vitest unit tests.
-- `npm run test:coverage`: V8 coverage. `test:changed-coverage` also checks changed executable TS lines.
+- `npm run verify`: run the current behavioral suites once, without live inference.
+- Commits format, lint, type-check, check documentation and build; they do not repeat the behavioral suites.
 - `npm run build`: production build and web type check.
 - `npm run test:e2e`: disposable native fixture/asset builds followed by real-browser tests using
   [vitest.e2e.config.ts](../vitest.e2e.config.ts).
@@ -124,21 +127,9 @@ schemas generate complete inventories, while behavior, storage ownership, and
 operations require source review. Keep acceptance snapshots dated and tied to
 SHAs; a historical passing suite is not a current release check.
 
-## Local qualification settings
+## Test isolation
 
-Optional live-model checks read the ignored `.test-config.json` in the checkout.
-Ordinary tests skip these checks unless the corresponding setting is supplied.
-For example:
-
-```json
-{
-  "innerLiveUrl": "http://127.0.0.1:8080/v1",
-  "compactionLive": "1"
-}
-```
-
-Application settings remain in `~/.clara/shared/settings.json` and
-[operational settings](../data/runtime.json). Tests do not use environment overrides.
+Tests use disposable data and controlled model/provider doubles. They never run live inference. Test cases must protect current behavior: meaningful results, permissions, data integrity, cancellation, recovery and user interactions. Historical implementation parity, migration replay, frozen old-source hashes and coverage-percentage gates are not release requirements.
 
 Memory integration tests use a real `songya-web` process against a disposable
 store and a controlled embedding provider. `songya:build` builds the MCP, query

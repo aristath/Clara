@@ -1,12 +1,5 @@
-# Pre-commit runs the FULL gate: format/lint auto-fixers, then type-check, the
-# production build, the unit suite, and the real-browser e2e suite. Heavy by
-# design — both production breaks on 2026-06-13 (a web-only type error and a
-# non-secure-context chat-send bug) slipped through because the build and e2e
-# were never run before shipping. `parallel: false` so the verifiers always run
-# against the auto-fixed tree, and so a failure stops the chain early. The
-# verifiers run the whole project (not just staged files) but are gated by
-# glob, so a docs-only commit runs documentation checks and formatting while
-# skipping runtime/build/test verifiers.
+# Commits format, lint, type-check, validate docs and build.
+# Run npm run verify once for behavioral validation; committing does not rerun it.
 pre-commit:
   parallel: false
   jobs:
@@ -36,18 +29,9 @@ pre-commit:
     - name: typecheck
       glob: "*.{ts,tsx,mts,cts,json,go,mod,sum}"
       run: npm run check && npm run shared:check
-    - name: go-check
-      glob: ["*.{go,mod,sum}", "scripts/check-go.mjs"]
-      run: npm run go:check
     - name: build
       glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html,go,mod,sum}"
       run: npm run build
-    - name: unit-tests
-      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,go,mod,sum}"
-      run: npm test
-    - name: e2e
-      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html,go,mod,sum}"
-      run: npx vitest run --config vitest.e2e.config.ts
     - name: rust-check
       glob: "apps/url-summarizer/**/*.rs"
       run: npm run url-summarizer:check

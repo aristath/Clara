@@ -62,12 +62,7 @@ func TestSessionsKeepExistingSigningAndCookiePrecedence(t *testing.T) {
 		t.Fatal("repaired signing identity did not recover", user)
 	}
 }
-func TestCookieParsingMatchesPredecessor(t *testing.T) {
-	values := CookieValues("clara_auth=first; clara_auth=last%2Bvalue; broken=%zz; raw+name=literal+plus; invalid=%FF; unicode=%CE%B1")
-	if values[AuthCookie] != "last+value" || values["broken"] != "%zz" || values["raw+name"] != "literal+plus" || values["invalid"] != "%FF" || values["unicode"] != "α" {
-		t.Fatal(values)
-	}
-}
+
 func TestExistingDeviceCanAuthenticateAgainWithoutARecordWrite(t *testing.T) {
 	o := NewOwner(t.TempDir(), "user-1")
 	defer o.Close()

@@ -150,7 +150,7 @@ func TestNativeChatDiscoveryUsesOnlySelectedSourcesAndPreservesSchemas(t *testin
 	}
 }
 
-func TestNativeChatSlashSkillMatchesPredecessorGrammar(t *testing.T) {
+func TestChatSlashSkillGrammar(t *testing.T) {
 	for _, test := range []struct{ text, want string }{
 		{"/critic new request", "critic"}, {"normal follow-up", ""}, {"/clear", ""}, {"/foo.bar normal text", ""},
 		{"/HELP explain", ""}, {"/critic", ""}, {"\uFEFF/RESEARCH\u00A0''", "research"}, {"/research \"quoted \\\"input\"", "research"},

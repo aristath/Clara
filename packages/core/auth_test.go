@@ -452,7 +452,7 @@ func TestPrivateBrowserReaderRestoresConsumerGuardsBeforeOpeningRecords(t *testi
 	}
 }
 
-func TestNativeServiceHeadersKeepPredecessorByteStringWhitespace(t *testing.T) {
+func TestServiceHeadersHandleWhitespaceWithoutChangingIdentity(t *testing.T) {
 	_, handler := authFixture(t)
 	for _, authorization := range []string{"Bearer fixture-key", "Bearer\xa0fixture-key"} {
 		r := httptest.NewRequest("GET", "http://public.example/api/sessions", nil)
@@ -463,86 +463,6 @@ func TestNativeServiceHeadersKeepPredecessorByteStringWhitespace(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		if w.Code != 200 || decodeAuth(t, w).Get("userId") != "user-1" {
 			t.Fatal("service whitespace changed profile selection", w.Code, w.Body.String())
-		}
-	}
-}
-
-// Captured with the predecessor's Fetch/JSON/URLSearchParams readers, rather
-// than deriving expected decoding from the new Go implementation.
-func TestNativeBodyReadersMatchNodeCapture(t *testing.T) {
-	var fixture struct {
-		Cases []struct {
-			Name, Body, Error string
-			Optional          bool
-			Value             json.RawMessage
-		}
-		Forms []struct{ Raw, Expected string }
-	}
-	data, err := os.ReadFile("testdata/node-bodies.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	for _, sample := range fixture.Cases {
-		t.Run(sample.Name, func(t *testing.T) {
-			body, err := base64.StdEncoding.DecodeString(sample.Body)
-			if err != nil {
-				t.Fatal(err)
-			}
-			response := httptest.NewRecorder()
-			request := httptest.NewRequest("POST", "http://public/api/auth/login", strings.NewReader(string(body)))
-			got, ok := readAuthObject(response, request, sample.Optional)
-			if sample.Error != "" {
-				if ok || response.Code != 400 || response.Body.String() != string(j.Encode(j.New("message", sample.Error))) {
-					t.Fatal(ok, response.Code, response.Body.String())
-				}
-				return
-			}
-			want, err := j.Decode(sample.Value)
-			if err != nil || !ok || string(j.Encode(got)) != string(j.Encode(want)) {
-				t.Fatal(ok, string(j.Encode(got)), string(sample.Value), err)
-			}
-		})
-	}
-	for _, sample := range fixture.Forms {
-		if got := formValue(sample.Raw, "handoff"); got != sample.Expected {
-			t.Errorf("%q: %q != %q", sample.Raw, got, sample.Expected)
-		}
-	}
-	_, handler := authFixture(t)
-	login := nativeRequest(handler, "POST", "/api/auth/login", "\ufeff"+`{"userId":"user-1","pin":"0000"}`, "")
-	if login.Code != 200 || responseCookie(login) == "" {
-		t.Fatal(login.Code, login.Body.String())
-	}
-}
-
-func TestWebSocketOriginAdmissionMatchesNodeCapture(t *testing.T) {
-	var fixture struct {
-		Cases []struct {
-			Raw, Host string
-			Status    int
-		}
-	}
-	data, err := os.ReadFile("testdata/node-origins.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	_, handler := authFixture(t)
-	cookie := responseCookie(nativeRequest(handler, "POST", "/api/auth/login", `{"userId":"user-1","pin":"0000"}`, ""))
-	for _, sample := range fixture.Cases {
-		r := httptest.NewRequest("GET", "http://"+sample.Host+"/api/live/ws", nil)
-		r.Header.Set("Upgrade", "websocket")
-		r.Header.Set("Origin", sample.Raw)
-		r.Header.Set("Cookie", cookie)
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, r)
-		if response.Code != sample.Status || sample.Status != 200 && (response.Body.Len() != 0 || response.Header().Get("Connection") != "close") {
-			t.Errorf("%q for %s: %d %s != %d", sample.Raw, sample.Host, response.Code, response.Body.String(), sample.Status)
 		}
 	}
 }

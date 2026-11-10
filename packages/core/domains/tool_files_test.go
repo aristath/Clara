@@ -1,7 +1,6 @@
 package domains
 
 import (
-	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,74 +8,6 @@ import (
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-func TestFileWritesMatchCapturedTSCallback(t *testing.T) {
-	data, err := os.ReadFile("testdata/file-write-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := j.Decode(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app, _ := filepath.Abs("../../..")
-	for _, row := range value.([]any) {
-		capture := objectValue(row)
-		label := stringValue(capture.Get("label"))
-		t.Run(label, func(t *testing.T) {
-			directory := t.TempDir()
-			target := filepath.Join(directory, "target")
-			if err := os.WriteFile(target, []byte("original"), 0640); err != nil {
-				t.Fatal(err)
-			}
-			path := target
-			switch label {
-			case "symlink", "hardlink":
-				path = filepath.Join(directory, "alias")
-				link := os.Link
-				if label == "symlink" {
-					link = os.Symlink
-				}
-				if err := link(target, path); err != nil {
-					t.Fatal(err)
-				}
-			case "missing-parent":
-				path = filepath.Join(directory, "missing/file")
-			case "directory":
-				path = filepath.Join(directory, "folder")
-				if err := os.Mkdir(path, 0700); err != nil {
-					t.Fatal(err)
-				}
-			}
-			h := New(t.TempDir(), app, "user-1", nil)
-			t.Cleanup(h.Close)
-			args := objectValue(capture.Get("input")).Copy()
-			args.Set("path", path)
-			reply := finishDomain(h, j.New("domain", "tool", "op", "write_file", "callId", "capture", "args", args))
-			data, err := os.ReadFile(target)
-			if err != nil {
-				t.Fatal(err)
-			}
-			info, err := os.Stat(target)
-			if err != nil {
-				t.Fatal(err)
-			}
-			actual := j.New("bytes", hex.EncodeToString(data), "mode", float64(info.Mode().Perm()))
-			if reply.Get("error") != nil {
-				if errno, ok := reply.Get("errno").(float64); ok {
-					actual.Set("code", map[float64]string{-2: "ENOENT", -21: "EISDIR"}[errno])
-				} else {
-					actual.Set("error", reply.Get("error"))
-				}
-			} else {
-				actual.Set("result", strings.ReplaceAll(stringValue(reply.Get("result")), directory, "$ROOT"))
-			}
-			if !j.DeepEqual(actual, capture.Get("predecessor")) {
-				t.Fatalf("native %s != captured TS %s", j.Encode(actual), j.Encode(capture.Get("predecessor")))
-			}
-		})
-	}
-}
 
 func TestFileWriteReplyLossRetainsThePreparedAppendAcrossOwnerReplacement(t *testing.T) {
 	app, _ := filepath.Abs("../../..")

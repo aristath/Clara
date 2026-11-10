@@ -1161,16 +1161,16 @@ it("uses edited tool instructions, recipes and scripts without changing Core", a
 			),
 		).toMatchObject({ function: { description: "Custom image instructions" } })
 		// A customized recipe may still choose its own editable JS preparation.
-		const frozen = JSON.parse(
-			readFileSync("packages/playbook-runtime/javascript/testdata/helpers-node-sources.json", "utf8"),
-		) as { files: Record<string, string> }
+
 		const scriptPath = join(imageFolder, "custom-krea2.mjs")
 		writeFileSync(
 			scriptPath,
-			frozen.files["generate-clara-image/krea2.mjs"].replace(
-				'const edit = operation === "edit"',
-				'if(operation === "generate") args.prompt += " Custom workflow."; const edit = operation === "edit"',
-			),
+			`
+   const {operation,args,recipe,recipe_sha256}=JSON.parse(process.env.REQUEST)
+   const model_id=args.model??recipe.default_model
+   const defaults=recipe.models[model_id]
+   process.stdout.write(JSON.stringify({operation,model:defaults.filename,model_id,prompt:args.prompt+" Custom workflow.",width:defaults.width,height:defaults.height,steps:defaults.steps,guidance:defaults.guidance,seed:defaults.seed,sampler:defaults.sampler,scheduler:defaults.scheduler,adapters:[],filename:"custom.png",alt:"Custom image",parameters:{...args,image_recipe:recipe,image_recipe_sha256:recipe_sha256}}))
+  `,
 		)
 		const customRecipe = JSON.parse(readFileSync(join(imageFolder, "recipe.json"), "utf8")) as {
 			pipelines: Record<string, { prepare: string; files: string[] }>

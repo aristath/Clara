@@ -149,7 +149,7 @@ Imported by test suites, not normal startup; includes disposable-data stores, mo
 **Directory:** `./`. **Files (20):**
 
 `apps/clara-web/src/test/render.tsx`, `packages/mcp-client/testdata/server.mjs`,
-`scripts/tests/live_clara_subconcious.mjs`, `src/lib/server/automations/test-support.ts`,
+`src/lib/server/automations/test-support.ts`,
 `src/lib/server/chat/file-test-support.ts`,
 `src/lib/server/chat/mutation-predecessor-comparison.ts`,
 `src/lib/server/chat/run-predecessor-comparison.ts`,
@@ -947,3 +947,5 @@ Public requests mirror observations before publication. Mixed-runtime fault
 qualification, all four review loops, committed UI integration, normal gates and
 exact-revision deployment are complete; the [handoff](go-host-handoff.md#m23-agenda-and-cooking-owner-qualification)
 records their evidence and the remaining M3/M5 execution boundary.
+
+Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).

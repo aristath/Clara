@@ -159,18 +159,7 @@ two-minute inference deadline before falling back and retrying.
 
 ## Verification
 
-Normal tests use isolated files and model doubles. Explicit real-model
-qualification uses only synthetic messages. Set `compactionLive` to `"1"` in
-`.test-config.json`. Optional `compactionSettings` supplies the model connection
-and `chatCompaction` settings to the isolated native fixture:
-
-```sh
-cd packages/core && go test ./domains -run '^TestLiveCompactionQualification$' -count=1 -timeout=15m
-```
-
-Inspect `/tmp/clara-compaction-qualification.json` for short, technical,
-negation, uncertainty, correction, warmth, and tool-heavy examples. Acceptance
-gates and a small sample do not establish universal semantic fidelity.
+Tests use isolated files and controlled model/provider doubles. Live-inference qualification is not part of the test suite.
 
 ## Inspect the model context
 

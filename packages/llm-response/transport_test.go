@@ -20,65 +20,7 @@ import (
 func inputRequest(base string, protected bool) *Object {
 	return New("client", New("baseURL", base+"/v1", "apiKey", "fixture-key", "priority", "background"), "params", New("model", "fixture-model", "messages", []any{New("role", "system", "content", "instructions"), New("role", "user", "content", "question"), New("role", "system", "content", "runtime")}, "stream", true, "seed", 7), "protected", protected, "options", New())
 }
-func TestTransportMatchesRealTypeScriptCapture(t *testing.T) {
-	data, err := os.ReadFile("testdata/transport-predecessor.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, _ := j.Decode(data)
-	fixture := obj(value)
-	// Exact final budgeting now makes the existing default output cap explicit.
-	for _, v := range arr(fixture.Get("wire")) {
-		obj(obj(v).Get("body")).Set("max_tokens", float64(32768))
-	}
-	for _, v := range arr(fixture.Get("callbacks")) {
-		obj(v).Set("max_tokens", float64(32768))
-	}
-	var wires, callbacks, chunks []any
-	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _ := io.ReadAll(r.Body)
-		body, _ := j.Decode(data)
-		wires = append(wires, New("path", r.URL.Path, "priority", r.Header.Get("x-inference-priority"), "authorization", r.Header.Get("authorization"), "body", body))
-		switch len(wires) {
-		case 1:
-			w.Header().Set("retry-after-ms", "0")
-			w.WriteHeader(429)
-			_, _ = io.WriteString(w, `{"error":{"message":"busy"}}`)
-		case 2:
-			w.WriteHeader(400)
-			_, _ = io.WriteString(w, `{"error":{"message":"System messages not supported"}}`)
-		default:
-			w.Header().Set("content-type", "text/event-stream")
-			for _, chunk := range arr(fixture.Get("chunks")) {
-				_, _ = io.WriteString(w, "data: "+js(chunk)+"\r\n\r\n")
-			}
-			_, _ = io.WriteString(w, "data: [DONE]\n\n")
-		}
-	})))
-	defer server.Close()
-	input := inputRequest(server.URL, true)
-	obj(input.Get("options")).Set("onRequest", true)
-	err = Execute(context.Background(), input, func(event *Object) error {
-		if event.Get("type") == "chunk" {
-			chunks = append(chunks, event.Get("chunk"))
-		}
-		return nil
-	}, func(event *Object) (*Object, error) {
-		callbacks = append(callbacks, j.Clone(event.Get("request")))
-		return New("request", event.Get("request")), nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, actual := range map[string]any{"wire": wires, "callbacks": callbacks, "chunks": chunks} {
-		if !j.DeepEqual(actual, fixture.Get(name)) {
-			t.Errorf("%s\ngot %s\nwant %s", name, js(actual), js(fixture.Get(name)))
-		}
-	}
-	if got := retryDelay(http.Header{"Retry-After-Ms": []string{"12"}}, 0, true); got != 12*time.Millisecond {
-		t.Fatal(got)
-	}
-}
+
 func TestStreamFramingAndTruncation(t *testing.T) {
 	raw := `{"choices":[{"delta":{"content":"Καλημέρα"},"finish_reason":"stop"}]}`
 	for _, delimiter := range []string{"\n", "\r", "\r\n"} {

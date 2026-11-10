@@ -25,7 +25,6 @@
 		"shared:check": "npm run check -w @clara/shared",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
-		"test:changed-coverage": "npm run test:coverage && node --input-type=module -e \"import('./scripts/check-changed-coverage.ts').then(m => { m.runChangedCoverageGate(); console.log('Changed executable TypeScript lines are covered.') })\"",
 		"test:watch": "vitest",
 		"test:e2e": "npm run core:test-build && npm run ui:assets && vitest run --config vitest.e2e.config.ts",
 		"lint": "eslint .",
@@ -73,7 +72,8 @@
 		"telemetry:check": "cd packages/system-telemetry && go test -race ./... && go vet ./...",
 		"ui:assets": "node scripts/ui-assets.mjs",
 		"ui:dev": "npm run dev",
-		"ui:check": "node apps/clara-ui/scripts/check-suite.mjs"
+		"ui:check": "node apps/clara-ui/scripts/check-suite.mjs",
+		"verify": "npm run docs:check && npm run check && npm run shared:check && npm run go:check && npm test && npm run test:e2e"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

@@ -9,9 +9,7 @@ import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
 import * as mcp from "../integrations/mcp"
 import { testMcpLease } from "../integrations/mcp-test-support"
 import { testToolContext } from "../tools/native-tool-test-support"
-import { createRunToolExposure as originalExposure } from "./tool-exposure"
-import { compareToolPolicyPredecessor } from "./tool-policy-predecessor-comparison"
-const createRunToolExposure = compareToolPolicyPredecessor(originalExposure)
+import { createRunToolExposure } from "./tool-exposure"
 afterEach(() => vi.restoreAllMocks())
 
 const initialTools = ["tools_list", "generate_image", "edit_image"]

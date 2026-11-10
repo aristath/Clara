@@ -141,7 +141,7 @@ worktrees unless the implementation task explicitly calls for one.
 - [x] **M0.4** Capture baseline behavior and predecessor fixtures for auth/profile
       isolation, chat/tool continuation, privacy, queue recovery, deletion, playbooks,
       notifications and browser reconnect. Use controlled external capabilities.
-      [Behavior baseline](go-migration-fixtures.md): source `467a7e28`, reusable
+      [Behavior baseline](development.md#test-isolation): source `467a7e28`, reusable
       coverage for all eight areas and an assembled-app HTTP auth/profile capture.
 
 Exit: the next milestone has an agreed owner and a testable boundary, without
@@ -539,7 +539,7 @@ release record; this document should remain a usable checklist.
 | M0.1 | Complete: baseline established | Application baseline `8ae1ebbd` | Formatting and documentation checks | Physical deletion and native push delivery contracts captured |
 | M0.2                 | Complete: GO migrations - 2; [source inventory](go-migration-inventory.md) | This documentation commit; source baseline `6c51c7c8`      | Clean source/isolation/holistic/simplification cycle; 1292 paths reconciled; docs/format checks          | Documentation only; no application, configuration or canonical data changes                 |
 | M0.3                 | Complete: GO migrations - 1; [host handoff](go-host-handoff.md)            | This documentation commit; source baseline `6c51c7c8`      | Clean source/isolation/holistic/simplification cycle; locked docs/format checks                          | Documentation only; one legacy execution owner specified, no runtime/data/config changes    |
-| M0.4                 | Complete: GO migrations - 2; [behavior baseline](go-migration-fixtures.md) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
+| M0.4                 | Complete: GO migrations - 2; [behavior baseline](development.md#test-isolation) | This commit; source baseline `467a7e28`                    | Clean source/isolation/holistic/simplification cycle; native race, unit/browser and normal commit checks | Disposable state and controlled effects; application behavior unchanged                     |
 | M1                   | Complete; qualification recorded above                                     | `905892a9`                                                 | Four clean source reviews and normal gate                                                                | Prior Go-front-door release verified; superseded by M2.1                                    |
 | M2 | Complete: M2.1-M2.6 | `455c8269` (M2.5) | Native race, unit and browser checks | Shared media owner, normalization/deletion and metrics/diagnostics |
 | M3 | Complete: M3.1-M3.8 | `1d8e46eb` (M3.7/M3.8) | Native race, unit and browser checks | Queue dispatch, deduplication, settlement, background titles and recall |
@@ -550,3 +550,5 @@ release record; this document should remain a usable checklist.
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
+
+Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).

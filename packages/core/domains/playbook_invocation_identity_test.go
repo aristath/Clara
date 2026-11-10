@@ -13,7 +13,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestNativePlaybookStructuredToolsKeepPredecessorInvocationIDs(t *testing.T) {
+func TestPlaybookStructuredToolsKeepInvocationIDs(t *testing.T) {
 	f := nativeScriptFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("identity check dispatched inference") })
 	h := f.pump.x.handler
 	nativePlaybookProcessTransport(t, h, nil)

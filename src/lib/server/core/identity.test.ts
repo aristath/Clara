@@ -115,7 +115,7 @@ describe("file identities", () => {
 		expect(readFileSync(path)).toEqual(bytes)
 		expect(readIdentity("user")?.content).toBe("newer")
 	})
-	it("ignores interrupted temporary writes and recovers a readable predecessor without reusing damaged revision numbers", async () => {
+	it("ignores interrupted temporary writes and recovers the last readable revision without reusing damaged revision numbers", async () => {
 		const { saveIdentity, getIdentity, identityDirectory, readIdentity, identitySnapshot } = await fresh()
 		vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		await saveIdentity("soul", "good", 0)

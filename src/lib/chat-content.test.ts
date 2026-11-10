@@ -173,7 +173,7 @@ describe("imagePartFromAsset", () => {
 				filename: "chart.png",
 				sizeBytes: 2048,
 				url: "/api/assets/asset-1",
-				source: "legacy",
+				source: "unknown-source",
 			}).source,
 		).toBe("upload")
 	})
