@@ -197,10 +197,33 @@ check; HTTP uploads can process media independently of chat runs.
 Check the execution host's existing active-operation observations for uploads,
 codec calls and retained media publication. The private media `activity` query
 also reports active Go media HTTP requests; wait for both counts to reach zero.
-When deployment is authorized:
+For full releases from M5.1 onward, close new chat admission and let accepted
+parents/effects settle. Through Core's protected Unix `/_clara/domains` endpoint,
+send `{"domain":"execution-host","command":"quiesce-background"}` before stopping
+the owners. This stops native automation admissions and drains accepted calendar
+writes while their execution/MCP clients remain available. Quiesce notification
+delivery separately. If the handover is abandoned before shutdown, use
+`resume-background` and restore the separately paused admission/sender state.
+A legacy-only stop does not quiesce these native services.
+
+Distinguish idle supervisor handles from unsettled mutations. Require empty
+canonical work and physical receipt inventories before retiring old owners;
+preserve every accepted payload or pending result. Transfer the existing opaque
+observations, including positive filesystem/calendar guards, to a replacement
+execution owner before starting Core. See the
+[first-cutover procedure](go-automation-runtime-handoff.md#first-production-cutover).
+
+After that quiescence, activate the matching units in their declared order:
 
 ```sh
-systemctl --user restart clara-legacy-core.service clara.service clara-execution.service
+systemctl --user stop clara-legacy-core.service clara.service
+# Capture final opaque observations from the still-live execution owner.
+systemctl --user stop clara-execution.service
+# Install the exact built artifacts and matching units.
+systemctl --user daemon-reload
+systemctl --user start clara-execution.service
+# Restore the captured observations before starting Core.
+systemctl --user start clara.service clara-legacy-core.service
 ```
 
 The units start retained execution before Go Core, then the Node callback host;
@@ -214,6 +237,11 @@ Go-owned foreground model connections. Automation model requests retain their
 original physical identity in the native provider, and calendar synchronization
 reconciles accepted remote writes against its existing pending link. Both services
 start directly in Go Core; restarting the legacy Node host does not stop them.
+A ready replacement legacy helper can restore its predecessor's helper-scoped
+playbook/chat drain. It cannot reopen an actual Core shutdown or clear an
+independent operator admission pause. Include public admission in release proof:
+malformed chat input should reach ordinary HTTP 400 validation, without admitting
+real work, rather than return a drain-related 503.
 
 The host and retained execution toolbox both need ICU 78's `libicui18n`, `libicuuc`
 and `libicudata` runtime libraries. Provision them before activating the native
@@ -228,9 +256,10 @@ separate release operations; see their guides.
 
 ### Restart and rollback
 
-For an ordinary full application release, the three-unit restart command above
-stops Node, Go Core and retained execution in that order, then starts them in
-reverse order. This also ensures changed native execution and TS builds are loaded. `systemctl --user restart clara.service` is a Go-only
+For a full application release, the ordered commands above keep retained
+execution alive until final observations are captured, then start its replacement
+and restore those observations before Core. This also loads the matching native
+execution and TS builds. `systemctl --user restart clara.service` is a Go-only
 operation: accepted physical actions keep their handles and clients reconnect. Do not use
 that operation as a substitute for activating a changed legacy build.
 

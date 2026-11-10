@@ -382,10 +382,15 @@ helpers and generation paths. Remove the temporary legacy execution adapter.
 Prepare independent items in parallel with M3/M4 if owners are coordinated. Move
 timers only after their effect endpoints and state owners are ready.
 
-- [ ] **M5.1** Move automations' callback/event bridge, runtime supervisor and user
+- [x] **M5.1** Move automations' callback/event bridge, runtime supervisor and user
       scheduling. Move calendar provider/MCP synchronization and its recovery loop.
       Reuse native rule, event and calendar decisions; transfer each dispatcher once.
-      Implementation and qualification in progress; predecessor `73ba2c47`.
+      Complete: runtime `06e73ee9` was built and verified; predecessor `73ba2c47`.
+      Four final reviews and normal Go/type/lint/docs/build gates, 3,258 unit and
+      166 browser tests passed. Controlled process-loss tests preserve accepted
+      model/calendar identities. Native automation, memory recall and helper
+      admission recovery were verified. Task cleanup is complete.
+      See [ownership, qualification and live proof](go-automation-runtime-handoff.md).
 - [ ] **M5.2** Move autonomy and follow-up timers, live-busy observations and chat
       launch, then inner-voice model/chat execution. Preserve privacy, source-bound
       contributions, fairness, cancellation and resumed work.

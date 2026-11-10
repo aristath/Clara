@@ -1,13 +1,12 @@
 # Automation and calendar runtime handoff
 
-M5.1 is in progress. The pinned TypeScript predecessor is `73ba2c47`.
-This document describes the candidate; it does not claim integration, deployment
-or completion. Follow the [roadmap](go-migration-roadmap.md) and
+M5.1 is complete. Runtime release `06e73ee9` was built, activated and verified.
+The pinned TypeScript predecessor is `73ba2c47`. Follow the [roadmap](go-migration-roadmap.md) and
 [durability rule](../.cursor/rules/durability.mdc).
 
 ## Ownership
 
-| Capability                                                     | Candidate owner                                                      | Canonical state / continuation                                                   |
+| Capability                                                     | Owner                                                      | Canonical state / continuation                                                   |
 | -------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Rule validation, scheduling, evaluation, approvals and history | Existing `packages/automations`, composed by Core                    | Existing per-profile automation records and prepared frames                      |
 | Runtime and user discovery                                     | Existing automation runtime with direct Core integrations            | Existing event outboxes, run snapshots and effects                               |
@@ -24,7 +23,7 @@ stores retain their explicit identities.
 
 No canonical formats, additional queues, journals or execution authorities are
 introduced. Shared filesystem operations remain with existing storage owners.
-The old automation callback mailbox is removed from the candidate.
+The old automation callback mailbox is removed.
 
 ## Lifetime and recovery
 
@@ -90,7 +89,7 @@ operator handoff through the existing observation API, not a new runtime store.
 An existing remote-provider outage remains visible and retries normally after
 the handoff. It does not authorize clearing links, pending writes or configuration.
 
-## Qualification so far
+## Qualification and release
 
 1. The unchanged predecessor contract group passed 83 TypeScript tests before
    implementation. Its sources and hashes are retained separately.
@@ -112,6 +111,10 @@ the handoff. It does not authorize clearing links, pending writes or configurati
    original answer, publishes it once and drains its receipt with one model
    request. Both children have no programs available on `PATH`.
 
+8. `TestNativeCalendarReconcilesAcceptedWriteAfterCoreProcessLossWithoutNode`
+   kills Core after a controlled provider accepts its write. Replacement
+   reconciles the original pending identity without repeating the remote write.
+
 The production TS calendar service is removed. Its 25 unchanged reconciliation
 assertions remain in a test-only controlled-provider driver to the native owner.
 Remaining event/todo TS callers carry data; native writes wake the runtime.
@@ -122,7 +125,22 @@ covered by independent captured native traces and explicit native integration
 assertions. Schema and actual tool/Core replacement assertions remain in
 `automation-native.test.ts`.
 
-These checks are partial qualification. Remaining work includes broader
-integration/recovery checks, four clean
-reviews on the same integrated candidate, normal repository gates, concurrent
-handoff reconciliation, release, verification and task cleanup. M5.1 stays open.
+All four reviews (predecessor, isolated, holistic and simplification) were clear
+on final tree `a3c316fc9e95ac546564c7eb588b80f28252c1ed`. Normal hooks passed
+Go race/vet, types, lint, documentation, build, 3,258 unit tests and 166 browser
+tests. Two existing unit tests and one existing browser test remain skipped;
+no skips or deadline increases were added for this migration.
+
+The combined release preserves tokenizer/tool exposure, immutable recall versions
+and Songya lookup fixes. Replacement helper readiness restores only its
+predecessor's scoped drain; independent operator pauses and actual Core shutdown
+stay closed. Native automation and calendar lifetimes remain independent of that
+helper.
+
+The handover preserved configuration, customized workflows, memory source records
+and pending identities. Brief verification covered exact artifacts, health,
+public admission, served assets, a controlled record-only automation observation,
+calendar recovery state and retained recall. It made no notification, inference
+or remote calendar mutation. Task cleanup is complete.
+
+M5.2 and the other unfinished roadmap items remain open.
