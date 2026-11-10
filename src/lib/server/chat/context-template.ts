@@ -13,7 +13,7 @@ export type ContextMode = keyof typeof CONTEXT_TEMPLATE_FILES
 export interface ContextTemplate {
 	text: string
 	source: ContextTemplateSource
-	render: (values: ContextValues, part?: "header" | "runtime" | "newThought") => string
+	render: (values: ContextValues, part?: "header" | "runtime" | "conversationNote" | "newThought") => string
 }
 export class ContextTemplateError extends Error {
 	constructor(message: string, options?: ErrorOptions) {

@@ -1,6 +1,7 @@
 {
 	"subconsciousEnabled": true,
 	"contextSize": 0,
+	"recentHistoryPercent": 2.5,
 	"innerVoiceModel": "subconcious",
 	"presenceContextMessages": 5,
 	"chatCompaction": {

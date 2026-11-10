@@ -188,8 +188,8 @@ func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *
 	}
 	fields.Set("messageIds", []any{float64(1)})
 	value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
-	if err != nil || strings.Contains(string(j.Encode(value)), "Fresh Second source") {
-		t.Fatal("unselected source leaked", value, err)
+	if err != nil || !strings.Contains(string(j.Encode(value)), "Fresh Second source") {
+		t.Fatal("retained memory disappeared when its source left recent history", value, err)
 	}
 }
 

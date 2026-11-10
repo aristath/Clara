@@ -35,7 +35,7 @@ func TestNativeForegroundKeepsRequestControlsAcrossToolContinuations(t *testing.
 				t.Fatal(err)
 			}
 			settings := objectValue(h.setting("user-1", "load-device", nil).Get("result"))
-			settings.Merge(j.New("reasoningLevels", []any{"off", "low", "high"}, "defaultReasoningEffort", "high"))
+			settings.Merge(j.New("reasoningLevels", []any{"off", "low", "high"}, "defaultReasoningEffort", "high", "recentHistoryPercent", 0))
 			if mode == "unknown-metadata" {
 				// The provider lists queue-model only. This selected model has no
 				// known context size, so admission must use the existing fallback.

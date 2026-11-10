@@ -14,6 +14,7 @@ type chatMessages struct {
 	c                          *chatExecutionContext
 	current, active, transient []any
 	references                 map[*j.Object]any
+	activeSources              map[any]bool
 	omitted                    float64
 }
 
@@ -51,6 +52,14 @@ func newChatMessages(c *chatExecutionContext) *chatMessages {
 }
 
 func (s *chatMessages) append(messages []any, reference any, transient bool) {
+	// Source groups produced during this accepted run are current work, not
+	// optional history. Protect their paired tool protocol even at a zero target.
+	if id := objectValue(reference).Get("messageId"); id != nil {
+		if s.activeSources == nil {
+			s.activeSources = map[any]bool{}
+		}
+		s.activeSources[id] = true
+	}
 	for _, value := range messages {
 		if reference != nil {
 			s.references[objectValue(value)] = reference
@@ -119,12 +128,12 @@ func (s *chatMessages) prepare(window float64, tools []any, newThought bool) (*j
 		ref := objectValue(s.references[message])
 		refs = append(refs, ref)
 		id := ref.Get("messageId")
-		if slices.Contains(s.active, value) || slices.Contains(s.transient, value) || id != nil && (slices.Contains(values(c.assembled.Get("requestMessageIds")), id) || newThought && id == c.body.Get("newThoughtMessageId")) {
+		if slices.Contains(s.active, value) || slices.Contains(s.transient, value) || id != nil && (s.activeSources[id] || slices.Contains(values(c.assembled.Get("requestMessageIds")), id) || newThought && id == c.body.Get("newThoughtMessageId")) {
 			protected = append(protected, float64(index))
 		}
 	}
 	selected, err := c.h.selectSystemContext(c.ctx, c.user, j.New("frame", c.frame, "directory", c.directory, "sessionId", c.session, "settings", c.settings, "refreshObservations", true,
-		"recallState", c.assembled.Get("recallState"), "messages", s.current, "options", j.New("tools", tools, "tokenLimit", window-chatcontext.Margin(window)-reserved, "protectedIndices", protected, "identities", identities, "references", refs, "recollections", c.assembled.Get("recollections"))))
+		"recallState", c.assembled.Get("recallState"), "messages", s.current, "options", j.New("tools", tools, "tokenLimit", window-chatcontext.Margin(window)-reserved, "protectedIndices", protected, "identities", identities, "references", refs, "recollections", c.assembled.Get("recollections"), "stableRecollections", true, "historyTokenLimit", window*historyPercent(c.settings)/100)))
 	if err != nil {
 		return nil, err
 	}

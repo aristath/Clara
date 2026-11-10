@@ -48,7 +48,8 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 		})
 		const header = frame.render()
 		const runtime = frame.runtime!()
-		const text = header + "\n" + runtime
+		const note = frame.conversationNote!()
+		const text = header + "\n" + note + "\n" + runtime
 		expect(text).not.toContain("Today's date and time is")
 		expect(frame.snapshot.values?.SOUL).toBe("SOUL_MARKER")
 		for (const marker of [
@@ -66,7 +67,7 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			expect(text).toContain(marker)
 		for (const marker of ["ROOM_MARKER", "EVENT_MARKER", "TODO_MARKER", "OWN_NOTE_MARKER"]) {
 			expect(header).not.toContain(marker)
-			expect(runtime).toContain(marker)
+			expect(marker === "OWN_NOTE_MARKER" ? note : runtime).toContain(marker)
 		}
 		expect(text).not.toContain("TAXONOMY_MARKER")
 		expect(text).toContain("Songya holds lasting memories across conversations")

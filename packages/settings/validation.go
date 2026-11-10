@@ -135,6 +135,16 @@ func validateDevice(v any, microphones int) *j.Object {
 		}
 		out.Set("contextSize", r.Get("contextSize"))
 	}
+	if r.Has("recentHistoryPercent") {
+		n := r.Get("recentHistoryPercent")
+		if s, ok := n.(string); ok && j.Trim(s) != "" {
+			n = jsNumber(s)
+		}
+		if !finite(n) || number(n) < 0 || number(n) > 100 {
+			fail("recentHistoryPercent must be between 0 and 100")
+		}
+		out.Set("recentHistoryPercent", n)
+	}
 	if r.Has("memoryContext") && object(r.Get("memoryContext")) == nil {
 		fail("memoryContext must be an object")
 	}
@@ -288,6 +298,9 @@ func validateUser(v any, workspace string) *j.Object {
 	if r.Has("contextSize") || r.Has("memoryContext") {
 		fail("contextSize and memoryContext are shared device settings; save them through /api/settings/device")
 	}
+	if r.Has("recentHistoryPercent") {
+		fail("recentHistoryPercent is a shared device setting; save it through /api/settings/device")
+	}
 	path := j.Trim(stringValue(r.Get("workspace"), "workspace"))
 	if path == "" {
 		path = workspace
@@ -352,6 +365,9 @@ func parseDevice(data []byte) *j.Object {
 		fail("Device settings must contain a JSON object")
 	}
 	o := object(v)
+	if s, ok := o.Get("recentHistoryPercent").(string); ok && j.Trim(s) != "" {
+		o.Set("recentHistoryPercent", jsNumber(s))
+	}
 	checkFields(o, fields, "")
 	if a, ok := o.Get("mcpServers").([]any); ok {
 		schema := j.New("title", "string", "group", "string", "description", "string", "transport", "string", "command", "string", "url", "string", "args", "strings", "env", "stringRecord", "headers", "stringRecord")

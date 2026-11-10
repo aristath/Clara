@@ -348,6 +348,9 @@ func deviceFrom(raw *j.Object) *j.Object {
 			out.Set(key, in.Get(key))
 		}
 	}
+	if n := in.Get("recentHistoryPercent"); finite(n) && number(n) >= 0 && number(n) <= 100 {
+		out.Set("recentHistoryPercent", n)
+	}
 	if s := j.Trim(text(in.Get("innerVoiceModel"))); s != "" {
 		out.Set("innerVoiceModel", s)
 	}

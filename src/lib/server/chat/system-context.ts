@@ -51,6 +51,7 @@ export interface SystemContextFrame {
 	snapshot: SystemContextSnapshot
 	template: ContextTemplateSource
 	newThought?: string
+	conversationNote?: () => string
 	runtime?: (omittedMessages?: number) => string
 	render: (omittedMessages?: number) => string
 }
@@ -62,6 +63,7 @@ export function createSystemContextFrame(snapshot: SystemContextSnapshot): Syste
 		snapshot,
 		template: snapshot.template.source,
 		newThought: snapshot.newThought ? render("newThought") : undefined,
+		conversationNote: () => render("conversationNote"),
 		runtime: (omitted = 0) => render("runtime", omitted),
 		render: (omitted = 0) => render("header", omitted),
 	}

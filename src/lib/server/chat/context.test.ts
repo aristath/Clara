@@ -112,7 +112,7 @@ async function buildSystemPrompt(
 
 describe("chat context", () => {
 	it.each([0, 3, 10])(
-		"explains the configured compaction window and exact original retrieval (%i)",
+		"explains whole-message recent context and exact original retrieval regardless of legacy compaction window (%i)",
 		async (recentMessages) => {
 			const prompt = await buildSystemPrompt({
 				settings: { ...settings, chatCompaction: { ...resolveChatCompaction(), recentMessages } },
@@ -122,9 +122,7 @@ describe("chat context", () => {
 				sessionId: "chat",
 			})
 			expect(prompt).toContain(
-				recentMessages === 0
-					? "Any prepared transcript message"
-					: `Your latest ${recentMessages} transcript messages`,
+				"Recent context retains whole messages with their original visible wording within a token allowance.",
 			)
 			expect(prompt).toContain("Use read_chat_messages with session_id and message_ids")
 		},

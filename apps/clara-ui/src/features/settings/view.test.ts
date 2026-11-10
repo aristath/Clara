@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
-import { settingsEqual } from "./view"
+import { coreSoul, deviceSettingsFromSettings } from "@clara/shared"
+import { payloadFromDraft, draftFromSettings, settingsEqual } from "./view"
 it("recognizes published JSON field-order changes while retaining ordered compositions and edits", () => {
 	expect(
 		settingsEqual(
@@ -15,4 +16,15 @@ it("recognizes published JSON field-order changes while retaining ordered compos
 	expect(settingsEqual({ enabled: false }, { enabled: true })).toBe(false)
 	expect(settingsEqual({ body: "a\nb" }, { body: "ab" })).toBe(false)
 	expect(settingsEqual({ é: 1, é: 2 }, { é: 2, é: 1 })).toBe(true)
+})
+
+it("keeps the fractional shared history allowance through draft and device serialization", () => {
+	const settings = { llmBaseUrl: "", llmApiKey: "", defaultModel: "fixture", workspace: "", mcpServers: [] }
+	const draft = draftFromSettings(settings, { soul: "", user: "", soulDefinition: coreSoul("") })
+	expect(draft.recentHistoryPercent).toBe(2.5)
+	draft.recentHistoryPercent = 1.25
+	const payload = payloadFromDraft(draft)
+	expect(payload.device.recentHistoryPercent).toBe(1.25)
+	expect(deviceSettingsFromSettings({ ...settings, ...payload.device }).recentHistoryPercent).toBe(1.25)
+	expect(payload.preferences).not.toHaveProperty("recentHistoryPercent")
 })

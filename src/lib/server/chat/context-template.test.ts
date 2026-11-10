@@ -139,8 +139,9 @@ describe("context template contract", () => {
 			],
 			{ tokenLimit: 350 },
 		)
-		expect(result.messages[0].content).toContain("Omitted 1 older entries")
-		expect(result.messages.map((m) => m.role)).toEqual(["system", "user"])
+		expect(result.messages[0].content).not.toContain("Omitted")
+		expect(result.messages.at(-1)?.content).toContain("Omitted 1 older entries")
+		expect(result.messages.map((m) => m.role)).toEqual(["system", "user", "system"])
 		expect(result.safetyTokens).toBeLessThan(350)
 	})
 })
@@ -232,11 +233,12 @@ it.each(["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY
 		}
 		expect(template.render(populated)).toBe(template.render(base))
 		const runtime = template.render(populated, "runtime")
-		for (const marker of ["TODO_VALUE", "EVENT_VALUE", "PRESENCE_AND_WEATHER_VALUE", "NOTE_VALUE"])
+		for (const marker of ["TODO_VALUE", "EVENT_VALUE", "PRESENCE_AND_WEATHER_VALUE"])
 			expect(runtime).toContain(marker)
-		expect(runtime).not.toContain("12 older context entries")
+		expect(template.render(populated, "conversationNote")).toContain("NOTE_VALUE")
+		expect(runtime).toContain("12 older context entries")
 		expect(runtime).not.toContain("LISTENING_VALUE")
-		expect(template.render(populated)).toContain("12 older context entries")
+		expect(template.render(populated)).not.toContain("12 older context entries")
 		if (file === "CONTEXT.md") expect(template.render(populated)).toContain("LISTENING_VALUE")
 		const absent = template.render({ ...base, TODOS: "", EVENTS: "", WORKING_MEMORY: "" })
 		expect(absent).toBe(template.render(populated))
@@ -258,10 +260,15 @@ it.each(["CONTEXT.md", "CONTEXT_SUBCONSCIOUS.md", "CONTEXT_SUBCONSCIOUS_AUTONOMY
 			"No calendar events included",
 			"No conversation note included",
 		])
-			expect(emptyRuntime).toContain(notice)
-		const tool = template.render({ ...populated, IS_CHAT: false, TODOS_AVAILABLE: false, EVENTS_AVAILABLE: false })
-		expect(tool).toContain(file === "CONTEXT.md" ? "The conversation note holds" : "My conversation note holds")
-		expect(template.render({ ...populated, IS_CHAT: false }, "runtime")).toContain("NOTE_VALUE")
+			expect(emptyRuntime + template.render({ ...base, WORKING_MEMORY: "" }, "conversationNote")).toContain(
+				notice,
+			)
+		const tool = template.render(
+			{ ...populated, IS_CHAT: false, TODOS_AVAILABLE: false, EVENTS_AVAILABLE: false },
+			"conversationNote",
+		)
+		expect(tool).toContain(file === "CONTEXT.md" ? "The conversation note follows" : "My conversation note holds")
+		expect(template.render({ ...populated, IS_CHAT: false }, "conversationNote")).toContain("NOTE_VALUE")
 	},
 )
 

@@ -76,6 +76,10 @@ func TestTypeScriptPredecessor(t *testing.T) {
 					parent.Set(text(keys[len(keys)-1]), j.Clone(patch.Get("value")))
 				}
 			}
+			// The recent-history allowance is the sole new device default.
+			if query.Get("op") == "project-device" {
+				object(expectedValue).Set("recentHistoryPercent", 2.5)
+			}
 			expected, err := j.DecodeSpecialNumbers(expectedValue, array(c.Get("resultNumbers")))
 			if err != nil {
 				t.Fatal(err)
@@ -113,7 +117,11 @@ func TestTypeScriptPersistedWrites(t *testing.T) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			publishOK(t, s, prepare(t, s, text(q.Get("op")), q.Get("value")))
 			for kind, path := range map[string]string{"device": s.DevicePath, "user": s.UserPath} {
-				expected, _ := j.Canonical(c.Get(kind))
+				want := j.Clone(c.Get(kind))
+				if kind == "device" {
+					object(want).Set("recentHistoryPercent", 2.5)
+				}
+				expected, _ := j.Canonical(want)
 				actual, _ := j.Canonical(decode(mustRead(t, path)))
 				if actual != expected {
 					t.Fatalf("%s persisted output differs", kind)
@@ -124,7 +132,9 @@ func TestTypeScriptPersistedWrites(t *testing.T) {
 				t.Fatal(err)
 			}
 			a, _ := j.Canonical(value)
-			b, _ := j.Canonical(c.Get("effective"))
+			expected := object(j.Clone(c.Get("effective")))
+			expected.Set("recentHistoryPercent", 2.5)
+			b, _ := j.Canonical(expected)
 			if a != b {
 				t.Fatalf("effective output differs: %s vs %s", a, b)
 			}

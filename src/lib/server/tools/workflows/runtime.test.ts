@@ -234,8 +234,8 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 		if (step === 0) delta = call("tools_list", { group: "images" }, step)
 		else if (step === 1) delta = call("generate_image", { prompt: "sample" }, step)
 	} else if (prompt.startsWith("repeat-media")) {
-		if (users.length === 1 && step === 0) delta = call("tools_list", { group: "images" }, step)
-		else if (users.length === 1 && step === 1)
+		if (prompt.startsWith("repeat-media 0\n") && step === 0) delta = call("tools_list", { group: "images" }, step)
+		else if (prompt.startsWith("repeat-media 0\n") && step === 1)
 			delta = call(
 				"generate_image",
 				{
@@ -243,7 +243,7 @@ async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompl
 				},
 				step,
 			)
-	} else if (prompt.startsWith("repeat-followup") && users.length === 1) {
+	} else if (prompt.startsWith("repeat-followup 0\n")) {
 		const followup = request.messages.some(
 			(message) => typeof message.content === "string" && message.content.includes("test action failed"),
 		)
@@ -662,16 +662,13 @@ it("keeps repeat child results separate with waiting image generation", async ()
 	expect(rows[0].result?.data?.child_job_ids).toHaveLength(1)
 	expect(rows[1].result?.attachments).toBeUndefined()
 	expect(rows[1].result?.data?.child_job_ids).toEqual([])
-	const secondRequest = requests.find(
-		(request) =>
-			request.messages.filter(
-				(message) =>
-					message.role === "user" && !isRuntimeObservation(message) && typeof message.content === "string",
-			).length === 2,
+	const secondRequest = requests.find((request) =>
+		request.messages.some(
+			(message) => message.role === "user" && promptText(message).startsWith("repeat-media 1\n"),
+		),
 	)!
-	expect(secondRequest.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n")).toContain(
-		'"kind":"tool_result","name":"generate_image"',
-	)
+	// Earlier iterations may fall outside the configured history allowance.
+	expect(secondRequest).toBeDefined()
 	expect(
 		secondRequest.messages.some(
 			(message) =>

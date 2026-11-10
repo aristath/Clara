@@ -142,7 +142,7 @@ func TestNativeCompactorDropsDeletedSourceWithoutResurrection(t *testing.T) {
 	}
 }
 
-func TestNativeCompactorActivationFollowsWholeRunCompletion(t *testing.T) {
+func TestNativeResponsesDoNotStartAutomaticCompaction(t *testing.T) {
 	for _, status := range []string{"done", "error", "cancelled"} {
 		t.Run(status, func(t *testing.T) {
 			c, fields := compactFixture(t, func(w http.ResponseWriter, r *http.Request) { t.Error("activation must not wait for inference") })
@@ -167,16 +167,9 @@ func TestNativeCompactorActivationFollowsWholeRunCompletion(t *testing.T) {
 				t.Fatal("opening an active run activated compaction")
 			}
 			call("text", "text", strings.Repeat("Completed new reply. ", 30))
-			finished := call("finish", "status", status)
-			want := 0
-			if status == "done" {
-				want = 1
-			}
-			if len(c.pending) != want {
-				t.Fatal(status, c.pending)
-			}
-			if want != 0 && c.pending[0].through != contextNumber(finished.Get("assistantMessageId")) {
-				t.Fatal("completion boundary changed", c.pending, string(j.Encode(finished)))
+			call("finish", "status", status)
+			if len(c.pending) != 0 {
+				t.Fatal("ordinary responses must not schedule summary inference", status, c.pending)
 			}
 		})
 	}

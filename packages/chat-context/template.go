@@ -133,6 +133,15 @@ func (t *ContextTemplate) Render(values *Object, part string) string {
 					section = "newThought"
 				case "RUNTIME_CONTEXT":
 					section = "runtime"
+					for _, parent := range parts {
+						if parent == "conversationNote" {
+							section = ""
+						}
+					}
+				case "WORKING_MEMORY_AVAILABLE":
+					section = "conversationNote"
+				case "OMITTED_MESSAGES":
+					section = "runtime"
 				}
 			}
 			sections = append(sections, section != "")

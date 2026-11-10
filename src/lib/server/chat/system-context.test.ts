@@ -158,8 +158,8 @@ it("keeps permitted guidance stable while TODOs, events and the note become empt
 		expect(cleared.render()).toBe(empty.render())
 		for (const marker of ["TODO_ENTRY", "EVENT_ENTRY", "NOTE_ENTRY"]) {
 			expect(filled.render()).not.toContain(marker)
-			expect(filled.runtime!()).toContain(marker)
-			expect(cleared.runtime!()).not.toContain(marker)
+			expect(marker === "NOTE_ENTRY" ? filled.conversationNote!() : filled.runtime!()).toContain(marker)
+			expect(cleared.runtime!() + cleared.conversationNote!()).not.toContain(marker)
 		}
 		expect(empty.runtime!()).toContain("No overdue reminders or reminders due in the next 24 hours.")
 		expect(empty.runtime!()).toContain("No calendar events included in this request.")
@@ -203,7 +203,7 @@ it.each(["chat", "inner_thought", "inner_autonomy"] as const)(
 			})
 			expect(frame.render()).not.toContain("Things I wanted to remember")
 			expect(frame.render()).not.toContain("The conversation note holds")
-			expect(frame.runtime!()).not.toContain("PRIVATE_NOTE_MARKER")
+			expect(frame.runtime!() + frame.conversationNote!()).not.toContain("PRIVATE_NOTE_MARKER")
 			expect(frame.runtime!()).not.toContain("Shared TODO reminders")
 			expect(frame.runtime!()).not.toContain("DENIED_TODO_MARKER")
 		} finally {
@@ -226,12 +226,12 @@ it("keeps note guidance available to a permitted scoped tool request even withou
 	const input = { kind: "tool" as const, settings, workspace: "/tmp", exposure }
 	const empty = await prepareSystemContext({ ...input, workingMemory: "" })
 	const filled = await prepareSystemContext({ ...input, workingMemory: "TOOL_NOTE_MARKER" })
-	expect(empty.render()).toContain("The conversation note holds")
+	expect(empty.conversationNote!()).toContain("The conversation note follows")
 	expect(empty.render()).not.toContain("Things I wanted to remember")
 	expect(empty.render()).not.toContain("# Events")
 	expect(filled.render()).toBe(empty.render())
-	expect(filled.runtime!()).toContain("TOOL_NOTE_MARKER")
-	expect(empty.runtime!()).toContain("No conversation note included in this request.")
+	expect(filled.conversationNote!()).toContain("TOOL_NOTE_MARKER")
+	expect(empty.conversationNote!()).toContain("No conversation note included in this request.")
 })
 
 it("uses the next template on successive generations while preserving the prior frame and provenance", async () => {
@@ -364,7 +364,12 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 				"edit_image",
 			])
 			expect(messages).toEqual(original)
-			expect(request.messages[1]).toEqual(original[1])
+			const userIndex = request.messages.findIndex((message) => message.role === "user")
+			expect(request.messages[userIndex]).toEqual(original[1])
+			if (frame.conversationNote!()) {
+				expect(request.messages[1]).toMatchObject({ role: "system", name: "conversation_note" })
+				expect(userIndex).toBe(2)
+			} else expect(userIndex).toBe(1)
 			expect((await prepareSystemContext({ ...input, toolsEnabled: false })).render()).not.toContain(
 				'["tools_list"]',
 			)

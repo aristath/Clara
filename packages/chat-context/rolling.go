@@ -155,7 +155,7 @@ func rolling(messages []any, options *Object, count TokenCounter) (*Object, erro
 	}
 	tools := array(options.Get("tools"))
 	if count != nil {
-		return selectCounted(messages, groups, memories, tools, limit, count)
+		return selectCounted(messages, groups, memories, tools, limit, count, options)
 	}
 	toolsCost := Estimate(nil, tools, "safety")
 	essential := toolsCost
@@ -185,6 +185,9 @@ func rolling(messages []any, options *Object, count TokenCounter) (*Object, erro
 			if len(g.messages) == 0 || g.messageID == nil {
 				continue
 			}
+			if options.Get("stableRecollections") == true {
+				continue
+			}
 			for _, v := range memories[g.messageID] {
 				m := object(v)
 				id, version := text(m.Get("id")), RecollectionKey(m)
@@ -206,7 +209,13 @@ func rolling(messages []any, options *Object, count TokenCounter) (*Object, erro
 				seen[id] = version
 			}
 		}
-		return out, omissions, cost
+		out, prefixOmissions := stableContextPrefix(out, options, -1)
+		for _, p := range out {
+			if p.message.Get("name") == "conversation_note" || options.Get("stableRecollections") == true && p.memoryReference != nil {
+				cost += Estimate([]any{p.message}, nil, "safety")
+			}
+		}
+		return out, append(omissions, prefixOmissions...), cost
 	}
 	current, omissions, cost := render()
 	omitted := 0

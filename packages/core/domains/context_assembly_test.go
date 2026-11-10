@@ -45,7 +45,7 @@ func TestNativeAssemblyReadsCanonicalSourcesAndPreservesReferences(t *testing.T)
 	}
 }
 
-func TestNativeAssemblyAppliesStoredViewsWithoutChangingCanonicalHistory(t *testing.T) {
+func TestNativeAssemblyIgnoresStoredSummariesWithoutChangingCanonicalHistory(t *testing.T) {
 	h, fields := recallFixture(t)
 	h.appRoot = contextApp(t)
 	chat, err := h.contextDocument(fields)
@@ -76,7 +76,7 @@ func TestNativeAssemblyAppliesStoredViewsWithoutChangingCanonicalHistory(t *test
 	}
 	for _, recent := range []float64{0, 10, 30} {
 		compaction := setting.Copy().Merge(j.New("recentMessages", recent))
-		input := fields.Copy().Merge(j.New("frame", assemblyFrame(), "settings", j.New("contextSize", 262144, "memoryContext", j.New("enabled", false), "chatCompaction", compaction)))
+		input := fields.Copy().Merge(j.New("frame", assemblyFrame(), "settings", j.New("contextSize", 262144, "recentHistoryPercent", 100, "memoryContext", j.New("enabled", false), "chatCompaction", compaction)))
 		for _, variant := range []string{"normal", "recipe", "new-thought"} {
 			candidate := input.Copy()
 			if variant == "recipe" {
@@ -90,7 +90,7 @@ func TestNativeAssemblyAppliesStoredViewsWithoutChangingCanonicalHistory(t *test
 				t.Fatal(recent, variant, err)
 			}
 			wire, refs := values(result.Get("cleanMessages")), values(result.Get("references"))
-			compacted := recent < 13 && variant == "normal"
+			compacted := false
 			if len(wire) != 26 || objectValue(wire[1]).Get("content") != map[bool]string{true: "Short.", false: original}[compacted] || objectValue(refs[0]).Get("compacted") != compacted {
 				t.Fatal(recent, variant, string(j.Encode(result)))
 			}
@@ -157,7 +157,7 @@ func TestNativeAssemblyPreservesSelectedReasoningAndOriginalProcedure(t *testing
 				}
 				messages := values(thought.Get("cleanMessages"))
 				last := objectValue(messages[len(messages)-1])
-				if last.Get("reasoning") != "An open question" || last.Get("content") != strings.Repeat("Selected answer. ", 60) || strings.Contains(string(j.Encode(messages)), "Old thinking") || strings.Contains(string(j.Encode(ordinary.Get("cleanMessages"))), `"reasoning":`) || !strings.Contains(string(j.Encode(ordinary.Get("cleanMessages"))), "Compact answer.") {
+				if last.Get("reasoning") != "An open question" || last.Get("content") != strings.Repeat("Selected answer. ", 60) || strings.Contains(string(j.Encode(messages)), "Old thinking") || strings.Contains(string(j.Encode(ordinary.Get("cleanMessages"))), `"reasoning":`) || strings.Contains(string(j.Encode(ordinary.Get("cleanMessages"))), "Compact answer.") {
 					t.Fatal("selected reasoning leaked, disappeared or replaced its original answer", string(j.Encode(thought)), string(j.Encode(ordinary)))
 				}
 			}

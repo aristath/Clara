@@ -99,7 +99,7 @@ func (f *SystemContextFrame) project(input []any, options *Object, count TokenCo
 				all = append(all, New("role", "system", "name", "clara_control", "content", content))
 			}
 		}
-		selected, err := rolling(all, options.Copy().Merge(New("protectedIndices", protected)), count)
+		selected, err := rolling(all, options.Copy().Merge(New("protectedIndices", protected, "conversationNote", f.Render("conversationNote", 0, compact))), count)
 		if err != nil {
 			if !compact && f.CompactValues != nil && err.Error() == "System instructions, tools and the current request exceed the rolling context budget" {
 				compact = true

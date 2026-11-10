@@ -265,8 +265,7 @@ func (h *Handler) conversationRoute(r *http.Request, user string) (int, any, err
 	switch endpoint {
 	case "compaction":
 		if r.Method == "POST" {
-			queued, err := h.scheduleCompaction(compactEntry{user: user, directory: stringValue(fields.Get("directory")), session: stringValue(fields.Get("sessionId"))})
-			return 202, j.New("queued", queued), err
+			return 202, j.New("queued", false), nil
 		}
 	case "export":
 		return h.conversationExport(r, fields, session)
