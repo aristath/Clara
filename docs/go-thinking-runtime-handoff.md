@@ -4,8 +4,8 @@ Status: **implementation and qualification in progress; not released**.
 M5.2 remains unchecked in the [roadmap](go-migration-roadmap.md).
 The immutable TS comparison baseline is `3f020c05dc3734816035b4da5c181622a475782c`.
 The isolated implementation is committed as `b12e7b55`. Integration includes
-main through `677f950e`, preserving its recent-history context behavior and test
-cleanup. Integrated reviews, checks and deployment remain pending.
+main through `ab7ccbf5`, preserving its recent-history context, recalled-memory
+cleanup and test cleanup. Integrated reviews, checks and deployment remain pending.
 
 ## Ownership
 

@@ -17,12 +17,13 @@ import (
 )
 
 // Recall is disposable context, never a second memory store. The cache only
-// retains source-checked evidence without rewriting earlier model messages.
+// retains source-checked evidence between user-message cleanup boundaries.
 type contextRecall struct {
-	key      string
-	sources  map[float64]string
-	memories map[float64][]any
-	notice   string
+	key           string
+	sources       map[float64]string
+	memories      map[float64][]any
+	notice        string
+	userMessageID float64
 }
 
 // Opaque state travels with the existing run so replacing Core cannot discard
@@ -32,7 +33,7 @@ func (cached contextRecall) snapshot() *j.Object {
 	for id, source := range cached.sources {
 		messages = append(messages, []any{id, source, cached.memories[id]})
 	}
-	return j.New("key", cached.key, "messages", messages, "notice", cached.notice)
+	return j.New("key", cached.key, "messages", messages, "notice", cached.notice, "userMessageId", cached.userMessageID)
 }
 
 func restoreContextRecall(state *j.Object, key string) contextRecall {
@@ -40,6 +41,7 @@ func restoreContextRecall(state *j.Object, key string) contextRecall {
 	if state.Get("key") != key {
 		return cached
 	}
+	cached.userMessageID = contextNumber(state.Get("userMessageId"))
 	for _, entry := range values(state.Get("messages")) {
 		row := values(entry)
 		if len(row) != 3 {
@@ -162,7 +164,7 @@ func (h *Handler) recallMessages(input, chat *j.Object) ([]*j.Object, error) {
 	return result, nil
 }
 
-// Keep emitted evidence immutable. Source anchors are layout positions; refreshed
+// Within a user turn, keep emitted evidence immutable. Source anchors are layout positions; refreshed
 // record versions and confirmed withdrawals are appended at the current carrier.
 func (h *Handler) contextRecollections(ctx context.Context, user string, input *j.Object) (any, *j.Object, error) {
 	settings := objectValue(input.Get("settings"))
@@ -171,6 +173,11 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	}
 	keyBytes, _ := json.Marshal([]any{input.Get("directory"), input.Get("sessionId"), user, settings.Get("songyaBaseUrl")})
 	key := string(keyBytes)
+	release, err := h.acquireContextRecall(ctx, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
 	h.recallMu.Lock()
 	old := restoreContextRecall(objectValue(input.Get("recallState")), key)
 	for _, entry := range h.recalls {
@@ -184,6 +191,10 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	if err != nil {
 		return nil, nil, err
 	}
+	// Do this before Songya starts retrieval/embedding work. Publish the boundary
+	// now so retries and response continuations cannot clean the prefix again.
+	old = old.beforeUserRecall(chat)
+	h.rememberContextRecall(old)
 	messages, err := h.recallMessages(input, chat)
 	if err != nil {
 		return nil, nil, err
@@ -365,18 +376,7 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 			result = append(result, []any{id, items})
 		}
 	}
-	next := contextRecall{key: key, sources: nextSources, memories: memories, notice: notice}
-	h.recallMu.Lock()
-	for i, entry := range h.recalls {
-		if entry.key == key {
-			h.recalls = append(h.recalls[:i], h.recalls[i+1:]...)
-			break
-		}
-	}
-	h.recalls = append(h.recalls, next)
-	if len(h.recalls) > 32 {
-		h.recalls = h.recalls[1:]
-	}
-	h.recallMu.Unlock()
+	next := contextRecall{key: key, sources: nextSources, memories: memories, notice: notice, userMessageID: old.userMessageID}
+	h.rememberContextRecall(next)
 	return result, next.snapshot(), nil
 }

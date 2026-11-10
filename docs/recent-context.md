@@ -23,7 +23,15 @@ Prompt order is:
 5. Current runtime information and any continuation control.
 
 Unchanged recalled evidence retains its order. New versions and confirmed
-withdrawals are appended. If memory capacity is exhausted, context selection
+withdrawals are appended while Clara responds. When the next user message enters
+the transcript, Clara removes superseded versions and confirmed withdrawals
+before requesting related memories from Songya. Surviving records keep their
+relative order. This cleanup runs once for that user message, including across
+retries or owner replacement; assistant replies, tool continuations and repeated
+previews do not trigger another cleanup. It does not remove distinct memories
+or rewrite the stored conversation or Songya records.
+
+If memory capacity is exhausted, context selection
 never retains an older recalled version while omitting its newer correction or
 withdrawal. Retrieval failures preserve previously emitted evidence with an
 availability notice. All retained context remains subject to the full input budget.
