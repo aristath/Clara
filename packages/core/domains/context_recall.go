@@ -17,11 +17,12 @@ import (
 )
 
 // Recall is disposable context, never a second memory store. The cache only
-// supplies clearly labelled, source-checked prose during provider outages.
+// retains source-checked evidence without rewriting earlier model messages.
 type contextRecall struct {
 	key      string
 	sources  map[float64]string
 	memories map[float64][]any
+	notice   string
 }
 
 // Opaque state travels with the existing run so replacing Core cannot discard
@@ -31,11 +32,11 @@ func (cached contextRecall) snapshot() *j.Object {
 	for id, source := range cached.sources {
 		messages = append(messages, []any{id, source, cached.memories[id]})
 	}
-	return j.New("key", cached.key, "messages", messages)
+	return j.New("key", cached.key, "messages", messages, "notice", cached.notice)
 }
 
 func restoreContextRecall(state *j.Object, key string) contextRecall {
-	cached := contextRecall{key: key, sources: map[float64]string{}, memories: map[float64][]any{}}
+	cached := contextRecall{key: key, sources: map[float64]string{}, memories: map[float64][]any{}, notice: stringValue(state.Get("notice"))}
 	if state.Get("key") != key {
 		return cached
 	}
@@ -51,6 +52,11 @@ func restoreContextRecall(state *j.Object, key string) contextRecall {
 }
 
 func songyaRecall(ctx context.Context, user string, settings *j.Object, messages []any) ([]any, error) {
+	batches, _, err := songyaRecallKnown(ctx, user, settings, messages, nil)
+	return batches, err
+}
+
+func songyaRecallKnown(ctx context.Context, user string, settings *j.Object, messages, known []any) ([]any, []any, error) {
 	base := j.Trim(stringValue(settings.Get("songyaBaseUrl")))
 	if base == "" {
 		base = "http://127.0.0.1:8664"
@@ -59,41 +65,45 @@ func songyaRecall(ctx context.Context, user string, settings *j.Object, messages
 	if user != "clara" {
 		owners = append(owners, "clara")
 	}
-	data, err := json.Marshal(j.New("messages", messages, "owners", owners))
+	request := j.New("messages", messages, "owners", owners)
+	if len(known) > 0 {
+		request.Set("known_ids", known)
+	}
+	data, err := json.Marshal(request)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 65*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(base, "/")+"/api/recall", bytes.NewReader(data))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	response, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer response.Body.Close()
 	var raw json.RawMessage
 	if err = json.NewDecoder(response.Body).Decode(&raw); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	decoded, err := j.Decode(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	value := objectValue(decoded)
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if message := stringValue(value.Get("error")); message != "" {
-			return nil, errors.New(message)
+			return nil, nil, errors.New(message)
 		}
-		return nil, fmt.Errorf("Songya recall returned HTTP %d", response.StatusCode)
+		return nil, nil, fmt.Errorf("Songya recall returned HTTP %d", response.StatusCode)
 	}
 	results, ok := value.Get("results").([]any)
 	invalid := errors.New("Songya returned an incomplete recall response")
 	if !ok || len(results) != len(messages) {
-		return nil, invalid
+		return nil, nil, invalid
 	}
 	for _, entry := range results {
 		row := objectValue(entry)
@@ -101,21 +111,21 @@ func songyaRecall(ctx context.Context, user string, settings *j.Object, messages
 		items, ok := row.Get("items").([]any)
 		status := row.Get("status")
 		if row.Get("mode") != "semantic" || !complete || !ok || (status != "ready" && status != "partial" && status != "unavailable") {
-			return nil, invalid
+			return nil, nil, invalid
 		}
 		for _, item := range items {
 			memory := objectValue(item)
 			_, id := memory.Get("id").(string)
 			_, content := memory.Get("content").(string)
 			if !id || !content {
-				return nil, invalid
+				return nil, nil, invalid
 			}
 			if memory.Get("score") == nil {
 				memory.Set("score", nil)
 			}
 		}
 	}
-	return results, nil
+	return results, values(value.Get("known")), nil
 }
 
 func (h *Handler) contextDocument(input *j.Object) (*j.Object, error) {
@@ -152,20 +162,8 @@ func (h *Handler) recallMessages(input, chat *j.Object) ([]*j.Object, error) {
 	return result, nil
 }
 
-func cachedRecall(memories []any) []any {
-	result := []any{}
-	for _, item := range memories {
-		memory := objectValue(item).Copy()
-		content := stringValue(memory.Get("content"))
-		if !strings.HasPrefix(content, "[Cached Songya recall;") {
-			content = "[Cached Songya recall; refresh is incomplete]\n" + content
-		}
-		memory.Set("content", content)
-		result = append(result, memory)
-	}
-	return result
-}
-
+// Keep emitted evidence immutable. Source anchors are layout positions; refreshed
+// record versions and confirmed withdrawals are appended at the current carrier.
 func (h *Handler) contextRecollections(ctx context.Context, user string, input *j.Object) (any, *j.Object, error) {
 	settings := objectValue(input.Get("settings"))
 	if objectValue(settings.Get("memoryContext")).Get("enabled") == false {
@@ -190,38 +188,44 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	if err != nil {
 		return nil, nil, err
 	}
-	// Rank new evidence by the newest source, without relocating earlier injections.
 	for a, b := 0, len(messages)-1; a < b; a, b = a+1, b-1 {
 		messages[a], messages[b] = messages[b], messages[a]
 	}
 	sources := map[float64]string{}
 	texts := []any{}
-	previous := map[float64][]any{}
 	for _, message := range messages {
-		id, source := contextNumber(message.Get("id")), chatcontext.RecallSource(message)
-		sources[id] = source
+		sources[contextNumber(message.Get("id"))] = chatcontext.RecallSource(message)
 		texts = append(texts, chatcontext.RecallText(message))
-		if old.sources[id] == source {
-			previous[id] = old.memories[id]
+	}
+	known := []any{}
+	seenKnown := map[string]bool{}
+	// Canonical order establishes the latest retained version for each record.
+	for _, value := range values(chat.Get("messages")) {
+		id := contextNumber(objectValue(value).Get("id"))
+		for _, value := range old.memories[id] {
+			memory := objectValue(value)
+			mid := stringValue(memory.Get("id"))
+			if !seenKnown[mid] {
+				seenKnown[mid] = true
+				known = append(known, mid)
+			}
 		}
 	}
-	batches := []any{}
+	batches, knownStates := []any{}, []any{}
 	if len(texts) > 0 {
-		batches, err = songyaRecall(ctx, user, settings, texts)
+		batches, knownStates, err = songyaRecallKnown(ctx, user, settings, texts, known)
 	}
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
 	if err != nil {
-		log.Printf("Songya recall unavailable; retaining available context: %v", err)
+		log.Printf("Songya recall unavailable; retaining emitted evidence: %v", err)
 	}
-	// Re-read after network I/O, including on failure. Edited/deleted/ineligible
-	// sources cannot receive results or stale cached prose.
-	latest, readErr := h.contextDocument(input)
+	currentChat, readErr := h.contextDocument(input)
 	if readErr != nil {
 		return nil, nil, readErr
 	}
-	current, readErr := h.recallMessages(input, latest)
+	current, readErr := h.recallMessages(input, currentChat)
 	if readErr != nil {
 		return nil, nil, readErr
 	}
@@ -229,115 +233,158 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	for _, message := range current {
 		eligible[contextNumber(message.Get("id"))] = chatcontext.RecallSource(message)
 	}
-	candidates, fallback := []any{}, []any{}
-	initialAnchors := map[string]float64{}
-	for index, message := range messages {
+	selectedIDs, selected := input.Get("messageIds").([]any)
+	wanted := map[float64]bool{}
+	for _, id := range selectedIDs {
+		wanted[contextNumber(id)] = true
+	}
+	carriers := map[float64]string{}
+	order := []float64{}
+	for _, value := range values(currentChat.Get("messages")) {
+		message := objectValue(value)
 		id := contextNumber(message.Get("id"))
-		if eligible[id] != sources[id] {
+		if selected && !wanted[id] {
 			continue
 		}
-		items := []any{}
-		if err != nil {
-			if previous[id] == nil {
+		carriers[id] = "@anchor:" + string(j.Encode([]any{message.Get("created_at"), message.Get("role")}))
+		order = append(order, id)
+	}
+	memories := map[float64][]any{}
+	nextSources := map[float64]string{}
+	for id, source := range sources {
+		if eligible[id] == source {
+			nextSources[id] = source
+			memories[id] = []any{}
+		}
+	}
+	retainedLatest := map[string]*j.Object{}
+	for _, id := range order {
+		prior, ok := old.sources[id]
+		if !ok || (eligible[id] != prior && carriers[id] != prior) {
+			continue
+		}
+		nextSources[id] = prior
+		memories[id] = append([]any{}, old.memories[id]...)
+		for _, value := range memories[id] {
+			m := objectValue(value)
+			retainedLatest[stringValue(m.Get("id"))] = m
+		}
+	}
+	anchor := contextNumber(input.Get("appendAfter"))
+	if carriers[anchor] == "" {
+		anchor = 0
+		for _, message := range messages {
+			id := contextNumber(message.Get("id"))
+			if eligible[id] == sources[id] {
+				anchor = id
+				break
+			}
+		}
+	}
+	if anchor != 0 && nextSources[anchor] == "" {
+		nextSources[anchor] = carriers[anchor]
+		memories[anchor] = []any{}
+	}
+	notice := ""
+	if err != nil {
+		notice = "Songya recall is temporarily unavailable. Previously recalled evidence is retained and may need refreshing."
+	}
+	candidates := []any{}
+	fresh := map[string]*j.Object{}
+	initial := map[string]float64{}
+	if err == nil {
+		for index, message := range messages {
+			id := contextNumber(message.Get("id"))
+			if eligible[id] != sources[id] {
 				continue
 			}
-			fallback = append(fallback, cachedRecall(previous[id])...)
-		} else {
 			batch := objectValue(batches[index])
-			items = append(items, values(batch.Get("items"))...)
 			if batch.Get("incomplete") == true {
-				log.Printf("Songya recall is partial: %s", j.Encode(batch.Get("diagnostics")))
-				ids := map[string]bool{}
-				for _, item := range items {
-					ids[stringValue(objectValue(item).Get("id"))] = true
-				}
-				for _, item := range cachedRecall(previous[id]) {
-					if !ids[stringValue(objectValue(item).Get("id"))] {
-						fallback = append(fallback, item)
-					}
+				notice = "Songya recall is incomplete. Previously recalled evidence is retained; missing search results are not deletions."
+			}
+			for _, value := range values(batch.Get("items")) {
+				m := objectValue(value)
+				mid := stringValue(m.Get("id"))
+				if fresh[mid] == nil {
+					fresh[mid] = m
+					candidates = append(candidates, m)
+					initial[mid] = id
 				}
 			}
 		}
-		for _, item := range items {
-			mid := stringValue(objectValue(item).Get("id"))
-			if _, exists := initialAnchors[mid]; !exists {
-				initialAnchors[mid] = id
+		for _, value := range knownStates {
+			state := objectValue(value)
+			mid := stringValue(state.Get("id"))
+			switch state.Get("status") {
+			case "current":
+				if item := objectValue(state.Get("item")); item != nil && item.Get("id") == mid {
+					fresh[mid] = item
+				}
+			case "missing", "retracted":
+				fresh[mid] = j.New("id", mid, "content", "", "retracted", true)
+			case "unknown":
+				notice = "Some previously recalled records could not be refreshed. Their last available evidence is retained."
 			}
 		}
-		candidates = append(candidates, items...)
-	}
-	// Fresh evidence takes precedence over outage copies from any source.
-	candidates = append(candidates, fallback...)
-	byID := map[string]*j.Object{}
-	for _, item := range candidates {
-		memory := objectValue(item)
-		if id := stringValue(memory.Get("id")); byID[id] == nil {
-			byID[id] = memory
+		// Ranked omission cannot withdraw a record. Only knownStates can confirm it.
+		for _, mid := range known {
+			id := stringValue(mid)
+			if m := fresh[id]; m != nil {
+				candidates = append(candidates, m)
+			}
 		}
 	}
-	result := []any{}
-	memories := map[float64][]any{}
-	seen := map[string]bool{}
-	latestID := float64(0)
-	for _, message := range messages {
-		id := contextNumber(message.Get("id"))
-		if eligible[id] != sources[id] || err != nil && previous[id] == nil {
+	for _, value := range candidates {
+		memory := objectValue(value)
+		mid := stringValue(memory.Get("id"))
+		memory = fresh[mid]
+		if memory == nil {
 			continue
 		}
-		if latestID == 0 {
-			latestID = id
+		previous := retainedLatest[mid]
+		if previous != nil && chatcontext.RecollectionKey(previous) == chatcontext.RecollectionKey(memory) {
+			continue
 		}
-		memories[id] = []any{}
-		for _, item := range previous[id] {
-			oldMemory := objectValue(item)
-			mid := stringValue(oldMemory.Get("id"))
-			if fresh := byID[mid]; fresh != nil && !seen[mid] {
-				// Scores and retrieval paths can change while the record does not.
-				// Preserve the exact earlier block unless its evidence changed.
-				memory := fresh
-				if j.DeepEqual(fresh.Get("content"), oldMemory.Get("content")) {
-					memory = oldMemory
-				}
-				memories[id] = append(memories[id], memory)
-				seen[mid] = true
+		if previous == nil && memory.Get("retracted") == true {
+			continue
+		}
+		target := anchor
+		if len(old.sources) == 0 {
+			if id := initial[mid]; memories[id] != nil {
+				target = id
 			}
 		}
-	}
-	if latestID != 0 {
-		for _, item := range candidates {
-			mid := stringValue(objectValue(item).Get("id"))
-			if !seen[mid] {
-				anchor := latestID
-				if len(old.sources) == 0 {
-					if initial := initialAnchors[mid]; memories[initial] != nil {
-						anchor = initial
-					}
-				}
-				memories[anchor] = append(memories[anchor], byID[mid])
-				seen[mid] = true
-			}
+		if target == 0 {
+			continue
 		}
+		copy := memory.Copy()
+		if toolID := stringValue(input.Get("afterToolCallId")); toolID != "" {
+			copy.Set("afterToolCallId", toolID)
+		}
+		if previous != nil {
+			copy.Set("update", true)
+		}
+		memories[target] = append(memories[target], copy)
+		retainedLatest[mid] = copy
 	}
-	for _, message := range messages {
-		id := contextNumber(message.Get("id"))
+	result := []any{}
+	for _, id := range order {
 		if items, ok := memories[id]; ok {
 			result = append(result, []any{id, items})
 		}
 	}
-	if err == nil {
-		h.recallMu.Lock()
-		for index, entry := range h.recalls {
-			if entry.key == key {
-				h.recalls = append(h.recalls[:index], h.recalls[index+1:]...)
-				break
-			}
+	next := contextRecall{key: key, sources: nextSources, memories: memories, notice: notice}
+	h.recallMu.Lock()
+	for i, entry := range h.recalls {
+		if entry.key == key {
+			h.recalls = append(h.recalls[:i], h.recalls[i+1:]...)
+			break
 		}
-		old = contextRecall{key, sources, memories}
-		h.recalls = append(h.recalls, old)
-		if len(h.recalls) > 32 {
-			h.recalls = h.recalls[1:]
-		}
-		h.recallMu.Unlock()
 	}
-	return result, old.snapshot(), nil
+	h.recalls = append(h.recalls, next)
+	if len(h.recalls) > 32 {
+		h.recalls = h.recalls[1:]
+	}
+	h.recallMu.Unlock()
+	return result, next.snapshot(), nil
 }

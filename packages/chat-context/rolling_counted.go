@@ -14,7 +14,7 @@ func selectCounted(messages []any, groups []*contextGroup, memories map[any][]an
 	memoryLimit := -1
 	render := func() ([]projected, []any) {
 		out, omissions := []projected{}, []any{}
-		seen := map[string]bool{}
+		seen := map[string]string{}
 		memoryIndex := 0
 		for _, g := range groups {
 			if !g.retained {
@@ -29,16 +29,16 @@ func selectCounted(messages []any, groups []*contextGroup, memories map[any][]an
 			}
 			for _, value := range memories[g.messageID] {
 				m := object(value)
-				id := text(m.Get("id"))
-				if seen[id] {
+				id, version := text(m.Get("id")), RecollectionKey(m)
+				if seen[id] == version {
 					continue
 				}
-				seen[id] = true
+				seen[id] = version
 				ref := New("messageId", g.messageID, "memoryId", m.Get("id"))
 				if memoryLimit >= 0 && memoryIndex >= memoryLimit {
 					omissions = append(omissions, ref.Copy().Merge(New("reason", "context_window")))
 				} else {
-					out = append(out, projected{message: Recollection(g.messageID, m), index: -1, memoryReference: ref})
+					out = appendRecollection(out, projected{message: Recollection(g.messageID, m), index: -1, memoryReference: ref}, text(m.Get("afterToolCallId")))
 				}
 				memoryIndex++
 			}

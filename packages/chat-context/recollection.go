@@ -1,7 +1,9 @@
 package chatcontext
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -9,6 +11,10 @@ import (
 
 // Placement and retrieval provenance stay in recall state, outside the model text.
 func Recollection(_ any, memory *Object) *Object {
+	return New("role", "system", "name", "recalled_memory", "content", "<clara_recollection>\n"+runtimeJSON(recollectionEvidence(memory))+"\n</clara_recollection>")
+}
+
+func recollectionEvidence(memory *Object) *Object {
 	evidence := New("id", memory.Get("id"), "text", memory.Get("content"))
 	if content, ok := memory.Get("content").(string); ok {
 		decoder := json.NewDecoder(strings.NewReader(content))
@@ -32,7 +38,13 @@ func Recollection(_ any, memory *Object) *Object {
 			}
 		}
 	}
-	return New("role", "system", "name", "recalled_memory", "content", "<clara_recollection>\n"+runtimeJSON(evidence)+"\n</clara_recollection>")
+	if memory.Get("retracted") == true {
+		evidence = New("id", memory.Get("id"), "retracted", true, "notice", "Songya confirms this record is no longer available in the current scope. Do not use earlier recalled versions of this record as current evidence.")
+	} else if memory.Get("update") == true {
+		evidence.Set("update", true)
+		evidence.Set("notice", "This is the current version of this record and supersedes earlier recalled versions with the same id.")
+	}
+	return evidence
 }
 
 func compactRecollectionRelations(record *Object) {
@@ -54,4 +66,15 @@ func compactRecollectionRelations(record *Object) {
 		grouped.Set(kind, append(array(grouped.Get(kind)), target))
 	}
 	record.Set("relations", grouped)
+}
+
+// The provider sees canonical IDs. Internal deduplication distinguishes immutable
+// versions so a correction can be appended without dropping its earlier block.
+func RecollectionKey(memory *Object) string {
+	evidence := recollectionEvidence(memory.Without("update"))
+	if record := object(evidence.Get("record")); record != nil && record.Has("diagnostics") && record.Get("diagnostics") == nil {
+		record.Set("diagnostics", []any{})
+	}
+	sum := sha256.Sum256([]byte(runtimeJSON(evidence)))
+	return fmt.Sprintf("%s:%x", text(memory.Get("id")), sum)
 }

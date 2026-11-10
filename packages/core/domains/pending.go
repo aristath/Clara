@@ -217,6 +217,11 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
+	h.executionAdmission.Lock()
+	h.executionClosing.Store(true)
+	h.executionDraining.Store(true)
+	h.executionDrainHost = ""
+	h.executionAdmission.Unlock()
 	h.detachAutomations()
 	h.stopCalendarSync()
 	playbookClose, stopPlaybookClose := context.WithTimeout(context.Background(), 25*time.Second)

@@ -31,6 +31,29 @@ type projected struct {
 	index           int
 	changed         bool
 	memoryReference *Object
+	afterToolCallID string
+}
+
+// A canonical assistant row can contain several tool cycles. Keep evidence
+// after the tool result that introduced it even as that row gains later cycles.
+func appendRecollection(out []projected, block projected, toolID string) []projected {
+	block.afterToolCallID = toolID
+	if toolID != "" {
+		for i, p := range out {
+			if p.message.Get("role") != "tool" || p.message.Get("tool_call_id") != toolID {
+				continue
+			}
+			at := i + 1
+			for at < len(out) && (imageObservation(out[at].message) || out[at].memoryReference != nil && out[at].afterToolCallID == toolID) {
+				at++
+			}
+			out = append(out, projected{})
+			copy(out[at+1:], out[at:])
+			out[at] = block
+			return out
+		}
+	}
+	return append(out, block)
 }
 
 // Rolling selects whole source/tool groups. It never changes the supplied messages.
@@ -148,7 +171,7 @@ func rolling(messages []any, options *Object, count TokenCounter) (*Object, erro
 	render := func() ([]projected, []any, float64) {
 		out := []projected{}
 		omissions := []any{}
-		seen := map[string]bool{}
+		seen := map[string]string{}
 		cost := toolsCost
 		for _, g := range groups {
 			if !g.retained {
@@ -164,8 +187,8 @@ func rolling(messages []any, options *Object, count TokenCounter) (*Object, erro
 			}
 			for _, v := range memories[g.messageID] {
 				m := object(v)
-				id := text(m.Get("id"))
-				if seen[id] {
+				id, version := text(m.Get("id")), RecollectionKey(m)
+				if seen[id] == version {
 					continue
 				}
 				block := Recollection(g.messageID, m)
@@ -178,9 +201,9 @@ func rolling(messages []any, options *Object, count TokenCounter) (*Object, erro
 					omissions = append(omissions, New("messageId", g.messageID, "memoryId", m.Get("id"), "reason", "context_window"))
 					continue
 				}
-				out = append(out, projected{message: block, index: -1, memoryReference: New("messageId", g.messageID, "memoryId", m.Get("id"))})
+				out = appendRecollection(out, projected{message: block, index: -1, memoryReference: New("messageId", g.messageID, "memoryId", m.Get("id"))}, text(m.Get("afterToolCallId")))
 				cost += blockCost
-				seen[id] = true
+				seen[id] = version
 			}
 		}
 		return out, omissions, cost

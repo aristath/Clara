@@ -17,124 +17,145 @@ import (
 )
 
 func TestNativePlaybookDrainWaitsForAcceptedChatToLaunchItsLaterPlaybook(t *testing.T) {
-	h, provider, directory := nativeManualFixture(t, `require("node:fs").appendFileSync(playbook.dir+"/accepted","x");await finish({ok:true,text:"Original useful child α🐾"});`)
-	provider.effect = func(ctx context.Context, action, _ string, input any) (any, error) {
-		if action == "executionPlaybook" {
-			return h.privateDomainCall(ctx, objectValue(input)), nil
-		}
-		return j.New(), nil // Controlled remaining context/display services.
-	}
-	h.ConfigureExecution(func(context.Context) ([]any, error) { return []any{"user-1", "clara"}, nil })
-	accepted, release := make(chan struct{}), make(chan struct{})
-	var requests atomic.Int32
-	var released atomic.Bool
-	finish := func() {
-		if released.CompareAndSwap(false, true) {
-			close(release)
-		}
-	}
-	model := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/models" {
-			jsonResponse(w, 200, []any{j.New("id", "controlled-chat", "context", 64000)})
-			return
-		}
-		if r.URL.Path == "/api/aliases" {
-			jsonResponse(w, 200, []any{})
-			return
-		}
-		delta := j.New("content", "Original chat complete α🐾")
-		if requests.Add(1) == 1 {
-			close(accepted)
-			select {
-			case <-release:
-			case <-r.Context().Done():
-				return
+	for _, replaceHelper := range []bool{false, true} {
+		t.Run(fmt.Sprintf("replacement=%v", replaceHelper), func(t *testing.T) {
+
+			h, provider, directory := nativeManualFixture(t, `require("node:fs").appendFileSync(playbook.dir+"/accepted","x");await finish({ok:true,text:"Original useful child α🐾"});`)
+			var helper atomic.Pointer[j.Object]
+			helper.Store(j.New("host", "old", "ready", true))
+			provider.effect = func(ctx context.Context, action, _ string, input any) (any, error) {
+				if action == "contextProvider" && objectValue(input).Get("provider") == "legacy-lifecycle" {
+					return helper.Load(), nil
+				}
+				if action == "executionPlaybook" {
+					return h.privateDomainCall(ctx, objectValue(input)), nil
+				}
+				return j.New(), nil // Controlled remaining context/display services.
 			}
-			delta = j.New("tool_calls", []any{j.New("index", 0, "id", "accepted-child", "type", "function", "function", j.New("name", "run_playbook", "arguments", `{"playbook_id":"native-queue"}`))})
-		}
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(j.New("choices", []any{j.New("index", 0, "delta", delta)})))
-	})))
-	t.Cleanup(model.Close)
-	t.Cleanup(finish)
-	if err := os.MkdirAll(filepath.Join(h.root, "users", "user-1"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Controlled context {{CHAT_MESSAGES}}"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if reply := h.setting("user-1", "save-device", j.New("llmBaseUrl", model.URL+"/v1", "defaultModel", "controlled-chat", "contextSize", 64000, "mcpServers", []any{}, "memoryContext", j.New("enabled", false))); reply.Has("error") {
-		t.Fatal(string(j.Encode(reply)))
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	httpDone := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		w := httptest.NewRecorder()
-		h.Serve(w, httptest.NewRequest("POST", "/api/chat", strings.NewReader(`{"messages":[{"role":"user","content":"Run the useful playbook"}]}`)).WithContext(ctx), "user-1", false)
-		httpDone <- w
-	}()
-	select {
-	case <-accepted:
-	case <-ctx.Done():
-		t.Fatal("controlled chat did not reach its accepted model request")
-	}
-	running, err := h.liveRuns.Running("user-1")
-	if err != nil || len(running) != 1 {
-		t.Fatal("public chat did not retain its canonical admission", err)
-	}
-	chatID := stringValue(objectValue(running[0]).Get("id"))
-	drained := make(chan *j.Object, 1)
-	go func() { drained <- h.playbookQueueCall(ctx, j.New("command", "drain")) }()
-	for !h.executionDraining.Load() && ctx.Err() == nil {
-		time.Sleep(time.Millisecond)
-	}
-	select {
-	case reply := <-drained:
-		t.Fatal("drain stopped the queue before its accepted chat could launch a child", string(j.Encode(reply)))
-	case <-time.After(75 * time.Millisecond):
-	}
-	for _, path := range []string{"/api/chat", "/api/chat/queue", "/api/chat/steer", "/api/playbook-queue", "/api/playbooks/native-queue/run", "/api/media-generations", "/api/media/original/regenerate"} {
-		if reply := nativePlaybookRequest(t, h, "POST", path, `{}`, "user-1", false); reply.Code != 503 {
-			t.Fatal("drain admitted a new public execution root", path, reply.Code, reply.Body.String())
-		}
-	}
-	for _, input := range []*j.Object{
-		j.New("domain", "conversations", "request", j.New("op", "autonomy", "action", "queue", "command", "accept")),
-		j.New("domain", "conversations", "request", j.New("op", "job", "method", "queueRetry")),
-		j.New("domain", "live-runs", "user", "user-1", "request", j.New("command", "steer", "id", chatID)),
-		j.New("domain", "chat-queue", "user", "user-1", "command", "start"),
-	} {
-		if reply := h.privateDomainCall(ctx, input); contextNumber(reply.Get("status")) != 503 {
-			t.Fatal("legacy admission bypassed native drain", string(j.Encode(input)), string(j.Encode(reply)))
-		}
-	}
-	finish()
-	if err := h.waitChatRun(ctx, "user-1", chatID); err != nil {
-		t.Fatal(err, nativePlaybookPendingCalls(provider))
-	}
-	select {
-	case reply := <-drained:
-		if reply.Has("error") {
-			t.Fatal("accepted chat and child did not drain", string(j.Encode(reply)))
-		}
-	case <-ctx.Done():
-		t.Fatal("accepted child was stranded", nativePlaybookPendingCalls(provider))
-	}
-	select {
-	case reply := <-httpDone:
-		if reply.Code != 200 || !strings.Contains(reply.Body.String(), "Original chat complete α🐾") {
-			t.Fatal("accepted HTTP viewer lost its original answer", reply.Code, reply.Body.String())
-		}
-	case <-ctx.Done():
-		t.Fatal("accepted HTTP viewer did not complete")
-	}
-	state, err := h.liveRuns.Snapshot("user-1", chatID)
-	if err != nil || state.Get("status") != "done" || requests.Load() != 2 || !strings.Contains(string(j.Encode(state.Get("streamEvents"))), "Original useful child α🐾") {
-		t.Fatal("draining lost the original chat/tool result", err, requests.Load(), string(j.Encode(state)))
-	}
-	if data, err := os.ReadFile(filepath.Join(directory, "accepted")); err != nil || string(data) != "x" {
-		t.Fatal("draining lost or repeated the accepted child effect", err, string(data))
+			h.ConfigureExecution(func(context.Context) ([]any, error) { return []any{"user-1", "clara"}, nil })
+			accepted, release := make(chan struct{}), make(chan struct{})
+			var requests atomic.Int32
+			var released atomic.Bool
+			finish := func() {
+				if released.CompareAndSwap(false, true) {
+					close(release)
+				}
+			}
+			model := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/models" {
+					jsonResponse(w, 200, []any{j.New("id", "controlled-chat", "context", 64000)})
+					return
+				}
+				if r.URL.Path == "/api/aliases" {
+					jsonResponse(w, 200, []any{})
+					return
+				}
+				delta := j.New("content", "Original chat complete α🐾")
+				if requests.Add(1) == 1 {
+					close(accepted)
+					select {
+					case <-release:
+					case <-r.Context().Done():
+						return
+					}
+					delta = j.New("tool_calls", []any{j.New("index", 0, "id", "accepted-child", "type", "function", "function", j.New("name", "run_playbook", "arguments", `{"playbook_id":"native-queue"}`))})
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(j.New("choices", []any{j.New("index", 0, "delta", delta)})))
+			})))
+			t.Cleanup(model.Close)
+			t.Cleanup(finish)
+			if err := os.MkdirAll(filepath.Join(h.root, "users", "user-1"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Controlled context {{CHAT_MESSAGES}}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if reply := h.setting("user-1", "save-device", j.New("llmBaseUrl", model.URL+"/v1", "defaultModel", "controlled-chat", "contextSize", 64000, "mcpServers", []any{}, "memoryContext", j.New("enabled", false))); reply.Has("error") {
+				t.Fatal(string(j.Encode(reply)))
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			httpDone := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				w := httptest.NewRecorder()
+				h.Serve(w, httptest.NewRequest("POST", "/api/chat", strings.NewReader(`{"messages":[{"role":"user","content":"Run the useful playbook"}]}`)).WithContext(ctx), "user-1", false)
+				httpDone <- w
+			}()
+			select {
+			case <-accepted:
+			case <-ctx.Done():
+				t.Fatal("controlled chat did not reach its accepted model request")
+			}
+			running, err := h.liveRuns.Running("user-1")
+			if err != nil || len(running) != 1 {
+				t.Fatal("public chat did not retain its canonical admission", err)
+			}
+			chatID := stringValue(objectValue(running[0]).Get("id"))
+			drained := make(chan *j.Object, 1)
+			helperHost := ""
+			if replaceHelper {
+				helperHost = "old"
+			}
+			go func() { drained <- h.playbookQueueCall(ctx, j.New("command", "drain", "helperHost", helperHost)) }()
+			for !h.executionDraining.Load() && ctx.Err() == nil {
+				time.Sleep(time.Millisecond)
+			}
+			select {
+			case reply := <-drained:
+				t.Fatal("drain stopped the queue before its accepted chat could launch a child", string(j.Encode(reply)))
+			case <-time.After(75 * time.Millisecond):
+			}
+			for _, path := range []string{"/api/chat", "/api/chat/queue", "/api/chat/steer", "/api/playbook-queue", "/api/playbooks/native-queue/run", "/api/media-generations", "/api/media/original/regenerate"} {
+				if reply := nativePlaybookRequest(t, h, "POST", path, `{}`, "user-1", false); reply.Code != 503 {
+					t.Fatal("drain admitted a new public execution root", path, reply.Code, reply.Body.String())
+				}
+			}
+			for _, input := range []*j.Object{
+				j.New("domain", "conversations", "request", j.New("op", "autonomy", "action", "queue", "command", "accept")),
+				j.New("domain", "conversations", "request", j.New("op", "job", "method", "queueRetry")),
+				j.New("domain", "live-runs", "user", "user-1", "request", j.New("command", "steer", "id", chatID)),
+				j.New("domain", "chat-queue", "user", "user-1", "command", "start"),
+			} {
+				if reply := h.privateDomainCall(ctx, input); contextNumber(reply.Get("status")) != 503 {
+					t.Fatal("legacy admission bypassed native drain", string(j.Encode(input)), string(j.Encode(reply)))
+				}
+			}
+			if replaceHelper {
+				helper.Store(j.New("host", "new", "ready", true))
+				if reply := h.resumeLegacyHelper(ctx, j.New("helperHost", "new")); reply.Has("error") {
+					t.Fatal("ready replacement did not resume accepted work", reply)
+				}
+			}
+			finish()
+			if err := h.waitChatRun(ctx, "user-1", chatID); err != nil {
+				t.Fatal(err, nativePlaybookPendingCalls(provider))
+			}
+			select {
+			case reply := <-drained:
+				if reply.Has("error") != replaceHelper {
+					t.Fatal("drain was not completed or superseded as expected", string(j.Encode(reply)))
+				}
+			case <-ctx.Done():
+				t.Fatal("accepted child was stranded", nativePlaybookPendingCalls(provider))
+			}
+			select {
+			case reply := <-httpDone:
+				if reply.Code != 200 || !strings.Contains(reply.Body.String(), "Original chat complete α🐾") {
+					t.Fatal("accepted HTTP viewer lost its original answer", reply.Code, reply.Body.String())
+				}
+			case <-ctx.Done():
+				t.Fatal("accepted HTTP viewer did not complete")
+			}
+			state, err := h.liveRuns.Snapshot("user-1", chatID)
+			if err != nil || state.Get("status") != "done" || requests.Load() != 2 || !strings.Contains(string(j.Encode(state.Get("streamEvents"))), "Original useful child α🐾") {
+				t.Fatal("draining lost the original chat/tool result", err, requests.Load(), string(j.Encode(state)))
+			}
+			if data, err := os.ReadFile(filepath.Join(directory, "accepted")); err != nil || string(data) != "x" {
+				t.Fatal("draining lost or repeated the accepted child effect", err, string(data))
+			}
+
+		})
 	}
 }
 

@@ -1,4 +1,5 @@
-import { registerExecutionHost } from "../lib/server/core/domain-client"
+import { legacyHelperHost, setLegacyHelperReady } from "./legacy-lifecycle"
+import { domainQueryAsync, registerExecutionHost } from "../lib/server/core/domain-client"
 import runtime from "../lib/server/core/runtime-config.ts"
 import { createAdaptorServer, type ServerType, type HttpBindings, type Http2Bindings } from "@hono/node-server"
 import { app } from "./app"
@@ -53,21 +54,34 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 	const closeSockets = attachAppWebSockets(server)
 	const background = options.backgroundServices !== false
 	let startupRetry: ReturnType<typeof setTimeout> | undefined
-	const start = () => {
+	const start = async () => {
 		if (shuttingDown) return
 		try {
 			registerExecutionHost()
 			// A data-only observation handshake avoids initializing auth here and lets
 			// private callbacks answer while the public host is still starting.
 			authCall("observe")
+			setLegacyHelperReady(true)
+			if (background) {
+				const reply = await domainQueryAsync({
+					domain: "playbook-queue",
+					command: "resume-helper",
+					helperHost: legacyHelperHost,
+				})
+				if (reply.error) throw new Error(reply.error)
+			}
+			if (shuttingDown) return
 		} catch {
-			startupRetry = setTimeout(start, 250)
+			if (shuttingDown) return
+			startupRetry = setTimeout(() => {
+				void start()
+			}, 250)
 			startupRetry.unref()
 			return
 		}
 		if (background) startBackgroundServices(options.publicPort ?? runtime.server.port)
 	}
-	start()
+	void start()
 	let closing: Promise<void> | null = null
 	const playbooksDrained = Promise.withResolvers<void>()
 	const closeHttpServer = () =>
@@ -85,6 +99,7 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 		close: () => {
 			closing ??= (async () => {
 				shuttingDown = true
+				setLegacyHelperReady(false)
 				clearTimeout(startupRetry)
 				closeSockets()
 				// Reject new application requests above, but leave private owner effects

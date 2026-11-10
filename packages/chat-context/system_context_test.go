@@ -91,3 +91,24 @@ func TestCompactImageValuesRespectRuntimeAndControlPlacement(t *testing.T) {
 		})
 	}
 }
+
+func TestRecallRefreshNoticeStaysInRuntimeSuffix(t *testing.T) {
+	frame, err := NewSystemContextFrame(New("template", New("text", "Stable instructions{{CHAT_MESSAGES}}"), "recallStatus", "Previously recalled evidence could not be refreshed."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages := []any{New("role", "system", "content", ""), New("role", "user", "content", "Current question")}
+	selected, err := frame.Project(messages, New("tokenLimit", 5000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected := array(selected.Get("messages"))
+	if object(selected.Get("header")).Get("content") != "Stable instructions" || len(projected) != 3 || !strings.Contains(text(object(projected[2]).Get("content")), frame.RecallStatus) {
+		t.Fatal(js(selected))
+	}
+	frame.RecallStatus = ""
+	selected, err = frame.Project(messages, New("tokenLimit", 5000))
+	if err != nil || len(array(selected.Get("messages"))) != 2 {
+		t.Fatal("recovered notice retained", js(selected), err)
+	}
+}

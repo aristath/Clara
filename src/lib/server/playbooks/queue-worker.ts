@@ -1,3 +1,4 @@
+import { legacyHelperHost } from "../../../server/legacy-lifecycle"
 import { domainQuery, domainQueryAsync } from "../core/domain-client"
 
 interface QueueState {
@@ -12,7 +13,11 @@ interface QueueState {
 
 // Temporary data-only callers; Go owns supervision, retries and all queue state.
 async function queue(command: string): Promise<void> {
-	const reply = await domainQueryAsync({ domain: "playbook-queue", command })
+	const reply = await domainQueryAsync({
+		domain: "playbook-queue",
+		command,
+		...(command === "drain" ? { helperHost: legacyHelperHost } : {}),
+	})
 	if (reply.error) throw new Error(reply.error)
 }
 export const stopPlaybookQueue = () => queue("stop")

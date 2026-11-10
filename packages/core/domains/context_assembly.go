@@ -85,7 +85,25 @@ func (h *Handler) selectSystemContext(ctx context.Context, user string, input *j
 				ids = append(ids, ref.Get("messageId"))
 			}
 		}
-		memories, recallState, err = h.contextRecollections(ctx, user, j.New("directory", input.Get("directory"), "sessionId", input.Get("sessionId"), "settings", input.Get("settings"), "messageIds", ids, "recallState", recallState))
+		anchor := any(nil)
+		afterToolCallID := ""
+		for i := len(references) - 1; i >= 0; i-- {
+			if ref := objectValue(references[i]); ref.Get("messageId") != nil {
+				anchor = ref.Get("messageId")
+				for at := i; at >= 0 && at < len(messages); at-- {
+					if objectValue(references[at]).Get("messageId") != anchor {
+						break
+					}
+					wire := objectValue(messages[at])
+					if wire.Get("role") == "tool" {
+						afterToolCallID = stringValue(wire.Get("tool_call_id"))
+						break
+					}
+				}
+				break
+			}
+		}
+		memories, recallState, err = h.contextRecollections(ctx, user, j.New("directory", input.Get("directory"), "sessionId", input.Get("sessionId"), "settings", input.Get("settings"), "messageIds", ids, "appendAfter", anchor, "afterToolCallId", afterToolCallID, "recallState", recallState))
 		if err != nil {
 			return nil, err
 		}
@@ -93,6 +111,7 @@ func (h *Handler) selectSystemContext(ctx context.Context, user string, input *j
 	if memories == nil {
 		memories = []any{}
 	}
+	frame.RecallStatus = stringValue(recallState.Get("notice"))
 	options.Set("recollections", memories)
 	selected, err := frame.ProjectCounted(messages, options, count)
 	if err != nil {
@@ -100,6 +119,7 @@ func (h *Handler) selectSystemContext(ctx context.Context, user string, input *j
 	}
 	selected.Set("recollections", memories)
 	selected.Set("recallState", recallState)
+	selected.Set("recallStatus", frame.RecallStatus)
 	selected.Set("appended", appended)
 	selected.Set("appendedReferences", appendedRefs)
 	return selected, nil
@@ -351,6 +371,6 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 		}
 	}
 	omitted := contextNumber(selected.Get("omittedMessages")) + unavailable
-	snapshot := frameSnapshot.Copy().Merge(j.New("omittedMessages", frame.Omitted+omitted))
+	snapshot := frameSnapshot.Copy().Merge(j.New("omittedMessages", frame.Omitted+omitted, "recallStatus", selected.Get("recallStatus")))
 	return j.New("requestMessageIds", requestIDs, "cleanMessages", clean, "references", cleanRefs, "autonomyInputIndices", autonomyIndices, "autonomous", autonomous, "recollections", selected.Get("recollections"), "recallState", selected.Get("recallState"), "systemMessages", []any{selected.Get("header")}, "frame", snapshot, "omittedMessages", omitted), nil
 }

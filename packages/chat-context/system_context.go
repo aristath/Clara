@@ -13,6 +13,7 @@ type SystemContextFrame struct {
 	Topic         string
 	CompactValues *Object
 	Omitted       float64
+	RecallStatus  string
 	NewThought    bool
 }
 
@@ -26,7 +27,7 @@ func NewSystemContextFrame(snapshot *Object) (*SystemContextFrame, error) {
 	if !finite(omitted) {
 		omitted = 0
 	}
-	return &SystemContextFrame{Template: compiled, Values: object(snapshot.Get("values")), Topic: text(snapshot.Get("topic")), CompactValues: object(snapshot.Get("compactValues")), Omitted: omitted, NewThought: truth(snapshot.Get("newThought"))}, nil
+	return &SystemContextFrame{Template: compiled, Values: object(snapshot.Get("values")), Topic: text(snapshot.Get("topic")), CompactValues: object(snapshot.Get("compactValues")), Omitted: omitted, RecallStatus: text(snapshot.Get("recallStatus")), NewThought: truth(snapshot.Get("newThought"))}, nil
 }
 
 func (f *SystemContextFrame) Render(part string, omitted float64, compact bool) string {
@@ -85,7 +86,11 @@ func (f *SystemContextFrame) project(input []any, options *Object, count TokenCo
 		header.Set("content", f.Render("header", omitted, compact))
 		all := append([]any{}, messages...)
 		protected := append([]any{}, array(options.Get("protectedIndices"))...)
-		if current := f.Render("runtime", omitted, compact); current != "" {
+		current := f.Render("runtime", omitted, compact)
+		if f.RecallStatus != "" {
+			current = strings.TrimSpace(current + "\n" + f.RecallStatus)
+		}
+		if current != "" {
 			protected = append(protected, float64(len(all)))
 			all = append(all, wireObservation(New("kind", "context_state", "content", current)))
 		}

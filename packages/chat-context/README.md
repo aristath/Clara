@@ -38,3 +38,10 @@ at `2c19d237`, including exact serialized planning/materialized messages and
 reference metadata. Core tests replay these exact outputs. Consumer tests exercise actual native
 owner replacement, lost replies and authorized media conversion, and prove
 attachment bytes are absent from context requests.
+
+Recalled evidence keeps its emitted text and placement. A changed record appends
+a superseding version at the current interaction; tool-triggered updates stay
+after that particular tool result even when its assistant row gains more calls.
+Ranked omission retains earlier evidence. Songya's explicit known-record status
+confirms withdrawals; uncertain refreshes retain the last evidence and disclose
+the outage in the runtime suffix.

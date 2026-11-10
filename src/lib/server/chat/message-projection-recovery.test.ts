@@ -159,7 +159,12 @@ it("retains source-checked recollections through actual Core replacement during 
 		{ tokenLimit: 10000 },
 		{ sessionId, settings, recallState: first.recallState },
 	)
-	expect(JSON.stringify(next.messages)).toContain("Cached Songya recall")
+	expect(next.messages.filter((message) => "name" in message && message.name === "recalled_memory")).toEqual(
+		first.messages.filter((message) => "name" in message && message.name === "recalled_memory"),
+	)
+	expect(
+		JSON.stringify(next.messages.filter((message) => "name" in message && message.name === "clara_runtime")),
+	).toContain("Songya recall is temporarily unavailable")
 	expect(JSON.stringify(next.messages)).toContain("felt joyful")
 	files.updateMessage(sessionId, id, (message) => {
 		message.content = { version: 1, parts: [{ type: "text", text: "A different subject" }] }

@@ -1,3 +1,4 @@
+import { legacyHelperState } from "./legacy-lifecycle"
 import { soundCatalogContext } from "$lib/server/integrations/sound-library"
 import { currentRoomWeather } from "$lib/server/presence/weather"
 import { mcpHandleIdentity } from "$lib/server/integrations/mcp-pool"
@@ -6,6 +7,8 @@ import type { MCPClientHandle } from "$lib/server/integrations/mcp"
 /** Reads from providers still owned by the retained execution/services host. */
 export async function contextProvider(args: Record<string, unknown>, _signal?: AbortSignal): Promise<unknown> {
 	switch (args.provider) {
+		case "legacy-lifecycle":
+			return legacyHelperState()
 		case "chat-run": {
 			const { observeNativeChatRun } = await import("$lib/server/chat/run-state")
 			observeNativeChatRun(args.state as Parameters<typeof observeNativeChatRun>[0])

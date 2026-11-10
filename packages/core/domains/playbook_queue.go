@@ -75,10 +75,25 @@ func (h *Handler) playbookWorkSettled(ctx context.Context) (bool, error) {
 
 func (h *Handler) playbookQueueCall(ctx context.Context, input *j.Object) *j.Object {
 	command := stringValue(input.Get("command"))
+	if command == "resume-helper" {
+		return h.resumeLegacyHelper(ctx, input)
+	}
+	drainHost := stringValue(input.Get("helperHost"))
 	if command == "drain" {
 		// Finish admissions already crossing the boundary before freezing new
 		// public roots. Child callbacks keep using the live execution owner.
 		h.executionAdmission.Lock()
+		if drainHost != "" {
+			if err := h.verifyLegacyHelper(ctx, drainHost, false); err != nil {
+				h.executionAdmission.Unlock()
+				return fileReply(nil, err)
+			}
+		}
+		// A helper cannot turn an actual application shutdown into a reversible pause.
+		if h.executionClosing.Load() || h.executionDraining.Load() && h.executionDrainHost == "" {
+			drainHost = ""
+		}
+		h.executionDrainHost = drainHost
 		h.executionDraining.Store(true)
 		h.executionAdmission.Unlock()
 	}
@@ -121,6 +136,12 @@ func (h *Handler) playbookQueueCall(ctx context.Context, input *j.Object) *j.Obj
 		default:
 		}
 		for {
+			h.executionAdmission.RLock()
+			current := h.executionDraining.Load() && h.executionDrainHost == drainHost
+			h.executionAdmission.RUnlock()
+			if !current {
+				return fileReply(nil, errors.New("Helper drain was superseded by its replacement"))
+			}
 			q.mu.Lock()
 			idle := q.started && !q.pumping && q.lastError == nil
 			q.mu.Unlock()
@@ -164,6 +185,10 @@ func (h *Handler) playbookQueueCall(ctx context.Context, input *j.Object) *j.Obj
 				}
 				if idle {
 					h.executionAdmission.Lock()
+					if !h.executionDraining.Load() || h.executionDrainHost != drainHost {
+						h.executionAdmission.Unlock()
+						return fileReply(nil, errors.New("Helper drain was superseded by its replacement"))
+					}
 					settled, err := h.playbookWorkSettled(ctx)
 					if err != nil || !settled || !h.executionParentsSettled() {
 						h.executionAdmission.Unlock()

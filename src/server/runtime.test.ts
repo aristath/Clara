@@ -17,6 +17,7 @@ vi.mock("./startup", () => ({
 }))
 
 import { requestBodySizeLimit, startClaraServer } from "./runtime"
+import { legacyHelperState } from "./legacy-lifecycle"
 import { listenPrivate } from "./private-listener"
 vi.mock("./private-listener", () => ({ listenPrivate: vi.fn(() => Promise.resolve()) }))
 vi.mock("../lib/server/core/auth-engine", () => ({ authCall: vi.fn() }))
@@ -33,11 +34,13 @@ describe("Clara server runtime", () => {
 	it("keeps the private bind separate from the public mobile-proxy target", async () => {
 		const handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
 		expect(listenPrivate).toHaveBeenLastCalledWith(handle.server, "fixture.sock")
-		expect(mocks.startBackgroundServices).toHaveBeenCalledWith(runtime.server.port)
+		await vi.waitFor(() => expect(mocks.startBackgroundServices).toHaveBeenCalledWith(runtime.server.port))
 		await handle.close()
 	})
 	beforeEach(() => {
+		vi.restoreAllMocks()
 		vi.clearAllMocks()
+		vi.spyOn(execution, "domainQueryAsync").mockResolvedValue({ result: true })
 		mocks.stopBackgroundServices.mockResolvedValue()
 		mocks.closeHttp.mockImplementation((callback) => callback())
 	})
@@ -80,12 +83,52 @@ describe("Clara server runtime", () => {
 			expect(retry).toBeTypeOf("function")
 			;(retry as () => void)()
 			expect(register).toHaveBeenCalledTimes(2)
-			expect(mocks.startBackgroundServices).toHaveBeenCalledOnce()
+			await vi.waitFor(() => expect(mocks.startBackgroundServices).toHaveBeenCalledOnce())
 		} finally {
 			await handle?.close()
 			register.mockRestore()
 			timer.mockRestore()
 		}
+	})
+
+	it("waits for verified helper resumption before starting background admissions", async () => {
+		let resume!: (value: { result: boolean }) => void
+		vi.mocked(execution.domainQueryAsync).mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					resume = resolve
+				}),
+		)
+		const handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
+		expect(mocks.startBackgroundServices).not.toHaveBeenCalled()
+		expect(legacyHelperState().ready).toBe(true)
+		expect(execution.domainQueryAsync).toHaveBeenCalledWith(
+			expect.objectContaining({
+				domain: "playbook-queue",
+				command: "resume-helper",
+				helperHost: legacyHelperState().host,
+			}),
+		)
+		resume({ result: true })
+		await vi.waitFor(() => expect(mocks.startBackgroundServices).toHaveBeenCalledOnce())
+		await handle.close()
+		expect(legacyHelperState().ready).toBe(false)
+	})
+
+	it("does not start background work when shutdown overtakes helper readiness", async () => {
+		let resume!: (value: { result: boolean }) => void
+		vi.mocked(execution.domainQueryAsync).mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					resume = resolve
+				}),
+		)
+		const handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
+		await handle.close()
+		resume({ result: true })
+		await Promise.resolve()
+		expect(legacyHelperState().ready).toBe(false)
+		expect(mocks.startBackgroundServices).not.toHaveBeenCalled()
 	})
 
 	it("shares one shutdown across repeated close calls", async () => {

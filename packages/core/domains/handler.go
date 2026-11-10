@@ -33,6 +33,8 @@ import (
 type Handler struct {
 	executionAdmission         sync.RWMutex
 	executionDraining          atomic.Bool
+	executionClosing           atomic.Bool
+	executionDrainHost         string
 	playbookInventoryMu        sync.Mutex
 	playbookInventory          *j.Object
 	playbookQueueMu            sync.Mutex

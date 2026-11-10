@@ -50,7 +50,7 @@ func TestContextRecallKeepsExistingBlocksAndAppendsNewEvidence(t *testing.T) {
 		results := []any{}
 		for _, text := range input.Messages {
 			items := []any{}
-			if phase.Load() != 3 {
+			if phase.Load() < 3 {
 				content := "Unchanged record"
 				if phase.Load() == 2 {
 					content = "Corrected record"
@@ -63,7 +63,11 @@ func TestContextRecallKeepsExistingBlocksAndAppendsNewEvidence(t *testing.T) {
 			}
 			results = append(results, j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", items))
 		}
-		_ = json.NewEncoder(w).Encode(j.New("results", results))
+		known := []any{}
+		if phase.Load() >= 4 {
+			known = append(known, j.New("id", "shared", "status", "missing"))
+		}
+		_ = json.NewEncoder(w).Encode(j.New("results", results, "known", known))
 	})))
 	defer server.Close()
 	objectValue(fields.Get("settings")).Set("songyaBaseUrl", server.URL)
@@ -98,16 +102,33 @@ func TestContextRecallKeepsExistingBlocksAndAppendsNewEvidence(t *testing.T) {
 	if objectValue(lookup(value, 3)[0]).Get("id") != "new" {
 		t.Fatal("new evidence was inserted into earlier history", value)
 	}
+
 	phase.Store(2)
 	value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
-	if err != nil || objectValue(lookup(value, 2)[0]).Get("content") != "Corrected record" {
-		t.Fatal("record correction was hidden", value, err)
+	if err != nil || len(lookup(value, 3)) != 2 || objectValue(lookup(value, 3)[1]).Get("content") != "Corrected record" {
+		t.Fatal("correction was not appended at the current interaction", value, err)
+	}
+	if block := chatcontext.Recollection(nil, objectValue(lookup(value, 2)[0])); !j.DeepEqual(original, block) {
+		t.Fatal("correction rewrote the cached prefix", block)
 	}
 	phase.Store(3)
 	value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
-	if err != nil || len(lookup(value, 2)) != 0 || len(lookup(value, 3)) != 1 {
-		t.Fatal("complete recall retained removed evidence", value, err)
+	if err != nil || len(lookup(value, 2)) != 1 || len(lookup(value, 3)) != 2 {
+		t.Fatal("ranked omission changed emitted evidence", value, err)
 	}
+	phase.Store(4)
+	value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil || len(lookup(value, 3)) != 3 || objectValue(lookup(value, 3)[2]).Get("retracted") != true {
+		t.Fatal("confirmed deletion did not append a retraction", value, err)
+	}
+	value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil || len(lookup(value, 3)) != 3 {
+		t.Fatal("repeated deletion duplicated the retraction", value, err)
+	}
+	if block := chatcontext.Recollection(nil, objectValue(lookup(value, 2)[0])); !j.DeepEqual(original, block) {
+		t.Fatal("deletion rewrote the prefix", block)
+	}
+
 }
 
 func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *testing.T) {
@@ -147,16 +168,17 @@ func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *
 		t.Fatal(err)
 	}
 	rows := values(value)
-	if len(rows) != 2 || len(values(values(rows[0])[1])) != 1 || len(values(values(rows[1])[1])) != 0 {
+	if len(rows) != 2 || len(values(values(rows[0])[1])) != 0 || len(values(values(rows[1])[1])) != 1 {
 		t.Fatal(string(j.Encode(value)))
 	}
-	if memory := objectValue(values(values(rows[0])[1])[0]); memory.Get("content") != "Fresh Second source" || !memory.Has("score") {
+	if memory := objectValue(values(values(rows[1])[1])[0]); memory.Get("content") != "Fresh Second source" || !memory.Has("score") {
 		t.Fatal(string(j.Encode(memory)))
 	}
+	originalValue := string(j.Encode(value))
 	for _, failure := range []int32{1, 2} {
 		mode.Store(failure)
-		value, _, err = h.contextRecollections(context.Background(), "user-1", fields)
-		if err != nil || !strings.Contains(string(j.Encode(value)), "[Cached Songya recall; refresh is incomplete]") {
+		value, state, recallErr := h.contextRecollections(context.Background(), "user-1", fields)
+		if recallErr != nil || string(j.Encode(value)) != originalValue || stringValue(state.Get("notice")) == "" {
 			t.Fatal(value, err)
 		}
 	}
@@ -228,5 +250,73 @@ func TestSongyaRecallCancellationAndMalformedResponses(t *testing.T) {
 	cancel()
 	if _, err := songyaRecall(ctx, "user-1", settings, []any{"source"}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestContextRecallAppendsUpdatesAfterCurrentToolCarrier(t *testing.T) {
+	h, fields := recallFixture(t)
+	var corrected atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input struct{ Messages []string }
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+			t.Error(err)
+		}
+		content := "Original record"
+		if corrected.Load() {
+			content = "Corrected after tool"
+		}
+		results := []any{}
+		for range input.Messages {
+			results = append(results, j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", []any{j.New("id", "shared", "content", content)}))
+		}
+		_ = json.NewEncoder(w).Encode(j.New("results", results))
+	}))
+	defer server.Close()
+	objectValue(fields.Get("settings")).Set("songyaBaseUrl", server.URL)
+	original, _, err := h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := h.contextDocument(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloned, _ := j.Decode(j.Encode(chat))
+	chat = objectValue(cloned)
+	carrier := j.New("id", float64(3), "session_id", "chat", "role", "assistant", "created_at", float64(3000), "state", "streaming", "content", j.New("version", float64(3), "parts", []any{}))
+	chat.Set("messages", append(values(chat.Get("messages")), carrier))
+	if reply := h.conversations.Call(j.New("op", "write", "directory", fields.Get("directory"), "chat", chat), nil); reply.Get("error") != nil {
+		t.Fatal(reply)
+	}
+	fields.Set("appendAfter", float64(3))
+	corrected.Store(true)
+	value, state, err := h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil || len(values(value)) != 3 {
+		t.Fatal(value, err)
+	}
+	oldRows := values(original)
+	rows := values(value)
+	if !j.DeepEqual(oldRows[0], rows[0]) || !j.DeepEqual(oldRows[1], rows[1]) {
+		t.Fatal("tool correction rewrote earlier rows", value)
+	}
+	if pair := values(rows[2]); pair[0] != float64(3) || objectValue(values(pair[1])[0]).Get("update") != true {
+		t.Fatal("update not attached after tool carrier", value)
+	}
+	chat, err = h.contextDocument(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloned, _ = j.Decode(j.Encode(chat))
+	chat = objectValue(cloned)
+	carrier = objectValue(values(chat.Get("messages"))[2])
+	carrier.Set("state", "final")
+	if reply := h.conversations.Call(j.New("op", "write", "directory", fields.Get("directory"), "chat", chat), nil); reply.Get("error") != nil {
+		t.Fatal(reply)
+	}
+	h.recalls = nil
+	fields.Set("recallState", state)
+	again, _, err := h.contextRecollections(context.Background(), "user-1", fields)
+	if err != nil || !j.DeepEqual(value, again) {
+		t.Fatal("finalization moved or duplicated update", again, err)
 	}
 }
