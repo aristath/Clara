@@ -212,6 +212,11 @@ listener and integrations. A Go-only restart reattaches to the retained native
 execution lifetime and remaining Node physical invocations; it does not preserve
 Go-owned foreground model connections.
 
+The host and retained execution toolbox both need ICU 78's `libicui18n`, `libicuuc`
+and `libicudata` runtime libraries. Provision them before activating the native
+execution owner; the toolbox's older ICU alone is insufficient. They can coexist
+with ICU 77. Compilation does not prove this runtime dependency is available.
+
 Then prove the effective unit/process started the intended build, authenticated
 health/affected API behavior, and the web bundle actually served. Build success,
 Git SHA, and running service status each prove different things. Perform this one brief verification after the restart settles, including the

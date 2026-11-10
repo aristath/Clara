@@ -364,11 +364,15 @@ and build. Two existing application tests and one browser test remain skipped.
       without provider generation calls. Customized workflows and memory source
       records were preserved. Task cleanup is complete.
       [Generation ownership and release proof](go-generation-handoff.md).
-- [ ] **M4.5** Transfer the playbook supervisor/queue once, then exercise manual,
+- [x] **M4.5** Transfer the playbook supervisor/queue once, then exercise manual,
       queued, nested, model/tool, image/video and interrupted runs. Prove restart and
       cancellation preserve useful outputs and do not repeat confirmed effects.
-      Implementation, qualification and release pending; predecessor `7060c695`.
-      [Supervisor ownership and qualification](go-playbook-supervisor-handoff.md).
+      Complete: runtime `5a13d838` is merged, built, deployed and verified;
+      predecessor `7060c695`. Native, application, browser, type, lint,
+      documentation and build checks passed. Controlled process-loss qualification
+      and public manual/queued execution verified native ownership and recovery.
+      Customized workflows and memory source records were preserved. Task cleanup
+      is complete. [Supervisor ownership and release proof](go-playbook-supervisor-handoff.md).
 
 Exit: supported editable playbooks execute without Node, including their real
 helpers and generation paths. Remove the temporary legacy execution adapter.
@@ -536,6 +540,7 @@ release record; this document should remain a usable checklist.
 | M4.1-M4.2 | Complete | `87f2f2dd` | Native race, application and browser checks | Native JavaScript, canonical completion and console delivery |
 | M4.3 | Complete | `c3e92133` | Native race, application and browser checks | Native preparation helpers for image, video, references and identity |
 | M4.4 | Complete; M4.5 pending | `eb0b41e1` | Native race, application and browser checks | Frozen generation, public regeneration, publication and recovery |
+| M4.5 / M4 exit | Complete | `5a13d838` | Native race, application and browser checks | Retained native execution, queue supervision, publication and recovery |
 | M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |

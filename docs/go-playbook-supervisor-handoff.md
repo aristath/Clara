@@ -1,7 +1,8 @@
 # Playbook supervisor handoff
 
 Scope: M4.5. Pinned TS predecessor: `7060c695f89bdbfe143c9f084e9a901a92f9f4a9`.
-Implementation is in progress. This document is not completion or release proof.
+Runtime release: `5a13d838383e1a66018dd5df7623dd454d566a49`, integrated,
+pushed, built and verified on production.
 
 ## Boundary being transferred
 
@@ -225,8 +226,8 @@ it alive until legacy and Core have stopped. Production templates add
 `clara-execution.service` in the existing toolbox environment, ordered before Core
 and legacy at startup and after them at shutdown. A Core-only restart leaves that
 unit alone. Native registration retries after opening the private legacy callback
-listener. These templates have not been installed in production; complete
-application admission/draining qualification is still required before cutover.
+listener. All three matching templates are installed in production; the release
+below records the handover.
 
 Playbook draining now uses the native queue's existing control path. It freezes
 new public roots after in-flight batch admission, completes accepted runs and
@@ -400,10 +401,11 @@ the accepted completion without evaluating changed source or adding events;
 another request cannot reuse its identity. An uncertain action tree keeps its
 original cursor and physical receipts. Canonical outputs and history are unchanged.
 
-The remaining supported Node-unavailable paths, final caller/lifecycle and
-combined loss/publication audits, all four final review loops,
-normal hooks, main integration, cleanup, push and production release remain unfinished.
-M4.5 remains unchecked until the full scope is proven.
+The final predecessor, isolation, holistic and simplification reviews found no
+further issues on the unchanged integrated tree `f90d4d9b`. The normal commit hook
+passed all native race/vet/filesystem checks, types, lint, documentation and build,
+3,322 application tests (two existing skips), and 166 browser tests (one existing
+skip). The runtime release and cleanup are recorded below.
 
 ## Native lighting required by editable workflows
 
@@ -427,3 +429,21 @@ there is no separate lighting calculation worker to kill or reconnect. Full
 physical-host loss still follows the existing uncertain-outcome reconciliation;
 a fresh host does not blindly replay hardware commands or lost JavaScript heaps.
 These checks do not complete unrelated M5 sound or breathing orchestration.
+
+## Production release
+
+Runtime `5a13d838` was built, deployed and verified with matching native artifacts
+and service templates. Retained execution, Core and the remaining Node callbacks
+start in their declared order after accepted work drains. The host and execution
+toolbox require ICU 78 runtime libraries; older ICU libraries can coexist.
+
+Brief verification covered native queue ownership, authenticated health and
+served assets. Public manual and queued admissions ran an editable JavaScript
+playbook and its native module helper without model/provider or hardware calls.
+Canonical publication and the expected file effects were verified. Customized
+workflows, memory source records and unrelated work were preserved. Task cleanup
+is complete.
+
+M4.5 and M4's execution handoff are complete. M5's remaining application/device
+services and M6/M7's remaining work stay open. This later documentation record
+does not require another restart of the verified runtime revision.

@@ -16,11 +16,13 @@ disabled. Development, production builds and npm unit/coverage tests build these
 tools first. The deployed runtime needs the binaries alongside the Clara checkout,
 not a Go installation. See [memory integration](markdown-memory-engine.md).
 
-The host running Go Core and native fixtures needs the ICU 78 runtime libraries
-(`libicui18n.so.78` and `libicuuc.so.78`; Fedora's `libicu`). Filename ordering and
+The host running Go Core and native fixtures, and the retained execution toolbox,
+need the ICU 78 runtime libraries
+(`libicui18n.so.78`, `libicuuc.so.78` and `libicudata.so.78`; Fedora's `libicu`). Filename ordering and
 context word boundaries use the same ICU/en-US behavior as the deployed Node 24
 runtime. The build does not require
-ICU headers or CGO; the host and toolbox may have different ICU versions.
+ICU headers or CGO. Their system ICU versions may differ, but both execution
+environments must provide ICU 78.
 
 The TypeScript build does not install inference models or provision services.
 Host audio additionally needs PulseAudio-compatible `pactl`/`parec`/`paplay`;
