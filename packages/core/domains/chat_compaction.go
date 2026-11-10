@@ -94,11 +94,7 @@ func (c *chatCompactor) tick(now int64) error {
 		return nil
 	}
 	c.mu.Unlock()
-	work, err := c.h.contextProvider(c.ctx, c.h.defaultUser, "agent-work", nil)
-	if err != nil {
-		return err
-	}
-	for _, item := range append(values(work), c.h.nativeAgentWork()...) {
+	for _, item := range c.h.nativeAgentWork() {
 		if objectValue(item).Get("kind") != "inner" {
 			return nil
 		}
@@ -140,7 +136,7 @@ func (c *chatCompactor) tick(now int64) error {
 	}()
 	var due int64
 	var more bool
-	err = c.h.rememberObservations(c.ctx)
+	err := c.h.rememberObservations(c.ctx)
 	if err == nil {
 		due, more, err = c.prepare(&entry, now)
 	}

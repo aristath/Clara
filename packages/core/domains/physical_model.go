@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"sync"
 	"syscall"
 	"time"
 
@@ -51,6 +52,10 @@ func physicalModel(ctx context.Context, templates string, effect *j.Object, call
 	options.Set("onLoopDetected", true)
 	request.Set("options", options)
 	request.Set("templateDirectory", templates)
+	var chatCallback response.Callback
+	if effect.Get("kind") == "chat-model-request" {
+		chatCallback = physicalChatCallback(ctx, call)
+	}
 	err := response.Execute(ctx, request, func(event *j.Object) error {
 		if event.Get("type") == "warning" {
 			log.Printf("%s", stringValue(objectValue(event.Get("error")).Get("message")))
@@ -59,6 +64,9 @@ func physicalModel(ctx context.Context, templates string, effect *j.Object, call
 		call.publish(event)
 		return nil
 	}, func(event *j.Object) (*j.Object, error) {
+		if chatCallback != nil {
+			return chatCallback(event)
+		}
 		if event.Get("type") == "loop" {
 			call.publish(event)
 			return j.New(), nil
@@ -72,6 +80,53 @@ func physicalModel(ctx context.Context, templates string, effect *j.Object, call
 		return physicalFailure(err)
 	}
 	return j.New("value", nil)
+}
+
+// Only request/retry admission waits for Core. The physical stream and its raw
+// events stay with the accepted call while a replaceable observer reconnects.
+func physicalChatCallback(ctx context.Context, call *physicalCall) response.Callback {
+	var mu sync.Mutex
+	var pending *j.Object
+	var answer chan *j.Object
+	sequence := 0
+	call.setControl(func(input *j.Object) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if input.Get("type") == "observe" {
+			if pending == nil {
+				return []any{}, nil
+			}
+			return []any{j.Clone(pending)}, nil
+		}
+		if input.Get("type") != "return" {
+			return nil, errors.New("Unknown chat request control")
+		}
+		if pending != nil && input.Get("id") == pending.Get("id") {
+			select {
+			case answer <- objectValue(j.Clone(input.Get("value"))):
+			default:
+			}
+		}
+		return nil, nil
+	})
+	return func(event *j.Object) (*j.Object, error) {
+		mu.Lock()
+		sequence++
+		pending = j.New("type", "model-callback", "id", float64(sequence), "event", event.Copy().Merge(j.New("capturedAt", float64(time.Now().UnixMilli()))))
+		answer = make(chan *j.Object, 1)
+		ready := answer
+		call.publish(pending)
+		mu.Unlock()
+		select {
+		case value := <-ready:
+			mu.Lock()
+			pending = nil
+			mu.Unlock()
+			return value, nil
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		}
+	}
 }
 
 // Reference selectors use the same nonstreaming transport as their predecessor,
@@ -108,7 +163,7 @@ func (p *ExecutionProvider) subconsciousActive() bool {
 	for _, value := range p.calls.calls.Values() {
 		call := value.(*physicalCall)
 		kind := objectValue(call.input.Get("effect")).Get("kind")
-		if kind == "subconscious-completion" || kind == "automation-completion" {
+		if kind == "subconscious-completion" || kind == "automation-completion" || kind == "chat-model-request" && objectValue(objectValue(call.input.Get("effect")).Get("request")).Get("background") == true {
 			calls = append(calls, call)
 		}
 	}

@@ -22,8 +22,8 @@ import { currentUserId, runWithUserContext } from "../core/users"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureFollowUp } from "./file-test-support"
 import { createPersistentChatRun, emitRunParts, finishRun, getChatRun, type ChatRun } from "./run-state"
-import { followUpSeconds, requestFollowUp, runFollowUpTick, startFollowUps, stopFollowUps } from "./follow-ups"
-import { cancelFollowUp, readFollowUp } from "./follow-up-store"
+import { followUpSeconds, requestFollowUp, collectFollowUpPlans } from "./follow-up.test-support"
+import { cancelFollowUp, readFollowUp } from "./follow-up.test-support"
 import { queueChatMessage } from "./message-queue"
 import { updateQueueRecord } from "./queue-store"
 import { fixtureQueueRecord } from "./file-test-support"
@@ -50,7 +50,6 @@ beforeEach(async () => {
 	})
 })
 afterEach(async () => {
-	await stopFollowUps()
 	cancelFollowUp(chatStore().directory, id)
 	const run = getChatRun(null, id)
 	if (run?.status === "running") await finishRun(run, "cancelled")
@@ -64,7 +63,7 @@ function row() {
 }
 async function finish() {
 	void (await finishRun(source, "done"))
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 }
 
 it.each([
@@ -95,32 +94,32 @@ it("starts the countdown after the complete turn and pending jobs/result deliver
 		dependencies: [],
 	})
 	vi.setSystemTime(20_000)
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(row().dueAt).toBeNull()
 	void (await finishRun(source, "done"))
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(row().dueAt).toBeNull()
 	vi.setSystemTime(25_000)
 	jobs.finish(job.id, "succeeded", { ok: true, text: "Completed" })
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(row().dueAt).toBeNull()
 	jobs.enqueueResume(job.id)
 	jobs.markDelivered(job.id)
 	const events = jobs.claimFailures(id, "continuation")
 	expect(events).toHaveLength(1)
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(row().dueAt).toBeNull()
 	jobs.ackFailures(
 		events.map((event) => event.id),
 		"continuation",
 	)
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(row().dueAt).toBe(25_500)
 	vi.setSystemTime(25_499)
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).not.toHaveBeenCalled()
 	vi.setSystemTime(25_500)
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it("replaces the pending choice, ignores replayed invocations, and creates one new assistant response without a user", async () => {
@@ -129,8 +128,8 @@ it("replaces the pending choice, ignores replayed invocations, and creates one n
 	expect(choose(60)).toBe(60)
 	expect(row().requests.at(-1)?.seconds).toBe(0)
 	await finish()
-	await runFollowUpTick()
-	await runFollowUpTick()
+	await collectFollowUpPlans()
+	await collectFollowUpPlans()
 	expect(mocks.start).toHaveBeenCalledOnce()
 	expect(mocks.start.mock.calls[0][0]).toMatchObject({
 		sessionId: id,
@@ -155,7 +154,7 @@ it("allows another explicit follow-up from a follow-up generation", async () => 
 	})
 	await finish()
 	expect(row().status).toBe("pending")
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(row().dueAt).toBe(70_000)
 })
 it("cancels when a reply is accepted into the queue even if it has not entered the transcript", async () => {
@@ -163,7 +162,7 @@ it("cancels when a reply is accepted into the queue even if it has not entered t
 	void (await finishRun(source, "done"))
 	await queueChatMessage({ sessionId: id, requestId: `reply-${id}`, content: normalizeContent("I'm back.") })
 	expect(row().status).toBe("cancelled")
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).not.toHaveBeenCalled()
 })
 it("accepts a queued reply while preserving damaged follow-up state for repair", async () => {
@@ -200,13 +199,13 @@ it("keeps a choice while the queue is still processing the input that started it
 		created_at: Date.now(),
 	})
 	choose(0)
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(row()).toMatchObject({ status: "pending", dueAt: null })
 	expect(mocks.start).not.toHaveBeenCalled()
 	void (await finishRun(source, "done"))
 	expect(row().status).toBe("pending")
 	updateQueueRecord(input.id, { status: "done" })
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it("a reply at the due instant wins before synchronous admission; runtime receipts do not cancel it", async () => {
@@ -218,7 +217,7 @@ it("a reply at the due instant wins before synchronous admission; runtime receip
 	expect(row().status).toBe("pending")
 	vi.setSystemTime(11_000)
 	chatStore().appendMessage(id, "user", normalizeContent("Actually, continue with this instead."))
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).not.toHaveBeenCalled()
 })
 it("keeps a scheduled follow-up when runtime receipts are attached to its completed source response", async () => {
@@ -237,7 +236,7 @@ it("keeps a scheduled follow-up when runtime receipts are attached to its comple
 it.each(["cancelled", "error"] as const)("does not arm after a %s source turn", async (status) => {
 	choose(0)
 	void (await finishRun(source, status))
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(row().status).toBe("cancelled")
 	expect(mocks.start).not.toHaveBeenCalled()
 })
@@ -260,7 +259,7 @@ it.each(["revert", "replace", "archive", "delete", "edit"])(
 		else expect(row().status).toBe("cancelled")
 		expect(() => chatStore().write(original)).toThrow(/concurrently|deleted/)
 		vi.setSystemTime(100_000)
-		await runFollowUpTick()
+		await collectFollowUpPlans()
 		expect(mocks.start).not.toHaveBeenCalled()
 	},
 )
@@ -269,10 +268,10 @@ it("waits for a busy chat, then uses its latest completed response as the contin
 	void (await finishRun(source, "done"))
 	const busy = await createPersistentChatRun(id)
 	await emitRunParts(busy, [{ type: "text", text: "Another thought already in progress." }])
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).not.toHaveBeenCalled()
 	void (await finishRun(busy, "done"))
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start.mock.calls[0][0].newThoughtMessageId).toBe(busy.assistantMessageId)
 })
 it("reflects native cancellation in caller snapshots and keeps unarchiving from reviving it", async () => {
@@ -293,41 +292,40 @@ it("recovers an unstarted durable claim using its original ID, but never resubmi
 	choose(0)
 	void (await finishRun(source, "done"))
 	fixtureFollowUp(chatStore(), { ...row(), status: "claimed", runId: "claimed-follow-up" })
-	await runFollowUpTick()
-	await runFollowUpTick()
+	await collectFollowUpPlans()
+	await collectFollowUpPlans()
 	expect(mocks.start).toHaveBeenCalledOnce()
 	expect(mocks.start.mock.calls[0][1]).toBe("claimed-follow-up")
 	fixtureFollowUp(chatStore(), { ...row(), status: "claimed" })
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).toHaveBeenCalledOnce()
 	fixtureFollowUp(chatStore(), { ...row(), status: "claimed", runId: "placeholder-only" })
 	chatStore().appendMessage(id, "assistant", normalizeContent(""), { requestId: "run:placeholder-only" })
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it("persists an unarmed choice until normal source completion, handles huge delays without overflow or firing, and works without a browser", async () => {
 	choose(Number.MAX_VALUE)
 	await finish()
 	expect(Number.isFinite(row().dueAt)).toBe(true)
-	expect(await runFollowUpTick()).toBe(1000)
-	// Simulate reconstructing the scheduler; its complete state is in ordinary durable records.
-	startFollowUps()
+	expect(await collectFollowUpPlans()).toBe(1000)
+	// Reopen the native caller; durable policy and accepted work stay in Go.
+	getToolJobStore().files.close()
 	await vi.advanceTimersByTimeAsync(5000)
-	await stopFollowUps()
+	await collectFollowUpPlans()
 	expect(mocks.start).not.toHaveBeenCalled()
 	fixtureFollowUp(chatStore(), { ...row(), dueAt: Date.now() })
-	startFollowUps()
-	await vi.advanceTimersByTimeAsync(1)
+	await collectFollowUpPlans()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it("schedules and runs strictly within the owning account", async () => {
 	choose(0)
 	void (await finishRun(source, "done"))
 	await runWithUserContext("other", async () => {
-		await runFollowUpTick()
+		await collectFollowUpPlans()
 		expect(mocks.start).not.toHaveBeenCalled()
 	})
-	await runFollowUpTick()
+	await collectFollowUpPlans()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it.each(["missing", "damaged", "duplicate"])(
@@ -355,7 +353,7 @@ it.each(["missing", "damaged", "duplicate"])(
 			await emitRunParts(run, [{ type: "text", text: "Take your time" }])
 			requestFollowUp(healthy, run.assistantMessageId, "healthy", 0)
 			void (await finishRun(run, "done"))
-			await runFollowUpTick()
+			await collectFollowUpPlans()
 			expect(mocks.start, JSON.stringify(errors.mock.calls)).toHaveBeenCalledOnce()
 			expect(mocks.start.mock.calls[0][0].sessionId).toBe(healthy)
 			expect(errors).toHaveBeenCalledWith("Follow-up deferred", id, expect.any(String))
@@ -366,7 +364,7 @@ it.each(["missing", "damaged", "duplicate"])(
 			else rmSync(duplicate)
 			errors.mockRestore()
 		}
-		await runFollowUpTick()
+		await collectFollowUpPlans()
 		expect(mocks.start).toHaveBeenCalledTimes(2)
 	},
 )

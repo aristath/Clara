@@ -394,6 +394,7 @@ timers only after their effect endpoints and state owners are ready.
 - [ ] **M5.2** Move autonomy and follow-up timers, live-busy observations and chat
       launch, then inner-voice model/chat execution. Preserve privacy, source-bound
       contributions, fairness, cancellation and resumed work.
+      Implementation and qualification in progress; predecessor `3f020c05`.
 - [ ] **M5.3** Move SOUL daily/reaction/MAGI orchestration, model requests and
       publication. Retain current user timezone, permitted maintenance windows and
       idle requirements; test scheduling outside the allowed window and after restart.

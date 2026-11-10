@@ -2,7 +2,6 @@ import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { authorizeInspector } from "$lib/server/subconscious/inspector"
 import { loadDeviceSettings, setSubconsciousEnabled, SettingsPublishedError } from "$lib/server/core/settings"
 import { readJsonBody } from "$lib/server/http"
-import { reloadAutonomyTimers } from "$lib/server/autonomy/service"
 import { startChatMessageQueue } from "$lib/server/chat/message-queue"
 
 export async function GET(event: RequestEvent) {
@@ -31,7 +30,6 @@ export async function POST(event: RequestEvent) {
 		if (!(failure instanceof SettingsPublishedError)) throw failure
 		saveError = failure
 	}
-	await reloadAutonomyTimers()
 	if (enabled) startChatMessageQueue()
 	if (saveError) error(500, saveError.message)
 	return json(

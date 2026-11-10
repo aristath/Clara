@@ -154,10 +154,13 @@ func (h *Handler) conversationWrite(input *j.Object) *j.Object {
 			return reply
 		}
 		saved, _ = transition.Get("value").(*j.Object)
-		next.Set("saved", saved)
-		if err := h.rememberPublicWrite(h.done, user, next); err != nil {
-			return j.New("error", err.Error(), "next", next, "delay", 250)
-		}
+	}
+	// A failed retention reply must retry the accepted result too. Skipping
+	// this on a local retry could acknowledge a write whose saved outcome was
+	// never transferred to the surviving lifetime.
+	next.Set("saved", saved)
+	if err := h.rememberPublicWrite(h.done, user, next); err != nil {
+		return j.New("error", err.Error(), "next", next, "delay", 250)
 	}
 	if q.Get("command") == "delete" && saved.Get("value") == true {
 		if _, err := h.conversationAccess(user, j.New("command", "forget", "sessionId", q.Get("sessionId"))); err != nil {

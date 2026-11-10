@@ -39,6 +39,13 @@ func (h *Handler) chatInvocation(user, id string, body *j.Object) *chatInvocatio
 	h.chatMu.Lock()
 	defer h.chatMu.Unlock()
 	call := h.chatRuns[key]
+	if call != nil && call.retained {
+		select {
+		case <-call.done:
+			call = nil // Resume only a retained outcome/cleanup, never a new model identity.
+		default:
+		}
+	}
 	if call == nil {
 		native, cancel := context.WithCancelCause(h.done)
 		call = &chatInvocation{user: user, session: stringValue(body.Get("sessionId")), cancel: cancel, done: make(chan struct{})}

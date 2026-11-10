@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { ensureAutonomySession } from "./sessions"
-import { autonomySchedules } from "./schedule"
+import { ensureAutonomySession } from "./sessions.test-support"
+import { autonomySchedules } from "./schedule.test-support"
 import { runWithUserContext } from "../core/users"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"

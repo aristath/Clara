@@ -23,6 +23,8 @@ type chatExposure struct {
 	bindings, handles, states, discovered, used []any
 	songyaTypes                                 *j.Object
 	pinned                                      bool
+	deferAcks                                   bool
+	acknowledgements                            []any
 }
 
 func (h *Handler) chatMCP(ctx context.Context, user, operation string, fields *j.Object) (any, error) {

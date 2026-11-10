@@ -373,8 +373,8 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 )
 
 it("injects only the current topic, refreshes edits, and works with a custom autonomy template", async () => {
-	const { writeTopic, deleteTopic } = await import("../autonomy/topics")
-	const { ensureAutonomySession } = await import("../autonomy/sessions")
+	const { writeTopic, deleteTopic } = await import("../autonomy/topics.test-support")
+	const { ensureAutonomySession } = await import("../autonomy/sessions.test-support")
 	const path = join(CLARA_DIR, "CONTEXT_SUBCONSCIOUS_AUTONOMY.md")
 	await runWithUserContext("clara", async () => {
 		writeTopic("garden.md", "# Garden\n\nSeeds and soil.\n", true)

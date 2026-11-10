@@ -4,7 +4,7 @@ import { callTestTool as callBuiltinTool } from "./native-tool-test-support"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
-import { innerObservations, returnThought, thoughtState } from "../inner-voice/store"
+import { innerObservations, returnThought, thoughtState } from "../inner-voice/store.test-support"
 import { permittedTools } from "./permissions"
 
 afterEach(() => vi.unstubAllGlobals())

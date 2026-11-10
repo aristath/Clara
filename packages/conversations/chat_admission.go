@@ -18,6 +18,22 @@ func CheckNewThought(chat *Object, anchor any) *ChatRequestError {
 	if internalSession(obj(metadata.Get("meta"))) || truth(metadata.Get("archived_at")) {
 		return &ChatRequestError{Status: 400, Message: "New thoughts are available in normal, unarchived chats"}
 	}
+	return checkThoughtAnchor(chat, anchor)
+}
+
+// A private continuation is admitted only for the exact run already bound by
+// its native thought owner. Public new-thought preflight remains unchanged.
+func checkRunThought(chat *Object, anchor any, user, run string) *ChatRequestError {
+	metadata := obj(chat.Get("metadata"))
+	meta := obj(metadata.Get("meta"))
+	state := obj(meta.Get("innerThought"))
+	if user == "clara" && thoughtMetadata(meta) && !truth(metadata.Get("archived_at")) && state.Get("status") == "active" && state.Get("lastRunId") == run {
+		return checkThoughtAnchor(chat, anchor)
+	}
+	return CheckNewThought(chat, anchor)
+}
+
+func checkThoughtAnchor(chat *Object, anchor any) *ChatRequestError {
 	var last *Object
 	for _, value := range arr(chat.Get("messages")) {
 		if message := obj(value); message.Get("state") == "final" {

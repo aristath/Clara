@@ -20,9 +20,9 @@ import { join } from "node:path"
 import { GoTransportError } from "../core/go-engine"
 import { domainTransport } from "../core/domain-client"
 import { restartTestCoreOwner } from "../../../server/test-core-owner"
-import { AutonomyScheduleStore } from "./schedule"
-import { deleteTopic, readTopic, writeTopic } from "./topics"
-import { ensureAutonomySession } from "./sessions"
+import { AutonomyScheduleStore } from "./schedule.test-support"
+import { deleteTopic, readTopic, writeTopic } from "./topics.test-support"
+import { ensureAutonomySession } from "./sessions.test-support"
 import { FileChatStore } from "../chat/file-store"
 import { runWithUserContext, currentUserId, DEFAULT_USER_ID } from "../core/users"
 import { parseWorkflow } from "../tools/workflows/spec"
@@ -30,14 +30,14 @@ import { parseMagiVote } from "../instructions/magi"
 import { nativeWorkflowFixture } from "../tools/workflows/test-support"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
-import { cycleCompletedAt } from "./cycle-work"
-import { autonomySchedules } from "./schedule"
+import { cycleCompletedAt } from "./cycle-work.test-support"
+import { autonomySchedules } from "./schedule.test-support"
 import { normalizeContent } from "@clara/shared"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { emitRunParts } from "../chat/run-state"
-import { requestFollowUp, runFollowUpTick } from "../chat/follow-ups"
-import { readFollowUp, cancelFollowUp } from "../chat/follow-up-store"
+import { requestFollowUp, collectFollowUpPlans } from "../chat/follow-up.test-support"
+import { readFollowUp, cancelFollowUp } from "../chat/follow-up.test-support"
 import { queueChatMessage, processChatMessageQueue, retryQueuedChatMessage } from "../chat/message-queue"
 import { queuedRecords, queueReceipt, clearQueueRecords, queueQuery } from "../chat/queue-store"
 
@@ -185,7 +185,7 @@ it.each(["queued reply", "source edit"])("does not replay a lost claim after a c
 		const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
 		try {
 			fault("job", "followUpPlan", "after")
-			await runFollowUpTick()
+			await collectFollowUpPlans()
 			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("claimed")
 			if (change === "queued reply")
 				await queueChatMessage({
@@ -197,7 +197,7 @@ it.each(["queued reply", "source edit"])("does not replay a lost claim after a c
 				chatStore().updateMessage("chat", run.assistantMessageId, (message) => {
 					message.content = normalizeContent("Edited source")
 				})
-			await runFollowUpTick()
+			await collectFollowUpPlans()
 			expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("cancelled")
 			expect(followUpRunner.calls).toHaveLength(0)
 		} finally {
@@ -256,16 +256,16 @@ for (const phase of ["before", "after"]) {
 			const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
 			try {
 				fault("job", "followUpPlan", phase)
-				await runFollowUpTick()
+				await collectFollowUpPlans()
 				expect(followUpRunner.calls).toHaveLength(0)
 				const interrupted = readFollowUp(chatStore().directory, "chat")!
 				expect(interrupted.status).toBe(phase === "after" ? "claimed" : "pending")
-				await runFollowUpTick()
+				await collectFollowUpPlans()
 				expect(followUpRunner.calls).toHaveLength(1)
 				if (phase === "after") expect(followUpRunner.calls[0]).toBe(interrupted.runId)
 				fault("job", "followUpPlan", "before")
-				await runFollowUpTick()
-				await runFollowUpTick()
+				await collectFollowUpPlans()
+				await collectFollowUpPlans()
 				expect(followUpRunner.calls).toHaveLength(1)
 				expect(readFollowUp(chatStore().directory, "chat")?.status).toBe("finished")
 				expect(existsSync(native.fault)).toBe(false)

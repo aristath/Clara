@@ -5,7 +5,14 @@ import { chatStore } from "../chat/file-store"
 import { fixtureSession, fixtureMessage } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
 import { testTool } from "../tools/native-tool-test-support"
-import { innerObservations, returnThought, sourcePrompt, startThought, thoughtState, updateThought } from "./store"
+import {
+	innerObservations,
+	returnThought,
+	sourcePrompt,
+	startThought,
+	thoughtState,
+	updateThought,
+} from "./store.test-support"
 
 it("preserves the captured TypeScript private-thought lifecycle and canonical files", async () => {
 	let now = 1700000000000

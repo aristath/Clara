@@ -1,7 +1,6 @@
 import type { DeviceSettings } from "$lib/types/settings"
 import type { SettingsChange } from "$lib/server/core/settings"
 import { configureActivityHeartbeat } from "$lib/server/observability/activity"
-import { reloadAutonomyTimers } from "$lib/server/autonomy/service"
 import { reconcileMcpPool } from "$lib/server/integrations/mcp-pool"
 import { configureVoiceListener } from "$lib/server/audio/voice-listener"
 import { applyBreathingVolume } from "$lib/server/integrations/breathing-output"
@@ -24,7 +23,6 @@ export const domainEffects = {
 		await configureVoiceListener()
 		reconcileMcpPool(saved.mcpServers ?? [])
 		configureActivityHeartbeat(saved.activityHeartbeatMs)
-		await reloadAutonomyTimers()
 		return null
 	},
 	async validateBreathingPreset(args: unknown): Promise<null> {

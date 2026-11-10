@@ -115,8 +115,11 @@ fingerprints through retries; schedules retain cycle and invocation identities.
 
 Private thoughts retain source validation, session creation, contribution
 publication, technical pause/resume/termination and continuation bookkeeping.
-The host supplies fingerprint-bound streaming observations and executes model
-work. Interrupted creation or delivery reuses existing records.
+Go Core supplies fingerprint-bound native streaming observations and executes
+ordinary model/chat work. Its application timers reuse these policies directly;
+interrupted creation, continuation or delivery keeps the original identity and
+accepted results. The retained execution lifetime carries physical streams and
+receipts across Core replacement. See the [runtime handoff](../../docs/go-thinking-runtime-handoff.md).
 
 Notifications use the Notifications conversation and per-profile `push.json`.
 Native code owns deduplication, registration/transfers, binding checks, ordered

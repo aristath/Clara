@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -63,17 +64,9 @@ func (h *Handler) conversationToolWrite(user string, input *j.Object) *j.Object 
 				if user == "clara" {
 					return j.New("error", "A user account is required to receive a new chat")
 				}
-				value, err := h.callback(h.done, "conversationContext", user, j.New())
-				if err != nil {
-					return h.retainConversationTool(stringValue(input.Get("user")), next, err)
-				}
-				live := objectValue(value)
-				if stringValue(live.Get("directory")) == "" {
-					return h.retainConversationTool(user, next, errors.New("Conversation directory is unavailable"))
-				}
 				next.Set("user", user)
-				next.Set("directory", live.Get("directory"))
-				next.Set("notify", live.Get("notify") != false)
+				next.Set("directory", filepath.Join(h.root, "users", user, "chats"))
+				next.Set("notify", input.Get("notify") != false)
 				q = j.New("directory", next.Get("directory"), "userId", user, "command", name, "sessionId", id, "title", title, "message", message, "now", float64(time.Now().UnixMilli()))
 			} else {
 				q.Merge(j.New("command", name, "plan", plan))

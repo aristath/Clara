@@ -31,6 +31,8 @@ func (h *Handler) contextCall(ctx context.Context, user string, input *j.Object)
 	var value any
 	var err error
 	switch input.Get("op") {
+	case "sent-context":
+		value, err = h.contextSnapshot(ctx, input)
 	case "context-metadata":
 		metadata, _ := j.Decode([]byte(stringValue(input.Get("meta"))))
 		value = conversations.ContextMetadata(objectValue(metadata))

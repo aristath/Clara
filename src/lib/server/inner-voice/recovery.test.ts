@@ -7,7 +7,7 @@ import * as bridge from "../chat/conversation-engine"
 import { saveChatState } from "../chat/document"
 import { chatStore, onChatMessageFinalized } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
-import { followUpSourceHash, readFollowUp } from "../chat/follow-up-store"
+import { followUpSourceHash, readFollowUp } from "../chat/follow-up.test-support"
 import { runWithUserContext } from "../core/users"
 import { GoTransportError } from "../core/go-engine"
 import { callTestTool as callBuiltinTool } from "../tools/native-tool-test-support"
@@ -20,7 +20,7 @@ import {
 	thoughtSessions,
 	updateThought,
 	prepareThought,
-} from "./store"
+} from "./store.test-support"
 
 let sequence = 0
 function action(user = "user-1", streaming = false, rawContent?: number | boolean) {

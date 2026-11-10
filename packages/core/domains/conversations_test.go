@@ -19,12 +19,13 @@ import (
 )
 
 func TestConversationExecutionEffectsRecoverWithoutRepeatingHistoryMutation(t *testing.T) {
-	for _, action := range []string{"conversationChanges", "conversationVoice"} {
+	for _, action := range []string{"native-publication", "conversationVoice"} {
 		t.Run(action, func(t *testing.T) {
 			root := t.TempDir()
 			var unavailable, completed atomic.Bool
 			h := New(root, root, "user-1", func(_ context.Context, current, _ string, args any) (any, error) {
-				if current == action {
+				native := current == "domainObservations" && objectValue(objectValue(args).Get("pending")).Get("saved") != nil
+				if current == action || action == "native-publication" && native {
 					if unavailable.Load() {
 						return nil, errors.New("execution callback temporarily unavailable")
 					}
@@ -77,21 +78,17 @@ func TestConversationExecutionEffectsRecoverWithoutRepeatingHistoryMutation(t *t
 func TestConversationHTTPUsesNativeRecordsAndExistingExecutionEffects(t *testing.T) {
 	root := t.TempDir()
 	effects := []string{}
+	var effectsMu sync.Mutex
 	var h *Handler
 	h = New(root, root, "user-1", func(ctx context.Context, action, user string, args any) (any, error) {
+		effectsMu.Lock()
 		effects = append(effects, action)
+		effectsMu.Unlock()
 		switch action {
 		case "conversationContext":
 			return j.New("executionHost", "test-host", "running", []any{}), nil
-		case "conversationChanges":
-			fields := args.(*j.Object).Get("fields").(*j.Object)
-			plan, _ := fields.Get("plan").(*j.Object)
-			if plan.Get("change") == "unlock" {
-				unlocked, err := h.conversationAccess(user, j.New("command", "list"))
-				if err != nil || !slices.Contains(unlocked.([]any), fields.Get("sessionId")) {
-					t.Fatal("unlock notification preceded committed grant", err)
-				}
-			}
+		case "conversationChanges", "conversationReadChanged":
+			t.Fatal("Native conversation publication delegated to Node")
 		}
 
 		return nil, nil
@@ -145,26 +142,28 @@ func TestConversationHTTPUsesNativeRecordsAndExistingExecutionEffects(t *testing
 	request("DELETE", path+"/messages", nil, 200)
 	request("DELETE", path, nil, 200)
 	request("GET", path, nil, 404)
+	effectsMu.Lock()
+	defer effectsMu.Unlock()
 	if slices.Contains(effects, "conversationStop") {
-		t.Fatal("conversation cancellation was delegated to Node")
+		t.Fatal("Conversation cancellation was delegated to Node")
 	}
-	for _, required := range []string{"conversationChanges", "conversationReadChanged"} {
-		found := false
-		for _, effect := range effects {
-			found = found || effect == required
-		}
-		if !found {
-			t.Fatalf("execution callback missing: %s", required)
-		}
+	found := false
+	for _, value := range h.activity.recent("user-1", 0) {
+		event := objectValue(value)
+		found = found || event.Get("type") == "chat.read-state.updated" && objectValue(event.Get("event")).Get("sessionId") == id
 	}
+	if !found {
+		t.Fatal("Native read-state publication was lost")
+	}
+
 }
 
 func TestConversationSavedResultRecoveryDoesNotOverwriteNewerEdits(t *testing.T) {
 	root := t.TempDir()
 	var unavailable atomic.Bool
 	var restored atomic.Bool
-	h := New(root, root, "user-1", func(_ context.Context, action, _ string, _ any) (any, error) {
-		if action == "conversationChanges" {
+	h := New(root, root, "user-1", func(_ context.Context, action, _ string, args any) (any, error) {
+		if action == "domainObservations" && objectValue(objectValue(args).Get("pending")).Get("saved") != nil {
 			if unavailable.Load() {
 				return nil, errors.New("execution subscription temporarily unavailable")
 			}

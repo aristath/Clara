@@ -8,9 +8,6 @@ import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compac
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
 import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
 import { errorMessage } from "@clara/shared"
-import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
-import { startInnerVoice, stopInnerVoice } from "$lib/server/inner-voice/service"
-import { startFollowUps, stopFollowUps } from "$lib/server/chat/follow-ups"
 import { startMobileAccess, stopMobileAccess } from "$lib/server/mobile"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
@@ -51,9 +48,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 		console.error("Failed to load activity heartbeat settings:", errorMessage(err))
 		startActivityHeartbeat()
 	}
-	startAutonomy()
-	startInnerVoice()
-	startFollowUps()
 	startSoulUpdate()
 	startMobileAccess(corePort)
 }
@@ -75,9 +69,6 @@ export async function stopBackgroundServices(playbooksDrained: () => void): Prom
 		stopMemoryRecall,
 		stopSoulUpdate,
 		stopActivityHeartbeat,
-		stopAutonomy,
-		stopInnerVoice,
-		stopFollowUps,
 	].map(attempt)
 	const quiesced = await Promise.allSettled(quiescing)
 	// Accepted playbooks may still need tools, models and the private callbacks.

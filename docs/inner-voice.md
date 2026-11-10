@@ -140,8 +140,13 @@ unavailable source is preserved for retry; a removed originating action in healt
 storage still archives the private session. If a reflection was already delivered,
 recovery completes its private archive without delivering it again.
 
-Private conversations and lifecycle state are durable. Restarting Core resumes
-active thoughts from their existing history after pending accepted work is handled.
+Private conversations and lifecycle state are durable. Go Core owns admission,
+model/chat launch and automatic continuation. Restarting Core resumes the original
+accepted run and retained model/tool results before starting a fresh generation.
+The separate native execution lifetime keeps an accepted stream alive while Core
+is replaced. New thoughts wait behind the master switch; already accepted work
+keeps its identity and recovery. The [runtime handoff](go-thinking-runtime-handoff.md)
+records qualification and release status.
 Three consecutive execution failures, or repeated identical/empty generations,
 technically pause a session without archiving/deleting it. This is a fault guard,
 not a usefulness quota. During self-directed time, `inner_thought_sessions()` lists

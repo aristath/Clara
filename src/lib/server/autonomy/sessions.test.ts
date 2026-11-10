@@ -8,7 +8,7 @@ import {
 	fixtureMessage,
 } from "../chat/file-test-support"
 import { describe, expect, it } from "vitest"
-import { autonomySessionId, currentAutonomySessionId, ensureAutonomySession } from "./sessions"
+import { autonomySessionId, currentAutonomySessionId, ensureAutonomySession } from "./sessions.test-support"
 import { searchPreviousChats } from "../chat/search"
 import type { Settings } from "$lib/types/settings"
 

@@ -115,12 +115,14 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		// publication listeners are still available. A Node-only stop does not.
 		switch input.Get("command") {
 		case "quiesce-background":
+			h.stopThinking(false)
 			h.StopAutomations()
 			h.stopCalendarSync()
 			return j.New("result", true)
 		case "resume-background":
 			h.StartAutomations()
 			h.StartCalendarSync()
+			h.StartThinking()
 			return j.New("result", true)
 		}
 		return h.executionCall(ctx, input)
@@ -537,6 +539,9 @@ func (h *Handler) privateSettings(user string, input *j.Object) *j.Object {
 	} else if q.Get("op") == "publish" && reply.Get("error") != nil && reply.Get("retryable") == true && reply.Get("published") != true {
 		reply.Set("next", input.Copy())
 		reply.Set("delay", 250)
+	}
+	if q.Get("op") == "publish" && (reply.Get("error") == nil || reply.Get("published") == true) {
+		h.wakeThinking()
 	}
 	if input.Get("public") == true && q.Get("op") == "publish" && (reply.Get("error") == nil || reply.Get("published") == true) {
 		action, args := "settingsDeviceApplied", reply.Get("result")

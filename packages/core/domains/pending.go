@@ -222,6 +222,7 @@ func (h *Handler) Close() {
 	h.executionDraining.Store(true)
 	h.executionDrainHost = ""
 	h.executionAdmission.Unlock()
+	h.stopThinking(true)
 	h.detachAutomations()
 	h.stopCalendarSync()
 	playbookClose, stopPlaybookClose := context.WithTimeout(context.Background(), 25*time.Second)

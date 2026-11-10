@@ -120,8 +120,7 @@ normal contextual recall remains available. Saving a memory does not schedule
 a notification.
 
 User autonomy does not call the model when there is no user-relevant context.
-At the moment that context comes from the nearest past and upcoming events within
-two weeks. A failure in one user's turn does not prevent the remaining user
+At wake-up, that context comes from upcoming events within two weeks. A failure in one user's turn does not prevent the remaining user
 profiles from running.
 
 Once scheduled, the turn is an ordinary chat run: it uses the normal chat tool
@@ -150,9 +149,11 @@ context.
 
 The existing Go conversations owner implements durable schedules, rest transitions,
 due ordering and fairness, session selection/rotation, and topic file operations.
-TypeScript keeps application timers, observes live activity and ordinary job
-recovery, starts normal chat runs, and exposes tools and status. Filesystem
-mechanics use the shared storage package. Paths and persisted formats are unchanged.
+Go Core owns the application timers, active-profile discovery, native busy
+observations, ordinary chat launch, completion and recovery. Settings and topic
+changes wake that owner directly. Filesystem mechanics use the shared storage
+package. Paths and persisted formats are unchanged. See the
+[runtime handoff](go-thinking-runtime-handoff.md) for qualification and release status.
 
 Unavailable or damaged storage defers the affected scope; it does not authorize
 replacement state. Healthy scopes continue. Native-worker reconnection reconciles
@@ -251,12 +252,12 @@ cycle. Foreground chats, thought-specific sessions and delegated workers cannot
 change autonomy cadence. User messages, calendar deadlines, and scheduled
 automations remain responsive while autonomy rests.
 
-Developer notes: `autonomy/scheduler.ts` uses one one-shot timer for the existing
-serialized autonomy lane. `autonomy/schedule.ts` stores one atomic record at
-`~/.clara/users/<owner>/autonomy/<kind>.json`. It records the current cycle and
-idempotent rest requests, then replaces them with its completion time and next
-deadline. `autonomy/cycle-work.ts` observes ordinary chat and job recovery; it
-does not replay actions or implement a second recovery system. Interrupted or
+Developer notes: Go Core's `thinking_runtime.go` owns the serial autonomy timer.
+The conversations package stores one atomic record at
+`~/.clara/users/<owner>/autonomy/<kind>.json`, or a topic-specific record. It
+records the current cycle and idempotent rest requests, then replaces them with
+its completion time and next deadline. Core observes ordinary chat and job
+recovery; it does not replay accepted actions or create another recovery store. Interrupted or
 failed cycles retain saved rest choices and become schedulable only once their
 normal recovery work has settled. Without a reliable finish timestamp, recovery
 uses the time it observes the abandoned cycle as finished.
@@ -280,6 +281,8 @@ and `event_query`.
 
 ## Startup
 
-[src/server/startup.ts](../src/server/startup.ts) starts autonomy beside
-automation supervision, the soul job, tool jobs, and activity heartbeat.
-It does not deploy or run outside the app process.
+[Go Core application startup](../packages/core/application.go) starts native
+autonomy, private-thought and follow-up timers beside automation, calendar and
+playbook supervision. Quiescence stops new timer admissions and lets accepted
+work settle; Core replacement detaches observers while the native execution
+lifetime retains accepted model/tool handles. Node starts no duplicate timer.

@@ -98,23 +98,17 @@ func TestNativeCompactorRetainsWorkWhileBusyAndUsesRetryDeadline(t *testing.T) {
 		calls++
 		jsonResponse(w, 503, j.New("error", "model temporarily unavailable"))
 	})
-	busy := true
-	c.h.effect = func(_ context.Context, action, _ string, args any) (any, error) {
-		if action == "contextProvider" && objectValue(args).Get("provider") == "agent-work" {
-			if busy {
-				return []any{j.New("kind", "chat")}, nil
-			}
-			return []any{j.New("kind", "inner")}, nil
-		}
-		return nil, nil
-	}
+	finishChat := c.h.beginAgentWork("chat", "foreground")
+	defer finishChat()
+	finishInner := c.h.beginAgentWork("inner", "private")
+	defer finishInner()
 	if err := c.schedule(compactEntry{user: "user-1", directory: stringValue(fields.Get("directory")), session: "chat", through: 2}); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.tick(1000); err != nil || calls != 0 || len(c.pending) != 1 {
 		t.Fatal(err, calls, c.pending)
 	}
-	busy = false
+	finishChat()
 	for range 3 {
 		if err := c.tick(1000); err != nil {
 			t.Fatal(err)

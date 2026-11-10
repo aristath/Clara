@@ -120,25 +120,26 @@ func TestThoughtToolLifecycleUsesCanonicalOwnerAndSurvivesPublicationRepair(t *t
 	content := " Original private thought 🌿 "
 	fields := seedThoughtSource(t, root, content)
 	failPublication := false
-	var notices []string
+	acceptedReturn := false
 	effect := func(_ context.Context, action, user string, raw any) (any, error) {
 		switch action {
 		case "domainObservations":
+			observation := objectValue(raw)
+			pending := objectValue(observation.Get("pending"))
+			if pending.Get("stage") == "thought-notify" && pending.Get("op") == "inner_thought_return" {
+				acceptedReturn = true
+			}
+			if acceptedReturn && failPublication && observation.Has("conversation") && !observation.Has("pending") {
+				return nil, errors.New("Native publication temporarily unavailable")
+			}
 			return nil, nil
 		case "conversationChanges":
-			if failPublication {
-				return nil, errors.New("Subscription temporarily unavailable")
-			}
-			notice := objectValue(raw)
-			if len(values(objectValue(notice.Get("result")).Get("changed"))) != 1 {
-				t.Fatal("Missing subscription change", string(j.Encode(notice)))
-			}
-			notices = append(notices, user)
-			return nil, nil
+			t.Fatal("Private/source publication delegated to Node")
 		}
 		return nil, errors.New("Unexpected callback " + action)
 	}
 	h := New(root, app, "user-1", effect)
+	thinkingWakeFixture(h)
 	defer h.Close()
 	start := invokeUntilCompleted(t, h, context.Background(), "user-1", "inner_thought_start", j.New("content", content), fields)
 	if start.Get("error") != nil {
@@ -160,7 +161,7 @@ func TestThoughtToolLifecycleUsesCanonicalOwnerAndSurvivesPublicationRepair(t *t
 	if source.Get("error") != nil || objectValue(source.Get("result")).Get("text") != "assistant: " {
 		t.Fatal(string(j.Encode(source)))
 	}
-	before := len(notices)
+	<-h.thinking.wake[0]
 	failPublication = true
 	request := h.InvokeTool(context.Background(), "clara", "inner_thought_return", j.New("content", " Selected reflection "), privateContext)
 	prepared := objectValue(request.Get("next"))
@@ -180,6 +181,7 @@ func TestThoughtToolLifecycleUsesCanonicalOwnerAndSurvivesPublicationRepair(t *t
 	}
 	h.Close()
 	h2 := New(root, app, "user-1", effect)
+	wake := thinkingWakeFixture(h2)
 	defer h2.Close()
 	failPublication = false
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -192,11 +194,12 @@ func TestThoughtToolLifecycleUsesCanonicalOwnerAndSurvivesPublicationRepair(t *t
 	if err != nil || string(after) != string(acceptedBytes) {
 		t.Fatal("Publication retry rewrote accepted source", err)
 	}
-	if len(notices) != before+2 || notices[len(notices)-2] != "clara" || notices[len(notices)-1] != "user-1" {
-		t.Fatal("Lost private/source subscription", notices)
+	if wake() != 1 {
+		t.Fatal("Private/source publication did not wake the native owner")
 	}
+	<-h2.thinking.wake[0]
 	replay := h2.InvokeTool(cancelled, "clara", "inner_thought_return", nil, j.New("next", recovered.Get("next")))
-	if !j.DeepEqual(replay.Get("result"), recovered.Get("result")) || len(notices) != before+2 {
+	if !j.DeepEqual(replay.Get("result"), recovered.Get("result")) || wake() != 0 {
 		t.Fatal("Completed replay republished or changed result")
 	}
 	origin := h2.conversations.Call(j.New("op", "read", "directory", filepath.Join(root, "users", "user-1", "chats"), "id", "origin"), nil)

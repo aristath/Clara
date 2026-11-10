@@ -20,10 +20,10 @@ import { CLARA_DIR } from "../core/paths"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
-import { thoughtState, innerObservations } from "./store"
+import { thoughtState, innerObservations } from "./store.test-support"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { callTestChatTool } from "../tools/native-tool-test-support"
-import { runInnerThoughtTick } from "./service"
+import { domainQueryAsync } from "../core/domain-client"
 import { stopToolJobs } from "../tools/jobs/service"
 
 it.skipIf(!config.url)(
@@ -76,15 +76,21 @@ it.skipIf(!config.url)(
 			}
 		})
 		try {
-			await runInnerThoughtTick(AbortSignal.timeout(180_000))
-			expect(thoughtState(id)?.status).toBe("active")
-			expect(JSON.stringify(chatStore("clara").messages(id))).toContain("FIRST_STEP")
-			await runInnerThoughtTick(AbortSignal.timeout(180_000))
+			const started = await domainQueryAsync({ domain: "execution-host", command: "resume-background" })
+			if (started.error) throw new Error(started.error)
+			await expect.poll(() => thoughtState(id)?.status, { timeout: 360_000, interval: 250 }).toBe("returned")
+			const messages = chatStore("clara")
+				.messages(id)
+				.filter((message) => message.role === "assistant")
+			expect(messages.length).toBeGreaterThanOrEqual(2)
+			expect(JSON.stringify(messages[0])).toContain("FIRST_STEP")
 			expect(thoughtState(id)?.status).toBe("returned")
 			expect(innerObservations("synthetic-source", chatStore("user-1"))[0]?.content).toContain("SECOND_STEP")
 			expect(chatStore("user-1").messages("synthetic-source")).toHaveLength(1)
 		} finally {
+			const stopped = await domainQueryAsync({ domain: "execution-host", command: "quiesce-background" })
 			await stopToolJobs()
+			expect(stopped.error).toBeUndefined()
 		}
 	},
 	390_000,

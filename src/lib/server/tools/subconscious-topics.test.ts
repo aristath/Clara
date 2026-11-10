@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { rmSync } from "node:fs"
-import { SUBCONSCIOUS_TOPICS_DIR } from "../autonomy/topics"
+import { SUBCONSCIOUS_TOPICS_DIR } from "../autonomy/topics.test-support"
 import { testTool, settleTestTools } from "./native-tool-test-support"
 import { getBuiltinToolCatalog } from "./registry"
 import { createRunToolExposure } from "../chat/tool-exposure"
@@ -17,8 +17,6 @@ function exposedTools(permissionScope: ToolPermissionScope) {
 		},
 	}).availableDefinitions!()
 }
-import { reloadAutonomyTimers } from "../autonomy/service"
-vi.mock("../autonomy/service", () => ({ reloadAutonomyTimers: vi.fn(() => Promise.resolve()) }))
 beforeEach(() => {
 	rmSync(SUBCONSCIOUS_TOPICS_DIR, { recursive: true, force: true })
 	vi.clearAllMocks()
@@ -31,7 +29,7 @@ afterEach(async () => {
 	}
 })
 const execute = testTool("subconscious_topics").execute
-it("lets Clara manage exact topic files and reloads scheduling after changes", async () => {
+it("lets Clara manage exact topic files through the native owner", async () => {
 	const text = "# Garden\n\nWhat do I want to explore?\n"
 	expect(await execute({ action: "list" })).toMatchObject({ ok: true, data: { topics: [] } })
 	await execute({ action: "create", name: "garden.md", content: text })
@@ -44,7 +42,7 @@ it("lets Clara manage exact topic files and reloads scheduling after changes", a
 	})
 	expect(await execute({ action: "delete", name: "garden.md" })).toMatchObject({ data: { deleted: true } })
 	await expect(execute({ action: "read", name: "garden.md" })).rejects.toThrow("does not exist")
-	expect(reloadAutonomyTimers).toHaveBeenCalledTimes(3)
+	// Native timer wake/publication recovery is covered by tool_state_test.go.
 })
 it("is discoverable in foreground and private autonomy with normal permissions", () => {
 	for (const profile of ["chat", "inner_autonomy"] as const) {

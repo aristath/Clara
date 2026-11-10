@@ -97,8 +97,10 @@ Conversation reads, edit guards, follow-up and autonomy-rest tools use native
 live-run facts. Clear captures its original target before editing, retains native
 history-cleared/abort state and persists existing job cancellation intents before
 acknowledgement. The existing execution owner settles those jobs asynchronously,
-retaining accepted outputs and resources until physical completion. Remaining
-Node conversation callbacks carry only data/subscription/voice effects. Deletion
+retaining accepted outputs and resources until physical completion.
+Conversation change/read-state publication, recall warming and scheduler wakeups
+are native. Remaining editor initialization and physical voice reconciliation use
+existing Node adapters; private work does not wait for Node change subscribers. Deletion
 reserves native admission and waits for every accepted job and Go invocation's
 cleanup, including terminal runs whose reconnect replay has expired. Native
 facts and cancellation bind the existing Go lifetime without waiting for a
@@ -119,12 +121,20 @@ The identity-reference callback emits `subconscious-completion` with plain
 `client`, `params` and `options`. Its host returns `{completion, elapsed_ms}` or
 raw error fields, including optional `status` and `body`. The existing response
 package owns extraction and UTF-16 HTTP error truncation for both the callback
-and remaining background callers. Topic mutations retain their result before the
-`conversationAutonomyTimers` callback; that callback only reloads the existing M5
-timers. Follow-up source/run snapshots and native privacy checks share the
-conversation owner. Notifications retain canonical deduplication and deletion
-observations before posting, then publish subscriptions without posting again.
-Their tool policy and result shaping are native; their background services remain M5 work.
+and remaining background callers. Topic mutations retain their result before
+waking the native thinking owner. Follow-up source/run snapshots and native
+privacy checks share the conversation owner. Notifications retain canonical
+deduplication and deletion observations before posting, then publish native
+read-state activity without posting again.
+
+`thinking_runtime.go`, `thinking_autonomy.go` and `thinking_work.go` compose the
+existing conversations policy with ordinary chat, profile discovery and three
+native timers. `chat_retained.go` retains the original background request,
+interpreter continuation and returned outcomes in existing opaque observations.
+Physical model requests and raw streaming events remain in the native execution
+lifetime until canonical publication and checkpoint cleanup are acknowledged.
+No second conversation store, scheduler policy or resource authority is created.
+See [the runtime handoff](../../docs/go-thinking-runtime-handoff.md).
 
 Workflow tools use native producers for manual runs, media generation, selected
 agents and loop result readers. They dispatch through the canonical execution

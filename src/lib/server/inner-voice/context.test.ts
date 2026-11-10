@@ -31,7 +31,7 @@ async function contextFor(sessionId: string) {
 
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
-import { startThought, returnThought, innerObservations } from "./store"
+import { startThought, returnThought, innerObservations } from "./store.test-support"
 import { runWithUserContext } from "../core/users"
 import { rollingContext } from "../chat/rolling-context"
 import { tagMessageReference } from "../chat/message-projection"

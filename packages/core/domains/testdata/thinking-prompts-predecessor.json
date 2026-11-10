@@ -1,0 +1,31 @@
+{
+	"predecessor": "3f020c05dc3734816035b4da5c181622a475782c",
+	"timeZone": "Europe/Athens",
+	"captures": [
+		{
+			"kind": "generic",
+			"userId": "clara",
+			"prompt": "2023-11-15 00:13:20 (Wednesday).\n\nI am awake. I follow my curiosity and do something with this time.\n\n# My autonomy cadence\nScope: your own generic autonomy.\nMinimum interval after this cycle: 10 minutes. Previous interval: configured minimum. Previous wake deadline: 2023-11-15 00:23:20.\nI can choose my next rest with autonomy_rest({\"minutes\":30}). Discover it with tools_list({\"group\":\"autonomy\"}) if needed. Omitted minutes default to 5. Fractional minutes are allowed; finite values are clamped to 0–480 and unusable values use 5. The last saved choice wins and applies once. Without a choice, the configured minimum applies. The clock starts after this whole cycle and its tool work finish, and the configured minimum still applies. Success confirms a saved choice, not that rest has started or an exact wake time is known. I finish the current cycle rather than calling again to verify the saved choice. Other sessions, calendar deadlines and scheduled actions are unaffected. Read autonomy.md for the full rules.",
+			"now": 1700000000000,
+			"schedule": {
+				"nextWakeAt": 1700000600000,
+				"completedAt": null,
+				"lastRestMinutes": null,
+				"cycle": null
+			}
+		},
+		{
+			"kind": "generic",
+			"userId": "clara",
+			"prompt": "2023-11-15 00:13:20 (Wednesday).\n\nI am awake. I follow my curiosity and do something with this time.\n\n# My autonomy cadence\nScope: your subconscious topic: garden.md.\nMinimum interval after this cycle: 10 minutes. Previous interval: configured minimum. Previous wake deadline: 2023-11-15 00:13:20.\nI can choose my next rest with autonomy_rest({\"minutes\":30}). Discover it with tools_list({\"group\":\"autonomy\"}) if needed. Omitted minutes default to 5. Fractional minutes are allowed; finite values are clamped to 0–480 and unusable values use 5. The last saved choice wins and applies once. Without a choice, the configured minimum applies. The clock starts after this whole cycle and its tool work finish, and the configured minimum still applies. Success confirms a saved choice, not that rest has started or an exact wake time is known. I finish the current cycle rather than calling again to verify the saved choice. Other sessions, calendar deadlines and scheduled actions are unaffected. Read autonomy.md for the full rules.",
+			"now": 1700000000000,
+			"topic": "garden.md",
+			"schedule": {
+				"nextWakeAt": 1700000000000,
+				"completedAt": null,
+				"lastRestMinutes": null,
+				"cycle": null
+			}
+		}
+	]
+}

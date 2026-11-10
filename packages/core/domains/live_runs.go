@@ -36,15 +36,15 @@ func (h *Handler) retainLiveRun(ctx context.Context, state *j.Object) error {
 	if state.Get("retired") == true {
 		h.forgetRunActivity(user, id)
 	}
+	if state.Get("status") != "running" {
+		h.wakeThinking()
+	}
 	return nil
 }
 
 func (h *Handler) liveRunChanged(user, session, publicationID string) {
-	h.activity.mu.Lock()
-	envelope := h.activity.emitLocked(j.New("type", "chat.read-state.updated", "userId", user, "sessionId", session), true)
-	envelope.Set("publicationId", user+":"+publicationID)
-	h.activity.mu.Unlock()
-	_ = h.activity.delivered(h.done, envelope)
+	h.queueChatRecall(user, filepath.Join(h.root, "users", user, "chats"), session)
+	_ = h.publishConversationRead(h.done, user, session, publicationID)
 }
 
 // Live mutations use an asynchronous data client: the surviving host must be
@@ -180,12 +180,31 @@ func (h *Handler) bindLiveExecution(ctx context.Context, x *executionRuntime) er
 }
 
 func (h *Handler) bindNativeChatRuns(ctx context.Context) error {
+	observed, err := h.callback(ctx, "domainObservations", h.defaultUser, nil)
+	if err != nil {
+		return err
+	}
+	frames := []*j.Object{}
+	for _, value := range values(objectValue(observed).Get("active")) {
+		if frame := objectValue(value); frame.Get("domain") == "chat-runtime" {
+			frames = append(frames, frame)
+		}
+	}
 	states, err := h.liveRuns.States("")
 	if err != nil {
 		return err
 	}
+	retained := []*j.Object{}
 	for _, value := range states {
 		state := objectValue(value)
+		adopt := false
+		for _, frame := range frames {
+			adopt = adopt || retainedChatMatches(frame, state, h.root)
+		}
+		if adopt {
+			retained = append(retained, state)
+			continue
+		}
 		owner := stringValue(state.Get("executionHost"))
 		if owner == "" || owner == h.chatOwner {
 			continue
@@ -196,10 +215,19 @@ func (h *Handler) bindNativeChatRuns(ctx context.Context) error {
 			return conversations.JobStorageUnavailable(err.Error())
 		}
 	}
-	if err := h.liveRuns.BindHost(ctx, h.chatOwner); err != nil {
+	if err := h.liveRuns.BindHostRetaining(ctx, h.chatOwner, retained); err != nil {
 		// The run's recovery timer retains its finishing intent. A damaged
 		// conversation must not block the new host's unrelated useful work.
 		log.Printf("Interrupted chat publication will retry: %v", err)
+	}
+	for _, frame := range frames {
+		state, err := h.liveRuns.Snapshot(stringValue(frame.Get("user")), stringValue(frame.Get("runId")))
+		if err != nil {
+			return err
+		}
+		if state != nil && retainedChatMatches(frame, state, h.root) {
+			h.chatInvocation(stringValue(frame.Get("user")), stringValue(frame.Get("runId")), objectValue(frame.Get("body")))
+		}
 	}
 	return nil
 }

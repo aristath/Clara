@@ -1,8 +1,8 @@
 import { runWithUserContext } from "../core/users"
 import { getChatRun } from "../chat/run-state"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { currentAutonomySessionId } from "./sessions"
-import type { AutonomyScope, AutonomySchedule } from "./schedule"
+import { currentAutonomySessionId } from "./sessions.test-support"
+import type { AutonomyScope, AutonomySchedule } from "./schedule.test-support"
 
 /** Core supplies live run observations; the existing Go owner checks queues and jobs. */
 export function cycleCompletedAt(scope: AutonomyScope, cycle: NonNullable<AutonomySchedule["cycle"]>): number | null {

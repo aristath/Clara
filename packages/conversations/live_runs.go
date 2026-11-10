@@ -376,6 +376,13 @@ func (h *LiveRuns) Detach() {
 // BindHost follows the actual model owner's lifetime. A replacement without
 // surviving model handles settles retained output before admitting new work.
 func (h *LiveRuns) BindHost(ctx context.Context, host string) error {
+	return h.BindHostRetaining(ctx, host, nil)
+}
+
+// BindHostRetaining adopts only the exact runs whose native caller retained
+// their original invocation and physical handles. Other replaced runs settle
+// as interrupted, preserving the ordinary foreground restart behavior.
+func (h *LiveRuns) BindHostRetaining(ctx context.Context, host string, retained []*Object) error {
 	h.admission.Lock()
 	defer h.admission.Unlock()
 	h.mu.Lock()
@@ -398,7 +405,11 @@ func (h *LiveRuns) BindHost(ctx context.Context, host string) error {
 			r.mu.Unlock()
 			continue
 		}
-		if str(s.Get("executionHost")) == "" {
+		adopt := false
+		for _, original := range retained {
+			adopt = adopt || original.Get("userId") == s.Get("userId") && original.Get("id") == s.Get("id") && original.Get("sessionId") == s.Get("sessionId") && original.Get("directory") == s.Get("directory")
+		}
+		if str(s.Get("executionHost")) == "" || adopt {
 			s.Set("executionHost", host)
 		} else {
 			s.Set("aborted", true)

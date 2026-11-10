@@ -106,3 +106,51 @@ func TestLiveRunsAdmissionReportsMissingSession(t *testing.T) {
 		t.Fatal("missing destination lost its public admission status", reply)
 	}
 }
+
+func TestPrivateThoughtContinuationRequiresCanonicalActiveRunBinding(t *testing.T) {
+	for _, condition := range []string{"accepted", "wrong-run", "wrong-user", "paused", "archived", "newer-input", "other-internal"} {
+		t.Run(condition, func(t *testing.T) {
+			root := newThoughtChat(t)
+			row, err := Read(root, "chat")
+			if err != nil {
+				t.Fatal(err)
+			}
+			chat := obj(row.Get("chat"))
+			metadata := obj(chat.Get("metadata"))
+			meta := New("system", New("kind", "inner_thought", "ownerUserId", "clara"), "innerThought", New("status", "active", "lastRunId", "private-run"))
+			metadata.Set("meta", meta)
+			user, id := "clara", "private-run"
+			switch condition {
+			case "wrong-run":
+				id = "forged"
+			case "wrong-user":
+				user = "user-1"
+			case "paused":
+				obj(meta.Get("innerThought")).Set("status", "paused")
+			case "archived":
+				metadata.Set("archived_at", 3000)
+			case "other-internal":
+				obj(meta.Get("system")).Merge(New("kind", "worker", "jobId", "other-job"))
+			case "newer-input":
+				chat.Set("messages", append(arr(chat.Get("messages")), New("id", 3, "session_id", "chat", "role", "user", "created_at", 3000, "state", "final", "content", NormalizeContent("A newer instruction"))))
+			}
+			if CheckNewThought(chat, float64(2)) == nil {
+				t.Fatal("Public new-thought preflight admitted a private session")
+			}
+			if _, err := Write(root, chat, false, "", str(row.Get("fingerprint"))); err != nil {
+				t.Fatal(err)
+			}
+			before := string(chatRunTestBytes(t, root))
+			h := NewLiveRuns(&Owner{}, LiveRunEffects{})
+			t.Cleanup(h.Detach)
+			reply := h.Call(t.Context(), New("command", "create", "userId", user, "id", id, "directory", root, "sessionId", "chat", "newThoughtMessageId", 2))
+			if condition == "accepted" {
+				if reply.Has("error") {
+					t.Fatal("Canonical private continuation rejected", reply)
+				}
+			} else if !reply.Has("error") || string(chatRunTestBytes(t, root)) != before {
+				t.Fatal("Unbound private continuation changed history", reply)
+			}
+		})
+	}
+}

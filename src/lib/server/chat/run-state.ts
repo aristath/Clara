@@ -133,7 +133,12 @@ function register(state: NativeRun): ChatRun {
 	return apply(state)
 }
 
-/** Native queue-created runs need the same remaining M5 data listeners. */
+/** Register remaining service observers when they actually request a live run. */
+function observed(state: NativeRun): ChatRun {
+	return state.status === "running" ? register(state) : apply(state)
+}
+
+/** The remaining runner explicitly observes the invocation it starts. */
 export function observeNativeChatRun(state: NativeRun): ChatRun {
 	return register(state)
 }
@@ -164,7 +169,7 @@ async function change<T>(run: ChatRun, command: string, fields: Record<string, u
 
 export function getChatRun(runId: string | null, sessionId: string | null): ChatRun | null {
 	const state = liveRunRead<NativeRun | null>("lookup", { id: runId, sessionId })
-	return state ? apply(state) : null
+	return state ? observed(state) : null
 }
 export async function getChatRunAsync(
 	runId: string | null,
@@ -172,7 +177,9 @@ export async function getChatRunAsync(
 	signal?: AbortSignal,
 ): Promise<ChatRun | null> {
 	const state = await liveRunReadAsync<NativeRun | null>("lookup", { id: runId, sessionId }, signal)
-	return state ? apply(state) : null
+	// Remaining voice consumers subscribe at lookup. Native execution no longer
+	// waits on Node to register an observer before starting its model request.
+	return state ? observed(state) : null
 }
 export function getActiveOrRecentChatRun(sessionId: string): ChatRun | null {
 	const state = liveRunRead<NativeRun | null>("lookup", { sessionId, recent: true })

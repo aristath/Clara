@@ -1,4 +1,4 @@
-import { requestFollowUp } from "./follow-ups"
+import { requestFollowUp } from "./follow-up.test-support"
 import corrections from "../../../../packages/conversations/testdata/tool-policy-corrections.json"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { restartTestCoreOwner } from "../../../server/test-core-owner"

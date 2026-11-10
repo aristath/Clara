@@ -5,7 +5,7 @@ import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.te
 import { currentUserId, runWithUserContext } from "../core/users"
 import { domainQueryAsync } from "../core/domain-client"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { chatStore, FileChatStore, onChatMessageFinalized } from "./file-store"
+import { chatStore, FileChatStore } from "./file-store"
 import {
 	fixtureAllRows,
 	fixtureMessage,
@@ -461,17 +461,22 @@ it("keeps private continuations queued while disabled while foreground chat cont
 	await requestFor("b")
 	expect(model.requests).toHaveLength(2)
 })
-it("notifies existing finalized-message subscribers after native transcript publication", async () => {
-	const finalized = vi.fn()
-	const unsubscribe = onChatMessageFinalized(finalized)
-	try {
-		await enqueue("Native append")
-		expect(finalized).not.toHaveBeenCalled()
-		await queue.processChatMessageQueue()
-		await requestFor()
-		expect(finalized).toHaveBeenCalledOnce()
-		expect(finalized.mock.calls[0][1]).toBe("a")
-	} finally {
-		unsubscribe()
-	}
+it("publishes the finalized queued input once before completing its model turn", async () => {
+	await enqueue("Native append")
+	expect(chatStore().messages("a")).toHaveLength(0)
+	await queue.processChatMessageQueue()
+	await requestFor()
+	const input = chatStore()
+		.messages("a")
+		.filter((message) => message.role === "user")
+	expect(input).toHaveLength(1)
+	expect(input[0].state).toBe("final")
+	expect(input[0].content).toEqual(textContent("Native append"))
+	await queue.processChatMessageQueue()
+	expect(
+		chatStore()
+			.messages("a")
+			.filter((message) => message.role === "user"),
+	).toEqual(input)
+	expect(model.requests).toHaveLength(1)
 })

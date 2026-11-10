@@ -48,7 +48,7 @@ it("dispatches accepted failures through the actual native model and acknowledge
 		completeNativeModel(model.requests[0], "Recovered answer.")
 		const reply = await domainQueryAsync({ domain: "chat-execution", command: "wait", id: run.id })
 		expect(reply.error).toBeUndefined()
-		expect(run.status).toBe("done")
+		await vi.waitFor(() => expect(run.status).toBe("done"))
 		expect(jobs.failures("parent")).toEqual([])
 		expect(jobs.getResult(job.id)?.text).toBe("Original accepted failure")
 		expect(files.messages("parent").filter((message) => message.role === "user")).toEqual([])

@@ -315,6 +315,8 @@ Go owns model routing, foreground model lifetimes, context preparation, tool-age
 loops, stream interpretation, steering, continuation, publication and recovery.
 Remaining TS callers carry data; physical adapters and playbook loops remain at
 their M4/M5 boundaries. The direct cooking evaluation also uses the native agent loop.
+M5.2 removes the baseline `core/agent-busy.ts` tracker and supplies native
+work/history observations directly; remaining adapters do not own a second busy map.
 
 **Directory:** `src/lib/server/`. **Files (22):**
 
@@ -478,9 +480,15 @@ Four playbook.js entries and five .mjs helpers are read or invoked by folder rec
 
 **Target:** M5.2. **Existing owner/boundary:** conversations.
 
-Startup/control tools schedule self-directed work, select scoped internal sessions, launch models/chat and retain live busy/fairness/cancellation state. Native schedule/topic/contribution policy is already reused. Preserve private-run isolation and source observations.
+M5.2 implementation is under qualification; it is not released yet. Go Core
+now composes the native timers, profile/busy observations, ordinary retained
+model/chat execution and completion directly. The TS timer/coordinator paths
+below are removed; useful native-contract adapters are explicitly test-only.
+See [ownership and qualification](go-thinking-runtime-handoff.md).
 
-**Directory:** `src/lib/server/`. **Files (12):**
+Baseline inventory: startup/control tools schedule self-directed work, select scoped internal sessions, launch models/chat and retain live busy/fairness/cancellation state. Native schedule/topic/contribution policy is already reused. Preserve private-run isolation and source observations.
+
+**Baseline directory:** `src/lib/server/`. **Original files (12):**
 
 `autonomy/cycle-work.ts`, `autonomy/schedule.ts`, `autonomy/scheduler.ts`, `autonomy/service.ts`,
 `autonomy/sessions.ts`, `autonomy/topics.ts`, `chat/follow-up-store.ts`, `chat/follow-ups.ts`,

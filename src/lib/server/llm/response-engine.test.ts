@@ -77,7 +77,7 @@ it("releases synchronous callers on persistent outage and preserves identity all
 })
 
 it("keeps an existing inner-thought source available when the response interpreter is unavailable", async () => {
-	const { sourcePrompt } = await import("../inner-voice/store")
+	const { sourcePrompt } = await import("../inner-voice/store.test-support")
 	const { FileChatStore } = await import("../chat/file-store")
 	const { mkdtempSync, rmSync } = await import("node:fs")
 	const { tmpdir } = await import("node:os")

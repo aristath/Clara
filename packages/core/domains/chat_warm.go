@@ -3,16 +3,38 @@ package domains
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"time"
 
 	conversations "github.com/aristath/go-conversations"
+	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
 type chatWarm struct {
 	done chan struct{}
 	err  error
+}
+
+// Native finalization wakes the existing context owner directly. Remaining TS
+// producers may still relay their own changes until their callers migrate.
+func (h *Handler) StartChatRecall() {
+	h.recallMu.Lock()
+	h.recallStopped = false
+	h.recallMu.Unlock()
+}
+
+func (h *Handler) queueChatRecall(user, directory, session string) {
+	h.recallMu.Lock()
+	stopped := h.recallStopped
+	h.recallMu.Unlock()
+	if stopped || session == "" || h.executionClosing.Load() {
+		return
+	}
+	h.queueChatBackground(j.New("domain", "chat-background", "command", "recall", "callId", "chat-recall:"+uuid(),
+		"user", user, "directory", directory, "sessionId", session, "automatic", true,
+		"public", true, "consumer", storage.WriterIdentity(os.Getpid())))
 }
 
 func (h *Handler) chatRecallLifecycle(ctx context.Context, input *j.Object) *j.Object {

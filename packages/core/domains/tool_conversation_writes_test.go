@@ -25,26 +25,34 @@ func TestCreateChatMatchesCapturedTSCallbacksAndCanonicalRecords(t *testing.T) {
 	for _, value := range values(objectValue(decoded).Get("cases")) {
 		capture := objectValue(value)
 		t.Run(stringValue(capture.Get("label")), func(t *testing.T) {
-			directory := t.TempDir()
+			root := t.TempDir()
+			directory := filepath.Join(root, "users", stringValue(capture.Get("recipient")), "chats")
+			if err := os.MkdirAll(directory, 0700); err != nil {
+				t.Fatal(err)
+			}
 			for _, name := range objectValue(capture.Get("before")).Keys() {
 				if err := os.WriteFile(filepath.Join(directory, name), []byte(stringValue(objectValue(capture.Get("before")).Get(name))), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			h := New(t.TempDir(), app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
+			h := New(root, app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
+				if action == "domainObservations" {
+					return nil, nil // Global native guards are not a recipient callback.
+				}
 				if user != capture.Get("recipient") {
 					return nil, fmt.Errorf("Wrong recipient %s", user)
 				}
 				switch action {
 				case "conversationContext":
-					return j.New("directory", directory, "notify", capture.Get("notify")), nil
+					t.Error("Native chat creation required a Node directory callback")
+					return nil, fmt.Errorf("Node is unavailable")
 				case "domainObservations", "conversationChanges":
 					return nil, nil
 				}
 				return nil, fmt.Errorf("Unexpected callback %s", action)
 			})
 			t.Cleanup(h.Close)
-			request := j.New("domain", "conversation-tool", "op", "create_chat", "args", capture.Get("args"), "context", capture.Get("context"), "user", capture.Get("user"), "callId", "captured-create", "public", true)
+			request := j.New("domain", "conversation-tool", "op", "create_chat", "args", capture.Get("args"), "context", capture.Get("context"), "user", capture.Get("user"), "callId", "captured-create", "public", true, "notify", capture.Get("notify"))
 			reply := finishDomain(h, request)
 			actual := j.New("result", reply.Get("result"))
 			if reply.Get("error") != nil {

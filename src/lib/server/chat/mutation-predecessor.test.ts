@@ -126,8 +126,28 @@ it("preserves decisions and publications captured from the actual TS conversatio
 				steps: unknown[] = []
 			const user = currentUserId()
 			const verified = new Set<string>()
+			const published = new Set<string>()
 			interceptTestCoreEffect((request) => {
 				const pending = (request.args as { pending?: Record<string, unknown> } | undefined)?.pending
+				if (
+					request.action === "domainObservations" &&
+					pending?.domain === "conversation-write" &&
+					pending.user === user
+				) {
+					const fields = pending.request as { updateReadState?: boolean }
+					const result = pending.saved as { changed?: string[]; finalized?: string[] } | undefined
+					// These facts now go directly to native recall/voice owners. Compare
+					// the actual retained publication with the original callback oracle;
+					// native warm/held-voice tests prove the assembled consumers.
+					if (fields.updateReadState !== false)
+						for (const id of result?.changed ?? []) {
+							const key = `${String(pending.callId)}:${id}`
+							if (published.has(key)) continue
+							published.add(key)
+							notifications.push({ sessionChange: true })
+							if (result?.finalized?.includes(id)) notifications.push({ finalized: id })
+						}
+				}
 				if (
 					!/^delete-(queued|running|pending|succeeded)$/.test(name) ||
 					request.action !== "domainObservations" ||

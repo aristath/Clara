@@ -9,8 +9,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// Volatile busy facts share the lifetime of their actual native work. Remaining
-// device/playbook consumers keep their local facts until those owners move.
+// Volatile busy facts share the lifetime of their actual native work.
 func (h *Handler) beginAgentWork(kind, id string) func() {
 	h.agentWorkMu.Lock()
 	release := h.beginAgentWorkLocked(kind, id)
@@ -67,9 +66,5 @@ func (h *Handler) nativeAgentWork() []any {
 }
 
 func (h *Handler) notifyAgentWork() {
-	if h.effect != nil {
-		// Wakeups contain no state. A missing observer cannot hold a model or
-		// prevent its cleanup; existing busy consumers also recheck on wake.
-		go func() { _, _ = h.contextProvider(h.done, h.defaultUser, "agent-work-change", nil) }()
-	}
+	h.wakeThinking()
 }

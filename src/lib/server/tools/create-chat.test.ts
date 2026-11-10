@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { testTool } from "./native-tool-test-support"
-import { ensureAutonomySession } from "../autonomy/sessions"
+import { ensureAutonomySession } from "../autonomy/sessions.test-support"
 import { currentUserId, DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { chatStore, FileChatStore } from "../chat/file-store"

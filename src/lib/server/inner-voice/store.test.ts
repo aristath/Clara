@@ -3,7 +3,14 @@ import { normalizeContent } from "@clara/shared"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession, resetTestChatFiles } from "../chat/file-test-support"
 import { runWithUserContext } from "../core/users"
-import { startThought, returnThought, thoughtState, updateThought, innerObservations, sourcePrompt } from "./store"
+import {
+	startThought,
+	returnThought,
+	thoughtState,
+	updateThought,
+	innerObservations,
+	sourcePrompt,
+} from "./store.test-support"
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
 import { searchPreviousChats } from "../chat/search"
 import type { Settings } from "$lib/types/settings"

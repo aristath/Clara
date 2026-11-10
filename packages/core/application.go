@@ -100,7 +100,9 @@ func (a *Application) DetachExecution(ctx context.Context) error {
 
 // The application entry owns these dispatchers independently of legacy startup.
 func (a *Application) StartBackgroundServices() {
+	a.domains.StartChatRecall()
 	a.domains.StartAutomations()
 	a.domains.StartCalendarSync()
+	a.domains.StartThinking()
 	a.domains.StartPlaybooks()
 }

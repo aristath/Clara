@@ -1,11 +1,42 @@
+import { conversationStateQuery } from "./state-engine.ts"
+import type { FileChatMessage } from "./markdown"
+
+export interface FollowUp {
+	sessionId: string
+	sourceRunId: string
+	sourceMessageId: number
+	startedAt: number
+	lastUserId: number
+	requests: { id: string; seconds: number }[]
+	dueAt: number | null
+	sourceHash: string | null
+	status: "pending" | "claimed" | "finished" | "cancelled"
+	runId?: string
+}
+
+function query<T>(command: string, directory: string, fields: Record<string, unknown> = {}): T {
+	return conversationStateQuery("follow-up", { command, directory, ...fields })
+}
+export function readFollowUp(directory: string, id: string): FollowUp | null {
+	return query("read", directory, { id })
+}
+export function cancelFollowUp(directory: string, id: string): void {
+	query("cancel", directory, { id })
+}
+export function followUpCandidates(directory: string): { ids: string[]; errors: { id: string; error: string }[] } {
+	const result = query<{ ids: string[]; errors: { id: string; error: string }[] }>("pending", directory)
+	result.ids.sort((a, b) => a.localeCompare(b))
+	return result
+}
+export function followUpSourceHash(message: FileChatMessage): string {
+	return conversationStateQuery("follow-up", { command: "hash", message })
+}
+
 import { chatStore } from "./file-store"
 import { sessionIsLocked } from "./privacy"
-import { getChatRun, onChatRunComplete } from "./run-state"
+import { getChatRun } from "./run-state"
 import { startPersistentChatRun } from "./runner"
-import { loadProfiles, runWithUserContext } from "../core/users"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { conversationStateQuery } from "./state-engine.ts"
-import { followUpCandidates } from "./follow-up-store"
 
 function locked(sessionId?: string): boolean {
 	const session = sessionId ? chatStore().session(sessionId) : null
@@ -35,8 +66,8 @@ export function requestFollowUp(sessionId: string, messageId: number, invocation
 			: null,
 	})
 }
-/** Go owns admission; this scheduler only launches its accepted plan. */
-export async function runFollowUpTick(): Promise<number> {
+/** Test driver for native plans and captured request bodies; it owns no timer or policy. */
+export async function collectFollowUpPlans(): Promise<number> {
 	const candidates = followUpCandidates(chatStore().directory)
 	for (const failure of candidates.errors) console.error("Follow-up deferred", failure.id, failure.error)
 	let delay = 1000
@@ -56,53 +87,4 @@ export async function runFollowUpTick(): Promise<number> {
 		}
 	}
 	return delay
-}
-
-let timer: ReturnType<typeof setTimeout> | undefined
-let stopped = true
-let active: Promise<void> | undefined
-let unsubscribe: (() => void) | undefined
-function arm(delay: number): void {
-	if (stopped) return
-	if (timer) clearTimeout(timer)
-	timer = setTimeout(
-		() => {
-			active = (async () => {
-				let next = 1000
-				for (const profile of await loadProfiles()) {
-					if (stopped) return
-					try {
-						next = Math.min(next, await runWithUserContext(profile.id, runFollowUpTick))
-					} catch (error) {
-						console.error(`Follow-up scheduling deferred for ${profile.id}:`, error)
-					}
-				}
-				arm(next)
-			})()
-				.catch((error) => {
-					console.error("Follow-up scheduling failed:", error)
-					arm(1000)
-				})
-				.finally(() => {
-					active = undefined
-				})
-		},
-		Math.max(0, delay),
-	)
-	timer.unref?.()
-}
-export function startFollowUps(): void {
-	if (!stopped) return
-	stopped = false
-	unsubscribe = onChatRunComplete(() => {
-		if (!active) arm(0)
-	})
-	arm(0)
-}
-export async function stopFollowUps(): Promise<void> {
-	stopped = true
-	if (timer) clearTimeout(timer)
-	unsubscribe?.()
-	unsubscribe = undefined
-	await active
 }

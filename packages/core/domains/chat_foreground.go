@@ -29,11 +29,22 @@ type chatForeground struct {
 	requestIndex                       any
 	background                         bool
 	terminal                           string
+	retained                           *j.Object
+	stage                              string
+	operation, streamSequence          int
+}
+
+func (f *chatForeground) publicationID() string {
+	if f.retained == nil {
+		return uuid()
+	}
+	f.operation++
+	return fmt.Sprintf("retained:%s:%g:%d:%s:%d", f.id, contextNumber(f.requestIndex), f.attempt, f.stage, f.operation)
 }
 
 func (f *chatForeground) live(command string, fields *j.Object) (any, error) {
-	q := j.New("command", command, "userId", f.c.user, "id", f.id, "executionHost", f.host, "callId", uuid()).Merge(fields)
-	if f.acknowledgement != "" {
+	q := j.New("command", command, "userId", f.c.user, "id", f.id, "executionHost", f.host, "callId", f.publicationID()).Merge(fields)
+	if f.retained == nil && f.acknowledgement != "" {
 		q.Set("ack", []any{f.acknowledgement})
 	}
 	for {
@@ -75,6 +86,10 @@ func (f *chatForeground) activity(name string, fields *j.Object) error {
 	}
 	if contextNumber(f.run.Get("assistantMessageId")) > 0 {
 		event.Set("assistantMessageId", f.run.Get("assistantMessageId"))
+	}
+	if f.retained != nil {
+		publication := f.c.h.publishRunActivity(f.c.ctx, f.c.user, f.publicationID(), event.Merge(fields), true)
+		return f.c.h.activity.delivered(f.c.ctx, publication)
 	}
 	return f.c.h.activity.delivered(f.c.h.done, f.c.h.activity.emit(event.Merge(fields), true))
 }
@@ -123,6 +138,10 @@ func (f *chatForeground) releaseModel() {
 }
 
 func (f *chatForeground) emit(event *j.Object) error {
+	if f.retained != nil {
+		f.streamSequence++
+		f.stage, f.operation = fmt.Sprintf("stream:%d", f.streamSequence), 0
+	}
 	if event.Get("type") == "chat-result" {
 		f.terminal = stringValue(objectValue(event.Get("result")).Get("error"))
 		return nil
@@ -147,12 +166,24 @@ func (f *chatForeground) execute() error {
 	if err := f.snapshot(); err != nil {
 		return err
 	}
-	f.messages = newChatMessages(f.c)
-	f.window = chatcontext.PlanningWindow(f.c.settings.Get("contextSize"), f.c.modelWindow)
-	f.accepted = append([]any{}, values(f.c.body.Get("resumeJobIds"))...)
+	resuming := f.retained != nil && f.retained.Get("context") != nil
+	if resuming {
+		f.restoreChat()
+	} else {
+		f.messages = newChatMessages(f.c)
+		f.window = chatcontext.PlanningWindow(f.c.settings.Get("contextSize"), f.c.modelWindow)
+		f.accepted = append([]any{}, values(f.c.body.Get("resumeJobIds"))...)
+	}
+	if f.retained != nil {
+		f.c.exposure.deferAcks = true
+	}
 	defer f.releaseModel()
-	defer func() { _, _ = f.c.h.jobCall(f.c.user, "releaseFailures", f.id) }()
-	if len(f.accepted) > 0 {
+	defer func() {
+		if !errors.Is(context.Cause(f.c.ctx), conversations.ErrJobDetached) {
+			_, _ = f.c.h.jobCall(f.c.user, "releaseFailures", f.id)
+		}
+	}()
+	if !resuming && len(f.accepted) > 0 {
 		value, err := f.c.exposure.toolResults("checkpoint-resume", j.New("ids", f.accepted, "sessionId", f.c.session, "budget", chatcontext.ResultContextBudget(f.window)))
 		if err != nil {
 			return err
@@ -173,13 +204,15 @@ func (f *chatForeground) execute() error {
 			}
 		}
 	}
-	if userText != "" {
+	if !resuming && userText != "" {
 		if err := f.activity("chat.user.message", j.New("text", userText, "messageCount", len(values(f.c.body.Get("messages"))))); err != nil {
 			return err
 		}
 	}
-	if err := f.activity("chat.started", j.New("agentId", f.c.body.Get("agentId"), "skillId", f.c.body.Get("skillId"), "model", f.c.settings.Get("defaultModel"), "messageCount", len(values(f.c.body.Get("messages"))))); err != nil {
-		return err
+	if !resuming {
+		if err := f.activity("chat.started", j.New("agentId", f.c.body.Get("agentId"), "skillId", f.c.body.Get("skillId"), "model", f.c.settings.Get("defaultModel"), "messageCount", len(values(f.c.body.Get("messages"))))); err != nil {
+			return err
+		}
 	}
 	request := j.New("model", f.c.settings.Get("defaultModel"), "maxTokens", f.c.body.Get("maxTokens"))
 	if f.c.temperature != nil {
@@ -189,10 +222,16 @@ func (f *chatForeground) execute() error {
 		request.Set("reasoningEffort", f.c.route.Get("effectiveReasoningEffort"))
 	}
 	inner := f.c.classification.Get("innerThought") == true || f.c.classification.Get("profile") == "inner_autonomy" || f.c.classification.Get("privateWorker") == true
-	err := response.ExecuteChat(f.c.ctx, j.New("client", f.c.route.Get("client"), "configuredWindow", f.c.settings.Get("contextSize"), "modelWindow", f.c.modelWindow,
+	input := j.New("client", f.c.route.Get("client"), "configuredWindow", f.c.settings.Get("contextSize"), "modelWindow", f.c.modelWindow,
 		"newThought", f.c.body.Has("newThoughtMessageId"), "toolIntentGuard", f.c.settings.Get("toolIntentGuard"), "userText", userText,
 		"requiresAnswer", !inner && f.c.classification.Get("profile") == "chat" && f.c.body.Get("followUp") != true && f.c.assembled.Get("autonomous") != true,
-		"request", request, "templateDirectory", filepath.Join(f.c.h.root, "model-templates")), f.emit, f.callback)
+		"request", request, "templateDirectory", filepath.Join(f.c.h.root, "model-templates"))
+	execute := response.Execute
+	if f.retained != nil {
+		input.Set("continuation", f.retained.Get("loop"))
+		execute = f.retainedRequest
+	}
+	err := response.ExecuteChatWithRequest(f.c.ctx, input, f.emit, f.callback, execute)
 	if err == nil && f.terminal != "" {
 		err = errors.New(f.terminal)
 	}
@@ -200,11 +239,25 @@ func (f *chatForeground) execute() error {
 }
 
 func (f *chatForeground) callback(event *j.Object) (*j.Object, error) {
+	if f.retained != nil {
+		data := objectValue(event.Get("data"))
+		if data.Has("requestIndex") {
+			f.requestIndex = data.Get("requestIndex")
+		}
+		f.stage, f.operation = stringValue(event.Get("type"))+":"+stringValue(event.Get("name")), 0
+		if event.Get("type") == "chat-callback" && event.Get("name") == "checkpoint" {
+			return j.New(), f.checkpointChat(data)
+		}
+	}
 	switch event.Get("type") {
 	case "xml-ids":
 		calls := []any{}
-		for _, call := range values(event.Get("calls")) {
-			calls = append(calls, objectValue(call).Copy().Merge(j.New("id", "xml-"+uuid())))
+		for index, call := range values(event.Get("calls")) {
+			id := "xml-" + uuid()
+			if f.retained != nil {
+				id = fmt.Sprintf("xml-%s-%g-%d", f.id, contextNumber(f.requestIndex), index)
+			}
+			calls = append(calls, objectValue(call).Copy().Merge(j.New("id", id)))
 		}
 		return j.New("calls", calls), nil
 	case "request", "request-check":
@@ -215,8 +268,12 @@ func (f *chatForeground) callback(event *j.Object) (*j.Object, error) {
 			return j.New("superseded", true), nil
 		}
 		if event.Get("type") == "request" && f.c.session != "" {
-			_, err := f.c.h.contextProvider(f.c.ctx, f.c.user, "sent-context", j.New("directory", f.c.directory, "sessionId", f.c.session,
-				"snapshot", j.New("template", objectValue(f.c.frame.Get("template")).Get("source"), "memoryOmissions", f.prepared.Get("memoryOmissions"), "source", "sent", "capturedAt", float64(time.Now().UnixMilli()), "runId", f.id, "requestIndex", f.requestIndex, "request", event.Get("request"))))
+			captured := event.Get("capturedAt")
+			if captured == nil {
+				captured = float64(time.Now().UnixMilli())
+			}
+			_, err := f.c.h.sentContext(f.c.ctx, j.New("command", "save", "directory", f.c.directory, "sessionId", f.c.session,
+				"snapshot", j.New("template", objectValue(f.c.frame.Get("template")).Get("source"), "memoryOmissions", f.prepared.Get("memoryOmissions"), "source", "sent", "capturedAt", captured, "runId", f.id, "requestIndex", f.requestIndex, "request", event.Get("request"))))
 			return j.New(), err
 		}
 		return j.New(), nil
@@ -301,6 +358,7 @@ func (f *chatForeground) callback(event *j.Object) (*j.Object, error) {
 		return f.prepare(data)
 	case "begin-turn":
 		f.requestIndex = data.Get("requestIndex")
+		f.streamSequence = 0
 
 		if _, err := f.live("phase", j.New("phase", "responding")); err != nil {
 			return nil, err

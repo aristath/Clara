@@ -20,6 +20,11 @@ func (h *Handler) queueChatTitle(runID string, c *chatExecutionContext) {
 	id, consumer := "chat-title:"+runID, storage.WriterIdentity(os.Getpid())
 	input := j.New("domain", "chat-background", "command", "title", "callId", id, "user", c.user, "directory", c.directory, "sessionId", c.session,
 		"client", c.route.Get("client"), "model", c.settings.Get("defaultModel"), "public", true, "consumer", consumer)
+	h.queueChatBackground(input)
+}
+
+func (h *Handler) queueChatBackground(input *j.Object) {
+	id, consumer := stringValue(input.Get("callId")), stringValue(input.Get("consumer"))
 	h.pendingMu.Lock()
 	call := h.retainWriteLocked(id, consumer, input)
 	start := !call.orphan

@@ -155,7 +155,6 @@ func TestNativeExecutionPublishesAcceptedLocalWritesAfterCancellation(t *testing
 			root := t.TempDir()
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			var notices atomic.Int32
 			h := New(root, app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
 				q := objectValue(args)
 				if action == "domainObservations" {
@@ -164,12 +163,10 @@ func TestNativeExecutionPublishesAcceptedLocalWritesAfterCancellation(t *testing
 						cancel() // The canonical owner has accepted the mutation.
 					}
 				}
-				if action == "conversationChanges" || action == "conversationAutonomyTimers" {
-					notices.Add(1)
-				}
 				return j.New("active", []any{}), nil
 			})
 			t.Cleanup(h.Close)
+			wakes := thinkingWakeFixture(h)
 			data := seedThoughtSource(t, root, "Original")
 			args := j.New("message", "Accepted notification")
 			if name == "subconscious_topics" {
@@ -193,8 +190,20 @@ func TestNativeExecutionPublishesAcceptedLocalWritesAfterCancellation(t *testing
 			if err != nil || ctx.Err() == nil || objectValue(result).Get("ok") != true {
 				t.Fatal("Cancellation discarded an accepted local write", string(j.Encode(result)), err, ctx.Err())
 			}
-			if name != "conversation_memory_write" && notices.Load() != 1 {
-				t.Fatal("Accepted write did not publish its change exactly once", notices.Load())
+			if name == "notify_user" {
+				notices := 0
+				for _, raw := range h.activity.recent("user-1", 0) {
+					event := objectValue(raw)
+					if event.Get("type") == "chat.read-state.updated" && objectValue(event.Get("event")).Get("sessionId") == "system_notifications" {
+						notices++
+					}
+				}
+				if notices != 1 {
+					t.Fatal("Accepted notification did not publish exactly once", notices)
+				}
+			}
+			if name == "subconscious_topics" && wakes() != 1 {
+				t.Fatal("Accepted topic did not wake its native owner")
 			}
 			if name == "subconscious_topics" {
 				bytes, err := os.ReadFile(filepath.Join(root, "subconscious-topics", "garden.md"))

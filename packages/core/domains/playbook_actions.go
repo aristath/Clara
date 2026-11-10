@@ -474,11 +474,7 @@ func (a *playbookActions) admit(control *playbooks.ExecutionControl, call, step 
 	waiting := false
 	warned := false
 	for {
-		facts, err := a.p.x.handler.contextProvider(control.Context, a.p.user, "agent-idle-facts", nil)
-		f := objectValue(facts)
-		if _, ok := f.Get("active").([]any); !ok || !f.Has("latestChatMessageAt") {
-			err = conversations.JobStorageUnavailable("Agent admission facts are unavailable; the playbook remains pending")
-		}
+		facts, err := a.p.x.handler.agentBusyState(control.Context, float64(time.Now().UnixMilli()), float64((10*time.Minute)/time.Millisecond))
 		if err != nil {
 			if !warned {
 				log.Printf("Playbook retains its agent admission while observations recover: %v", err)
@@ -489,17 +485,7 @@ func (a *playbookActions) admit(control *playbooks.ExecutionControl, call, step 
 			}
 			continue
 		}
-		busy := false
-		for _, value := range append(values(f.Get("active")), a.p.x.handler.nativeAgentWork()...) {
-			if objectValue(value).Get("kind") != "inner" {
-				busy = true
-			}
-		}
-		latest := f.Get("latestChatMessageAt")
-		if latest != nil && contextNumber(latest)+float64((10*time.Minute)/time.Millisecond) > float64(time.Now().UnixMilli()) {
-			busy = true
-		}
-		if !busy {
+		if facts.Get("busy") != true {
 			if release := a.p.x.handler.beginIdlePlaybookWork(label); release != nil {
 				return release, nil
 			}

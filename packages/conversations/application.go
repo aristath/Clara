@@ -239,6 +239,12 @@ func (a *autonomyRequest) application() (any, error) {
 		}
 		for _, id := range summaries.Keys() {
 			if !present[id] {
+				if a.q.Get("requireKnown") == true && !strings.HasPrefix(str(a.guard.Ensure("files").Get(filepath.Join(directory, id+".md"))), "deleted:") {
+					// Admission cannot infer idle from a previously observed file
+					// disappearing. Confirmed native deletion has its own guard.
+					records = append(records, obj(summaries.Get(id)).Copy().Merge(New("id", id, "history_error", fmt.Sprintf("Conversation %s.md is unavailable; restore its history before admitting idle work", id))))
+					continue
+				}
 				summaries.Del(id)
 			}
 		}

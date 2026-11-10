@@ -23,8 +23,8 @@ import { runWithUserContext, userDataDir } from "../core/users"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureFollowUp, fixtureMessage } from "./file-test-support"
 import { createPersistentChatRun, emitRunParts, finishRun } from "./run-state"
-import { followUpSeconds, requestFollowUp, runFollowUpTick } from "./follow-ups"
-import { readFollowUp, followUpSourceHash } from "./follow-up-store"
+import { followUpSeconds, requestFollowUp, collectFollowUpPlans } from "./follow-up.test-support"
+import { readFollowUp, followUpSourceHash } from "./follow-up.test-support"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { queueChatMessage } from "./message-queue"
 
@@ -113,15 +113,15 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			await record(() => requestFollowUp("chat", run.assistantMessageId, "first", 500))
 			await record(read)
 			void (await finishRun(run, "done"))
-			await record(runFollowUpTick)
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
+			await record(collectFollowUpPlans)
 			await record(read)
 		})
 		await scenario("completion", async (record) => {
 			const run = await source()
 			requestFollowUp("chat", run.assistantMessageId, "choice", 0.5)
 			vi.setSystemTime(20000)
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
 			await record(read)
 			void (await finishRun(run, "done"))
 			const jobs = getToolJobStore(),
@@ -133,19 +133,19 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 					resources: [],
 					dependencies: [],
 				})
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
 			await record(read)
 			vi.setSystemTime(25000)
 			jobs.finish(job.id, "succeeded", { ok: true, text: "Accepted once" })
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
 			await record(read)
 			jobs.markDelivered(job.id)
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
 			await record(read)
 			vi.setSystemTime(25499)
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
 			vi.setSystemTime(25500)
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
 			await record(read)
 		})
 		for (const change of [
@@ -167,7 +167,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 					run,
 					change === "failed" ? "error" : change === "cancelled" ? "cancelled" : "done",
 				))
-				await record(runFollowUpTick)
+				await record(collectFollowUpPlans)
 				if (change === "reply") chatStore().appendMessage("chat", "user", normalizeContent("I am back"))
 				if (change === "queued")
 					await queueChatMessage({
@@ -200,7 +200,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 					})
 				await record(read)
 				vi.setSystemTime(11000)
-				await record(runFollowUpTick)
+				await record(collectFollowUpPlans)
 				await record(read)
 			})
 		}
@@ -210,12 +210,12 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			requestFollowUp("chat", run.assistantMessageId, "choice", 0)
 			void (await finishRun(run, "done"))
 			fixtureFollowUp(chatStore(), { ...read()!, status: "claimed", runId: "retained-run" })
-			await record(runFollowUpTick)
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
+			await record(collectFollowUpPlans)
 			await record(read)
 			fixtureFollowUp(chatStore(), { ...read()!, status: "claimed", runId: "placeholder-run" })
 			chatStore().appendMessage("chat", "assistant", normalizeContent(""), { requestId: "run:placeholder-run" })
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
 			await record(read)
 		})
 		await scenario("huge", async (record) => {
@@ -223,7 +223,7 @@ it("matches captured TypeScript follow-up decisions, requests and canonical byte
 			const run = await source()
 			requestFollowUp("chat", run.assistantMessageId, "choice", Number.MAX_VALUE)
 			void (await finishRun(run, "done"))
-			await record(runFollowUpTick)
+			await record(collectFollowUpPlans)
 			await record(read)
 		})
 		await scenario("provenance", async (record) => {

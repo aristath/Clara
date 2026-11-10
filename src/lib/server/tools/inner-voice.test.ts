@@ -6,7 +6,7 @@ import { fixtureSession } from "../chat/file-test-support"
 import { createPersistentChatRun, finishRun, type ChatRun } from "../chat/run-state"
 import { callTestChatTool } from "./native-tool-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"
-import { innerObservations, thoughtState } from "../inner-voice/store"
+import { innerObservations, thoughtState } from "../inner-voice/store.test-support"
 import { stopToolJobs } from "./jobs/service"
 
 function toolsFor(run: ChatRun, profile: "chat" | "inner_thought") {

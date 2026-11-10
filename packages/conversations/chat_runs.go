@@ -151,7 +151,7 @@ func (a *autonomyRequest) chatRun() (any, error) {
 				return nil, &RunAdmissionError{}
 			}
 			if anchor := q.Get("newThoughtMessageId"); anchor != nil {
-				if err := CheckNewThought(chat, anchor); err != nil {
+				if err := checkRunThought(chat, anchor, str(q.Get("userId")), id); err != nil {
 					return nil, err
 				}
 			}

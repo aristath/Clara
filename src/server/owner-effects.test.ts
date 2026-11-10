@@ -7,7 +7,6 @@ const effects = vi.hoisted(() => ({
 	voice: vi.fn().mockResolvedValue(undefined),
 	mcp: vi.fn(),
 	heartbeat: vi.fn(),
-	autonomy: vi.fn().mockResolvedValue(undefined),
 	preset: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock("$lib/server/integrations/breathing-output", () => ({ applyBreathingVolume: effects.volume }))
@@ -16,7 +15,6 @@ vi.mock("$lib/server/integrations/breathing", () => ({ configureDefaultBreathing
 vi.mock("$lib/server/audio/voice-listener", () => ({ configureVoiceListener: effects.voice }))
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: effects.mcp }))
 vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbeat: effects.heartbeat }))
-vi.mock("$lib/server/autonomy/service", () => ({ reloadAutonomyTimers: effects.autonomy }))
 vi.mock("$lib/server/integrations/sound-breathing", () => ({ getDefaultBreathingPreset: effects.preset }))
 vi.mock("$lib/server/core/identity", () => ({ seedSoul: effects.seed }))
 vi.mock("$lib/server/mobile", () => ({
@@ -130,7 +128,6 @@ it("applies Go-published device settings to all live consumers despite a failed 
 	expect(effects.voice).toHaveBeenCalledOnce()
 	expect(effects.mcp).toHaveBeenCalledWith(servers)
 	expect(effects.heartbeat).toHaveBeenCalledWith(45000)
-	expect(effects.autonomy).toHaveBeenCalledOnce()
 	expect(error).toHaveBeenCalledWith("Failed to update active speech volume:", expect.any(Error))
 })
 

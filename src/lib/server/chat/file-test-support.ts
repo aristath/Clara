@@ -1,7 +1,7 @@
 import { updateDocument, saveChatState, documentSnapshot, documentIndex } from "./document"
 import { queueQuery, updateQueueRecord, type QueueRow } from "./queue-store"
 import { conversationStateQuery } from "./state-engine.ts"
-import type { FollowUp } from "./follow-up-store"
+import type { FollowUp } from "./follow-up.test-support"
 import { afterEach } from "vitest"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"

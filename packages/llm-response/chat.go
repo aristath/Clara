@@ -16,6 +16,12 @@ import (
 // ExecuteChat owns foreground continuation and recovery. Context objects, live
 // run publication and physical tool jobs remain with their existing owners.
 func ExecuteChat(ctx context.Context, input *Object, emit Emit, callback Callback) error {
+	return ExecuteChatWithRequest(ctx, input, emit, callback, Execute)
+}
+
+// ExecuteChatWithRequest composes the ordinary chat interpreter with the
+// application's retained physical request lifetime, as ExecuteAgent does.
+func ExecuteChatWithRequest(ctx context.Context, input *Object, emit Emit, callback Callback, request func(context.Context, *Object, Emit, Callback) error) error {
 	window, err := contextValue("planning-window", input.Get("configuredWindow"), input.Get("modelWindow"))
 	if err != nil {
 		return err
@@ -24,12 +30,26 @@ func ExecuteChat(ctx context.Context, input *Object, emit Emit, callback Callbac
 	newThought, recovery := truth(input.Get("newThought")), false
 	hasVisible, executed := false, false
 	iterations, corrections, tokenSeq := 0, 0, float64(0)
+	resume := obj(input.Get("continuation"))
+	if resume != nil {
+		activeWindow, newThought, recovery = num(resume.Get("window")), truth(resume.Get("newThought")), truth(resume.Get("recovery"))
+		hasVisible, executed = truth(resume.Get("visible")), truth(resume.Get("executed"))
+		iterations, corrections, tokenSeq = int(num(resume.Get("iterations"))), int(num(resume.Get("corrections"))), num(resume.Get("tokenSeq"))
+	}
 	guard := settings.NormalizeToolIntentGuard(input.Get("toolIntentGuard"))
 	activity := func(name string, data *Object) error {
 		return emit(New("type", "turn-event", "event", New("kind", "activity", "name", name, "data", data)))
 	}
 	call := func(name string, data *Object) (*Object, error) {
 		return callback(New("type", "chat-callback", "name", name, "data", data))
+	}
+	checkpoint := func(phase string, request *Object) error {
+		if !input.Has("continuation") {
+			return nil
+		}
+		_, err := call("checkpoint", New("phase", phase, "request", request, "window", activeWindow, "newThought", newThought, "recovery", recovery,
+			"visible", hasVisible, "executed", executed, "iterations", float64(iterations), "corrections", float64(corrections), "tokenSeq", tokenSeq))
+		return err
 	}
 	note := func(message *Object, transient bool) error {
 		_, err := call("append", New("message", message, "transient", transient))
@@ -38,7 +58,7 @@ func ExecuteChat(ctx context.Context, input *Object, emit Emit, callback Callbac
 	finish := func(message string) error {
 		return emit(New("type", "chat-result", "result", New("error", message)))
 	}
-	if truth(guard.Get("enabled")) && text(input.Get("userText")) != "" {
+	if resume == nil && truth(guard.Get("enabled")) && text(input.Get("userText")) != "" {
 		if matches := intentMatches(text(input.Get("userText")), arr(guard.Get("preTurnPhrases"))); len(matches) > 0 {
 			if err := note(New("role", "user", "content", intentNotice(text(guard.Get("preTurnNotice")), matches)), true); err != nil {
 				return err
@@ -52,62 +72,74 @@ func ExecuteChat(ctx context.Context, input *Object, emit Emit, callback Callbac
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
-		state, err := call("state", New())
-		if err != nil {
-			return err
-		}
-		if state.Get("thoughtActive") == false {
-			return finish("")
-		}
-		const maxIterations = 100 // Existing run safeguard, before draining queued input.
-		if iterations >= maxIterations {
-			return finish(fmt.Sprintf("tool-call loop exceeded %d iterations", maxIterations))
-		}
-		iterations++
-		step, err := call("step", New("requestIndex", iterations))
-		if err != nil {
-			return err
-		}
-		steered := num(step.Get("steered")) > 0
-		if iterations > 1 && !steered && truth(step.Get("hasTranscript")) {
-			if _, err := call("split", New()); err != nil {
+		var params *Object
+		if resume.Get("phase") == "turn" {
+			params = obj(resume.Get("request"))
+		} else {
+			if err := checkpoint("step", nil); err != nil {
+				return err
+			}
+			state, err := call("state", New())
+			if err != nil {
+				return err
+			}
+			if state.Get("thoughtActive") == false {
+				return finish("")
+			}
+			const maxIterations = 100 // Existing run safeguard, before draining queued input.
+			if iterations >= maxIterations {
+				return finish(fmt.Sprintf("tool-call loop exceeded %d iterations", maxIterations))
+			}
+			iterations++
+			step, err := call("step", New("requestIndex", iterations))
+			if err != nil {
+				return err
+			}
+			steered := num(step.Get("steered")) > 0
+			if iterations > 1 && !steered && truth(step.Get("hasTranscript")) {
+				if _, err := call("split", New()); err != nil {
+					return err
+				}
+			}
+			if _, err := call("failures", New()); err != nil {
+				return err
+			}
+			if steered {
+				newThought, recovery, hasVisible = false, false, false
+				if _, err := call("steer", New("requestIndex", iterations)); err != nil {
+					return err
+				}
+			}
+			prepared, err := call("prepare", New("requestIndex", iterations, "contextWindow", activeWindow, "newThought", newThought))
+			if err != nil {
+				return err
+			}
+			if js(prepared.Get("tools")) != js(prepared.Get("refreshedTools")) {
+				continue
+			}
+			params = obj(input.Get("request")).Copy().Merge(obj(prepared.Get("request")))
+			params.Set("tools", prepared.Get("tools"))
+			params.Set("contextWindow", activeWindow)
+			params.Set("newThought", newThought)
+			if recovery {
+				params.Set("reasoningEffort", "off")
+			}
+			if err := checkpoint("turn", params); err != nil {
 				return err
 			}
 		}
-		if _, err := call("failures", New()); err != nil {
-			return err
-		}
-		if steered {
-			newThought, recovery, hasVisible = false, false, false
-			if _, err := call("steer", New("requestIndex", iterations)); err != nil {
-				return err
-			}
-		}
-		prepared, err := call("prepare", New("requestIndex", iterations, "contextWindow", activeWindow, "newThought", newThought))
-		if err != nil {
-			return err
-		}
-		if js(prepared.Get("tools")) != js(prepared.Get("refreshedTools")) {
-			continue
-		}
-		request := obj(input.Get("request")).Copy().Merge(obj(prepared.Get("request")))
-		request.Set("tools", prepared.Get("tools"))
-		request.Set("contextWindow", activeWindow)
-		request.Set("newThought", newThought)
-		if recovery {
-			request.Set("reasoningEffort", "off")
-		}
+		resume = nil
 		if _, err := call("begin-turn", New("requestIndex", iterations)); err != nil {
 			return err
 		}
 		var turn *Object
-		err = ExecuteTurn(ctx, New("client", input.Get("client"), "request", request, "requestIndex", iterations, "tokenSeq", tokenSeq, "templateDirectory", input.Get("templateDirectory")), func(event *Object) error {
+		err = ExecuteTurnWithRequest(ctx, New("client", input.Get("client"), "request", params, "requestIndex", iterations, "tokenSeq", tokenSeq, "templateDirectory", input.Get("templateDirectory")), func(event *Object) error {
 			if event.Get("type") == "turn-result" {
 				turn = obj(event.Get("result"))
 				return nil
 			}
 			return emit(event)
-		}, callback)
+		}, callback, request)
 		if err != nil {
 			if ctx.Err() != nil {
 				return context.Cause(ctx)

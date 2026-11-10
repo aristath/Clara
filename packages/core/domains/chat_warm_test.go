@@ -262,3 +262,61 @@ func TestNativeChatRecallSkipsDisabledInternalAndMissingChatsWithoutAcquiringRes
 		t.Fatal("skipped recall acquired resources or generated a reply", acquired.Load(), completions.Load())
 	}
 }
+
+func TestNativeLiveFinalizationWarmsRecallWithoutLegacyRunObserver(t *testing.T) {
+	for _, producer := range []string{"live-run", "mutation"} {
+		t.Run(producer, func(t *testing.T) {
+			warmed := make(chan struct{}, 4)
+			h, fields, completions := nativeContextReadFixture(t, func(_ context.Context, action, _ string, args any) (any, error) {
+				q := objectValue(args)
+				if action == "contextProvider" && q.Get("provider") == "mcp-pool" {
+					if q.Get("operation") == "release" {
+						warmed <- struct{}{}
+					}
+					return j.New("handles", []any{}, "states", []any{}), nil
+				}
+				if action == "contextProvider" && q.Get("provider") == "chat-run" {
+					t.Error("Native finalization required a Node chat-run observer")
+				}
+				return nil, nil
+			})
+			h.StartChatRecall()
+			if producer == "mutation" {
+				if _, err := h.conversationMutation(t.Context(), "user-1", fields.Copy().Merge(j.New("sessionId", "chat", "role", "assistant", "content", "Native finalized answer", "requestId", "native-finalized")), "append"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := h.liveRuns.BindHost(t.Context(), h.chatOwner); err != nil {
+					t.Fatal(err)
+				}
+				for _, q := range []*j.Object{
+					j.New("command", "create", "directory", fields.Get("directory"), "sessionId", "chat", "executionHost", h.chatOwner),
+					j.New("command", "text", "text", "Native finalized answer"),
+					j.New("command", "finish", "status", "done"),
+				} {
+					reply := h.liveRuns.Call(t.Context(), q.Merge(j.New("userId", "user-1", "id", "native-warm")))
+					if reply.Has("error") {
+						t.Fatal(reply)
+					}
+				}
+			}
+			path := filepath.Join(stringValue(fields.Get("directory")), "chat.md")
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-warmed:
+			case <-time.After(5 * time.Second):
+				t.Fatal("Native finalization did not warm recall without Node")
+			}
+			if reply := h.chatRecallLifecycle(t.Context(), j.New("command", "stop-recall")); reply.Has("error") {
+				t.Fatal(reply)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || !strings.Contains(string(after), "Native finalized answer") || string(before) != string(after) || completions.Load() != 0 {
+				t.Fatal("Automatic recall changed the transcript or generated another answer", err, completions.Load())
+			}
+		})
+	}
+}

@@ -200,11 +200,19 @@ also reports active Go media HTTP requests; wait for both counts to reach zero.
 For full releases from M5.1 onward, close new chat admission and let accepted
 parents/effects settle. Through Core's protected Unix `/_clara/domains` endpoint,
 send `{"domain":"execution-host","command":"quiesce-background"}` before stopping
-the owners. This stops native automation admissions and drains accepted calendar
-writes while their execution/MCP clients remain available. Quiesce notification
+the owners. This stops native automation and thinking admissions, drains accepted
+autonomy/private-thought/follow-up work and calendar writes while their execution
+and MCP clients remain available. Quiesce notification
 delivery separately. If the handover is abandoned before shutdown, use
 `resume-background` and restore the separately paused admission/sender state.
 A legacy-only stop does not quiesce these native services.
+
+For the first M5.2 cutover, the predecessor Node process still owns the old
+thinking timers. Pause native live-run admission without aborting existing runs,
+recheck canonical pending cycles/thoughts/follow-ups and physical outcomes, then
+stop the old Node owner before starting the new native timers. Quiescing an
+M5.1 Core alone does not stop those predecessor Node timers. A Core-only upgrade
+while the predecessor helper remains alive would create two timer owners.
 
 Distinguish idle supervisor handles from unsettled mutations. Require empty
 canonical work and physical receipt inventories before retiring old owners;

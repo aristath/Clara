@@ -16,10 +16,11 @@ type physicalObservations struct {
 	mu                  sync.Mutex
 	state, active, live *j.Object
 	auth                *j.Object
+	contexts            *j.Object
 }
 
 func newPhysicalObservations() *physicalObservations {
-	return &physicalObservations{state: j.New(), active: j.New(), live: j.New(), auth: j.New()}
+	return &physicalObservations{state: j.New(), active: j.New(), live: j.New(), auth: j.New(), contexts: j.New()}
 }
 
 func physicalNewerObservation(incoming, previous *j.Object) bool {
@@ -48,6 +49,18 @@ func (o *physicalObservations) observe(input *j.Object) *j.Object {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	q := objectValue(j.Clone(input))
+	if snapshot := objectValue(q.Get("contextSnapshot")); snapshot != nil {
+		key := string(j.Encode([]any{snapshot.Get("directory"), snapshot.Get("sessionId")}))
+		switch snapshot.Get("command") {
+		case "save":
+			o.contexts.Set(key, snapshot.Get("snapshot"))
+		case "remove":
+			o.contexts.Del(key)
+		}
+		// Actual requests are transient inspection data in the retained native
+		// lifetime. They never enter a conversation file or another archive.
+		return j.New("snapshot", j.Clone(o.contexts.Get(key)))
+	}
 	lookup := stringValue(q.Get("lookupCall"))
 	if lookup == "" {
 		if source := objectValue(q.Get("source")); source != nil {
@@ -84,10 +97,18 @@ func (o *physicalObservations) observe(input *j.Object) *j.Object {
 		if next := objectValue(q.Get("pending")); next != nil {
 			if id, ok := next.Get("callId").(string); ok {
 				previous := objectValue(o.active.Get(id))
+				if next.Get("domain") == "chat-runtime" {
+					key := string(j.Encode([]any{next.Get("user"), next.Get("runId")}))
+					live := objectValue(o.live.Get(key))
+					stale := live != nil && live.Get("executionHost") != next.Get("executionHost") || contextNumber(previous.Get("version")) > contextNumber(next.Get("version")) || previous.Get("outcome") != nil && next.Get("outcome") == nil
+					if stale {
+						next = nil
+					}
+				}
 				model, nextModel := objectValue(previous.Get("nativeModel")), objectValue(next.Get("nativeModel"))
 				olderModel := truthy(model.Get("reply")) && (nextModel == nil || nextModel.Get("operation") == model.Get("operation") && !truthy(nextModel.Get("reply")))
 				lateResult := next.Get("domain") == "execution-host" && next.Get("command") == "result" && (previous == nil || previous.Get("command") == "result")
-				if !lateResult && (truthy(next.Get("completed")) || !truthy(previous.Get("completed")) && !olderModel) {
+				if next != nil && !lateResult && (truthy(next.Get("completed")) || !truthy(previous.Get("completed")) && !olderModel) {
 					o.active.Set(id, next)
 				}
 			}

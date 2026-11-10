@@ -156,7 +156,7 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 		stream := q.Get("action") == "contextProvider" && object(q.Get("args")).Get("provider") == "playbook-transport"
 		ack := q.Get("action") == "jobProvider" && object(q.Get("args")).Get("command") == "ack"
 		args := object(q.Get("args"))
-		inventory := q.Get("action") == "domainObservations" && (args != nil && len(args.Keys()) == 0 || args.Has("playbookRuntimeInventory"))
+		inventory := q.Get("action") == "domainObservations" && (args != nil && len(args.Keys()) == 0 || args.Has("playbookRuntimeInventory") || args.Has("contextSnapshot"))
 		if observe && callback != "" && !inventory && (q.Get("action") == "domainObservations" || stream || ack) {
 			value, err := core.CallLegacyEffect(r.Context(), &url.URL{Scheme: "unix", Path: callback}, "", j.String(q.Get("action")), j.String(q.Get("userId")), q.Get("args"))
 			if err != nil {

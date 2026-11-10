@@ -84,6 +84,27 @@ func TestPhysicalObservationsDoNotLeakAcceptedStateToObservers(t *testing.T) {
 	}
 }
 
+func TestRetainedChatRejectsOldCoreAndOutOfOrderContinuations(t *testing.T) {
+	observations := newPhysicalObservations()
+	live := j.New("userId", "user-1", "id", "original", "executionHost", "first", "version", float64(1))
+	frame := j.New("domain", "chat-runtime", "callId", "chat-runtime:user-1:original", "user", "user-1", "runId", "original", "executionHost", "first", "version", float64(4))
+	observations.observe(j.New("liveRun", live, "pending", frame))
+	live = live.Copy().Merge(j.New("executionHost", "replacement", "version", float64(2)))
+	accepted := frame.Copy().Merge(j.New("executionHost", "replacement", "version", float64(5), "outcome", j.New("status", "done")))
+	observations.observe(j.New("liveRun", live, "pending", accepted))
+	for _, stale := range []*j.Object{
+		frame.Copy().Merge(j.New("version", float64(100))),
+		accepted.Copy().Merge(j.New("version", float64(3))),
+		accepted.Copy().Merge(j.New("version", float64(6), "outcome", nil)),
+	} {
+		observations.observe(j.New("pending", stale))
+		rows := values(observations.observe(j.New("lookupCall", frame.Get("callId"))).Get("active"))
+		if len(rows) != 1 || !j.DeepEqual(rows[0], accepted) {
+			t.Fatal("A stale observer discarded the accepted continuation", rows)
+		}
+	}
+}
+
 func TestNativeObservationsDoNotResurrectASettledExecutionWaiter(t *testing.T) {
 	observations := newPhysicalObservations()
 	wait := j.New("domain", "execution-host", "callId", "original-waiter", "command", "wait")

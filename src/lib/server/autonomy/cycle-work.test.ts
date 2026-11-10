@@ -6,8 +6,8 @@ import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { updateQueueRecord } from "../chat/queue-store"
 import { fixtureQueueRecord } from "../chat/file-test-support"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { ensureAutonomySession } from "./sessions"
-import { cycleCompletedAt } from "./cycle-work"
+import { ensureAutonomySession } from "./sessions.test-support"
+import { cycleCompletedAt } from "./cycle-work.test-support"
 
 afterEach(() => vi.useRealTimers())
 it("waits for live chat, async tool work, result delivery, and ordinary continuations before anchoring rest", async () => {

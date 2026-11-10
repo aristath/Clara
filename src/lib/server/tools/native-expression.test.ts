@@ -12,7 +12,7 @@ import { createPersistentChatRun, finishRun, type ChatRun } from "../chat/run-st
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { runWithUserContext } from "../core/users"
 import { presenceStore, PresenceStore } from "../presence/store"
-import { thoughtState } from "../inner-voice/store"
+import { thoughtState } from "../inner-voice/store.test-support"
 import * as display from "../display/client"
 import { stopToolJobs } from "./jobs/service"
 import { callTestChatTool, callTestTool, settleTestTools } from "./native-tool-test-support"

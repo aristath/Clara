@@ -15,11 +15,8 @@ func (h *Handler) beginTopicTool(ctx context.Context, q *j.Object) *j.Object {
 
 func (h *Handler) topicToolStep(ctx context.Context, q *j.Object) *j.Object {
 	h.conversations.Observe(objectValue(q.Get("conversation")))
-	user := stringValue(objectValue(q.Get("toolInvocation")).Get("user"))
 	if q.Get("stage") == "topic-notify" {
-		if _, err := h.callback(context.WithoutCancel(ctx), "conversationAutonomyTimers", user, nil); err != nil {
-			return h.waitRequestTool(ctx, q, fileReply(nil, err))
-		}
+		h.wakeThinking()
 		return h.retainToolReply(ctx, q, objectValue(q.Get("topicReply")))
 	}
 	fields := objectValue(q.Get("topicFields"))

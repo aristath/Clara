@@ -1,6 +1,4 @@
 vi.mock("$lib/server/notifications/lifecycle", () => ({ startPushDelivery: vi.fn(), stopPushDelivery: vi.fn() }))
-vi.mock("$lib/server/chat/follow-ups", () => ({ startFollowUps: vi.fn(), stopFollowUps: vi.fn() }))
-vi.mock("$lib/server/inner-voice/service", () => ({ startInnerVoice: vi.fn(), stopInnerVoice: vi.fn() }))
 import { beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
@@ -8,7 +6,6 @@ const mocks = vi.hoisted(() => ({
 	stopCompaction: vi.fn(),
 	stopSoul: vi.fn(),
 	stopHeartbeat: vi.fn(),
-	stopAutonomy: vi.fn(),
 	stopRuns: vi.fn(),
 	stopJobs: vi.fn(),
 	stopVoice: vi.fn(),
@@ -33,7 +30,6 @@ vi.mock("$lib/server/observability/activity", () => ({
 	startActivityHeartbeat: vi.fn(),
 	stopActivityHeartbeat: mocks.stopHeartbeat,
 }))
-vi.mock("$lib/server/autonomy/service", () => ({ startAutonomy: vi.fn(), stopAutonomy: mocks.stopAutonomy }))
 vi.mock("$lib/server/chat/run-state", () => ({ stopChatRuns: mocks.stopRuns }))
 vi.mock("$lib/server/tools/jobs/service", () => ({ startToolJobs: vi.fn(), stopToolJobs: mocks.stopJobs }))
 vi.mock("$lib/server/audio/voice-listener", () => ({

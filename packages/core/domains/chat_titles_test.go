@@ -107,16 +107,16 @@ func TestNativeChatTitleRetainsAcceptedOutputAcrossPublicationRepair(t *testing.
 	if err != nil || objectValue(chat.Get("metadata")).Get("name_source") != "pending" {
 		t.Fatal("failed publication changed the title", chat, err)
 	}
-	changes := 0
+	wake := thinkingWakeFixture(h)
 	h.effect = func(_ context.Context, action, _ string, _ any) (any, error) {
 		if action == "conversationChanges" {
-			changes++
+			t.Error("Title publication delegated to Node")
 		}
 		return nil, nil
 	}
 	reply = h.chatTitle(context.Background(), objectValue(reply.Get("next")))
-	if reply.Has("error") || reply.Get("result") != "Accepted Model Answer" || calls.Load() != 1 || changes != 1 {
-		t.Fatal(string(j.Encode(reply)), calls.Load(), changes)
+	if reply.Has("error") || reply.Get("result") != "Accepted Model Answer" || calls.Load() != 1 || wake() != 1 {
+		t.Fatal(string(j.Encode(reply)), calls.Load(), wake())
 	}
 	chat, err = h.contextDocument(fields)
 	if err != nil || objectValue(chat.Get("metadata")).Get("name") != "Accepted Model Answer" || objectValue(chat.Get("metadata")).Get("name_source") != "generated" {

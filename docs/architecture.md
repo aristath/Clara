@@ -38,7 +38,7 @@ services keep their separate process lifecycles.
   and closure of persistent connections. Its private callback listener remains
   available until service cleanup has settled accepted work.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
-  activity heartbeat, MCP pool and autonomy,
+  activity heartbeat and remaining service/device adapters,
   soul updates and remote web access once per process. It also owns their
   shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
   then remote web access, the MCP pool, and meters close. Integrations do not install
@@ -95,7 +95,7 @@ Go starts before legacy and remains available until legacy finishes draining.
   owns task rules, file persistence, queries and automation outbox receipts.
 - [automations](../packages/automations): user-store rules, triggers, durable
   runs, decisions, scheduling, and event dispatch.
-- [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
+- [autonomy runtime](../packages/core/domains/thinking_runtime.go): native scheduling into durable internal chat sessions.
 - [memory](../src/lib/server/memory): Songya MCP and query clients, record browsing, and automatic context recall.
 - [soul](../src/lib/server/soul): daily reaction-driven identity review. Go conversations
   selects and acknowledges reviewed reactions; Go identity prepares logical SOUL

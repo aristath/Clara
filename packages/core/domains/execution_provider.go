@@ -245,7 +245,7 @@ func (p *ExecutionProvider) execute(ctx context.Context, input *j.Object, call *
 	switch effect.Get("kind") {
 	case "playbook-javascript":
 		return physicalJavascript(ctx, effect, call)
-	case "playbook-model-request":
+	case "playbook-model-request", "chat-model-request":
 		return physicalModel(ctx, p.templates, effect, call)
 	case "playbook-record":
 		return p.records(values(effect.Get("operations")))

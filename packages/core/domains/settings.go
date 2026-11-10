@@ -45,6 +45,15 @@ func (h *Handler) settingInput(user string, input *j.Object) (*j.Object, error) 
 }
 
 func (h *Handler) callback(ctx context.Context, action, user string, args any) (any, error) {
+	if action == "settingsDeviceApplied" || action == "settingsUserApplied" {
+		h.wakeThinking()
+	}
+	if action == "conversationChanges" {
+		return nil, h.conversationChanged(ctx, user, objectValue(args))
+	}
+	if action == "conversationReadChanged" {
+		return nil, h.conversationReadChanged(ctx, user, stringValue(objectValue(args).Get("sessionId")))
+	}
 	if h.effect == nil {
 		return nil, failure{503, "Execution Core is temporarily unavailable"}
 	}

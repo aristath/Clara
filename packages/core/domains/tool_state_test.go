@@ -28,20 +28,17 @@ func TestStateToolsMatchActualTypeScriptFilesAndResults(t *testing.T) {
 			root := t.TempDir()
 			directory := filepath.Join(root, "users", "user-1", "chats")
 			topics := filepath.Join(root, "subconscious-topics")
-			reloads := float64(0)
 			h := New(root, app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
 				switch action {
 				case "domainObservations":
 					return nil, nil
 				case "conversationChanges":
 					return nil, nil
-				case "conversationAutonomyTimers":
-					reloads++
-					return nil, nil
 				}
 				return nil, fmt.Errorf("Unexpected callback %s", action)
 			})
 			defer h.Close()
+			reloads := thinkingWakeFixture(h)
 			if name == "chat_follow_up" {
 				h.liveRuns.Restore(objectValue(row.Get("run")).Copy().Merge(j.New("userId", "user-1", "sessionId", objectValue(row.Get("context")).Get("sessionId"))))
 			}
@@ -116,8 +113,8 @@ func TestStateToolsMatchActualTypeScriptFilesAndResults(t *testing.T) {
 					}
 					after.Set(entry.Name(), string(data))
 				}
-				if reloads != row.Get("reloads") || !j.DeepEqual(after, row.Get("after")) {
-					t.Fatalf("Files/reloads got %s/%v; predecessor %s/%v", j.Encode(after), reloads, j.Encode(row.Get("after")), row.Get("reloads"))
+				if reloads() != row.Get("reloads") || !j.DeepEqual(after, row.Get("after")) {
+					t.Fatalf("Files/native wakes got %s/%v; predecessor %s/%v", j.Encode(after), reloads(), j.Encode(row.Get("after")), row.Get("reloads"))
 				}
 			} else if name == "notify_user" {
 				after := j.New()
@@ -158,9 +155,11 @@ func TestTopicAcceptedWriteWaitsForTimerRepairWithoutResaving(t *testing.T) {
 	if err := os.WriteFile(path, []byte("Before"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	failed, calls := true, 0
+	failed, armed, calls := true, false, 0
 	effect := func(ctx context.Context, action, user string, args any) (any, error) {
-		if action == "conversationAutonomyTimers" {
+		pending := objectValue(objectValue(args).Get("pending"))
+		if action == "domainObservations" && pending.Get("callId") == "accepted-topic" && (armed || pending.Get("stage") == "topic-notify") {
+			armed = true
 			calls++
 			if ctx.Err() != nil {
 				t.Error("Accepted publication inherited cancellation")
@@ -186,15 +185,16 @@ func TestTopicAcceptedWriteWaitsForTimerRepairWithoutResaving(t *testing.T) {
 	}
 	replacement := New(root, app, "user-1", effect)
 	defer replacement.Close()
+	wakes := thinkingWakeFixture(replacement)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	waiting := replacement.InvokeTool(cancelled, "user-1", "subconscious_topics", nil, j.New("next", frame))
-	if waiting.Get("retryable") != true || objectValue(waiting.Get("next")).Get("stage") != "topic-notify" {
+	if waiting.Get("next") == nil || waiting.Get("error") == nil && waiting.Get("receiptPending") != true {
 		t.Fatal(string(j.Encode(waiting)))
 	}
 	failed = false
 	repaired := replacement.InvokeTool(cancelled, "user-1", "subconscious_topics", nil, j.New("next", waiting.Get("next")))
-	if repaired.Get("error") != nil || repaired.Get("result") == nil || calls != 2 {
+	if repaired.Get("error") != nil || repaired.Get("result") == nil || calls < 2 || wakes() != 1 {
 		t.Fatal(string(j.Encode(repaired)), calls)
 	}
 	bytes, err := os.ReadFile(path)

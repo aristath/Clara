@@ -187,6 +187,15 @@ func (e *chatExposure) acknowledge(name, callID string, owner *j.Object) error {
 	if !immediateTool(name) && e.toolContext.Get("modelFacing") != false {
 		return nil
 	}
+	if e.deferAcks {
+		for _, value := range e.acknowledgements {
+			if objectValue(value).Get("callId") == callID {
+				return nil
+			}
+		}
+		e.acknowledgements = append(e.acknowledgements, j.New("name", name, "callId", callID, "owner", owner))
+		return nil
+	}
 	owner = owner.Copy().Merge(j.New("userId", e.user, "profile", e.scope.Get("profile")))
 	for _, key := range []string{"parentJobId", "playbookRunId"} {
 		if e.toolContext.Has(key) {
@@ -212,4 +221,17 @@ func (e *chatExposure) acknowledge(name, callID string, owner *j.Object) error {
 			return err
 		}
 	}
+}
+
+func (e *chatExposure) flushAcknowledgements() error {
+	e.deferAcks = false
+	defer func() { e.deferAcks = true }()
+	for _, value := range e.acknowledgements {
+		entry := objectValue(value)
+		if err := e.acknowledge(stringValue(entry.Get("name")), stringValue(entry.Get("callId")), objectValue(entry.Get("owner"))); err != nil {
+			return err
+		}
+	}
+	e.acknowledgements = nil
+	return nil
 }

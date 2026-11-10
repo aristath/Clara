@@ -2,11 +2,10 @@ import runtime from "../core/runtime-config"
 import { mkdtempSync, readdirSync, readFileSync, statSync, rmSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { tmpdir } from "node:os"
-import { expect, it, vi } from "vitest"
-import { AutonomyScheduleStore, restMinutes } from "./schedule"
-import { AutonomyScheduler, type ScheduledScope } from "./scheduler"
-import { autonomySessionId, currentAutonomySessionId, ensureAutonomySession } from "./sessions"
-import { validTopicName, topicKey, readTopic, writeTopic, listTopics, deleteTopic } from "./topics"
+import { expect, it } from "vitest"
+import { AutonomyScheduleStore, restMinutes } from "./schedule.test-support"
+import { autonomySessionId, currentAutonomySessionId, ensureAutonomySession } from "./sessions.test-support"
+import { validTopicName, topicKey, readTopic, writeTopic, listTopics, deleteTopic } from "./topics.test-support"
 import { FileChatStore } from "../chat/file-store"
 import { fixtureSession, fixtureSessionChange, fixtureMessage } from "../chat/file-test-support"
 
@@ -223,56 +222,14 @@ it("matches the captured TypeScript autonomy predecessor", async () => {
 				record(() => ensureAutonomySession("generic", "clara", 200000, handle))
 			}),
 		)
-	cases.push(
-		await scenario("scheduler fairness busy and recovery", async (root, record) => {
-			vi.useFakeTimers()
-			vi.setSystemTime(100000)
-			const store = new AutonomyScheduleStore((user) => join(root, user)),
-				generic: ScheduledScope = { kind: "generic", userId: "clara", intervalMs: 1000 },
-				garden = { ...generic, topic: "garden.md" },
-				user: ScheduledScope = { kind: "user", userId: "user-1", intervalMs: 2000 }
-			store.begin(generic, "recover", 90000)
-			store.request(generic, "recover", "rest", 0)
-			let recovered = false,
-				busy = true
-			const calls: unknown[] = []
-			const scheduler = new AutonomyScheduler({
-				store,
-				scopes: () => Promise.resolve([generic, garden, user]),
-				busy: (scope) => busy && scope.userId === "user-1",
-				completed: (_scope, cycle) => (cycle.runId === "recover" && !recovered ? null : Date.now()),
-				run: (scope) => {
-					calls.push({ scope, at: Date.now() })
-					const runId = `run-${calls.length}`
-					store.begin(scope, runId, Date.now())
-					store.request(scope, runId, "rest", 0)
-					return Promise.resolve({ ran: true })
-				},
-			})
-			try {
-				scheduler.start()
-				await vi.advanceTimersByTimeAsync(5)
-				record(() => structuredClone(calls))
-				await vi.advanceTimersByTimeAsync(1000)
-				record(() => structuredClone(calls))
-				recovered = true
-				busy = false
-				await vi.advanceTimersByTimeAsync(1000)
-				record(() => structuredClone(calls))
-				await scheduler.stop()
-				record(() => [store.read(generic), store.read(garden), store.read(user)])
-			} finally {
-				await scheduler.stop()
-				vi.useRealTimers()
-			}
-		}),
-	)
+	// Scheduler trace/bytes are compared natively in autonomy_scheduler_test.go.
+
 	expect(cases).toEqual(
 		(
 			JSON.parse(readFileSync("packages/conversations/testdata/autonomy-predecessor.json", "utf8")) as {
 				cases: unknown[]
 			}
-		).cases,
+		).cases.filter((entry) => (entry as { name: string }).name !== "scheduler fairness busy and recovery"),
 	)
-	expect(cases).toHaveLength(11)
+	expect(cases).toHaveLength(10)
 })

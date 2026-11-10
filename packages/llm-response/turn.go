@@ -12,6 +12,12 @@ var errSuperseded = errors.New("Retry superseded by new user input")
 // ExecuteTurn interprets a foreground model stream. Its host publishes the
 // ordered events and retains run checkpoints; interpretation stays in Go.
 func ExecuteTurn(ctx context.Context, input *Object, emit Emit, callback Callback) error {
+	return ExecuteTurnWithRequest(ctx, input, emit, callback, Execute)
+}
+
+// ExecuteTurnWithRequest keeps stream interpretation identical when its host
+// retains the physical request independently of the current observer.
+func ExecuteTurnWithRequest(ctx context.Context, input *Object, emit Emit, callback Callback, request func(context.Context, *Object, Emit, Callback) error) error {
 	requestInput := obj(input.Get("request"))
 	model, requestIndex := requestInput.Get("model"), input.Get("requestIndex")
 	attempt, tokenSeq := 0, num(input.Get("tokenSeq"))
@@ -96,7 +102,7 @@ func ExecuteTurn(ctx context.Context, input *Object, emit Emit, callback Callbac
 	if err != nil {
 		return err
 	}
-	streamErr := Execute(ctx, New("client", input.Get("client"), "contextWindow", requestInput.Get("contextWindow"), "params", params, "protected", true, "templateDirectory", input.Get("templateDirectory"), "options", New("onRequest", true, "onLoopDetected", true)), func(event *Object) error {
+	streamErr := request(ctx, New("client", input.Get("client"), "contextWindow", requestInput.Get("contextWindow"), "params", params, "protected", true, "templateDirectory", input.Get("templateDirectory"), "options", New("onRequest", true, "onLoopDetected", true)), func(event *Object) error {
 		if event.Get("type") != "chunk" {
 			return emit(event)
 		}

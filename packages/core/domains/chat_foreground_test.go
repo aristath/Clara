@@ -51,7 +51,9 @@ func TestNativeForegroundOwnsModelToolContinuationAndCanonicalPublication(t *tes
 			if q.Get("provider") == "mcp-pool" {
 				return j.New("handles", []any{}, "states", []any{}), nil
 			}
-			if q.Get("provider") == "sent-context" {
+		}
+		if action == "domainObservations" {
+			if q := objectValue(objectValue(args).Get("contextSnapshot")); q != nil && q.Get("command") == "save" {
 				mu.Lock()
 				snapshots = append(snapshots, j.Clone(q.Get("snapshot")))
 				mu.Unlock()

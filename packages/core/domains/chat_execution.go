@@ -16,6 +16,7 @@ type chatInvocation struct {
 	cancel        context.CancelCauseFunc
 	done          chan struct{}
 	retired       bool
+	retained      bool
 }
 
 func (h *Handler) chatExecutionCall(ctx context.Context, input *j.Object) *j.Object {
@@ -145,11 +146,40 @@ func (h *Handler) executeNativeChat(ctx context.Context, user, id string, body *
 	}()
 	defer call.cancel(nil)
 	state, wake, unwatch, err := h.watchChatRun(ctx, user, id)
-	if err != nil || state == nil || state.Get("status") != "running" {
+	if err != nil || state == nil {
 		unwatch()
 		return
 	}
 	defer unwatch()
+	var retained *j.Object
+	for {
+		retained, err = h.retainedChat(ctx, user, id)
+		if err == nil {
+			break
+		}
+		if executionPause(ctx, 250*time.Millisecond, nil) != nil {
+			return
+		}
+	}
+	h.chatMu.Lock()
+	call.retained = retained != nil
+	h.chatMu.Unlock()
+	session := stringValue(body.Get("sessionId"))
+	c := &chatExecutionContext{h: h, ctx: ctx, user: user, session: session, directory: filepath.Join(h.root, "users", user, "chats"), body: body}
+	f := &chatForeground{c: c, id: id, host: stringValue(state.Get("executionHost")), run: state, retained: retained, stage: "initial"}
+	if state.Get("status") != "running" {
+		if retained != nil {
+			if retained.Get("context") != nil {
+				f.restoreChat()
+			}
+			for f.finishRetainedChat() != nil {
+				if executionPause(h.done, 250*time.Millisecond, nil) != nil {
+					return
+				}
+			}
+		}
+		return
+	}
 	observing, stop := context.WithCancel(ctx)
 	defer stop()
 	go func(state *j.Object) {
@@ -169,9 +199,6 @@ func (h *Handler) executeNativeChat(ctx context.Context, user, id string, body *
 			}
 		}
 	}(state)
-	session := stringValue(body.Get("sessionId"))
-	c := &chatExecutionContext{h: h, ctx: ctx, user: user, session: session, directory: filepath.Join(h.root, "users", user, "chats"), body: body}
-	f := &chatForeground{c: c, id: id, host: stringValue(state.Get("executionHost")), run: state}
 	kind := "chat"
 	if session != "" {
 		if document, err := h.contextDocument(j.New("directory", c.directory, "sessionId", session)); err == nil {
@@ -183,31 +210,41 @@ func (h *Handler) executeNativeChat(ctx context.Context, user, id string, body *
 	}
 	finishWork := h.beginAgentWork(kind, id)
 	defer finishWork()
-	// Accepted work owns its observer registration too. A lost wakeup must not
-	// leave a running canonical run without an invocation that can recover it.
-	for {
-		if _, err = h.contextProvider(ctx, user, "chat-run", j.New("state", state)); err == nil {
-			break
-		}
-		if err = executionPause(ctx, 250*time.Millisecond, nil); err != nil {
-			break
-		}
-	}
 	var prepared *chatExecutionContext
-	if err == nil {
-		prepared, err = h.prepareChatContext(ctx, user, body.Copy().Merge(j.New("retrieveMemories", true)), chatLeaseID(f.host, id))
+	if retained != nil && retained.Get("context") != nil {
+		f.restoreChat()
+		prepared = c
+	} else if retained.Get("outcome") == nil {
+		lease := chatLeaseID(f.host, id)
+		if retained != nil {
+			lease = stringValue(retained.Get("lease"))
+		}
+		prepared, err = h.prepareChatContext(ctx, user, body.Copy().Merge(j.New("retrieveMemories", true)), lease)
 	}
-	if err == nil {
+	if err == nil && retained.Get("outcome") == nil {
 		f.c = prepared
 		err = f.execute()
 	}
 	if !errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
 		status, message := "done", ""
-		if ctx.Err() != nil {
+		if outcome := objectValue(retained.Get("outcome")); outcome != nil {
+			status, message = stringValue(outcome.Get("status")), stringValue(outcome.Get("error"))
+		} else if ctx.Err() != nil {
 			status = "cancelled"
-			_ = f.activity("chat.cancelled", nil)
 		} else if err != nil {
 			status, message = "error", err.Error()
+		}
+		if retained != nil {
+			for f.retainChatOutcome(status, message) != nil {
+				if executionPause(h.done, 250*time.Millisecond, nil) != nil {
+					return
+				}
+			}
+		}
+		f.stage, f.operation = "finish", 0
+		if status == "cancelled" {
+			_ = f.activity("chat.cancelled", nil)
+		} else if status == "error" {
 			_, _ = f.live("event", j.New("event", j.New("type", "error", "error", message)))
 			_ = f.activity("chat.failed", j.New("error", message))
 		} else {
@@ -219,9 +256,23 @@ func (h *Handler) executeNativeChat(ctx context.Context, user, id string, body *
 		}
 		if _, err := f.live("finish", finish); err != nil {
 			log.Printf("Chat completion remains with the live run owner: %v", err)
+			if retained != nil {
+				return // Keep physical receipts until canonical completion is proven.
+			}
 		} else if status == "done" && prepared != nil && session != "" {
 			h.queueChatTitle(id, prepared)
 		}
+	}
+	if retained != nil {
+		if errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
+			return // The accepted physical request and MCP lease still belong to this run.
+		}
+		for f.finishRetainedChat() != nil {
+			if executionPause(h.done, 250*time.Millisecond, nil) != nil {
+				return
+			}
+		}
+		return
 	}
 	for {
 		if _, err := h.chatMCP(h.done, user, "release", j.New("id", chatLeaseID(f.host, id))); err == nil {

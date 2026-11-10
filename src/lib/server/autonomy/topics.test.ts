@@ -11,7 +11,7 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { deleteTopic, listTopics, readTopic, writeTopic } from "./topics"
+import { deleteTopic, listTopics, readTopic, writeTopic } from "./topics.test-support"
 const roots: string[] = []
 const fixture = () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-topics-"))

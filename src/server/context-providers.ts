@@ -9,33 +9,6 @@ export async function contextProvider(args: Record<string, unknown>, _signal?: A
 	switch (args.provider) {
 		case "legacy-lifecycle":
 			return legacyHelperState()
-		case "chat-run": {
-			const { observeNativeChatRun } = await import("$lib/server/chat/run-state")
-			observeNativeChatRun(args.state as Parameters<typeof observeNativeChatRun>[0])
-			return null
-		}
-		case "agent-work-change": {
-			const { notifyAgentWorkChanged } = await import("$lib/server/core/agent-busy")
-			notifyAgentWorkChanged()
-			return null
-		}
-		case "sent-context": {
-			const { saveContextSnapshot } = await import("$lib/server/chat/context-snapshot")
-			saveContextSnapshot(
-				String(args.directory),
-				String(args.sessionId),
-				args.snapshot as Parameters<typeof saveContextSnapshot>[2],
-			)
-			return null
-		}
-		case "agent-work": {
-			const { listLocalAgentWork } = await import("$lib/server/core/agent-busy")
-			return listLocalAgentWork()
-		}
-		case "agent-idle-facts": {
-			const { listLocalAgentWork, latestChatMessageAt } = await import("$lib/server/core/agent-busy")
-			return { active: listLocalAgentWork(), latestChatMessageAt: latestChatMessageAt() }
-		}
 		case "sound-catalog":
 			try {
 				return soundCatalogContext()
