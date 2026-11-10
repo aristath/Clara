@@ -27,3 +27,7 @@ The project-wide [durability and recovery rule](.cursor/rules/durability.mdc) ap
 - Do not add migration replay, retired implementation parity, old-source execution, historical output/hash inventories, or coverage-percentage gates.
 - Tests must never run live inference. Use controlled model/provider doubles.
 - Complete the change before running the appropriate behavioral checks once. Do not repeat passing suites on commit or deployment. After a failure, correct it and rerun only the affected check.
+
+# Current implementation only
+
+Retain only code, tests, configuration, and supporting artifacts required by the current implementation. Do not retain scaffolding for past migrations, retired implementations, or hypothetical future compatibility.

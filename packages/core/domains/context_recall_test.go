@@ -320,3 +320,133 @@ func TestContextRecallAppendsUpdatesAfterCurrentToolCarrier(t *testing.T) {
 		t.Fatal("finalization moved or duplicated update", again, err)
 	}
 }
+
+func TestContextRecallCleansOnlyBeforeANewUserMessagesRetrieval(t *testing.T) {
+	h, fields := recallFixture(t)
+	var phase atomic.Int32
+	flatten := func(value any) []any {
+		result := []any{}
+		for _, row := range values(value) {
+			pair := values(row)
+			for _, item := range values(pair[1]) {
+				result = append(result, objectValue(item))
+			}
+		}
+		return result
+	}
+	cachedItems := func() []any {
+		h.recallMu.Lock()
+		defer h.recallMu.Unlock()
+		if len(h.recalls) == 0 {
+			return nil
+		}
+		items := []any{}
+		for _, batch := range h.recalls[len(h.recalls)-1].memories {
+			items = append(items, batch...)
+		}
+		return items
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		input, err := body(r)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		stage := phase.Load()
+		if stage == 2 || stage == 4 {
+			// This handler is the retrieval/embedding boundary. Cleanup must already
+			// be visible before any provider response can add new related records.
+			items := cachedItems()
+			want := 2
+			if stage == 4 {
+				want = 3
+			}
+			if len(items) != want {
+				t.Errorf("cleanup was not complete before retrieval: %d items, want %d", len(items), want)
+			}
+			for _, value := range items {
+				item := objectValue(value)
+				if item.Get("id") == "withdrawn" || item.Get("content") == "Original record" || item.Get("update") == true {
+					t.Error("obsolete evidence reached the new retrieval", item)
+				}
+			}
+		}
+		if stage == 4 {
+			jsonResponse(w, 503, j.New("error", "Controlled retrieval outage"))
+			return
+		}
+		updated := j.New("id", "shared", "content", "Current record")
+		stable := j.New("id", "stable", "content", "Unchanged record")
+		items := []any{j.New("id", "shared", "content", "Original record"), j.New("id", "withdrawn", "content", "Withdrawn record"), stable}
+		known := []any{}
+		if stage == 1 {
+			items = []any{updated, stable}
+			known = append(known, j.New("id", "withdrawn", "status", "missing"))
+		} else if stage >= 2 {
+			content := "Newly related record"
+			if stage == 3 {
+				content = "Updated related record"
+			}
+			items = []any{j.New("id", "related", "content", content)}
+			known = []any{j.New("id", "shared", "status", "current", "item", updated), j.New("id", "stable", "status", "current", "item", stable)}
+		}
+		results := []any{}
+		for range values(input.Get("messages")) {
+			results = append(results, j.New("mode", "semantic", "status", "ready", "incomplete", false, "items", items))
+		}
+		jsonResponse(w, 200, j.New("results", results, "known", known))
+	}))
+	defer server.Close()
+	objectValue(fields.Get("settings")).Set("songyaBaseUrl", server.URL)
+	recall := func() (any, *j.Object) {
+		t.Helper()
+		value, state, err := h.contextRecollections(t.Context(), "user-1", fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value, state
+	}
+	appendMessage := func(role, content string) {
+		t.Helper()
+		_, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "append", "role", role, "content", content, "requestId", content, "now", float64(4000))))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	recall()
+	phase.Store(1)
+	value, _ := recall()
+	if len(flatten(value)) != 5 {
+		t.Fatal("response updates did not retain the existing prefix", value)
+	}
+	beforeReply := j.Clone(flatten(value))
+	appendMessage("assistant", "Clara's completed response")
+	value, _ = recall()
+	if !j.DeepEqual(flatten(value), beforeReply) {
+		t.Fatal("assistant completion cleaned the recalled prefix", value)
+	}
+
+	appendMessage("user", "My next message")
+	phase.Store(2)
+	value, state := recall()
+	if len(flatten(value)) != 3 || state.Get("userMessageId") != float64(4) {
+		t.Fatal("new user message did not clean then append related evidence", value, state)
+	}
+
+	// The accepted run carries its boundary through owner replacement. A tool
+	// continuation may append an update, but must not clean again for this user.
+	h.recalls = nil
+	fields.Set("recallState", state)
+	phase.Store(3)
+	value, _ = recall()
+	if len(flatten(value)) != 4 {
+		t.Fatal("restored continuation cleaned the prefix a second time", value)
+	}
+
+	appendMessage("user", "Another user message during an outage")
+	phase.Store(4)
+	value, state = recall()
+	if len(flatten(value)) != 3 || state.Get("userMessageId") != float64(5) || !strings.Contains(stringValue(state.Get("notice")), "temporarily unavailable") {
+		t.Fatal("retrieval failure lost cleaned current evidence or its boundary", value, state)
+	}
+}

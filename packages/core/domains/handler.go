@@ -131,6 +131,7 @@ type Handler struct {
 	workspace                  workspace.Owner
 	strings                    llmStrings
 	recallMu                   sync.Mutex
+	recallActive               map[string]chan struct{}
 	recalls                    []contextRecall
 	notificationAuth           conversations.PushAuthentication
 	notificationConfig         *j.Object
