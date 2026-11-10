@@ -1,11 +1,9 @@
 # Autonomy, follow-up and inner-voice runtime handoff
 
-Status: **implementation and qualification in progress; not released**.
-M5.2 remains unchecked in the [roadmap](go-migration-roadmap.md).
-The immutable TS comparison baseline is `3f020c05dc3734816035b4da5c181622a475782c`.
-The isolated implementation is committed as `b12e7b55`. Integration includes
-main through `ab7ccbf5`, preserving its recent-history context, recalled-memory
-cleanup and test cleanup. Integrated reviews, checks and deployment remain pending.
+Status: **complete and deployed**. Runtime revision `61f233fd` is pushed, built
+and verified on `clara.local`. The four clean reviews cover integrated tree
+`fa85e211`, including main's recent-history, recalled-memory cleanup and test
+cleanup. The TS comparison baseline is `3f020c05`.
 
 ## Ownership
 
@@ -85,17 +83,16 @@ profile polling or lifecycle. The old coordinators are not kept as test support.
 | Node subscriber callbacks                            | Native bounded wake/read-state assertions and held legacy-observer test                                                                                     |
 | Interruption and accepted effects                    | Actual Core process kill with Node absent; retained stream/result/write-tool and lost model-ACK fault tests                                                 |
 
-The baseline run records 238 passing TS contracts and one existing opt-in skip.
-After retirement, the focused native-caller/TS contract run records 278 passing
-checks and one existing opt-in skip across 26 files. These counts describe
-specific historical runs, not final release gates or a clean review round.
-Following main’s test cleanup, historical replay fixtures stay outside the shipped
-source; current behavioral and recovery assertions remain in the native suites.
+Full local verification at integrated tree `81f0e84f` passed native race/vet,
+docs/types/shared checks, **2,865 application tests** and **166 browser tests**
+with one existing browser skip. The final recalled-memory integration passed
+native recall/thinking race checks, Core vet, 49 affected TS checks and the actual
+Node-unavailable Core process-loss check. All four reviews were then clear on
+`fa85e211`; normal commit hooks passed without repeating green behavioral suites.
 
-Full normal gates, four clean reviews of the same integrated candidate,
-current-main reconciliation and release are pending.
+Current behavioral and recovery tests remain in the native suites.
 
-## Quiescence and first cutover
+## Quiescence and ownership handoff
 
 Native startup starts the thinking timers. `quiesce-background` stops future
 admissions and drains accepted cycles/thoughts and ordinary follow-up invocations,
@@ -103,14 +100,22 @@ including their receipt cleanup. Replacement detaches local observers; accepted
 physical work stays with the native execution lifetime. `resume-background`
 restarts the application pumps after an abandoned handover.
 
-The M5.1 predecessor still has Node thinking timers. Stop its old Node owner at
-a verified idle boundary before activating native thinking. A Core-only upgrade
-with that old helper alive would create duplicate timer owners. Pause native
-live-run admission without aborting existing runs, reconcile canonical work and
-physical observations, stop old owners, transfer the existing guards/receipts and
-activate the exact committed build. Follow [operations](operations.md).
+## Production release
 
-The isolated implementation commit is recorded above. No M5.2 push, deployment,
-live verification or cleanup is claimed here.
-Record the final review candidate, gates, revisions, first-cutover proof and
-task-owned cleanup before marking the milestone complete.
+The exact pushed revision `61f233fd` was built on the deployment host with matching
+native libraries on the host and in the execution container. Automated tests and
+qualification workloads ran only on the workstation.
+
+The first cutover waited for idle owners, preserved accepted work and transferred
+existing authentication, filesystem and calendar observations before Core startup.
+Existing service overrides, workflows, Songya and inference configuration were
+preserved.
+
+One brief verification passed loaded Core/execution binaries, the fresh matching
+Node helper, health, open admission (malformed input returned 400), the native
+private inspector, native work reads and served assets.
+It admitted no probe work and requested no thought, message or notification
+generation.
+Runtime probing stopped immediately afterward.
+
+M5.3–M5.10 and the remaining M6/M7 items are outside this release.

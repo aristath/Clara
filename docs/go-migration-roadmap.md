@@ -391,10 +391,15 @@ timers only after their effect endpoints and state owners are ready.
       model/calendar identities. Native automation, memory recall and helper
       admission recovery were verified. Task cleanup is complete.
       See [ownership, qualification and live proof](go-automation-runtime-handoff.md).
-- [ ] **M5.2** Move autonomy and follow-up timers, live-busy observations and chat
+- [x] **M5.2** Move autonomy and follow-up timers, live-busy observations and chat
       launch, then inner-voice model/chat execution. Preserve privacy, source-bound
       contributions, fairness, cancellation and resumed work.
-      Implementation and qualification in progress; predecessor `3f020c05`.
+      Completed 2026-11-10: runtime `61f233fd` pushed, built and verified on
+      `clara.local`; four reviews clear on integrated tree `fa85e211`.
+      Native race/vet, 2,865 application and 166 browser checks passed; latest
+      recall integration and real Node-unavailable Core-loss checks passed.
+      First cutover preserved existing guards and accepted work.
+      See [ownership, checks and release proof](go-thinking-runtime-handoff.md).
 - [ ] **M5.3** Move SOUL daily/reaction/MAGI orchestration, model requests and
       publication. Retain current user timezone, permitted maintenance windows and
       idle requirements; test scheduling outside the allowed window and after restart.
@@ -548,7 +553,7 @@ release record; this document should remain a usable checklist.
 | M4.3 | Complete | `c3e92133` | Native race, application and browser checks | Native preparation helpers for image, video, references and identity |
 | M4.4 | Complete; M4.5 pending | `eb0b41e1` | Native race, application and browser checks | Frozen generation, public regeneration, publication and recovery |
 | M4.5 / M4 exit | Complete | `5a13d838` | Native race, application and browser checks | Retained native execution, queue supervision, publication and recovery |
-| M5                   | Planned                                                                    | —                                                          | —                                                                                                        | —                                                                                           |
+| M5                   | M5.1–M5.2 complete; M5.3–M5.10 open                                             | `61f233fd` (M5.2)                                          | Four clean reviews on `fa85e211`; native race/vet, 2,865 application / 166 browser; affected recall and Node-unavailable Core-loss checks   | One loaded-artifact/health/admission/native-inspection/asset proof; original guards and accepted work preserved                                                       |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
 

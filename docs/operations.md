@@ -207,12 +207,11 @@ delivery separately. If the handover is abandoned before shutdown, use
 `resume-background` and restore the separately paused admission/sender state.
 A legacy-only stop does not quiesce these native services.
 
-For the first M5.2 cutover, the predecessor Node process still owns the old
-thinking timers. Pause native live-run admission without aborting existing runs,
-recheck canonical pending cycles/thoughts/follow-ups and physical outcomes, then
-stop the old Node owner before starting the new native timers. Quiescing an
-M5.1 Core alone does not stop those predecessor Node timers. A Core-only upgrade
-while the predecessor helper remains alive would create two timer owners.
+Autonomy, private thoughts and follow-ups run in Go Core. The remaining Node
+helper must not start their retired coordinators. A Core-only replacement detaches
+native observers and resumes accepted background chats through the unchanged
+execution owner; replacing that owner requires the full drain and observation
+handoff above.
 
 Distinguish idle supervisor handles from unsettled mutations. Require empty
 canonical work and physical receipt inventories before retiring old owners;

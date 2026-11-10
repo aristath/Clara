@@ -480,11 +480,11 @@ Four playbook.js entries and five .mjs helpers are read or invoked by folder rec
 
 **Target:** M5.2. **Existing owner/boundary:** conversations.
 
-M5.2 implementation is under qualification; it is not released yet. Go Core
-now composes the native timers, profile/busy observations, ordinary retained
+M5.2 is complete at deployed revision `61f233fd`. Go Core
+composes the native timers, profile/busy observations, ordinary retained
 model/chat execution and completion directly. The TS timer/coordinator paths
 below are removed; useful native-contract adapters are explicitly test-only.
-See [ownership and qualification](go-thinking-runtime-handoff.md).
+See [ownership, checks and release proof](go-thinking-runtime-handoff.md).
 
 Baseline inventory: startup/control tools schedule self-directed work, select scoped internal sessions, launch models/chat and retain live busy/fairness/cancellation state. Native schedule/topic/contribution policy is already reused. Preserve private-run isolation and source observations.
 
