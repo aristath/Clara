@@ -14,7 +14,9 @@ vi.mock("node:child_process", async (importOriginal) => {
 const fixture = resolve("packages/media/testdata/processing")
 const predecessor = JSON.parse(readFileSync(join(fixture, "predecessor.json"), "utf8")) as Record<string, unknown>
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex")
-const codecVersion = execFileSync("/usr/bin/ffmpeg", ["-version"], { encoding: "utf8" }).split("\n")[0]
+const ffmpeg = execFileSync("/bin/sh", ["-c", "command -v ffmpeg"], { encoding: "utf8" }).trim()
+const ffprobe = execFileSync("/bin/sh", ["-c", "command -v ffprobe"], { encoding: "utf8" }).trim()
+const codecVersion = execFileSync(ffmpeg, ["-version"], { encoding: "utf8" }).split("\n")[0]
 function pixels(input: string | Buffer): Buffer {
 	return execFileSync(
 		"ffmpeg",
@@ -61,7 +63,7 @@ async function withMedia(
 		return {
 			default: {
 				...original.default,
-				media: { ...original.default.media, ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" },
+				media: { ...original.default.media, ffmpeg, ffprobe },
 			},
 		}
 	})
@@ -111,21 +113,26 @@ it("matches actual TypeScript frames, mixed-audio stitching, uploads and model i
 			}
 		for (const audio of [true, false]) {
 			const result = await video.stitchVideos(["clip-a", "clip-b"], audio, "movie α.mp4")
-			const info: unknown = JSON.parse(
-				execFileSync(
-					"ffprobe",
-					[
-						"-v",
-						"error",
-						"-show_entries",
-						"stream=codec_type,width,height,avg_frame_rate:format=duration",
-						"-of",
-						"json",
-						assets.getAssetLocalPath(result.asset_id),
-					],
-					{ encoding: "utf8" },
-				),
-			)
+			// ffprobe versions differ in whether empty optional sections are emitted.
+			const info = {
+				programs: [],
+				stream_groups: [],
+				...(JSON.parse(
+					execFileSync(
+						"ffprobe",
+						[
+							"-v",
+							"error",
+							"-show_entries",
+							"stream=codec_type,width,height,avg_frame_rate:format=duration",
+							"-of",
+							"json",
+							assets.getAssetLocalPath(result.asset_id),
+						],
+						{ encoding: "utf8" },
+					),
+				) as Record<string, unknown>),
+			}
 			;(output.movies as unknown[]).push({ audio, result, record: snapshot(result.asset_id), info })
 			expect(await video.stitchVideos(["clip-a", "clip-b"], audio, "movie α.mp4")).toEqual(result)
 		}
@@ -169,7 +176,7 @@ it("coalesces identical requests and isolates users", async () => {
 	await withMedia(async ({ root, assets, video, runtime, catalog, users }) => {
 		const script = join(root, "codec"),
 			count = join(root, "count")
-		writeFileSync(script, `#!/bin/sh\nprintf x >> '${count}'\nexec /usr/bin/ffmpeg "$@"\n`, { mode: 0o700 })
+		writeFileSync(script, `#!/bin/sh\nprintf x >> '${count}'\nexec '${ffmpeg}' "$@"\n`, { mode: 0o700 })
 		runtime.media.ffmpeg = script
 		const [one, two] = await Promise.all([
 			video.extractVideoFrame("clip-a", "middle"),

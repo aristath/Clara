@@ -9,7 +9,6 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"syscall"
 
@@ -81,6 +80,9 @@ func (h *Handler) assetToolFailure(ctx context.Context, q *j.Object, err error) 
 }
 
 func (h *Handler) assetToolStep(ctx context.Context, q *j.Object) *j.Object {
+	if q.Get("op") == "view_image" {
+		return h.viewImageWithoutImport(ctx, q)
+	}
 	if err := h.observeMedia(q.Get("media")); err != nil {
 		return h.assetToolFailure(ctx, q, err)
 	}
@@ -121,30 +123,6 @@ func (h *Handler) assetToolStep(ctx context.Context, q *j.Object) *j.Object {
 			before := objectValue(rows[0])
 			q.Merge(j.New("stage", "asset-update", "assetUpdate", j.New("id", id, "value", orderedMedia(valid), "before", before.Get("record"), "beforeOwner", before.Get("owner"))))
 			return h.retainToolReply(ctx, q, j.New("next", q))
-		}
-		if name == "view_image" {
-			path, err := h.toolString(args, "path", false)
-			if err != nil {
-				return h.retainToolReply(ctx, q, fileReply(nil, err))
-			}
-			id, err := h.toolString(args, "asset_id", false)
-			if err != nil {
-				return h.retainToolReply(ctx, q, fileReply(nil, err))
-			}
-			if (path != "") == (id != "") {
-				return h.retainToolReply(ctx, q, j.New("error", "view_image requires exactly one of path or asset_id"))
-			}
-			if id != "" {
-				value, err := h.assetCall(ctx, q, "asset", media.Record{"id": id, "observed": true})
-				if err != nil {
-					return h.assetToolFailure(ctx, q, err)
-				}
-				if value == nil {
-					return h.retainToolReply(ctx, q, j.New("error", "Image asset not found"))
-				}
-				q.Merge(j.New("stage", "asset-result", "assetResult", orderedMedia(value)))
-				return h.retainToolReply(ctx, q, j.New("next", q))
-			}
 		}
 		plan, err := h.prepareAssetImport(q)
 		if err != nil {
@@ -199,9 +177,7 @@ func (h *Handler) prepareAssetImport(q *j.Object) (*j.Object, error) {
 	filename, mime := "", ""
 	plan := j.New("path", source)
 	provenance := j.New("tool", name, "session_id", data.Get("sessionId"), "parameters", j.New("path", args.Get("path")))
-	if name != "view_image" {
-		provenance.Set("job_id", data.Get("parentJobId"))
-	}
+	provenance.Set("job_id", data.Get("parentJobId"))
 	if name == "attach_image" {
 		dataURL, err := h.toolString(args, "data_url", false)
 		if err != nil {
@@ -243,13 +219,7 @@ func (h *Handler) prepareAssetImport(q *j.Object) (*j.Object, error) {
 		if err != nil {
 			return nil, mediaSourceError(err, source, "stat")
 		}
-		if name == "view_image" {
-			if !info.Mode().IsRegular() || info.Size() > 32*1024*1024 {
-				return nil, errors.New("Image must be a file at most 32 MiB")
-			}
-			parts := strings.Split(source, "/")
-			filename = parts[len(parts)-1]
-		} else if !info.Mode().IsRegular() {
+		if !info.Mode().IsRegular() {
 			return nil, errors.New("Media source must be a regular file")
 		}
 	}
@@ -258,12 +228,7 @@ func (h *Handler) prepareAssetImport(q *j.Object) (*j.Object, error) {
 		if err != nil {
 			return nil, err
 		}
-		if name == "view_image" {
-			mime, _ = media.Sniff(bytes).(string)
-			if !slices.Contains([]string{"image/png", "image/jpeg", "image/webp"}, mime) {
-				return nil, errors.New("view_image supports PNG, JPEG, and WebP")
-			}
-		} else if plan.Get("dataURL") == true {
+		if plan.Get("dataURL") == true {
 			match := imageDataURL.FindStringSubmatch(stringValue(args.Get("data_url")))
 			mime = match[1]
 		} else if hint := imageFilenameMIME(source); hint != "" {
@@ -378,11 +343,6 @@ func (h *Handler) finishAssetTool(ctx context.Context, q *j.Object) *j.Object {
 	switch q.Get("op") {
 	case "media_update":
 		return h.retainToolReply(ctx, q, assetUpdateResult(stringValue(args.Get("id")), asset))
-	case "view_image":
-		if !slices.Contains([]string{"image/png", "image/jpeg", "image/webp"}, stringValue(asset.Get("mimeType"))) {
-			return h.retainToolReply(ctx, q, j.New("error", "view_image supports PNG, JPEG, and WebP"))
-		}
-		return h.retainToolReply(ctx, q, j.New("result", j.New("ok", true, "text", fmt.Sprintf("Image pixels loaded for visual inspection: %s (asset_id: %s).", stringValue(asset.Get("filename")), stringValue(asset.Get("id"))), "attachments", []any{j.New("assetId", asset.Get("id"), "alt", asset.Get("filename"))})))
 	case "attach_image":
 		label, err := h.toolStringOr(args, "alt", stringValue(asset.Get("filename")))
 		if err != nil {

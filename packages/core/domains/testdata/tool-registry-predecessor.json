@@ -338,7 +338,7 @@
 			},
 			{
 				"name": "view_image",
-				"sha256": "091004cfc05792e53227dea2588a48a2c2b7b5a26489fbf07528987e824a64d5"
+				"sha256": "2d6bf39f49ef50030f2d80c6484ceaae5b04fecdf393c320dbdf3d2e687d3902"
 			},
 			{
 				"name": "generate_image",
@@ -794,7 +794,7 @@
 			},
 			{
 				"name": "view_image",
-				"sha256": "091004cfc05792e53227dea2588a48a2c2b7b5a26489fbf07528987e824a64d5"
+				"sha256": "2d6bf39f49ef50030f2d80c6484ceaae5b04fecdf393c320dbdf3d2e687d3902"
 			},
 			{
 				"name": "generate_image",
@@ -1253,7 +1253,7 @@
 			},
 			{
 				"name": "view_image",
-				"sha256": "091004cfc05792e53227dea2588a48a2c2b7b5a26489fbf07528987e824a64d5"
+				"sha256": "2d6bf39f49ef50030f2d80c6484ceaae5b04fecdf393c320dbdf3d2e687d3902"
 			},
 			{
 				"name": "generate_image",

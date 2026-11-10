@@ -11,7 +11,7 @@ import (
 // Calls are executed in model order. Full outputs go to the canonical transcript;
 // the model receives the existing bounded projection and retrieval identity.
 func (e *chatExposure) executeCalls(run *j.Object, calls []any, requestIndex any, workspace string, recovery []any, budget float64, continuation *j.Object, parts func([]any) (bool, error), activity func(string, *j.Object) error) ([]any, error) {
-	messages, media := []any{}, []any{}
+	messages, media, imageObservations := []any{}, []any{}, []any{}
 	for _, value := range calls {
 		call := objectValue(value)
 		function := objectValue(call.Get("function"))
@@ -67,6 +67,7 @@ func (e *chatExposure) executeCalls(run *j.Object, calls []any, requestIndex any
 			callErr = textErr
 		}
 		attachments := []any{}
+		observations := []any{}
 		result := objectValue(output)
 		if callErr != nil {
 			text = "Error: " + callErr.Error()
@@ -76,6 +77,7 @@ func (e *chatExposure) executeCalls(run *j.Object, calls []any, requestIndex any
 				}
 			}
 		} else if result != nil {
+			observations = values(result.Get("observations"))
 			if result.Get("ok") != true {
 				text = "Error: " + text
 			}
@@ -127,6 +129,9 @@ func (e *chatExposure) executeCalls(run *j.Object, calls []any, requestIndex any
 			}
 		}
 		messages = append(messages, j.New("role", "tool", "tool_call_id", call.Get("id"), "content", text))
+		if callErr == nil && result.Get("ok") == true {
+			imageObservations = append(imageObservations, observations...)
+		}
 		for _, value := range attachments {
 			if kind := objectValue(value).Get("type"); kind == "image" || kind == "video" {
 				media = append(media, value)
@@ -140,5 +145,5 @@ func (e *chatExposure) executeCalls(run *j.Object, calls []any, requestIndex any
 		}
 		messages = append(messages, values(projection.Get("messages"))...)
 	}
-	return messages, nil
+	return append(messages, imageObservations...), nil
 }

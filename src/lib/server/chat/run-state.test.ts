@@ -195,7 +195,7 @@ it("retains native foreground outcomes through process loss and storage repair w
 		const parts = accepted.flat()
 		expect(parts).toContainEqual({ type: "text", text: "Accepted before replacement" })
 		expect(parts.filter((part) => part.type === "tool_result")).toHaveLength(2)
-		expect(parts.filter((part) => part.type === "image")).toHaveLength(1)
+		expect(parts.filter((part) => part.type === "image")).toHaveLength(0)
 		expect(JSON.stringify(model.inputs[2].messages)).toContain("data:image/png;base64,")
 		expect(readFileSync(path, "utf8")).toBe("Saved once\n")
 		const original = run
@@ -237,7 +237,7 @@ it("retains native foreground outcomes through process loss and storage repair w
 		await reconnected.flush()
 		expect(second.mock.calls).toEqual(first.mock.calls)
 		expect(first.mock.calls.filter(([event]) => event?.type === "tool_result")).toHaveLength(2)
-		expect(first.mock.calls.filter(([event]) => event?.type === "image")).toHaveLength(1)
+		expect(first.mock.calls.filter(([event]) => event?.type === "image")).toHaveLength(0)
 		expect(JSON.stringify(first.mock.calls)).not.toContain("Stale callback")
 	} finally {
 		if (run?.status === "running") {

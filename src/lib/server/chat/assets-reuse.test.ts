@@ -68,6 +68,20 @@ async function original(user = "user-1") {
 function count(user = "user-1") {
 	return asUser(() => visibleMediaRecords().length, user)
 }
+function inspected(result: ToolResult, bytes = png) {
+	expect(result.ok).toBe(true)
+	expect(result.attachments).toBeUndefined()
+	expect(result.observations).toMatchObject([
+		{
+			role: "user",
+			content: [
+				{ type: "text" },
+				{ type: "image_url", image_url: { url: "data:image/png;base64," + bytes.toString("base64") } },
+			],
+		},
+	])
+}
+
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-image-reuse-"))
 	state.prefix = "reuse-" + randomUUID().slice(0, 8) + "-"
@@ -83,13 +97,13 @@ afterEach(async () => {
 	}
 })
 
-it("viewing a library path repeatedly reuses its ID, bytes and all metadata", async () => {
+it("viewing a library path leaves its files and metadata unchanged", async () => {
 	const asset = await original()
 	const path = asUser(() => getAssetLocalPath(asset.id))
 	const files = await readdir(join(userRoot(), "assets"))
 	for (let repeat = 0; repeat < 3; repeat++) {
 		const result = await call("view_image", { path })
-		expect(result.attachments).toEqual([{ assetId: asset.id, alt: asset.filename }])
+		inspected(result)
 	}
 	expect(count()).toBe(1)
 	expect(await readdir(join(userRoot(), "assets"))).toEqual(files)
@@ -98,7 +112,7 @@ it("viewing a library path repeatedly reuses its ID, bytes and all metadata", as
 	expect(await asUser(() => getAssetDataUrl(asset.id))).toBe(`data:image/png;base64,${png.toString("base64")}`)
 })
 
-it("known library paths and symlinks keep the selected asset identity when hashes repeat", async () => {
+it("library paths and symlinks are inspected in place when hashes repeat", async () => {
 	await original()
 	const second = await asUser(() =>
 		saveAssetBuffer(png, { filename: "second-event.png", mimeType: "image/png", source: "tool" }),
@@ -106,11 +120,8 @@ it("known library paths and symlinks keep the selected asset identity when hashe
 	const path = asUser(() => getAssetLocalPath(second.id))
 	const alias = join(state.root, "alias.png")
 	await symlink(path, alias)
-	expect((await call("view_image", { path: alias })).attachments?.[0].assetId).toBe(second.id)
-	expect(
-		(await call("view_image", { path: join(userRoot(), "assets/../assets", path.split("/").pop()!) }))
-			.attachments?.[0].assetId,
-	).toBe(second.id)
+	inspected(await call("view_image", { path: alias }))
+	inspected(await call("view_image", { path: join(userRoot(), "assets/../assets", path.split("/").pop()!) }))
 	expect(count()).toBe(2)
 })
 
@@ -118,7 +129,7 @@ it("external copies and data URLs reuse existing bytes while display names stay 
 	const asset = await original()
 	const external = join(state.root, "external.png")
 	await writeFile(external, png)
-	expect((await call("view_image", { path: external })).attachments?.[0].assetId).toBe(asset.id)
+	inspected(await call("view_image", { path: external }))
 	for (const source of [{ path: external }, { data_url: `data:image/png;base64,${png.toString("base64")}` }]) {
 		const result = await call("attach_image", {
 			...source,
@@ -143,15 +154,16 @@ it("a matching hash in another user's library never supplies their asset or meta
 	expect(asUser(() => getAsset(alice.id), "user-2")).toBeNull()
 })
 
-it("a same-named external file with different bytes is imported as a new image", async () => {
+it("a same-named external file is inspected without importing its different bytes", async () => {
 	const asset = await original()
 	const external = join(state.root, `${asset.id}.png`)
 	const changed = Buffer.concat([png, Buffer.from("different")])
 	await writeFile(external, changed)
 	const result = await call("view_image", { path: external })
-	expect(result.attachments?.[0].assetId).not.toBe(asset.id)
-	expect(count()).toBe(2)
-	expect(await readFile(asUser(() => getAssetLocalPath(result.attachments![0].assetId)))).toEqual(changed)
+	inspected(result, changed)
+	expect(count()).toBe(1)
+	expect(await readFile(external)).toEqual(changed)
+	expect(asUser(() => getAsset(asset.id))).toEqual(asset)
 })
 
 it("missing stored files are skipped and a valid matching asset is reused", async () => {
@@ -170,13 +182,18 @@ it("a stale row alone does not prevent a fresh durable import", async () => {
 	expect(await readFile(asUser(() => getAssetLocalPath(imported.id)))).toEqual(png)
 })
 
-it("concurrent first inspections of an external image import once per user", async () => {
+it("concurrent first inspections create no image or metadata files", async () => {
 	const external = join(state.root, "first.png")
 	await writeFile(external, png)
 	const results = await Promise.all(Array.from({ length: 8 }, () => call("view_image", { path: external })))
-	expect(new Set(results.map((result) => result.attachments?.[0].assetId)).size).toBe(1)
-	expect(count()).toBe(1)
-	expect(await readdir(join(userRoot(), "assets"))).toHaveLength(2)
+	for (const result of results) inspected(result)
+	expect(count()).toBe(0)
+	expect(
+		await readdir(join(userRoot(), "assets")).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "ENOENT") return []
+			throw error
+		}),
+	).toEqual([])
 })
 
 it("concurrent imports remain scoped to their owner's library", async () => {

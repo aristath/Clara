@@ -234,8 +234,11 @@ uncertain request. `npm run core:build` builds both executables.
 
 Media queries, streamed publication and codec processing share one `media.Owner`.
 The native media tool callbacks use that owner for validation and result
-projection, including `view_image`, `attach_image`, `save_media`, metadata edits,
-stitching and frame extraction. Imports retain their publication identity and
+projection for `attach_image`, `save_media`, metadata edits, stitching and frame
+extraction. `view_image` and MCP image inspections read original bytes into model
+observations without publishing an asset, copying its file or creating a sidecar.
+Those observations do not become saved chat image attachments.
+Imports retain their publication identity and
 accepted projection before presentation. Codec callbacks retain each accepted
 frame before looking up its metadata or requesting another frame; later failures
 preserve the completed frames. Prepared metadata edits confirm an already-applied

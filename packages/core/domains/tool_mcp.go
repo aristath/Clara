@@ -1,14 +1,10 @@
 package domains
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
-	"time"
 
-	media "github.com/aristath/go-media"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -29,9 +25,7 @@ func selectedMCP(context *j.Object, name string) (*j.Object, error) {
 
 func (h *Handler) retainMCP(ctx context.Context, q, failure *j.Object) *j.Object {
 	reply := j.New("next", q)
-	if len(values(objectValue(q.Get("mcpResult")).Get("images"))) > 0 {
-		reply.Set("media", h.mediaCheckpoint())
-	}
+
 	if failure != nil {
 		reply.Merge(failure.Without("next", "completed"))
 		reply.Set("delay", 250)
@@ -64,12 +58,7 @@ func (h *Handler) mcpEffectOutcome(ctx context.Context, q, effect, outcome *j.Ob
 	} else {
 		q.Set("mcpResult", outcome.Get("result"))
 		q.Set("stage", "mcp-result")
-		ids := []any{}
-		for range values(objectValue(outcome.Get("result")).Get("images")) {
-			ids = append(ids, uuid())
-		}
-		q.Set("mcpImageIds", ids)
-		q.Set("mcpAttachments", []any{})
+
 	}
 	q.Del("effect")
 	return h.retainMCP(ctx, q, nil)
@@ -162,37 +151,17 @@ func (h *Handler) mcpToolStep(ctx context.Context, q *j.Object) *j.Object {
 		q.Del("stage")
 		return h.retainMCP(ctx, q, nil)
 	}
-	if err := h.observeMedia(q.Get("media")); err != nil {
-		return h.retainMCP(ctx, q, fileReply(nil, err))
-	}
-	attachments := values(q.Get("mcpAttachments"))
-	images, ids := values(raw.Get("images")), values(q.Get("mcpImageIds"))
-	if len(attachments) < len(images) {
-		index := len(attachments)
-		data := stringValue(images[index])
-		if len(j.CodeUnits(data)) > (32*1024*1024*4+2)/3 {
+	observations := []any{}
+	for _, value := range values(raw.Get("images")) {
+		data := stringValue(value)
+		if len(data) > (32*1024*1024*4+2)/3 {
 			return h.retainToolReply(ctx, q, j.New("error", "MCP image exceeds 32 MiB"))
 		}
-		buffer := j.DecodeBase64(data)
-		mime := stringValue(media.Sniff(buffer))
-		id := stringValue(ids[index])
-		if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
-			return h.retainToolReply(ctx, q, j.New("error", fmt.Sprintf("Media publication %s needs repair: Unsupported MCP image format. The producing action has finished; do not repeat it to fix saving.", id)))
-		}
-		if _, err := h.sourceRoot(objectValue(q.Get("source"))); err != nil {
-			return h.retainMCP(ctx, q, fileReply(nil, err).Merge(j.New("storage", true, "retryable", true)))
-		}
-		options := media.Record{"id": id, "filename": fmt.Sprintf("%s-%d%s", name, index+1, media.Extension(mime)), "mimeType": mime, "source": "tool", "provenance": media.Record{"tool": name}, "buffer": true, "recover": true}
-		_, err := h.publishMedia(context.WithoutCancel(ctx), filepath.Join(h.root, "users", user, "assets"), bytes.NewReader(buffer), options, float64(time.Now().UnixMilli()))
+		observation, err := imageReadObservation(j.DecodeBase64(data), "Image from "+name)
 		if err != nil {
-			failure := mediaReply(nil, err)
-			if failure.Get("retryable") == true || failure.Get("errno") != nil || failure.Get("published") == true {
-				return h.retainMCP(ctx, q, failure.Copy().Merge(j.New("storage", true, "retryable", true)))
-			}
-			return h.retainToolReply(ctx, q, j.New("error", fmt.Sprintf("Media publication %s needs repair: %s. The producing action has finished; do not repeat it to fix saving.", id, err.Error())))
+			return h.retainToolReply(ctx, q, fileReply(nil, err))
 		}
-		q.Set("mcpAttachments", append(attachments, j.New("assetId", id, "alt", "Image from "+name)))
-		return h.retainMCP(ctx, q, nil)
+		observations = append(observations, observation)
 	}
 	text := stringValue(raw.Get("text"))
 	if raw.Get("isError") == true {
@@ -205,11 +174,11 @@ func (h *Handler) mcpToolStep(ctx context.Context, q *j.Object) *j.Object {
 		}
 		return h.retainToolReply(ctx, q, j.New("error", text))
 	}
-	if len(attachments) > 0 {
+	if len(observations) > 0 {
 		if text == "" {
 			text = "Image observation captured."
 		}
-		return h.retainToolReply(ctx, q, j.New("result", j.New("ok", true, "text", text, "attachments", attachments)))
+		return h.retainToolReply(ctx, q, j.New("result", j.New("ok", true, "text", text, "observations", observations)))
 	}
 	return h.retainToolReply(ctx, q, j.New("result", text))
 }

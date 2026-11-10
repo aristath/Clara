@@ -239,6 +239,12 @@ Video retains its own worker. `media.imageTimeoutMs` in `data/runtime.json`
 controls execution timeout. `media.imageStores` identifies retained historical
 job stores for safe local cleanup when their saved media is explicitly deleted.
 
-`view_image` inspects existing pixels; `attach_image` attaches an existing image.
-Neither invokes a generation pipeline. Exact pixel operations can use an
-image-processing program followed by `attach_image`.
+`view_image` and images returned by MCP tools pass original pixels directly to
+the model for inspection. Reading an image does not copy its file, create an asset
+or metadata sidecar, or attach the image to chat. Later inspections read the source
+again; no private image cache is created.
+
+`attach_image` deliberately attaches an existing image and can import an unsaved
+source. `save_media` deliberately saves a library item. Neither invokes an image
+generation pipeline. Exact pixel operations can use an image-processing program
+followed by `attach_image`.

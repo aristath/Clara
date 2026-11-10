@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from "node:fs"
+import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, readdirSync } from "node:fs"
 import { once } from "node:events"
 import { createServer } from "node:http"
 import { join } from "node:path"
@@ -18,7 +18,7 @@ import { domainObservations, domainTransport, domainQueryAsync } from "../core/d
 import { settingsMutation } from "../core/settings-engine"
 import type { DeviceSettings } from "$lib/types/settings"
 import { CLARA_DIR } from "../core/paths"
-import { runWithUserContext } from "../core/users"
+import { runWithUserContext, userDataDir } from "../core/users"
 
 interface InvocationReply extends Record<string, unknown> {
 	next?: Record<string, unknown>
@@ -706,29 +706,38 @@ it("retains the selected MCP generation and accepted raw image through actual Co
 			args: { limit: 2 },
 		})
 		const raw = { text: "Accepted observation", isError: false, images: ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"] }
-		// Retain the physical outcome before publishing its image; restart cannot
-		// reconnect, repeat the provider call, or allocate another publication ID.
+		// Retain the physical outcome before inspection; restarting must neither
+		// repeat the provider call nor publish a copy into asset storage.
 		const accepted = await domainTransport.async<InvocationReply>({
 			...initial,
 			context: { outcome: { result: raw } },
 		})
 		expect(accepted.next).toMatchObject({ stage: "mcp-result", mcpResult: raw })
-		const [id] = accepted.next?.mcpImageIds as string[]
+		const assets = join(userDataDir(), "assets")
+		const files = existsSync(assets) ? readdirSync(assets) : []
 		await restartTestCoreOwner()
 		const published = await invoke({ ...initial, args: {}, context: {} })
 		expect(published.error).toBeUndefined()
-		expect(published.result).toEqual({
+		expect(published.result).toMatchObject({
 			ok: true,
 			text: raw.text,
-			attachments: [{ assetId: id, alt: "Image from mcp__fixture__read" }],
+			observations: [
+				{
+					role: "user",
+					content: [
+						{ type: "text" },
+						{ type: "image_url", image_url: { url: "data:image/png;base64," + raw.images[0] } },
+					],
+				},
+			],
 		})
-		expect(getAsset(id)).toMatchObject({ id, filename: "mcp__fixture__read-1.png", source: "tool" })
-		expect(renameAsset(id, "Newer independent edit.png")?.filename).toBe("Newer independent edit.png")
+		expect((published.result as { attachments?: unknown }).attachments).toBeUndefined()
+		expect(existsSync(assets) ? readdirSync(assets) : []).toEqual(files)
 		await restartTestCoreOwner()
 		const replayed = await invoke({ ...initial, args: {}, context: {} })
 		expect(replayed.result).toEqual(published.result)
 		expect(replayed.next?.effect).toBeUndefined()
-		expect(getAsset(id)?.filename).toBe("Newer independent edit.png")
+		expect(existsSync(assets) ? readdirSync(assets) : []).toEqual(files)
 		await invoke({ ...initial, context: { acknowledged: true } })
 		expect(domainObservations().active.some((pending) => pending.callId === initial.callId)).toBe(false)
 	})

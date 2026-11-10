@@ -300,7 +300,7 @@ func (x *executionRuntime) nativePlaybookModel(ctx context.Context, job, frame, 
 					if err != nil {
 						return h.playbookToolError(name, err)
 					}
-					observations = values(media.Get("messages"))
+					observations = append(values(result.Get("observations")), values(media.Get("messages"))...)
 				}
 				input := j.New("sessionId", toolContext.Get("sessionId"), "toolCallId", call.Get("id"), "result", text, "maxContextBytes", budget)
 				for _, key := range []string{"resultId", "resultUpdatedAt"} {

@@ -2,18 +2,16 @@ package domains
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
-	media "github.com/aristath/go-media"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestMCPInvocationMatchesActualTypeScriptCallbacksAndPublishedImages(t *testing.T) {
+func TestMCPInvocationPreservesCapturedCallsAndTextWithoutCopyingImages(t *testing.T) {
 	data, err := os.ReadFile("testdata/mcp-application-predecessor.json")
 	if err != nil {
 		t.Fatal(err)
@@ -83,21 +81,27 @@ func TestMCPInvocationMatchesActualTypeScriptCallbacksAndPublishedImages(t *test
 					actual.Set("outcomeUnknown", reply.Get("outcomeUnknown"))
 				}
 			}
+			expected := objectValue(j.Clone(capture.Get("expected")))
+			if capture.Get("label") == "unsupported-image" {
+				expected.Set("error", "Image inspection supports PNG, JPEG, and WebP")
+			}
+			expectedResult := objectValue(expected.Get("result"))
+			if expectedResult.Get("attachments") != nil {
+				actualResult := objectValue(actual.Get("result"))
+				if len(values(actualResult.Get("observations"))) != len(values(expectedResult.Get("attachments"))) {
+					t.Fatal("image observations missing", actual)
+				}
+				expectedResult.Del("attachments")
+				actualResult = actualResult.Copy().Without("observations")
+				actual.Set("result", actualResult)
+			}
 			normalized, err := j.Decode([]byte(ids.ReplaceAllString(string(j.Encode(actual)), "<asset-id>")))
-			if err != nil || !j.DeepEqual(normalized, capture.Get("expected")) || !j.DeepEqual(calls, capture.Get("calls")) {
+			if err != nil || !j.DeepEqual(normalized, expected) || !j.DeepEqual(calls, capture.Get("calls")) {
 				t.Fatalf("Got %s, calls %s; want %s, calls %s", j.Encode(normalized), j.Encode(calls), j.Encode(capture.Get("expected")), j.Encode(capture.Get("calls")))
 			}
-			assets := []any{}
-			for _, value := range values(objectValue(reply.Get("result")).Get("attachments")) {
-				asset, err := h.media.Run(media.Record{"op": "asset", "directory": filepath.Join(root, "users", user, "assets"), "id": objectValue(value).Get("assetId")})
-				if err != nil {
-					t.Fatal(err)
-				}
-				row := objectValue(orderedMedia(asset))
-				assets = append(assets, j.New("filename", row.Get("filename"), "mimeType", row.Get("mimeType"), "sizeBytes", row.Get("sizeBytes"), "source", row.Get("source")))
-			}
-			if !j.DeepEqual(assets, capture.Get("assets")) {
-				t.Fatalf("Published images differ: %s; want %s", j.Encode(assets), j.Encode(capture.Get("assets")))
+			entries, err := os.ReadDir(filepath.Join(root, "users", user, "assets"))
+			if err != nil && !os.IsNotExist(err) || len(entries) != 0 {
+				t.Fatal("MCP copied media files", entries, err)
 			}
 		})
 	}
@@ -111,42 +115,38 @@ func mcpSelection(server, tool string) (string, *j.Object, *j.Object) {
 	return name, selected, handle
 }
 
-func TestMCPMediaObservationFailureKeepsAcceptedBytesForLocalRepair(t *testing.T) {
+func TestMCPImageObservationSurvivesOwnerReplacementWithoutAssetStorage(t *testing.T) {
 	app, _ := filepath.Abs("../../..")
 	root := t.TempDir()
-	unavailable := true
-	effect := func(_ context.Context, action, user string, args any) (any, error) {
-		if action != "domainObservations" {
-			t.Fatalf("Unexpected effect %s", action)
-		}
-		fields := objectValue(args)
-		if unavailable && fields.Has("media") && fields.Get("pending") == nil {
-			return nil, errors.New("Observation receiver temporarily unavailable")
-		}
-		return j.New("active", []any{}), nil
-	}
-	h := New(root, app, "user-1", effect)
-	t.Cleanup(h.Close)
-	name, selected, handle := mcpSelection("fixture", "observe")
-	first := h.InvokeTool(context.Background(), "user-1", name, j.New(), j.New("callId", "mirror-image-mcp", "selectedMcp", selected))
+	h := New(root, app, "user-1", nil)
+	name, selected, handle := mcpSelection("songya", "read_file")
+	first := h.InvokeTool(context.Background(), "user-1", name, j.New(), j.New("callId", "inspect-once", "selectedMcp", selected))
 	call := advanceMCP(t, h, context.Background(), name, j.New("next", first.Get("next"), "outcome", j.New("result", handle)))
-	accepted := h.InvokeTool(context.Background(), "user-1", name, nil, j.New("next", call.Get("next"), "outcome", j.New("result", j.New("text", "Retained image", "images", []any{"iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"}, "isError", false))))
-	id := values(objectValue(accepted.Get("next")).Get("mcpImageIds"))[0]
-	waiting := advanceMCP(t, h, context.Background(), name, j.New("next", accepted.Get("next")))
-	frame := objectValue(waiting.Get("next"))
-	if waiting.Get("retryable") != true || waiting.Get("storage") != true || frame.Get("mcpResult") == nil || frame.Get("completed") != nil || frame.Get("effect") != nil {
-		t.Fatalf("Observation failure discarded the accepted result: %s", j.Encode(waiting))
-	}
+	data := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+	accepted := h.InvokeTool(context.Background(), "user-1", name, nil, j.New("next", call.Get("next"), "outcome", j.New("result", j.New("text", "Original image", "images", []any{data}, "isError", false))))
+	frame := objectValue(accepted.Get("next"))
 	h.Close()
-	unavailable = false
-	replacement := New(root, app, "user-1", effect)
-	t.Cleanup(replacement.Close)
+	if err := os.MkdirAll(filepath.Join(root, "users/user-1"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Even an unusable asset destination must not affect image inspection.
+	directory := filepath.Join(root, "users/user-1/assets")
+	if err := os.WriteFile(directory, []byte("asset writes forbidden"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	replacement := New(root, app, "user-1", nil)
+	defer replacement.Close()
 	done := advanceMCP(t, replacement, context.Background(), name, j.New("next", frame))
-	if done.Get("error") != nil || objectValue(values(objectValue(done.Get("result")).Get("attachments"))[0]).Get("assetId") != id {
-		t.Fatalf("Repair changed the accepted publication: %s", j.Encode(done))
+	result := objectValue(done.Get("result"))
+	if done.Get("error") != nil || len(values(result.Get("observations"))) != 1 || result.Get("attachments") != nil ||
+		!strings.Contains(string(j.Encode(result.Get("observations"))), "data:image/png;base64,"+data) {
+		t.Fatal(done)
+	}
+	bytes, err := os.ReadFile(directory)
+	if err != nil || string(bytes) != "asset writes forbidden" {
+		t.Fatal("image inspection modified asset storage", err)
 	}
 }
-
 func advanceMCP(t *testing.T, h *Handler, ctx context.Context, name string, fields *j.Object) *j.Object {
 	t.Helper()
 	for range 12 {
@@ -291,51 +291,6 @@ func TestMCPConnectionDoesNotGrantPermissionOrEscapeCancellation(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestMCPImagePublicationRetainsBytesAndIDsThroughReplacementStorageAndCore(t *testing.T) {
-	app, _ := filepath.Abs("../../..")
-	root := t.TempDir()
-	directory := filepath.Join(root, "users/user-1/assets")
-	h := New(root, app, "user-1", nil)
-	t.Cleanup(h.Close)
-	if _, err := h.media.Publish(directory, strings.NewReader("original"), media.Record{"id": "original", "filename": "original.txt", "mimeType": "text/plain"}, 1); err != nil {
-		t.Fatal(err)
-	}
-	name, selected, handle := mcpSelection("fixture", "observe")
-	first := h.InvokeTool(context.Background(), "user-1", name, j.New(), j.New("callId", "image-mcp", "selectedMcp", selected))
-	call := advanceMCP(t, h, context.Background(), name, j.New("next", first.Get("next"), "outcome", j.New("result", handle)))
-	raw := j.New("text", "", "images", []any{"iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"}, "isError", false)
-	accepted := h.InvokeTool(context.Background(), "user-1", name, nil, j.New("next", call.Get("next"), "outcome", j.New("result", raw)))
-	frame := objectValue(accepted.Get("next"))
-	id := values(frame.Get("mcpImageIds"))[0]
-	h.Close()
-	if err := os.Rename(directory, directory+"-original"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(directory, 0700); err != nil {
-		t.Fatal(err)
-	}
-	replacement := New(root, app, "user-1", nil)
-	t.Cleanup(replacement.Close)
-	deferred := advanceMCP(t, replacement, context.Background(), name, j.New("next", frame))
-	if deferred.Get("error") == nil || objectValue(deferred.Get("next")).Get("completed") != nil || objectValue(deferred.Get("next")).Get("mcpResult") == nil {
-		t.Fatalf("Lost accepted image: %s", j.Encode(deferred))
-	}
-	if err := os.Remove(directory); err != nil {
-		t.Fatal("Publication touched replacement storage", err)
-	}
-	if err := os.Rename(directory+"-original", directory); err != nil {
-		t.Fatal(err)
-	}
-	done := advanceMCP(t, replacement, context.Background(), name, j.New("next", deferred.Get("next")))
-	if done.Get("error") != nil || objectValue(done.Get("result")).Get("text") != "Image observation captured." || objectValue(values(objectValue(done.Get("result")).Get("attachments"))[0]).Get("assetId") != id {
-		t.Fatal(string(j.Encode(done)))
-	}
-	asset, err := replacement.media.Run(media.Record{"op": "asset", "directory": directory, "id": id})
-	if err != nil || objectValue(orderedMedia(asset)).Get("filename") != name+"-1.png" {
-		t.Fatal("Published wrong image", asset, err)
 	}
 }
 

@@ -43,9 +43,7 @@ const { acquireMcpPool, retainMcpGeneration, shutdownPool } = await import("./mc
 const { mcpQueryAsync } = await import("./mcp-engine")
 const { callMCPToolByRawName } = await import("./mcp")
 const media = await import("../chat/media-engine")
-const { GoTransportError } = goEngine
 const { runWithUserContext, userDataDir } = await import("../core/users")
-const { getAsset } = await import("../chat/assets")
 let publicationUser = "",
 	publicationId = 0
 let directory: string, log: string, ownerFile: string
@@ -174,32 +172,21 @@ it.each(["during call", "after result"] as const)(
 	},
 )
 
-it.each(["before publication", "after publication"] as const)(
-	"recovers local image saving %s without repeating the MCP call",
-	async (when) => {
-		const { lease, handle } = await fixture()
-		const upload = media.mediaUpload
-		const spy = vi.spyOn(media, "mediaUpload").mockImplementationOnce(async (...args) => {
-			if (when === "after publication") await upload(...args)
-			throw when === "before publication"
-				? Object.assign(new Error("Temporary storage failure"), { errno: -5 })
-				: new GoTransportError("Lost media publication reply")
-		})
-		const result = await runWithUserContext(publicationUser, () => callMCPToolByRawName(handle, "shot", {}))
-		if (typeof result === "string") throw new Error("Image attachment missing")
-		expect(result.ok).toBe(true)
-		expect(result.attachments).toHaveLength(1)
-		expect(invocationCount()).toBe(1)
-		expect(spy).toHaveBeenCalledTimes(2)
-		const ids = spy.mock.calls.map(([request]) => (request.options as { id: string }).id)
-		expect(ids[0]).toBe(ids[1])
-		runWithUserContext(publicationUser, () => expect(getAsset(ids[0])?.id).toBe(ids[0]))
-		expect(
-			readdirSync(join(userDataDir(publicationUser), "assets")).filter((file) => file.endsWith(".meta.json")),
-		).toHaveLength(1)
-		await lease.release()
-	},
-)
+it("inspects MCP images even when publishing media would fail, without creating files", async () => {
+	const { lease, handle } = await fixture()
+	const spy = vi.spyOn(media, "mediaUpload").mockRejectedValue(new Error("Media writes forbidden"))
+	const result = await runWithUserContext(publicationUser, () => callMCPToolByRawName(handle, "shot", {}))
+	if (typeof result === "string") throw new Error("Image observation missing")
+	expect(result.ok).toBe(true)
+	expect(result.observations).toHaveLength(1)
+	expect(result.attachments).toBeUndefined()
+	expect(invocationCount()).toBe(1)
+	expect(spy).not.toHaveBeenCalled()
+	const { existsSync } = await import("node:fs")
+	const assets = join(userDataDir(publicationUser), "assets")
+	expect(existsSync(assets) ? readdirSync(assets) : []).toEqual([])
+	await lease.release()
+})
 
 it.each([1, 3])("recovers %s lost MIME-facts calculations without repeating the MCP producer", async (losses) => {
 	const { lease, handle } = await fixture()
@@ -207,7 +194,8 @@ it.each([1, 3])("recovers %s lost MIME-facts calculations without repeating the 
 	const result = await runWithUserContext(publicationUser, () => callMCPToolByRawName(handle, "shot", {}))
 	if (typeof result === "string") throw new Error("Image attachment missing")
 	expect(result.ok).toBe(true)
-	expect(result.attachments?.[0].assetId).toEqual(expect.any(String))
+	expect(result.observations).toHaveLength(1)
+	expect(result.attachments).toBeUndefined()
 	expect(fault.factsLoss).toBeLessThanOrEqual(0)
 	expect(invocationCount()).toBe(1)
 	await lease.release()

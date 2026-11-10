@@ -1,5 +1,6 @@
+import { userDataDir } from "../core/users"
 import { beforeEach, afterEach, expect, it } from "vitest"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { getAsset, getAssetLocalPath, saveAssetBuffer } from "../chat/assets"
@@ -69,12 +70,23 @@ it("loads image pixels without generation", async () => {
 	const path = join(directory, "picture.png")
 	writeFileSync(path, png)
 	const result = (await tool("view_image").execute({ path })) as ToolResult
-	expect(result).toMatchObject({ ok: true, attachments: [{ alt: "picture.png" }] })
-	expect(getAsset(result.attachments![0].assetId)).toMatchObject({ filename: "picture.png", mimeType: "image/png" })
+	expect(result.ok).toBe(true)
+	expect(result.attachments).toBeUndefined()
+	expect(result.observations).toMatchObject([
+		{
+			role: "user",
+			content: [
+				{ type: "text" },
+				{ type: "image_url", image_url: { url: "data:image/png;base64," + png.toString("base64") } },
+			],
+		},
+	])
+	const assets = join(userDataDir(), "assets")
+	expect(existsSync(assets) ? readdirSync(assets) : []).toEqual([])
 	expect(nativeRuntime.listWorkItems()).toEqual(before)
 })
 
-it("attaches an owned image without generation", async () => {
+it("inspects an owned image without generation or copying", async () => {
 	const before = nativeRuntime.listWorkItems()
 	const asset = await saveAssetBuffer(png, {
 		id: "seen",
@@ -82,10 +94,21 @@ it("attaches an owned image without generation", async () => {
 		mimeType: "image/png",
 		source: "tool",
 	})
-	expect(await tool("view_image").execute({ asset_id: asset.id })).toMatchObject({
-		ok: true,
-		attachments: [{ assetId: "seen" }],
-	})
+	const files = readdirSync(join(userDataDir(), "assets"))
+	const result = (await tool("view_image").execute({ asset_id: asset.id })) as ToolResult
+	expect(result.ok).toBe(true)
+	expect(result.attachments).toBeUndefined()
+	expect(result.observations).toMatchObject([
+		{
+			role: "user",
+			content: [
+				{ type: "text" },
+				{ type: "image_url", image_url: { url: "data:image/png;base64," + png.toString("base64") } },
+			],
+		},
+	])
+	expect(readdirSync(join(userDataDir(), "assets"))).toEqual(files)
+	expect(getAsset(asset.id)?.id).toBe(asset.id)
 	expect(nativeRuntime.listWorkItems()).toEqual(before)
 })
 

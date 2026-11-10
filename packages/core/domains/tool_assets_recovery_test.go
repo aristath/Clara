@@ -2,7 +2,6 @@ package domains
 
 import (
 	"context"
-	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,42 +122,6 @@ func TestAcceptedImportNeedsNeitherItsOldSourceNorAMetadataRewrite(t *testing.T)
 	retained := invokeUntilCompleted(t, replacement, context.Background(), "user-1", "save_media", nil, j.New("next", accepted.Get("next")))
 	if objectValue(objectValue(retained.Get("result")).Get("data")).Get("filename") != "original.txt" {
 		t.Fatal(string(j.Encode(retained)))
-	}
-}
-
-func TestPreparedImageReuseKeepsItsChosenIdentityWhenTheSourceDisappears(t *testing.T) {
-	root := t.TempDir()
-	app, _ := filepath.Abs("../../..")
-	h := New(root, app, "user-1", nil)
-	defer h.Close()
-	image, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWYQAAAAASUVORK5CYII=")
-	if err != nil {
-		t.Fatal(err)
-	}
-	directory := filepath.Join(root, "users/user-1/assets")
-	if _, err := h.media.Publish(directory, strings.NewReader(string(image)), media.Record{"id": "original-image", "filename": "original.png", "mimeType": "image/png", "buffer": true}, 1000); err != nil {
-		t.Fatal(err)
-	}
-	source := filepath.Join(root, "another.png")
-	if err := os.WriteFile(source, image, 0600); err != nil {
-		t.Fatal(err)
-	}
-	prepared := h.beginAssetTool(context.Background(), j.New("op", "view_image", "args", j.New("path", source), "now", float64(2000), "callId", "reuse-image", "toolInvocation", j.New("user", "user-1", "name", "view_image")))
-	if objectValue(objectValue(objectValue(prepared.Get("next")).Get("assetImport")).Get("options")).Get("id") != "original-image" {
-		t.Fatal("Reuse did not retain the original selection", string(j.Encode(prepared)))
-	}
-	if err := os.Remove(source); err != nil {
-		t.Fatal(err)
-	}
-	replacement := New(root, app, "user-1", nil)
-	defer replacement.Close()
-	accepted := invokeUntilCompleted(t, replacement, context.Background(), "user-1", "view_image", nil, j.New("next", prepared.Get("next")))
-	if accepted.Get("error") != nil || objectValue(values(objectValue(accepted.Get("result")).Get("attachments"))[0]).Get("assetId") != "original-image" {
-		t.Fatal(string(j.Encode(accepted)))
-	}
-	entries, err := os.ReadDir(directory)
-	if err != nil || len(entries) != 2 {
-		t.Fatal("Reuse created another publication", entries, err)
 	}
 }
 

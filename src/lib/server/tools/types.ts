@@ -1,3 +1,4 @@
+import type OpenAI from "openai"
 import { toolRegistry } from "./native-registry.ts"
 import type { JobOwner } from "./jobs/model"
 import type { ToolPermissionScope } from "./permissions"
@@ -13,6 +14,8 @@ import { normalizeBoolean, normalizeNumber } from "./argument-normalization"
 export interface ToolResult {
 	ok: boolean
 	text: string
+	/** Image inspections for the current model request; never saved image attachments. */
+	observations?: OpenAI.Chat.ChatCompletionMessageParam[]
 	/** Internal canonical output reference; ignored by typed workflow consumers. */
 	resultId?: string
 	resultUpdatedAt?: number
