@@ -39,6 +39,10 @@ func main() {
 	}
 	socketPath := flag.String("socket", "", "disposable fixture socket")
 	library := flag.String("library", "", "disposable browser fixture library")
+	native := flag.Bool("native", false, "retained native fixture role")
+	leaves := flag.String("leaves", "", "disposable finite callback socket")
+	nativeSocket := flag.String("native-socket", "", "independent native fixture socket")
+	nativeRoot := flag.String("root", "", "single disposable native root")
 	flag.Parse()
 	if *library != "" {
 		if err := runLibrary(*library, os.Stdin, os.Stdout); err != nil {
@@ -49,6 +53,13 @@ func main() {
 	}
 	if *socketPath == "" {
 		panic("an explicit disposable socket is required")
+	}
+	if *native {
+		if err := runNativeFixture(*socketPath, *leaves, *nativeRoot); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	base, err := storage.CanonicalWritePath(os.TempDir())
 	if err != nil {
@@ -95,6 +106,7 @@ func main() {
 		}
 		mu.Unlock()
 		if q.Get("op") == "_test_open_root" {
+			var resumePlaybooks *domains.Handler
 			mu.Lock()
 			if applications[root] == nil {
 				appRoot, _ := q.Get("appRoot").(string)
@@ -104,6 +116,9 @@ func main() {
 					return
 				}
 				domain := domains.New(root, appRoot, "user-1", func(ctx context.Context, action, user string, args any) (any, error) {
+					if core.NativeExecutionEffect(action, args) || action == "authObservations" {
+						return callFixtureNative(ctx, *nativeSocket, root, action, user, args)
+					}
 					mu.Lock()
 					socket := effectSockets[root]
 					mu.Unlock()
@@ -149,8 +164,25 @@ func main() {
 				servers = append(servers, application)
 				listeners = append(listeners, listener)
 				go application.Serve(listener)
+				// A replaced application entry restarts its native supervisor, as
+				// production does. Fresh storage-only fixtures do not start work.
+				observed, err := callFixtureNative(r.Context(), *nativeSocket, root, "domainObservations", "user-1", j.New())
+				if err != nil {
+					mu.Unlock()
+					http.Error(w, err.Error(), 503)
+					return
+				}
+				for _, value := range object(observed).Get("active").([]any) {
+					if object(value).Get("domain") == "playbook-queue" {
+						resumePlaybooks = domain
+						break
+					}
+				}
 			}
 			mu.Unlock()
+			if resumePlaybooks != nil {
+				resumePlaybooks.StartPlaybooks()
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(j.Encode(j.New("value", j.New("result", nil))))
 			return

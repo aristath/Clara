@@ -21,25 +21,8 @@ import (
 // The remaining host carries opaque native receipts; it does not decide or
 // execute their continuations. Keep that contract in controlled-provider tests.
 func nativeTestObservations() func(any) *j.Object {
-	var mu sync.Mutex
-	pending := map[string]*j.Object{}
-	return func(args any) *j.Object {
-		mu.Lock()
-		defer mu.Unlock()
-		q := objectValue(args)
-		if next := objectValue(q.Get("pending")); next != nil {
-			id := stringValue(next.Get("callId"))
-			if !pending[id].Has("completed") || next.Has("completed") {
-				pending[id] = objectValue(j.Clone(next))
-			}
-		}
-		delete(pending, stringValue(q.Get("settled")))
-		active := []any{}
-		for _, frame := range pending {
-			active = append(active, j.Clone(frame))
-		}
-		return j.New("active", active)
-	}
+	owner := newPhysicalObservations()
+	return func(input any) *j.Object { return owner.observe(objectValue(input)) }
 }
 
 func nativeQueueFixture(t *testing.T, complete func(http.ResponseWriter, *http.Request, *j.Object)) *Handler {
@@ -68,22 +51,23 @@ func nativeQueueFixture(t *testing.T, complete func(http.ResponseWriter, *http.R
 	observations := nativeTestObservations()
 	models := nativeTestModelRequests(t)
 	javascript := nativeTestJavascriptWorkers(t)
-	h := New(t.TempDir(), contextApp(t), "user-1", func(ctx context.Context, action, _ string, args any) (any, error) {
+	mcp := nativeTestMCPPool(t)
+	h := New(t.TempDir(), contextApp(t), "user-1", func(ctx context.Context, action, user string, args any) (any, error) {
 		q := objectValue(args)
 		if action == "domainObservations" {
 			return observations(args), nil
 		}
 		if action == "jobProvider" {
-			if reply, handled, err := javascript(ctx, q); handled {
+			if reply, handled, err := javascript(ctx, user, q); handled {
 				return reply, err
 			}
-			if reply, handled := models(q); handled {
-				return reply, nil
+			if reply, handled, err := models(user, q); handled {
+				return reply, err
 			}
 			return j.New("host", "queue-provider", "calls", []any{}), nil
 		}
 		if action == "contextProvider" && q.Get("provider") == "mcp-pool" {
-			return j.New("handles", []any{}, "states", []any{}), nil
+			return mcp(ctx, q)
 		}
 		return j.New(), nil
 	})

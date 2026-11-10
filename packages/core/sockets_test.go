@@ -70,7 +70,7 @@ func TestPrivateSocketPreservesActiveAndForeignPathsAndRecoversDeadOwner(t *test
 
 func TestPrivateOwnerTransportIsIndependentOfPublicCredentials(t *testing.T) {
 	root := t.TempDir()
-	owner := NewAuthApplication(root, "user-1", filepath.Join(root, "missing-credential.json"), &url.URL{Scheme: "unix", Path: "unused"})
+	owner := NewAuthApplication(root, "user-1", filepath.Join(root, "missing-credential.json"), &url.URL{Scheme: "unix", Path: "unused"}, &url.URL{Scheme: "unix", Path: "unused"})
 	defer owner.Close()
 	listener, err := ListenOwnerSocket(filepath.Join(root, "core.sock"))
 	if err != nil {

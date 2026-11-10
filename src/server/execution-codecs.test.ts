@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import { acknowledgeNativeTool, invokeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
-import { interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
+import { restartTestCoreOwner } from "./test-core-owner"
 import { presenceQuery } from "$lib/server/presence/engine"
 import { callTestTool } from "$lib/server/tools/native-tool-test-support"
 import type { ToolResult } from "$lib/server/tools/types"
 
 const files: string[] = []
 afterEach(async () => {
-	interceptTestCoreEffect()
+	vi.restoreAllMocks()
 	for (const path of files.splice(0)) rmSync(path, { force: true })
 	await stopToolJobs()
 })
@@ -31,13 +31,17 @@ it("completes distinct conversions in one presence read when another entry arriv
 	const expected = await callTestTool("presence_read", args)
 	rmSync(records[1].path)
 	let arrived = false
-	interceptTestCoreEffect((call) => {
-		const pending = (call.args as { pending?: { effect?: { kind?: string } } } | undefined)?.pending
-		if (!arrived && call.action === "domainObservations" && pending?.effect?.kind === "presence-dates") {
+	const native = await import("./native-observation-test-support")
+	const observe = native.nativeObservation
+	const observer = vi.spyOn(native, "nativeObservation").mockImplementation(async (state) => {
+		observer.mockClear()
+		const result = await observe(state)
+		const pending = (state as { pending?: { effect?: { kind?: string } } } | undefined)?.pending
+		if (!arrived && pending?.effect?.kind === "presence-dates") {
 			arrived = true
 			writeFileSync(records[1].path, records[1].content)
 		}
-		return Promise.resolve()
+		return result
 	})
 	const request = {
 		name: "presence_read",
@@ -49,7 +53,7 @@ it("completes distinct conversions in one presence read when another entry arriv
 	}
 	expect(await invokeNativeTool(request)).toEqual(expected)
 	expect(arrived).toBe(true)
-	interceptTestCoreEffect()
+	observer.mockRestore()
 	for (const { path } of records) rmSync(path)
 	await restartTestCoreOwner()
 	expect(await invokeNativeTool(request)).toEqual(expected)

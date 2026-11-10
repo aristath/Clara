@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -43,6 +44,64 @@ func liveSnapshot(t *testing.T, h *LiveRuns, user, id string) *Object {
 }
 
 func liveResult(reply *Object) any { return reply.Get("value") }
+
+func TestLiveRunsPublicationStartsANewBatchTimer(t *testing.T) {
+	for _, command := range []string{"begin", "parts", "split", "retry"} {
+		t.Run(command, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h, _ := newLiveTest(t, LiveRunEffects{})
+				defer h.Detach()
+				liveCall(t, h, "text", "text", "Before boundary", "callId", "before")
+				time.Sleep(40 * time.Millisecond)
+				liveCall(t, h, command, "parts", []any{New("type", "tool_result", "id", "accepted", "name", "fixture", "result", "Saved")}, "start", 0, "attempt", 1, "callId", "boundary")
+				liveCall(t, h, "text", "text", "After boundary", "callId", "after")
+				time.Sleep(10 * time.Millisecond)
+				synctest.Wait()
+				state := liveSnapshot(t, h, "user-1", "run")
+				if pending := arr(state.Get("pendingMessageEvents")); len(pending) != 1 || obj(pending[0]).Get("text") != "After boundary" {
+					t.Fatal("previous batch timer published the next batch early", string(Encode(state)))
+				}
+				time.Sleep(40 * time.Millisecond)
+				synctest.Wait()
+				state = liveSnapshot(t, h, "user-1", "run")
+				if len(arr(state.Get("pendingMessageEvents"))) != 0 || !strings.HasSuffix(str(state.Get("assistantContent")), "After boundary") {
+					t.Fatal("new batch was not published at its own deadline", string(Encode(state)))
+				}
+			})
+		})
+	}
+}
+
+func TestLiveRunsExpiredTimerCannotTakeOverItsReplacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, _ := newLiveTest(t, LiveRunEffects{})
+		defer h.Detach()
+		liveCall(t, h, "text", "text", "Before boundary")
+		run := h.find("user-1", "run")
+		run.mu.Lock()
+		// The timer has fired but cannot acquire the run until the explicit
+		// publication and its next batch have replaced it.
+		time.Sleep(50 * time.Millisecond)
+		if err := h.flush(run); err != nil {
+			run.mu.Unlock()
+			t.Fatal(err)
+		}
+		_, err := h.command(t.Context(), run, New("command", "text", "text", "After boundary"))
+		run.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if state := liveSnapshot(t, h, "user-1", "run"); len(arr(state.Get("pendingMessageEvents"))) != 1 {
+			t.Fatal("expired callback took over the replacement batch", string(Encode(state)))
+		}
+		time.Sleep(50 * time.Millisecond)
+		synctest.Wait()
+		if state := liveSnapshot(t, h, "user-1", "run"); state.Get("assistantContent") != "Before boundaryAfter boundary" || len(arr(state.Get("pendingMessageEvents"))) != 0 {
+			t.Fatal("expired callback lost the replacement timer", string(Encode(state)))
+		}
+	})
+}
 
 func TestLiveRunsSteeringRestoresAcceptedMessagesAfterLostObservation(t *testing.T) {
 	h, root := newLiveTest(t, LiveRunEffects{})

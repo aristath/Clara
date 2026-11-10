@@ -1,6 +1,7 @@
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads"
 import type { MessagePort } from "node:worker_threads"
 import { getSystemErrorName } from "node:util"
+import { decodeGoValues, type SpecialNumber } from "./go-values.ts"
 
 /** A disconnected worker can be replaced; a broken executable/script needs repair. */
 export class GoTransportError extends Error {
@@ -12,6 +13,7 @@ export class GoTransportError extends Error {
 }
 
 interface GoReply<T> {
+	numbers?: SpecialNumber[]
 	value?: T
 	error?: string
 	name?: string
@@ -21,7 +23,7 @@ interface GoReply<T> {
 }
 
 export function decodeGoReply<T>(output: string | GoReply<T>): T {
-	const reply = typeof output === "string" ? (JSON.parse(output) as GoReply<T>) : output
+	const reply = decodeGoValues(typeof output === "string" ? (JSON.parse(output) as GoReply<T>) : output)
 	if (reply.error !== undefined) {
 		const code = reply.errno === undefined ? reply.code : getSystemErrorName(reply.errno)
 		const error = reply.name === "SyntaxError" ? new SyntaxError(reply.error) : new Error(reply.error)

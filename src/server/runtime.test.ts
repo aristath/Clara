@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	closeHttp: vi.fn<(callback: (err?: Error) => void) => void>(),
 	startBackgroundServices: vi.fn(),
-	stopBackgroundServices: vi.fn<() => Promise<void>>(),
+	stopBackgroundServices: vi.fn<(drained: () => void) => Promise<void>>(),
 }))
 
 vi.mock("@hono/node-server", () => ({
@@ -21,6 +21,7 @@ import { listenPrivate } from "./private-listener"
 vi.mock("./private-listener", () => ({ listenPrivate: vi.fn(() => Promise.resolve()) }))
 vi.mock("../lib/server/core/auth-engine", () => ({ authCall: vi.fn() }))
 import runtime from "../lib/server/core/runtime-config.ts"
+import * as execution from "../lib/server/core/domain-client"
 
 describe("Clara server runtime", () => {
 	it("keeps controlled fixtures and native UI previews out of background execution", async () => {
@@ -60,6 +61,31 @@ describe("Clara server runtime", () => {
 		expect(mocks.closeHttp.mock.invocationCallOrder[0]).toBeGreaterThan(
 			mocks.stopBackgroundServices.mock.invocationCallOrder[0],
 		)
+	})
+
+	it("opens private callbacks before retrying an unavailable native lifetime", async () => {
+		const register = vi.spyOn(execution, "registerExecutionHost")
+		register
+			.mockImplementationOnce(() => {
+				expect(listenPrivate).toHaveBeenCalledOnce()
+				throw new Error("Native execution owner is still starting")
+			})
+			.mockImplementation(() => undefined)
+		const timer = vi.spyOn(globalThis, "setTimeout")
+		let handle: Awaited<ReturnType<typeof startClaraServer>> | undefined
+		try {
+			handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
+			expect(mocks.startBackgroundServices).not.toHaveBeenCalled()
+			const retry = timer.mock.calls.find(([, delay]) => delay === 250)?.[0]
+			expect(retry).toBeTypeOf("function")
+			;(retry as () => void)()
+			expect(register).toHaveBeenCalledTimes(2)
+			expect(mocks.startBackgroundServices).toHaveBeenCalledOnce()
+		} finally {
+			await handle?.close()
+			register.mockRestore()
+			timer.mockRestore()
+		}
 	})
 
 	it("shares one shutdown across repeated close calls", async () => {

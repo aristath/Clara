@@ -34,6 +34,8 @@ type pendingWrite struct {
 
 func retainedWrite(input *j.Object) bool {
 	switch input.Get("domain") {
+	case "playbook-application":
+		return input.Get("command") == "start" || input.Get("command") == "enqueue" || input.Get("command") == "cancel"
 	case "chat-background":
 		return input.Get("command") == "title" || input.Get("command") == "recall" || input.Get("command") == "preview-context"
 	case "automation-tool":
@@ -215,9 +217,15 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
+	playbookClose, stopPlaybookClose := context.WithTimeout(context.Background(), 25*time.Second)
+	if err := h.detachPlaybookQueue(playbookClose); err != nil {
+		// A permanently unavailable publication must not trap replacement. End
+		// only its local observer; the original native receipt stays retained.
+		_ = h.DetachExecution(playbookClose)
+		log.Printf("Playbook queue replacement retains its original publication: %v", err)
+	}
 	h.stopMediaCleanup()
 	h.stopPlaybookCleanup()
-	playbookClose, stopPlaybookClose := context.WithTimeout(context.Background(), 25*time.Second)
 	if err := h.detachPlaybooks(playbookClose); err != nil {
 		log.Printf("Playbook replacement retains its original invocation: %v", err)
 	}

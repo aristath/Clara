@@ -451,7 +451,8 @@ it("distinguishes inference admission, prefill, generation and tool waiting usin
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Waiting for first token (inference queue or prefill)")
 	await activity("llm.token")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
-	for (let i = 0; i < 5100; i++) await emitActivity({ type: "unrelated", userId: "other" })
+	// Full 5,100-event eviction is covered at its actual native activity owner by
+	// TestNativeInspectorUsesActualRunAndActivityEvidenceForEveryPhase.
 	await activity("llm.token")
 	expect(inspectorDetail("thought").runs[0].phase).toBe("Generating")
 	await activity("llm.request.finished")

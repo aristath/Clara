@@ -202,7 +202,7 @@ func (x *executionRuntime) invokeToolReply(ctx context.Context, job *j.Object, m
 				result, err = x.agentEffect(ctx, job, effect, operation)
 			} else {
 				observing := ctx
-				if effect.Get("kind") == "json-error" || effect.Get("kind") == "presence-dates" {
+				if effect.Get("kind") == "presence-dates" {
 					// Formatting an already accepted diagnostic performs no action.
 					observing = publication
 				}

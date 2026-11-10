@@ -108,7 +108,7 @@ func TestNativeActivityProducerWaitsForInternalAcceptanceAndDedupePreservesTrans
 	defer sub.close()
 	finished := make(chan *j.Object, 1)
 	go func() {
-		finished <- h.publishRunActivity("user-1", "accepted-job", j.New("type", "media.creation.completed", "userId", "user-1"), false)
+		finished <- h.publishRunActivity(h.done, "user-1", "accepted-job", j.New("type", "media.creation.completed", "userId", "user-1"), false)
 	}()
 	select {
 	case <-sub.wake:
@@ -134,7 +134,7 @@ func TestNativeActivityProducerWaitsForInternalAcceptanceAndDedupePreservesTrans
 	case <-time.After(3 * time.Second):
 		t.Fatal("native acceptance did not release publication")
 	}
-	replayed := h.publishRunActivity("user-1", "accepted-job", j.New("type", "duplicate"), false)
+	replayed := h.publishRunActivity(h.done, "user-1", "accepted-job", j.New("type", "duplicate"), false)
 	if replayed.Get("seq") != envelope.Get("seq") || contextNumber(h.activity.state().Get("last")) != 1 {
 		t.Fatal("lost reply repeated activity publication")
 	}

@@ -232,6 +232,16 @@ func (s *store) saveDevice(value any, editor bool) any {
 			input.Set(key, previous.Get(key))
 		}
 	}
+	// Older clients can edit access without erasing exposure choices they omit.
+	incomingProfiles := object(object(input.Get("toolPermissions")).Get("profiles"))
+	previousProfiles := object(object(previous.Get("toolPermissions")).Get("profiles"))
+	for _, id := range incomingProfiles.Keys() {
+		profile := object(incomingProfiles.Get(id))
+		old := object(previousProfiles.Get(id))
+		if !profile.Has("exposure") && old.Has("exposure") {
+			profile.Set("exposure", j.Clone(old.Get("exposure")))
+		}
+	}
 	saved := deviceFrom(input)
 	schema := cloneObject(fields)
 	schema.Set("activityHeartbeatMs", "any")

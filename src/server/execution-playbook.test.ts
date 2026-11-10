@@ -1,14 +1,15 @@
-import { imageRenderArgs } from "./native-image-test-support"
 import { controlledVideoBackend } from "./native-video-test-support"
-import { mkdirSync, writeFileSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { CLARA_DIR, PLAYBOOKS_DIR } from "$lib/server/core/paths"
-import { getAppHandle } from "$lib/server/core/app-store"
+import { nativeRuntime, publishRuntimeOperations } from "./native-playbook-test-support"
 import { settingsMutation } from "$lib/server/core/settings-engine"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { enqueueToolJob, waitForToolJob, stopToolJobs, cancelToolJob } from "$lib/server/tools/jobs/service"
+import { chatStore } from "$lib/server/chat/file-store"
+import { fixtureSession } from "$lib/server/chat/file-test-support"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
 import type { ToolResult } from "$lib/server/tools/types"
@@ -16,7 +17,6 @@ import { restartTestCoreOwner, testCoreOwnerDiagnostic } from "./test-core-owner
 
 const physical = vi.hoisted(() => ({
 	video: vi.fn<(job: ToolJob | null, signal: AbortSignal) => Promise<ToolResult>>(),
-	image: vi.fn(),
 }))
 const fixture = vi.hoisted(() => ({ directory: "" }))
 vi.mock("$lib/server/core/app-root", async (original) => {
@@ -24,11 +24,6 @@ vi.mock("$lib/server/core/app-root", async (original) => {
 	const { mediaTestApp } = await import("./native-video-test-support")
 	fixture.directory = mediaTestApp(actual.appRoot())
 	return { ...actual, appRoot: () => fixture.directory }
-})
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("./native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
 })
 vi.mock("$lib/server/display/client", async (original) => ({
 	...(await original<typeof import("$lib/server/display/client")>()),
@@ -48,7 +43,6 @@ let finish: (() => void) | undefined
 const releases: (() => void)[] = []
 beforeEach(() => {
 	physical.video.mockReset()
-	physical.image.mockReset()
 	finish = undefined
 })
 afterEach(async () => {
@@ -75,16 +69,23 @@ async function parentRun() {
 	await settingsMutation("write-device", {
 		value: { ...loadDeviceSettings(), defaultModel: "fixture-model", mcpServers: [] },
 	})
-	const app = getAppHandle()
+	const app = nativeRuntime
 	const parent = `parent-${randomUUID()}`
-	app.createPlaybookRun({
-		id: parent,
-		playbookId: "outer-playbook",
-		mode: "manual",
-		runAsUserId: "user-1",
-		triggeringUserId: "user-1",
-		status: "running",
-	})
+	await publishRuntimeOperations([
+		{
+			method: "createPlaybookRun",
+			args: [
+				{
+					id: parent,
+					playbookId: "outer-playbook",
+					mode: "manual",
+					runAsUserId: "user-1",
+					triggeringUserId: "user-1",
+					status: "running",
+				},
+			],
+		},
+	])
 	return { work, app, parent }
 }
 
@@ -197,23 +198,36 @@ it("cancels the nested child without releasing its resource before the physical 
 
 it("leaves a worker slot for its nested child while ordinary native jobs fill the other slots", async () => {
 	const { work, parent } = await parentRun()
-	physical.image.mockImplementation(
-		() => new Promise((resolve) => releases.push(() => resolve({ ok: true, text: "Ordinary job complete" }))),
-	)
-	const ordinary = []
+	releases.push(() => writeFileSync(join(work, "ordinary-release"), "continue"))
+	const sessionId = randomUUID()
+	fixtureSession(chatStore(), sessionId)
+	chatStore().update(sessionId, (chat) => {
+		chat.metadata.meta.advanced_tools_enabled = true
+	})
+	const ordinary: ToolJob[] = []
 	for (let index = 0; index < 7; index++) {
 		ordinary.push(
 			await enqueueToolJob({
-				name: "image_render",
-				args: imageRenderArgs(),
+				name: "run_shell",
+				args: {
+					cwd: work,
+					command: `printf accepted > ordinary-${index}; while [ ! -f ordinary-release ]; do /bin/sleep 0.01; done; printf complete`,
+				},
 				callId: `ordinary-${index}`,
-				owner: { userId: "user-1", runId: randomUUID(), workspace: work },
+				owner: { userId: "user-1", sessionId, profile: "chat", runId: randomUUID(), workspace: work },
 				resources: [],
 				dependencies: [],
 			}),
 		)
 	}
-	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledTimes(7), { timeout: 5000 })
+	await vi.waitFor(
+		() =>
+			expect(
+				Array.from({ length: 7 }, (_, index) => existsSync(join(work, `ordinary-${index}`))),
+				JSON.stringify(ordinary.map((job) => getToolJobStore().get(job.id))),
+			).toEqual(Array(7).fill(true)),
+		{ timeout: 5000 },
+	)
 	const raw = { ok: true, text: "Nested child used the available worker slot" }
 	physical.video.mockResolvedValue(raw)
 	const root = await enqueueToolJob({

@@ -2,6 +2,7 @@ package domains
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
@@ -18,11 +19,19 @@ import (
 // Its frame is retained by the same opaque host observation used by native tools;
 // it creates neither another runtime-files writer nor a second durable ledger.
 type playbookPump struct {
-	x     *executionRuntime
-	user  string
-	frame *j.Object
-	emit  func(*j.Object) error
-	mu    sync.Mutex
+	x           *executionRuntime
+	user        string
+	frame       *j.Object
+	emit        func(*j.Object) error
+	mu          sync.Mutex
+	observation context.Context
+}
+
+func (p *playbookPump) observationContext() context.Context {
+	if p.observation != nil {
+		return p.observation
+	}
+	return p.x.host.ObservationContext()
 }
 
 func (p *playbookPump) stream(command string, event *j.Object, status string) (bool, error) {
@@ -45,21 +54,26 @@ func (p *playbookPump) stream(command string, event *j.Object, status string) (b
 	}
 	if p.frame.Get("native") == true {
 		state := objectValue(objectValue(reply.Get("result")).Get("stream"))
-		ctx := p.x.host.ObservationContext()
-		warned := false
-		for {
-			if _, err := p.x.handler.contextProvider(ctx, p.user, "playbook-transport", j.New("host", p.x.node, "id", id, "stream", state, "line", state.Get("line"), "terminal", state.Get("terminal"))); err == nil {
-				break
-			} else if !warned {
-				log.Printf("Native playbook retains its replay while transport publication recovers: %v", err)
-				warned = true
-			}
-			if err := executionPause(ctx, 250*time.Millisecond, nil); err != nil {
-				return false, err
-			}
+		if err := p.x.handler.retainPlaybookStream(p.x.host.ObservationContext(), p.user, p.x.node, id, state); err != nil {
+			return false, err
 		}
 	}
 	return before.Get("lastCall") != callID, nil
+}
+
+func (h *Handler) retainPlaybookStream(ctx context.Context, user, host, id string, state *j.Object) error {
+	warned := false
+	for {
+		if _, err := h.contextProvider(ctx, user, "playbook-transport", j.New("host", host, "id", id, "stream", state, "line", state.Get("line"), "terminal", state.Get("terminal"))); err == nil {
+			return nil
+		} else if !warned {
+			log.Printf("Native playbook retains its replay while transport publication recovers: %v", err)
+			warned = true
+		}
+		if err := executionPause(ctx, 250*time.Millisecond, nil); err != nil {
+			return err
+		}
+	}
 }
 
 func playbookRecord(method string, args ...any) *j.Object {
@@ -73,7 +87,7 @@ func (p *playbookPump) retain() error {
 }
 
 func (p *playbookPump) retainLocked() error {
-	return p.x.retainInvocationFrame(p.x.host.ObservationContext(), p.user, p.frame)
+	return p.x.retainInvocationFrame(p.observationContext(), p.user, p.frame)
 }
 
 func (p *playbookPump) observeCursor(state *j.Object) error {
@@ -94,7 +108,7 @@ func (p *playbookPump) finishRecordLocked() ([]any, error) {
 	if pending == nil {
 		return nil, nil
 	}
-	ctx := p.x.host.ObservationContext()
+	ctx := p.observationContext()
 	reply := objectValue(pending.Get("reply"))
 	if reply == nil {
 		var err error
@@ -185,10 +199,32 @@ func (p *playbookPump) recordLocked(purpose string, operations ...any) ([]any, e
 	return p.finishRecordLocked()
 }
 
-func (p *playbookPump) activity(playbook *j.Object, kind string, data *j.Object) {
+func (p *playbookPump) activity(playbook *j.Object, kind string, data *j.Object, publication ...string) {
 	event := j.New("type", kind, "scope", "playbook", "runId", p.frame.Get("runId"),
 		"playbookId", playbook.Get("id"), "playbookName", playbook.Get("name"), "userId", p.user).Merge(data)
-	p.x.handler.activity.emit(event, true)
+	source := ""
+	if len(publication) > 0 {
+		source = publication[0]
+	}
+	id := fmt.Sprintf("playbook:%x", sha256.Sum256(j.Encode([]any{p.frame.Get("runId"), kind, source})))
+	p.x.handler.publishRunActivity(p.observationContext(), p.user, id, event, true)
+}
+
+func (p *playbookPump) complete(status string) (string, error) {
+	p.frame.Set("completed", j.New("status", status))
+	err := p.retain()
+	if err == nil {
+		bus := p.x.handler.activity
+		bus.mu.Lock()
+		for id, envelope := range bus.publications {
+			event := objectValue(envelope.Get("event"))
+			if event.Get("scope") == "playbook" && event.Get("userId") == p.user && event.Get("runId") == p.frame.Get("runId") {
+				delete(bus.publications, id)
+			}
+		}
+		bus.mu.Unlock()
+	}
+	return status, err
 }
 
 func (p *playbookPump) finishRun(ctx context.Context, playbook *j.Object, status string, failure any, exceptional bool) (string, error) {
@@ -218,12 +254,11 @@ func (p *playbookPump) finishRun(ctx context.Context, playbook *j.Object, status
 	} else {
 		p.activity(playbook, "playbook.finished", j.New("status", status))
 	}
-	p.frame.Set("completed", j.New("status", status))
-	return status, p.retain()
+	return p.complete(status)
 }
 
-func (p *playbookPump) eventActivity(playbook, event *j.Object) {
-	p.activity(playbook, "playbook.event", j.New("event", event))
+func (p *playbookPump) eventActivity(playbook, event *j.Object, publication string) {
+	p.activity(playbook, "playbook.event", j.New("event", event), publication)
 	kind, fields := "", j.New("stepId", playbookEventKey(event))
 	copyField := func(source, target string) {
 		if event.Has(source) {
@@ -264,7 +299,7 @@ func (p *playbookPump) eventActivity(playbook, event *j.Object) {
 		kind, fields = "playbook.error", j.New("error", event.Get("error"))
 	}
 	if kind != "" {
-		p.activity(playbook, kind, fields)
+		p.activity(playbook, kind, fields, publication)
 	}
 }
 
@@ -371,16 +406,19 @@ func (p *playbookPump) run(ctx context.Context, request *j.Object, execute func(
 	}
 	viewerFailed := false
 	publish := func(event *j.Object) error {
-		if emitted, err := p.stream("emit", event, ""); err != nil || !emitted {
+		emitted, err := p.stream("emit", event, "")
+		if err != nil {
 			return err
 		}
-		if p.emit != nil && !viewerFailed {
+		stream, _ := h.watchPlaybookStream(p.x.node, streamID)
+		publication := stringValue(stream.Get("lastCall"))
+		if emitted && p.emit != nil && !viewerFailed {
 			if err := p.emit(event); err != nil {
 				viewerFailed = true
 				log.Printf("Playbook viewer disconnected; execution continues: %v", err)
 			}
 		}
-		p.eventActivity(playbook, event)
+		p.eventActivity(playbook, event, publication)
 		return nil
 	}
 	finish := func(status string, failure any, exceptional bool) (string, error) {
@@ -409,8 +447,7 @@ func (p *playbookPump) run(ctx context.Context, request *j.Object, execute func(
 				return "", err
 			}
 			p.activity(playbook, "playbook.failed", j.New("error", message))
-			p.frame.Set("completed", j.New("status", "error"))
-			return "error", p.retain()
+			return p.complete("error")
 		}
 		startedAt := run.Get("startedAt")
 		if startedAt == nil {
@@ -473,6 +510,9 @@ func (p *playbookPump) run(ctx context.Context, request *j.Object, execute func(
 	})
 	if err != nil {
 		return fail(err)
+	}
+	if errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
+		return "", conversations.ErrJobDetached
 	}
 	status := "done"
 	if ctx.Err() != nil {

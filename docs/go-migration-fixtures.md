@@ -128,8 +128,8 @@ bulk/filter behavior are exercised by
 
 ### Playbooks
 
-Reuse the [manual HTTP run tests](../src/server/routes/api/playbooks/[id]/run/run.test.ts),
-[queue-worker.test.ts](../src/lib/server/playbooks/queue-worker.test.ts),
+Reuse the [native manual HTTP run tests](../packages/core/domains/playbook_http_scope_test.go),
+[native queue tests](../packages/core/domains/playbook_queue_test.go),
 [native nested records](../packages/playbook-runtime/nested_execution_test.go),
 [native nested admission and execution](../packages/core/domains/playbook_nested_test.go),
 [JavaScript application checks](../src/server/javascript-playbook.test.ts)
@@ -141,7 +141,7 @@ editable JavaScript helpers, cancellation, final output and checkpoint reuse.
 Some tests isolate the host with controlled callbacks; they are not all complete
 HTTP-to-provider executions.
 
-The [runner integration case](../src/lib/server/playbooks/runtime-files/runner.integration.test.ts)
+The [native publication recovery](../packages/core/domains/playbook_pump_test.go)
 retains a completed effect through a failed output commit and reopens native
 storage without performing the effect again.
 [playbook-pipeline.e2e.ts](../src/server/playbook-pipeline.e2e.ts) drives the real

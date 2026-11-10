@@ -25,6 +25,7 @@
 		normalizeToolPermissions,
 		defaultToolPermissionProfile,
 		toolPermissionFor,
+		toolExposureFor,
 		SOUL_CORE,
 		SOUL_SUBCONSCIOUS_CORE,
 		SOUL_MODULE_NAME,
@@ -736,6 +737,16 @@
 				const values = normalizeToolPermissions(this.draft.toolPermissions),
 					current = values.profiles[profile] ?? defaultToolPermissionProfile(profile)
 				current.tools = { ...current.tools, [name]: allowed ? "allow" : "deny" }
+				values.profiles[profile] = current
+				this.draft.toolPermissions = values
+			},
+			exposed(profile, name) {
+				return toolExposureFor({ toolPermissions: this.draft.toolPermissions }, profile, name) === "exposed"
+			},
+			exposure(profile, name, exposed) {
+				const values = normalizeToolPermissions(this.draft.toolPermissions),
+					current = values.profiles[profile] ?? defaultToolPermissionProfile(profile)
+				current.exposure = { ...current.exposure, [name]: exposed ? "exposed" : "discoverable" }
 				values.profiles[profile] = current
 				this.draft.toolPermissions = values
 			},

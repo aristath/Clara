@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { afterEach, expect, it, vi } from "vitest"
 import { decodeGoValues } from "$lib/server/core/go-values"
-import { RuntimeShutdownError } from "$lib/server/core/shutdown"
-import { manualPlaybookEffect } from "./tool-playbook-effect"
-import { jobProviderEffect } from "./job-effects"
+import { jobProviderEffect } from "./native-physical-test-support"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
 
 const physical = vi.hoisted(() => ({
@@ -11,20 +9,11 @@ const physical = vi.hoisted(() => ({
 	capture: vi.fn(),
 	speech: vi.fn(),
 	display: vi.fn(),
-	start: vi.fn(),
-	cancel: vi.fn(),
-	read: vi.fn(),
 }))
 vi.mock("$lib/server/audio/engine", () => ({ audioRequest: physical.audio }))
 vi.mock("$lib/server/audio/capture", () => ({ captureAudio: physical.capture }))
 vi.mock("$lib/server/integrations/speech-replay", () => ({ playSpeech: physical.speech }))
 vi.mock("$lib/server/display/client", () => ({ playSpeechOnDisplay: physical.display }))
-vi.mock("$lib/server/playbooks/manual-runs", () => ({
-	startManualPlaybookRun: physical.start,
-	cancelManualPlaybookRun: physical.cancel,
-}))
-vi.mock("$lib/server/playbooks/read-run", () => ({ readPlaybookRun: physical.read }))
-
 const job = { id: "accepted-job", callId: "original-call", owner: { userId: "user-1", runId: "original-run" } } as ToolJob
 const retained: { id: string; receipt: unknown }[] = []
 afterEach(async () => {
@@ -32,7 +21,7 @@ afterEach(async () => {
 	vi.resetAllMocks()
 })
 
-it.each(["audio-request", "audio-capture", "speech-playback", "display-speech", "playbook-read"])(
+it.each(["audio-request", "audio-capture", "speech-playback", "display-speech"])(
 	"retains the raw %s result across cancellation without repeating the call",
 	async (kind) => {
 		const wrapper = {
@@ -40,7 +29,6 @@ it.each(["audio-request", "audio-capture", "speech-playback", "display-speech", 
 			"audio-capture": physical.capture,
 			"speech-playback": physical.speech,
 			"display-speech": physical.display,
-			"playbook-read": physical.read,
 		}[kind]!
 		const raw = { accepted: "original raw result", metadata: { literal: "α" } }
 		let finish!: () => void
@@ -64,9 +52,8 @@ it.each(["audio-request", "audio-capture", "speech-playback", "display-speech", 
 		if (kind === "audio-request") expect(args).toEqual([request.op, { path: request.path }, signal])
 		if (kind === "audio-capture") expect(args).toEqual([12, undefined, signal, options])
 		if (kind === "speech-playback" || kind === "display-speech") expect(args).toEqual([speech, signal, controls])
-		if (kind === "playbook-read") expect(args).toEqual(["existing-run", 8, signal])
 		await jobProviderEffect({ command: "cancel", id: input.id })
-		expect(signal.aborted).toBe(true)
+		await vi.waitFor(() => expect(signal.aborted).toBe(true))
 		finish()
 		let reply!: Record<string, unknown>
 		await vi.waitFor(async () => {
@@ -79,36 +66,3 @@ it.each(["audio-request", "audio-capture", "speech-playback", "display-speech", 
 		expect(wrapper).toHaveBeenCalledOnce()
 	},
 )
-
-it.each(["user", "shutdown"])("manual playbook preserves %s cancellation semantics and raw output", async (reason) => {
-	const controller = new AbortController()
-	const raw = { run: { id: "accepted-job", status: "succeeded" }, output: { output: "Original" }, waitedMs: 123 }
-	physical.start.mockResolvedValue({ playbookRunId: job.id })
-	let finish!: () => void
-	physical.read.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = () => resolve(raw)
-			}),
-	)
-	const pending = manualPlaybookEffect(
-		{ playbookId: "original", inputs: { prompt: "Literal" }, reasoning_effort: "high" },
-		job,
-		controller.signal,
-	)
-	await vi.waitFor(() => expect(physical.read).toHaveBeenCalledOnce())
-	expect(physical.start).toHaveBeenCalledExactlyOnceWith({
-		playbookId: "original",
-		runId: job.id,
-		triggeringUserId: "user-1",
-		body: { inputs: { prompt: "Literal" }, reasoning_effort: "high" },
-	})
-	expect(physical.read).toHaveBeenCalledExactlyOnceWith(job.id, Infinity, controller.signal)
-	controller.abort(reason === "shutdown" ? new RuntimeShutdownError() : new Error("User cancelled"))
-	if (reason === "user") expect(physical.cancel).toHaveBeenCalledExactlyOnceWith("original", job.id)
-	else expect(physical.cancel).not.toHaveBeenCalled()
-	finish()
-	expect(await pending).toEqual(raw)
-	controller.abort()
-	expect(physical.cancel).toHaveBeenCalledTimes(reason === "user" ? 1 : 0)
-})

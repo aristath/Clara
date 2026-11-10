@@ -8,7 +8,7 @@ import { issuePairingToken } from "./pairing-test-support"
 import { createRequestCookies } from "../../../server/cookies"
 
 const state = vi.hoisted(() => ({ store: null as ReturnType<typeof buildPairedDevicesStore> | null }))
-vi.mock("../core/app-store", () => ({ getAppHandle: () => state.store! }))
+vi.mock("./devices", () => ({ buildPairedDevicesStore: () => state.store! }))
 import {
 	AUTH_CHALLENGE_MS,
 	AUTH_DOMAIN,

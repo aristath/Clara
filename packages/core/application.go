@@ -21,9 +21,12 @@ type Application struct {
 	domains        *domains.Handler
 }
 
-func NewApplication(root, appRoot, defaultUser, credential string, legacy *url.URL) *Application {
-	authentication := NewAuthApplication(root, defaultUser, credential, legacy)
+func NewApplication(root, appRoot, defaultUser, credential string, legacy, execution *url.URL) *Application {
+	authentication := NewAuthApplication(root, defaultUser, credential, legacy, execution)
 	domain := domains.New(root, appRoot, defaultUser, func(ctx context.Context, action, user string, args any) (any, error) {
+		if NativeExecutionEffect(action, args) {
+			return CallLegacyEffect(ctx, execution, credential, action, user, args)
+		}
 		return CallLegacyEffect(ctx, legacy, credential, action, user, args)
 	})
 	home, _ := os.UserHomeDir()
@@ -70,6 +73,22 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy *url.U
 	return &Application{Handler: handler, authentication: authentication, domains: domain}
 }
 
+// NativeExecutionEffect is the finite ownership list shared by application
+// composition and disposable assembled fixtures.
+func NativeExecutionEffect(action string, args any) bool {
+	switch action {
+	case "jobProvider", "domainObservations", "playbookReferences", "playbookPrune", "playbookRuntime", "playbookGuard", "playbookCleanupReady", "liveFacts", "subconsciousActivity":
+		return true
+	case "contextProvider":
+		q, _ := args.(*j.Object)
+		switch q.Get("provider") {
+		case "mcp-pool", "playbook-transport", "playbook-stream", "playbook-stream-expired":
+			return true
+		}
+	}
+	return false
+}
+
 func (a *Application) Close() {
 	a.domains.Close()
 	a.authentication.Close()
@@ -78,3 +97,7 @@ func (a *Application) Close() {
 func (a *Application) DetachExecution(ctx context.Context) error {
 	return a.domains.DetachExecution(ctx)
 }
+
+// The application entry owns the supervisor, independently of legacy services.
+// Starting it does not fail startup while a retained owner reconnects.
+func (a *Application) StartPlaybooks() { a.domains.StartPlaybooks() }

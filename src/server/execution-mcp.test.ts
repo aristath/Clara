@@ -9,37 +9,50 @@ import { fixtureSession, resetTestChatFiles } from "$lib/server/chat/file-test-s
 import { cancelToolJob, dispatchToolJob, stopToolJobs, waitForToolJob } from "$lib/server/tools/jobs/service"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { domainObservations } from "$lib/server/core/domain-client"
+import { executionEffect } from "$lib/server/core/execution-client"
 import { getResolvedMcpTools, type MCPClientHandle } from "$lib/server/integrations/mcp"
+import { acquireMcpPool, shutdownPool, type MCPPoolLease } from "$lib/server/integrations/mcp-pool"
+import { mcpGenerationIds, mcpQueryAsync } from "$lib/server/integrations/mcp-engine"
+import type { MCPServerConfig } from "$lib/types/settings"
 import { enableTestCoreEffects, interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
+import { nativeMcpPeer } from "./native-mcp-test-support"
 
-const physical = vi.hoisted(() => ({
-	acquire: vi.fn(),
-	retain: vi.fn(),
-	ensure: vi.fn(),
-	release: vi.fn(),
-	call: vi.fn(),
-}))
-vi.mock("$lib/server/integrations/mcp-pool", async (original) => ({
-	...(await original<typeof import("$lib/server/integrations/mcp-pool")>()),
-	acquireMcpPool: physical.acquire,
-	retainMcpGeneration: physical.retain,
-}))
-vi.mock("$lib/server/integrations/mcp-engine", async (original) => ({
-	...(await original<typeof import("$lib/server/integrations/mcp-engine")>()),
-	mcpQueryAsync: physical.call,
-}))
-
-const handle: MCPClientHandle = {
-	name: "fixture",
-	generation: "original-generation",
-	tools: [{ name: "read", inputSchema: { type: "object", properties: { count: { type: "number" } } } }],
-}
-let sessionId: string
-let handles: MCPClientHandle[]
+let sessionId: string, peer: Awaited<ReturnType<typeof nativeMcpPeer>>, source: MCPPoolLease
+let config: MCPServerConfig, handle: MCPClientHandle
+let discover: () => Promise<void>, respond: (name: string) => string | Promise<string>
 const restores: (() => void)[] = []
+const peers: Awaited<ReturnType<typeof nativeMcpPeer>>[] = [],
+	leases: MCPPoolLease[] = []
+const schema = { type: "object", properties: { run_id: { type: "string" } } }
+function leaseCount() {
+	return Object.keys(
+		executionEffect<{ state: { leases: Record<string, unknown> } }>("mcp", { op: "state" }).state.leases,
+	).length
+}
+async function connect(
+	name = "fixture",
+	tools: MCPClientHandle["tools"] = [
+		{ name: "read", inputSchema: { type: "object", properties: { count: { type: "number" } } } },
+		{ name: "probe", inputSchema: { type: "object" } },
+	],
+) {
+	peer = await nativeMcpPeer(
+		name,
+		async () => {
+			await discover()
+			return tools
+		},
+		(name) => respond(name),
+	)
+	peers.push(peer)
+	config = peer.config
+	source = await acquireMcpPool([config])
+	leases.push(source)
+	handle = source.handles()[0]
+}
 async function permissions(denied = false) {
 	const settings = {
-		mcpServers: [{ name: "fixture", command: "controlled" }],
+		mcpServers: [config],
 		toolPermissions: {
 			profiles: { chat: { default: "allow", tools: { mcp__fixture__read: denied ? "deny" : "allow" } } },
 		},
@@ -48,7 +61,7 @@ async function permissions(denied = false) {
 	return settings
 }
 async function input() {
-	const binding = getResolvedMcpTools([handle])[0]
+	const binding = getResolvedMcpTools([handle]).find((tool) => tool.rawToolName === "read")!
 	return {
 		name: binding.name,
 		args: { count: "3" },
@@ -69,57 +82,80 @@ async function input() {
 	}
 }
 beforeEach(async () => {
-	vi.clearAllMocks()
 	resetTestChatFiles(chatStore())
 	sessionId = randomUUID()
 	fixtureSession(chatStore(), sessionId)
 	chatStore().update(sessionId, (chat) => {
 		chat.metadata.meta.advanced_tools_enabled = true
 	})
-	handles = [handle]
-	physical.release.mockResolvedValue(undefined)
-	physical.ensure.mockResolvedValue(handle)
-	const lease = () => ({ handles: () => handles, ensureConnected: physical.ensure, release: physical.release })
-	physical.acquire.mockImplementation(() => Promise.resolve(lease()))
-	physical.retain.mockImplementation(lease)
-	physical.call.mockResolvedValue({ text: "Original provider result", images: [], isError: false })
+	discover = () => Promise.resolve()
+	respond = () => "Original provider result"
+	await connect()
 	await enableTestCoreEffects(CLARA_DIR)
 })
 afterEach(async () => {
 	interceptTestCoreEffect()
 	for (const restore of restores.splice(0)) restore()
-	await stopToolJobs()
-	vi.restoreAllMocks()
+	try {
+		await stopToolJobs()
+		for (const lease of leases.splice(0)) await lease.release()
+		await shutdownPool()
+		expect(leaseCount()).toBe(0)
+	} finally {
+		for (const current of peers.splice(0)) await current.close()
+		vi.restoreAllMocks()
+	}
 })
 
 it.each(["pool", "reconnect"])("rechecks native permissions after the recovered MCP %s wait", async (stage) => {
 	const request = await input()
-	const lease = { handles: () => handles, ensureConnected: physical.ensure, release: physical.release }
-	if (stage === "pool") {
-		// Queued calls discover current settings; selected calls retain their
-		// original generation and may await only its own reconnect.
-		delete (request.toolContext as { selectedMcp?: unknown }).selectedMcp
-		physical.acquire.mockImplementation(async () => {
-			await permissions(true)
-			return lease
-		})
-	} else {
-		handles = []
-		physical.ensure.mockImplementation(async () => {
-			await permissions(true)
-			handles = [handle]
-			return handle
-		})
+	let release!: () => void
+	const blocked = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	restores.push(release)
+	let reached!: () => void
+	const discovering = new Promise<void>((resolve) => {
+		reached = resolve
+	})
+	discover = () => {
+		reached()
+		return blocked
 	}
-	const result = await dispatchToolJob(request)
+	if (stage === "pool") {
+		delete (request.toolContext as { selectedMcp?: unknown }).selectedMcp
+		config = { ...config, headers: { "x-fixture-generation": "new-pool" } }
+		await permissions()
+	} else {
+		// Lose an actual request, then hold the SAME generation's discovery.
+		let finishProbe!: () => void
+		respond = () =>
+			new Promise<string>((resolve) => {
+				finishProbe = () => resolve("Probe finished")
+			})
+		const probe = mcpQueryAsync("call", { generation: handle.generation, name: "probe", args: {} }).catch(
+			(error: unknown) => error,
+		)
+		await vi.waitFor(() => expect(peer.calls.some((call) => call.name === "probe")).toBe(true))
+		peer.disconnect()
+		expect(await probe).toBeInstanceOf(Error)
+		finishProbe()
+		respond = () => "Must not execute denied action"
+	}
+	const waiting = dispatchToolJob(request)
+	await discovering
+	await permissions(true)
+	release()
+	const result = await waiting
 	expect(result.ok, result.text).toBe(false)
 	expect(result.text).toContain("denied")
-	expect(physical.call).not.toHaveBeenCalled()
-	await vi.waitFor(() => expect(physical.release).toHaveBeenCalledOnce(), { timeout: 5000 })
+	expect(peer.calls.filter((call) => call.name === "read")).toEqual([])
+	await vi.waitFor(() => expect(leaseCount()).toBe(1))
 })
 
 it("keeps the acquired generation and original invocation across Core loss during authorization repair", async () => {
-	const request = await input()
+	const request = await input(),
+		originalGeneration = handle.generation!
 	const metadata = chatStore().path(sessionId)
 	let held = false
 	const restore = () => {
@@ -139,48 +175,36 @@ it("keeps the acquired generation and original invocation across Core loss durin
 	})
 	const waiting = dispatchToolJob(request)
 	await vi.waitFor(() => expect(held).toBe(true), { timeout: 5000 })
-	expect(physical.retain).toHaveBeenCalledExactlyOnceWith("original-generation")
-	expect(physical.acquire).not.toHaveBeenCalled()
-	expect(physical.call).not.toHaveBeenCalled()
-	expect(physical.release).not.toHaveBeenCalled()
-	handles = [{ ...handle, generation: "newer-unrelated-generation" }]
+	expect(peer.calls).toEqual([])
+	expect(leaseCount()).toBe(2)
+	expect(
+		domainObservations({ lookupCall: `${request.owner.runId}:${request.callId}` }).active[0].mcpHandle,
+	).toMatchObject({ generation: originalGeneration })
+	const replacement = await nativeMcpPeer("fixture", handle.tools, () => "Wrong replacement result")
+	peers.push(replacement)
+	const current = await acquireMcpPool([replacement.config])
+	leases.push(current)
+	await source.release()
+	expect(current.handles()[0].generation).not.toBe(originalGeneration)
+	expect(mcpGenerationIds().has(originalGeneration)).toBe(true)
 	await restartTestCoreOwner()
 	expect(existsSync(metadata)).toBe(false)
-	expect(physical.call).not.toHaveBeenCalled()
+	expect(peer.calls).toEqual([])
 	interceptTestCoreEffect()
 	restore()
 	expect(await waiting).toMatchObject({ ok: true, text: "Original provider result" })
-	expect(physical.retain).toHaveBeenCalledExactlyOnceWith("original-generation")
-	expect(physical.acquire).not.toHaveBeenCalled()
-	expect(physical.call).toHaveBeenCalledExactlyOnceWith(
-		"call",
-		{
-			generation: "original-generation",
-			name: "read",
-			args: { count: 3 },
-			callKey: `${request.owner.runId}:${request.callId}`,
-		},
-		expect.any(AbortSignal),
-	)
-	await vi.waitFor(() => expect(physical.release).toHaveBeenCalledOnce(), { timeout: 5000 })
+	expect(peer.calls).toEqual([{ name: "read", args: { count: 3 } }])
+	expect(replacement.calls).toEqual([])
+	await vi.waitFor(() => expect(mcpGenerationIds().has(originalGeneration)).toBe(false))
 })
 
 it("retains an accepted external observation across source loss and actual Core replacement", async () => {
-	handles = [
-		{
-			name: "sentinel",
-			generation: "accepted-observer-generation",
-			tools: [
-				{ name: "task_run_get", inputSchema: { type: "object", properties: { run_id: { type: "string" } } } },
-			],
-		},
-	]
+	await connect("sentinel", [{ name: "task_run_get", inputSchema: schema }])
 	await settingsMutation("write-device", {
-		value: {
-			mcpServers: [{ name: "sentinel", command: "controlled" }],
-			toolPermissions: { profiles: { chat: { default: "deny" } } },
-		},
+		value: { mcpServers: [config], toolPermissions: { profiles: { chat: { default: "deny" } } } },
 	})
+	respond = () => '{"id":"original-command","status":"done"}'
+	let observedGeneration: unknown
 	const store = getToolJobStore()
 	const job = store.create({
 		name: "mcp__sentinel__task_runs_enqueue",
@@ -196,7 +220,6 @@ it("retains an accepted external observation across source loss and actual Core 
 		text: "Accepted",
 		data: { accepted: true },
 	})
-	physical.call.mockResolvedValue({ text: '{"id":"original-command","status":"done"}', images: [], isError: false })
 	const metadata = chatStore().path(sessionId)
 	let held = false
 	const restore = () => {
@@ -209,6 +232,7 @@ it("retains an accepted external observation across source loss and actual Core 
 	interceptTestCoreEffect((call) => {
 		const pending = (call.args as { pending?: Record<string, unknown> } | undefined)?.pending
 		if (!held && call.action === "domainObservations" && pending?.stage === "mcp-result") {
+			observedGeneration = (pending.mcpHandle as { generation?: string } | undefined)?.generation
 			renameSync(metadata, metadata + ".held")
 			held = true
 		}
@@ -223,8 +247,14 @@ it("retains an accepted external observation across source loss and actual Core 
 		},
 		{ timeout: 5000 },
 	)
-	expect(physical.call).toHaveBeenCalledOnce()
-	expect(physical.release).not.toHaveBeenCalled()
+	expect(peer.calls).toEqual([{ name: "task_run_get", args: { run_id: "original-command" } }])
+	expect(
+		domainObservations({ lookupCall: `${job.owner.runId}:${job.callId}:poll:original-command` }).active[0],
+	).toMatchObject({
+		callId: `${job.owner.runId}:${job.callId}:poll:original-command`,
+	})
+	expect(observedGeneration).toBe(handle.generation)
+	expect(leaseCount()).toBeGreaterThan(leases.length)
 	await restartTestCoreOwner()
 	expect(existsSync(metadata)).toBe(false)
 	interceptTestCoreEffect()
@@ -239,32 +269,16 @@ it("retains an accepted external observation across source loss and actual Core 
 			external: [{ kind: "sentinel_run", id: "original-command" }],
 		},
 	})
-	expect(physical.call).toHaveBeenCalledExactlyOnceWith(
-		"call",
-		{
-			generation: "accepted-observer-generation",
-			name: "task_run_get",
-			args: { run_id: "original-command" },
-			callKey: `${job.owner.runId}:${job.callId}:poll:original-command`,
-		},
-		expect.any(AbortSignal),
-	)
-	await vi.waitFor(() => expect(physical.release).toHaveBeenCalledOnce(), { timeout: 5000 })
+	expect(peer.calls).toEqual([{ name: "task_run_get", args: { run_id: "original-command" } }])
+	await vi.waitFor(() => expect(leaseCount()).toBe(leases.length))
 })
 
 it("keeps a confirmed external stop through Core loss while awaiting its final outcome", async () => {
-	const schema = { type: "object", properties: { run_id: { type: "string" } } }
-	handles = [
-		{
-			name: "sentinel",
-			generation: "original-generation",
-			tools: [
-				{ name: "task_run_get", inputSchema: schema },
-				{ name: "task_run_stop", inputSchema: schema },
-			],
-		},
-	]
-	await settingsMutation("write-device", { value: { mcpServers: [{ name: "sentinel", command: "controlled" }] } })
+	await connect("sentinel", [
+		{ name: "task_run_get", inputSchema: schema },
+		{ name: "task_run_stop", inputSchema: schema },
+	])
+	await settingsMutation("write-device", { value: { mcpServers: [config] } })
 	const store = getToolJobStore()
 	const job = store.create({
 		name: "mcp__sentinel__task_runs_enqueue",
@@ -277,16 +291,10 @@ it("keeps a confirmed external stop through Core loss while awaiting its final o
 	store.claim(job.id)
 	store.pending(job.id, [{ kind: "sentinel_run", id: "original-command" }], { ok: true, text: "Accepted" })
 	let ready = false
-	physical.call.mockImplementation((_operation: unknown, fields: { name: string }) =>
-		Promise.resolve({
-			text:
-				fields.name === "task_run_stop"
-					? "Stop accepted"
-					: JSON.stringify({ id: "original-command", status: ready ? "cancelled" : "running" }),
-			images: [],
-			isError: false,
-		}),
-	)
+	respond = (name) =>
+		name === "task_run_stop"
+			? "Stop accepted"
+			: JSON.stringify({ id: "original-command", status: ready ? "cancelled" : "running" })
 	let release!: () => void
 	const held = new Promise<void>((resolve) => {
 		release = resolve
@@ -308,15 +316,10 @@ it("keeps a confirmed external stop through Core loss while awaiting its final o
 		return Promise.resolve()
 	})
 	const waiting = waitForToolJob(job.id)
-	await vi.waitFor(
-		() =>
-			expect(
-				physical.call.mock.calls.some(([, fields]) => (fields as { name: string }).name === "task_run_get"),
-			).toBe(true),
-		{ timeout: 5000 },
-	)
-	const cancellation = cancelToolJob(job.id)
-	const settledCancellation = cancellation.then(
+	await vi.waitFor(() => expect(peer.calls.some((call) => call.name === "task_run_get")).toBe(true), {
+		timeout: 5000,
+	})
+	const settledCancellation = cancelToolJob(job.id).then(
 		(value) => ({ value }),
 		(error: unknown) => ({ error }),
 	)
@@ -327,16 +330,8 @@ it("keeps a confirmed external stop through Core loss while awaiting its final o
 	release()
 	expect(await settledCancellation).not.toHaveProperty("error")
 	expect(await waiting).toMatchObject({ ok: false, data: { command: { status: "cancelled" } } })
-	expect(
-		physical.call.mock.calls.filter(([, fields]) => (fields as { name: string }).name === "task_run_stop"),
-	).toHaveLength(1)
-	await vi.waitFor(
-		() =>
-			expect(physical.release).toHaveBeenCalledTimes(
-				physical.acquire.mock.calls.length + physical.retain.mock.calls.length,
-			),
-		{
-			timeout: 5000,
-		},
-	)
+	expect(peer.calls.filter((call) => call.name === "task_run_stop")).toEqual([
+		{ name: "task_run_stop", args: { run_id: "original-command" } },
+	])
+	await vi.waitFor(() => expect(leaseCount()).toBe(leases.length), { timeout: 5000 })
 }, 15000)

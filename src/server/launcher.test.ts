@@ -5,9 +5,13 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { expect, it } from "vitest"
 
-it.each(["SIGTERM", "SIGINT"] as const)(
-	"drains the legacy host before stopping its native owner on %s",
-	async (signal) => {
+it.each([
+	["SIGTERM", false],
+	["SIGINT", false],
+	["SIGTERM", true],
+] as const)(
+	"drains legacy and stops its retained native owner on %s, Core fails during drain=%s",
+	async (signal, coreFails) => {
 		const root = mkdtempSync(join(tmpdir(), "clara-launcher-"))
 		let launcher: ChildProcess | undefined
 		try {
@@ -19,8 +23,12 @@ const mark = value => appendFileSync('order', value + '\\n');`
 			writeFileSync(
 				join(root, ".bin/core"),
 				`#!${process.execPath}\n${common}
-writeFileSync('core-pid', String(process.pid));
-for (const signal of ['SIGTERM','SIGINT']) process.on(signal, () => { mark('core stopped'); process.exit(0) });
+const role=process.argv.includes('--execution-provider') ? 'execution' : 'core';
+writeFileSync(role+'-pid', String(process.pid));
+for (const signal of ['SIGTERM','SIGINT']) process.on(signal, () => {
+  if(role==='core') process.kill(Number(readFileSync('execution-pid','utf8')),0);
+  mark(role+' stopped'); process.exit(0);
+});
 setInterval(() => {}, 1000);
 `,
 				{ mode: 0o700 },
@@ -31,8 +39,10 @@ setInterval(() => {}, 1000);
 writeFileSync('legacy-pid', String(process.pid));
 for (const signal of ['SIGTERM','SIGINT']) process.on(signal, () => {
   mark('legacy draining');
+  ${coreFails ? `process.kill(Number(readFileSync('core-pid','utf8')), 'SIGKILL');` : ""}
   setTimeout(() => {
-    process.kill(Number(readFileSync('core-pid', 'utf8')), 0);
+    if(!${coreFails}) process.kill(Number(readFileSync('core-pid', 'utf8')), 0);
+    process.kill(Number(readFileSync('execution-pid', 'utf8')), 0);
     mark('legacy settled'); process.exit(0);
   }, 80);
 });
@@ -46,7 +56,7 @@ setInterval(() => {}, 1000);
 			})
 			const closed = once(launcher, "close")
 			await expect
-				.poll(() => existsSync(join(root, "legacy-pid")) && existsSync(join(root, "core-pid")))
+				.poll(() => ["legacy", "core", "execution"].every((name) => existsSync(join(root, name + "-pid"))))
 				.toBe(true)
 			// A terminal sends SIGINT to the whole launcher's process group.
 			process.kill(-launcher.pid!, signal)
@@ -55,11 +65,12 @@ setInterval(() => {}, 1000);
 			expect(readFileSync(join(root, "order"), "utf8").trim().split("\n")).toEqual([
 				"legacy draining",
 				"legacy settled",
-				"core stopped",
+				...(coreFails ? [] : ["core stopped"]),
+				"execution stopped",
 			])
 		} finally {
 			launcher?.kill("SIGKILL")
-			for (const name of ["core-pid", "legacy-pid"]) {
+			for (const name of ["core-pid", "legacy-pid", "execution-pid"]) {
 				try {
 					process.kill(Number(readFileSync(join(root, name), "utf8")), "SIGKILL")
 				} catch {

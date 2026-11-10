@@ -1,4 +1,5 @@
-import { getAppHandle } from "../core/app-store"
+import { CLARA_DIR } from "../core/paths"
+import { buildPairedDevicesStore } from "./devices"
 import type { PairedDevice } from "./devices"
 import type { Cookies } from "../http-kit"
 
@@ -12,16 +13,16 @@ export function beginDeviceAuthentication(
 	input: { publicKey?: unknown; label?: unknown; pairingToken?: unknown },
 	now = Date.now(),
 ): { id: string; message: string; expiresAt: number } {
-	return getAppHandle().mobileAuth("begin", input, now)
+	return buildPairedDevicesStore(CLARA_DIR).mobileAuth("begin", input, now)
 }
 export function finishDeviceAuthentication(
 	input: { id?: unknown; signature?: unknown },
 	now = Date.now(),
 ): { handoff: string; expiresAt: number; userId: string } {
-	return getAppHandle().mobileAuth("finish", input, now)
+	return buildPairedDevicesStore(CLARA_DIR).mobileAuth("finish", input, now)
 }
 export function redeemWebHandoff(value: unknown, cookies: Cookies, now = Date.now()): PairedDevice {
-	const result = getAppHandle().mobileAuth<{ device: PairedDevice; cookie: string }>(
+	const result = buildPairedDevicesStore(CLARA_DIR).mobileAuth<{ device: PairedDevice; cookie: string }>(
 		"redeem",
 		{ handoff: value },
 		now,
@@ -40,6 +41,6 @@ export function redeemWebHandoff(value: unknown, cookies: Cookies, now = Date.no
 export { authenticatedDevice, authenticatedDeviceBinding } from "./access"
 export function logoutDevice(cookies: Cookies): void {
 	const cookie = cookies.get(DEVICE_COOKIE)
-	if (cookie) getAppHandle().mobileAuth("logout", { cookie })
+	if (cookie) buildPairedDevicesStore(CLARA_DIR).mobileAuth("logout", { cookie })
 	cookies.delete(DEVICE_COOKIE, { path: "/" })
 }

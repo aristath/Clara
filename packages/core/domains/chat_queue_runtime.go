@@ -122,6 +122,11 @@ func (h *Handler) chatQueueLifecycle(ctx context.Context, input *j.Object) *j.Ob
 	}
 	switch input.Get("command") {
 	case "start", "tick":
+		h.executionAdmission.RLock()
+		defer h.executionAdmission.RUnlock()
+		if h.executionDraining.Load() {
+			return j.New("error", "Chat admission is paused while accepted work drains", "status", 503)
+		}
 		q := h.startChatQueue(nil)
 		if q == nil {
 			return fileReply(nil, errors.New("Chat queue is shutting down"))

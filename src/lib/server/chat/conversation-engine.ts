@@ -10,6 +10,7 @@ type Checkpoint = ConversationObservation
 interface Reply<T> {
 	value: T
 	error?: string
+	status?: number
 	storage?: boolean
 	sessionSummaries?: { version: number; records: unknown }
 	checkpoint: Checkpoint
@@ -27,6 +28,8 @@ function remember<T>(reply: Reply<T>): T {
 		return decodeGoReply<T>(reply)
 	} catch (error) {
 		if (reply.storage && error instanceof Error) Object.assign(error, { storage: true })
+		if (reply.status && error instanceof Error)
+			Object.assign(error, { status: reply.status, body: { message: reply.error } })
 		throw error
 	}
 }

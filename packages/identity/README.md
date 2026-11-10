@@ -74,12 +74,13 @@ history. The public synchronous methods remain available; relative paths bind to
 the caller's working directory. Tools await recovery so other Core work can continue. A replaced directory remains protected until
 original storage is restored. Preparation transfers only directory metadata.
 
-Go builds saved-presence context; the remaining Node boundary preserves exact JavaScript
-representations and adds optional weather through the existing MCP adapter. Go
-also supplies the tool results. Existing context counts, zero-count behavior, weather caching and failure
-handling are preserved. Current UTC timestamps stay entirely in Go; nonstandard
-timestamp spellings use the host's exact Date.parse and locale representation at
-the boundary. No custom date parser or collation table is maintained. No new
+Go builds saved-presence context and tool results. Core resolves legacy timestamp
+spellings through the existing Go-hosted JavaScript date parser, native ICU
+comparator and calendar clock-overlap policy; remaining Node callers use that
+same codec. The weather MCP adapter remains with the legacy services. Existing
+context counts, zero-count behavior, weather caching and failure handling are
+preserved. Current UTC timestamps need no codec call. No custom date parser or
+collation table is maintained. No new
 executable, configuration, index, sidecar or
 migration is introduced. Unusable empty history page sizes use the ordinary
 default instead of the predecessor's empty-page TypeError; context zero still

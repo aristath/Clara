@@ -7,8 +7,8 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// The existing lighting owner retains compilation, saved programs and hardware
-// playback. Only plain method arguments cross its temporary M5.6 host boundary.
+// The retained native lighting owner handles compilation, saved programs and
+// hardware playback. This boundary carries only method arguments and receipts.
 func (h *Handler) beginLightingTool(ctx context.Context, q *j.Object) *j.Object {
 	name := stringValue(q.Get("op"))
 	args := objectValue(q.Get("args"))

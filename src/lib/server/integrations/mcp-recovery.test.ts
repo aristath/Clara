@@ -3,26 +3,35 @@ import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const fault = vi.hoisted(() => ({ loseReply: false, owner: 0, factsLoss: 0, releaseLosses: 0 }))
+const fault = vi.hoisted(() => ({ loseReply: false, peer: 0, factsLoss: 0, releaseLosses: 0 }))
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import * as goEngine from "../core/go-engine"
 
 // Wrap the shared disposable transport, preserving its actual Core ownership.
 const createQuery = goEngine.createGoQuery
+function operation(request: Record<string, unknown>) {
+	return (
+		request.op ??
+		(request.args as { op?: string } | undefined)?.op ??
+		(request.request as { op?: string } | undefined)?.op
+	)
+}
 vi.spyOn(goEngine, "createGoQuery").mockImplementation((...args) => {
 	const query = createQuery(...args)
 	const sync = <T>(request: Record<string, unknown>): T => {
-		const op = request.op ?? (request.request as { op?: string } | undefined)?.op
+		const op = operation(request)
 		if (op === "facts" && fault.factsLoss-- > 0) throw new goEngine.GoTransportError("Facts worker interrupted")
 		return query<T>(request)
 	}
 	return Object.assign(sync, {
 		async: async <T>(request: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
-			if (request.op === "release" && fault.releaseLosses-- > 0)
+			const op = operation(request)
+			if (op === "release" && fault.releaseLosses-- > 0)
 				throw new goEngine.GoTransportError("Lease control temporarily unavailable")
 			const reply = await query.async<T>(request, signal)
-			if (request.op === "call" && fault.loseReply) {
+			if (op === "call" && fault.loseReply) {
 				fault.loseReply = false
-				process.kill(fault.owner, "SIGKILL")
+				process.kill(fault.peer, "SIGKILL")
 				throw new goEngine.GoTransportError("Reply lost after MCP result")
 			}
 			return reply
@@ -46,7 +55,7 @@ beforeEach(() => {
 	log = join(directory, "calls.jsonl")
 	ownerFile = join(directory, "owner.json")
 	fault.loseReply = false
-	fault.owner = 0
+	fault.peer = 0
 	fault.factsLoss = 0
 	fault.releaseLosses = 0
 })
@@ -66,7 +75,7 @@ async function fixture() {
 		},
 	])
 	const processes = JSON.parse(readFileSync(ownerFile, "utf8")) as { owner: number; child: number }
-	fault.owner = processes.owner
+	fault.peer = processes.child
 	expect(processes.owner).toBeGreaterThan(1)
 	return { lease, processes, handle: lease.handles()[0] }
 }
@@ -86,9 +95,14 @@ function running(pid: number) {
 	}
 }
 
-it("restores connection/lease control after owner loss before dispatch", async () => {
+it("retains the connection through Core loss and restores its lease after MCP provider loss before dispatch", async () => {
 	const { lease, handle, processes } = await fixture()
-	process.kill(processes.owner, "SIGKILL")
+	await restartTestCoreOwner("SIGKILL")
+	const retained = await lease.ensureConnected("fixture")
+	expect(retained?.generation).toBe(handle.generation)
+	expect(retained?.id).toBe(handle.id)
+	expect(running(processes.child)).toBe(true)
+	process.kill(processes.child, "SIGKILL")
 	await vi.waitFor(() => expect(running(processes.child)).toBe(false))
 	const restored = await lease.ensureConnected("fixture")
 	expect(restored?.generation).toBe(handle.generation)
@@ -98,7 +112,7 @@ it("restores connection/lease control after owner loss before dispatch", async (
 	expect(invocationCount()).toBe(1)
 	await lease.release()
 })
-it("restores a retired selected connection after its caller releases and the actual owner is killed", async () => {
+it("restores a retired selected connection after its caller releases and the actual provider process is killed", async () => {
 	const { lease, handle, processes } = await fixture()
 	const selected = retainMcpGeneration(handle.generation!)
 	const replacementLog = join(directory, "replacement-calls.jsonl")
@@ -111,7 +125,7 @@ it("restores a retired selected connection after its caller releases and the act
 	])
 	try {
 		await lease.release()
-		process.kill(processes.owner, "SIGKILL")
+		process.kill(processes.child, "SIGKILL")
 		await vi.waitFor(() => expect(running(processes.child)).toBe(false))
 		const restored = await selected.ensureConnected("fixture", { wait: true })
 		expect(restored?.generation).toBe(handle.generation)
@@ -135,7 +149,7 @@ it("restores a retired selected connection after its caller releases and the act
 	}
 })
 it.each(["during call", "after result"] as const)(
-	"never replays an external action when the owner is lost %s",
+	"never replays an external action when the MCP provider is lost %s",
 	async (when) => {
 		const { lease, handle, processes } = await fixture()
 		if (when === "after result") fault.loseReply = true
@@ -146,7 +160,7 @@ it.each(["during call", "after result"] as const)(
 		)
 		if (when === "during call") {
 			await vi.waitFor(() => expect(invocationCount()).toBe(1))
-			process.kill(processes.owner, "SIGKILL")
+			process.kill(processes.child, "SIGKILL")
 		}
 		await expect(waiting).rejects.toMatchObject({ outcomeUnknown: true })
 		await vi.waitFor(() => expect(running(processes.child)).toBe(false))

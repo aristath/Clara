@@ -1,6 +1,8 @@
 import { afterEach, afterAll, beforeAll, expect, it } from "vitest"
 import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { key } from "../files/records"
+import { publishRuntimeOperations } from "../../../server/native-playbook-test-support"
 import { randomUUID } from "node:crypto"
 import { CLARA_DIR, USERS_DIR, PLAYBOOKS_DIR } from "../core/paths"
 import { mediaQuery } from "./media-engine"
@@ -125,19 +127,17 @@ it.each(["", "archived", "workers"])(
 )
 
 it("gets pending playbook references through the owner and preserves protection while records are damaged", async () => {
-	const { playbookFiles, closePlaybookFiles } = await import("../playbooks/runtime-files/files")
-	const { queuePath } = await import("../playbooks/runtime-files/records")
+	const queuePath = (id: string) => `queue/${key(id).slice(0, 2)}/${key(id)}`
 	const runtime = join(CLARA_DIR, "playbook-runtime")
-	const files = playbookFiles(runtime)
 	const asset = randomUUID(),
 		id = "media-" + randomUUID()
 	try {
-		files.atomic(() =>
-			files.call("enqueueWorkItem", [
-				{ id, scheduleId: "manual", playbookId: asset, runAsUserId: "user-1", inputs: {} },
-				Date.now(),
-			]),
-		)
+		await publishRuntimeOperations([
+			{
+				method: "enqueueWorkItem",
+				args: [{ id, scheduleId: "manual", playbookId: asset, runAsUserId: "user-1", inputs: {} }, Date.now()],
+			},
+		])
 		expect((await mediaReferences()).assets.includes(asset)).toBe(true)
 		const path = join(runtime, queuePath(id), "meta.json"),
 			original = readFileSync(path)
@@ -157,37 +157,40 @@ it("gets pending playbook references through the owner and preserves protection 
 		renameSync(retained, directory)
 		expect((await mediaReferences()).assets.includes(asset)).toBe(true)
 	} finally {
-		closePlaybookFiles(runtime)
-		rmSync(runtime, { recursive: true, force: true })
+		await publishRuntimeOperations([{ method: "finishWorkItem", args: [id, "done", null, Date.now()] }])
 	}
 })
 
 it("protects step-only media and backend references after the parent run finishes", async () => {
-	const { playbookFiles, closePlaybookFiles } = await import("../playbooks/runtime-files/files")
-	const { stepPath } = await import("../playbooks/runtime-files/records")
-	const runtime = join(CLARA_DIR, "playbook-runtime"),
-		files = playbookFiles(runtime)
+	const stepPath = (id: string, step: string) => `runs/${key(id).slice(0, 2)}/${key(id)}/steps/${key(step)}`
+	const runtime = join(CLARA_DIR, "playbook-runtime")
 	const id = "step-reference-" + randomUUID(),
 		asset = randomUUID(),
 		backend = randomUUID()
 	try {
-		files.atomic(() => {
-			files.call("createPlaybookRun", [
-				{ id, playbookId: "reference-test", mode: "manual", runAsUserId: "user-1", inputs: {} },
-				Date.now(),
-			])
-			files.call("upsertPlaybookRunStep", [
-				{
-					runId: id,
-					stepId: "generate",
-					stepType: "tool",
-					status: "running",
-					idempotencyKey: `asset:${asset}; backend:${backend}`,
-				},
-				Date.now(),
-			])
-			files.call("updatePlaybookRun", [id, { status: "failed" }, Date.now()])
-		})
+		await publishRuntimeOperations([
+			{
+				method: "createPlaybookRun",
+				args: [
+					{ id, playbookId: "reference-test", mode: "manual", runAsUserId: "user-1", inputs: {} },
+					Date.now(),
+				],
+			},
+			{
+				method: "upsertPlaybookRunStep",
+				args: [
+					{
+						runId: id,
+						stepId: "generate",
+						stepType: "tool",
+						status: "running",
+						idempotencyKey: `asset:${asset}; backend:${backend}`,
+					},
+					Date.now(),
+				],
+			},
+			{ method: "updatePlaybookRun", args: [id, { status: "failed" }, Date.now()] },
+		])
 		const refs = await mediaReferences()
 		expect(refs.assets.includes(asset)).toBe(true)
 		expect(refs.pending).toContain(backend)
@@ -198,7 +201,14 @@ it("protects step-only media and backend references after the parent run finishe
 		writeFileSync(path, original)
 		expect((await mediaReferences()).pending).toContain(backend)
 	} finally {
-		closePlaybookFiles(runtime)
-		rmSync(runtime, { recursive: true, force: true })
+		await publishRuntimeOperations([
+			{
+				method: "upsertPlaybookRunStep",
+				args: [
+					{ runId: id, stepId: "generate", stepType: "tool", status: "succeeded", idempotencyKey: null },
+					Date.now(),
+				],
+			},
+		])
 	}
 })

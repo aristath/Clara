@@ -1,22 +1,56 @@
-import { beforeEach, expect, it, vi } from "vitest"
+import { afterAll, beforeEach, expect, it, vi } from "vitest"
+import { randomUUID } from "node:crypto"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+
+const native = vi.hoisted(() => ({
+	root: "",
+	owner: undefined as
+		Awaited<ReturnType<typeof import("../../../server/test-core-owner").startCoreTestOwner>> | undefined,
+}))
 
 const transport = vi.hoisted(() =>
 	Object.assign(vi.fn<(input: Record<string, unknown>) => unknown>(), {
 		async: vi.fn<(input: Record<string, unknown>) => Promise<unknown>>(),
 	}),
 )
-vi.mock("./go-engine.ts", async (actual) => ({
-	...(await actual<typeof import("./go-engine.ts")>()),
-	createGoQuery: () => transport,
-}))
+vi.mock("./go-engine.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./go-engine.ts")>()
+	const { startCoreTestOwner } = await import("../../../server/test-core-owner")
+	const { resolve } = await import("node:path")
+	native.owner = await startCoreTestOwner()
+	const query = actual.createGoQuery(
+		() => JSON.stringify({ socketPath: native.owner!.nativeSocketPath, path: "/_clara/effects" }),
+		() => resolve("scripts/core-owner-client.mjs"),
+	)
+	return {
+		...actual,
+		createGoQuery: (executable: () => string) => {
+			if (executable().includes('"/_clara/effects"'))
+				return Object.assign(
+					<T>(request: Record<string, unknown>) => query<T>({ ...request, _testRoot: native.root }),
+					{
+						async: <T>(request: Record<string, unknown>, signal?: AbortSignal) =>
+							query.async<T>({ ...request, _testRoot: native.root }, signal),
+					},
+				)
+			return transport
+		},
+	}
+})
 vi.mock("./paths.ts", () => ({ CLARA_DIR: "/test/clara" }))
 vi.mock("./app-root.ts", () => ({ appRoot: () => "/test/app" }))
 vi.mock("./users.ts", () => ({ currentUserId: () => "user-1" }))
 
 beforeEach(() => {
+	native.root = join(tmpdir(), "clara-domain-client-native-" + randomUUID())
 	vi.resetModules()
 	transport.mockReset()
 	transport.async.mockReset()
+})
+
+afterAll(async () => {
+	await native.owner?.close()
 })
 
 const request = { domain: "scratchpad", op: "write", path: "notes", content: "same\n", mode: "append" }

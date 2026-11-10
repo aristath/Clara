@@ -15,49 +15,12 @@ import { updateQueueRecord } from "./queue-store"
 import { recoverFileChats } from "./recovery"
 import * as queue from "./message-queue"
 import { stopToolJobs } from "../tools/jobs/service"
+import { nativeMcpPeer } from "../../../server/native-mcp-test-support"
+import { shutdownPool } from "../integrations/mcp-pool"
+import { mcpGenerationIds } from "../integrations/mcp-engine"
 let model: Awaited<ReturnType<typeof nativeChatModel>>
-
-const physical = vi.hoisted(() => ({
-	mcp: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-	poll: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-}))
-vi.mock("../integrations/mcp-pool", () => {
-	const lease = () => ({
-		handles: () => [sentinelHandle()],
-		release: () => Promise.resolve(),
-	})
-	return {
-		acquireMcpPool: () => Promise.resolve(lease()),
-		retainMcpGeneration: (generation: string) => {
-			expect(generation).toBe("accepted-generation")
-			const selected = lease()
-			return {
-				...selected,
-				states: () => [{ name: "sentinel", status: "available" }],
-				ensureConnected: () => Promise.resolve(selected.handles()[0]),
-			}
-		},
-	}
-})
-
-function sentinelHandle() {
-	return {
-		name: "sentinel",
-		generation: "accepted-generation",
-		tools: [
-			{ name: "task_runs_enqueue", inputSchema: { type: "object", properties: {} } },
-			{ name: "task_run_get", inputSchema: { type: "object", properties: { run_id: { type: "string" } } } },
-		],
-	}
-}
-vi.mock("../integrations/mcp-engine", () => ({
-	mcpQuery: () => ({ handles: [sentinelHandle()], states: [{ name: "sentinel", status: "available" }] }),
-	mcpQueryAsync: (operation: unknown, fields: { name: string }, signal: AbortSignal) => {
-		if (operation === "release") return Promise.resolve({ handles: [], states: [] })
-		if (operation === "ensure") return Promise.resolve(sentinelHandle())
-		return (fields.name === "task_runs_enqueue" ? physical.mcp : physical.poll)(operation, fields, signal)
-	},
-}))
+let peer: Awaited<ReturnType<typeof nativeMcpPeer>>
+let completed = false
 afterEach(async () => {
 	await queue.stopChatMessageQueue()
 	for (const session of runningChatSessionIds()) {
@@ -67,10 +30,24 @@ afterEach(async () => {
 	}
 	await stopToolJobs()
 	await model?.close()
+	await shutdownPool()
+	await peer?.close()
 })
 
 it("observes a pending external action across a disk restart without submitting it again", async () => {
 	model = await nativeChatModel()
+	completed = false
+	peer = await nativeMcpPeer(
+		"sentinel",
+		[
+			{ name: "task_runs_enqueue", inputSchema: { type: "object", properties: {} } },
+			{ name: "task_run_get", inputSchema: { type: "object", properties: { run_id: { type: "string" } } } },
+		],
+		(name) =>
+			name === "task_runs_enqueue"
+				? JSON.stringify({ items: [{ id: "remote-process" }] })
+				: JSON.stringify({ id: "remote-process", status: completed ? "done" : "running" }),
+	)
 	mkdirSync(join(CLARA_DIR, "agents"), { recursive: true })
 	mkdirSync(join(CLARA_DIR, "skills/mail-skill"), { recursive: true })
 	writeFileSync(join(CLARA_DIR, "CONTEXT.md"), "{{AGENT_INSTRUCTIONS}} {{SKILL}}{{CHAT_MESSAGES}}")
@@ -93,19 +70,13 @@ it("observes a pending external action across a disk restart without submitting 
 	await settingsMutation("write-device", {
 		value: {
 			...loadDeviceSettings(),
-			mcpServers: [{ name: "sentinel", command: "controlled" }],
+			mcpServers: [peer.config],
 			toolPermissions: { profiles: { chat: { default: "allow", tools: {} } } },
 		},
 	})
 	chatStore().update("a", (chat) => {
 		chat.metadata.meta.advanced_tools_enabled = true
 	})
-	physical.mcp.mockResolvedValue({
-		text: JSON.stringify({ items: [{ id: "remote-process" }] }),
-		images: [],
-		isError: false,
-	})
-	physical.poll.mockResolvedValue({ text: '{"id":"remote-process","status":"running"}', images: [], isError: false })
 	const firstStore = getToolJobStore()
 	const job = await service.enqueueToolJob({
 		name: "mcp__sentinel__task_runs_enqueue",
@@ -122,24 +93,22 @@ it("observes a pending external action across a disk restart without submitting 
 		dependencies: [],
 	})
 	await vi.waitFor(() => expect(firstStore.get(job.id)?.status).toBe("pending"), { timeout: 5000 })
+	const generations = [...mcpGenerationIds()]
+	expect(generations).toHaveLength(1)
+	expect(firstStore.get(job.id)).toMatchObject({ callId: "send", owner: { runId: "origin" } })
 	await service.stopToolJobs()
 	await restartTestCoreOwner()
 	recoverFileChats(chatStore())
-	physical.poll.mockResolvedValue({ text: '{"id":"remote-process","status":"done"}', images: [], isError: false })
+	expect([...mcpGenerationIds()]).toEqual(generations)
+	completed = true
 	try {
 		await queue.processChatMessageQueue()
 		expect(model.inputs).toHaveLength(0)
 		await service.waitForToolJob(job.id)
 		await queue.processChatMessageQueue()
-		expect(physical.mcp).toHaveBeenCalledExactlyOnceWith(
-			"call",
-			expect.objectContaining({
-				generation: "accepted-generation",
-				name: "task_runs_enqueue",
-				callKey: "origin:send",
-			}),
-			expect.any(AbortSignal),
-		)
+		expect(peer.calls.filter((call) => call.name === "task_runs_enqueue")).toEqual([
+			{ name: "task_runs_enqueue", args: {} },
+		])
 		await vi.waitFor(() => expect(model.inputs).toHaveLength(1), { timeout: 5000 })
 		expect(model.inputs[0].temperature).toBe(0.4)
 		const wire = JSON.stringify(model.inputs[0].messages)
@@ -151,7 +120,7 @@ it("observes a pending external action across a disk restart without submitting 
 		await domainQueryAsync({ domain: "chat-execution", command: "wait", user: run.userId, id: run.id })
 		await queue.processChatMessageQueue()
 		expect(model.inputs).toHaveLength(1)
-		expect(physical.mcp).toHaveBeenCalledOnce()
+		expect(peer.calls.filter((call) => call.name === "task_runs_enqueue")).toHaveLength(1)
 		expect(
 			chatStore()
 				.messages("a")

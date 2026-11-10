@@ -3,8 +3,10 @@ package domains
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,6 +14,114 @@ import (
 	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestConversationDeleteKeepsActiveAndArchivedFilesUntilAcceptedActionSettles(t *testing.T) {
+	for _, archived := range []bool{false, true} {
+		t.Run(map[bool]string{false: "active", true: "archived"}[archived], func(t *testing.T) {
+			h := New(t.TempDir(), t.TempDir(), "user-1", func(context.Context, string, string, any) (any, error) { return j.New(), nil })
+			t.Cleanup(h.Close)
+			directory := filepath.Join(h.root, "users/user-1/chats")
+			fields := j.New("directory", directory, "sessionId", "chat", "userId", "user-1", "name", "Delete this conversation")
+			if _, err := h.conversationMutation(t.Context(), "user-1", fields, "create"); err != nil {
+				t.Fatal(err)
+			}
+			if archived {
+				if _, err := h.conversationMutation(t.Context(), "user-1", fields.Copy().Merge(j.New("changes", j.New("archived", true))), "session-update"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			message, err := h.conversationMutation(t.Context(), "user-1", fields.Copy().Merge(j.New("role", "assistant", "content", conversations.NormalizeContent("Accepted action"))), "append")
+			if err != nil || objectValue(message).Get("id") == nil {
+				t.Fatal("accepted action lost its original message binding", message, err)
+			}
+			stored := h.conversations.Call(j.New("op", "read", "directory", directory, "id", "chat"), nil)
+			if stored.Has("error") || stored.Get("value") == nil {
+				t.Fatal("original conversation could not be captured", stored)
+			}
+			stale := objectValue(j.Clone(stored.Get("value")))
+			path, err := conversations.Path(directory, "chat")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if archived && !strings.Contains(path, string(os.PathSeparator)+"archived"+string(os.PathSeparator)) {
+				t.Fatal("archived fixture was not physically archived", path)
+			}
+			started, aborted, released := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			t.Cleanup(func() { onceRelease(released) })
+			var calls atomic.Int32
+			x := &executionRuntime{handler: h, node: "conversation-deletion"}
+			x.host = conversations.NewJobHost(&h.conversations, conversations.JobEffects{Execute: func(ctx context.Context, _ *j.Object) (any, error) {
+				calls.Add(1)
+				close(started)
+				<-ctx.Done()
+				close(aborted)
+				<-released
+				return j.New("ok", false, "text", "Cancelled without another external effect"), nil
+			}}, j.New(), 8)
+			h.execution = x
+			profile, err := x.profile("user-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = profile.Enqueue(j.New("name", "image_render", "args", j.New(), "callId", "accepted", "owner", j.New("userId", "user-1", "sessionId", "chat", "runId", "deletion-test", "messageId", objectValue(message).Get("id"), "workspace", h.root), "resources", []any{}, "dependencies", []any{}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := profile.Tick(); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-started:
+			case <-time.After(3 * time.Second):
+				t.Fatal("accepted action did not start")
+			}
+			removed := make(chan error, 1)
+			go func() {
+				value, err := h.conversationMutation(context.Background(), "user-1", fields, "delete")
+				if err == nil && value != true {
+					err = errors.New("conversation was not deleted")
+				}
+				removed <- err
+			}()
+			select {
+			case <-aborted:
+			case <-time.After(3 * time.Second):
+				t.Fatal("deletion did not cancel the original accepted action")
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal("deletion removed the file before its accepted action settled", err)
+			}
+			onceRelease(released)
+			select {
+			case err := <-removed:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("deletion did not finish after action settlement")
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatal("complete conversation file survived deletion", err)
+			}
+			read := h.conversations.Call(j.New("op", "read", "directory", directory, "id", "chat"), nil)
+			if read.Has("error") || string(j.Encode(read.Get("value"))) != "null" {
+				t.Fatal("deleted conversation remained readable", read)
+			}
+			replay := h.conversations.Call(j.New("op", "write", "directory", directory, "chat", stale.Get("chat"), "observed", stale.Get("fingerprint")), nil)
+			problem := strings.ToLower(stringValue(replay.Get("error")))
+			if !strings.Contains(problem, "deleted") && !strings.Contains(problem, "does not exist") {
+				t.Fatal("stale writer could recreate a deleted conversation", replay)
+			}
+			late, err := h.conversationMutation(t.Context(), "user-1", fields.Copy().Merge(j.New("role", "assistant", "content", conversations.NormalizeContent("Late callback"))), "append")
+			if err != nil || string(j.Encode(late)) != "null" {
+				t.Fatal("late callback resurrected a deleted conversation", late, err)
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) || calls.Load() != 1 {
+				t.Fatal("deletion repeated an action or resurrected history", calls.Load(), err)
+			}
+		})
+	}
+}
 
 func conversationExecutionFixture(t *testing.T, h *Handler, user, session, id string) {
 	t.Helper()

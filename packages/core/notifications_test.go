@@ -52,7 +52,7 @@ func notificationApplication(t *testing.T) (*Application, string) {
 	root := t.TempDir()
 	// No Firebase config exists in this disposable app root. Even if the
 	// operator has credentials, this fixture cannot reach the real provider.
-	a := NewApplication(root, filepath.Join(root, "application"), "user-1", credential(t), upstream)
+	a := NewApplication(root, filepath.Join(root, "application"), "user-1", credential(t), upstream, upstream)
 	t.Cleanup(a.Close)
 	if reply := a.authentication.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John"), j.New("id", "user-2", "label", "Mary")})); reply.Has("error") {
 		t.Fatal(reply)
@@ -158,7 +158,7 @@ func TestNotificationApplicationReplacementPreservesUnavailableRegistry(t *testi
 		t.Fatal(err)
 	}
 	a.Close()
-	replacement := NewApplication(root, filepath.Join(root, "application"), "user-1", a.authentication.credentialPath, a.authentication.legacy)
+	replacement := NewApplication(root, filepath.Join(root, "application"), "user-1", a.authentication.credentialPath, a.authentication.legacy, a.authentication.execution)
 	defer replacement.Close()
 	if response := nativeRequest(replacement, "GET", path, "", cookie); response.Code != 500 && response.Code != 503 {
 		t.Fatal("replacement treated missing known registry as empty", response.Code, response.Body.String())

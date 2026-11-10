@@ -7,13 +7,18 @@ import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
 import { callMCPToolByRawName } from "../integrations/mcp"
 import { toolResultToText } from "../tools/types"
 import { createRunToolExposure } from "./tool-exposure"
+import { testToolContext } from "../tools/native-tool-test-support"
 
 it("delivers Songya guidance and saves its direct example through Clara's actual MCP interface", async () => {
 	const directory = mkdtempSync(join(tmpdir(), "clara-songya-"))
 	const config = { name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", directory] }
 	const lease = await acquireMcpPool([config])
 	try {
-		const exposure = createRunToolExposure({ mcpLease: lease, mcpServers: [config] })
+		const exposure = createRunToolExposure({
+			toolContext: testToolContext(),
+			mcpLease: lease,
+			mcpServers: [config],
+		})
 		const discovered = JSON.parse(
 			toolResultToText(
 				await runWithUserContext("user-1", () => exposure.execute("tools_list", { group: "mcp:songya" })),

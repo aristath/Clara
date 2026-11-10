@@ -148,7 +148,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## playbook-queue
 
-- **POST** `/api/playbook-queue` — [handler](../src/server/routes/api/playbook-queue/route.ts)
+- **POST** `/api/playbook-queue` — [handler](../packages/core/domains/playbook_http.go)
 
 ## playbooks
 
@@ -157,7 +157,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 - **GET, POST** `/api/playbooks/[id]/files` — [handler](../src/server/routes/api/playbooks/[id]/files/route.ts)
 - **GET, PUT, DELETE** `/api/playbooks/[id]/files/[file]` — [handler](../src/server/routes/api/playbooks/[id]/files/[file]/route.ts)
 - **PUT** `/api/playbooks/[id]/meta` — [handler](../src/server/routes/api/playbooks/[id]/meta/route.ts)
-- **GET, POST, DELETE** `/api/playbooks/[id]/run` — [handler](../src/server/routes/api/playbooks/[id]/run/route.ts)
+- **POST, GET, DELETE** `/api/playbooks/[id]/run` — [handler](../packages/core/domains/playbook_http.go)
 - **GET** `/api/playbooks/[id]/validate` — [handler](../src/server/routes/api/playbooks/[id]/validate/route.ts)
 
 ## push

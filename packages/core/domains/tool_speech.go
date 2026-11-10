@@ -31,7 +31,7 @@ func (h *Handler) speechEffect(ctx context.Context, q, effect *j.Object, after s
 func (h *Handler) speechFault(ctx context.Context, q *j.Object, err error) *j.Object {
 	var syntax speechJSONError
 	if errors.As(err, &syntax) {
-		return h.speechEffect(ctx, q, j.New("kind", "json-error", "text", syntax.text), "speech-json-error")
+		return h.speechFailure(ctx, q, j.New("error", j.JSONSyntaxError(syntax.text), "name", "SyntaxError"))
 	}
 	var published *media.PublishedError
 	if errors.Is(err, media.ErrRecordUnavailable) || errors.As(err, &published) {
@@ -230,12 +230,6 @@ func (h *Handler) speechToolStep(ctx context.Context, q *j.Object) *j.Object {
 		return h.finishSpeechClip(ctx, q)
 	case "speech-voices":
 		return h.retainToolReply(ctx, q, j.New("result", stringValue(q.Get("speechDoc"))+"\n\n"+string(j.Encode(q.Get("speechRaw")))))
-	case "speech-json-error":
-		message := stringValue(q.Get("speechRaw"))
-		if message == "" {
-			message = "Speech JSON is invalid"
-		}
-		return h.speechFailure(ctx, q, j.New("error", message, "name", "SyntaxError"))
 	default:
 		return h.speechFailure(ctx, q, j.New("error", "Unknown speech tool continuation"))
 	}

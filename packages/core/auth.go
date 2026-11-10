@@ -25,6 +25,7 @@ type AuthApplication struct {
 	clock                       func() time.Time
 	defaultUser, credentialPath string
 	legacy                      *url.URL
+	execution                   *url.URL
 	restoreMu                   sync.Mutex
 	restored                    bool
 	mirrorMu                    sync.Mutex
@@ -36,10 +37,10 @@ type AuthApplication struct {
 	logoutPush                  func(context.Context, string, string) error
 }
 
-func NewAuthApplication(root, defaultUser, credentialPath string, legacy *url.URL) *AuthApplication {
+func NewAuthApplication(root, defaultUser, credentialPath string, legacy, execution *url.URL) *AuthApplication {
 	defaultUser = auth.SanitizeUserID(defaultUser)
 	ctx, cancel := context.WithCancel(context.Background())
-	return &AuthApplication{owner: auth.NewOwner(root, defaultUser), clock: time.Now, defaultUser: defaultUser, credentialPath: credentialPath, legacy: legacy, ctx: ctx, cancel: cancel, seeds: map[string]*time.Timer{}}
+	return &AuthApplication{owner: auth.NewOwner(root, defaultUser), clock: time.Now, defaultUser: defaultUser, credentialPath: credentialPath, legacy: legacy, execution: execution, ctx: ctx, cancel: cancel, seeds: map[string]*time.Timer{}}
 }
 func (a *AuthApplication) Close() {
 	a.cancel()
@@ -264,7 +265,7 @@ func (a *AuthApplication) restore(ctx context.Context) error {
 	if a.restored {
 		return nil
 	}
-	value, err := CallLegacyEffect(ctx, a.legacy, a.credentialPath, "authObservations", a.defaultUser, nil)
+	value, err := CallLegacyEffect(ctx, a.execution, a.credentialPath, "authObservations", a.defaultUser, nil)
 	if err != nil {
 		return err
 	}
@@ -283,7 +284,7 @@ func (a *AuthApplication) remember(ctx context.Context) error {
 	if encoded == a.mirrored {
 		return nil
 	}
-	if _, err := CallLegacyEffect(ctx, a.legacy, a.credentialPath, "authObservations", a.defaultUser, j.New("state", state)); err != nil {
+	if _, err := CallLegacyEffect(ctx, a.execution, a.credentialPath, "authObservations", a.defaultUser, j.New("state", state)); err != nil {
 		return err
 	}
 	a.mirrored = encoded

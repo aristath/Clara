@@ -1,9 +1,10 @@
-import { imageRenderArgs, imageResult } from "../../../../server/native-image-test-support"
+import { randomUUID } from "node:crypto"
+import { imageRenderArgs, nativeImageRenderArgs } from "../../../../server/native-image-test-support"
 import { join } from "node:path"
 import { CLARA_DIR } from "../../core/paths"
 import { domainQueryAsync } from "../../core/domain-client"
 import { completeNativeModel, nativeChatModel } from "../../chat/native-model-test-support"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { getToolJobStore } from "./runtime-store"
 import { testCoreOwnerDiagnostic } from "../../../../server/test-core-owner"
 import { resetTestChatFiles } from "../../chat/file-test-support"
@@ -26,18 +27,6 @@ import {
 	type ChatRun,
 } from "../../chat/run-state"
 import { saveAssetBuffer } from "../../chat/assets"
-const mocks = vi.hoisted(() => ({
-	execute: vi.fn(),
-}))
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("../../../../server/native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(mocks.execute, actual.runNativeProcess) }
-})
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 vi.mock("../../chat/tool-result-files", async (original) => ({
 	...(await original<typeof import("../../chat/tool-result-files")>()),
 	materializeToolResult: (i: { result: string }) => ({ contextResult: i.result }),
@@ -61,6 +50,13 @@ async function finishHeldRuns() {
 	for (const run of runs.splice(0)) if (run.status === "running") await finishRun(run, "done")
 }
 let resolve!: (result: ToolResult) => void
+let marker: string, gate: string, failureFile: string
+function providerArgs(prompt = "Controlled image") {
+	const args = nativeImageRenderArgs(marker, gate, failureFile)
+	args.prompt = prompt
+	args.parameters.prompt = prompt
+	return args
+}
 beforeEach(async () => {
 	resetTestChatFiles(chatStore())
 	model = await nativeChatModel()
@@ -71,7 +67,13 @@ beforeEach(async () => {
 		writeFileSync(join(CLARA_DIR, "agents", name + ".md"), `---\nname: ${name}\n---\nAGENT_${name}`)
 	writeFileSync(join(CLARA_DIR, "skills/chosen-skill/SKILL.md"), "---\nname: Chosen skill\n---\nSELECTED_SKILL")
 	vi.clearAllMocks()
-	resolve = () => undefined
+	marker = join(CLARA_DIR, `service-provider-${randomUUID()}`)
+	gate = marker + ".continue"
+	failureFile = marker + ".failure"
+	resolve = (result) => {
+		if (!result.ok) writeFileSync(failureFile, JSON.stringify({ error: result.text, outcomeUnknown: false }))
+		writeFileSync(gate, "continue")
+	}
 	fixtureSession(chatStore(), "chat", "chat", 1, 1, null)
 	const messageId = Number(
 		fixtureMessage(
@@ -86,12 +88,6 @@ beforeEach(async () => {
 		),
 	)
 	owner = { userId: currentUserId(), sessionId: "chat", runId: "origin", messageId, workspace: "/tmp" }
-	mocks.execute.mockImplementation(
-		() =>
-			new Promise<ToolResult>((done) => {
-				resolve = done
-			}),
-	)
 	service = await import("./service")
 })
 afterEach(async () => {
@@ -120,7 +116,7 @@ async function finishContinuation(index = 0) {
 	await waitNative(run)
 }
 async function settle() {
-	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce(), { timeout: 5000 })
+	await vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("x"), { timeout: 5000 })
 }
 it("continues healthy failure delivery when damaged checkpoints defer cleanup", async () => {
 	getToolJobStore()
@@ -145,17 +141,20 @@ it("continues healthy failure delivery when damaged checkpoints defer cleanup", 
 	expect(testCoreOwnerDiagnostic()).toContain("Tool checkpoint cleanup deferred; saved work preserved:")
 	expect(readFileSync(chatStore().path("chat"), "utf8")).toBe(saved)
 })
-it("closes admission during shutdown while retaining an uninterruptible completed result", async () => {
+// The exact uninterruptible success and display warning are ported to
+// TestNativeExecutionRetainsLateImageSuccessAfterCancelOrShutdown. This public
+// facade check uses a real OS process, whose cancellation remains uncertain.
+it("closes admission during shutdown and retains an interrupted process for recovery", async () => {
 	const { RuntimeShutdownError } = await import("../../core/shutdown")
 	const job = await service.enqueueToolJob({
 		name: "image_render",
-		args: imageRenderArgs(),
+		args: providerArgs(),
 		callId: "closing",
 		owner,
 		resources: [],
 		dependencies: [],
 	})
-	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce(), { timeout: 5000 })
+	await vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("x"), { timeout: 5000 })
 	const store = getToolJobStore()
 	const stopping = service.stopToolJobs()
 	await expect(
@@ -168,18 +167,18 @@ it("closes admission during shutdown while retaining an uninterruptible complete
 			dependencies: [],
 		}),
 	).rejects.toBeInstanceOf(RuntimeShutdownError)
-	resolve({ ok: true, text: "completed during shutdown" })
 	await stopping
+	resolve({ ok: true, text: "completed during shutdown" })
 	expect(store.get(job.id)).toMatchObject({
-		status: "succeeded",
-		result: imageResult(job.id, "Service shutting down; retain accepted work for recovery"),
+		status: "unknown",
+		result: { ok: false, text: "The operation was aborted", data: { outcomeUnknown: true, image_job_id: job.id } },
 	})
-	expect(mocks.execute).toHaveBeenCalledOnce()
+	expect(readFileSync(marker, "utf8")).toBe("x")
 })
 async function dispatch() {
 	return service.dispatchToolJob({
 		name: "image_render",
-		args: imageRenderArgs("sky"),
+		args: providerArgs("sky"),
 		callId: "call",
 		owner,
 		resources: [],
@@ -256,7 +255,7 @@ it.each([
 		content: string
 	}
 	expect(normalizeContent(delivered.content).parts.filter((part) => part.type === type)).toHaveLength(2)
-	expect(mocks.execute).not.toHaveBeenCalled()
+	expect(existsSync(marker)).toBe(false)
 	expect(store.failures()).toEqual([])
 	const { dispatchToolFailures } = await import("../../chat/tool-job-failures")
 	await dispatchToolFailures()
@@ -271,7 +270,7 @@ it("returns real data for wait rather than treating acceptance as the result", a
 	await settle()
 	expect(finished).toBe(false)
 	resolve({ ok: true, text: "Generated", data: { asset_id: "actual-image" } })
-	const id = (mocks.execute.mock.calls[0][0] as { id: string }).id
+	const id = getToolJobStore().list()[0].id
 	expect((await promise).data?.asset_id).toBe(id)
 	expect(readFileSync(join(CLARA_DIR, "users", owner.userId, "assets", `${id}.png`))).toEqual(
 		Buffer.from(
@@ -282,7 +281,7 @@ it("returns real data for wait rather than treating acceptance as the result", a
 })
 it("recovers an interrupted failure without fabricating a user message and consumes it once", async () => {
 	const waiting = dispatch()
-	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce(), { timeout: 5000 })
+	await vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("x"), { timeout: 5000 })
 	fixtureRunRecord(chatStore(), owner.runId, "Interrupted", "chat", "interrupted", 1, 1)
 	// Establish an active run before failure publication can dispatch a continuation.
 	const busy = await holdRun()
@@ -355,13 +354,13 @@ it("retains the originating agent, skill and generation options for an idle fail
 	const options = { agentId: "chosen-agent", skillId: "chosen-skill", temperature: 0.65, maxTokens: 2048 }
 	const waiting = service.dispatchToolJob({
 		name: "image_render",
-		args: imageRenderArgs("sky"),
+		args: providerArgs("sky"),
 		callId: "call",
 		owner: { ...owner, continuation: options },
 		resources: [],
 		dependencies: [],
 	})
-	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce(), { timeout: 5000 })
+	await vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("x"), { timeout: 5000 })
 	fixtureRunRecord(chatStore(), owner.runId, "Interrupted", "chat", "interrupted", 1, 1)
 	resolve({ ok: false, text: "Worker failed" })
 	await waiting

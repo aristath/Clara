@@ -323,10 +323,7 @@ func (h *LiveRuns) Cleanup(ctx context.Context, now float64) ([]any, error) {
 			r.mu.Unlock()
 			continue
 		}
-		if r.timer != nil {
-			r.timer.Stop()
-			r.timer = nil
-		}
+		r.stopTimer()
 		r.version++
 		state := New("userId", r.state.Get("userId"), "id", r.state.Get("id"), "version", float64(r.version), "retired", true)
 		if r.state.Get("sessionId") == "" {
@@ -371,10 +368,7 @@ func (h *LiveRuns) Detach() {
 	h.mu.Unlock()
 	for _, r := range runs {
 		r.mu.Lock()
-		if r.timer != nil {
-			r.timer.Stop()
-			r.timer = nil
-		}
+		r.stopTimer()
 		r.mu.Unlock()
 	}
 }
@@ -733,7 +727,15 @@ func (r *liveRun) commit(events []any) {
 	s.Set("updatedAt", float64(time.Now().UnixMilli()))
 }
 
+func (r *liveRun) stopTimer() {
+	if r.timer != nil {
+		r.timer.Stop()
+		r.timer = nil
+	}
+}
+
 func (h *LiveRuns) flush(r *liveRun) error {
+	r.stopTimer()
 	pending := arr(r.state.Get("pendingMessageEvents"))
 	if len(pending) == 0 {
 		return nil
@@ -753,8 +755,13 @@ func (h *LiveRuns) schedule(r *liveRun, delay time.Duration) {
 	if r.timer != nil {
 		return
 	}
-	r.timer = time.AfterFunc(delay, func() {
+	var timer *time.Timer
+	timer = time.AfterFunc(delay, func() {
 		r.mu.Lock()
+		if r.timer != timer {
+			r.mu.Unlock()
+			return
+		}
 		r.timer = nil
 		if r.state.Get("retired") == true {
 			r.mu.Unlock()
@@ -780,6 +787,7 @@ func (h *LiveRuns) schedule(r *liveRun, delay time.Duration) {
 		}
 		_, _ = h.publish(context.Background(), r)
 	})
+	r.timer = timer
 }
 
 func (h *LiveRuns) command(ctx context.Context, r *liveRun, q *Object) (any, error) {
@@ -810,10 +818,7 @@ func (h *LiveRuns) command(ctx context.Context, r *liveRun, q *Object) (any, err
 		s.Set("acceptingSteers", false)
 		s.Set("pendingMessageEvents", []any{})
 		r.reconcile = false
-		if r.timer != nil {
-			r.timer.Stop()
-			r.timer = nil
-		}
+		r.stopTimer()
 		return true, nil
 	}
 	if r.reconcile {
@@ -966,6 +971,7 @@ func (h *LiveRuns) command(ctx context.Context, r *liveRun, q *Object) (any, err
 		if err != nil {
 			return nil, err
 		}
+		r.stopTimer()
 		if row.Get("published") == true {
 			r.commit(arr(s.Get("pendingMessageEvents")))
 		}
@@ -1033,6 +1039,7 @@ func (h *LiveRuns) retry(r *liveRun, q *Object) (any, error) {
 		}
 		content = obj(row.Get("content"))
 	}
+	r.stopTimer()
 	r.commit(pending)
 	s.Set("pendingMessageEvents", []any{})
 	text := ""
@@ -1056,10 +1063,7 @@ func (h *LiveRuns) finish(r *liveRun, q *Object) (any, error) {
 	if s.Get("status") != "running" {
 		return true, nil
 	}
-	if r.timer != nil {
-		r.timer.Stop()
-		r.timer = nil
-	}
+	r.stopTimer()
 	if !s.Has("finishing") {
 		s.Set("finishing", q.Copy().Merge(New("now", liveNow(q))))
 	}

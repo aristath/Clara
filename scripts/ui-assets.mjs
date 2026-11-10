@@ -6,7 +6,12 @@ const root = resolve(import.meta.dirname, "..")
 writeFirebaseConfig(root)
 await build({
 	configFile: false,
-	resolve: { alias: { "@": resolve(root, "apps/clara-ui/src") } },
+	resolve: {
+		alias: {
+			"@": resolve(root, "apps/clara-ui/src"),
+			"@clara/shared": resolve(root, "packages/clara-shared/src"),
+		},
+	},
 	build: {
 		outDir: resolve(root, "apps/clara-ui/web/generated"),
 		watch: process.argv.includes("--watch") ? {} : undefined,

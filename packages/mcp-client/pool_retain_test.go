@@ -8,6 +8,21 @@ import (
 	storage "github.com/aristath/go-storage"
 )
 
+func TestSelectedGenerationCannotBindToAnotherPoolLifetime(t *testing.T) {
+	first, ctx, config, _ := fixturePool(t)
+	original := first.Snapshot("lease").Handles[0]
+	second := NewPool(ctx)
+	t.Cleanup(second.Shutdown)
+	second.Acquire("replacement", []Config{config})
+	second.Initial(ctx, "replacement")
+	if handles := second.Snapshot("replacement").Handles; len(handles) != 1 || handles[0].Generation == original.Generation {
+		t.Fatal("a fresh MCP owner reused an earlier generation identity")
+	}
+	if _, err := second.Call(ctx, original.Generation, "echo", json.RawMessage(`{}`)); err == nil {
+		t.Fatal("an earlier selected generation invoked a new owner's connection")
+	}
+}
+
 func TestSelectedGenerationOutlivesItsCallerAndChangedSettings(t *testing.T) {
 	pool, ctx, config, log := fixturePool(t)
 	original := pool.Snapshot("lease").Handles[0]

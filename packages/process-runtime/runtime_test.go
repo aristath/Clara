@@ -311,7 +311,7 @@ func TestRealPTYUnderRaceDetector(t *testing.T) {
 
 func testCommand(ctx context.Context, q Request, emit func(Event) bool) Result {
 	controls := make(chan Control, 1)
-	return command(ctx, q, controls, func(e Event) bool {
+	return RunRequest(ctx, q, controls, func(e Event) bool {
 		ok := emit(e)
 		if ok && e.Type == "started" {
 			controls <- Control{Type: "admit"}
@@ -333,7 +333,7 @@ func TestNoExecutionBeforeAdmission(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	controls := make(chan Control)
-	result := command(ctx, Request{Command: "touch '" + marker + "'"}, controls, func(e Event) bool {
+	result := RunRequest(ctx, Request{Command: "touch '" + marker + "'"}, controls, func(e Event) bool {
 		if e.Type == "started" {
 			time.Sleep(50 * time.Millisecond)
 			if _, err := os.Stat(marker); !os.IsNotExist(err) {

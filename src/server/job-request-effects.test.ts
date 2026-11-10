@@ -1,12 +1,15 @@
 import { createServer, type ServerResponse } from "node:http"
 import { once } from "node:events"
 import { randomUUID } from "node:crypto"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
-import { jobProviderEffect } from "./job-effects"
+import { jobProviderEffect } from "./native-physical-test-support"
 import { decodeGoValues } from "$lib/server/core/go-values"
 
-const physical = vi.hoisted(() => ({ shell: vi.fn() }))
-vi.mock("$lib/server/integrations/shell-exec", () => ({ runCommand: physical.shell }))
+const directories: string[] = []
+const shellQuote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
 const retained: { id: string; receipt: unknown }[] = []
 const servers: ReturnType<typeof createServer>[] = []
 afterEach(async () => {
@@ -15,7 +18,7 @@ afterEach(async () => {
 		server.closeAllConnections()
 		await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
 	}
-	vi.resetAllMocks()
+	for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
 async function begin(effect: Record<string, unknown>) {
@@ -48,44 +51,43 @@ async function begin(effect: Record<string, unknown>) {
 it.each([undefined, 0, 123456])(
 	"passes the prepared shell request and retains its raw result, timeout=%s",
 	async (timeoutMs) => {
-		let finish!: () => void
 		const raw = {
 			stdout: "  raw stdout\n",
 			stderr: "raw stderr\n",
-			exitCode: 42,
+			// The existing Go process runner also served TS runCommand: OS
+			// cancellation keeps output but reports a null exit code. The native
+			// receipt tests separately retain the predecessor's late raw 42 result.
+			exitCode: null,
 			timedOut: false,
 			signal: null,
 			cancelled: true,
 		}
-		physical.shell.mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					finish = () => resolve(raw)
-				}),
-		)
+		const cwd = mkdtempSync(join(tmpdir(), "native-shell-request-"))
+		directories.push(cwd)
+		const source = `
+const fs = require("node:fs");
+process.on("SIGTERM", () => { process.stdout.write("  raw stdout\\n"); process.stderr.write("raw stderr\\n"); process.exit(42); });
+fs.appendFileSync("accepted", "x");
+fs.writeFileSync("started", JSON.stringify({cwd:process.cwd(),env:Object.fromEntries(["CLARA_USER_ID","CLARA_DATA_DIR","CLARA_APP_ROOT"].map(k=>[k,process.env[k]]))}));
+setInterval(()=>{},1000);
+`
+		const command = `exec ${shellQuote(process.execPath)} -e ${shellQuote(source)}`
+
 		const env = { CLARA_USER_ID: "user-1", CLARA_DATA_DIR: "/configured/data", CLARA_APP_ROOT: "/configured/app" }
 		const call = await begin({
 			kind: "shell",
-			command: "literal command",
-			cwd: "/configured/workspace",
+			command,
+			cwd,
 			timeoutMs,
 			env,
 		})
-		await vi.waitFor(() => expect(physical.shell).toHaveBeenCalledOnce())
-		const signal = (physical.shell.mock.calls[0][1] as { signal: AbortSignal }).signal
-		expect(physical.shell).toHaveBeenCalledExactlyOnceWith("literal command", {
-			cwd: "/configured/workspace",
-			timeoutMs,
-			env,
-			signal,
-		})
+		await vi.waitFor(() => expect(JSON.parse(readFileSync(join(cwd, "started"), "utf8"))).toEqual({ cwd, env }))
 		await jobProviderEffect({ command: "cancel", id: call.id })
-		expect(signal.aborted).toBe(true)
-		finish()
+
 		const reply = await call.outcome()
 		expect(reply.value).toEqual(raw)
 		expect(decodeGoValues(await jobProviderEffect(call.request))).toEqual(reply)
-		expect(physical.shell).toHaveBeenCalledOnce()
+		expect(readFileSync(join(cwd, "accepted"), "utf8")).toBe("x")
 	},
 )
 

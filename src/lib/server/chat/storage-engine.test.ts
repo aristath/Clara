@@ -1,4 +1,6 @@
-import { imageRenderArgs } from "../../../server/native-image-test-support"
+import { randomUUID } from "node:crypto"
+import { CLARA_DIR } from "../core/paths"
+import { nativeImageRenderArgs } from "../../../server/native-image-test-support"
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -11,16 +13,6 @@ import { ToolJobStore } from "../tools/jobs/store"
 import { startToolJobs, stopToolJobs } from "../tools/jobs/service"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { runWithUserContext, currentUserId } from "../core/users"
-const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("../../../server/native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
-})
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 import { recoverFileChats } from "./recovery"
 import { closeJobFiles } from "../tools/jobs/files"
 import { readCompactRecord, writeCompactRecord, compactSource } from "./compact-view"
@@ -98,14 +90,15 @@ it("retains unfinished canonical text and accepted actions on a cold restart", (
 })
 it("cancels accepted work after reverting its source without executing it or retaining removed context", async () => {
 	await runWithUserContext("reverted-source", async () => {
-		const files = chatStore()
+		const files = chatStore(),
+			marker = join(CLARA_DIR, `reverted-source-${randomUUID()}`)
 		fixtureSession(files, "chat")
 		const jobs = getToolJobStore()
 		const source = files.appendMessage("chat", "assistant", "Words being removed")!
 		const job = jobs.create({
 			name: "image_render",
 			callId: "pending",
-			args: imageRenderArgs("garden"),
+			args: { ...nativeImageRenderArgs(marker), prompt: "garden" },
 			owner: {
 				userId: currentUserId(),
 				sessionId: "chat",
@@ -119,11 +112,10 @@ it("cancels accepted work after reverting its source without executing it or ret
 		files.deleteMessage("chat", source.id)
 		expect(jobs.getMetadata(job.id)?.cancelRequested).toBe(true)
 		expect(readFileSync(files.path("chat"), "utf8")).not.toContain("Words being removed")
-		physical.image.mockResolvedValue({ ok: true, text: "Must not execute" })
 		try {
 			startToolJobs()
 			await vi.waitFor(() => expect(jobs.listMetadata()).toEqual([]), { timeout: 5000 })
-			expect(physical.image).not.toHaveBeenCalled()
+			expect(existsSync(marker)).toBe(false)
 			expect(files.read("chat")?.messages).toEqual([])
 			expect(readFileSync(files.path("chat"), "utf8")).not.toContain("garden")
 		} finally {

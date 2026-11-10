@@ -33,10 +33,14 @@ func (o *Owner) jobCallLocked(request *Object) *Object {
 }
 
 // PendingJobHistory collects one consistent snapshot of pending jobs and their
-// accepted child references. Callers must retain history when any source fails.
+// accepted child references. Nil roots selects every profile already observed
+// by this owner. Callers must retain history when any source fails.
 func (o *Owner) PendingJobHistory(roots []string) ([]any, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if roots == nil {
+		roots = o.jobs.Keys()
+	}
 	protected, seen := []any{}, map[string]bool{}
 	for _, root := range roots {
 		query := func(method string, args ...any) (any, error) {

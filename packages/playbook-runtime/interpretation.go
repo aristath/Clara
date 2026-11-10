@@ -41,15 +41,14 @@ func sliceText(s string, n int) string { return j.SliceUTF16(s, 0, n) }
 
 // Syntax failures retain the offending text so the host can expose its native SyntaxError.
 type syntaxFailure struct {
-	raw   string
-	cause error
+	raw string
 }
 
-func (e syntaxFailure) Error() string { return e.cause.Error() }
+func (e syntaxFailure) Error() string { return j.JSONSyntaxError(e.raw) }
 func parseJSON(s string) any {
 	v, e := j.Decode([]byte(s))
 	if e != nil {
-		panic(syntaxFailure{s, e})
+		panic(syntaxFailure{raw: s})
 	}
 	return v
 }

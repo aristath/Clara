@@ -55,6 +55,23 @@ func TestNativePlaybookHelperKeepsItsOneSecondShellTimeoutError(t *testing.T) {
 	}
 }
 
+func TestNativePlaybookWholeStepTimeoutKeepsItsCauseWhenShellTimeoutReturnsFirst(t *testing.T) {
+	f := nativeScriptFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("shell timeout requested inference") })
+	nativePlaybookProcessTransport(t, f.pump.x.handler, nil)
+	objectValue(f.request.Get("playbook")).Set("steps", []any{
+		j.New("id", "slow", "type", "shell", "label", "Slow Step", "timeout", 1, "config", j.New("command", "sleep 3", "timeout", 5)),
+		j.New("id", "after", "type", "shell", "config", j.New("command", "echo should-not-run")),
+	})
+	status, err := f.pump.runNative(t.Context(), f.request)
+	run := objectValue(f.call("getPlaybookRun", "run"))
+	if err != nil || status != "error" || run.Get("error") != "Step \"Slow Step\" failed: Step timed out after 1s" {
+		t.Fatal("physical timeout replaced its expired whole-step cause", status, err, run.Get("error"))
+	}
+	if step := f.call("getPlaybookStepOutput", "run", "after"); step != nil {
+		t.Fatal("whole-step timeout allowed a later action", step)
+	}
+}
+
 func TestNativePlaybookReadFailureKeepsFilesystemMetadata(t *testing.T) {
 	root := t.TempDir()
 	h := New(root, "", "user-1", nil)

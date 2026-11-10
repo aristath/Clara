@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { afterEach, expect, it, vi } from "vitest"
 import { MediaPublishedError } from "$lib/server/chat/media-records"
 import { decodeGoValues } from "$lib/server/core/go-values"
-import { jobProviderEffect } from "./job-effects"
+import { jobProviderEffect } from "./native-physical-test-support"
 
 const physical = vi.hoisted(() => ({ stitch: vi.fn(), frame: vi.fn(), get: vi.fn(), update: vi.fn(), edit: vi.fn() }))
 vi.mock("$lib/server/chat/video-frames", () => ({ stitchVideos: physical.stitch, extractVideoFrame: physical.frame }))
@@ -67,7 +67,7 @@ it.each(["stitch-videos", "extract-frame"])(
 			expect(wrapper).toHaveBeenCalledExactlyOnceWith(request.ids, false, "Literal α.mp4", signal)
 		else expect(wrapper).toHaveBeenCalledExactlyOnceWith("original-video", "middle", signal)
 		await jobProviderEffect({ command: "cancel", id: call.request.id })
-		expect(signal.aborted).toBe(true)
+		await vi.waitFor(() => expect(signal.aborted).toBe(true))
 		finish()
 		const reply = await call.outcome()
 		expect(reply.value).toEqual(raw)

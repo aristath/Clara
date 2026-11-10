@@ -38,6 +38,7 @@ current feature guide and inspect the actual operation's result.
 - [Playbook execution handoff](go-playbook-execution-handoff.md) — M4.1 ownership, callback migration and qualification status.
 - [Bundled helper handoff](go-playbook-helpers-handoff.md) — M4.3 native preparation, customized copies and qualification status.
 - [Generation orchestration handoff](go-generation-handoff.md) — M4.4 native providers, publication, reference cleanup and qualification status.
+- [Playbook supervisor handoff](go-playbook-supervisor-handoff.md) — M4.5 queue, storage and retained physical execution ownership; work in progress.
 - [Live run ownership handoff](go-live-runs-handoff.md) — native run state, activity, transports and qualification status.
 - [Native tool registry handoff](go-tool-registry-handoff.md) — M3.3 ownership, caller integration and remaining physical adapters.
 - [Saved tool results, checkpoints and recovery](go-result-recovery-handoff.md)

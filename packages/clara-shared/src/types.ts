@@ -489,6 +489,7 @@ export interface MCPServerConfig {
 }
 export type ToolPermissionProfileId = "chat" | "playbooks" | "inner_thought" | "inner_autonomy"
 export type ToolPermissionValue = "allow" | "deny"
+export type ToolExposureValue = "exposed" | "discoverable"
 export interface ToolPermissionProfileOption {
 	id: ToolPermissionProfileId
 	label: string
@@ -497,6 +498,7 @@ export interface ToolPermissionProfileOption {
 export interface ToolPermissionProfileSettings {
 	default: ToolPermissionValue
 	tools: Record<string, ToolPermissionValue>
+	exposure?: Record<string, ToolExposureValue>
 }
 export interface ToolPermissionsSettings {
 	profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>>

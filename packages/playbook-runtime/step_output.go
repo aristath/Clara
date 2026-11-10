@@ -58,7 +58,7 @@ func normalizeOutput(raw string) string {
 		candidate = j.Trim(s[start : end+1])
 	}
 	if !embedded && !strings.HasPrefix(j.Trim(candidate), "{") && !strings.HasPrefix(j.Trim(candidate), "[") {
-		panic(syntaxFailure{s, original})
+		panic(syntaxFailure{raw: s})
 	}
 	repaired, e := jsonrepair.Repair(repairText(candidate))
 	if e == nil {
@@ -66,7 +66,7 @@ func normalizeOutput(raw string) string {
 			return jsonText(value)
 		}
 	}
-	panic(syntaxFailure{s, original})
+	panic(syntaxFailure{raw: s})
 }
 func parseItems(raw, mode string) *Object {
 	items := []any{}

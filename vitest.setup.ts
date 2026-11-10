@@ -56,11 +56,15 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 			const address = script().endsWith("/core-owner-client.mjs")
 				? (JSON.parse(executable()) as { socketPath: string; path: string })
 				: undefined
-			const coreRequest = address?.path === "/_clara/auth" || address?.path === "/_clara/domains"
+			const nativeRequest = address?.path === "/_clara/effects"
+			const coreRequest = address?.path === "/_clara/auth" || address?.path === "/_clara/domains" || nativeRequest
 			const query = actual.createGoQuery(
 				() =>
 					coreRequest
-						? JSON.stringify({ socketPath: coreFixture.socketPath, path: address.path })
+						? JSON.stringify({
+								socketPath: nativeRequest ? owner.nativeSocketPath : coreFixture.socketPath,
+								path: address.path,
+							})
 						: executable(),
 				() => (coreRequest ? resolve("scripts/core-owner-client.mjs") : script()),
 			)
@@ -86,7 +90,8 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 					if (settings.songyaBaseUrl === undefined)
 						request = { ...request, settings: { ...settings, songyaBaseUrl: "http://127.0.0.1:1" } }
 				}
-				if (address?.path === "/_clara/domains") return { ...request, _testRoot: dirname(address.socketPath) }
+				if (address?.path === "/_clara/domains" || nativeRequest)
+					return { ...request, _testRoot: dirname(address.socketPath) }
 
 				return request
 			}
@@ -99,6 +104,8 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 							request.domain === "chat-background" ||
 							request.domain === "chat-execution" ||
 							request.domain === "playbook-execution" ||
+							request.domain === "playbook-application" ||
+							request.domain === "playbook-queue" ||
 							request.domain === "chat-queue" ||
 							request.domain === "live-runs" ||
 							request.domain === "automation-tool" ||

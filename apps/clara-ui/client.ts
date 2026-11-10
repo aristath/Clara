@@ -131,6 +131,7 @@ export {
 	normalizeToolPermissions,
 	defaultToolPermissionProfile,
 	toolPermissionFor,
+	toolExposureFor,
 	SOUL_CORE,
 	SOUL_SUBCONSCIOUS_CORE,
 	SOUL_MODULE_NAME,

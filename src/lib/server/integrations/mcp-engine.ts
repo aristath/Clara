@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto"
-import { join } from "node:path"
-import { appRoot } from "../core/app-root"
-import { createGoQuery, GoTransportError } from "../core/go-engine"
+import { GoTransportError } from "../core/go-engine"
+import { executionEffect, executionEffectAsync } from "../core/execution-client"
 
 interface State {
-	version: number
 	generations: { id: string }[]
 }
-export const mcpGenerationIds = () => new Set(state?.generations.map((g) => g.id))
+export const mcpGenerationIds = () =>
+	new Set(executionEffect<Reply<null>>("mcp", { op: "state" }).state.generations.map((g) => g.id))
 interface Reply<T> {
 	value: T
 	state: State
@@ -16,13 +15,7 @@ interface Reply<T> {
 	timeout?: boolean
 	outcomeUnknown?: boolean
 }
-const query = createGoQuery(
-	() => join(appRoot(), ".bin/mcp-client"),
-	() => join(appRoot(), "scripts/go-store-worker.mjs"),
-)
-let state: State | undefined
 function receive<T>(reply: Reply<T>): T {
-	if (!state || reply.state.version >= state.version) state = reply.state
 	if (reply.error)
 		throw Object.assign(new Error(reply.error), {
 			reason: reply.reason,
@@ -31,13 +24,13 @@ function receive<T>(reply: Reply<T>): T {
 		})
 	return reply.value
 }
-/** Control recovery restores connections and leases, never tool invocations. */
+/** Retry idempotent controls against the same retained owner. */
 export function mcpQuery<T>(op: string, fields: Record<string, unknown> = {}): T {
 	try {
-		return receive(query<Reply<T>>({ op, ...fields, state }))
+		return receive(executionEffect<Reply<T>>("mcp", { op, ...fields }))
 	} catch (error) {
 		if (!(error instanceof GoTransportError && error.recoverable)) throw error
-		return receive(query<Reply<T>>({ op, ...fields, state }))
+		return receive(executionEffect<Reply<T>>("mcp", { op, ...fields }))
 	}
 }
 export async function mcpQueryAsync<T>(
@@ -55,7 +48,7 @@ export async function mcpQueryAsync<T>(
 	}
 	signal?.addEventListener("abort", abort, { once: true })
 	try {
-		const work = () => query.async<Reply<T>>({ op, ...fields, requestId, state })
+		const work = () => executionEffectAsync<Reply<T>>("mcp", { op, ...fields, requestId })
 		let reply: Reply<T>
 		let deferred = false
 		for (;;) {

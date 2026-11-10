@@ -25,6 +25,7 @@ export default defineConfig({
 		alias: {
 			$lib: resolve(root, "src/lib"),
 			"@": resolve(root, "apps/clara-ui/src"),
+			"@clara/shared": resolve(root, "packages/clara-shared/src"),
 		},
 	},
 	ssr: {

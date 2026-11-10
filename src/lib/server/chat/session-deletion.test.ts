@@ -1,16 +1,14 @@
-import { imageRenderArgs } from "../../../server/native-image-test-support"
 import { controlledVideoBackend } from "../../../server/native-video-test-support"
 import { deleteChatSession } from "../../../server/test-conversation-api"
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
 import { existsSync, rmSync } from "node:fs"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { chatStore } from "./file-store"
-import { appendChatMessage, createChatSession, updateChatSession } from "./sessions"
+import { createChatSession } from "./sessions"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
-import { enqueueToolJob, cancelToolJob, startToolJobs, stopToolJobs } from "../tools/jobs/service"
-import type { ToolJob } from "../tools/jobs/model"
+import { cancelToolJob, startToolJobs, stopToolJobs } from "../tools/jobs/service"
 
-const physical = vi.hoisted(() => ({ image: vi.fn(), cancel: vi.fn<(id: string) => Promise<void>>() }))
+const physical = vi.hoisted(() => ({ cancel: vi.fn<(id: string) => Promise<void>>() }))
 const fixture = vi.hoisted(() => ({ directory: "" }))
 vi.mock("$lib/server/core/app-root", async (original) => {
 	const actual = await original<typeof import("$lib/server/core/app-root")>()
@@ -18,15 +16,6 @@ vi.mock("$lib/server/core/app-root", async (original) => {
 	fixture.directory = mediaTestApp(actual.appRoot())
 	return { ...actual, appRoot: () => fixture.directory }
 })
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("../../../server/native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
-})
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 let backend: Awaited<ReturnType<typeof controlledVideoBackend>>
 beforeAll(async () => {
 	backend = await controlledVideoBackend(
@@ -47,67 +36,8 @@ afterEach(async () => {
 	vi.resetAllMocks()
 })
 
-it.each([false, true])("removes the complete archived=%s file after an active action settles", async (archived) => {
-	await runWithUserContext(`delete-active-${archived}`, async () => {
-		const session = createChatSession("Delete this conversation")
-		if (archived) updateChatSession(session.id, { archived: true })
-		const message = appendChatMessage(session.id, "assistant", "Accepted action")!
-		const path = chatStore().path(session.id)
-		const stale = chatStore().read(session.id)!
-		let release!: () => void
-		const released = new Promise<void>((resolve) => {
-			release = resolve
-		})
-		let acknowledgeAbort!: () => void
-		const abortObserved = new Promise<void>((resolve) => {
-			acknowledgeAbort = resolve
-		})
-		const execute = physical.image.mockImplementation(async (_job: ToolJob, signal: AbortSignal) => {
-			await new Promise<void>((resolve) =>
-				signal.addEventListener(
-					"abort",
-					() => {
-						acknowledgeAbort()
-						resolve()
-					},
-					{ once: true },
-				),
-			)
-			await released
-			return { ok: false, text: "Cancelled without another external effect" }
-		})
-		releases.push(release)
-		await enqueueToolJob({
-			name: "image_render",
-			args: imageRenderArgs(),
-			callId: "accepted",
-			owner: {
-				userId: currentUserId(),
-				sessionId: session.id,
-				runId: "deletion-test",
-				messageId: message.id,
-				workspace: "/tmp",
-			},
-			resources: [],
-			dependencies: [],
-		})
-		await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce(), { timeout: 5000 })
-		const removed = deleteChatSession(session.id)
-		try {
-			await abortObserved
-			expect(existsSync(path)).toBe(true)
-		} finally {
-			release()
-		}
-		expect(await removed).toBe(true)
-		expect(existsSync(path)).toBe(false)
-		expect(chatStore().read(session.id)).toBeNull()
-		expect(() => chatStore().write(stale)).toThrow(/deleted|does not exist/)
-		expect(appendChatMessage(session.id, "assistant", "Late callback")).toBeNull()
-		expect(existsSync(path)).toBe(false)
-		expect(execute).toHaveBeenCalledOnce()
-	})
-})
+// Active and archived native-action deletion, stale writers and late callbacks
+// are covered by TestConversationDeleteKeepsActiveAndArchivedFilesUntilAcceptedActionSettles.
 
 it("shares an in-flight external cancellation and preserves the file until cancellation succeeds", async () => {
 	await runWithUserContext("delete-external", async () => {

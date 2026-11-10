@@ -6,11 +6,12 @@ import { createGoQuery, GoTransportError } from "./go-engine.ts"
 import { encodeGoValues, decodeGoValues, type SpecialNumber } from "./go-values.ts"
 import { CLARA_DIR } from "./paths.ts"
 import { currentUserId } from "./users.ts"
+import { executionEffect } from "./execution-client.ts"
 
 export let executionHostIdentity = ""
-/** Only the long-lived execution server binds the lifetime of unlock grants. */
+/** Unlock grants and effects belong to the actual surviving native lifetime. */
 export function registerExecutionHost(): void {
-	executionHostIdentity ||= randomUUID()
+	executionHostIdentity = executionEffect<{ host: string }>("jobProvider", { command: "list" }).host
 }
 
 export interface ConversationObservation {
@@ -72,39 +73,11 @@ export const domainTransport = createGoQuery(
 	() => JSON.stringify(domainOwnerAddress()),
 	() => join(appRoot(), "scripts/core-owner-client.mjs"),
 )
-interface AgendaObservation {
-	automations?: Record<string, unknown>
-	automationRecords?: Record<string, Record<string, boolean>>
-	owner: string
-	version: number
-	eventRecords: Record<string, number[]>
-	todoRecords: Record<string, Record<string, boolean>>
-	events: Record<string, unknown>
-	todos: Record<string, unknown>
+interface RetainedObservations extends Partial<DomainReply<unknown>> {
+	active: Record<string, unknown>[]
+	liveRuns?: LiveRunObservation[]
 }
-let agenda: AgendaObservation | undefined
-interface MediaObservation {
-	owner: string
-	version: number
-	directories: Record<string, unknown>
-}
-let media: MediaObservation | undefined
-let chatCompaction: { owner: string; version: number } | undefined
-let chatQueue: { owner: string; version: number } | undefined
-let sessionSummaries: { version: number; records: unknown } | undefined
-let conversation: ConversationObservation | undefined
-const liveRuns = new Map<string, LiveRunObservation>()
-let definitionSources: DomainReply<unknown>["definitionSources"]
-let source: unknown
-let observation: Observation | undefined
-const active = new Map<string, Record<string, unknown>>()
 const preparingSettings = new Map<string, Promise<void>>()
-
-function rememberLiveRun(state: LiveRunObservation) {
-	const key = `${state.userId}:${state.id}`
-	const previous = liveRuns.get(key)
-	if (!previous || state.version >= previous.version) liveRuns.set(key, state)
-}
 
 // Concurrent HTTP connections may arrive out of order. Preserve this caller's
 // issue order until Go has reserved each save; Go owns publication and recovery.
@@ -142,112 +115,50 @@ export function domainObservations(
 		pending?: Record<string, unknown>
 		settled?: string
 		lookupCall?: string
+		ackOnly?: boolean
+		fields?: string[]
 	},
 ) {
-	if (state && !state.lookupCall) {
-		remember({
-			result: undefined,
-			source: state.source,
-			definitionSources: state.definitionSources,
-			observation: state.observation,
-			agenda: state.agenda,
-			media: state.media,
-			chatCompaction: state.chatCompaction,
-			chatQueue: state.chatQueue,
-		})
-		if (state.pending && typeof state.pending.callId === "string") {
-			// A delayed registration cannot replace an accepted native reply,
-			// including the raw model result retained before its presentation.
-			const previous = active.get(state.pending.callId)
-			const model = previous?.nativeModel as { operation?: unknown; reply?: unknown } | undefined
-			const nextModel = state.pending.nativeModel as typeof model
-			const olderModel =
-				model?.reply && (!nextModel || (nextModel.operation === model.operation && !nextModel.reply))
-			if (state.pending.completed || (!previous?.completed && !olderModel))
-				active.set(state.pending.callId, state.pending)
-		}
-		if (state.settled) active.delete(state.settled)
-		if (state.sessionSummaries && (!sessionSummaries || state.sessionSummaries.version >= sessionSummaries.version))
-			sessionSummaries = state.sessionSummaries
-		if (state.conversation && (!conversation || state.conversation.version >= conversation.version))
-			conversation = state.conversation
-		if (state.liveRun) rememberLiveRun(state.liveRun)
-	}
-	const checkpoint = state?.lookupCall
-		? {}
-		: {
-				source,
-				definitionSources,
-				observation,
-				agenda,
-				media,
-				chatCompaction,
-				chatQueue,
-				conversation,
-				sessionSummaries,
-				liveRuns: [...liveRuns.values()],
-			}
-	const selected = state?.lookupCall ? active.get(state.lookupCall) : undefined
-	return { ...checkpoint, active: state?.lookupCall ? (selected ? [selected] : []) : [...active.values()] }
-}
-
-function newerObservation(
-	incoming: { owner: string; version: number },
-	previous: { owner: string; version: number } | undefined,
-) {
-	if (!previous) return true
-	if (incoming.owner === previous.owner) return incoming.version >= previous.version
-	const born = Number(incoming.owner.split(":")[1]),
-		before = Number(previous.owner.split(":")[1])
-	return !(Number.isFinite(before) && born < before)
+	return executionEffect<RetainedObservations>("domainObservations", state)
 }
 
 function remember<T>(reply: DomainReply<T>): DomainReply<T> {
 	decodeGoValues(reply)
-	if (reply.liveRun) rememberLiveRun(reply.liveRun)
-	if (reply.conversation && (!conversation || reply.conversation.version >= conversation.version))
-		conversation = reply.conversation
-	if (reply.sessionSummaries && (!sessionSummaries || reply.sessionSummaries.version >= sessionSummaries.version))
-		sessionSummaries = reply.sessionSummaries
-	// Native source fields are positive observations. Earlier root-only replies
-	// cannot erase a child identity learned by a later operation.
-	if (reply.source) source = { ...reply.source, ...(source as object) }
-	if (reply.definitionSources && newerObservation(reply.definitionSources, definitionSources))
-		definitionSources = reply.definitionSources
-	if (reply.agenda) {
-		const incoming = reply.agenda as AgendaObservation
-		if (newerObservation(incoming, agenda)) {
-			agenda = {
-				...incoming,
-				automations: { ...incoming.automations, ...agenda?.automations },
-				automationRecords: { ...agenda?.automationRecords, ...incoming.automationRecords },
-				events: { ...incoming.events, ...agenda?.events },
-				todos: { ...incoming.todos, ...agenda?.todos },
-			}
-		}
-	}
-	if (reply.media) {
-		const incoming = reply.media as MediaObservation
-		if (newerObservation(incoming, media))
-			media = { ...incoming, directories: { ...media?.directories, ...incoming.directories } }
-	}
-	if (reply.chatQueue) {
-		const incoming = reply.chatQueue as { owner: string; version: number }
-		if (newerObservation(incoming, chatQueue)) chatQueue = incoming
-	}
-	if (reply.chatCompaction) {
-		const incoming = reply.chatCompaction as { owner: string; version: number }
-		if (newerObservation(incoming, chatCompaction)) chatCompaction = incoming
-	}
-	if (reply.observation) {
-		const incoming = reply.observation
-		if (newerObservation(incoming, observation)) observation = incoming
-	}
-
+	const {
+		source,
+		definitionSources,
+		observation,
+		agenda,
+		media,
+		chatCompaction,
+		chatQueue,
+		conversation,
+		sessionSummaries,
+		liveRun,
+	} = reply
+	domainObservations({
+		source,
+		definitionSources,
+		observation,
+		agenda,
+		media,
+		chatCompaction,
+		chatQueue,
+		conversation,
+		sessionSummaries,
+		liveRun,
+		ackOnly: true,
+	})
 	return reply
 }
 
 function input(request: Record<string, unknown>) {
+	const fields = ["source", "definitionSources"]
+	if (request.domain === "settings") fields.push("observation")
+	if (request.domain === "conversation-tool") fields.push("conversation", "sessionSummaries")
+	const { source, definitionSources, observation, conversation, sessionSummaries } = domainObservations({
+		fields,
+	})
 	return encodeGoValues({
 		...request,
 		source,
@@ -276,14 +187,15 @@ export async function domainQueryAsync<T>(
 	try {
 		for (;;) {
 			signal?.throwIfAborted()
-			active.set(callId, input(request))
+			const prepared = input(request)
+			domainObservations({ pending: prepared, ackOnly: true })
 			try {
-				const reply = remember(await domainTransport.async<DomainReply<T>>(input(request), signal))
+				const reply = remember(await domainTransport.async<DomainReply<T>>(prepared, signal))
 				if (!reply.next) return reply
 				if (reply.next.op === "publish") admission?.release()
 				request = { ...reply.next, callId }
-				active.set(callId, input(request))
 				if (reply.delay) {
+					domainObservations({ pending: input(request), ackOnly: true })
 					deferred?.()
 					await sleep(reply.delay, undefined, { signal })
 				}
@@ -293,15 +205,18 @@ export async function domainQueryAsync<T>(
 				// An async owner can mirror an accepted continuation while this
 				// transport is awaiting its reply. Keep that newer native receipt.
 
-				request = { ...snapshot(active.get(callId) ?? request), recovering: true }
-				active.set(callId, input(request))
+				request = {
+					...snapshot(domainObservations({ lookupCall: callId }).active[0] ?? request),
+					recovering: true,
+				}
+				domainObservations({ pending: input(request), ackOnly: true })
 				deferred?.()
 				await sleep(250, undefined, { signal })
 			}
 		}
 	} finally {
 		admission?.release()
-		active.delete(callId)
+		domainObservations({ settled: callId, ackOnly: true })
 	}
 }
 
@@ -311,12 +226,15 @@ export function domainQuery<T>(request: Record<string, unknown>): DomainReply<T>
 	let retained = false
 	try {
 		for (;;) {
-			active.set(callId, input(request))
-			const reply = remember(domainTransport<DomainReply<T>>(input(request)))
+			const prepared = input(request)
+			domainObservations({ pending: prepared, ackOnly: true })
+			const reply = remember(domainTransport<DomainReply<T>>(prepared))
 			if (!reply.next) return reply
 			request = { ...reply.next, callId }
-			active.set(callId, input(request))
-			if (reply.delay) throw new GoTransportError("Operation retained while its original storage recovers")
+			if (reply.delay) {
+				domainObservations({ pending: input(request), ackOnly: true })
+				throw new GoTransportError("Operation retained while its original storage recovers")
+			}
 		}
 	} catch (error) {
 		if (error instanceof GoTransportError && error.recoverable) {
@@ -327,6 +245,6 @@ export function domainQuery<T>(request: Record<string, unknown>): DomainReply<T>
 		}
 		throw error
 	} finally {
-		if (!retained) active.delete(callId)
+		if (!retained) domainObservations({ settled: callId, ackOnly: true })
 	}
 }

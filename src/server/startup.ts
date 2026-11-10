@@ -7,7 +7,6 @@ import { stopChatRuns } from "$lib/server/chat/run-state"
 import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
 import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
-import { lightingController } from "$lib/server/lighting/engine"
 import { errorMessage } from "@clara/shared"
 import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
 import { startInnerVoice, stopInnerVoice } from "$lib/server/inner-voice/service"
@@ -26,9 +25,8 @@ import { configureDefaultBreathing, shutdownBreathing } from "$lib/server/integr
 
 import { startChatMessageQueue, stopChatMessageQueue } from "$lib/server/chat/message-queue"
 import { startToolJobs, stopToolJobs } from "$lib/server/tools/jobs/service"
-import { ensurePlaybookQueueStarted, stopPlaybookQueue } from "$lib/server/playbooks/queue-worker"
-import { startPlaybookCleanup, stopPlaybookCleanup } from "$lib/server/playbooks/cleanup"
 import { startPushDelivery, stopPushDelivery } from "$lib/server/notifications/lifecycle"
+import { drainPlaybookQueue } from "$lib/server/playbooks/queue-worker"
 
 let started = false
 
@@ -63,14 +61,11 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	startAutomationRuntime()
 	startCalendarSync()
 	startSoulUpdate()
-	void ensurePlaybookQueueStarted()
-		.then(startPlaybookCleanup)
-		.catch((err: unknown) => console.error("Failed to start task queue:", errorMessage(err)))
 	startMobileAccess(corePort)
 }
 
 /** All process-owned services are stopped here; integrations never exit the process. */
-export async function stopBackgroundServices(): Promise<void> {
+export async function stopBackgroundServices(playbooksDrained: () => void): Promise<void> {
 	const attempt = (stop: () => unknown): Promise<unknown> => {
 		try {
 			return Promise.resolve(stop())
@@ -81,8 +76,6 @@ export async function stopBackgroundServices(): Promise<void> {
 	// Invoke quiescence synchronously before aborting or awaiting active work.
 	const quiescing = [
 		stopPushDelivery,
-		stopPlaybookCleanup,
-		stopPlaybookQueue,
 		stopChatMessageQueue,
 		stopChatCompaction,
 		stopMemoryRecall,
@@ -95,6 +88,11 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopInnerVoice,
 		stopFollowUps,
 	].map(attempt)
+	const quiesced = await Promise.allSettled(quiescing)
+	// Accepted playbooks may still need tools, models and the private callbacks.
+	// Freeze their public roots and finish them before stopping those facilities.
+	await drainPlaybookQueue()
+	playbooksDrained()
 	const workers = [
 		stopChatRuns,
 		stopToolJobs,
@@ -103,10 +101,9 @@ export async function stopBackgroundServices(): Promise<void> {
 		shutdownAudioPlayback,
 		shutdownSoundPlayback,
 		shutdownBreathing,
-		() => lightingController.shutdown(),
 		stopMobileAccess,
 	].map(attempt)
-	const results = await Promise.allSettled([...quiescing, ...workers])
+	const results = [...quiesced, ...(await Promise.allSettled(workers))]
 	const integrations = await Promise.allSettled(
 		[shutdownPool, shutdownPlaybackMeter, shutdownInputMeter].map(attempt),
 	)

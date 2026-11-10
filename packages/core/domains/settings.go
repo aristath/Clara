@@ -48,6 +48,11 @@ func (h *Handler) callback(ctx context.Context, action, user string, args any) (
 	if h.effect == nil {
 		return nil, failure{503, "Execution Core is temporarily unavailable"}
 	}
+	// Native publishers discard observation-update replies. Confirm the write
+	// without serializing every unrelated invocation; reads keep their contract.
+	if q := objectValue(args); action == "domainObservations" && q != nil && len(q.Keys()) > 0 && !q.Has("lookupCall") {
+		args = q.Copy().Merge(j.New("ackOnly", true))
+	}
 	if observation, ok := ctx.Value(executionObservationKey{}).(context.Context); ok {
 		watching, cancel := context.WithCancelCause(ctx)
 		stop := context.AfterFunc(observation, func() { cancel(context.Cause(observation)) })

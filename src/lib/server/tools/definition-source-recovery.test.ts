@@ -1,6 +1,6 @@
-import { mkdirSync, renameSync, rmSync } from "node:fs"
+import { existsSync, readFileSync, mkdirSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import { CLARA_DIR, PLAYBOOKS_DIR } from "../core/paths"
 import { ensureUserFolderCopy, deleteFolderPlaybookFile, writeFolderPlaybookFile } from "../playbooks/folder-files"
 import { playbookContentHash } from "../playbooks/hash"
@@ -9,6 +9,19 @@ import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/tes
 import { builtinToolDefinition } from "./native-registry"
 import { getBuiltinToolDefinitions } from "./registry"
 import { callTestTool } from "./native-tool-test-support"
+import { settingsMutation } from "../core/settings-engine"
+import { nativeRuntime } from "../../../server/native-playbook-test-support"
+
+beforeEach(async () => {
+	await settingsMutation("save-device", {
+		value: {
+			defaultModel: "controlled-no-model",
+			llmBaseUrl: "http://127.0.0.1:1/v1",
+			mcpServers: [],
+			memoryContext: { enabled: false },
+		},
+	})
+})
 
 it("retains copied schema observations across actual Core loss and honors canonical deletion", async () => {
 	const id = "generate-clara-video"
@@ -63,38 +76,16 @@ it("rejects replacement of an observed copied folder and recovers when the origi
 	expect(deletePlaybook(id)).toBe(true)
 })
 
-const physical = vi.hoisted(() =>
-	vi.fn<
-		(
-			...args: Parameters<typeof import("../../../server/tool-playbook-effect").manualPlaybookEffect>
-		) => Promise<unknown>
-	>(),
-)
-const manual = vi.hoisted(() =>
-	vi.fn<
-		(
-			effect: { playbookId: string; inputs: Record<string, unknown> },
-			job: unknown,
-			signal: AbortSignal,
-		) => Promise<unknown>
-	>(),
-)
-vi.mock("../../../server/tool-playbook-effect", () => ({
-	manualPlaybookEffect: (
-		effect: Parameters<typeof import("../../../server/tool-playbook-effect").manualPlaybookEffect>[0],
-		job: Parameters<typeof import("../../../server/tool-playbook-effect").manualPlaybookEffect>[1],
-		signal: AbortSignal,
-	) => (effect.queue ? physical : manual)(effect, job, signal),
-}))
-
 it("keeps an admitted generation pending while its copied schema is repaired across Core loss", async () => {
 	const { domainObservations } = await import("../core/domain-client")
 	const id = "generate-clara-video"
 	const directory = ensureUserFolderCopy(id)
 	builtinToolDefinition("generate_video")
-	physical.mockReset().mockResolvedValue({
-		output: JSON.stringify({ type: "playbook-result", result: { ok: true, text: "Recovered video" } }),
-	})
+	writeFolderPlaybookFile(
+		id,
+		"playbook.js",
+		'const fs=require("node:fs");fs.appendFileSync(playbook.dir+"/admitted","x");await finish({ok:true,text:"Recovered video"});',
+	)
 	await enableTestCoreEffects(CLARA_DIR)
 	const path = join(directory, "tools.json")
 	renameSync(path, path + ".held")
@@ -107,13 +98,13 @@ it("keeps an admitted generation pending while its copied schema is repaired acr
 				timeout: 2000,
 			})
 			.toBe(true)
-		expect(physical).not.toHaveBeenCalled()
+		expect(existsSync(join(directory, "admitted"))).toBe(false)
 		await restartTestCoreOwner()
-		expect(physical).not.toHaveBeenCalled()
+		expect(existsSync(join(directory, "admitted"))).toBe(false)
 		renameSync(path + ".held", path)
 		restored = true
 		expect(await running).toMatchObject({ ok: true, text: "Recovered video" })
-		expect(physical).toHaveBeenCalledTimes(1)
+		expect(readFileSync(join(directory, "admitted"), "utf8")).toBe("x")
 	} finally {
 		if (!restored) renameSync(path + ".held", path)
 		await running.catch(() => undefined)
@@ -262,7 +253,11 @@ it("retains a named manual run while its copied metadata is unavailable", async 
 		"playbook.json",
 		JSON.stringify({ name: "Custom pending workflow", verbatimInputs: ["custom"] }),
 	)
-	manual.mockReset().mockResolvedValue({ run: { id: "accepted-source-run", playbookId: id, status: "succeeded" } })
+	writeFolderPlaybookFile(
+		id,
+		"playbook.js",
+		'const fs=require("node:fs");fs.appendFileSync(playbook.dir+"/admitted","x");await finish({ok:true,text:"Recovered manual"});',
+	)
 	await enableTestCoreEffects(CLARA_DIR)
 	const held = join(PLAYBOOKS_DIR, ".held-run-source")
 	renameSync(directory, held)
@@ -283,13 +278,19 @@ it("retains a named manual run while its copied metadata is unavailable", async 
 				{ timeout: 2000 },
 			)
 			.toBe(true)
-		expect(manual).not.toHaveBeenCalled()
+		expect(existsSync(join(held, "admitted"))).toBe(false)
 		await restartTestCoreOwner()
 		renameSync(held, directory)
 		restored = true
-		expect(await running).toMatchObject({ ok: true, data: { runId: "accepted-source-run", status: "succeeded" } })
-		expect(manual).toHaveBeenCalledTimes(1)
-		expect(manual.mock.calls[0][0]).toMatchObject({ playbookId: id, inputs: { custom: "~/literal custom input" } })
+		const result = await running
+		expect(result).toMatchObject({ ok: true, data: { status: "succeeded" } })
+		expect(readFileSync(join(directory, "admitted"), "utf8")).toBe("x")
+		if (!result || typeof result === "string") throw new Error("Expected a structured run result")
+		expect(nativeRuntime.getPlaybookRun(String(result.data?.runId))).toMatchObject({
+			playbookId: id,
+			inputs: { custom: "~/literal custom input" },
+			status: "succeeded",
+		})
 	} finally {
 		if (!restored) renameSync(held, directory)
 		await running.catch(() => undefined)

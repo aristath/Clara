@@ -122,3 +122,40 @@ func TestToolPolicyTypeScriptPredecessor(t *testing.T) {
 		})
 	}
 }
+
+func TestExposedToolsStillRequireAccessAndDoNotExposeTheirWholeFamily(t *testing.T) {
+	name, other := "mcp__example__lookup", "mcp__example__write"
+	profile := New("default", "allow", "tools", New(), "exposure", New(name, "exposed"))
+	q := New("command", "visible", "scope", New("profile", "chat", "settings", New("toolPermissions", New("profiles", New("chat", profile)))), "bindings", []any{
+		New("name", name, "catalog", New("source", "mcp", "serverName", "example", "category", "MCP")),
+		New("name", other, "catalog", New("source", "mcp", "serverName", "example", "category", "MCP")),
+	}, "servers", []any{New("name", "example")}, "handles", []any{New("name", "example")})
+	a := &autonomyRequest{q: q}
+	visible, err := a.toolPolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := arr(obj(visible).Get("names")); len(names) != 1 || names[0] != name {
+		t.Fatal(string(Encode(visible)))
+	}
+	q.Set("command", "complete")
+	q.Set("called", []any{name})
+	complete, err := a.toolPolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if used := arr(obj(complete).Get("used")); len(used) != 1 || used[0] != name {
+		t.Fatal("direct call exposed unrelated tools", string(Encode(complete)))
+	}
+	obj(profile.Get("tools")).Set(name, "deny")
+	q.Set("command", "visible")
+	visible, err = a.toolPolicy()
+	if err != nil || len(arr(obj(visible).Get("names"))) != 0 {
+		t.Fatal("exposure granted permission", visible, err)
+	}
+	q.Set("command", "authorize")
+	q.Set("name", name)
+	if _, err := a.toolPolicy(); err == nil {
+		t.Fatal("denied exposed tool was callable")
+	}
+}

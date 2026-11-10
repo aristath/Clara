@@ -11,7 +11,7 @@ import { settingsMutation } from "../core/settings-engine"
 import type { MediaGenerationJob, MediaGenerationCatalog, MediaGenerationRequest } from "@clara/shared"
 import { userDataDir } from "../core/users"
 import { loadDeviceSettings } from "../core/settings"
-import { getAppHandle } from "../core/app-store"
+import { nativeRuntime } from "../../../server/native-playbook-test-support"
 import { domainTransport, domainQueryAsync, executionHostIdentity, domainObservations } from "../core/domain-client"
 import { GoTransportError, decodeGoReply } from "../core/go-engine"
 import { interceptTestCoreEffect, restartTestCoreOwner } from "../../../server/test-core-owner"
@@ -222,7 +222,7 @@ it("prepares creation options and admits a canonical Go queue job", async () => 
 		() =>
 			expect(
 				existsSync(join(imageDirectory, "hold-entered")),
-				JSON.stringify({ runs: getAppHandle().listPlaybookRuns(), failures: fixture.failures }),
+				JSON.stringify({ runs: nativeRuntime.listPlaybookRuns(), failures: fixture.failures }),
 			).toBe(true),
 		{ timeout: 3000 },
 	)
@@ -289,7 +289,7 @@ it("owns the public catalog and creation routes, isolates profiles and stops the
 						stage,
 					})),
 					queue: readPlaybookQueueRuntimeState(),
-					runs: getAppHandle().listPlaybookRuns(),
+					runs: nativeRuntime.listPlaybookRuns(),
 				}),
 			).toBe(true),
 		{ timeout: 3000 },
@@ -373,7 +373,7 @@ it("recovers an accepted public creation after Core death and a lost HTTP reply 
 							stage,
 						})),
 						queue: readPlaybookQueueRuntimeState(),
-						runs: getAppHandle().listPlaybookRuns(),
+						runs: nativeRuntime.listPlaybookRuns(),
 					}),
 				).toBe(true),
 			{ timeout: 3000 },

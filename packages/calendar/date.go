@@ -248,6 +248,14 @@ func resolveWall(wall time.Time, loc *time.Location, shiftGap bool) (time.Time, 
 	}
 	return time.Time{}, fmt.Errorf("date is not a valid local time in %s", loc)
 }
+
+// ResolveLocalTime interprets wall's clock fields in loc. Overlapping hours use
+// the earlier instant; missing hours shift forward. Callers supply the location
+// explicitly, including a host location without an IANA name.
+func ResolveLocalTime(wall time.Time, loc *time.Location) (time.Time, error) {
+	wall = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), wall.Nanosecond(), time.UTC)
+	return resolveWall(wall, loc, true)
+}
 func dateFrom(t time.Time, template Date) Date {
 	loc := t.Location()
 	if loc.String() != template.Zone {

@@ -1,4 +1,5 @@
-import { imageRenderArgs } from "./native-image-test-support"
+import { nativeImageRenderArgs } from "./native-image-test-support"
+import { executionEffect } from "$lib/server/core/execution-client"
 import { WebSocket } from "ws"
 import { LIVE_PROTOCOL } from "@clara/shared"
 import { beforeAll, afterAll, expect, it, vi } from "vitest"
@@ -13,12 +14,6 @@ import { enqueueToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession } from "$lib/server/chat/file-test-support"
-const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("./native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
-})
 vi.mock("$lib/server/display/client", async (original) => ({
 	...(await original<typeof import("$lib/server/display/client")>()),
 	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
@@ -40,8 +35,8 @@ beforeAll(async () => {
 		}),
 	)
 	writeFileSync(join(SHARED_DIR, "service-auth.json"), JSON.stringify({ token: fixtureServiceToken }))
-	core = await startClaraServer({ backgroundServices: false, log: false })
 	front = await startTestGoHost(CLARA_DIR)
+	core = await startClaraServer({ backgroundServices: false, log: false })
 	expect(
 		front.remoteUrl,
 		"fixture needs a local non-loopback address to exercise real remote peer provenance",
@@ -78,18 +73,15 @@ it("keeps the real execution owner and resource lease alive across a Go crash an
 	const store = getToolJobStore()
 	fixtureSession(chatStore(), "execution-fixture")
 	const source = chatStore().appendMessage("execution-fixture", "assistant", "Accepted fixture work")!
-	let release!: () => void
-	const held = new Promise<void>((resolve) => {
-		release = resolve
-	})
-	const execute = physical.image.mockImplementation(async () => {
-		await held
-		return { ok: true, text: "accepted fixture output" }
-	})
+	const marker = join(CLARA_DIR, "native-generation-effects")
+	const gate = join(CLARA_DIR, "native-generation-continue")
+	const args = nativeImageRenderArgs(marker, gate)
+	const release = () => writeFileSync(gate, "continue")
+	const effects = () => (existsSync(marker) ? readFileSync(marker, "utf8").length : 0)
 	const makeJob = (callId: string) =>
 		enqueueToolJob({
 			name: "image_render",
-			args: imageRenderArgs(),
+			args,
 			callId,
 			owner: {
 				userId: "user-1",
@@ -103,9 +95,10 @@ it("keeps the real execution owner and resource lease alive across a Go crash an
 		})
 	try {
 		const accepted = await makeJob("accepted")
-		await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce(), { timeout: 5000 })
+		await vi.waitFor(() => expect(effects()).toBe(1), { timeout: 5000 })
 		const waiting = await makeJob("waiting-for-same-resource")
 		expect(store.get(waiting.id)?.status).toBe("queued")
+		const nativeOwner = executionEffect<{ host: string }>("jobProvider", { command: "list" }).host
 		const owner = process.pid,
 			oldFront = front.pid,
 			originalURL = front.url
@@ -113,16 +106,17 @@ it("keeps the real execution owner and resource lease alive across a Go crash an
 		expect(front.pid).not.toBe(oldFront)
 		expect(front.url).toBe(originalURL)
 		expect(process.pid).toBe(owner)
+		expect(executionEffect<{ host: string }>("jobProvider", { command: "list" }).host).toBe(nativeOwner)
 		expect(store.get(accepted.id)?.status).toBe("running")
 		expect(store.get(waiting.id)?.status).toBe("queued")
-		expect(execute).toHaveBeenCalledOnce()
+		expect(effects()).toBe(1)
 		const response = await request("/api/sessions", { "x-clara-service-token": fixtureServiceToken })
 		expect(response.status).toBe(200)
 		await response.json()
 		release()
 		expect((await waitForToolJob(accepted.id, undefined, 5000)).data?.asset_id).toBe(accepted.id)
 		expect((await waitForToolJob(waiting.id, undefined, 5000)).ok).toBe(true)
-		expect(execute).toHaveBeenCalledTimes(2)
+		expect(effects()).toBe(2)
 	} finally {
 		release()
 		await stopToolJobs()

@@ -104,20 +104,17 @@ beforeAll(async () => {
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
-	expect(
-		(
-			await context.request.post("/api/settings/device", {
-				data: {
-					defaultModel: "e2e-model",
-					llmApiKey: "fixture",
-					contextSize: 262144,
-					llmBaseUrl: modelServer.baseUrl,
-					memoryContext: { enabled: false },
-					mcpServers: [],
-				},
-			})
-		).ok(),
-	).toBe(true)
+	const configured = await context.request.post("/api/settings/device", {
+		data: {
+			defaultModel: "e2e-model",
+			llmApiKey: "fixture",
+			contextSize: 262144,
+			llmBaseUrl: modelServer.baseUrl,
+			memoryContext: { enabled: false },
+			mcpServers: [],
+		},
+	})
+	expect(configured.ok(), await configured.text()).toBe(true)
 	page = await context.newPage()
 	page.on("pageerror", (error) => console.error("Chat browser:", error.message))
 	await page.addInitScript(() => {
@@ -507,11 +504,11 @@ it("waits for the first retained run observation without losing retries or steer
 	expect(
 		(await other.request.post("/api/auth/login", { data: { userId: "retained-observer", pin: "0000" } })).ok(),
 	).toBe(true)
-	const { domainEffects } = await import("./domain-effects")
-	const original = domainEffects.domainObservations.bind(domainEffects)
+	const native = await import("./native-observation-test-support")
+	const original = native.nativeObservation
 	let released = false,
 		attempts = 0
-	const retention = vi.spyOn(domainEffects, "domainObservations").mockImplementation((args) => {
+	const retention = vi.spyOn(native, "nativeObservation").mockImplementation((args) => {
 		const run = (args as { liveRun?: { sessionId: string; status: string } } | undefined)?.liveRun
 		if (!released && run?.sessionId === sessionId && run.status === "running") {
 			attempts++

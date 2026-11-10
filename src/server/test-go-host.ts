@@ -5,6 +5,7 @@ import { networkInterfaces, tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import runtime from "$lib/server/core/runtime-config"
 import { appRoot } from "$lib/server/core/app-root"
+import { startCoreTestOwner } from "./test-core-owner"
 
 /** Real Go process and disposable configuration, sharing only fixture data. */
 export async function startTestGoHost(
@@ -48,6 +49,7 @@ export async function startTestGoHost(
 	const controlledClock = options.controlledClock === true
 	let port = options.port ?? 0
 	let child: ChildProcess
+	const execution = await startCoreTestOwner(spawn, claraDirectory)
 	const remote = Object.values(networkInterfaces())
 		.flat()
 		.find((address) => address?.family === "IPv4" && !address.internal)?.address
@@ -94,6 +96,7 @@ export async function startTestGoHost(
 				}
 			})
 		})
+		await execution.observeCore(child.pid!)
 	}
 	async function stop(signal: NodeJS.Signals) {
 		if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return
@@ -105,6 +108,7 @@ export async function startTestGoHost(
 		await launch()
 	} catch (error) {
 		await stop("SIGKILL")
+		await execution.close()
 		rmSync(directory, { recursive: true, force: true })
 		throw error
 	}
@@ -125,6 +129,7 @@ export async function startTestGoHost(
 		async close() {
 			try {
 				await stop("SIGTERM")
+				await execution.close()
 			} finally {
 				rmSync(directory, { recursive: true, force: true })
 			}

@@ -125,16 +125,6 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if effect.Get("kind") == "audio-request" || effect.Get("kind") == "audio-capture" {
 				return h.audioEffectOutcome(ctx, q, outcome)
 			}
-			if effect.Get("kind") == "json-error" && q.Get("stage") == "json-error" {
-				if outcome.Get("error") != nil {
-					return h.retainToolReply(ctx, q, outcome.Copy())
-				}
-				message := stringValue(outcome.Get("result"))
-				if message == "" {
-					message = "Invalid JSON"
-				}
-				return h.retainToolReply(ctx, q, j.New("error", message, "name", "SyntaxError"))
-			}
 			if effect.Get("kind") == "presence-dates" {
 				if outcome.Get("error") != nil {
 					return h.retainToolReply(ctx, q, outcome.Copy())
@@ -514,10 +504,7 @@ func (h *Handler) prepareInvocationPaths(ctx context.Context, q *j.Object) *j.Ob
 // provider handle or new result ledger.
 func (h *Handler) retainToolReply(ctx context.Context, input, reply *j.Object) *j.Object {
 	if syntax, ok := reply.Get("syntax").(string); ok {
-		// Retain the actual failed read before asking the remaining JS host for
-		// its diagnostic. Repair or replacement must not read different bytes.
-		next := input.Copy().Merge(j.New("stage", "json-error", "settling", true, "effect", j.New("kind", "json-error", "text", syntax)))
-		reply = reply.Without("syntax", "error", "result").Merge(j.New("next", next))
+		reply = reply.Without("syntax", "result").Merge(j.New("error", j.JSONSyntaxError(syntax), "name", "SyntaxError"))
 	}
 	if codec := objectValue(reply.Get("codec")); codec != nil && reply.Get("dates") != nil {
 		next := input.Copy().Merge(j.New("stage", "presence-dates", "pending", codec, "effect", j.New("kind", "presence-dates", "dates", reply.Get("dates"), "known", codec.Get("dates"))))

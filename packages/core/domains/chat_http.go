@@ -13,21 +13,7 @@ import (
 // The public endpoint shares the native launch and replay stream owners. Bind
 // the current Go lifetime before reading busy facts restored from an older Core.
 func (h *Handler) postChatHTTP(w http.ResponseWriter, r *http.Request, user string) error {
-	if err := h.bindConversationExecution(r.Context()); err != nil {
-		return failure{503, err.Error()}
-	}
-	if err := h.cleanupChatRuns(r.Context()); err != nil {
-		return failure{503, err.Error()}
-	}
-	input, err := body(r)
-	if err != nil {
-		return err
-	}
-	input, err = h.prepareChatRequest(user, input)
-	if err != nil {
-		return err
-	}
-	run, err := h.startPersistentChat(r.Context(), user, "", input)
+	run, err := h.admitChatHTTP(r, user)
 	if err != nil {
 		var denied *conversations.ChatRequestError
 		var busy *conversations.RunAdmissionError
@@ -45,6 +31,29 @@ func (h *Handler) postChatHTTP(w http.ResponseWriter, r *http.Request, user stri
 	}
 	h.runHTTP(w, r, user, stringValue(run.Get("id")), false, -1)
 	return nil
+}
+
+func (h *Handler) admitChatHTTP(r *http.Request, user string) (*j.Object, error) {
+	h.executionAdmission.RLock()
+	defer h.executionAdmission.RUnlock()
+	if h.executionDraining.Load() {
+		return nil, failure{503, "Chat admission is paused while accepted work drains"}
+	}
+	if err := h.bindConversationExecution(r.Context()); err != nil {
+		return nil, failure{503, err.Error()}
+	}
+	if err := h.cleanupChatRuns(r.Context()); err != nil {
+		return nil, failure{503, err.Error()}
+	}
+	input, err := body(r)
+	if err != nil {
+		return nil, err
+	}
+	input, err = h.prepareChatRequest(user, input)
+	if err != nil {
+		return nil, err
+	}
+	return h.startPersistentChat(r.Context(), user, "", input)
 }
 
 // Public requests carry user input, never the follow-up dispatcher's provenance.

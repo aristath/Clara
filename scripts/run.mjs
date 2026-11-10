@@ -9,6 +9,7 @@ const serverEntry = resolve(root, "build", "index.js")
 const coreEntry = resolve(root, ".bin", "core")
 const children = new Set()
 const servers = new Map([
+	["execution", { command: coreEntry, args: ["--execution-provider"], child: null, timer: null, replacing: false }],
 	["legacy", { command: process.execPath, args: [serverEntry], child: null, timer: null, replacing: false }],
 	["core", { command: coreEntry, args: [], child: null, timer: null, replacing: false }],
 ])
@@ -29,6 +30,7 @@ if (development) {
 			server.timer = setTimeout(() => restart(name), 100)
 		})
 }
+launch("execution")
 launch("core")
 if (existsSync(serverEntry)) launch("legacy")
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => shutdown(signal))
@@ -60,7 +62,8 @@ function start(command, args, name) {
 		if (server?.child === child) server.child = null
 		if (shuttingDown) return
 		if (server) {
-			// A failed front door never stops legacy jobs; each child recovers alone.
+			// Each owner recovers independently; a front-door rebuild must leave
+			// accepted native VM, process and model handles alive.
 			if (server.replacing) launch(name)
 			else {
 				console.error(`${name} exited with ${signal ?? code}; restarting`)
@@ -82,9 +85,17 @@ async function shutdown(signal) {
 	unwatchFile(coreEntry)
 	const core = servers.get("core").child
 	const legacy = servers.get("legacy").child
-	const drained = legacy ? new Promise((resolve) => legacy.once("close", resolve)) : Promise.resolve()
-	for (const child of children) if (child !== core) child.kill(signal)
+	const execution = servers.get("execution").child
+	const stopped = (child) =>
+		child && child.exitCode === null && child.signalCode === null
+			? new Promise((resolve) => child.once("close", resolve))
+			: Promise.resolve()
+	const drained = stopped(legacy)
+	for (const child of children) if (child !== core && child !== execution) child.kill(signal)
 	// Settling accepted work still needs the native stores and private callbacks.
 	await drained
+	const detached = stopped(core)
 	core?.kill(signal)
+	await detached
+	execution?.kill(signal)
 }

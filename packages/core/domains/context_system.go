@@ -175,11 +175,13 @@ func (h *Handler) contextRoom(ctx context.Context, user string, setting, input *
 		q.Set("limit", float64(5))
 	}
 	reply := identity.RunPresence(q)
-	if reply.Get("dates") != nil {
-		if dates, err := h.contextProvider(ctx, user, "presence-dates", reply); err == nil {
-			q.Set("dates", dates)
-			reply = identity.RunPresence(q)
+	for reply.Get("dates") != nil && ctx.Err() == nil {
+		dates, err := resolvePresenceDates(values(reply.Get("dates")), objectValue(q.Get("dates")))
+		if err != nil {
+			break
 		}
+		q.Set("dates", dates)
+		reply = identity.RunPresence(q)
 	}
 	room := stringValue(reply.Get("result"))
 	if reply.Get("error") != nil || reply.Get("dates") != nil {

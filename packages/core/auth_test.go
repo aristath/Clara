@@ -39,7 +39,7 @@ func authFixture(t *testing.T) (*AuthApplication, http.Handler) {
 	}))
 	t.Cleanup(effects.Close)
 	upstream, _ := url.Parse(effects.URL)
-	app := NewAuthApplication(t.TempDir(), "user-1", credential(t), upstream)
+	app := NewAuthApplication(t.TempDir(), "user-1", credential(t), upstream, upstream)
 	t.Cleanup(app.Close)
 	if reply := app.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John"), j.New("id", "user-2", "label", "Mary")})); reply.Has("error") {
 		t.Fatal(reply.Get("error"))
@@ -431,7 +431,7 @@ func TestPrivateBrowserReaderRestoresConsumerGuardsBeforeOpeningRecords(t *testi
 			t.Fatal(err)
 		}
 	}
-	app := NewAuthApplication(root, "user-1", "", &url.URL{Scheme: "unix", Path: "unused"})
+	app := NewAuthApplication(root, "user-1", "", &url.URL{Scheme: "unix", Path: "unused"}, &url.URL{Scheme: "unix", Path: "unused"})
 	defer app.Close()
 	body := j.Encode(j.New("op", "browserUser", "cookie", strings.Split(cookies[0], ";")[0], "state", state))
 	request := httptest.NewRequest("POST", "http://core/_clara/auth", strings.NewReader(string(body)))

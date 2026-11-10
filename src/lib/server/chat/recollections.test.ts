@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type OpenAI from "openai"
 import { withMessageReference } from "./message-projection"
 import { rollingContext } from "./rolling-context"
-import { isRecollection, type Recollection } from "./related-memories"
+import { isRecollection, recollectionReference, type Recollection } from "./related-memories"
 import { estimateRequestSafetyTokens } from "./context-budget"
 import { normalizeChatRequest } from "../llm/loop-protected-chat"
 import { boundModelToolMessages } from "./request-budget"
@@ -15,9 +15,8 @@ const memories = (messages: Message[]) =>
 	messages.filter(isRecollection).map(
 		(m) =>
 			JSON.parse((typeof m.content === "string" ? m.content : "").split("\n").slice(1, -1).join("\n")) as {
-				memory_id: string
-				relevance: number
-				memory: string
+				id: string
+				text: string
 			},
 	)
 
@@ -49,7 +48,7 @@ describe("recollections in the model context", () => {
 			[6, "garlic"],
 		] as const) {
 			expect(request.messages[index].content).toContain("<clara_recollection>")
-			expect(request.messages[index].content).toContain(`"memory_id":"${id}"`)
+			expect(request.messages[index].content).toContain(`"id":"${id}"`)
 		}
 		expect(memories(result.messages)).toHaveLength(3)
 		expect(estimateRequestSafetyTokens(request.messages)).toBeLessThanOrEqual(result.safetyTokens)
@@ -66,11 +65,12 @@ describe("recollections in the model context", () => {
 			[2, [memory("shared"), memory("new-only")]],
 		])
 		const full = rollingContext([old, newer], { tokenLimit: 10000, recollections })
-		expect(memories(full.messages).map((m) => m.memory_id)).toEqual(["shared", "old-only", "new-only"])
+		expect(memories(full.messages).map((m) => m.id)).toEqual(["shared", "old-only", "new-only"])
 		const narrow = rollingContext([old, newer], { tokenLimit: 500, recollections })
 		expect(narrow.sourceMessages).toEqual([newer])
-		expect(memories(narrow.messages).map((m) => m.memory_id)).toEqual(["shared", "new-only"])
-		expect(narrow.messages[1].content).toContain('"after_message":2')
+		expect(memories(narrow.messages).map((m) => m.id)).toEqual(["shared", "new-only"])
+		expect(recollectionReference(narrow.messages[1])).toEqual({ messageId: 2, memoryId: "shared" })
+		expect(narrow.messages[1].content).not.toContain('"after_message"')
 		// Reprojecting an existing request must not carry obsolete or duplicate blocks forward.
 		expect(memories(rollingContext(full.messages, { tokenLimit: 500, recollections }).messages)).toEqual(
 			memories(narrow.messages),
@@ -87,7 +87,7 @@ describe("recollections in the model context", () => {
 		expect(full.messages[0].content).toContain("[COMPACTED]")
 		const narrow = rollingContext([old, latest], { tokenLimit: full.safetyTokens - 1, recollections })
 		expect(narrow.sourceMessages).toEqual([latest])
-		expect(memories(narrow.messages).map((m) => m.memory_id)).toEqual(["garlic"])
+		expect(memories(narrow.messages).map((m) => m.id)).toEqual(["garlic"])
 	})
 	it("omits an impossible memory whole, reports its identity, and still injects other candidates", () => {
 		const latest = source(1, "user", "a")
@@ -97,7 +97,7 @@ describe("recollections in the model context", () => {
 			recollections,
 		})
 		expect(result.sourceMessages).toContain(latest)
-		expect(memories(result.messages).map((m) => m.memory_id)).toEqual(["small"])
+		expect(memories(result.messages).map((m) => m.id)).toEqual(["small"])
 		expect(result.memoryOmissions).toEqual([{ messageId: 1, memoryId: "huge", reason: "context_window" }])
 		expect(result.safetyTokens).toBeLessThan(500)
 	})
@@ -107,7 +107,7 @@ describe("recollections in the model context", () => {
 			tokenLimit: 15000,
 			recollections: new Map([[1, [memory("long", content)]]]),
 		})
-		expect(memories(result.messages)[0].memory).toBe(content)
+		expect(memories(result.messages)[0].text).toBe(content)
 	})
 	it("keeps native tool calls, responses, and recollections in protocol order through source-preserving bounding", () => {
 		const call = withMessageReference(
@@ -129,7 +129,7 @@ describe("recollections in the model context", () => {
 		const normalized = normalizeChatRequest({ model: "test", stream: true, messages: result.messages })
 		expect(normalized.messages.map((m) => m.role)).toEqual(["assistant", "tool", "system", "user"])
 		expect(normalized.messages[1]).toMatchObject({ tool_call_id: "call" })
-		expect(normalized.messages[2].content).toContain('"memory_id":"tool-adjacent"')
+		expect(normalized.messages[2].content).toContain('"id":"tool-adjacent"')
 		expect(result.messages[1].content).toBe("Result")
 	})
 	it("deduplicates separately for each chat/request", () => {

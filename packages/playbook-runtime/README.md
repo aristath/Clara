@@ -10,8 +10,8 @@ copy-on-first-edit overrides, creation, and deletion. Markdown prompt files rema
 ordinary sibling files; standalone Markdown definitions are not supported.
 
 Go Core composes one definition engine for editors, registry/schema discovery,
-tool metadata and content hashes. The execution store and supervisor remain
-separate owners. Positive directory/file observations travel as opaque
+tool metadata and content hashes. Core owns queue supervision and application admission; the retained native
+execution host composes the single runtime writer directly. Positive directory/file observations travel as opaque
 `definitionSources` through the surviving host. Missing known copies become
 repair entries rather than bundled defaults; healthy definitions remain usable.
 Canonical edits can repair individual files independently. Hashing observes the
@@ -29,17 +29,13 @@ run admission, queued-run preparation and recovery decisions. Go Core composes m
 call host retains process and transport handles until publication is acknowledged. Permissions and tool-job protection use their
 existing owners. Device pairing remains independent of execution storage.
 
-Core uses the existing supervised pipe bridge and synchronous callback interface.
-The native writer stages callback changes, prepares one immutable redo operation,
-and commits it atomically. A failed publication or lost reply retries that same
-operation while preserving the callback result, without repeating an external
-action or allocating another event ID. Native replay and damaged-record isolation
-keep accepted work recoverable.
-
-The adapter retains unpublished operations and deferred-recovery descriptions in
-memory. A replacement worker restores those guards before admitting or claiming
-work. Verified completion releases retained copies; repaired or already recovered
-records clear deferred guards. Recovery uses the existing record and checkpoint formats.
+The native execution host composes `Runtime` directly. Fixed operation batches
+prepare one immutable redo operation and retain the original result until
+publication is acknowledged. Failed publication or a lost reply retries that
+same operation without repeating an external action or allocating another event
+ID. The retired TypeScript store, transaction callbacks and worker supervisor
+are removed. Native replay and damaged-record isolation keep accepted work
+recoverable. Recovery uses the existing record and checkpoint formats.
 
 Core also retains the native directory identity and committed metadata inventory.
 A replacement worker restores this guard before executing a request, so missing
@@ -63,17 +59,17 @@ inventory removal, allowing a lost retention reply to recover after worker death
 Build with `npm run playbooks:build`; check with `npm run playbooks:check`.
 `npm run go:check` runs race tests and vet across all local Go modules, including
 shared storage. Go source and module changes also trigger the pre-commit checks.
-`.bin/playbook-runtime` accepts newline-delimited requests through the existing
-store worker. The runtime uses the existing service, configuration, storage
-formats and model selection.
+The standalone `.bin/playbook-runtime` remains an offline/library protocol entry;
+the application uses the direct `Runtime` composition. Never start it as a second
+writer against the running application store.
 
 `testdata/predecessor.json` captures 1,104 observable operations from the original
 TypeScript implementation, including exact final record checksums and allocation
 state. Native tests also exercise interrupted initialization, partial publication,
 overlapping pending operations, idempotent retry, interrupted physical deletion,
-selective event reads, and active-queue polling. TypeScript integration tests cover
-the real native owner, callback retry, lost replies, runner resumption, automatic
-recovery, and retention.
+selective event reads, and active-queue polling. Native storage tests preserve retention and pagination assertions from the former
+TypeScript facade. Integration tests exercise the real native owner, lost replies,
+runner resumption, automatic recovery and controlled editable workflows.
 
 `testdata/definitions-predecessor.json` captures 17 folder-file operations from
 TypeScript at `fb03fbb8`, including the exact final file contents. The adapter
@@ -93,8 +89,8 @@ replacement. Repeating a transition reuses the original invocation and receipt.
 Canonical records and stream publication precede acknowledgement of a completion.
 Only then can the native owner remove checkpoints or advance durable markers.
 Cancellation drains accepted calls and saves returned results before closing.
-Physical aborts work while Core reconnects. The existing queue supervisor remains
-its sole dispatcher until the M4.5 handoff.
+Physical aborts work while Core reconnects. Go Core owns the sole queue supervisor and dispatcher; its replacement reattaches
+to accepted physical work.
 
 Durable structured effects and script helpers share plain string-map checkpoints in
 `.work`. Confirmed outputs replay, undispatched work can continue, and uncertain

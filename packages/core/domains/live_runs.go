@@ -25,7 +25,7 @@ func (h *Handler) retainLiveRun(ctx context.Context, state *j.Object) error {
 		if contextNumber(state.Get("assistantMessageId")) != 0 {
 			event.Set("assistantMessageId", state.Get("assistantMessageId"))
 		}
-		h.publishRunActivity(user, id, event, true)
+		h.publishRunActivity(h.done, user, id, event, true)
 	}
 	if h.effect != nil {
 		if _, err := h.callback(ctx, "domainObservations", h.defaultUser, j.New("liveRun", state,
@@ -61,6 +61,13 @@ func (h *Handler) liveRunCall(ctx context.Context, input *j.Object) (reply *j.Ob
 		return j.New("error", err.Error())
 	}
 	request := objectValue(input.Get("request")).Copy()
+	if request.Get("command") == "steer" {
+		h.executionAdmission.RLock()
+		defer h.executionAdmission.RUnlock()
+		if h.executionDraining.Load() {
+			return j.New("error", "Chat admission is paused while accepted work drains", "status", 503)
+		}
+	}
 	request.Set("userId", user)
 	request.Set("executionHost", input.Get("executionHost"))
 	switch request.Get("command") {
@@ -337,7 +344,7 @@ func (h *Handler) activityCall(ctx context.Context, input *j.Object) *j.Object {
 		if id == "" {
 			id = uuid()
 		}
-		return j.New("result", h.publishRunActivity(user, "emit:"+id, objectValue(q.Get("event")), q.Get("retain") != false))
+		return j.New("result", h.publishRunActivity(h.done, user, "emit:"+id, objectValue(q.Get("event")), q.Get("retain") != false))
 	case "state":
 		return j.New("result", h.activity.state())
 	case "recent":

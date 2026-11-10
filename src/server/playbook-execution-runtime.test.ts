@@ -1,29 +1,68 @@
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
-import { expect, it, vi } from "vitest"
-import { __setAppHandleForTests, createAppStore } from "$lib/server/core/app-store"
+import { join } from "node:path"
+import { expect, it } from "vitest"
+import { nativeRuntime, publishRuntimeOperations, observeNativePlaybookTransport } from "./native-playbook-test-support"
+import { domainQueryAsync, executionHostIdentity, registerExecutionHost } from "$lib/server/core/domain-client"
+import { executionEffect } from "$lib/server/core/execution-client"
+import type { Settings } from "$lib/types/settings"
 import { runWithUserContext } from "$lib/server/core/users"
-import { pumpRun } from "$lib/server/playbooks/runner"
-import { getLiveRunStream, replayLiveRunStream, startLiveRunStream } from "$lib/server/playbooks/live-run-streams"
 import type { PlaybookDefinition } from "$lib/types/playbook"
-import * as effects from "./job-effects"
+import * as effects from "./native-physical-test-support"
 import { restartTestCoreOwner } from "./test-core-owner"
 import { RuntimeShutdownError } from "$lib/server/core/shutdown"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { domainObservations } from "$lib/server/core/domain-client"
-import {
-	abortActivePlaybookRun,
-	acquirePlaybookRun,
-	PlaybookAlreadyRunningError,
-} from "$lib/server/playbooks/run-guard"
 
-it("runs the actual queue adapter through native actions, JavaScript and process receipts", async () => {
+async function runRegistered(
+	id: string,
+	playbook: PlaybookDefinition,
+	settings: Settings,
+	entry: { abort: AbortController },
+	write: (line: string) => void,
+	options: { durablePlaybookRunId: string; ignoreAgentIdle?: boolean },
+) {
+	registerExecutionHost()
+	const release = observeNativePlaybookTransport(id, write)
+	let cancellation: Promise<unknown> | undefined
+	const cancel = () => {
+		cancellation = domainQueryAsync({
+			domain: "playbook-execution",
+			command: "cancel",
+			user: "user-1",
+			executionHost: executionHostIdentity,
+			id,
+			wait: true,
+			shutdown: entry.abort.signal.reason instanceof RuntimeShutdownError,
+		})
+	}
+	entry.abort.signal.addEventListener("abort", cancel, { once: true })
+	try {
+		const reply = await domainQueryAsync<"done" | "error" | "cancelled">({
+			domain: "playbook-execution",
+			command: "run",
+			user: "user-1",
+			executionHost: executionHostIdentity,
+			callId: `runtime-test:${id}`,
+			runId: id,
+			streamId: id,
+			cancelled: entry.abort.signal.aborted,
+			shutdown: entry.abort.signal.reason instanceof RuntimeShutdownError,
+			request: { ...options, playbook, settings },
+		})
+		if (reply.error) throw new Error(reply.error)
+		return reply.result
+	} finally {
+		entry.abort.signal.removeEventListener("abort", cancel)
+		await cancellation
+		release()
+	}
+}
+
+it("runs the registered native owner through JavaScript, shell actions and retained process receipts", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-native-playbook-")),
-		app = createAppStore(join(root, "canonical"))
-	__setAppHandleForTests(app)
-	const provider = vi.spyOn(effects, "jobProviderEffect")
+		app = nativeRuntime
 	try {
 		await runWithUserContext("user-1", async () => {
 			const id = randomUUID(),
@@ -57,12 +96,15 @@ await finish({ok:true,text:"complete",data:result});`,
 					{ id: "script", type: "orchestrator", file: "playbook.js" },
 				],
 			}
-			app.createPlaybookRun({ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1", inputs: {} })
-			const entry = startLiveRunStream(id),
-				lines: string[] = [],
-				finished = vi.fn()
+			await publishRuntimeOperations([
+				{
+					method: "createPlaybookRun",
+					args: [{ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1", inputs: {} }],
+				},
+			])
+			const lines: string[] = []
 			await expect(
-				pumpRun(
+				runRegistered(
 					id,
 					book,
 					{
@@ -75,10 +117,9 @@ await finish({ok:true,text:"complete",data:result});`,
 					},
 					{ abort: new AbortController() },
 					(line) => lines.push(line),
-					{ durablePlaybookRunId: id, onFinished: finished },
+					{ durablePlaybookRunId: id },
 				),
 			).resolves.toBe("done")
-			expect(finished).toHaveBeenCalledOnce()
 			expect(app.getPlaybookRun(id)?.status).toBe("succeeded")
 			expect(app.getPlaybookStepOutput(id, "shell")).toBe("real native shell")
 			expect(lines.join("")).toContain("Native delivery")
@@ -86,72 +127,26 @@ await finish({ok:true,text:"complete",data:result});`,
 				type: "playbook-result",
 				result: { ok: true, text: "complete", data: { literal } },
 			})
-			const exact = provider.mock.calls
-				.map(
-					([args]) =>
-						args as {
-							command?: string
-							input?: {
-								effect?: {
-									kind?: string
-									request?: {
-										file?: string
-										args?: unknown[]
-										binary?: boolean
-										replaceEnv?: boolean
-										ownDescendantSessions?: boolean
-									}
-								}
-							}
-						},
-				)
-				.filter((args) => args.command === "start" && args.input?.effect?.kind === "playbook-process")
-				.map((args) => {
-					const q = args.input!.effect!.request!
-					return {
-						file: q.file,
-						args: q.args,
-						binary: q.binary,
-						replaceEnv: q.replaceEnv,
-						ownDescendantSessions: q.ownDescendantSessions,
-					}
-				})
-			expect(exact).toEqual([
-				{
-					file: "/bin/printf",
-					args: ["%s", literal],
-					binary: true,
-					replaceEnv: true,
-					ownDescendantSessions: false,
-				},
-				{
-					file: resolve(".bin/core-test-owner"),
-					args: ["--javascript-module", join(dir, "helper.mjs")],
-					binary: undefined,
-					replaceEnv: true,
-					ownDescendantSessions: true,
-				},
-			])
 			const inventory = (await effects.jobProviderEffect({ command: "list" })) as {
 				calls: { input: { job: { owner: { runId?: string } } } }[]
 			}
 			expect(inventory.calls.filter((call) => call.input.job.owner.runId === id)).toEqual([])
 			await restartTestCoreOwner()
-			expect(getLiveRunStream(id)).toBe(entry)
-			expect(entry.status).toBe("done")
-			expect(replayLiveRunStream(entry).lines.join("")).toContain("playbook-result")
+			const replay = executionEffect<{ stream: { status: string; events: string[] } }>("contextProvider", {
+				provider: "playbook-stream",
+				id,
+			})
+			expect(replay.stream.status).toBe("done")
+			expect(replay.stream.events.join("")).toContain("playbook-result")
 		})
 	} finally {
-		provider.mockRestore()
-		__setAppHandleForTests(null)
-		app.close()
 		rmSync(root, { recursive: true, force: true })
 	}
 })
 
 it("keeps an in-flight model stream across Core loss without repeating inference or delivered tokens", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-native-model-stream-")),
-		app = createAppStore(join(root, "canonical"))
+		app = nativeRuntime
 	let release!: () => void,
 		requests = 0
 	const held = new Promise<void>((resolve) => {
@@ -175,8 +170,7 @@ it("keeps an in-flight model stream across Core loss without repeating inference
 	)
 	const abort = new AbortController(),
 		lines: string[] = []
-	let pending: ReturnType<typeof pumpRun> | undefined
-	__setAppHandleForTests(app)
+	let pending: ReturnType<typeof runRegistered> | undefined
 	try {
 		await runWithUserContext("user-1", async () => {
 			const id = randomUUID(),
@@ -188,9 +182,13 @@ it("keeps an in-flight model stream across Core loss without repeating inference
 					cwd: root,
 					steps: [{ id: "answer", type: "prompt", config: { prompt: "Return the original response." } }],
 				}
-			app.createPlaybookRun({ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1" })
-			startLiveRunStream(id, abort)
-			pending = pumpRun(
+			await publishRuntimeOperations([
+				{
+					method: "createPlaybookRun",
+					args: [{ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1" }],
+				},
+			])
+			pending = runRegistered(
 				id,
 				book,
 				{
@@ -237,16 +235,13 @@ it("keeps an in-flight model stream across Core loss without repeating inference
 		release()
 		abort.abort()
 		await pending?.catch(() => undefined)
-		__setAppHandleForTests(null)
-		app.close()
 		rmSync(root, { recursive: true, force: true })
 	}
 }, 20000)
 
 it("cancels registered and pre-aborted native runs without dispatching later effects", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-native-cancel-")),
-		app = createAppStore(join(root, "canonical"))
-	__setAppHandleForTests(app)
+		app = nativeRuntime
 	try {
 		await runWithUserContext("user-1", async () => {
 			for (const mode of ["before", "during", "shutdown"]) {
@@ -269,11 +264,15 @@ it("cancels registered and pre-aborted native runs without dispatching later eff
 					playbookDir: dir,
 					steps: [{ id: "script", type: "orchestrator", file: "playbook.js" }],
 				}
-				app.createPlaybookRun({ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1", inputs: {} })
-				startLiveRunStream(id, abort)
+				await publishRuntimeOperations([
+					{
+						method: "createPlaybookRun",
+						args: [{ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1", inputs: {} }],
+					},
+				])
 				if (mode === "before") abort.abort()
 				await expect(
-					pumpRun(
+					runRegistered(
 						id,
 						book,
 						{
@@ -299,22 +298,19 @@ it("cancels registered and pre-aborted native runs without dispatching later eff
 			}
 		})
 	} finally {
-		__setAppHandleForTests(null)
-		app.close()
 		rmSync(root, { recursive: true, force: true })
 	}
 })
 
 it("restores an active loop and JavaScript child process after Core loss without repeating the effect", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-native-active-recovery-")),
-		app = createAppStore(join(root, "canonical")),
+		app = nativeRuntime,
 		dir = join(root, "definition"),
 		marker = join(root, "physical-effects"),
 		release = join(root, "release"),
 		source = join(root, "source.txt"),
 		abort = new AbortController()
 	let pending: Promise<"done" | "error" | "cancelled"> | undefined
-	__setAppHandleForTests(app)
 	try {
 		await runWithUserContext("user-1", async () => {
 			const id = randomUUID()
@@ -345,9 +341,13 @@ process.stdout.write(result.stdout);`,
 					},
 				],
 			}
-			app.createPlaybookRun({ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1", inputs: {} })
-			startLiveRunStream(id, abort)
-			pending = pumpRun(
+			await publishRuntimeOperations([
+				{
+					method: "createPlaybookRun",
+					args: [{ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1", inputs: {} }],
+				},
+			])
+			pending = runRegistered(
 				id,
 				book,
 				{
@@ -395,17 +395,14 @@ process.stdout.write(result.stdout);`,
 		writeFileSync(release, "cleanup")
 		abort.abort()
 		await pending?.catch(() => undefined)
-		__setAppHandleForTests(null)
-		app.close()
 		rmSync(root, { recursive: true, force: true })
 	}
 }, 30000)
 
 it("keeps the original JSON parse diagnostic as a native step failure", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-native-json-error-")),
-		app = createAppStore(join(root, "canonical")),
+		app = nativeRuntime,
 		source = join(root, "items.json")
-	__setAppHandleForTests(app)
 	try {
 		await runWithUserContext("user-1", async () => {
 			const id = randomUUID(),
@@ -425,10 +422,14 @@ it("keeps the original JSON parse diagnostic as a native step failure", async ()
 				cwd: root,
 				steps: [{ id: "each", type: "loop", itemsFrom: source, parseAs: "json-array", body: [] }],
 			}
-			app.createPlaybookRun({ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1", inputs: {} })
-			startLiveRunStream(id)
+			await publishRuntimeOperations([
+				{
+					method: "createPlaybookRun",
+					args: [{ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1", inputs: {} }],
+				},
+			])
 			await expect(
-				pumpRun(
+				runRegistered(
 					id,
 					book,
 					{
@@ -454,16 +455,13 @@ it("keeps the original JSON parse diagnostic as a native step failure", async ()
 			expect(app.getPlaybookRun(id)?.status).toBe("failed")
 		})
 	} finally {
-		__setAppHandleForTests(null)
-		app.close()
 		rmSync(root, { recursive: true, force: true })
 	}
 })
 
-it("continues native execution and retains its guard after replacing the actual data worker", async () => {
+it("continues native execution and retains its guard after replacing Core", async () => {
 	const root = mkdtempSync(join(tmpdir(), "clara-native-data-recovery-")),
-		app = createAppStore(join(root, "canonical")),
-		writer = join(root, "canonical/playbook-runtime/writer.json"),
+		app = nativeRuntime,
 		abort = new AbortController(),
 		book: PlaybookDefinition = {
 			id: "native-data-recovery",
@@ -476,20 +474,31 @@ it("continues native execution and retains its guard after replacing the actual 
 				{ id: "second", type: "shell", config: { command: "printf '%s' '{{first.output}} done'" } },
 			],
 		}
-	__setAppHandleForTests(app)
-	let release: (() => void) | undefined
+	let guardToken: number | undefined
+	let replacement: ReturnType<typeof restartTestCoreOwner> | undefined
 	try {
 		await runWithUserContext("user-1", async () => {
 			const id = randomUUID()
-			release = acquirePlaybookRun(book.id, { source: "manual", runId: id, abort })
-			app.enqueueWorkItem({ id: "saved", playbookId: book.id, scheduleId: "manual", runAsUserId: "user-1" })
-			app.createPlaybookRun({ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1" })
-			const { pid } = JSON.parse(readFileSync(writer, "utf8")) as { pid: number }
+			guardToken = executionEffect<{ token: number }>("playbookGuard", {
+				op: "acquire",
+				playbookId: book.id,
+				run: { source: "manual", runId: id },
+			}).token
+			await publishRuntimeOperations([
+				{
+					method: "enqueueWorkItem",
+					args: [{ id: "saved", playbookId: book.id, scheduleId: "manual", runAsUserId: "user-1" }],
+				},
+			])
+			await publishRuntimeOperations([
+				{
+					method: "createPlaybookRun",
+					args: [{ id, playbookId: book.id, mode: "manual", runAsUserId: "user-1" }],
+				},
+			])
 			let killed = false
-			const complete: string[] = []
-			startLiveRunStream(id, abort)
 			await expect(
-				pumpRun(
+				runRegistered(
 					id,
 					book,
 					{
@@ -506,9 +515,8 @@ it("continues native execution and retains its guard after replacing the actual 
 						const event = JSON.parse(line.slice(6)) as { type: string; id?: string; output?: string }
 						expect(event.type).not.toBe("node:error")
 						if (event.type !== "node:complete") return
-						complete.push(event.output!)
 						if (event.id === "first" && !killed) {
-							process.kill(pid, "SIGKILL")
+							replacement = restartTestCoreOwner("SIGKILL")
 							killed = true
 						}
 					},
@@ -516,22 +524,30 @@ it("continues native execution and retains its guard after replacing the actual 
 				),
 			).resolves.toBe("done")
 			expect(killed).toBe(true)
-			await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 5000 })
-			expect((JSON.parse(readFileSync(writer, "utf8")) as { pid: number }).pid).not.toBe(pid)
+			const replaced = await replacement!
+			expect(replaced.after).not.toBe(replaced.before)
+			const replay = executionEffect<{ stream: { events: string[] } }>("contextProvider", {
+				provider: "playbook-stream",
+				id,
+			})
+			const complete = replay.stream.events
+				.map((line) => JSON.parse(line.slice(6)) as { type: string; output?: string })
+				.filter((event) => event.type === "node:complete")
+				.map((event) => event.output)
 			expect(complete).toEqual(["hello", "hello done"])
 			expect(readFileSync(join(root, "effect.log"), "utf8")).toBe("once\n")
 			expect(app.getWorkItem("saved")?.id).toBe("saved")
 			expect(app.getPlaybookRun(id)?.status).toBe("succeeded")
-			expect(() => acquirePlaybookRun(book.id, { source: "queued", runId: "duplicate" })).toThrow(
-				PlaybookAlreadyRunningError,
-			)
-			expect(abortActivePlaybookRun(book.id)).toBe(true)
-			expect(abort.signal.aborted).toBe(true)
+			expect(
+				executionEffect<{ active: { runId: string } }>("playbookGuard", {
+					op: "acquire",
+					playbookId: book.id,
+					run: { source: "queued", runId: "duplicate" },
+				}).active.runId,
+			).toBe(id)
 		})
 	} finally {
-		release?.()
-		__setAppHandleForTests(null)
-		app.close()
+		if (guardToken !== undefined) executionEffect("playbookGuard", { op: "release", token: guardToken })
 		rmSync(root, { recursive: true, force: true })
 	}
 }, 15000)

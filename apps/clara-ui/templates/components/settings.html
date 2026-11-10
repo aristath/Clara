@@ -807,8 +807,8 @@
 					<section x-show="tab==='tools'" aria-label="Tools settings">
 						<h2>Tools</h2>
 						<p class="muted">
-							Enable the tools Clara may discover and use. Permitted tools are available through tool
-							search.
+							Choose access for each agent. Exposed tools are available from the start; discoverable tools
+							are available through tool search.
 						</p>
 						<button class="button-green" type="button" @click="openServer()">Add MCP server</button>
 						<p role="alert" x-show="toolsError" x-text="toolsError"></p>
@@ -868,7 +868,18 @@
 																:aria-label="profile.label+' '+tool.name"
 																:checked="allowed(profile.id,tool.name)"
 																@change="permission(profile.id,tool.name,$event.target.checked)"
-															/></td
+															/>
+															<label class="check-label"
+																><input
+																	type="checkbox"
+																	role="switch"
+																	:aria-label="profile.label+' '+tool.name+' exposure'"
+																	:checked="exposed(profile.id,tool.name)"
+																	:disabled="!allowed(profile.id,tool.name)"
+																	@change="exposure(profile.id,tool.name,$event.target.checked)" /><span
+																	x-text="exposed(profile.id,tool.name)?'Exposed':'Discoverable'"
+																></span
+															></label></td
 													></template></tr
 											></template>
 										</tbody>
@@ -908,7 +919,18 @@
 																:aria-label="profile.label+' '+tool.name"
 																:checked="allowed(profile.id,tool.name)"
 																@change="permission(profile.id,tool.name,$event.target.checked)"
-															/></td
+															/>
+															<label class="check-label"
+																><input
+																	type="checkbox"
+																	role="switch"
+																	:aria-label="profile.label+' '+tool.name+' exposure'"
+																	:checked="exposed(profile.id,tool.name)"
+																	:disabled="!allowed(profile.id,tool.name)"
+																	@change="exposure(profile.id,tool.name,$event.target.checked)" /><span
+																	x-text="exposed(profile.id,tool.name)?'Exposed':'Discoverable'"
+																></span
+															></label></td
 													></template></tr
 											></template>
 										</tbody>

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node
 import { dirname, join, resolve } from "node:path"
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
 import { CLARA_DIR, PLAYBOOKS_DIR } from "$lib/server/core/paths"
-import { getAppHandle } from "$lib/server/core/app-store"
+import { nativeRuntime } from "./native-playbook-test-support"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { settingsMutation } from "$lib/server/core/settings-engine"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
@@ -11,7 +11,7 @@ import { stopPlaybookQueue } from "$lib/server/playbooks/queue-worker"
 import { acknowledgeNativeTool, invokeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
 import type { ToolResult } from "$lib/server/tools/types"
 import { restartTestCoreOwner } from "./test-core-owner"
-import * as contextProviders from "./context-providers"
+import * as contextProviders from "./native-playbook-test-support"
 
 const directories: string[] = []
 beforeAll(async () => {
@@ -70,7 +70,7 @@ async function execute(definition: ReturnType<typeof install>) {
 	const result = (await invokeNativeTool(request)) as ToolResult
 	await acknowledgeNativeTool(request)
 	const runId = String(result.data?.runId)
-	const app = getAppHandle()
+	const app = nativeRuntime
 	const completion = app.listPlaybookRunEvents(runId).find((event) => event.eventType === "node:complete")
 		?.payload as { output?: string } | undefined
 	return { result, run: app.getPlaybookRun(runId), output: completion?.output }
@@ -193,9 +193,9 @@ it("keeps a completed foreach helper result and its child writes across Core rep
 		})}); console.log("foreach settled", result); await run("held.sh",{get env(){fs.writeFileSync(playbook.cwd+"/preparing","");while(!fs.existsSync(playbook.cwd+"/prepare-release")){};return {};}}); await finish(result);`,
 	)
 	const ready = Promise.withResolvers<void>()
-	const publish = contextProviders.contextProvider
-	const observer = vi.spyOn(contextProviders, "contextProvider").mockImplementation(async (args, signal) => {
-		const reply = await publish(args, signal)
+	const publish = contextProviders.nativePlaybookTransport
+	const observer = vi.spyOn(contextProviders, "nativePlaybookTransport").mockImplementation(async (args) => {
+		const reply = await publish(args)
 		if (
 			args.provider === "playbook-transport" &&
 			typeof args.line === "string" &&
@@ -262,10 +262,10 @@ it("settles an accepted unawaited helper before completing the JavaScript run", 
 it("retains a script failure while progress delivery is paused and Core is replaced", async () => {
 	const ready = Promise.withResolvers<void>()
 	const released = Promise.withResolvers<void>()
-	const publish = contextProviders.contextProvider
+	const publish = contextProviders.nativePlaybookTransport
 	let held = false
-	const observer = vi.spyOn(contextProviders, "contextProvider").mockImplementation(async (args, signal) => {
-		const result = await publish(args, signal)
+	const observer = vi.spyOn(contextProviders, "nativePlaybookTransport").mockImplementation(async (args) => {
+		const result = await publish(args)
 		if (
 			!held &&
 			args.provider === "playbook-transport" &&
@@ -304,7 +304,7 @@ it("retains a script failure while progress delivery is paused and Core is repla
 }, 15000)
 
 it("delivers console output across multiple retained process pages without dropping lines", async () => {
-	const delivered = vi.spyOn(contextProviders, "contextProvider")
+	const delivered = vi.spyOn(contextProviders, "nativePlaybookTransport")
 	try {
 		const completed = await execute(
 			install(`for(let i=0;i<260;i++)console.log("page",i); await finish("complete");`),
@@ -362,7 +362,7 @@ it("does not repeat run() helper writes when Core dies before the original helpe
 		const result = (await pending) as ToolResult
 		expect(result).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
 		const runId = String(result.data?.runId)
-		const completion = getAppHandle()
+		const completion = nativeRuntime
 			.listPlaybookRunEvents(runId)
 			.find((event) => event.eventType === "node:complete")?.payload as { output?: string } | undefined
 		expect(completion?.output).toBe("original helper result")
@@ -425,7 +425,7 @@ it("retains the final helper output when Core dies after finish() while the root
 		writeFileSync(join(definition.work, "release"), "")
 		const result = (await pending) as ToolResult
 		expect(result).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
-		const completion = getAppHandle()
+		const completion = nativeRuntime
 			.listPlaybookRunEvents(String(result.data?.runId))
 			.find((event) => event.eventType === "node:complete")?.payload as { output?: string } | undefined
 		expect(completion?.output).toBe('{"type":"playbook-result","result":{"value":"original α🐾"}}')

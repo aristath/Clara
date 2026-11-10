@@ -159,8 +159,8 @@ func (a *playbookActions) nested(ctx context.Context, frame *j.Object, id string
 }
 
 // Native tools and JavaScript helpers share the registered nested-run owner.
-// Only a tool without a canonical playbook parent uses the remaining M4.5 queue
-// adapter. Its decision and result stay on the original tool continuation.
+// A tool without a canonical playbook parent uses native manual admission.
+// Its decision and result stay on the original tool continuation.
 func (x *executionRuntime) nativeToolPlaybook(ctx context.Context, job, next, effect *j.Object, operation string) (*j.Object, error) {
 	user := jobUser(job)
 	id := stringValue(job.Get("id")) + ":playbook"
@@ -193,7 +193,7 @@ func (x *executionRuntime) nativeToolPlaybook(ctx context.Context, job, next, ef
 	}
 	var reply *j.Object
 	if parent := objectValue(rows[0]); parent == nil {
-		// The supervisor/queue remains a single legacy owner until M4.5.
+		// The retained physical waiter attaches to the native canonical queue.
 		reply, err = x.waitProvider(ctx, job, operation, j.New("operation", "tool-effect", "job", job, "effect",
 			j.New("kind", "playbook-run", "playbookId", effect.Get("playbookId"), "inputs", effect.Get("inputs"), "runId", job.Get("id"), "queue", true)))
 	} else {

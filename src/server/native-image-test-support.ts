@@ -1,9 +1,4 @@
-import { basename, join } from "node:path"
-import { writeFileSync } from "node:fs"
-import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
-import type { ToolJob } from "$lib/server/tools/jobs/model"
 import type { ToolResult } from "$lib/server/tools/types"
-import type { runNativeProcess } from "$lib/server/integrations/process-runtime"
 
 export const controlledImagePixels = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
@@ -28,6 +23,21 @@ export function imageRenderArgs(prompt = "Controlled image") {
 	}
 }
 
+/** A real frozen pipeline, optionally held at a file gate. Its marker proves
+ * provider execution count across native ownership and publication recovery. */
+export function nativeImageRenderArgs(marker: string, gate?: string, failureFile?: string) {
+	const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
+	const args = imageRenderArgs()
+	args.pipeline.sources["controlled-render.sh"] = `
+printf x >> ${quote(marker)}
+${gate ? `while [ ! -f ${quote(gate)} ]; do /bin/sleep 0.01; done 2>/dev/null` : ""}
+${failureFile ? `if [ -f ${quote(failureFile)} ]; then /bin/cat ${quote(failureFile)}; exit 1; fi` : ""}
+printf %s '${controlledImagePixels.toString("base64")}' | /usr/bin/base64 -d > output.png
+printf '{"path":"%s/output.png","mimeType":"image/png","job_id":"%s","parameters":{"seed":42}}' "$PWD" "${"${PWD##*/}"}"
+`
+	return args
+}
+
 // Exact predecessor result for this fixed pipeline and successful display.
 export function imageResult(id: string, displayError?: string): ToolResult {
 	const warning = displayError
@@ -43,37 +53,5 @@ export function imageResult(id: string, displayError?: string): ToolResult {
 			image_job_id: id,
 			display: displayError ? { ok: false, error: displayError } : { ok: true },
 		},
-	}
-}
-
-/** Control only the process. Go still performs authorization, checkpoints,
- * result shaping, publication and delivery through the real canonical owners. */
-export function controlledImageProcess(
-	execute: (job: ToolJob, signal: AbortSignal) => Promise<ToolResult>,
-	fallback: typeof runNativeProcess,
-): typeof runNativeProcess {
-	return async <T>(request: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
-		const directory = String(request.cwd)
-		if (!directory.includes("/image-renders/")) return fallback<T>(request, signal)
-		if (!String((request.args as unknown[])?.[0]).endsWith("/controlled-render.sh"))
-			throw new Error("Test attempted an uncontrolled image pipeline")
-		const job = getToolJobStore().get(basename(directory))
-		if (!job || !signal) throw new Error("Controlled process has no canonical image job")
-		const result = await execute(job, signal)
-		if (typeof result?.ok !== "boolean") throw new Error("Controlled image process has no outcome")
-		let output: unknown
-		if (result.ok) {
-			const path = join(directory, "output.png")
-			writeFileSync(path, controlledImagePixels)
-			output = { path, mimeType: "image/png", job_id: job.id, parameters: { seed: 42 } }
-		} else output = { error: result.text, outcomeUnknown: false }
-		return {
-			exitCode: result.ok ? 0 : 1,
-			stdoutBytes: Buffer.from(JSON.stringify(output)).toString("base64"),
-			stderrBytes: "",
-			timedOut: false,
-			cancelled: false,
-			signal: null,
-		} as T
 	}
 }

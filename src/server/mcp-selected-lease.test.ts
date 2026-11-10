@@ -4,21 +4,15 @@ import { createServer, type Server } from "node:http"
 import { afterEach, expect, it, vi } from "vitest"
 import { acquireMcpPool, retainMcpGeneration, shutdownPool } from "$lib/server/integrations/mcp-pool"
 import { decodeGoValues } from "$lib/server/core/go-values"
-import { jobProviderEffect } from "./job-effects"
+import { jobProviderEffect } from "./native-physical-test-support"
 import { getResolvedMcpTools, type MCPClientHandle } from "$lib/server/integrations/mcp"
 import { mcpGenerationIds } from "$lib/server/integrations/mcp-engine"
 import { CLARA_DIR } from "$lib/server/core/paths"
+import { settingsMutation } from "$lib/server/core/settings-engine"
 import { callBuiltinTool, callTool, acknowledgeTool, type ToolContext } from "$lib/server/tools/registry"
 import { invokeNativeTool, acknowledgeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { enableTestCoreEffects, restartTestCoreOwner } from "./test-core-owner"
 
-const settings = vi.hoisted(() => ({
-	value: { mcpServers: [] as { name: string; transport: "http-adapter"; url: string }[] },
-}))
-vi.mock("$lib/server/core/settings", async (original) => ({
-	...(await original<typeof import("$lib/server/core/settings")>()),
-	loadSettings: () => Promise.resolve(settings.value),
-}))
 const servers: Server[] = []
 const receipts: { id: string; receipt?: string }[] = []
 interface Reply<T = unknown> {
@@ -104,7 +98,7 @@ it("retains the selected real connection through changed settings, caller releas
 		replacement = await fixture("Replacement result")
 	const source = await acquireMcpPool([original.config])
 	const selected = source.handles()[0]
-	settings.value = { mcpServers: [replacement.config] }
+	await settingsMutation("write-device", { value: { mcpServers: [replacement.config] } })
 	const effect = {
 		kind: "mcp-connect",
 		selectedMcp: { serverName: "fixture", rawToolName: "echo", handle: selected },
@@ -147,7 +141,7 @@ it("fails an unavailable selected generation without borrowing the replacement c
 	const selected = source.handles()[0]
 	const newSource = await acquireMcpPool([replacement.config])
 	await source.release()
-	settings.value = { mcpServers: [replacement.config] }
+	await settingsMutation("write-device", { value: { mcpServers: [replacement.config] } })
 	const { reply } = await complete({
 		kind: "mcp-connect",
 		selectedMcp: { serverName: "fixture", rawToolName: "echo", handle: selected },
@@ -161,7 +155,7 @@ it("fails an unavailable selected generation without borrowing the replacement c
 
 it("rejects an incomplete selected binding without discovering replacement tools", async () => {
 	const replacement = await fixture("Replacement result")
-	settings.value = { mcpServers: [replacement.config] }
+	await settingsMutation("write-device", { value: { mcpServers: [replacement.config] } })
 	const { reply } = await complete({ kind: "mcp-connect", selectedMcp: { serverName: "fixture" } })
 	expect(reply.failure?.message).toBe("Selected MCP connection is unavailable")
 	expect(reply.value).toBeUndefined()
@@ -175,7 +169,7 @@ it("keeps the real selected lease and raw result through actual Core loss until 
 	const source = await acquireMcpPool([original.config])
 	const handle = source.handles()[0]
 	const binding = getResolvedMcpTools([handle])[0]
-	settings.value = { mcpServers: [replacement.config] }
+	await settingsMutation("write-device", { value: { mcpServers: [replacement.config] } })
 	await enableTestCoreEffects(CLARA_DIR)
 	const input = {
 		name: binding.name,
@@ -220,7 +214,7 @@ it("keeps the real selected lease and raw result through actual Core loss until 
 it("resolves a raw MCP alias before admitting its canonical invocation under the same caller identity", async () => {
 	const original = await fixture("Canonical alias result")
 	const source = await acquireMcpPool([original.config])
-	settings.value = { mcpServers: [original.config] }
+	await settingsMutation("write-device", { value: { mcpServers: [original.config] } })
 	await enableTestCoreEffects(CLARA_DIR)
 	const context: ToolContext = {
 		invocation: {

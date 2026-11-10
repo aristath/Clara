@@ -4,6 +4,7 @@ import type {
 	ToolPermissionProfileSettings,
 	ToolPermissionsSettings,
 	ToolPermissionValue,
+	ToolExposureValue,
 } from "./types.ts"
 
 export const TOOL_PERMISSION_PROFILES: ToolPermissionProfileOption[] = [
@@ -102,6 +103,17 @@ export function normalizeToolPermissions(input: unknown): ToolPermissionsSetting
 		profiles[profile] = {
 			default: permissionValue(rawProfile.default, fallback.default),
 			tools: normalizeToolMap(rawProfile.tools, fallback.tools),
+			...(isRecord(rawProfile.exposure)
+				? {
+						exposure: Object.fromEntries(
+							Object.entries(rawProfile.exposure)
+								.filter(
+									([name, value]) => name.trim() && (value === "exposed" || value === "discoverable"),
+								)
+								.map(([name, value]) => [name.trim(), value as ToolExposureValue]),
+						),
+					}
+				: {}),
 		}
 	}
 
@@ -143,4 +155,25 @@ function maybePermissionValue(value: unknown): ToolPermissionValue | null {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+export function toolExposureFor(
+	settings: { toolPermissions?: ToolPermissionsSettings | null | undefined },
+	profile: ToolPermissionProfileId,
+	name: string,
+): ToolExposureValue {
+	const explicit = normalizeToolPermissions(settings.toolPermissions).profiles[profile]?.exposure?.[name]
+	if (explicit) return explicit
+	return profile !== "playbooks" &&
+		[
+			"presence_write",
+			"display_set",
+			"display_attention",
+			"display_status",
+			"inner_thought_terminate",
+			"generate_image",
+			"edit_image",
+		].includes(name)
+		? "exposed"
+		: "discoverable"
 }

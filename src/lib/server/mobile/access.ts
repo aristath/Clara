@@ -1,5 +1,5 @@
-import { getAppHandle } from "../core/app-store"
-import type { PairedDevice } from "./devices"
+import { CLARA_DIR } from "../core/paths"
+import { buildPairedDevicesStore, type PairedDevice } from "./devices"
 import type { Cookies } from "../http-kit"
 
 export const DEVICE_COOKIE = "__Host-clara_device"
@@ -7,7 +7,7 @@ export function authenticatedDevice(cookies: Cookies, now = Date.now()): PairedD
 	const cookie = cookies.get(DEVICE_COOKIE)
 	if (!cookie) return null
 	try {
-		return getAppHandle().mobileAuth("verify", { cookie }, now)
+		return buildPairedDevicesStore(CLARA_DIR).mobileAuth("verify", { cookie }, now)
 	} catch {
 		return null
 	}
@@ -17,7 +17,7 @@ export function authenticatedDeviceBinding(cookies: Cookies): (PairedDevice & { 
 	const cookie = cookies.get(DEVICE_COOKIE)
 	if (!cookie) return null
 	try {
-		return getAppHandle().mobileAuth("verifyBinding", { cookie })
+		return buildPairedDevicesStore(CLARA_DIR).mobileAuth("verifyBinding", { cookie })
 	} catch {
 		return null
 	}

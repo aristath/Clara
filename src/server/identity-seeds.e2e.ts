@@ -1,7 +1,6 @@
 import type { ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
-import { interpretationCall } from "$lib/server/playbooks/interpretation-engine"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -15,12 +14,27 @@ import type { ToolContext, ToolPublication, ToolResult } from "$lib/server/tools
 let application: ClaraServerHandle
 let front: Awaited<ReturnType<typeof startTestGoHost>>
 let root: string
+let interpretationCall: typeof import("$lib/server/playbooks/interpretation-engine").interpretationCall
 let holdImage = false
 let releaseImage: (() => void) | undefined
+let imageAccepted: (() => void) | undefined
 let selection = "default"
 const settingChoices = new Map<string, string>()
 let reasoningLevels = ["low", "medium", "xhigh"]
 let defaultReasoningEffort = "medium"
+let controlledImageScript = ""
+
+async function prepareNativeFixture() {
+	const { settingsMutation } = await import("$lib/server/core/settings-engine")
+	await settingsMutation("save-device", {
+		value: await (await import("$lib/server/core/settings")).loadSettings(),
+	})
+	// The Go physical process must run an inert fixture, including after a test
+	// deletes its copied recipe. No bundled Python can reach a real provider.
+	const { ensureUserFolderCopy } = await import("$lib/server/playbooks/folder-files")
+	const path = join(ensureUserFolderCopy("generate-clara-image"), "krea2.py")
+	if (readFileSync(path, "utf8") !== controlledImageScript) writeFileSync(path, controlledImageScript)
+}
 type SelectionRequest = OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
 	chat_template_kwargs: { enable_thinking: boolean }
 }
@@ -32,6 +46,7 @@ function selectionPrompt(request: SelectionRequest): string {
 const requests: SelectionRequest[] = []
 const publications: ToolPublication[] = []
 async function invokeTool(name: string, args: Record<string, unknown>, context: ToolContext = {}) {
+	await prepareNativeFixture()
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { currentUserId } = await import("$lib/server/core/users")
 	return callBuiltinTool(name, args, {
@@ -45,13 +60,14 @@ async function invokeTool(name: string, args: Record<string, unknown>, context: 
 }
 // Pause the real transport after canonical completion, before its acknowledgement.
 async function interruptibleRun(playbookId: string, runId: string, inputs: Record<string, unknown>) {
-	const providers = await import("./context-providers")
-	const publish = providers.contextProvider
+	const providers = await import("./native-playbook-test-support")
+	const publish = providers.nativePlaybookTransport
 	const completion = Promise.withResolvers<string>()
 	const resumed = Promise.withResolvers<void>()
 	let held = false
-	const observer = vi.spyOn(providers, "contextProvider").mockImplementation(async (args, signal) => {
-		const result = await publish(args, signal)
+	const observer = vi.spyOn(providers, "nativePlaybookTransport").mockImplementation(async (args) => {
+		observer.mockClear()
+		const result = await publish(args)
 		if (
 			!held &&
 			args.provider === "playbook-transport" &&
@@ -117,6 +133,7 @@ interface VideoReceipt {
 	result?: Record<string, unknown>
 }
 const videoGenerations: CapturedVideoRequest[] = []
+let imageBackend: ReturnType<typeof createServer>
 let videoBackend: ReturnType<typeof createServer>
 const backendErrors: unknown[] = []
 const videoInvocations: { args: Record<string, unknown>; resources: string[] }[] = []
@@ -216,45 +233,59 @@ beforeAll(async () => {
 		}
 	}, "file")
 
-	vi.doMock("$lib/server/integrations/process-runtime", async () => {
-		const original = await vi.importActual<typeof import("$lib/server/integrations/process-runtime")>(
-			"$lib/server/integrations/process-runtime",
-		)
-		return {
-			...original,
-			runNativeProcess: async <T>(request: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
-				const directory = String(request.cwd)
-				if (!directory.startsWith(root + "/users/") || !directory.includes("/image-renders/"))
-					return original.runNativeProcess<T>(request, signal)
-				const input = (request.env as Record<string, unknown>)?.IMAGE_REQUEST_FILE
-				if (input !== join(directory, "request.json")) throw new Error("Uncontrolled image process request")
-				const settings = JSON.parse(readFileSync(String(input), "utf8")) as Record<string, unknown>
-				generations.push(settings)
-				const result = (value: unknown, exitCode = 0) =>
-					({
-						exitCode,
-						stdoutBytes: Buffer.from(JSON.stringify(value)).toString("base64"),
-						stderrBytes: "",
-						cancelled: false,
-						timedOut: false,
-						signal: null,
-					}) as T
-				if (unknownGeneration)
-					return result(
-						{ error: "Image backend result is uncertain; do not resubmit", outcomeUnknown: true },
-						3,
-					)
+	imageBackend = createServer((request, response) => {
+		void (async () => {
+			if (request.method !== "POST" || request.url !== "/render") throw new Error("Uncontrolled image request")
+			const chunks: Buffer[] = []
+			for await (const chunk of request) chunks.push(Buffer.from(chunk as Uint8Array))
+			const { directory, input } = JSON.parse(Buffer.concat(chunks).toString()) as {
+				directory: string
+				input: string
+			}
+			if (
+				!directory.startsWith(root + "/users/") ||
+				!directory.includes("/image-renders/") ||
+				input !== join(directory, "request.json")
+			)
+				throw new Error("Uncontrolled image process request")
+			generations.push(JSON.parse(readFileSync(input, "utf8")) as Record<string, unknown>)
+			let result: Record<string, unknown>
+			if (unknownGeneration)
+				result = { error: "Image backend result is uncertain; do not resubmit", outcomeUnknown: true }
+			else {
 				const path = join(directory, "fixture.png")
 				writeFileSync(path, png)
-				const output = { path, mimeType: "image/png", job_id: `fixture-image-${generations.length}` }
+				result = { path, mimeType: "image/png", job_id: `fixture-image-${generations.length}` }
 				if (holdImage)
 					await new Promise<void>((resolve) => {
 						releaseImage = resolve
+						imageAccepted?.()
 					})
-				return result(output)
-			},
-		}
+			}
+			response.writeHead(200, { "Content-Type": "application/json" })
+			response.end(JSON.stringify(result))
+		})().catch((error: unknown) => {
+			backendErrors.push(error)
+			response.writeHead(500)
+			response.end(String(error))
+		})
 	})
+	imageBackend.listen(0, "127.0.0.1")
+	await once(imageBackend, "listening")
+	const imageAddress = imageBackend.address()
+	if (!imageAddress || typeof imageAddress === "string") throw new Error("Image fixture did not listen")
+	controlledImageScript = `# Inert native integration fixture; never imports provider code.
+import json, os, sys, urllib.request
+if os.environ.get("OPERATION") == "describe":
+    print(json.dumps({key: True for key in json.loads(os.environ["IMAGE_MODELS"])}))
+else:
+    data = json.dumps({"directory": os.getcwd(), "input": os.environ["IMAGE_REQUEST_FILE"]}).encode()
+    request = urllib.request.Request("http://127.0.0.1:${imageAddress.port}/render", data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request) as response:
+        result = json.load(response)
+    print(json.dumps(result))
+    sys.exit(3 if result.get("outcomeUnknown") else 0)
+`
 	videoBackend = createServer((request, response) => {
 		void (async () => {
 			const reply = (status: number, value: unknown) => {
@@ -344,13 +375,14 @@ beforeAll(async () => {
 	const videoAddress = videoBackend.address()
 	if (!videoAddress || typeof videoAddress === "string") throw new Error("Video fixture did not listen")
 	const { startClaraServer } = await import("./runtime")
-	application = await startClaraServer({ backgroundServices: false, log: false })
 	front = await startTestGoHost(root, {
 		services: { videoBaseUrl: `http://127.0.0.1:${videoAddress.port}`, inferenceGpuReleaseUrl: "" },
 	})
+	application = await startClaraServer({ backgroundServices: false, log: false })
+	;({ interpretationCall } = await import("$lib/server/playbooks/interpretation-engine"))
 	const { settingsMutation } = await import("$lib/server/core/settings-engine")
 	await settingsMutation("save-device", {
-		value: { llmBaseUrl: nativeFixture.baseURL, llmApiKey: nativeFixture.apiKey },
+		value: await (await import("$lib/server/core/settings")).loadSettings(),
 	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer, getAssetPath } = await import("$lib/server/chat/assets")
@@ -491,10 +523,13 @@ beforeAll(async () => {
 		})
 	})
 	const registered = new Set<string>()
-	const { domainEffects } = await import("./domain-effects")
-	const observe = domainEffects.domainObservations.bind(domainEffects)
-	vi.spyOn(domainEffects, "domainObservations").mockImplementation((state) => {
-		const result = observe(state)
+	const native = await import("./native-observation-test-support")
+	const observe = native.nativeObservation
+	const observation = vi.spyOn(native, "nativeObservation").mockImplementation(async (state) => {
+		// Keep the trace we explicitly collect below, rather than retaining every
+		// growing application snapshot in Vitest's spy argument history.
+		observation.mockClear()
+		const result = await observe(state)
 		const pending = (state as { pending?: Record<string, unknown> } | undefined)?.pending
 		const context = pending?.context as { playbookId?: string } | undefined
 		if (pending?.stage !== "registered" || context?.playbookId !== "identity-seeds") return result
@@ -514,8 +549,8 @@ beforeAll(async () => {
 afterEach(async () => {
 	// A terminal record can precede the queue's final guard release.
 	// Settle this fixture's physical runner before the next test admits work.
-	const { listActivePlaybookRuns } = await import("$lib/server/playbooks/run-guard")
-	await expect.poll(() => listActivePlaybookRuns()).toEqual([])
+	const { executionEffect } = await import("$lib/server/core/execution-client")
+	await expect.poll(() => executionEffect<{ runs: unknown[] }>("playbookGuard", { op: "list" }).runs).toEqual([])
 	const { acknowledgeTool } = await import("$lib/server/tools/registry")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	// Each test has consumed its results, just as an application caller does.
@@ -542,6 +577,8 @@ afterAll(async () => {
 	vi.restoreAllMocks()
 	await front?.close()
 	await application?.close()
+	if (imageBackend)
+		await new Promise<void>((resolve, reject) => imageBackend.close((error) => (error ? reject(error) : resolve())))
 	if (videoBackend)
 		await new Promise<void>((resolve, reject) => videoBackend.close((error) => (error ? reject(error) : resolve())))
 	expect(backendErrors).toEqual([])
@@ -565,7 +602,7 @@ async function invokeAsCurrentUser(
 	inputs: Record<string, string | number> = {},
 ) {
 	const callBuiltinTool = invokeTool
-	const { getAppHandle } = await import("$lib/server/core/app-store")
+	const { nativeRuntime } = await import("./native-playbook-test-support")
 	const firstDirectTool = directTools.length
 	const result = (await callBuiltinTool("run_playbook", {
 		reasoning_effort: reasoningEffort,
@@ -574,10 +611,9 @@ async function invokeAsCurrentUser(
 	})) as ToolResult
 	const runId = String(result.data?.runId)
 	for (const call of directTools.slice(firstDirectTool)) call.runId = runId
-	const output = getAppHandle()
-		.listPlaybookRunEvents(runId)
-		.find((event) => event.eventType === "node:complete")?.payload as { output?: string } | undefined
-	return { runId, result, output: output?.output, run: getAppHandle().getPlaybookRun(runId) }
+	const output = nativeRuntime.listPlaybookRunEvents(runId).find((event) => event.eventType === "node:complete")
+		?.payload as { output?: string } | undefined
+	return { runId, result, output: output?.output, run: nativeRuntime.getPlaybookRun(runId) }
 }
 
 it("selects described images by ID and preserves the model order instead of tag-match ranking", async () => {
@@ -663,12 +699,8 @@ it.each(["low", "medium", "xhigh"])(
 		const completed = await invoke("Clara writing", "user-1", effort)
 		expect(completed.result.ok).toBe(true)
 		expect(completed.run).toMatchObject({ reasoningEffort: effort })
-		const { getAppHandle } = await import("$lib/server/core/app-store")
-		expect(
-			getAppHandle()
-				.listWorkItems()
-				.find((item) => item.id === completed.runId)?.reasoningEffort,
-		).toBe(effort)
+		const { nativeRuntime } = await import("./native-playbook-test-support")
+		expect(nativeRuntime.listWorkItems().find((item) => item.id === completed.runId)?.reasoningEffort).toBe(effort)
 		for (const request of requests.slice(before)) {
 			expect(request).toMatchObject({ chat_template_kwargs: { enable_thinking: false }, temperature: 0 })
 			expect(selectionPrompt(request)).not.toContain("Run mode:")
@@ -791,7 +823,7 @@ it("includes every catalog page and allows selecting images from later pages", a
 it("recovers the actual bundled pipeline after cleanup without rereading deleted files or invoking the agent again", async () => {
 	selection = JSON.stringify([ids.best, ids.second])
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { getAppHandle } = await import("$lib/server/core/app-store")
+	const { nativeRuntime } = await import("./native-playbook-test-support")
 	await runWithUserContext("user-1", async () => {
 		const runId = "recovery-probe"
 		const running = await interruptibleRun("identity-seeds", runId, {
@@ -814,7 +846,7 @@ it("recovers the actual bundled pipeline after cleanup without rereading deleted
 			running.release()
 			const result = await running.pending
 			expect(result).toMatchObject({ ok: true, data: { runId, status: "succeeded", final: true } })
-			const completions = getAppHandle()
+			const completions = nativeRuntime
 				.listPlaybookRunEvents(runId)
 				.filter((event) => event.eventType === "node:complete")
 			expect(completions).toHaveLength(1)
@@ -848,7 +880,7 @@ async function generateClara(
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	return runWithUserContext(userId, async () => {
 		const callBuiltinTool = invokeTool
-		const { getAppHandle } = await import("$lib/server/core/app-store")
+		const { nativeRuntime } = await import("./native-playbook-test-support")
 		const result = (await callBuiltinTool("run_playbook", {
 			playbook_id: playbookId,
 			reasoning_effort: reasoningEffort,
@@ -858,10 +890,9 @@ async function generateClara(
 		return {
 			runId,
 			result,
-			run: getAppHandle().getPlaybookRun(runId)!,
-			child: getAppHandle()
-				.listPlaybookRunEvents(runId)
-				.find((event) => event.eventType === "child_run")?.payload as { runId: string } | undefined,
+			run: nativeRuntime.getPlaybookRun(runId)!,
+			child: nativeRuntime.listPlaybookRunEvents(runId).find((event) => event.eventType === "child_run")
+				?.payload as { runId: string } | undefined,
 		}
 	})
 }
@@ -885,16 +916,12 @@ it("preserves native arrays through public queue storage, nested calls and subpr
 	const entities = [" Μαίρη ", 'Name "quoted"\nsecond line']
 	const completed = await generateClara({ entities }, "user-1", undefined, "array-parent")
 	expect(completed.result.ok, completed.result.text).toBe(true)
-	const { getAppHandle } = await import("$lib/server/core/app-store")
-	const output = getAppHandle()
+	const { nativeRuntime } = await import("./native-playbook-test-support")
+	const output = nativeRuntime
 		.listPlaybookRunEvents(completed.runId)
 		.find((event) => event.eventType === "node:complete")!.payload as { output: string }
 	expect(JSON.parse(output.output)).toEqual({ entities, empty: [], flag: "false", value: "7" })
-	expect(
-		getAppHandle()
-			.listWorkItems()
-			.find((item) => item.id === completed.runId)!.inputs.entities,
-	).toEqual(entities)
+	expect(nativeRuntime.listWorkItems().find((item) => item.id === completed.runId)!.inputs.entities).toEqual(entities)
 })
 
 async function nativeImage(name: "generate_image" | "edit_image", args: Record<string, unknown>) {
@@ -1012,19 +1039,27 @@ it("queues independent native image jobs and retains their own receipts", async 
 it("cancels only the requested queued image while another image is running", async () => {
 	holdImage = true
 	const before = generations.length
+	const accepted = Promise.withResolvers<void>()
+	imageAccepted = () => accepted.resolve()
 	const first = nativeImage("generate_image", { prompt: "Keep this image" })
 	try {
-		await expect.poll(() => Boolean(releaseImage)).toBe(true)
-		const { startManualPlaybookRun, cancelManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
-		const { getAppHandle } = await import("$lib/server/core/app-store")
+		await Promise.race([
+			accepted.promise,
+			first.then((result) => {
+				throw new Error(`Image returned before fixture acceptance: ${result.text}`)
+			}),
+		])
+		expect(releaseImage).toBeTypeOf("function")
+		const { startManualPlaybookRun, cancelManualPlaybookRun } = await import("./native-playbook-test-support")
+		const { nativeRuntime } = await import("./native-playbook-test-support")
 		const second = await startManualPlaybookRun({
 			playbookId: "generate-clara-image",
 			triggeringUserId: "user-1",
 			queue: true,
 			body: { inputs: { prompt: "Cancelled image" } },
 		})
-		expect(cancelManualPlaybookRun("generate-clara-image", second.playbookRunId)).toBe(true)
-		expect(getAppHandle().getPlaybookRun(second.playbookRunId)?.status).toBe("cancelled")
+		expect(await cancelManualPlaybookRun("generate-clara-image", second.playbookRunId)).toBe(true)
+		expect(nativeRuntime.getPlaybookRun(second.playbookRunId)?.status).toBe("cancelled")
 		releaseImage!()
 		expect((await first).ok).toBe(true)
 		expect(generations).toHaveLength(before + 1)
@@ -1032,6 +1067,7 @@ it("cancels only the requested queued image while another image is running", asy
 		holdImage = false
 		releaseImage?.()
 		releaseImage = undefined
+		imageAccepted = undefined
 		await first
 	}
 })
@@ -1192,7 +1228,7 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 	const scene = "Clara drinks coffee at her table"
 	settingChoices.set(scene, ids["house-table"])
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { getAppHandle } = await import("$lib/server/core/app-store")
+	const { nativeRuntime } = await import("./native-playbook-test-support")
 	const registryPath = join(root, "users/user-1/reference-entities.json")
 	const oldRegistry = readFileSync(registryPath, "utf8")
 	try {
@@ -1234,7 +1270,7 @@ it("resumes image work from its unfinished playbook checkpoint after completed c
 				running.release()
 				const result = await running.pending
 				expect(result).toMatchObject({ ok: true, data: { runId, status: "succeeded", final: true } })
-				const completions = getAppHandle()
+				const completions = nativeRuntime
 					.listPlaybookRunEvents(runId)
 					.filter((event) => event.eventType === "node:complete")
 				expect(completions).toHaveLength(1)
@@ -1349,8 +1385,8 @@ it("keeps ordered starting-frame options and fractional WAN duration at the nati
 	expect(videoGenerations).toHaveLength(videoBefore + 1)
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
-		const { getAppHandle } = await import("$lib/server/core/app-store")
-		const child = getAppHandle().getPlaybookRun(completed.child!.runId)!
+		const { nativeRuntime } = await import("./native-playbook-test-support")
+		const child = nativeRuntime.getPlaybookRun(completed.child!.runId)!
 		expect(child).toMatchObject({
 			playbookId: "generate-clara-image",
 			inputs: { prompt: "Standing by a window", adapters },
@@ -1595,7 +1631,7 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	try {
 		await runWithUserContext("user-1", async () => {
-			const { getAppHandle } = await import("$lib/server/core/app-store")
+			const { nativeRuntime } = await import("./native-playbook-test-support")
 			const runId = "video-recovery-probe"
 			const running = await interruptibleRun("generate-clara-video", runId, { prompt: scene })
 			try {
@@ -1625,7 +1661,7 @@ it("resumes video and starting-frame work from the unfinished playbook checkpoin
 				running.release()
 				const result = await running.pending
 				expect(result).toMatchObject({ ok: true, data: { runId, status: "succeeded", final: true } })
-				const completions = getAppHandle()
+				const completions = nativeRuntime
 					.listPlaybookRunEvents(runId)
 					.filter((event) => event.eventType === "node:complete")
 				expect(completions).toHaveLength(1)
@@ -1702,8 +1738,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 		await runWithUserContext("user-1", async () => {
 			const callBuiltinTool = invokeTool
 			const { getToolJobStore } = await import("$lib/server/tools/jobs/runtime-store")
-			const { cancelManualPlaybookRun, startManualPlaybookRun } =
-				await import("$lib/server/playbooks/manual-runs")
+			const { cancelManualPlaybookRun, startManualPlaybookRun } = await import("./native-playbook-test-support")
 			const { playbookRunId: runId } = await startManualPlaybookRun({
 				playbookId: "generate-clara-video",
 				triggeringUserId: "user-1",
@@ -1721,7 +1756,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 			}
 			expect(job?.status).toBe("pending")
 			expect(videoGenerations.at(-1)!.start_frame).toBeDefined()
-			expect(cancelManualPlaybookRun("generate-clara-video")).toBe(true)
+			expect(await cancelManualPlaybookRun("generate-clara-video")).toBe(true)
 			const result = (await callBuiltinTool("read_playbook_run", {
 				run_id: runId,
 				wait_seconds: 10,
@@ -1732,8 +1767,8 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 		})
 	} finally {
 		if (runningId) {
-			const { cancelManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
-			cancelManualPlaybookRun("generate-clara-video", runningId)
+			const { cancelManualPlaybookRun } = await import("./native-playbook-test-support")
+			await cancelManualPlaybookRun("generate-clara-video", runningId)
 		}
 		holdVideo = false
 		settingChoices.delete(scene)

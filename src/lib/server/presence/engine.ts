@@ -40,15 +40,7 @@ function recoverable(error: unknown): boolean {
 }
 export function resolvePresenceDates(reply: Reply<unknown>, input: Record<string, unknown>): boolean {
 	if (!reply.dates) return false
-	const previous = input.dates as Record<string, { at: number; order: number }> | undefined
-	const values = [...new Set([...Object.keys(previous ?? {}), ...reply.dates])].sort((a, b) => a.localeCompare(b))
-	let order = 0
-	input.dates = Object.fromEntries(
-		values.map((value, i) => {
-			if (i && values[i - 1].localeCompare(value) !== 0) order++
-			return [value, { at: previous?.[value]?.at ?? Date.parse(value), order }]
-		}),
-	)
+	input.dates = result(domainQuery(request("dates", { dates: reply.dates, known: input.dates })))
 	return true
 }
 

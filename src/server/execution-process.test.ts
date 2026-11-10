@@ -1,83 +1,17 @@
-import { spawn, type ChildProcess } from "node:child_process"
 import { request } from "node:http"
-import { once } from "node:events"
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs"
+import { mkdtempSync, existsSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
+import { join } from "node:path"
 import { expect, it, vi } from "vitest"
-import { openTestCoreRoot, forgetTestCoreRoot, enableTestCoreEffects } from "./test-core-owner"
+import { forgetTestCoreRoot, openTestCoreRoot, restartTestNativeOwner } from "./test-core-owner"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
 
-async function provider(home: string) {
-	const socket = join(home, "provider.sock")
-	const source = `
-		import { createServer as createViteServer } from ${JSON.stringify(pathToFileURL(resolve("node_modules/vite/dist/node/index.js")).href)};
-		import { createServer } from 'node:http';
-		const vite = await createViteServer({root:process.cwd(), server:{middlewareMode:true,watch:null,hmr:false}, appType:'custom'});
-		const {ownerEffect} = await vite.ssrLoadModule('/src/server/owner-effects.ts');
-		const context = await vite.ssrLoadModule('/src/lib/server/core/domain-client.ts');
-		context.registerExecutionHost();
-		const server = createServer(async (incoming,outgoing) => {
-			try {
-				const chunks=[];
-				for await (const chunk of incoming) chunks.push(chunk);
-				const reply=await ownerEffect(new Request('http://fixture/_clara/effects',{method:'POST',headers:{'Content-Type':'application/json'},body:Buffer.concat(chunks)}));
-				outgoing.writeHead(reply.status,Object.fromEntries(reply.headers));
-				outgoing.end(Buffer.from(await reply.arrayBuffer()));
-			} catch (error) {outgoing.writeHead(500);outgoing.end(JSON.stringify({error:String(error)}));}
-		});
-		server.listen(${JSON.stringify(socket)},()=>console.log('PROVIDER_READY '+context.executionHostIdentity));
-	`
-	const child = spawn(process.execPath, ["--input-type=module", "-e", source], {
-		cwd: resolve("."),
-		// Only this fixture child receives a disposable home. Application settings remain JSON files.
-		env: { ...process.env, HOME: home },
-		stdio: ["ignore", "pipe", "pipe"],
-	})
-	let diagnostic = ""
-	child.stderr.on("data", (chunk: Buffer) => {
-		diagnostic = (diagnostic + chunk.toString()).slice(-16000)
-	})
-	try {
-		const host = await new Promise<string>((resolve, reject) => {
-			let output = ""
-			const timeout = setTimeout(() => reject(new Error(`Provider did not listen: ${diagnostic}`)), 15000)
-			child.once("error", (error) => {
-				clearTimeout(timeout)
-				reject(error)
-			})
-			child.once("exit", () => {
-				clearTimeout(timeout)
-				reject(new Error(`Provider exited: ${diagnostic}`))
-			})
-			child.stdout.on("data", (chunk: Buffer) => {
-				output += chunk.toString()
-				const match = /PROVIDER_READY (\S+)/.exec(output)
-				if (match) {
-					clearTimeout(timeout)
-					resolve(match[1])
-				}
-			})
-		})
-		return { child, host, socket, diagnostic: () => diagnostic }
-	} catch (error) {
-		await kill(child)
-		throw error
-	}
-}
-async function kill(child?: ChildProcess) {
-	if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return
-	const exited = once(child, "exit")
-	child.kill("SIGKILL")
-	await exited
-}
-function query<T>(root: string, fields: Record<string, unknown>): Promise<T> {
+function query<T>(root: string, fields: Record<string, unknown>, physical = false): Promise<T> {
 	return new Promise((resolve, reject) => {
 		const call = request(
 			{
-				socketPath: join(root, "core.sock"),
-				path: "/_clara/domains",
+				socketPath: join(root, physical ? "execution.sock" : "core.sock"),
+				path: physical ? "/_clara/effects" : "/_clara/domains",
 				method: "POST",
 				headers: { "content-type": "application/json", "x-clara-proxy-owner": "1" },
 			},
@@ -90,9 +24,10 @@ function query<T>(root: string, fields: Record<string, unknown>): Promise<T> {
 				response.on("error", reject)
 				response.on("end", () => {
 					try {
-						const { value: reply } = JSON.parse(body) as { value: { result: T; error?: string } }
-						if (reply.error || response.statusCode !== 200) reject(new Error(reply.error ?? body))
-						else resolve(reply.result)
+						const reply = JSON.parse(body) as { value: T & { error?: string; result?: T }; error?: string }
+						if (response.statusCode !== 200 || reply.error || reply.value.error)
+							throw new Error(reply.error ?? reply.value.error ?? body)
+						resolve(physical ? reply.value : reply.value.result!)
 					} catch (error) {
 						reject(error instanceof Error ? error : new Error(String(error)))
 					}
@@ -100,36 +35,25 @@ function query<T>(root: string, fields: Record<string, unknown>): Promise<T> {
 			},
 		)
 		call.on("error", reject)
-		call.end(JSON.stringify({ user: "user-1", ...fields }))
+		call.end(JSON.stringify(physical ? { userId: "user-1", ...fields } : { user: "user-1", ...fields }))
 	})
 }
 
 it.each([false, true])(
-	"does not repeat an accepted shell action after Node replacement, then healthy work=%s",
+	"does not repeat an accepted shell action after native owner replacement, then healthy work=%s",
 	async (healthyWork) => {
-		const home = mkdtempSync(join(tmpdir(), "clara-execution-process-"))
-		const root = join(home, ".clara")
+		const home = mkdtempSync(join(tmpdir(), "clara-execution-process-")),
+			root = join(home, ".clara")
 		const counter = join(home, "accepted")
-		let first: Awaited<ReturnType<typeof provider>> | undefined
-		let replacement: Awaited<ReturnType<typeof provider>> | undefined
 		let host = ""
 		const native = <T>(command: string, fields: Record<string, unknown> = {}) =>
-			query<T>(root, {
-				domain: "execution-host",
-				command,
-				executionHost: host,
-				facts: { workflows: [] },
-				...fields,
-			})
-		let opened = false
+			query<T>(root, { domain: "execution-host", command, executionHost: host, ...fields })
+		const identity = () => query<{ host: string }>(root, { action: "jobProvider", args: { command: "list" } }, true)
+		await import("$lib/server/core/domain-client")
+		await openTestCoreRoot(root)
 		try {
-			await import("$lib/server/core/domain-client")
-			await openTestCoreRoot(root)
-			opened = true
-			first = await provider(home)
-			host = first.host
-			// The existing disposable owner accepts only temporary callback sockets.
-			await enableTestCoreEffects(root, first.socket)
+			host = (await identity()).host
+			const originalHost = host
 			await native("start")
 			const original = await native<ToolJob>("enqueue", {
 				input: {
@@ -141,13 +65,11 @@ it.each([false, true])(
 					dependencies: [],
 				},
 			})
-			await vi.waitFor(() => expect(existsSync(counter), first?.diagnostic()).toBe(true), { timeout: 5000 })
+			await vi.waitFor(() => expect(existsSync(counter)).toBe(true), { timeout: 5000 })
 			expect(readFileSync(counter, "utf8")).toBe("x")
-			await kill(first.child)
-			rmSync(first.socket, { force: true })
-			replacement = await provider(home)
-			expect(replacement.host).not.toBe(first.host)
-			host = replacement.host
+			await restartTestNativeOwner("SIGKILL")
+			host = (await identity()).host
+			expect(host).not.toBe(originalHost)
 			const outcome = native<ToolJob>("wait", { id: original.id })
 			await native("start")
 			const recovered = await outcome
@@ -171,14 +93,9 @@ it.each([false, true])(
 			}
 			expect(readFileSync(counter, "utf8")).toBe("x")
 		} finally {
-			try {
-				if (replacement?.child.exitCode === null) await native("stop")
-			} finally {
-				await kill(first?.child)
-				await kill(replacement?.child)
-				if (opened) forgetTestCoreRoot(root)
-				rmSync(dirname(root), { recursive: true, force: true })
-			}
+			await native("stop")
+			forgetTestCoreRoot(root)
+			rmSync(home, { recursive: true, force: true })
 		}
 	},
 	30000,

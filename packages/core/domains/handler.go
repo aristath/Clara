@@ -31,6 +31,12 @@ import (
 )
 
 type Handler struct {
+	executionAdmission         sync.RWMutex
+	executionDraining          atomic.Bool
+	playbookInventoryMu        sync.Mutex
+	playbookInventory          *j.Object
+	playbookQueueMu            sync.Mutex
+	playbookQueue              *nativePlaybookQueue
 	recallWarming              map[string]*chatWarm
 	recallStopped              bool
 	chatMu                     sync.Mutex
@@ -234,6 +240,14 @@ func nativeError(replyError string, status int) error {
 // separators until a dynamic segment is decoded below.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, ownerRequest bool) bool {
 	path := r.URL.Path
+	if r.Method == "POST" && (path == "/api/chat/queue" || path == "/api/chat/steer") && h.executionDraining.Load() {
+		if user == "" {
+			jsonResponse(w, 401, j.New("message", "Login required"))
+		} else {
+			jsonResponse(w, 503, j.New("message", "Chat admission is paused while accepted work drains"))
+		}
+		return true
+	}
 	if path == "/api/live/ws" {
 		h.liveSocketHTTP(w, r, user)
 		return true
@@ -261,7 +275,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		return true
 	}
 	postChat := r.Method+" "+path == "POST /api/chat"
-	owned := generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || path == "/api/memory/recall-preview" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || path == "/api/memory/recall-preview" || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 
 	if !owned {
 		return false
@@ -366,7 +380,13 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 	var status int
 	var value any
 	var err error
-	if generationPath(path) {
+	if playbookApplicationPath(path) {
+		var streamed bool
+		status, value, err, streamed = h.playbookHTTP(w, r, user)
+		if streamed {
+			return true
+		}
+	} else if generationPath(path) {
 		status, value, err = h.generationHTTP(w, r, user)
 	} else if mediaPath(path) {
 		var streamed bool
@@ -398,6 +418,10 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 			err = errors.New("Internal Server Error")
 		}
 		value = j.New("message", err.Error())
+	}
+	if err == nil && playbookApplicationPath(path) && value == nil && (status == 204 || status == 404) {
+		w.WriteHeader(status)
+		return true
 	}
 	jsonResponse(w, status, value)
 	return true

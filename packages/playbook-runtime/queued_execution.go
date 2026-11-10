@@ -89,3 +89,43 @@ func (f *Files) finishQueuedExecution(id, status string, now float64) (any, erro
 	}
 	return f.finish(id, status, cause, now)
 }
+
+// A lost physical VM cannot be resumed by evaluating its source again. Retain
+// completed output/checkpoints and make uncertainty explicit in existing records.
+// Replaying this local publication never changes a confirmed terminal result.
+func (f *Files) interruptQueuedExecution(id, message string, now float64) (any, error) {
+	value, err := f.getRun(id)
+	if err != nil {
+		return nil, err
+	}
+	run := object(value)
+	if run == nil {
+		return nil, storageError("Accepted playbook run is unavailable: "+id, nil)
+	}
+	if !terminalRun(text(run.Get("status"))) {
+		steps, err := f.listSteps(id)
+		if err != nil {
+			return nil, err
+		}
+		value, err = f.updateRun(id, j.New("status", "interrupted", "currentStepId", nil, "completedAt", now, "error", message), now)
+		if err != nil {
+			return nil, err
+		}
+		run = object(value)
+		for _, value := range steps {
+			step := object(value)
+			if includes(text(step.Get("status")), "pending", "running", "waiting") {
+				if _, err := f.upsertStep(step.Copy().Merge(j.New("status", "interrupted", "completedAt", now, "error", message)), now); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if err := f.appendEvent(id, "run_error", j.New("type", "error", "error", message), nil, now); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := f.finish(id, completionStatus(text(run.Get("status"))), run.Get("error"), now); err != nil {
+		return nil, err
+	}
+	return run, nil
+}

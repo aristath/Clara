@@ -10,6 +10,38 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
+func TestNativeRunHistoryReadsTheSoleCanonicalPlaybookWriter(t *testing.T) {
+	h, provider, _ := nativeManualFixture(t, `await finish({ok:true});`)
+	for _, entry := range []struct{ id, user string }{{"shared-history", "clara"}, {"private-history", "user-2"}} {
+		reply := provider.records([]any{
+			playbookRecord("createPlaybookRun", j.New("id", entry.id, "playbookId", "native-queue", "mode", "manual", "runAsUserId", entry.user, "triggeringUserId", entry.user, "status", "succeeded", "inputs", j.New("opaque", []any{true, "α🐾"}))),
+			playbookRecord("upsertPlaybookRunStep", j.New("runId", entry.id, "stepId", "script", "stepType", "shell", "status", "succeeded", "output", "Retained output")),
+			playbookRecord("appendPlaybookRunEvent", entry.id, "node:complete", j.New("id", "script"), "script"),
+		})
+		if reply.Has("failure") {
+			t.Fatal(string(j.Encode(reply)))
+		}
+	}
+	list := nativePlaybookRequest(t, h, "GET", "/api/runs?limit=50", "", "user-1", false)
+	if list.Code != 200 || !strings.Contains(list.Body.String(), "shared-history") || strings.Contains(list.Body.String(), "private-history") {
+		t.Fatal("native canonical history changed visibility", list.Code, list.Body.String())
+	}
+	for _, id := range []string{"shared-history", "private-history"} {
+		detail := nativePlaybookRequest(t, h, "GET", "/api/runs/"+id, "", "user-1", false)
+		if id == "private-history" {
+			if detail.Code != 404 || strings.Contains(detail.Body.String(), "Retained output") {
+				t.Fatal("canonical private history leaked", detail.Code, detail.Body.String())
+			}
+			continue
+		}
+		value, err := j.Decode(detail.Body.Bytes())
+		result := objectValue(value)
+		if err != nil || detail.Code != 200 || len(values(result.Get("steps"))) != 1 || len(values(result.Get("events"))) != 1 || !j.DeepEqual(result.Get("inputs"), j.New("opaque", []any{true, "α🐾"})) {
+			t.Fatal("native canonical history lost its detail", err, detail.Code, detail.Body.String())
+		}
+	}
+}
+
 func TestNativeRunViewsPreserveMixedHistoryDetailsAndPrivateProviderGuards(t *testing.T) {
 	root := t.TempDir()
 	reads, detailReads := 0, 0
@@ -133,9 +165,29 @@ func TestNativeInspectorUsesActualRunAndActivityEvidenceForEveryPhase(t *testing
 	phase("Generating", captured.Copy().Merge(j.New("capturedAt", liveEventTime(request))))
 	emit("llm.token")
 	phase("Generating", nil)
+	// A newer request supersedes the earlier token even at the same request
+	// index. A sent snapshot then distinguishes prefill from admission.
+	request = emit("llm.request.started")
+	phase("Waiting for inference (admission or first token)", nil)
+	captured = j.New("runId", "live", "requestIndex", 3, "capturedAt", liveEventTime(request))
+	phase("Waiting for first token (inference queue or prefill)", captured)
+	emit("llm.token")
+	phase("Generating", captured)
+	// Port the TS inspector's full history-eviction case at the native owner,
+	// retaining all 5,100 events rather than enlarging its transport deadline.
+	for range 5100 {
+		h.activity.emit(j.New("type", "unrelated", "userId", "other"), true)
+	}
+	if len(h.activity.recent("clara", 0)) != 0 || len(h.activity.recent("other", 0)) != 5000 {
+		t.Fatal("the original request and tokens were not evicted from bounded history")
+	}
+	emit("llm.token")
+	phase("Generating", captured)
 	emit("llm.request.finished")
 	phase("Waiting for tools or background work", nil, "live")
 	phase("Between model requests", nil)
+	h.liveRuns.Call(context.Background(), j.New("command", "phase", "userId", "clara", "id", "live", "phase", "preparing"))
+	phase("Preparing context", nil)
 	if denied := h.liveInspection("other", j.New()); contextNumber(objectValue(denied.Get("result")).Get("status")) != 403 {
 		t.Fatal("non-primary inspector was admitted")
 	}

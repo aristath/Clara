@@ -213,7 +213,7 @@ it("keeps completed speech clips after a later preparation failure and Core repl
 	})
 })
 
-it("retains original invalid JSON for its compatibility diagnostic through Core replacement", async () => {
+it("retains the original native JSON diagnostic through source repair and Core replacement", async () => {
 	await runWithUserContext("native-speech-syntax", async () => {
 		await enableTestCoreEffects(CLARA_DIR)
 		const path = join(testChatFiles().directory, "invalid.json")
@@ -225,11 +225,6 @@ it("retains original invalid JSON for its compatibility diagnostic through Core 
 			callId: "accepted-speech-syntax",
 			args: { reference_path: path, reference_text: "Original reference" },
 		}
-		const prepared = await invoke(initial)
-		expect(prepared.next?.effect).toEqual({ kind: "json-error", text: "not JSON" })
-		await restartTestCoreOwner()
-		writeFileSync(path, '{"mode":"custom","language":"English","text":"A later edit"}')
-		expect((await invoke(initial)).next?.effect).toEqual(prepared.next?.effect)
 		let message = ""
 		try {
 			JSON.parse("not JSON")
@@ -237,10 +232,16 @@ it("retains original invalid JSON for its compatibility diagnostic through Core 
 			message = (error as Error).message
 		}
 		expect(message).not.toBe("")
-		const result = await invoke({ ...initial, context: { outcome: { result: message } } })
+		const result = await invoke(initial)
 		expect(result.error).toBe(message)
+		expect(result.name).toBe("SyntaxError")
+		expect(result.next?.effect).toBeUndefined()
 		await restartTestCoreOwner()
-		expect((await invoke(initial)).error).toBe(message)
+		writeFileSync(path, '{"mode":"custom","language":"English","text":"A later edit"}')
+		const replay = await invoke(initial)
+		expect(replay.error).toBe(message)
+		expect(replay.name).toBe("SyntaxError")
+		expect(replay.next?.effect).toBeUndefined()
 		await invoke({ ...initial, context: { acknowledged: true } })
 	})
 })

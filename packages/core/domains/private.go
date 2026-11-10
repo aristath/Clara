@@ -52,6 +52,15 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 // Native invocation resumes enter above; their internal application step uses
 // this same domain dispatcher without recursively starting another invocation.
 func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "playbook-application" {
+		return h.playbookApplication(ctx, input)
+	}
+	if input.Get("domain") == "playbook-queue" {
+		return h.playbookQueueCall(ctx, input)
+	}
+	if input.Get("domain") == "playbook-runtime-inventory" {
+		return h.playbookInventoryCall(ctx, input)
+	}
 	if input.Get("domain") == "media" && containsString([]string{"cleanup-start", "cleanup-stop", "history-start", "history-stop"}, stringValue(objectValue(input.Get("request")).Get("op"))) {
 		// Readiness and quiescence do not require opening application storage.
 		// Their native supervisors retry useful work against its original guards.
@@ -128,6 +137,13 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		h.conversations.ObserveSummaries(summaries)
 		request, _ := input.Get("request").(*j.Object)
 		checkpoint, _ := input.Get("checkpoint").(*j.Object)
+		if request.Get("action") == "queue" && (request.Get("command") == "accept" || request.Get("command") == "steer") || request.Get("op") == "job" && request.Get("method") == "queueRetry" {
+			h.executionAdmission.RLock()
+			defer h.executionAdmission.RUnlock()
+			if h.executionDraining.Load() {
+				return j.New("error", "Chat admission is paused while accepted work drains", "status", 503)
+			}
+		}
 		reply := h.conversations.Call(request, checkpoint)
 		if request.Get("action") == "queue" && request.Get("command") == "accept" && !reply.Has("error") && !objectValue(reply.Get("value")).Has("error") {
 			h.wakeChatQueue(stringValue(request.Get("directory")))
@@ -164,16 +180,19 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		}
 		return h.displayApplication(ctx, user, input)
 	}
-	if input.Get("domain") == "playbook-definition-hash" {
-		if err := h.definitions.ObserveDefinitionSources(objectValue(input.Get("definitionSources"))); err != nil {
-			return j.New("error", j.New("message", err.Error()))
-		}
+	if input.Get("domain") == "playbook-interpretation" {
 		request := objectValue(input.Get("request")).Copy()
 		request.Set("domain", "interpretation")
-		request.Set("op", "hash")
-		request.Set("userPlaybookDir", filepath.Join(h.root, "playbooks"))
+		if request.Get("op") == "hash" {
+			if err := h.definitions.ObserveDefinitionSources(objectValue(input.Get("definitionSources"))); err != nil {
+				return j.New("error", j.New("message", err.Error()))
+			}
+			request.Set("userPlaybookDir", filepath.Join(h.root, "playbooks"))
+		}
 		reply := h.definitions.Execute(request)
-		reply.Set("definitionSources", wireObject(h.definitions.DefinitionSources()))
+		if request.Get("op") == "hash" {
+			reply.Set("definitionSources", wireObject(h.definitions.DefinitionSources()))
+		}
 		return reply
 	}
 	if input.Get("domain") == "playbook-definitions" {
@@ -295,6 +314,12 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return j.New("error", err.Error())
 	}
 	switch stringValue(input.Get("domain")) {
+	case "execution-settings":
+		loaded := h.privateSettings(user, j.New("op", "load"))
+		if loaded.Has("error") {
+			return loaded
+		}
+		return workspace.Expand(j.New("op", "expandSettings", "value", loaded.Get("result"), "root", h.root, "home", filepath.Dir(h.root), "workspace", filepath.Join(h.root, "users", user), "playbooks", filepath.Join(h.root, "playbooks")))
 	case "chat-context":
 		if err := h.observeMedia(input.Get("media")); err != nil {
 			return fileReply(nil, err)
@@ -353,6 +378,10 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		}
 		return reply
 	case "presence":
+		if input.Get("op") == "dates" {
+			value, err := resolvePresenceDates(values(input.Get("dates")), objectValue(input.Get("known")))
+			return fileReply(value, err)
+		}
 		q := input.Copy()
 		q.Set("usersRoot", filepath.Join(h.root, "users"))
 		q.Set("user", user)

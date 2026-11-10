@@ -32,7 +32,7 @@ vi.mock("$lib/server/calendar/sync", () => ({
 }))
 import { currentUserId } from "$lib/server/core/users"
 import { ownerEffect } from "./owner-effects"
-import { encodeGoValues, decodeGoValues } from "$lib/server/core/go-values"
+import { executionEffectAsync } from "$lib/server/core/execution-client"
 import { domainObservations } from "$lib/server/core/domain-client"
 import { randomUUID } from "node:crypto"
 
@@ -44,23 +44,11 @@ it.each([NaN, Infinity, -Infinity, -0])(
 		const callId = randomUUID()
 		const args = { offset, numbers: [{ value: "Infinity", path: ["literal"] }] }
 		try {
-			const response = await ownerEffect(
-				new Request("http://private/_clara/effects", {
-					method: "POST",
-					body: JSON.stringify(
-						encodeGoValues({
-							action: "domainObservations",
-							userId: "user-1",
-							args: { pending: { callId, args } },
-						}),
-					),
-				}),
+			const reply = await executionEffectAsync<{ active: { callId: string; args: unknown }[] }>(
+				"domainObservations",
+				{ pending: { callId, args } },
 			)
-			expect(response.status).toBe(200)
-			const reply = decodeGoValues(await response.json()) as {
-				value: { active: { callId: string; args: unknown }[] }
-			}
-			expect(reply.value.active.find((row) => row.callId === callId)?.args).toEqual(args)
+			expect(reply.active.find((row) => row.callId === callId)?.args).toEqual(args)
 		} finally {
 			domainObservations({ settled: callId })
 		}

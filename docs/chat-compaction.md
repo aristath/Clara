@@ -25,7 +25,13 @@ search, exports, synchronization, and archive tools still use the original.
 Compaction never rewrites the transcript. Automatic recollections are separate
 model-context entries retrieved from the current memory catalogue after
 compact-view selection. They are never included in the subconscious model's message input or the
-message source hash. A compacted message can retain its complete associated
+message source hash. Recollection blocks send a single canonical ID, structured
+record metadata and the complete original text. Retrieval scores, traversal paths
+and transcript anchors remain internal. Nulls, empty fields and status flags are
+preserved. Only a title exactly equal to the name is omitted, without trimming or
+case folding. Relation targets are grouped by type; edges with additional
+metadata retain their original representation. Original Songya records and stable
+injection placement are unchanged. A compacted message can retain its complete associated
 memories; rolling-window eviction removes the message and its recollections together.
 
 The web chat always renders the original transcript. Only the context inspector

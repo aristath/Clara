@@ -4,6 +4,7 @@ import { coreSoul } from "@clara/shared"
 import { modelTestClient } from "../../llm/http-test-support"
 import { fixtureIteration } from "./test-support"
 import { WorkflowStore } from "./store"
+import { ensureUserFolderCopy, writeFolderPlaybookFile } from "../../playbooks/folder-files"
 import { workflowErrors } from "./engine"
 import policies from "../../../../../data/tools/execution.json"
 import { restartTestCoreOwner } from "../../../../server/test-core-owner"
@@ -23,7 +24,7 @@ import { join } from "node:path"
 import type OpenAI from "openai"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { currentUserId } from "../../core/users"
-import type { MCPClientHandle } from "../../integrations/mcp"
+import { createServer, type Server } from "node:http"
 import type { ToolResult } from "../types"
 import { createRunToolExposure } from "../../chat/tool-exposure"
 import { createPersistentChatRun, finishRun, type ChatRun } from "../../chat/run-state"
@@ -36,6 +37,7 @@ const mocks = vi.hoisted(() => ({
 	reasoningLevels: ["low", "medium", "xhigh"] as string[],
 	defaultReasoningEffort: "xhigh",
 	contextSize: undefined as number | undefined,
+	mcpUrl: "",
 }))
 vi.mock("../../core/users", async (original) => ({
 	...(await original<typeof import("../../core/users")>()),
@@ -59,7 +61,7 @@ vi.mock("../../core/settings", () => ({
 			defaultReasoningEffort: mocks.defaultReasoningEffort,
 			contextSize: mocks.contextSize,
 			workspace: mocks.dir,
-			mcpServers: [{ name: "test", command: "unused" }],
+			mcpServers: [{ name: "test", transport: "http-adapter", url: mocks.mcpUrl }],
 			contextCompaction: { enabled: false },
 			toolPermissions: {
 				profiles: {
@@ -79,63 +81,7 @@ vi.mock("../../integrations/llm", async (original) => ({
 	...(await original<typeof import("../../integrations/llm")>()),
 	fetchModelContextWindow: () => Promise.resolve(262144),
 }))
-vi.mock("../../integrations/mcp-pool", () => {
-	const lease = () => ({
-		handles: () => [testHandle()],
-		states: () => [{ name: "test", status: "available" }],
-		ensureConnected: () => Promise.resolve(testHandle()),
-		release: () => Promise.resolve(),
-	})
-	return {
-		acquireMcpPool: () => Promise.resolve(lease()),
-		retainMcpGeneration: (generation: string) => {
-			expect(generation).toBe(testHandle().generation)
-			return lease()
-		},
-	}
-})
-
-vi.mock("../../integrations/mcp-engine", () => ({
-	mcpQuery: (op: string) => {
-		if (op !== "acquire") throw new Error(`Unexpected MCP fixture read ${op}`)
-		return { handles: [testHandle()], states: [{ name: "test", status: "available" }] }
-	},
-	mcpQueryAsync: (op: string, fields: { name: string; args: unknown }) => {
-		if (op === "release") return Promise.resolve(null)
-		if (op === "ensure") return Promise.resolve(testHandle())
-		if (op !== "call") throw new Error(`Unexpected MCP fixture operation ${op}`)
-		return mocks.call({ name: fields.name, arguments: fields.args })
-	},
-}))
 vi.mock("../../chat/search", () => ({ queueChatEmbeddingIndex: () => undefined }))
-vi.mock("../../../../server/tool-playbook-effect", () => ({
-	manualPlaybookEffect: () =>
-		Promise.resolve({
-			run: { id: "controlled-image-run", status: "succeeded" },
-			output: {
-				stepId: "render",
-				label: "Image",
-				output: JSON.stringify({
-					type: "playbook-result",
-					result: { ok: true, text: "Generated image", attachments: [{ assetId: "worker-image" }] },
-				}),
-			},
-			waitedMs: 0,
-		}),
-}))
-function testHandle(): MCPClientHandle {
-	return {
-		name: "test",
-		generation: "test",
-		tools: [
-			{
-				name: "counter",
-				description: "Test action",
-				inputSchema: { type: "object", properties: { value: { type: "number" } } },
-			},
-		],
-	}
-}
 type Request = OpenAI.Chat.ChatCompletionCreateParamsStreaming
 const requests: Request[] = []
 let service: typeof import("../jobs/service")
@@ -153,9 +99,53 @@ async function holdWorkflowDelivery(runId: string) {
 }
 beforeAll(async () => {
 	await seedContextImage("worker-image")
+	ensureUserFolderCopy("generate-clara-image")
+	writeFolderPlaybookFile(
+		"generate-clara-image",
+		"playbook.js",
+		'await finish({ok:true,text:"Generated image",attachments:[{assetId:"worker-image"}]});',
+	)
 })
 
+let mcp: Server
 beforeEach(async () => {
+	mcp = createServer((request, response) => {
+		void (async () => {
+			response.setHeader("content-type", "application/json")
+			if (request.url === "/tools") {
+				response.end(
+					JSON.stringify({
+						tools: [
+							{
+								name: "counter",
+								description: "Test action",
+								inputSchema: { type: "object", properties: { value: { type: "number" } } },
+							},
+						],
+					}),
+				)
+				return
+			}
+			if (request.url !== "/call") {
+				response.writeHead(404).end()
+				return
+			}
+			try {
+				let body = ""
+				for await (const chunk of request) body += String(chunk)
+				const result = (await mocks.call(JSON.parse(body) as unknown)) as { text: string; isError?: boolean }
+				response.end(
+					JSON.stringify({ isError: result.isError, content: [{ type: "text", text: result.text }] }),
+				)
+			} catch (error) {
+				response.end(JSON.stringify({ isError: true, content: [{ type: "text", text: String(error) }] }))
+			}
+		})()
+	})
+	await new Promise<void>((resolve) => mcp.listen(0, "127.0.0.1", resolve))
+	const address = mcp.address()
+	if (!address || typeof address === "string") throw new Error("Controlled MCP server did not listen")
+	mocks.mcpUrl = `http://127.0.0.1:${address.port}`
 	const identity = await import("../../core/identity")
 	await identity.saveSoulDefinition(coreSoul("SOUL_MARKER"), identity.readIdentity("soul")?.version ?? 0)
 	await identity.saveIdentity("user", "USER_MARKER", identity.readIdentity("user")?.version ?? 0)
@@ -190,6 +180,8 @@ afterEach(async () => {
 	await queue.stopChatMessageQueue()
 	await service.stopToolJobs()
 	for (const run of heldRuns.splice(0)) if (run.status === "running") await finishRun(run, "done")
+	mcp.closeAllConnections()
+	await new Promise<void>((resolve, reject) => mcp.close((error) => (error ? reject(error) : resolve())))
 	vi.restoreAllMocks()
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	rmSync(mocks.dir, { recursive: true, force: true })

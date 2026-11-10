@@ -217,7 +217,7 @@ func (h *Handler) toolDeliveryWrite(ctx context.Context, input *j.Object) *j.Obj
 	if saved.Get("removed") != true {
 		event := objectValue(q.Get("event"))
 		if event != nil {
-			q.Set("envelope", h.publishRunActivity(user, id, event, saved.Get("unbound") != true))
+			q.Set("envelope", h.publishRunActivity(h.done, user, id, event, saved.Get("unbound") != true))
 			if err := retain(); err != nil {
 				return retry(err)
 			}

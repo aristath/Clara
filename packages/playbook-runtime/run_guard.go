@@ -6,8 +6,12 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// Core retains the opaque guard alongside the physical AbortControllers, so a
-// native worker replacement cannot release a still-running playbook.
+// RunGuard updates the existing opaque admission state. Its physical owner keeps
+// that state with the handles so replacing Core cannot release useful work.
+func RunGuard(state, input *Object) *Object {
+	return object(compatibleValue(runGuard(state, input), nil, nil))
+}
+
 func runGuard(state, input *Object) *Object {
 	if state == nil {
 		state = j.New("runs", []any{}, "next", 0)

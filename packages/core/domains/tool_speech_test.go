@@ -164,15 +164,7 @@ func TestSpeechToolsMatchActualTypeScriptAndCanonicalFiles(t *testing.T) {
 								t.Fatal("Unexpected audio operation", string(j.Encode(effect)))
 							}
 						}
-					case "json-error":
-						expectedSource := "{unclosed"
-						if strings.HasSuffix(stringValue(objectValue(q.Get("args")).Get("reference_path")), "invalid.json") {
-							expectedSource = "not JSON"
-						}
-						if effect.Get("text") != expectedSource {
-							t.Fatal("JSON diagnostic did not retain the original invalid input", string(j.Encode(effect)))
-						}
-						outcome = j.New("result", objectValue(row.Get("expected")).Get("error"))
+
 					default:
 						t.Fatal("Unexpected physical effect", string(j.Encode(effect)))
 					}

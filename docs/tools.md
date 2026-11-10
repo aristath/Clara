@@ -366,3 +366,25 @@ Connection recovery does not repeat tool calls. If a dispatched call loses its r
 its outcome is reported as unknown. Check what happened before deliberately repeating the action.
 Caller cancellation stops that caller's request or wait without cancelling a shared
 connection attempt or closing a healthy connection used by other callers.
+
+## Exposed and discoverable tools
+
+Settings -> Tools keeps access checkboxes and a separate Exposed/Discoverable
+switch for each tool and agent profile. Exposed tools include their full function
+schema from the first model request. Discoverable tools use the existing
+`tools_list` flow; discovery or prior use can retain them in later requests.
+Denied tools remain unavailable regardless of exposure. Disabling access retains
+the exposure choice, and re-enabling access restores that choice.
+
+Exposure overrides live beside access settings at
+`toolPermissions.profiles.<profile>.exposure`, mapping canonical tool names to
+`exposed` or `discoverable`. Missing overrides preserve the existing defaults;
+MCP tools remain discoverable by default. Older clients that omit exposure keep
+saved choices. An explicit empty map clears overrides.
+
+Exposed MCP tools use the same connections, permissions, argument schemas,
+execution receipts and recovery as discovered tools. Core prepares selected
+servers before the first request and includes each selected server's guide once
+in an exposed tool description. Songya also loads the selected user's type
+instructions and write schemas first. A direct call does not expose the rest of
+its server's tools. Unavailable servers do not block unrelated chat tools.

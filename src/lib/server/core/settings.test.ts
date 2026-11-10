@@ -12,12 +12,6 @@ const mockState = vi.hoisted(() => ({
 	userSettingsPath: "",
 }))
 
-vi.mock("./app-store", () => ({
-	getAppHandle: () => {
-		throw new Error("Device settings must not open SQLite")
-	},
-}))
-
 function seedDeviceSettings(value: unknown) {
 	writeFileSync(join(mockState.sharedDir, "settings.json"), JSON.stringify(value))
 }

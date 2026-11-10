@@ -13,6 +13,9 @@ import (
 // Native child/cleanup entry points run before the application acquires storage
 // or opens listeners. Codecs use the existing process admission protocol.
 func ProcessUtility() (bool, error) {
+	if len(os.Args) == 2 && os.Args[1] == "--execution-provider" {
+		return true, runExecutionProvider()
+	}
 	if len(os.Args) > 2 && os.Args[1] == "--child" {
 		return true, process.Child()
 	}

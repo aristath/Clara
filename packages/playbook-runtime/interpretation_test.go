@@ -50,6 +50,9 @@ func TestInterpretationPredecessor(t *testing.T) {
 				if !errors.As(err, &syntax) {
 					t.Errorf("case%d %s: lost syntax error: %v", index, text(c.Get("op")), err)
 				}
+				if err.Error() != expectedError.Get("message") {
+					t.Errorf("case%d %s: JSON diagnostic changed: got %q want %q", index, text(c.Get("op")), err.Error(), expectedError.Get("message"))
+				}
 			} else if err.Error() != expectedError.Get("message") {
 				t.Errorf("case%d %s: got error %q want %q", index, text(c.Get("op")), err, expectedError.Get("message"))
 			}

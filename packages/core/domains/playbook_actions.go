@@ -2,7 +2,6 @@ package domains
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
@@ -173,9 +172,21 @@ func (p *playbookPump) runNative(ctx context.Context, request *j.Object) (string
 			}
 		}
 		resume := objectValue(prepared.Get("resume"))
+		observe := func(state *j.Object) error {
+			if errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
+				return conversations.ErrJobDetached
+			}
+			return p.observeCursor(state)
+		}
+		publish := func(event *j.Object) error {
+			if errors.Is(context.Cause(ctx), conversations.ErrJobDetached) {
+				return conversations.ErrJobDetached
+			}
+			return emit(event)
+		}
 		return playbooks.RunExecution(p.x.host.ObservationContext(), ctx, j.New("executionId", p.frame.Get("callId"), "steps", a.target.Get("steps"), "outputs", prepared.Get("outputs"),
 			"resume", resume.Get("outputs"), "interrupted", resume.Get("interrupted"), "statePath", statePath, "runId", p.frame.Get("runId"), "cwd", a.cwd),
-			playbooks.ExecutionHost{Execute: a.execute, Emit: emit, Checkpointed: a.checkpointed, Acknowledge: a.acknowledge, SyntaxError: a.syntaxError, Resume: objectValue(p.frame.Get("cursor")), Observe: p.observeCursor})
+			playbooks.ExecutionHost{Execute: a.execute, Emit: publish, Checkpointed: a.checkpointed, Acknowledge: a.acknowledge, SyntaxError: a.syntaxError, Resume: objectValue(p.frame.Get("cursor")), Observe: observe})
 	})
 	if failure == nil && actions != nil {
 		actions.mu.Lock()
@@ -197,33 +208,16 @@ func (p *playbookPump) runNative(ctx context.Context, request *j.Object) (string
 	return status, failure
 }
 
-// Reuse the existing read-only JSON diagnostic formatter while Node remains a
-// data adapter. Go still owns the failed step, immutable input and publication.
+// JSON diagnostics are pure and share the native codec; they need no physical
+// request, provider receipt or legacy host.
 func (a *playbookActions) syntaxError(raw string) (string, error) {
-	x, ctx := a.p.x, a.p.x.host.ObservationContext()
-	job := j.New("id", fmt.Sprintf("%s:syntax:%x", a.invocationID, sha256.Sum256([]byte(raw))), "direct", true, "owner", a.owner)
-	reply, err := x.waitProvider(ctx, job, "tool-effect", j.New("operation", "tool-effect", "job", job, "effect", j.New("kind", "json-error", "text", raw)))
-	if err != nil {
-		return "", err
-	}
-	value, err := providerOutcome(reply)
-	if err != nil {
-		return "", err
-	}
-	for {
-		if err := x.acknowledgeProviders(ctx, job); err == nil {
-			return stringValue(value), nil
-		}
-		if err := executionPause(ctx, 250*time.Millisecond, nil); err != nil {
-			return "", conversations.ErrJobDetached
-		}
-	}
+	return j.JSONSyntaxError(raw), nil
 }
 
-// A finished cursor may be replayed after Core stopped during receipt cleanup.
-// Reuse its existing accepted action observations, including cancellation's
-// late results; an uncertain or failed action is deliberately left retained.
 func (a *playbookActions) finishSavedActions(invocation string) error {
+	if !containsString([]string{"done", "error", "cancelled"}, stringValue(objectValue(a.p.frame.Get("completed")).Get("status"))) {
+		return nil
+	}
 	ctx := a.p.x.host.ObservationContext()
 	value, err := a.p.x.handler.callback(ctx, "domainObservations", a.p.user, nil)
 	if err != nil {
@@ -233,14 +227,62 @@ func (a *playbookActions) finishSavedActions(invocation string) error {
 	if !ok {
 		return conversations.JobStorageUnavailable("Playbook receipt observations remain unavailable")
 	}
+	frames := map[string]*j.Object{}
 	for _, value := range active {
 		frame := objectValue(value)
-		completed := objectValue(frame.Get("completed"))
-		if frame.Get("domain") == "playbook-action" && frame.Get("user") == a.p.user && strings.HasPrefix(stringValue(frame.Get("callId")), invocation+":action:") && completed.Has("value") && !completed.Has("error") {
-			if err := a.releaseFrame(ctx, frame); err != nil {
-				return conversations.JobStorageUnavailable(err.Error())
+		if frame.Get("domain") == "playbook-action" && frame.Get("user") == a.p.user && strings.HasPrefix(stringValue(frame.Get("callId")), invocation+":action:") {
+			frames[stringValue(frame.Get("callId"))] = frame
+		}
+	}
+	var confirmed func(*j.Object) bool
+	confirmed = func(frame *j.Object) bool {
+		if frame == nil {
+			return true // Already acknowledged by its checkpoint.
+		}
+		if frame.Get("outcomeUnknown") == true {
+			return false
+		}
+		completed, physical := objectValue(frame.Get("completed")), objectValue(frame.Get("physicalReply"))
+		problem := objectValue(physical.Get("failure"))
+		// A returned tool value is a known outcome even when the helper then
+		// rejects its representation (for example toolResult on plain text).
+		// Once the parent is terminal, its publication can be acknowledged.
+		known := completed.Has("value") && !completed.Has("error") || frame.Has("toolReply")
+		if !known &&
+			!(physical.Get("status") == "done" && problem.Get("outcomeUnknown") != true && problem.Get("storage") != true && problem.Get("retryable") != true) {
+			return false
+		}
+		for _, child := range values(frame.Get("processes")) {
+			if !confirmed(frames[stringValue(child)]) {
+				return false
 			}
 		}
+		return true
+	}
+	unsettled := false
+	for _, value := range active {
+		frame := objectValue(value)
+		if frame == nil || frames[stringValue(frame.Get("callId"))] != frame {
+			continue
+		}
+		if !confirmed(frame) {
+			unsettled = true
+			continue
+		}
+		if err := a.releaseFrame(ctx, frame); err != nil {
+			return conversations.JobStorageUnavailable(err.Error())
+		}
+	}
+	a.p.mu.Lock()
+	defer a.p.mu.Unlock()
+	if !unsettled && a.p.frame.Get("domain") == "playbook-execution" && a.p.frame.Get("record") == nil {
+		// Keep the original request binding and terminal result, so a late
+		// observer cannot redispatch it after live replay expires. Once every
+		// action is acknowledged, its cursor and preparation are no longer work.
+		for _, field := range []string{"cursor", "prepared", "runtime", "recordOutcome", "recordSequence", "terminal"} {
+			a.p.frame.Del(field)
+		}
+		return a.p.retainLocked()
 	}
 	return nil
 }
@@ -704,6 +746,9 @@ func (a *playbookActions) shell(call, step *j.Object, control *playbooks.Executi
 		return "", errors.New("Shell command cancelled")
 	}
 	if result.Get("timedOut") == true {
+		if control.Context.Err() != nil {
+			return "", context.Cause(control.Context)
+		}
 		return "", fmt.Errorf("shell command timed out after %gs", seconds)
 	}
 	output, err := h.shellOutput(stringValue(result.Get("stdout")), stringValue(result.Get("stderr")), result.Get("exitCode"))

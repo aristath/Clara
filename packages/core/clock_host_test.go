@@ -60,7 +60,8 @@ func TestCoreClockHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	application := NewApplication(root, appRoot, config.DefaultUser, filepath.Join(root, "shared/service-auth.json"), legacy)
+	execution := &url.URL{Scheme: "unix", Path: filepath.Join(root, ExecutionSocketName)}
+	application := NewApplication(root, appRoot, config.DefaultUser, filepath.Join(root, "shared/service-auth.json"), legacy, execution)
 	defer application.Close()
 	app := application.authentication
 	var offset atomic.Int64
@@ -84,6 +85,7 @@ func TestCoreClockHost(t *testing.T) {
 	defer cancel()
 	go server.Serve(private)
 	go server.Serve(public)
+	application.StartPlaybooks()
 	fmt.Fprintf(os.Stderr, "Clara Go listening on http://%s\n", public.Addr())
 	<-ctx.Done()
 	deadline, stop := context.WithTimeout(context.Background(), 5*time.Second)

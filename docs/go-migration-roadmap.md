@@ -367,6 +367,8 @@ and build. Two existing application tests and one browser test remain skipped.
 - [ ] **M4.5** Transfer the playbook supervisor/queue once, then exercise manual,
       queued, nested, model/tool, image/video and interrupted runs. Prove restart and
       cancellation preserve useful outputs and do not repeat confirmed effects.
+      Implementation, qualification and release pending; predecessor `7060c695`.
+      [Supervisor ownership and qualification](go-playbook-supervisor-handoff.md).
 
 Exit: supported editable playbooks execute without Node, including their real
 helpers and generation paths. Remove the temporary legacy execution adapter.

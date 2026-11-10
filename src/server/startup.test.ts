@@ -4,8 +4,8 @@ vi.mock("$lib/server/inner-voice/service", () => ({ startInnerVoice: vi.fn(), st
 import { beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
+	drainPlaybooks: vi.fn(),
 	stopCompaction: vi.fn(),
-	stopPlaybooks: vi.fn(),
 	stopAutomationRuntime: vi.fn(),
 	stopBridge: vi.fn(),
 	stopSoul: vi.fn(),
@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
 	stopSpeech: vi.fn(),
 	stopSounds: vi.fn(),
 	stopBreathing: vi.fn(),
-	stopLighting: vi.fn(),
 	stopMobile: vi.fn(),
 	stopMcp: vi.fn(),
 	stopPlayback: vi.fn(),
@@ -30,10 +29,6 @@ vi.mock("$lib/server/chat/message-queue", () => ({
 vi.mock("$lib/server/chat/compaction-service", () => ({
 	startChatCompaction: vi.fn(),
 	stopChatCompaction: mocks.stopCompaction,
-}))
-vi.mock("$lib/server/playbooks/queue-worker", () => ({
-	ensurePlaybookQueueStarted: vi.fn(),
-	stopPlaybookQueue: mocks.stopPlaybooks,
 }))
 vi.mock("$lib/server/automations/runtime", () => ({
 	startAutomationRuntime: vi.fn(),
@@ -64,8 +59,8 @@ vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn(),
 vi.mock("$lib/server/integrations/playback-meter", () => ({ shutdownPlaybackMeter: mocks.stopPlayback }))
 vi.mock("$lib/server/integrations/audio-output", () => ({ shutdownAudioPlayback: mocks.stopSpeech }))
 vi.mock("$lib/server/integrations/sound-renderer", () => ({ shutdownSoundPlayback: mocks.stopSounds }))
-vi.mock("$lib/server/lighting/engine", () => ({ lightingController: { shutdown: mocks.stopLighting } }))
 vi.mock("$lib/server/integrations/input-meter", () => ({ shutdownInputMeter: mocks.stopInput }))
+vi.mock("$lib/server/playbooks/queue-worker", () => ({ drainPlaybookQueue: mocks.drainPlaybooks }))
 import { stopBackgroundServices } from "./startup"
 beforeEach(() => {
 	for (const mock of Object.values(mocks)) mock.mockReset()
@@ -80,16 +75,11 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 			}),
 	)
 	mocks.stopMobile.mockRejectedValue(new Error("mobile failure"))
-	const close = stopBackgroundServices()
+	const close = stopBackgroundServices(() => undefined)
+	await vi.waitFor(() => expect(mocks.stopRuns).toHaveBeenCalledOnce())
 	const assertion = expect(close).rejects.toThrow("Core shutdown failed")
 	expect(mocks.stopMcp).not.toHaveBeenCalled()
-	for (const mock of [
-		mocks.stopPlaybooks,
-		mocks.stopQueue,
-		mocks.stopAutomationRuntime,
-		mocks.stopBridge,
-		mocks.stopHeartbeat,
-	]) {
+	for (const mock of [mocks.stopQueue, mocks.stopAutomationRuntime, mocks.stopBridge, mocks.stopHeartbeat]) {
 		expect(mock.mock.invocationCallOrder[0]).toBeLessThan(mocks.stopRuns.mock.invocationCallOrder[0])
 	}
 	drain()
@@ -106,7 +96,7 @@ it("retains integrations until the automation runtime finishes its active evalua
 			}),
 	)
 	let stopped = false
-	const closing = stopBackgroundServices().then(() => {
+	const closing = stopBackgroundServices(() => undefined).then(() => {
 		stopped = true
 	})
 	await Promise.resolve()
@@ -116,4 +106,20 @@ it("retains integrations until the automation runtime finishes its active evalua
 	await closing
 	expect(stopped).toBe(true)
 	expect(mocks.stopMcp).toHaveBeenCalledOnce()
+})
+
+it("keeps tool admission and integrations alive until accepted playbooks and their children finish", async () => {
+	const accepted = Promise.withResolvers<void>()
+	mocks.drainPlaybooks.mockReturnValue(accepted.promise)
+	const drained = vi.fn()
+	const closing = stopBackgroundServices(drained)
+	await vi.waitFor(() => expect(mocks.drainPlaybooks).toHaveBeenCalledOnce())
+	for (const mock of [mocks.stopQueue, mocks.stopAutomationRuntime, mocks.stopBridge, mocks.stopHeartbeat])
+		expect(mock).toHaveBeenCalledOnce()
+	for (const mock of [mocks.stopRuns, mocks.stopJobs, mocks.stopMcp, drained]) expect(mock).not.toHaveBeenCalled()
+	accepted.resolve()
+	await closing
+	expect(drained).toHaveBeenCalledOnce()
+	expect(drained.mock.invocationCallOrder[0]).toBeLessThan(mocks.stopJobs.mock.invocationCallOrder[0])
+	expect(mocks.stopJobs.mock.invocationCallOrder[0]).toBeLessThan(mocks.stopMcp.mock.invocationCallOrder[0])
 })

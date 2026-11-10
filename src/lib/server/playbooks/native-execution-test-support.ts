@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto"
 import type { Settings } from "$lib/types/settings"
 import type { PlaybookDefinition } from "$lib/types/playbook"
-import { getAppHandle } from "../core/app-store"
 import { currentUserId } from "../core/users"
 import { interpretationCall } from "./interpretation-engine"
-import { startLiveRunStream } from "./live-run-streams"
-import { pumpRun } from "./runner"
+import { domainQueryAsync, executionHostIdentity, registerExecutionHost } from "../core/domain-client"
+import { RuntimeShutdownError } from "../core/shutdown"
+import { observeNativePlaybookTransport, publishRuntimeOperations } from "../../../server/native-playbook-test-support"
 import type { ExecutionEvent, ExecutionStep, ExecutionTarget } from "$lib/types/playbook-execution"
 
 // Exercise the actual registered runner, single canonical store and native
@@ -33,59 +33,88 @@ export async function collectNativeExecution(
 		steps: target.steps.map(definitionStep),
 	} as unknown as PlaybookDefinition
 	const id = randomUUID(),
-		app = getAppHandle(),
 		user = currentUserId()
-	app.withPlaybookTransaction(() => {
-		app.createPlaybookRun({
-			id,
-			playbookId: target.id,
-			mode: "manual",
-			runAsUserId: user,
-			triggeringUserId: user,
-			status: "queued",
-		})
-		const metadata = interpretationCall<Record<string, { stepType: string }>>("execution-metadata", [target.steps])
-		for (const [key, output] of options.resume?.completedOutputs ?? []) {
-			const slash = key.lastIndexOf("/"),
-				step = key.slice(slash + 1),
-				path = key.slice(0, slash)
-			app.upsertPlaybookRunStep({
-				runId: id,
-				stepId: key,
-				stepType: metadata[step].stepType,
-				status: "succeeded",
-			})
-			app.appendPlaybookRunEvent(
-				id,
-				"node:complete",
-				{ type: "node:complete", id: step, ...(slash < 0 ? {} : { loopPath: path }), output },
-				key,
-			)
-		}
-	})
-	const abort = new AbortController(),
-		signal = options.signal
-	const cancel = () => abort.abort(signal?.reason)
-	signal?.addEventListener("abort", cancel, { once: true })
-	if (signal?.aborted) cancel()
-	const events: ExecutionEvent[] = []
-	try {
-		startLiveRunStream(id)
-		await pumpRun(
-			id,
-			playbook,
-			settings,
-			{ abort },
-			(line) => events.push(JSON.parse(line.slice(6)) as ExecutionEvent),
+	const operations: { method: string; args: unknown[] }[] = [
+		{
+			method: "createPlaybookRun",
+			args: [
+				{
+					id,
+					playbookId: target.id,
+					mode: "manual",
+					runAsUserId: user,
+					triggeringUserId: user,
+					status: "queued",
+				},
+			],
+		},
+	]
+	const metadata = interpretationCall<Record<string, { stepType: string }>>("execution-metadata", [target.steps])
+	for (const [key, output] of options.resume?.completedOutputs ?? []) {
+		const slash = key.lastIndexOf("/"),
+			step = key.slice(slash + 1),
+			path = key.slice(0, slash)
+		operations.push(
 			{
+				method: "upsertPlaybookRunStep",
+				args: [{ runId: id, stepId: key, stepType: metadata[step].stepType, status: "succeeded" }],
+			},
+			{
+				method: "appendPlaybookRunEvent",
+				args: [
+					id,
+					"node:complete",
+					{ type: "node:complete", id: step, ...(slash < 0 ? {} : { loopPath: path }), output },
+					key,
+				],
+			},
+		)
+	}
+	await publishRuntimeOperations(operations)
+	registerExecutionHost()
+	const events: ExecutionEvent[] = []
+	const release = observeNativePlaybookTransport(id, (line) => {
+		if (line.startsWith("data: ")) events.push(JSON.parse(line.slice(6)) as ExecutionEvent)
+	})
+	const signal = options.signal
+	let cancellation: Promise<unknown> | undefined
+	const cancel = () => {
+		cancellation = domainQueryAsync({
+			domain: "playbook-execution",
+			user,
+			command: "cancel",
+			executionHost: executionHostIdentity,
+			id,
+			wait: true,
+			shutdown: signal?.reason instanceof RuntimeShutdownError,
+		})
+	}
+	signal?.addEventListener("abort", cancel, { once: true })
+	try {
+		const reply = await domainQueryAsync({
+			domain: "playbook-execution",
+			user,
+			command: "run",
+			executionHost: executionHostIdentity,
+			callId: `${executionHostIdentity}:playbook:${id}:${randomUUID()}`,
+			runId: id,
+			streamId: id,
+			cancelled: signal?.aborted === true,
+			shutdown: signal?.reason instanceof RuntimeShutdownError,
+			request: {
+				playbook,
+				settings,
 				durablePlaybookRunId: id,
 				initialOutputs: options.initialOutputs,
 				reasoningEffort: options.reasoningEffort,
 				ignoreAgentIdle: true,
 			},
-		)
+		})
+		if (reply.error) throw new Error(reply.error)
 		return events
 	} finally {
 		signal?.removeEventListener("abort", cancel)
+		await cancellation
+		release()
 	}
 }

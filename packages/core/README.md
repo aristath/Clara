@@ -213,10 +213,9 @@ background MCP clients retain their service adapter until M5.
 
 The lighting producer emits only finite `lighting` effects with plain controller
 arguments. Native validation and result formatting reuse the existing invocation
-receipt. The dedicated M5.6 adapter calls the current lighting controller and
-returns raw state; it owns neither tool policy nor another hardware/store owner.
-The production driver uses this adapter and the legacy lighting tool callbacks
-are removed. Catalog ordering shares the workspace owner's ICU comparator,
+receipt. The retained native execution provider composes the lighting application
+directly, including saved programs, playback and shutdown. The Node lighting
+adapter and worker are removed. Catalog ordering shares the workspace owner's ICU comparator,
 including UTF-16 names; there is no separate application sorting policy. Nested lighting schemas read their configured description strings from the
 same native loader; argument normalization needs no description-file access.
 

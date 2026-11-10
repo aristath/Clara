@@ -72,6 +72,40 @@ func TestOwnerNativeJobCallReturnsNullForAnAbsentRecord(t *testing.T) {
 	}
 }
 
+func TestOwnerPendingJobHistoryIncludesEveryObservedProfileAndRefusesUnavailableWork(t *testing.T) {
+	owner := &Owner{}
+	if pending, err := owner.PendingJobHistory(nil); err != nil || len(pending) != 0 {
+		t.Fatal("fresh owner invented pending work", pending, err)
+	}
+	roots := []string{jobTestRoot(t), jobTestRoot(t)}
+	ids := []any{}
+	for _, root := range roots {
+		job := obj(ownerJob(t, owner, root, "create", jobTestInput()).Get("value"))
+		ids = append(ids, job.Get("id"))
+	}
+	pending, err := owner.PendingJobHistory(nil)
+	if err != nil || !containsAny(pending, ids[0]) || !containsAny(pending, ids[1]) {
+		t.Fatal("one profile hid another profile's accepted work", pending, ids, err)
+	}
+	source := filepath.Join(filepath.Dir(roots[0]), "chats")
+	if err := os.Rename(source, source+"-held"); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Rename(source+"-held", source)
+	if _, err := owner.PendingJobHistory(nil); err == nil {
+		t.Fatal("unavailable known profile became settled work")
+	}
+	if got := obj(ownerJob(t, owner, roots[1], "getMetadata", ids[1]).Get("value")); got.Get("id") != ids[1] {
+		t.Fatal("one unavailable profile prevented reading healthy work")
+	}
+	if err := os.Rename(source+"-held", source); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := owner.PendingJobHistory(nil); err != nil || !containsAny(pending, ids[0]) || !containsAny(pending, ids[1]) {
+		t.Fatal("repaired owner lost accepted work", pending, err)
+	}
+}
+
 func TestOwnerNativeJobCallReusesRestoredGuardsWithoutAnExecutionHost(t *testing.T) {
 	root := jobTestRoot(t)
 	owner := &Owner{}

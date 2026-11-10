@@ -1,71 +1,51 @@
 import { randomUUID } from "node:crypto"
+import { acquireMcpPool, shutdownPool, type MCPPoolLease } from "$lib/server/integrations/mcp-pool"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { settingsMutation } from "$lib/server/core/settings-engine"
 import { getResolvedMcpTools, type MCPClientHandle } from "$lib/server/integrations/mcp"
 import { acknowledgeNativeTool, dispatchToolJob, invokeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { restartTestCoreOwner } from "./test-core-owner"
+import { nativeMcpPeer } from "./native-mcp-test-support"
 
-const physical = vi.hoisted(() => ({
-	complete: false,
-	calls: vi.fn<
-		(op: string, fields: { name: string }) => Promise<{ text: string; images: unknown[]; isError: boolean }>
-	>(),
-	release: vi.fn<() => Promise<void>>(),
-}))
-const handle: MCPClientHandle = {
-	name: "sentinel",
-	generation: "original-generation",
-	tools: ["task_runs_enqueue", "task_run_get", "task_run_stop"].map((name) => ({
-		name,
-		inputSchema: { type: "object" },
-	})),
-}
-vi.mock("$lib/server/integrations/mcp-pool", async (original) => {
-	const lease = { handles: () => [handle], ensureConnected: () => Promise.resolve(handle), release: physical.release }
-	return {
-		...(await original<typeof import("$lib/server/integrations/mcp-pool")>()),
-		acquireMcpPool: () => Promise.resolve(lease),
-		retainMcpGeneration: (generation: string) => {
-			expect(generation).toBe(handle.generation)
-			return lease
-		},
-	}
-})
-vi.mock("$lib/server/integrations/mcp-engine", async (original) => ({
-	...(await original<typeof import("$lib/server/integrations/mcp-engine")>()),
-	mcpQueryAsync: physical.calls,
-}))
+const physical = { complete: false }
+let peer: Awaited<ReturnType<typeof nativeMcpPeer>>
+let handle: MCPClientHandle
+let lease: MCPPoolLease
 
 const accepted = JSON.stringify({ items: [{ id: "original-target" }] })
 beforeEach(async () => {
 	physical.complete = false
-	vi.clearAllMocks()
-	physical.release.mockResolvedValue(undefined)
-	physical.calls.mockImplementation((_op: string, fields: { name: string }) =>
-		Promise.resolve({
-			text:
-				fields.name === "task_runs_enqueue"
-					? accepted
-					: JSON.stringify({
-							id: "original-target",
-							status: physical.complete ? "completed" : "running",
-						}),
-			images: [],
-			isError: false,
-		}),
+	peer = await nativeMcpPeer(
+		"sentinel",
+		["task_runs_enqueue", "task_run_get", "task_run_stop"].map((name) => ({
+			name,
+			inputSchema: { type: "object" },
+		})),
+		(name) =>
+			name === "task_runs_enqueue"
+				? accepted
+				: JSON.stringify({
+						id: "original-target",
+						status: physical.complete || name === "task_run_stop" ? "completed" : "running",
+					}),
 	)
+	const config = peer.config
 	await settingsMutation("write-device", {
-		value: {
-			mcpServers: [{ name: "sentinel", command: "controlled" }],
-			toolPermissions: { profiles: { playbooks: { default: "allow" } } },
-		},
+		value: { mcpServers: [config], toolPermissions: { profiles: { playbooks: { default: "allow" } } } },
 	})
+	lease = await acquireMcpPool([config])
+	handle = lease.handles()[0]
 })
 afterEach(async () => {
 	physical.complete = true
-	await stopToolJobs()
-	vi.restoreAllMocks()
+	try {
+		await stopToolJobs()
+		await lease?.release()
+		await shutdownPool()
+	} finally {
+		await peer?.close()
+	}
 })
 
 it.each(["raw", "model"] as const)(
@@ -113,7 +93,7 @@ it.each(["raw", "model"] as const)(
 			physical.complete = true
 			expect(await waiting).toMatchObject({ ok: true, text: "External tool execution completed." })
 		}
-		expect(physical.calls.mock.calls.filter(([, fields]) => fields.name === "task_runs_enqueue")).toHaveLength(1)
+		expect(peer.calls.filter((call) => call.name === "task_runs_enqueue")).toHaveLength(1)
 	},
 	20_000,
 )

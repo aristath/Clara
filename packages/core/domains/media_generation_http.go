@@ -16,6 +16,13 @@ func generationPath(path string) bool {
 }
 
 func (h *Handler) generationHTTP(w http.ResponseWriter, r *http.Request, user string) (status int, value any, err error) {
+	if r.Method == "POST" {
+		h.executionAdmission.RLock()
+		defer h.executionAdmission.RUnlock()
+		if h.executionDraining.Load() {
+			return 503, nil, failure{503, "Generation admission is paused while accepted work drains"}
+		}
+	}
 	defer func() {
 		if err == nil {
 			return

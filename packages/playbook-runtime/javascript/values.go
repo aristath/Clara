@@ -67,9 +67,10 @@ func (r *execution) installValues() error {
 	// Goja's JSON decoder otherwise loses lone UTF-16 surrogates. Reuse Clara's
 	// decoder, leaving JavaScript responsible for reviver traversal semantics.
 	_ = vm.Set("__claraParseJSON", func(call goja.FunctionCall) goja.Value {
-		value, err := jsonvalue.Decode([]byte(jsString(call.Argument(0))))
+		raw := jsString(call.Argument(0))
+		value, err := jsonvalue.Decode([]byte(raw))
 		if err != nil {
-			exception, _ := syntaxError(nil, vm.ToValue(err.Error()))
+			exception, _ := syntaxError(nil, vm.ToValue(jsonvalue.JSONSyntaxError(raw)))
 			panic(exception)
 		}
 		return r.toValue(value)

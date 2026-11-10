@@ -581,7 +581,11 @@ try {
 	await server.getByRole("textbox", { name: "MCP args", exact: true }).fill("one\ntwo words")
 	await server.getByRole("button", { name: "Save changes", exact: true }).click()
 	await page.locator("summary").filter({ hasText: "example ·" }).click()
+	const exposureSwitch = page.getByRole("switch", { name: "Chat mcp__example__lookup exposure", exact: true })
+	await exposureSwitch.check()
 	await page.getByRole("checkbox", { name: "Chat mcp__example__lookup", exact: true }).uncheck()
+	assert.equal(await exposureSwitch.isDisabled(), true)
+
 	await page.locator("summary").filter({ hasText: "Permission defaults" }).click()
 	await page.getByRole("combobox", { name: "Chat default", exact: true }).selectOption("deny")
 	await page.locator("summary").filter({ hasText: "Tool intent guard" }).click()
@@ -595,6 +599,23 @@ try {
 	assert.equal(settings.toolPermissions.profiles.chat.default, "deny")
 	assert.equal(settings.toolPermissions.profiles.chat.tools.mcp__example__lookup, "deny")
 	assert.equal(settings.toolIntentGuard.postTurnNotice, "A fixture receipt is required.")
+	assert.equal(settings.toolPermissions.profiles.chat.exposure.mcp__example__lookup, "exposed")
+	await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+	await page.waitForFunction(() => !document.querySelector(".settings-page")._x_dataStack[0].loading)
+	assert.equal(await exposureSwitch.isChecked(), true)
+	assert.equal(await exposureSwitch.isDisabled(), true)
+	await page.getByRole("checkbox", { name: "Chat mcp__example__lookup", exact: true }).check()
+	assert.equal(await exposureSwitch.isDisabled(), false)
+	await exposureSwitch.uncheck()
+	await page.getByRole("checkbox", { name: "Chat mcp__example__lookup", exact: true }).uncheck()
+	await main.getByRole("button", { name: "Save", exact: true }).click()
+	await status("Saved")
+	assert.equal(settings.toolPermissions.profiles.chat.tools.mcp__example__lookup, "deny")
+	assert.equal(settings.toolPermissions.profiles.chat.exposure.mcp__example__lookup, "discoverable")
+	await page.screenshot({
+		path: resolve(fixture.directory, "settings-exposure-mobile.png"),
+		fullPage: true,
+	})
 
 	await section("model-templates")
 	await page.getByRole("combobox", { name: "Template model", exact: true }).selectOption("fixture")

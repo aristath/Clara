@@ -163,11 +163,11 @@ it("recovers queued work from saved files after owner restart without a browser"
 	expect(model.requests).toHaveLength(1)
 })
 it("recovers an accepted registration after actual Go loss before its first retained live observation", async () => {
-	const { domainEffects } = await import("../../../server/domain-effects")
-	const original = domainEffects.domainObservations.bind(domainEffects)
+	const native = await import("../../../server/native-observation-test-support")
+	const original = native.nativeObservation
 	let lostRunId: string | undefined
 	let restarting: ReturnType<typeof restartTestCoreOwner> | undefined
-	const retention = vi.spyOn(domainEffects, "domainObservations").mockImplementation((args) => {
+	const retention = vi.spyOn(native, "nativeObservation").mockImplementation((args) => {
 		const run = (args as { liveRun?: { id: string; sessionId: string; status: string } } | undefined)?.liveRun
 		if (!restarting && run?.sessionId === "a" && run.status === "running") {
 			expect(model.requests).toHaveLength(0)

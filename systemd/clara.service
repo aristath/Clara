@@ -1,8 +1,8 @@
 [Unit]
 Description=Clara Go application host
-After=self-update.service
+After=self-update.service clara-execution.service
 Before=clara-legacy-core.service
-Wants=clara-legacy-core.service
+Wants=clara-legacy-core.service clara-execution.service
 
 [Service]
 Type=simple

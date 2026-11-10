@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 
 	response "github.com/aristath/go-llm-response"
@@ -50,76 +49,25 @@ func TestPhysicalModelObserverFailureDrainsAndRetainsTheRequestReceipt(t *testin
 	}
 }
 
-// Unit capabilities run the actual HTTP response owner on the surviving side
-// of the same retained-call contract. Application tests exercise its real Go
-// subprocess and SIGKILL the separate Core owner while inference is held.
-func nativeTestModelRequests(t *testing.T) func(*j.Object) (*j.Object, bool) {
+// Unit capabilities use the production retained native model implementation.
+// Application tests also replace the separate Core observer during inference.
+func nativeTestModelRequests(t *testing.T) func(string, *j.Object) (*j.Object, bool, error) {
 	t.Helper()
-	type request struct {
-		reply  *j.Object
-		events []any
-		cancel context.CancelFunc
-	}
-	var mu sync.Mutex
-	var pending sync.WaitGroup
-	calls := map[string]*request{}
-	t.Cleanup(func() {
-		mu.Lock()
-		for _, call := range calls {
-			call.cancel()
-		}
-		mu.Unlock()
-		pending.Wait()
+	lifetime, cancel := context.WithCancel(t.Context())
+	calls := newPhysicalCalls(lifetime, func(ctx context.Context, input *j.Object, call *physicalCall) *j.Object {
+		effect := objectValue(input.Get("effect"))
+		templates := stringValue(objectValue(effect.Get("request")).Get("templateDirectory"))
+		return physicalModel(ctx, templates, effect, call)
 	})
-	return func(q *j.Object) (*j.Object, bool) {
-		id := stringValue(q.Get("id"))
-		if !strings.Contains(id, ":request:") {
-			return nil, false
+	t.Cleanup(func() { cancel(); calls.running.Wait() })
+	return func(user string, request *j.Object) (*j.Object, bool, error) {
+		if !strings.Contains(stringValue(request.Get("id")), ":request:") {
+			return nil, false, nil
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		call := calls[id]
-		if q.Get("command") == "start" && call == nil {
-			input := objectValue(objectValue(q.Get("input")).Get("effect"))
-			if input.Get("kind") != "playbook-model-request" {
-				t.Fatal("model left the physical request boundary", string(j.Encode(q)))
-			}
-			ctx, cancel := context.WithCancel(context.Background())
-			call = &request{reply: j.New("status", "running"), cancel: cancel}
-			calls[id] = call
-			pending.Add(1)
-			go func(call *request) {
-				defer pending.Done()
-				defer cancel()
-				emit := func(event *j.Object) error {
-					mu.Lock()
-					defer mu.Unlock()
-					call.events = append(call.events, j.Clone(event))
-					return nil
-				}
-				err := response.Execute(ctx, objectValue(input.Get("request")), emit, func(event *j.Object) (*j.Object, error) {
-					return j.New(), emit(event)
-				})
-				mu.Lock()
-				defer mu.Unlock()
-				call.reply = j.New("status", "done", "receipt", id, "value", nil)
-				if err != nil {
-					call.reply.Set("failure", j.New("message", err.Error()))
-				}
-			}(call)
+		reply, err := calls.request(user, request)
+		if err == nil {
+			reply.Set("host", request.Get("host"))
 		}
-		if call == nil {
-			return j.New("host", q.Get("host"), "status", "missing"), true
-		}
-		if q.Get("command") == "cancel" {
-			call.cancel()
-		}
-		if q.Get("command") == "ack" && q.Get("receipt") == call.reply.Get("receipt") {
-			delete(calls, id)
-			return j.New("host", q.Get("host"), "status", "missing"), true
-		}
-		after := min(len(call.events), int(contextNumber(q.Get("after"))))
-		end := min(len(call.events), after+128)
-		return objectValue(j.Clone(call.reply)).Merge(j.New("host", q.Get("host"), "progress", j.New("events", j.Clone(call.events[after:end]), "after", end, "more", end < len(call.events)))), true
+		return reply, true, err
 	}
 }

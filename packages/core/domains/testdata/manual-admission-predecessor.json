@@ -1,0 +1,169 @@
+{
+	"source": "7060c695f89bdbfe143c9f084e9a901a92f9f4a9",
+	"rows": [
+		{
+			"runAs": null,
+			"result": {
+				"playbookRunId": "accepted-source"
+			},
+			"again": {
+				"playbookRunId": "accepted-source"
+			},
+			"run": {
+				"id": "accepted-source",
+				"playbookId": "daily-research",
+				"playbookHash": "sha256:d92ae1092e9b347fc444526efbf0fc25960c250c6ade5db2247b32c8c2131414",
+				"reasoningEffort": "medium",
+				"mode": "manual",
+				"triggeringUserId": "user-1",
+				"runAsUserId": "clara",
+				"title": "Daily Research",
+				"status": "queued",
+				"inputs": {
+					"sources": [
+						{
+							"session_id": "chat",
+							"message_id": 7
+						}
+					],
+					"enabled": true
+				},
+				"workItemId": "accepted-source"
+			},
+			"work": {
+				"id": "accepted-source",
+				"playbookId": "daily-research",
+				"playbookName": "Daily Research",
+				"runAsUserId": "clara",
+				"inputs": {
+					"sources": [
+						{
+							"session_id": "chat",
+							"message_id": 7
+						}
+					],
+					"enabled": true
+				},
+				"reasoningEffort": "medium"
+			},
+			"failure": {
+				"status": 409,
+				"message": "Accepted playbook run identity conflicts with this request"
+			},
+			"creates": 1,
+			"enqueues": 1
+		},
+		{
+			"runAs": "caller",
+			"result": {
+				"playbookRunId": "accepted-source"
+			},
+			"again": {
+				"playbookRunId": "accepted-source"
+			},
+			"run": {
+				"id": "accepted-source",
+				"playbookId": "daily-research",
+				"playbookHash": "sha256:70ddd8eb562a19e8e317a3bc7397ce6f70ce9eac335f44249dd5e2afa4698b76",
+				"reasoningEffort": "medium",
+				"mode": "manual",
+				"triggeringUserId": "user-1",
+				"runAsUserId": "user-1",
+				"title": "Daily Research",
+				"status": "queued",
+				"inputs": {
+					"sources": [
+						{
+							"session_id": "chat",
+							"message_id": 7
+						}
+					],
+					"enabled": true
+				},
+				"workItemId": "accepted-source"
+			},
+			"work": {
+				"id": "accepted-source",
+				"playbookId": "daily-research",
+				"playbookName": "Daily Research",
+				"runAsUserId": "user-1",
+				"inputs": {
+					"sources": [
+						{
+							"session_id": "chat",
+							"message_id": 7
+						}
+					],
+					"enabled": true
+				},
+				"reasoningEffort": "medium"
+			},
+			"failure": {
+				"status": 409,
+				"message": "Accepted playbook run identity conflicts with this request"
+			},
+			"creates": 1,
+			"enqueues": 1
+		},
+		{
+			"runAs": "global",
+			"result": {
+				"playbookRunId": "accepted-source"
+			},
+			"again": {
+				"playbookRunId": "accepted-source"
+			},
+			"run": {
+				"id": "accepted-source",
+				"playbookId": "daily-research",
+				"playbookHash": "sha256:d92ae1092e9b347fc444526efbf0fc25960c250c6ade5db2247b32c8c2131414",
+				"reasoningEffort": "medium",
+				"mode": "manual",
+				"triggeringUserId": "user-1",
+				"runAsUserId": "clara",
+				"title": "Daily Research",
+				"status": "queued",
+				"inputs": {
+					"sources": [
+						{
+							"session_id": "chat",
+							"message_id": 7
+						}
+					],
+					"enabled": true
+				},
+				"workItemId": "accepted-source"
+			},
+			"work": {
+				"id": "accepted-source",
+				"playbookId": "daily-research",
+				"playbookName": "Daily Research",
+				"runAsUserId": "clara",
+				"inputs": {
+					"sources": [
+						{
+							"session_id": "chat",
+							"message_id": 7
+						}
+					],
+					"enabled": true
+				},
+				"reasoningEffort": "medium"
+			},
+			"failure": {
+				"status": 409,
+				"message": "Accepted playbook run identity conflicts with this request"
+			},
+			"creates": 1,
+			"enqueues": 1
+		},
+		{
+			"case": "invalid-inputs",
+			"failure": {
+				"status": 400,
+				"message": "inputs must be an object"
+			},
+			"creates": 0
+		}
+	]
+}

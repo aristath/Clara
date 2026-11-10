@@ -113,8 +113,8 @@ same name replaces its saved definition, including a local override of a built-i
 ## Runtime ownership and verification
 
 The [Go lighting package](../packages/lighting/README.md) owns animations, saved
-definitions, OpenRGB communication and playback. Core retains tool interfaces
-and lifecycle coordination.
+definitions, OpenRGB communication and playback. Core retains tool interfaces and invocation receipts; the retained native
+execution host owns playback and shutdown.
 
 One server-owned controller serializes playback changes across chat, autonomy
 and playbooks. Playback continues after the initiating tool call returns.
@@ -135,8 +135,9 @@ checks the final SDK frame. This is commanded-state verification; it does not
 optically inspect the fans. SDK failures stop playback and appear in
 `last_error`; a later explicit command can reconnect.
 
-Unexpected native-worker interruption resumes the retained animation on its
-original timeline. A full Core restart keeps the shutdown behavior above.
+Replacing Core detaches its observers while the retained native execution host
+continues the original animation timeline. Stopping the full execution host stops
+rendering and holds the last frame; a fresh host does not replay old commands.
 
 `led_animations` reports damaged or observed missing saved files in `diagnostics`,
 while healthy programs remain available. A damaged saved override stays
@@ -144,5 +145,5 @@ unavailable until repaired; it is not silently replaced by a built-in. Reads
 preserve the saved files, and unavailable storage cannot become an empty library.
 
 Implementation: [tools](../packages/core/domains/tool_lighting.go),
-[Core adapter](../src/lib/server/lighting/engine.ts), and the
+[native application](../packages/lighting/application.go), and the
 [native package](../packages/lighting/README.md).

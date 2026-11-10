@@ -4,6 +4,7 @@ import { conversationQuery } from "../../chat/conversation-engine.ts"
 import { JobStorageError } from "./records.ts"
 import type { Payload } from "./records.ts"
 import type { JobRecord, JobStatus } from "./model.ts"
+import { isHttpError } from "../../http-kit.ts"
 
 const registryKey = Symbol.for("clara.markdown-actions")
 const shared = globalThis as typeof globalThis & { [registryKey]?: Map<string, JobFiles> }
@@ -58,6 +59,7 @@ export class JobFiles {
 			reply = conversationQuery<JobReply<T>>(request)
 			if (reply.restore) reply = conversationQuery<JobReply<T>>({ ...request, retained: [] })
 		} catch (error) {
+			if (isHttpError(error)) throw error
 			throw new JobStorageError(error instanceof Error ? error.message : String(error))
 		}
 		if (reply.error !== undefined) {

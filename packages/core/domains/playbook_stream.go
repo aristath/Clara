@@ -8,8 +8,8 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// This is the existing bounded playbook replay, now owned by Core. The legacy
-// transport retains an opaque snapshot across Core replacement; it does not
+// This is the existing bounded playbook replay, now owned by Core. The retained
+// native execution host keeps its opaque snapshot across Core replacement; it does not
 // classify events, truncate output, or decide completion and expiry.
 type playbookStream struct {
 	state *j.Object
@@ -71,7 +71,7 @@ func (h *Handler) playbookStreamCall(q *j.Object) *j.Object {
 		}
 	}
 	callID := stringValue(q.Get("callId"))
-	if q.Get("command") == "start" && (current == nil || current.state.Get("lastCall") != callID) {
+	if q.Get("command") == "start" && (current == nil || current.state.Get("lastCall") != callID) || q.Get("command") == "ensure" && current == nil {
 		if current != nil && current.timer != nil {
 			current.timer.Stop()
 		}
@@ -182,6 +182,34 @@ func nextPlaybookStream(state, cursor *j.Object) *j.Object {
 		cursor.Set("after", after+1)
 		return j.New("cursor", cursor, "frame", j.New("type", "line", "data", events[index]))
 	}
+	if nodes := objectValue(cursor.Get("nodeTokens")); nodes != nil {
+		current := j.New()
+		for _, value := range values(state.Get("tokenBuffers")) {
+			buffer := values(value)
+			if len(buffer) == 2 {
+				current.Set(stringValue(buffer[0]), nodes.Get(stringValue(buffer[0])))
+			}
+		}
+		cursor.Set("nodeTokens", current)
+		for _, value := range values(state.Get("tokenBuffers")) {
+			buffer := values(value)
+			if len(buffer) != 2 {
+				continue
+			}
+			id, text := stringValue(buffer[0]), stringValue(buffer[1])
+			before := stringValue(current.Get(id))
+			if text == before {
+				continue
+			}
+			current.Set(id, text)
+			event := j.New("type", "node:token", "id", id, "text", strings.TrimPrefix(text, before))
+			if !strings.HasPrefix(text, before) {
+				event.Set("replace", true)
+			}
+			return j.New("cursor", cursor, "frame", j.New("type", "line", "data", streamLine(event)))
+		}
+		return j.New("cursor", cursor, "done", state.Get("status") != "running")
+	}
 	buffers := []string{}
 	for _, value := range values(state.Get("tokenBuffers")) {
 		buffers = append(buffers, stringValue(values(value)[1]))
@@ -238,8 +266,8 @@ func (h *Handler) watchPlaybookStream(host, id string) (*j.Object, <-chan struct
 	return objectValue(j.Clone(stream.state)), stream.wake
 }
 
-// Public playbook subscriptions read their replay in Core. The remaining Node
-// adapter supplies only the canonical record and opaque replacement observation.
+// Public subscriptions read replay in Core; the retained native execution host
+// supplies the canonical record and opaque replacement observation.
 func (h *Handler) streamPlaybook(ctx context.Context, user string, q *j.Object, send func(*j.Object) bool) {
 	value, err := h.contextProvider(ctx, user, "playbook-stream", j.New("id", q.Get("runId")))
 	if err != nil {

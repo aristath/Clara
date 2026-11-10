@@ -8,7 +8,6 @@ import { applyBreathingVolume } from "$lib/server/integrations/breathing-output"
 import { applySpeechVolume } from "$lib/server/integrations/audio-output"
 import { configureDefaultBreathing } from "$lib/server/integrations/breathing"
 import { getDefaultBreathingPreset } from "$lib/server/integrations/sound-breathing"
-import { domainObservations } from "$lib/server/core/domain-client"
 
 // These effects stay with the existing execution/resource owner. Persistence and
 // ordering belong to Go; callbacks run only after its record lock is released.
@@ -32,17 +31,6 @@ export const domainEffects = {
 	},
 	async runCalendarSync() {
 		return (await import("$lib/server/calendar/sync")).runCalendarSync()
-	},
-	domainObservations(args?: unknown) {
-		const state = args as Parameters<typeof domainObservations>[0]
-		const pending = state?.pending
-		if (pending?.domain === "execution-host" && pending.command === "result") {
-			const previous = domainObservations().active.find((call) => call.callId === pending.callId)
-			// Retain a Go-authored reply only for a still-waiting caller. A late
-			// publisher cannot resurrect a finished request or replace its receipt.
-			if (!previous || previous.command === "result") return domainObservations()
-		}
-		return domainObservations(state)
 	},
 	async settingsDeviceApplied(args: unknown): Promise<null> {
 		const { previous, saved } = args as SettingsChange<DeviceSettings>

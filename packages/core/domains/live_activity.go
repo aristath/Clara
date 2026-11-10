@@ -88,7 +88,9 @@ func (b *activityBus) emitLocked(event *j.Object, retain bool) *j.Object {
 	return envelope
 }
 
-func (h *Handler) publishRunActivity(user, id string, event *j.Object, retain bool) *j.Object {
+// Stop waiting with the producing observer, while keeping the publication's
+// identity for its replacement and the existing internal-consumer receipt.
+func (h *Handler) publishRunActivity(ctx context.Context, user, id string, event *j.Object, retain bool) *j.Object {
 	b := h.activity
 	b.mu.Lock()
 	key := user + ":" + id
@@ -99,7 +101,7 @@ func (h *Handler) publishRunActivity(user, id string, event *j.Object, retain bo
 		b.publications[key] = copyActivity(envelope)
 	}
 	b.mu.Unlock()
-	_ = b.delivered(h.done, envelope)
+	_ = b.delivered(ctx, envelope)
 	return copyActivity(envelope)
 }
 

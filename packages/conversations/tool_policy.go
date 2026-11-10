@@ -413,8 +413,8 @@ func (a *autonomyRequest) toolPolicy() (any, error) {
 			for _, v := range bindings {
 				b := obj(v)
 				name := str(b.Get("name"))
-				direct := p.scope != nil && profile != "playbooks" && slices.Contains([]string{"presence_write", "display_set", "display_attention", "display_status", "inner_thought_terminate"}, name)
-				image := profile != "playbooks" && slices.Contains([]string{"generate_image", "edit_image"}, name)
+				direct := p.scope != nil && settings.ToolExposureFor(p.profile, profile, name) == "exposed"
+				image := p.scope == nil && slices.Contains([]string{"generate_image", "edit_image"}, name)
 				if direct || image || slices.Contains(discovered, any(name)) || slices.Contains(used, any(name)) {
 					names = append(names, b.Get("name"))
 				}
@@ -426,7 +426,7 @@ func (a *autonomyRequest) toolPolicy() (any, error) {
 			for _, v := range bindings {
 				b := obj(v)
 				c := obj(b.Get("catalog"))
-				if slices.Contains(called, b.Get("name")) && (c.Get("source") == "mcp" || c.Get("category") == "Conversation memory") {
+				if slices.Contains(called, b.Get("name")) && obj(p.profile.Get("exposure")).Get(str(b.Get("name"))) != "exposed" && (c.Get("source") == "mcp" || c.Get("category") == "Conversation memory") {
 					families = append(families, b.Get("parentId"))
 				}
 			}

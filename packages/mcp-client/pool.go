@@ -84,6 +84,7 @@ type Pool struct {
 	mu            sync.Mutex
 	ctx           context.Context
 	version, next uint64
+	namespace     string
 	current       map[string]string
 	generations   map[string]*generation
 	leases        map[string][]string
@@ -91,7 +92,7 @@ type Pool struct {
 }
 
 func NewPool(ctx context.Context) *Pool {
-	return &Pool{ctx: ctx, current: map[string]string{}, generations: map[string]*generation{}, leases: map[string][]string{}}
+	return &Pool{ctx: ctx, namespace: rand.Text(), current: map[string]string{}, generations: map[string]*generation{}, leases: map[string][]string{}}
 }
 func configKey(c Config) string {
 	var value any
@@ -211,7 +212,7 @@ func (p *Pool) reconcile(configs []Config) {
 			continue
 		}
 		p.next++
-		id := "g" + strconv.FormatUint(p.next, 10)
+		id := p.namespace + ":g" + strconv.FormatUint(p.next, 10)
 		next := p.newGeneration(GenerationSpec{ID: id, Config: c})
 		p.generations[id] = next
 		p.current[c.Name] = id

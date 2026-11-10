@@ -6,7 +6,7 @@ import {
 	type ActivityEnvelope,
 	type ActivityListener,
 } from "$lib/server/observability/activity"
-import { enqueueAutomationEvent, ensureAutomationEventOutbox } from "./event-outbox"
+import { enqueueAutomationEvent, ensureAutomationEventOutbox, hasAutomationEvent } from "./event-outbox"
 import { getAutomationStore, type AutomationStore } from "./store"
 
 export interface ClaraAutomationEventBridgeDependencies {
@@ -36,10 +36,12 @@ export function createClaraAutomationEventBridge(
 			if (!Number.isSafeInteger(occurredAt) || occurredAt < 0) throw new Error("clara_activity_time_invalid")
 			const saving = persistAutomation(() => {
 				if (!hasConsumer(deps.store, envelope.type)) return
+				const id = `clara:${envelope.publicationId ?? `${envelope.ts}:${envelope.seq}`}`
+				if (hasAutomationEvent(deps.store, id)) return
 				return enqueueAutomationEvent(
 					deps.store,
 					{
-						id: `clara:${envelope.publicationId ?? `${envelope.ts}:${envelope.seq}`}`,
+						id,
 						kind: "clara",
 						occurredAt,
 						payload: {

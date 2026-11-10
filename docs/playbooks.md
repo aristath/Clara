@@ -749,9 +749,9 @@ Implementation:
 - [JavaScript runtime](../packages/playbook-runtime/javascript/runtime.go),
   [native helper callbacks](../packages/core/domains/playbook_script.go), and
   [registered execution](../packages/core/domains/playbook_execution.go).
-- [Queue worker](../src/lib/server/playbooks/queue-worker.ts),
-  [manual runs](../src/lib/server/playbooks/manual-runs.ts), and
-  [run store](../src/lib/server/playbooks/runtime-files/store.ts).
+- [Native queue supervisor](../packages/core/domains/playbook_queue.go),
+  [manual admission](../packages/core/domains/playbook_application.go), and
+  [canonical runtime writer](../packages/playbook-runtime/operations.go).
 - [Model-facing tools](../packages/core/domains/tool_playbook_runs.go),
   [shared client](../packages/clara-shared/src/client.ts), and
   [Playbooks UI](../apps/clara-ui/templates/components/playbooks.html).

@@ -1,4 +1,7 @@
-import { imageRenderArgs } from "../../../server/native-image-test-support"
+import { randomUUID } from "node:crypto"
+import { join } from "node:path"
+import { readFileSync, writeFileSync } from "node:fs"
+import { nativeImageRenderArgs } from "../../../server/native-image-test-support"
 import { deleteChatMessages } from "../../../server/test-conversation-api"
 import { afterEach, expect, it, vi } from "vitest"
 import { runWithUserContext, currentUserId } from "../core/users"
@@ -7,16 +10,6 @@ import { abortChatRun, createPersistentChatRun, finishRun } from "./run-state"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { enqueueToolJob, stopToolJobs, waitForToolJob } from "../tools/jobs/service"
 
-const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("../../../server/native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
-})
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 const releases: (() => void)[] = []
 afterEach(async () => {
 	for (const release of releases.splice(0)) release()
@@ -52,22 +45,19 @@ it("cancels active-run jobs through their run owner and other session work once 
 	})
 })
 
-it.each([
-	{ when: "before", messageBound: true },
-	{ when: "after", messageBound: true },
-	{ when: "before", messageBound: false },
-	{ when: "after", messageBound: false },
-])(
-	"retains failed outcomes without resuming discarded context $when clear (message binding: $messageBound)",
-	async ({ when, messageBound }) => {
-		await runWithUserContext(`mutation-obsolete-failure-${when}-${messageBound}`, async () => {
+// Late successful and failed physical outcomes, with both source bindings,
+// are covered by TestNativeConversationClearRetainsLateImageOutcomesWithoutResumingDiscardedContext.
+it.each([true, false])(
+	"retains an existing failure without resuming discarded context (message binding: %s)",
+	async (messageBound) => {
+		await runWithUserContext(`mutation-obsolete-failure-before-${messageBound}`, async () => {
 			const session = createChatSession("Failure context")
 			const message = appendChatMessage(session.id, "assistant", "A source being removed")!
 			const jobs = getToolJobStore(),
 				input = {
-					name: when === "after" ? "image_render" : "fixture",
+					name: "fixture",
 					callId: "failed",
-					args: when === "after" ? imageRenderArgs() : { accepted: true },
+					args: { accepted: true },
 					owner: {
 						userId: currentUserId(),
 						sessionId: session.id,
@@ -78,28 +68,10 @@ it.each([
 					resources: [],
 					dependencies: [],
 				}
-			let release!: () => void
-			if (when === "after")
-				physical.image.mockImplementationOnce(
-					() =>
-						new Promise((resolve) => {
-							release = () => resolve({ ok: false, text: "Accepted failure" })
-							releases.push(release)
-						}),
-				)
-			const job = when === "after" ? await enqueueToolJob(input) : jobs.create(input)
-			const outcome = when === "after" ? waitForToolJob(job.id) : undefined
-			if (when === "after") await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce())
-			if (when === "before") {
-				jobs.finish(job.id, "failed", { ok: false, text: "Accepted failure" })
-				expect(jobs.failures(session.id)).toHaveLength(1)
-			}
+			const job = jobs.create(input)
+			jobs.finish(job.id, "failed", { ok: false, text: "Accepted failure" })
+			expect(jobs.failures(session.id)).toHaveLength(1)
 			expect(await deleteChatMessages(session.id)).toBe(true)
-			if (when === "after") {
-				appendChatMessage(session.id, "user", "A newer conversation after the clear")
-				release()
-				await expect(outcome).resolves.toMatchObject({ ok: false, text: "Accepted failure" })
-			}
 			expect(jobs.getResult(job.id)?.text).toBe("Accepted failure")
 			expect(jobs.create(input).id).toBe(job.id)
 			expect(jobs.failures(session.id)).toEqual([])
@@ -128,18 +100,14 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 				dependencies: [],
 				owner: { userId: currentUserId(), sessionId: session.id, runId, messageId, workspace: "/fixture" },
 			})
-		let finishOriginal!: () => void
-		physical.image.mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
-					finishOriginal = () => resolve({ ok: true, text: "Retained original output" })
-					releases.push(finishOriginal)
-				}),
-		)
+		const marker = join(CLARA_DIR, `clear-original-${randomUUID()}`),
+			processGate = marker + ".continue"
+		const finishOriginal = () => writeFileSync(processGate, "continue")
+		releases.push(finishOriginal)
 		const originalJob = await enqueueToolJob({
 			name: "image_render",
 			callId: "old-independent",
-			args: imageRenderArgs(),
+			args: nativeImageRenderArgs(marker, processGate),
 			resources: [],
 			dependencies: [],
 			owner: {
@@ -150,7 +118,7 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 				workspace: "/fixture",
 			},
 		})
-		await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce())
+		await vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("x"))
 		await enableTestCoreEffects(CLARA_DIR)
 		let release!: () => void, reached!: () => void
 		const gate = new Promise<void>((resolve) => {
@@ -212,8 +180,14 @@ it("does not cancel newer work when a saved clear resumes after actual Core loss
 			await expect.poll(() => jobs.getMetadata(originalJob.id)?.cancelRequested).toBe(true)
 			expect(jobs.get(newerJob)?.cancelRequested).toBe(false)
 			finishOriginal()
-			await expect(outcome).resolves.toMatchObject({ ok: true, data: { asset_id: originalJob.id } })
-			expect(physical.image).toHaveBeenCalledOnce()
+			// A cancelled real process retains uncertainty. The native port above
+			// separately preserves the exact uninterruptible success contract.
+			await expect(outcome).resolves.toMatchObject({
+				ok: false,
+				text: "The operation was aborted",
+				data: { outcomeUnknown: true, image_job_id: originalJob.id },
+			})
+			expect(readFileSync(marker, "utf8")).toBe("x")
 		} finally {
 			if (newer) await finishRun(newer, "done")
 		}

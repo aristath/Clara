@@ -1,27 +1,22 @@
-import { imageRenderArgs, imageResult } from "./native-image-test-support"
+import { nativeImageRenderArgs, imageResult } from "./native-image-test-support"
 import { randomUUID } from "node:crypto"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { CLARA_DIR } from "$lib/server/core/paths"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { dispatchToolJob, enqueueToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession, fixtureMessage } from "$lib/server/chat/file-test-support"
 import { readStoredToolResult } from "$lib/server/chat/tool-result-test-support"
-import type { ToolJob } from "$lib/server/tools/jobs/model"
 import { interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 
-const physical = vi.hoisted(() => ({ image: vi.fn() }))
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("./native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
-})
 vi.mock("$lib/server/display/client", async (original) => ({
 	...(await original<typeof import("$lib/server/display/client")>()),
 	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
 }))
 let finish: (() => void) | undefined
 beforeEach(() => {
-	physical.image.mockReset()
 	finish = undefined
 })
 afterEach(async () => {
@@ -40,17 +35,13 @@ function input(name: string, args: Record<string, unknown>) {
 		dependencies: [],
 	}
 }
-const raw = { ok: true, text: "Original accepted image result", data: { values: [0, false, "literal"] } }
 async function target() {
-	physical.image.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = () => resolve(raw)
-			}),
-	)
-	const job = await enqueueToolJob(input("image_render", imageRenderArgs()))
-	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce(), { timeout: 5000 })
-	return job
+	const marker = join(CLARA_DIR, `job-control-${randomUUID()}`),
+		gate = marker + ".continue"
+	finish = () => writeFileSync(gate, "continue")
+	const job = await enqueueToolJob(input("image_render", nativeImageRenderArgs(marker, gate)))
+	await vi.waitFor(() => expect(existsSync(marker)).toBe(true), { timeout: 5000 })
+	return { ...job, marker }
 }
 
 it("observes and waits through native job controls without resubmitting the target", async () => {
@@ -67,29 +58,23 @@ it("observes and waits through native job controls without resubmitting the targ
 	const waiting = dispatchToolJob(input("tool_job_wait", { job_id: job.id, timeout_seconds: "1e100" }))
 	finish!()
 	expect(await waiting).toEqual(imageResult(job.id))
-	expect(physical.image).toHaveBeenCalledOnce()
+	expect(readFileSync(job.marker, "utf8")).toBe("x")
 })
 
 it("cancels through the existing owner and returns the actual target cancellation outcome", async () => {
-	physical.image.mockImplementation(
-		(_job: ToolJob, signal: AbortSignal) =>
-			new Promise((_resolve, reject) => {
-				signal.addEventListener(
-					"abort",
-					() => {
-						const reason: unknown = signal.reason
-						reject(reason instanceof Error ? reason : new Error(String(reason)))
-					},
-					{ once: true },
-				)
-			}),
-	)
-	const job = await enqueueToolJob(input("image_render", imageRenderArgs()))
-	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledOnce(), { timeout: 5000 })
+	const marker = join(CLARA_DIR, `cancel-control-${randomUUID()}`),
+		gate = marker + ".continue"
+	const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
+	const script = `trap ${quote(`printf cancelled > ${quote(marker + ".cancelled")}; exit 0`)} TERM
+printf x >> ${quote(marker)}
+while [ ! -f ${quote(gate)} ]; do /bin/sleep 0.01; done`
+	finish = () => writeFileSync(gate, "continue")
+	const job = await enqueueToolJob(input("run_shell", { command: `exec /bin/sh -c ${quote(script)}`, cwd: "/tmp" }))
+	await vi.waitFor(() => expect(existsSync(marker)).toBe(true), { timeout: 5000 })
 	const result = await dispatchToolJob(input("tool_job_cancel", { job_id: job.id }))
 	expect(result).toMatchObject({ ok: true, data: { job_id: job.id, status: "cancelled", result: { ok: false } } })
-	expect((physical.image.mock.calls[0][1] as AbortSignal).aborted).toBe(true)
-	expect(physical.image).toHaveBeenCalledOnce()
+	expect(readFileSync(marker + ".cancelled", "utf8")).toBe("cancelled")
+	expect(readFileSync(marker, "utf8")).toBe("x")
 })
 
 it("retains a job-wait reply across Core loss after the target has completed", async () => {
@@ -113,7 +98,7 @@ it("retains a job-wait reply across Core loss after the target has completed", a
 		await restartTestCoreOwner()
 		release()
 		expect(await waiting).toEqual(imageResult(job.id))
-		expect(physical.image).toHaveBeenCalledOnce()
+		expect(readFileSync(job.marker, "utf8")).toBe("x")
 	} finally {
 		release()
 	}
@@ -124,6 +109,10 @@ it("keeps a large model-facing wait result readable in the existing conversation
 	fixtureSession(chatStore(), sessionId)
 	const messageId = fixtureMessage(chatStore(), sessionId, "assistant", JSON.stringify({ parts: [] }), 1)
 	const original = { ok: true, text: "🐾".repeat(2200), data: { values: [0, false, "literal"] } }
+	const imagesBefore = getToolJobStore()
+		.listMetadata()
+		.filter((job) => job.name === "image_render")
+		.map((job) => job.id)
 
 	const store = getToolJobStore()
 	const job = store.create(input("fixture", {}))
@@ -148,5 +137,11 @@ it("keeps a large model-facing wait result readable in the existing conversation
 	expect(typeof projected.resultId).toBe("string")
 	const saved = await readStoredToolResult(projected.resultId!, sessionId)
 	expect(JSON.parse(saved.text)).toEqual(original)
-	expect(physical.image).not.toHaveBeenCalled()
+	expect(
+		getToolJobStore()
+			.listMetadata()
+			.filter((job) => job.name === "image_render")
+			.map((job) => job.id)
+			.filter((id) => !imagesBefore.includes(id)),
+	).toEqual([])
 })

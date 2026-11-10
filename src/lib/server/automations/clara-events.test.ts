@@ -1,6 +1,7 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { emitActivity } from "$lib/server/observability/activity"
+import type { ActivityListener } from "$lib/server/observability/activity"
 import { createClaraAutomationEventBridge, type ClaraAutomationEventBridge } from "./clara-events"
 import { pendingAutomationEvents } from "./event-outbox"
 import { type AutomationStore } from "./store"
@@ -87,6 +88,51 @@ describe("Clara automation activity bridge", () => {
 		save.mockRestore()
 		await emitActivity({ type: "chat.finished", runId: "recovered" })
 		expect(pendingAutomationEvents(store, Date.now())).toHaveLength(1)
+	})
+
+	it("keeps the original accepted activity when Core replays its identity with new stream metadata", async () => {
+		await store.createRule(
+			{
+				id: RULE_ID,
+				name: "Playbook completion",
+				trigger: { kind: "clara", eventTypes: ["playbook.finished"] },
+				action: { kind: "record" },
+				authority: "observation",
+			},
+			1000,
+		)
+		let receive!: ActivityListener
+		const onError = vi.fn()
+		bridge = createClaraAutomationEventBridge({
+			store,
+			onError,
+			subscribe: (listener) => {
+				receive = listener
+				return () => undefined
+			},
+		})
+		bridge.start()
+		receive({
+			publicationId: "original-playbook-completion",
+			seq: 41,
+			ts: new Date(1000).toISOString(),
+			type: "playbook.finished",
+			event: { type: "playbook.finished", runId: "original", ts: new Date(1000).toISOString() },
+		})
+		await bridge.stop()
+		const accepted = pendingAutomationEvents(store, Date.now())
+		expect(accepted).toHaveLength(1)
+		bridge.start()
+		receive({
+			publicationId: "original-playbook-completion",
+			seq: 1,
+			ts: new Date(2000).toISOString(),
+			type: "playbook.finished",
+			event: { type: "playbook.finished", runId: "original", ts: new Date(2000).toISOString() },
+		})
+		await bridge.stop()
+		expect(onError).not.toHaveBeenCalled()
+		expect(pendingAutomationEvents(store, Date.now())).toEqual(accepted)
 	})
 	it("does not copy another user's private activity into this user's outbox", async () => {
 		await store.createRule(

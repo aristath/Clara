@@ -2,15 +2,17 @@
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 Clara Core has a [Go application host](../packages/core) and one temporary private
-Node execution Core. Go owns the public listener, connection lifecycle and authentication/profile
+Node service/device host. Go owns the public listener, connection lifecycle and authentication/profile
 application boundary. Go also owns settings, identity, instructions, workspace files, scratchpad and
 presence application APIs, together with events, todos, calendar projections and
 cooking tool policy. One embedded agenda composition serves their remaining
 Node callers. Go owns tool execution, host-wide resource leases, live run state,
 activity and transcript transports. Go also executes JavaScript playbooks and their
 modules. Bundled generation preparation, reference planning and identity selection
-also run in Go. Node retains physical callback handles, the playbook queue supervisor and
-service/device hosts scheduled for later handoffs. Clients share the same contracts. Inference and auxiliary
+also run in Go. Core owns playbook admission and queue supervision. A retained
+Go execution process owns the canonical playbook writer, JavaScript VMs, model
+transports, subprocesses and MCP leases until publication is acknowledged. Node
+retains the finite background/device capabilities scheduled for M5. Clients share the same contracts. Inference and auxiliary
 services keep their separate process lifecycles.
 
 ## Runtime entry points
@@ -23,14 +25,15 @@ services keep their separate process lifecycles.
   opaque observations before admitting public work after restart.
 - [src/server/index.ts](../src/server/index.ts) listens on private
   `~/.clara/legacy-core.sock`. It consumes Go's trusted context and remains the
-  host for physical callback handles and unmigrated background/device capabilities.
+  host for unmigrated background/device capabilities. Native execution requests
+  never fall back to another physical implementation.
   Go owns public chat launch, foreground and isolated model requests, queue
   dispatch and generic agents through its existing live-run and job owners.
   The [M3.8 handoff](go-chat-cutover-handoff.md) records qualification and release status.
   [Go tool execution](../packages/conversations/job_executor.go) owns tool admission,
   dispatch, resource leases, supervision, cancellation and canonical settlement.
-- [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
-  and bounds shutdown to 25 seconds before an unsuccessful exit.
+- [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM and waits for
+  accepted playbooks to drain before applying a 25-second connection-cleanup budget.
 - [runtime.ts](../src/server/runtime.ts) owns legacy binding, body limits, admission shutdown,
   and closure of persistent connections. Its private callback listener remains
   available until service cleanup has settled accepted work.
@@ -46,12 +49,13 @@ services keep their separate process lifecycles.
   HTTP handlers, and retains application execution behind the private Unix socket. The public Go host serves the native UI.
 
 `npm start` and `npm run server:start` use the same [launcher](../scripts/run.mjs)
-for Go and private Node, recovering each child independently. Production uses
+for Core, retained native execution and private Node, recovering each child independently. Production uses
 [clara.service](../systemd/clara.service) for the native Go process and
-[clara-legacy-core.service](../systemd/clara-legacy-core.service) for Node inside
-the toolbox. A Go-only restart detaches tool observers and reattaches the replacement
+[clara-execution.service](../systemd/clara-execution.service) for its retained
+execution lifetime, and [clara-legacy-core.service](../systemd/clara-legacy-core.service)
+for Node inside the toolbox. A Go-only restart detaches tool observers and reattaches the replacement
 to retained physical calls, preserving accepted work and its resource ownership. Full application
-releases coordinate both units. See [operations](operations.md) and the
+releases coordinate all three units. See [operations](operations.md) and the
 [host handoff](go-host-handoff.md).
 Go starts before legacy and remains available until legacy finishes draining.
 

@@ -1,25 +1,21 @@
 import { randomUUID } from "node:crypto"
 import { readFileSync, renameSync, rmSync } from "node:fs"
+import { join } from "node:path"
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { dispatchToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { getAssetLocalPath } from "$lib/server/chat/assets"
 import { restartTestCoreOwner } from "./test-core-owner"
-import { imageRenderArgs } from "./native-image-test-support"
+import { nativeImageRenderArgs } from "./native-image-test-support"
 import { controlledVideoBackend } from "./native-video-test-support"
 
-const physical = vi.hoisted(() => ({ image: vi.fn(), submit: vi.fn() }))
+const physical = vi.hoisted(() => ({ submit: vi.fn() }))
 const fixture = vi.hoisted(() => ({ directory: "" }))
 vi.mock("$lib/server/core/app-root", async (original) => {
 	const actual = await original<typeof import("$lib/server/core/app-root")>()
 	const { mediaTestApp } = await import("./native-video-test-support")
 	fixture.directory = mediaTestApp(actual.appRoot())
 	return { ...actual, appRoot: () => fixture.directory }
-})
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("./native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
 })
 vi.mock("$lib/server/display/client", async (original) => ({
 	...(await original<typeof import("$lib/server/display/client")>()),
@@ -78,17 +74,17 @@ it("repairs partial video publication after actual Core loss without submitting 
 		)
 		const before = { ...ids }
 		await restartTestCoreOwner("SIGKILL")
-		physical.image.mockResolvedValue({ ok: true, text: "Healthy GPU work" })
+		const marker = join(fixture.directory, "healthy-image-calls")
 		const healthy = await dispatchToolJob({
 			name: "image_render",
 			callId: randomUUID(),
-			args: imageRenderArgs(),
+			args: nativeImageRenderArgs(marker),
 			owner: { userId: "user-1", runId: randomUUID(), workspace: "/tmp" },
 			resources: ["video:gpu"],
 			dependencies: [],
 		})
 		expect(healthy.ok).toBe(true)
-		expect(physical.image).toHaveBeenCalledOnce()
+		expect(readFileSync(marker, "utf8")).toBe("x")
 		expect(store.get(job.id)?.status).toBe("pending")
 		renameSync(preview + ".held", preview)
 		expect(await outcome).toMatchObject({

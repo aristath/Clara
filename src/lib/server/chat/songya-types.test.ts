@@ -7,6 +7,7 @@ import { runWithUserContext } from "../core/users"
 import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
 import { toolResultToText } from "../tools/types"
 import { createRunToolExposure } from "./tool-exposure"
+import { testToolContext } from "../tools/native-tool-test-support"
 
 it("uses the speaker's type schemas and preserves other classifications through actual MCP writes", async () => {
 	const directory = mkdtempSync(join(tmpdir(), "clara-songya-types-"))
@@ -27,7 +28,11 @@ it("uses the speaker's type schemas and preserves other classifications through 
 	const config = { name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", directory] }
 	const lease = await acquireMcpPool([config])
 	try {
-		const exposure = createRunToolExposure({ mcpLease: lease, mcpServers: [config] })
+		const exposure = createRunToolExposure({
+			toolContext: testToolContext(),
+			mcpLease: lease,
+			mcpServers: [config],
+		})
 		const call = (user: string, name: string, args: Record<string, unknown>) =>
 			runWithUserContext(user, () => exposure.execute(name, args))
 		const decode = (value: Parameters<typeof toolResultToText>[0]) => {

@@ -41,7 +41,7 @@ func TestApplicationCompositionUsesNativeDomainsAndTrustedProfileContext(t *test
 	if err := os.WriteFile(filepath.Join(appRoot, "data/audio.json"), []byte(`{"baseURL":"http://fixture","model":"fixture","streamingBaseURLs":["http://fixture"]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	application := NewApplication(root, appRoot, "user-1", credential(t), upstream)
+	application := NewApplication(root, appRoot, "user-1", credential(t), upstream, upstream)
 	defer application.Close()
 	if reply := application.authentication.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John")})); reply.Has("error") {
 		t.Fatal(reply.Get("error"))

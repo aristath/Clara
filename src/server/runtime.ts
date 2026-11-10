@@ -26,6 +26,7 @@ export interface ClaraServerHandle {
 	server: ServerType
 	socketPath: string
 	close: () => Promise<void>
+	playbooksDrained: Promise<void>
 }
 
 export interface StartClaraServerOptions {
@@ -36,7 +37,6 @@ export interface StartClaraServerOptions {
 }
 
 export async function startClaraServer(options: StartClaraServerOptions = {}): Promise<ClaraServerHandle> {
-	registerExecutionHost()
 	const socketPath = options.socketPath ?? join(CLARA_DIR, "legacy-core.sock")
 	let shuttingDown = false
 
@@ -54,8 +54,9 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 	const background = options.backgroundServices !== false
 	let startupRetry: ReturnType<typeof setTimeout> | undefined
 	const start = () => {
-		if (shuttingDown || !background) return
+		if (shuttingDown) return
 		try {
+			registerExecutionHost()
 			// A data-only observation handshake avoids initializing auth here and lets
 			// private callbacks answer while the public host is still starting.
 			authCall("observe")
@@ -64,10 +65,11 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 			startupRetry.unref()
 			return
 		}
-		startBackgroundServices(options.publicPort ?? runtime.server.port)
+		if (background) startBackgroundServices(options.publicPort ?? runtime.server.port)
 	}
 	start()
 	let closing: Promise<void> | null = null
+	const playbooksDrained = Promise.withResolvers<void>()
 	const closeHttpServer = () =>
 		new Promise<void>((resolve, reject) => {
 			server.close((err?: Error) => {
@@ -79,6 +81,7 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 	return {
 		server,
 		socketPath,
+		playbooksDrained: playbooksDrained.promise,
 		close: () => {
 			closing ??= (async () => {
 				shuttingDown = true
@@ -86,7 +89,10 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 				closeSockets()
 				// Reject new application requests above, but leave private owner effects
 				// reachable while native-backed callbacks settle accepted work.
-				const results = await Promise.allSettled([background ? stopBackgroundServices() : Promise.resolve()])
+				const results = await Promise.allSettled([
+					background ? stopBackgroundServices(playbooksDrained.resolve) : Promise.resolve(),
+				])
+				playbooksDrained.resolve()
 				const httpClosed = closeHttpServer()
 				// Close persistent SSE/stream connections as well as idle keep-alives.
 				if ("closeAllConnections" in server) server.closeAllConnections()

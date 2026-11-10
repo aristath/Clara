@@ -12,18 +12,11 @@ import {
 	executionHostIdentity,
 } from "$lib/server/core/domain-client"
 import { GoTransportError } from "$lib/server/core/go-engine"
-import { imageRenderArgs } from "./native-image-test-support"
+import { nativeImageRenderArgs } from "./native-image-test-support"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import type { ToolResult } from "$lib/server/tools/types"
 import { enableTestCoreEffects, interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 
-const physical = vi.hoisted(() => ({ shell: vi.fn(), image: vi.fn() }))
-vi.mock("$lib/server/integrations/shell-exec", () => ({ runCommand: physical.shell }))
-vi.mock("$lib/server/integrations/process-runtime", async (original) => {
-	const actual = await original<typeof import("$lib/server/integrations/process-runtime")>()
-	const { controlledImageProcess } = await import("./native-image-test-support")
-	return { ...actual, runNativeProcess: controlledImageProcess(physical.image, actual.runNativeProcess) }
-})
 vi.mock("$lib/server/display/client", async (original) => ({
 	...(await original<typeof import("$lib/server/display/client")>()),
 	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
@@ -57,6 +50,23 @@ function targetPath() {
 function key(request: ReturnType<typeof input>) {
 	return `${request.owner.runId}:${request.callId}`
 }
+const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
+function heldShell(stdout: string) {
+	const marker = targetPath(),
+		gate = marker + ".continue",
+		cancelled = marker + ".cancelled"
+	const script = `trap ${quote(`printf x >> ${quote(cancelled)}; printf %s ${quote(stdout)}; exit 0`)} TERM
+printf x >> ${quote(marker)}
+while [ ! -f ${quote(gate)} ]; do /bin/sleep 0.01; done 2>/dev/null
+printf %s ${quote(stdout)}`
+	finish = () => writeFileSync(gate, "continue")
+	return {
+		args: { command: `exec /bin/sh -c ${quote(script)}`, cwd: "/tmp" },
+		marker,
+		cancelled,
+		started: () => vi.waitFor(() => expect(existsSync(marker)).toBe(true)),
+	}
+}
 
 it("preserves raw string replies through Core loss until explicit publication acknowledgement", async () => {
 	const path = targetPath()
@@ -73,24 +83,16 @@ it("preserves raw string replies through Core loss until explicit publication ac
 })
 
 it("uses the same resource lease as queued jobs while preserving the raw callback result", async () => {
-	physical.image.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = () => resolve({ ok: true, text: "Original held result" })
-			}),
-	)
+	const marker = targetPath(),
+		gate = marker + ".continue"
+	finish = () => writeFileSync(gate, "continue")
 	const held = await enqueueToolJob({
-		...input("image_render", imageRenderArgs()),
+		...input("image_render", nativeImageRenderArgs(marker, gate)),
 		toolContext: undefined,
 		resources: ["user-1:files"],
 	})
-	await vi.waitFor(
-		() =>
-			expect({ calls: physical.image.mock.calls.length, job: getToolJobStore().get(held.id) }).toMatchObject({
-				calls: 1,
-			}),
-		{ timeout: 5000 },
-	)
+	await vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("x"), { timeout: 5000 })
+	expect(getToolJobStore().get(held.id)?.status).toBe("running")
 	const path = targetPath()
 	const request = input("write_file", { path, content: "After original lease", append: true })
 	const pending = invokeNativeTool(request)
@@ -102,34 +104,33 @@ it("uses the same resource lease as queued jobs while preserving the raw callbac
 		).toBe(true),
 	)
 	expect(existsSync(path)).toBe(false)
-	finish!()
+	finish()
 	expect(typeof (await pending)).toBe("string")
 	expect(readFileSync(path, "utf8")).toBe("After original lease")
+	expect(readFileSync(marker, "utf8")).toBe("x")
 	await acknowledgeNativeTool(request)
 })
 
 it("keeps immediate controls runnable when all ordinary slots are occupied", async () => {
-	const releases: (() => void)[] = []
-	finish = () => {
-		for (const release of releases.splice(0)) release()
-	}
-	physical.image.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				releases.push(() => resolve({ ok: true, text: "Original held image" }))
-			}),
-	)
+	const marker = targetPath(),
+		gate = marker + ".continue"
+	finish = () => writeFileSync(gate, "continue")
 	const jobs = []
 	for (let index = 0; index < 8; index++)
-		jobs.push(await enqueueToolJob({ ...input("image_render", imageRenderArgs()), toolContext: undefined }))
-	await vi.waitFor(() => expect(physical.image).toHaveBeenCalledTimes(8), { timeout: 5000 })
+		jobs.push(
+			await enqueueToolJob({
+				...input("image_render", nativeImageRenderArgs(marker, gate)),
+				toolContext: undefined,
+			}),
+		)
+	await vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("xxxxxxxx"), { timeout: 5000 })
 	const status = input("tool_job_status", { job_id: jobs[0].id })
 	expect(await invokeNativeTool(status)).toMatchObject({ ok: true, data: { status: "running" } })
 	await acknowledgeNativeTool(status)
 	const wait = input("tool_job_wait", { job_id: jobs[0].id, timeout_seconds: "0" })
 	await expect(invokeNativeTool(wait)).rejects.toThrow("waiting timed out")
 	await acknowledgeNativeTool(wait)
-	expect(physical.image).toHaveBeenCalledTimes(8)
+	expect(readFileSync(marker, "utf8")).toBe("xxxxxxxx")
 	finish()
 })
 
@@ -154,7 +155,8 @@ it("retains cancellation that arrives before the original raw invocation", async
 		user: "user-1",
 		executionHost: executionHostIdentity,
 	})
-	const request = input("run_shell", { command: "Must not run" })
+	const marker = targetPath()
+	const request = input("run_shell", { command: `printf x > ${quote(marker)}` })
 	const cancelled = await domainQueryAsync({
 		domain: "execution-host",
 		command: "cancel-invoke",
@@ -170,7 +172,7 @@ it("retains cancellation that arrives before the original raw invocation", async
 	expect(original.text).toContain("cancelled")
 	await restartTestCoreOwner()
 	expect(await invokeNativeTool(request)).toEqual(original)
-	expect(physical.shell).not.toHaveBeenCalled()
+	expect(existsSync(marker)).toBe(false)
 	await acknowledgeNativeTool(request)
 })
 
@@ -179,47 +181,42 @@ it("preserves unavailable-tool null and does not claim a rejected cancellation s
 	expect(await invokeNativeTool(unknown)).toBeNull()
 	await acknowledgeNativeTool(unknown)
 	await stopToolJobs()
+	const marker = targetPath()
 	const rejected = await domainQueryAsync({
 		domain: "execution-host",
 		command: "cancel-invoke",
 		user: "user-1",
 		executionHost: executionHostIdentity,
-		input: input("run_shell", { command: "Must not run after stop" }),
+		input: input("run_shell", { command: `printf x > ${quote(marker)}` }),
 	})
 	expect(rejected.error).toContain("shutting down")
 	expect(rejected.result).not.toBe(true)
-	expect(physical.shell).not.toHaveBeenCalled()
+	expect(existsSync(marker)).toBe(false)
 })
 
 it("explicitly cancels the same invocation while keeping its accepted physical outcome", async () => {
 	const raw = { stdout: "Accepted once", stderr: "", exitCode: 0 }
-	physical.shell.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = () => resolve(raw)
-			}),
-	)
-	const request = input("run_shell", { command: "controlled" })
+	const shell = heldShell(raw.stdout)
+	const request = input("run_shell", shell.args)
 	const controller = new AbortController()
 	const pending = invokeNativeTool({ ...request, signal: controller.signal })
-	await vi.waitFor(() => expect(physical.shell).toHaveBeenCalledOnce())
-	const signal = (physical.shell.mock.calls[0][1] as { signal: AbortSignal }).signal
+	await shell.started()
 	controller.abort(new Error("Explicit caller cancellation"))
 	await expect(pending).rejects.toThrow("Explicit caller cancellation")
-	await vi.waitFor(() => expect(signal.aborted).toBe(true))
-	finish!()
-	expect(await invokeNativeTool(request)).toMatchObject({ ok: true, data: raw })
-	expect(physical.shell).toHaveBeenCalledOnce()
+	await vi.waitFor(() => expect(existsSync(shell.cancelled)).toBe(true))
+	// Real process cancellation preserves bytes and reports null exit. Exact
+	// late success from an uninterruptible provider is independently ported to
+	// TestRawInvocationKeepsLateAcceptedShellResultAfterCancelAndCoreReplacement.
+	expect(await invokeNativeTool(request)).toMatchObject({
+		ok: false,
+		data: { ...raw, stderr: "The operation was aborted", exitCode: null, cancelled: true },
+	})
+	expect(readFileSync(shell.marker, "utf8")).toBe("x")
 	await acknowledgeNativeTool(request)
 })
 
 it("keeps physical work alive when its request connection is lost", async () => {
-	physical.shell.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = () => resolve({ stdout: "Original connected result", stderr: "", exitCode: 0 })
-			}),
-	)
+	const shell = heldShell("Original connected result")
 	const original = domainTransport.async
 	let disconnected = false
 	vi.spyOn(domainTransport, "async").mockImplementation(async (request, signal) => {
@@ -227,70 +224,60 @@ it("keeps physical work alive when its request connection is lost", async () => 
 			disconnected = true
 			const link = new AbortController()
 			const running = original(request, link.signal)
-			await vi.waitFor(() => expect(physical.shell).toHaveBeenCalledOnce())
+			await shell.started()
 			link.abort(new Error("Controlled request connection lost"))
 			await running.catch(() => undefined)
 			throw new GoTransportError("Controlled raw-invocation reply lost")
 		}
 		return original(request, signal)
 	})
-	const request = input("run_shell", { command: "controlled transport" })
+	const request = input("run_shell", shell.args)
 	const pending = invokeNativeTool(request)
-	await vi.waitFor(() => expect(physical.shell).toHaveBeenCalledOnce())
-	const signal = (physical.shell.mock.calls[0][1] as { signal: AbortSignal }).signal
+	await shell.started()
 	await vi.waitFor(() => expect(disconnected).toBe(true))
-	expect(signal.aborted).toBe(false)
+	expect(existsSync(shell.cancelled)).toBe(false)
 	finish!()
 	expect(await pending).toMatchObject({ ok: true, text: "Original connected result" })
-	expect(physical.shell).toHaveBeenCalledOnce()
+	expect(readFileSync(shell.marker, "utf8")).toBe("x")
+	expect(existsSync(shell.cancelled)).toBe(false)
 	await acknowledgeNativeTool(request)
 })
 
 it.each(["SIGKILL", "SIGTERM"] as const)(
 	"reattaches an accepted raw callback through actual Core %s replacement",
 	async (signal) => {
-		physical.shell.mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					finish = () => resolve({ stdout: "Original running result", stderr: "", exitCode: 0 })
-				}),
-		)
-		const request = input("run_shell", { command: "controlled replacement" })
+		const shell = heldShell("Original running result")
+		const request = input("run_shell", shell.args)
 		const pending = invokeNativeTool(request)
-		await vi.waitFor(() => expect(physical.shell).toHaveBeenCalledOnce())
-		const physicalSignal = (physical.shell.mock.calls[0][1] as { signal: AbortSignal }).signal
+		await shell.started()
 		const replacement = await restartTestCoreOwner(signal)
 		expect(replacement.after).not.toBe(replacement.before)
-		expect(physicalSignal.aborted).toBe(false)
+		expect(existsSync(shell.cancelled)).toBe(false)
 		finish!()
 		expect(await pending).toMatchObject({ ok: true, text: "Original running result" })
-		expect(physicalSignal.aborted).toBe(false)
-		expect(physical.shell).toHaveBeenCalledOnce()
+		expect(existsSync(shell.cancelled)).toBe(false)
+		expect(readFileSync(shell.marker, "utf8")).toBe("x")
 		await acknowledgeNativeTool(request)
 	},
 )
 
 it("reattaches a user-cancelled physical callback through graceful Core replacement", async () => {
-	physical.shell.mockImplementation(
-		() =>
-			new Promise((resolve) => {
-				finish = () => resolve({ stdout: "Accepted despite cancellation", stderr: "", exitCode: 0 })
-			}),
-	)
-	const request = input("run_shell", { command: "controlled cancellation then replacement" })
+	const shell = heldShell("Accepted despite cancellation")
+	const request = input("run_shell", shell.args)
 	const controller = new AbortController()
 	const pending = invokeNativeTool({ ...request, signal: controller.signal })
-	await vi.waitFor(() => expect(physical.shell).toHaveBeenCalledOnce())
-	const physicalSignal = (physical.shell.mock.calls[0][1] as { signal: AbortSignal }).signal
+	await shell.started()
 	controller.abort(new Error("Explicit user cancellation before replacement"))
 	await expect(pending).rejects.toThrow("Explicit user cancellation before replacement")
-	await vi.waitFor(() => expect(physicalSignal.aborted).toBe(true))
+	await vi.waitFor(() => expect(existsSync(shell.cancelled)).toBe(true))
 	const replacement = await restartTestCoreOwner("SIGTERM")
 	expect(replacement.after).not.toBe(replacement.before)
-	expect(physical.shell).toHaveBeenCalledOnce()
-	finish!()
-	expect(await invokeNativeTool(request)).toMatchObject({ ok: true, text: "Accepted despite cancellation" })
-	expect(physical.shell).toHaveBeenCalledOnce()
+	expect(readFileSync(shell.marker, "utf8")).toBe("x")
+	expect(await invokeNativeTool(request)).toMatchObject({
+		ok: false,
+		data: { stdout: "Accepted despite cancellation", exitCode: null, cancelled: true },
+	})
+	expect(readFileSync(shell.marker, "utf8")).toBe("x")
 	await acknowledgeNativeTool(request)
 })
 

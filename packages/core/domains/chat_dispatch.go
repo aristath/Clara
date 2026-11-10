@@ -123,7 +123,12 @@ func (e *chatExposure) dispatchRequest(x *executionRuntime, request, selected *j
 		fields := j.New("command", "invoke", "input", request, "toolContext", selected)
 		// The shared execution owner retains the invocation and its cancellation
 		// handle. Cancelling this chat stops observation and addresses that handle.
-		cancelled := context.AfterFunc(e.ctx, func() { x.directInvocation(e.user, fields.Copy().Merge(j.New("command", "cancel-invoke"))) })
+		cancelled := context.AfterFunc(e.ctx, func() {
+			if errors.Is(context.Cause(e.ctx), conversations.ErrJobDetached) || errors.Is(context.Cause(e.ctx), conversations.ErrJobShutdown) {
+				return
+			}
+			x.directInvocation(e.user, fields.Copy().Merge(j.New("command", "cancel-invoke")))
+		})
 		defer cancelled()
 		finished := make(chan *j.Object, 1)
 		go func() { finished <- x.directInvocation(e.user, fields) }()

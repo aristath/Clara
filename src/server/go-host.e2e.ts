@@ -67,8 +67,8 @@ beforeAll(async () => {
 	}, "file")
 
 	const { startClaraServer } = await import("./runtime")
-	core = await startClaraServer({ backgroundServices: false, log: false })
 	front = await startTestGoHost(directory)
+	core = await startClaraServer({ backgroundServices: false, log: false })
 	const { saveDeviceSettings, loadDeviceSettings, saveUserPreferences, loadUserPreferences } =
 		await import("$lib/server/core/settings-test-support")
 	await saveDeviceSettings({
@@ -90,9 +90,9 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
-	await front?.close()
-	await core?.close()
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
+	await core?.close()
+	await front?.close()
 	vi.doUnmock("$lib/server/core/paths")
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 })
@@ -145,12 +145,12 @@ it("recovers a public combined identity save after killing Go before publication
 		user: string
 		versions: { soul: number; user: number }
 	}
-	const { domainEffects } = await import("./domain-effects")
+	const native = await import("./native-observation-test-support")
 	const { domainObservations } = await import("$lib/server/core/domain-client")
-	const original = domainEffects.domainObservations.bind(domainEffects)
+	const original = native.nativeObservation
 	let restarting: Promise<void> | undefined
-	const checkpoint = vi.spyOn(domainEffects, "domainObservations").mockImplementation((args) => {
-		const state = original(args)
+	const checkpoint = vi.spyOn(native, "nativeObservation").mockImplementation(async (args) => {
+		const state = await original(args)
 		const pending = (args as { pending?: { domain?: string } } | undefined)?.pending
 		if (pending?.domain === "identity" && !restarting) restarting = front.restart("SIGKILL")
 		return state
@@ -178,13 +178,20 @@ it("recovers a public combined identity save after killing Go before publication
 				user: "Recovered editor USER.",
 				versions: { soul: initial.versions.soul + 1, user: initial.versions.user + 1 },
 			})
-		await vi.waitFor(() =>
+		await vi.waitFor(() => {
+			const active = domainObservations().active
+			const supervisors = active.filter((call) => call.domain === "playbook-queue")
+			expect(supervisors).toHaveLength(1)
+			expect(supervisors[0]).toMatchObject({ phase: "claim", user: "user-1" })
+			expect(supervisors[0]).not.toHaveProperty("record")
+			expect(supervisors[0]).not.toHaveProperty("item")
 			expect(
-				domainObservations().active.filter(
-					(call) => call.domain !== "execution-host" || call.command !== "supervise",
+				active.filter(
+					(call) =>
+						call !== supervisors[0] && (call.domain !== "execution-host" || call.command !== "supervise"),
 				),
-			).toEqual([]),
-		)
+			).toEqual([])
+		})
 	} finally {
 		checkpoint.mockRestore()
 	}

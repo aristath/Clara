@@ -4,10 +4,78 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestCompletedPlaybookCompactsItsCursorWithoutLosingReplayBinding(t *testing.T) {
+	h, provider, directory := nativeManualFixture(t, `require("node:fs").appendFileSync(playbook.dir+"/accepted","x");const child=require("node:child_process").spawnSync("/bin/printf",["Original accepted output α🐾"],{encoding:"utf8"});if(child.error||child.status!==0)throw child.error||new Error("Controlled child failed");await finish({ok:true,text:child.stdout});`)
+	admitted := h.playbookApplication(t.Context(), j.New("domain", "playbook-application", "command", "start", "user", "user-1", "callId", "original-admission",
+		"request", j.New("playbookId", "native-queue", "runId", "compact-run", "triggeringUserId", "user-1", "body", j.New())))
+	if admitted.Has("error") {
+		t.Fatal(string(j.Encode(admitted)))
+	}
+	waitManualWork(t, provider, "compact-run")
+	// Quiescence proves the terminal checkpoint and every action acknowledgement
+	// completed before inspecting or retiring the original live registration.
+	if reply := h.playbookQueueCall(t.Context(), j.New("command", "drain")); reply.Has("error") {
+		t.Fatal(string(j.Encode(reply)))
+	}
+	var frame *j.Object
+	for _, value := range values(provider.observations.observe(nil).Get("active")) {
+		candidate := objectValue(value)
+		if candidate.Get("domain") == "playbook-execution" && candidate.Get("runId") == "compact-run" {
+			frame = candidate
+		}
+	}
+	if frame == nil || objectValue(frame.Get("completed")).Get("status") != "done" || frame.Get("request") == nil {
+		t.Fatal("terminal request binding was discarded", string(j.Encode(frame)))
+	}
+	for _, field := range []string{"cursor", "prepared", "runtime", "recordOutcome", "recordSequence", "terminal"} {
+		if frame.Has(field) {
+			t.Fatal("completed run still retains execution-only state", field)
+		}
+	}
+	before, err := provider.runtime.Read("listPlaybookRunEvents", "compact-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := stringValue(frame.Get("executionHost"))
+	h.expirePlaybookInvocation(host, "compact-run")
+	if err := os.WriteFile(filepath.Join(directory, "playbook.js"), []byte(`require("node:fs").appendFileSync(playbook.dir+"/accepted","duplicate");throw new Error("Must not evaluate repaired source again");`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if replay := h.playbookExecution(t.Context(), frame.Copy()); replay.Get("result") != "done" {
+		t.Fatal("expired live replay lost its accepted completion", string(j.Encode(replay)))
+	}
+	after, err := provider.runtime.Read("listPlaybookRunEvents", "compact-run")
+	if err != nil || !j.DeepEqual(before, after) {
+		t.Fatal("completed replay published another run or event", err)
+	}
+	output, err := provider.runtime.Read("getPlaybookRunOutput", "compact-run")
+	if err != nil || !strings.Contains(stringValue(objectValue(output).Get("output")), "Original accepted output α🐾") {
+		t.Fatal("compaction discarded canonical useful output", err, string(j.Encode(output)))
+	}
+	h.expirePlaybookInvocation(host, "compact-run")
+	changed := objectValue(j.Clone(frame))
+	objectValue(changed.Get("request")).Set("initialOutputs", j.New("different", true))
+	if reply := h.playbookExecution(t.Context(), changed); !reply.Has("error") || !strings.Contains(stringValue(reply.Get("error")), "original invocation") {
+		t.Fatal("compaction let a different request reuse the original identity", string(j.Encode(reply)))
+	}
+	if reply := h.playbookExecution(t.Context(), frame.Copy()); reply.Get("result") != "done" {
+		t.Fatal("a rejected request poisoned the original accepted replay", string(j.Encode(reply)))
+	}
+	if data, err := os.ReadFile(filepath.Join(directory, "accepted")); err != nil || string(data) != "x" {
+		t.Fatal("expired completion repeated an accepted file effect", err, string(data))
+	}
+	if calls := provider.calls.inventory("user-1"); len(calls) != 0 {
+		t.Fatal("completed replay allocated another physical invocation", string(j.Encode(calls)))
+	}
+}
 
 func TestNativePlaybookFinishedReplayRepairsAcceptedActionRetirement(t *testing.T) {
 	h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("finished replay dispatched a model") })

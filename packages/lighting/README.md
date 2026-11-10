@@ -1,45 +1,38 @@
 # Lighting
 
-Go owns lighting validation, animation compilation, frame sampling, saved programs,
-the OpenRGB transport, and the single physical playback controller. Core retains
-tool schemas and receipts, generic argument normalization, and the supervised
-bridge/lifecycle adapter. No frame rendering or per-frame bridge traffic remains
-in TypeScript.
+The retained Go execution host composes `Application`, `Library` and `Controller`
+directly. They own validation, animation compilation, saved programs, OpenRGB
+transport, playback, cancellation and shutdown. Core owns tool schemas, argument
+normalization and canonical invocation receipts. There is no Node lighting host,
+stdio worker, completion observer or per-frame bridge.
 
-`builtins.json` and `types.json` are the canonical effect definitions and supported
-types. Saved definitions keep the existing unwrapped animation JSON and paths in
-`~/.clara/lighting/animations/`. Filesystem mechanics use `../storage`.
+`builtins.json` and `types.json` remain the canonical effect definitions and types.
+Saved programs keep their existing JSON and `~/.clara/lighting/animations/` paths.
+Filesystem operations use `../storage`. Damaged or observed missing overrides
+remain repair diagnostics; missing or replaced storage cannot become fresh
+state. An initially missing, unobserved library still exposes built-ins. Accepted
+saves retry their original prepared bytes and preserve newer external edits.
 
-The library isolates damaged/special records and reports their filenames and repair
-diagnostics. A damaged or observed missing override cannot silently become its
-built-in counterpart. Core retains observed directory identities and filenames
-through worker replacement; unavailable storage cannot become fresh defaults or
-authorize replacement. An initially missing, unobserved directory still exposes
-the built-ins. Saves retain their original bytes and fixed replacement; replay
-confirms an applied publication and never overwrites a newer edit. File and final
-directory-flush failures remain distinct. Saves do not change physical playback.
+Validation precedes replacement. Commands retain their invocation order, while
+status and library reads remain available during blocked hardware startup.
+Cancellation stops startup until acceptance; accepted playback survives caller
+cancellation and Core replacement. An explicit stop holds the last frame. The
+execution host shuts down rendering before releasing its physical ownership.
+A fresh execution host does not restore playback or connect unsolicited.
 
-The native worker compiles a command before replacing accepted work, prepares the
-SDK connection/current frame, then commits the immutable program. Core retains
-that prepared identity and original monotonic timeline through transport loss.
-One pending completion request observes each accepted animation; after worker loss
-it resumes that same plan, while command ordering prevents superseded work from
-returning. A kernel-held abstract Unix socket acts only as a writer mutex across
-overlapping workers, with no filesystem artifact or additional service.
+The renderer samples the original monotonic timeline at approximately 20 fps,
+skips unchanged frames, preserves the unaffected fan and verifies first/final
+frames. SDK errors stop playback and remain visible in status. A kernel-held
+abstract Unix socket prevents overlapping hardware writers without another
+service or filesystem artifact. Protocol-3 negotiation and the existing
+controller/header identity and 24-LED mapping remain unchanged. Readback verifies
+commanded SDK state, not optical output.
 
-Native rendering samples an absolute monotonic timeline at approximately 20 fps,
-skips unchanged frames, preserves the unaffected fan, and verifies first/final SDK
-frames. Cancellation ends startup until acceptance; stop and replacement close
-the old connection before subsequent rendering. SDK errors end playback and remain
-visible in status. Core shutdown stops rendering and holds the last frame; a fresh
-Core instance does not restore playback or connect to hardware unsolicited.
-
-The existing protocol-3 negotiation, controller/header identity and 24-LED mapping
-remain. Readback reports commanded SDK state, not optical verification.
-
-Build with `npm run lighting:build`; check with `npm run lighting:check`.
-`testdata/predecessor.json` captures 981 TypeScript cases and exact library bytes
-at `9ec65215`; protocol descriptors were captured separately. Tests cover native
-race checks, real temporary-file failures/replay, fragmented fake-SDK traffic,
-startup cancellation, lost replies, overlapping writers, actual worker death,
-tools, and shutdown. Hardware is not used by automated tests.
+Build through `npm run core:build`; check with `npm run lighting:check`.
+`testdata/predecessor.json` retains 981 TypeScript expectations and exact library
+bytes at `9ec65215`; protocol descriptors were captured separately. Native tests
+cover fragmented SDK packets, publication faults, positive storage guards,
+command ordering, cancellation, overlapping writers and tools. Core tests use the
+actual customized LED playbook with Node unavailable and preserve both a single
+static write and a running heartbeat's original timeline through Core replacement.
+Automated checks use disposable files and local SDK peers, never hardware.

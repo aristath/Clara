@@ -819,12 +819,18 @@ func count(args []any, index, def int) float64 {
 func (f *Files) call(op string, args []any, now float64) (any, error) {
 	id := text(arg(args, 0))
 	switch op {
+	case "admitManualExecution":
+		return f.admitManualExecution(object(arg(args, 0)), at(args, 1, now))
+	case "cancelQueuedManualExecution":
+		return f.cancelQueuedManualExecution(object(arg(args, 0)), at(args, 1, now))
 	case "recordExecutionEvent":
 		return f.executionEvent(id, object(arg(args, 1)), object(arg(args, 2)), arg(args, 3), arg(args, 4) == true, at(args, 5, now))
 	case "prepareQueuedExecution":
 		return f.prepareQueuedExecution(id, object(arg(args, 1)), arg(args, 2), at(args, 3, now))
 	case "finishQueuedExecution":
 		return f.finishQueuedExecution(id, text(arg(args, 1)), at(args, 2, now))
+	case "interruptQueuedExecution":
+		return f.interruptQueuedExecution(id, text(arg(args, 1)), at(args, 2, now))
 	case "prepareNestedExecution":
 		return f.prepareNestedExecution(object(arg(args, 0)), at(args, 1, now))
 	case "claimQueuedExecution":

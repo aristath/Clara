@@ -119,6 +119,22 @@ func NewJobHost(owner *Owner, effects JobEffects, facts *Object, concurrency int
 // of an invocation's earlier user cancellation. Physical work keeps its handle.
 func (h *JobHost) ObservationContext() context.Context { return h.detached }
 
+// Idle observes this same host's discovery and active handles. Canonical queued
+// work is checked by its store; an unfinished direct call also keeps drain open.
+func (h *JobHost) Idle() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.initializing {
+		return false
+	}
+	for _, profile := range h.profiles {
+		if len(profile.active) != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // StopAdmission freezes new work while existing invocations are reattached and
 // drained. Discovery/adoption stays available; it cannot dispatch queued jobs.
 func (h *JobHost) StopAdmission() {

@@ -11,8 +11,7 @@ import (
 )
 
 // One registered invocation replaces the old runner's coroutine and controller.
-// Queue selection remains with its existing owner until M4.5; no supervisor is
-// started here beyond the shared tool-job owner used by every native caller.
+// The native queue selects roots; every caller shares the same tool-job owner.
 type nativePlaybookRun struct {
 	id, user, host, runID, stream string
 	x                             *executionRuntime
@@ -105,6 +104,11 @@ func (h *Handler) registeredPlaybook(ctx, parent context.Context, input *j.Objec
 				var unavailable *conversations.JobStorageError
 				if !errors.As(failure, &unavailable) {
 					run.reply = executionFailure(input, failure)
+					h.playbookRunMu.Lock()
+					if h.playbookRuns[id] == run {
+						delete(h.playbookRuns, id)
+					}
+					h.playbookRunMu.Unlock()
 					return
 				}
 				if executionPause(x.host.ObservationContext(), 250*time.Millisecond, nil) != nil {
@@ -229,6 +233,17 @@ func (h *Handler) expirePlaybookInvocation(host, id string) {
 	h.playbookRunMu.Unlock()
 	for _, run := range retired {
 		_, _ = h.callback(h.done, "domainObservations", run.user, j.New("settled", run.id+":cancel"))
+	}
+	if h.effect != nil && h.done.Err() == nil {
+		value, err := h.callback(h.done, "domainObservations", h.defaultUser, nil)
+		if err == nil {
+			for _, value := range values(objectValue(value).Get("active")) {
+				frame := objectValue(value)
+				if frame.Get("domain") == "playbook-application" && frame.Get("executionHost") == host && frame.Get("runId") == id && frame.Get("completed") != nil {
+					_ = h.forgetPublicWrite(h.done, stringValue(frame.Get("user")), stringValue(frame.Get("callId")))
+				}
+			}
+		}
 	}
 }
 

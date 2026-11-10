@@ -110,7 +110,7 @@ func Serve(parent context.Context, input io.Reader, output io.Writer) error {
 	if q.Terminal {
 		return terminal(ctx, q, controls, emit)
 	}
-	result := command(ctx, q, controls, emit)
+	result := RunRequest(ctx, q, controls, emit)
 	emit(Event{Type: "result", Result: &result})
 	return nil
 }
@@ -163,7 +163,9 @@ type Output struct {
 	Signal              *string
 }
 
-func command(ctx context.Context, q Request, controls <-chan Control, emit func(Event) bool) Result {
+// RunRequest applies the same shell/argv, environment, capture and cancellation
+// contract for an embedded physical owner as for the private process worker.
+func RunRequest(ctx context.Context, q Request, controls <-chan Control, emit func(Event) bool) Result {
 	if q.Command == "" && q.File == "" {
 		return Result{Stderr: "The argument 'file' cannot be empty. Received ''"}
 	}

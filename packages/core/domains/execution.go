@@ -511,13 +511,16 @@ func (x *executionRuntime) publishPendingResults(ctx context.Context, job *j.Obj
 }
 
 func (h *Handler) DetachExecution(ctx context.Context) error {
+	// The queue may be settling a canonical claim. Detach its dispatcher before
+	// ending the observation lifetime needed to acknowledge that publication.
+	queueError := h.detachPlaybookQueue(ctx)
 	h.executionMu.Lock()
 	x := h.execution
 	h.executionMu.Unlock()
 	if x != nil {
-		return x.host.Detach(ctx)
+		return errors.Join(queueError, x.host.Detach(ctx))
 	}
-	return nil
+	return queueError
 }
 
 // Complete surviving lifecycle observations before acknowledging Stop. Otherwise

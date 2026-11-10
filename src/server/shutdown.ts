@@ -8,7 +8,7 @@ interface ShutdownProcess {
 
 /** The standalone server owns shutdown independently of any client or terminal. */
 export function installServerShutdownHandlers(
-	server: Pick<ClaraServerHandle, "close">,
+	server: Pick<ClaraServerHandle, "close" | "playbooksDrained">,
 	host: ShutdownProcess = process,
 	timeoutMs = 25_000,
 ): void {
@@ -16,10 +16,15 @@ export function installServerShutdownHandlers(
 	const stop = async () => {
 		if (closing) return
 		closing = true
-		const deadline = setTimeout(() => host.exit(1), timeoutMs)
-		deadline.unref()
+		let deadline: ReturnType<typeof setTimeout> | undefined
 		try {
-			await server.close()
+			const closing = server.close()
+			// Attach immediately while useful playbook work is still settling.
+			void closing.catch(() => undefined)
+			await server.playbooksDrained
+			deadline = setTimeout(() => host.exit(1), timeoutMs)
+			deadline.unref()
+			await closing
 			clearTimeout(deadline)
 			host.exit(0)
 		} catch (error) {

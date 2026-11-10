@@ -61,7 +61,8 @@ func main() {
 	}
 	defer private.Close()
 	legacy := &url.URL{Scheme: "unix", Path: filepath.Join(root, core.LegacySocketName)}
-	application := core.NewApplication(root, appRoot, config.DefaultUser, credential, legacy)
+	execution := &url.URL{Scheme: "unix", Path: filepath.Join(root, core.ExecutionSocketName)}
+	application := core.NewApplication(root, appRoot, config.DefaultUser, credential, legacy, execution)
 	defer application.Close()
 	server := core.NewServer(config.Address, application)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -69,6 +70,7 @@ func main() {
 	results := make(chan error, 2)
 	go func() { results <- server.Serve(private) }()
 	go func() { results <- server.Serve(listener) }()
+	application.StartPlaybooks()
 	log.Printf("Clara Go listening on http://%s", listener.Addr())
 	var failed error
 	select {

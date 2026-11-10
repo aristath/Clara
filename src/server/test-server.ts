@@ -26,7 +26,6 @@ export function serve(
 	controlledClock = false,
 ): ServerType {
 	if (!options?.fetch) throw new Error("Browser fixture requires its application fetch handler")
-	registerExecutionHost()
 	const application = options.fetch
 	const server = createAdaptorServer({
 		...options,
@@ -41,6 +40,7 @@ export function serve(
 			port: options.port,
 			defaultUserId: runtime.server.defaultUserId,
 		})
+		registerExecutionHost()
 		fronts.set(server, front)
 		listener?.({ address: "127.0.0.1", family: "IPv4", port: Number(new URL(front.url).port) })
 	})()

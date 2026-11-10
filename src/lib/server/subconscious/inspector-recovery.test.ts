@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import { restartTestCoreOwner, restartTestNativeOwner } from "../../../server/test-core-owner"
 import { conversationProcessSource, runConversationProcess } from "../../../server/test-conversation-process"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { build } from "vite"
 
 const root = mkdtempSync(join(tmpdir(), "clara-inspector-process-"))
+let installation = root,
+	installationIndex = 0
 const fixture = JSON.parse(
 	readFileSync(resolve("packages/conversations/testdata/inspector-predecessor.json"), "utf8"),
 ) as {
@@ -80,27 +82,35 @@ beforeAll(async () => {
 }, 15000)
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 async function seed(state: string) {
-	const users = join(root, "home/.clara/users")
-	rmSync(users, { recursive: true, force: true })
+	installation = join(root, `installation-${installationIndex++}`)
+	const users = join(installation, "home/.clara/users")
 	const files = fixture.states[state]
 	for (const [path, body] of Object.entries(files)) {
 		const file = join(users, path)
 		mkdirSync(resolve(file, ".."), { recursive: true })
 		writeFileSync(file, Buffer.from(body, "base64"))
 	}
-	// Each oracle state is an independent installation. Keep the owner alive
-	// across child restarts within the case, not across destructive fixture resets.
-	await conversationProcessSource(root)
+	// Independent installations need fresh roots: the surviving native owner
+	// must retain positive guards across Core and child-process replacement.
+	await prepareInstallation()
 	await restartTestCoreOwner()
 	return () => {
 		for (const [path, body] of Object.entries(files))
 			expect(readFileSync(join(users, path)).toString("base64")).toBe(body)
 	}
 }
+async function prepareInstallation() {
+	await conversationProcessSource(installation)
+	copyFileSync(join(installation, "scripts/core-owner-client.mjs"), join(root, "scripts/core-owner-client.mjs"))
+	writeFileSync(
+		join(root, "loader.mjs"),
+		`import os from "node:os";import{syncBuiltinESMExports}from"node:module";os.homedir=()=>${JSON.stringify(join(installation, "home"))};syncBuiltinESMExports();`,
+	)
+}
 async function run(phase = "inspect") {
-	await conversationProcessSource(root)
+	await prepareInstallation()
 	const result = await runConversationProcess(
-		root,
+		installation,
 		["--import", join(root, "loader.mjs"), join(root, ".bin/probe/probe.js"), phase],
 		root,
 	)
@@ -115,11 +125,14 @@ it.each(["before", "after"])(
 	async (stage) => {
 		const row = fixture.cases.find((row) => row.name === "detail" && row.value?.jobs?.length)!
 		const unchanged = await seed(row.state)
-		rmSync(join(root, "published.json"), { force: true })
-		writeFileSync(join(root, "fault.json"), JSON.stringify({ phase: stage, action: "inspect", command: "detail" }))
+		rmSync(join(installation, "published.json"), { force: true })
+		writeFileSync(
+			join(installation, "fault.json"),
+			JSON.stringify({ phase: stage, action: "inspect", command: "detail" }),
+		)
 		await run()
 		unchanged()
-		const marker = JSON.parse(readFileSync(join(root, "published.json"), "utf8")) as {
+		const marker = JSON.parse(readFileSync(join(installation, "published.json"), "utf8")) as {
 			stage: string
 			pid: number
 			output?: string
@@ -128,8 +141,8 @@ it.each(["before", "after"])(
 		expect(marker.pid).toBeGreaterThan(0)
 		if (stage === "after") expect((JSON.parse(marker.output!) as { error?: unknown }).error).toBeUndefined()
 		expect(JSON.parse(readFileSync(join(root, "output.json"), "utf8"))).toEqual(row.value)
-		rmSync(join(root, "fault.json"))
-		rmSync(join(root, "published.json"))
+		rmSync(join(installation, "fault.json"))
+		rmSync(join(installation, "published.json"))
 	},
 	20000,
 )
@@ -151,8 +164,11 @@ it("owning-process restart clears unlock grants while preserving private history
 	)!
 	await seed(row.state)
 	await run("unlock-crash")
-	const paths = Object.keys(fixture.states[row.state]).map((path) => join(root, "home/.clara/users", path))
+	const paths = Object.keys(fixture.states[row.state]).map((path) => join(installation, "home/.clara/users", path))
 	const bytes = paths.map((path) => readFileSync(path).toString("base64"))
+	// The probe is now a client. Grants belong to the retained native execution
+	// lifetime, so replace that actual owner before checking their invalidation.
+	await restartTestNativeOwner()
 	await run("locked")
 	expect(paths.map((path) => readFileSync(path).toString("base64"))).toEqual(bytes)
 }, 20000)

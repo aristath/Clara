@@ -8,41 +8,51 @@ one-command installer. The production host is `clara.local`, checkout
 ## Service ownership and boot
 
 [clara.service](../systemd/clara.service) runs `.bin/core` directly as the service
-owner. Its main PID is the public Go listener. It wants/orders the temporary
+owner. Its main PID is the public Go listener. It also orders the retained
+[clara-execution.service](../systemd/clara-execution.service), running the same
+Go binary with `--execution-provider` inside the toolbox. It wants/orders the temporary
 [clara-legacy-core.service](../systemd/clara-legacy-core.service), which runs one
 Node Core inside the toolbox on private `~/.clara/legacy-core.sock`. Go owner
 queries use `~/.clara/core.sock`; both sockets have mode 0600. Go composes the
 auth/profile, settings, identity, instructions, workspace, agenda, cooking and
 conversation owners. Go also owns tool dispatch, live job registrations,
 host-wide resource leases, supervision, cancellation and result settlement.
-Node retains the playbook queue supervisor, background/device hosts and physical
-callback handles. JavaScript playbooks and helper modules execute in Go processes
-retained by that existing physical-call host. Replacing only Go Core leaves those
-VMs alive for reattachment; a full release drains them before replacing both hosts.
-Generation/provider orchestration and cleanup scheduling are native; the existing
-physical-call host retains image-script and backend-deletion receipts until
-canonical publication is acknowledged. See the [generation handoff](go-generation-handoff.md)
-for the M4.4 boundary and qualification status. M4.5 retains the final playbook
-queue/store supervisor transfer.
+Go Core owns playbook admission, queue supervision and dispatch. The retained
+native execution host composes the sole playbook writer, JavaScript VMs,
+subprocesses, model transports and MCP leases through private mode-0600
+`~/.clara/execution.sock`. Core replacement reattaches to those same accepted
+calls. A full release drains useful work and canonical publication before
+replacing that execution lifetime. Node retains the finite M5 background/device
+capabilities; it no longer supervises playbooks or opens their execution store.
+Generation/provider orchestration and cleanup scheduling remain native. Accepted
+image-script and backend-deletion receipts survive Core replacement until their
+canonical outcomes are acknowledged. See the [supervisor handoff](go-playbook-supervisor-handoff.md)
+for implementation qualification and release status.
 Go owns chat admission, foreground and isolated model requests, queue dispatch,
 activity, transcript delivery and public subscriptions.
 Its physical callback handles retain accepted invocations and raw outcomes
 until the Go owner and result caller acknowledge canonical publication.
 A Go-only restart never runs Node's explicit pre-start/stop/post-stop commands.
-The legacy unit is static and is pulled in by Go, rather than independently enabled.
+The execution and legacy units are static and are pulled in by Go, rather than
+independently enabled. A Core-only restart must not restart the execution unit.
+Full cutover must stop old execution ownership before starting its replacement;
+the execution service has no deadline that kills useful accepted work.
 
 Go drains ordinary HTTP and closes upgraded tunnels. A Go-only restart detaches
-execution observers and checkpoints native state. Remaining Node physical actions
-retain their handles and accepted outcomes for reattachment. Go-owned model
+execution observers and checkpoints native state. The native execution host retains playbook handles and accepted outcomes for
+reattachment; remaining finite Node device operations retain their original response. Go-owned model
 connections do not survive Go process loss: foreground runs become interrupted
 with accepted partial output preserved; unfinished isolated model exchanges remain
 unknown and are never automatically repeated. A returned isolated-model completion
 is retained before presentation, so local publication repair reuses that exact
 answer. A physical Node replacement leaves Go-owned foreground models alive and
-drains isolated-model receipts before replacing their job observer. Both processes have a 25-second application shutdown budget
-within their 30-second service stop timeout. A full release waits for useful work
-and drains execution before stopping both owners; a replaced connection is not
-an application cancellation command.
+drains isolated-model receipts before replacing their job observer. Go Core has a
+25-second shutdown budget within its 30-second service stop timeout. Node waits
+for accepted playbooks to drain before starting its 25-second connection-cleanup
+budget; its service stop timeout is unbounded. The retained execution service also
+waits without a deadline that kills accepted work. A full release waits for useful
+work and drains execution before stopping all three owners; a replaced connection
+is not an application cancellation command.
 Readiness comes from the authenticated application health contract through Go.
 An unavailable legacy listener returns an unavailable response, not fake health.
 
@@ -190,16 +200,17 @@ also reports active Go media HTTP requests; wait for both counts to reach zero.
 When deployment is authorized:
 
 ```sh
-systemctl --user restart clara-legacy-core.service clara.service
+systemctl --user restart clara-legacy-core.service clara.service clara-execution.service
 ```
 
-The units start Go before the Node callback host and stop Node first.
-Keep Go's stores and Node's private callback listener alive until accepted work
-has settled. Install both updated unit templates and reload the user daemon
-when changing this ordering. Node shutdown stops admissions and drains the Go
-execution host before closing its callback listener and integrations. Restarting
-Go alone preserves the remaining Node physical invocations for the replacement
-execution owner; it does not preserve Go-owned model connections.
+The units start retained execution before Go Core, then the Node callback host;
+shutdown reverses that order. Keep Go's stores and Node's private callback
+listener alive until accepted work has settled. Install all three matching unit
+templates and reload the user daemon when changing this ordering. Node shutdown
+stops admissions and drains useful playbook work before closing its callback
+listener and integrations. A Go-only restart reattaches to the retained native
+execution lifetime and remaining Node physical invocations; it does not preserve
+Go-owned foreground model connections.
 
 Then prove the effective unit/process started the intended build, authenticated
 health/affected API behavior, and the web bundle actually served. Build success,
@@ -209,13 +220,13 @@ separate release operations; see their guides.
 
 ### Restart and rollback
 
-For an ordinary full application release, the two-unit restart command above
-stops Node before Go and starts Go before Node. This also ensures a changed TS
-build is actually loaded. `systemctl --user restart clara.service` is a Go-only
+For an ordinary full application release, the three-unit restart command above
+stops Node, Go Core and retained execution in that order, then starts them in
+reverse order. This also ensures changed native execution and TS builds are loaded. `systemctl --user restart clara.service` is a Go-only
 operation: accepted physical actions keep their handles and clients reconnect. Do not use
 that operation as a substitute for activating a changed legacy build.
 
-Rollback first quiesces/stops both units and waits for their actual processes.
+Rollback first quiesces/stops all three units and waits for their actual processes.
 Restore the chosen versioned code and its matching unit templates, reload the
 manager and start the services in their declared order. Restore code/config,
 not user data or inference tuning. Existing formats and receipts remain valid;

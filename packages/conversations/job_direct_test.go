@@ -87,6 +87,34 @@ func TestJobHostStopReleasesPendingWaitersWithoutCancellingAcceptedWork(t *testi
 	}
 }
 
+func TestJobHostIdleKeepsAnAcceptedDirectCallUntilItsResultReturns(t *testing.T) {
+	host, profile := executionFixture(t, JobEffects{}, 1)
+	if !host.Idle() {
+		t.Fatal("fresh execution host invented an active call")
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	finish := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(finish)
+	done := make(chan error, 1)
+	go func() {
+		_, err := profile.RunDirect(t.Context(), "accepted-direct", func(context.Context) (any, error) {
+			close(started)
+			<-release
+			return "Original direct result", nil
+		})
+		done <- err
+	}()
+	<-started
+	if host.Idle() {
+		t.Fatal("direct execution without a queued record became idle")
+	}
+	finish()
+	if err := <-done; err != nil || !host.Idle() {
+		t.Fatal("completed direct call did not release its native lifetime", err)
+	}
+}
+
 func TestDirectCallbacksShareDrainAndDoNotTakeAnOrdinarySlot(t *testing.T) {
 	for _, detach := range []bool{false, true} {
 		t.Run(map[bool]string{false: "stop", true: "detach"}[detach], func(t *testing.T) {

@@ -1,8 +1,6 @@
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
-import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { __setAutomationStoreForTests, type AutomationStore } from "$lib/server/automations/store"
-import { __setAppHandleForTests, createAppStore, type AppHandle } from "$lib/server/core/app-store"
 import type { RequestEvent } from "$lib/server/http-kit"
 import { DELETE, GET as GET_ONE, PATCH } from "./[id]/route"
 import { POST as RESTORE } from "./[id]/restore/route"
@@ -14,22 +12,15 @@ import { GET as GET_OPEN_RUNS } from "./runs/route"
 import { GET, POST } from "./route"
 
 describe("automation API", () => {
-	let app: AppHandle
-
 	let store: AutomationStore
 
 	beforeEach(() => {
-		app = createAppStore(testAppRoot())
-
 		store = createAutomationStore()
-		__setAppHandleForTests(app)
 		__setAutomationStoreForTests(store)
 	})
 
 	afterEach(() => {
 		__setAutomationStoreForTests(null)
-		__setAppHandleForTests(null)
-		app.close()
 	})
 
 	it("provides the complete create, list, detail, update, archive, restore, and history contract", async () => {

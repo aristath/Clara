@@ -38,6 +38,11 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 			return err
 		}
 		if observed, ok := value.(*j.Object); ok {
+			h.playbookInventoryMu.Lock()
+			if h.playbookInventory == nil {
+				h.playbookInventory = objectValue(j.Clone(observed.Get("playbookRuntimeInventory")))
+			}
+			h.playbookInventoryMu.Unlock()
 			historyReady = observed.Get("playbookCleanupReady") == true
 			compaction = objectValue(observed.Get("chatCompaction"))
 			queue = objectValue(observed.Get("chatQueue"))

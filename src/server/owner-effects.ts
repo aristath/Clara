@@ -3,7 +3,6 @@ import { seedSoul } from "$lib/server/core/identity"
 import { requireUserId, runWithUserContext } from "$lib/server/core/users"
 import { mobileAccessState } from "$lib/server/mobile"
 import { isRecord } from "$lib/server/records"
-import { authenticationObservation, retainAuthenticationObservation } from "$lib/server/core/auth-engine"
 import { domainEffects } from "./domain-effects"
 import { decodeGoValues, encodeGoValues } from "$lib/server/core/go-values"
 
@@ -19,37 +18,17 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
-				case "playbookReferences": {
-					// Data-only bridge to the sole runtime-store owner until M4.5.
-					const { playbookFiles } = await import("$lib/server/playbooks/runtime-files/files")
-					const { CLARA_DIR } = await import("$lib/server/core/paths")
-					const { join } = await import("node:path")
-					return Response.json({
-						value: playbookFiles(join(CLARA_DIR, "playbook-runtime")).query("pendingReferences"),
-					})
+				case "physicalLeaf": {
+					const { physicalLeafEffect } = await import("./job-effects")
+					return Response.json(encodeGoValues({ value: await physicalLeafEffect(args) }))
 				}
-				case "playbookPrune": {
-					const { playbookFiles } = await import("$lib/server/playbooks/runtime-files/files")
-					const { CLARA_DIR } = await import("$lib/server/core/paths")
-					const { join } = await import("node:path")
-					return Response.json({
-						value: playbookFiles(join(CLARA_DIR, "playbook-runtime")).call("prune", [
-							args.protectedIds,
-							args.now,
-						]),
-					})
-				}
-				case "liveFacts": {
-					const { liveFacts } = await import("./live-facts")
-					return Response.json({ value: liveFacts(args) })
+				case "physicalLeafCancel": {
+					const { cancelPhysicalLeaf } = await import("./job-effects")
+					return Response.json({ value: cancelPhysicalLeaf(args) })
 				}
 				case "liveSource": {
 					const { liveSourceEffect } = await import("./live-source")
 					return liveSourceEffect(args, userId, request)
-				}
-				case "jobProvider": {
-					const { jobProviderEffect } = await import("./job-effects")
-					return Response.json({ value: await jobProviderEffect(args) })
 				}
 				case "contextProvider": {
 					const { contextProvider } = await import("./context-providers")
@@ -83,22 +62,6 @@ export async function ownerEffect(request: Request): Promise<Response> {
 				case "conversationVoice":
 				case "conversationReadChanged":
 					return Response.json({ value: await conversationEffect(body.action, args) })
-				case "domainObservations": {
-					const value = domainEffects.domainObservations(body.args)
-					if (body.args == null) {
-						const { observeNativePlaybookStreams } = await import("$lib/server/playbooks/live-run-streams")
-						const { playbookCleanupReady } = await import("$lib/server/playbooks/cleanup")
-						Object.assign(value, {
-							playbookStreams: observeNativePlaybookStreams(),
-							playbookCleanupReady: playbookCleanupReady(),
-						})
-					}
-					if (isRecord(args.liveRun) && args.liveRun.retired === true) {
-						const { releaseChatRun } = await import("$lib/server/chat/run-state")
-						releaseChatRun(String(args.liveRun.userId), String(args.liveRun.id))
-					}
-					return Response.json(encodeGoValues({ value }))
-				}
 				case "automationContext":
 					return Response.json({ value: await domainEffects.automationContext() })
 				case "agendaChanged":
@@ -113,9 +76,6 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					return Response.json({ value: await domainEffects.validateBreathingPreset(args) })
 				case "settingsUserApplied":
 					return Response.json({ value: await domainEffects.settingsUserApplied(args) })
-				case "authObservations":
-					if (isRecord(args.state)) retainAuthenticationObservation(args.state)
-					return Response.json({ value: authenticationObservation() ?? null })
 				case "seedSoul":
 					if (args.deferredOK === true) {
 						await new Promise<void>((resolve) => {

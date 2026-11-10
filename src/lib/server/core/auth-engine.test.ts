@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 import { chmodSync, mkdtempSync, readFileSync, rmSync, renameSync, mkdirSync, readdirSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
 const fault = vi.hoisted(() => ({ op: "", close: undefined as undefined | (() => Promise<void>) }))
 vi.mock("./go-engine.ts", async (original) => {
@@ -11,15 +11,22 @@ vi.mock("./go-engine.ts", async (original) => {
 	return {
 		...actual,
 		createGoQuery: (executable: () => string, script: () => string) => {
+			const address = script().endsWith("/core-owner-client.mjs")
+				? (JSON.parse(executable()) as { socketPath: string; path: string })
+				: undefined
+			const native = address?.path === "/_clara/effects"
 			const query = actual.createGoQuery(
 				() =>
-					script().endsWith("/core-owner-client.mjs")
-						? JSON.stringify({ socketPath: owner.socketPath, path: "/_clara/auth" })
+					address
+						? JSON.stringify({
+								socketPath: native ? owner.nativeSocketPath : owner.socketPath,
+								path: address.path,
+							})
 						: executable(),
 				script,
 			)
 			const wrapped = <T>(input: Record<string, unknown>): T => {
-				const result = query<T>(input)
+				const result = query<T>(native ? { ...input, _testRoot: dirname(address.socketPath) } : input)
 				if (input.op === fault.op) {
 					fault.op = ""
 					throw new actual.GoTransportError("Reply lost after accepted operation")

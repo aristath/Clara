@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { afterEach, expect, it, vi } from "vitest"
-import { jobProviderEffect } from "./job-effects"
+import { jobProviderEffect } from "./native-physical-test-support"
 import { decodeGoValues } from "$lib/server/core/go-values"
 
 const physical = vi.hoisted(() => ({ catalog: vi.fn(), wait: vi.fn(), play: vi.fn(), stop: vi.fn() }))
@@ -45,7 +45,7 @@ it.each(["catalog", "stop"] as const)(
 		const input = request({ method })
 		await jobProviderEffect(input)
 		const reply = await completed(input.id)
-		expect(reply.value).toEqual(raw)
+		expect(reply.value).toEqual(raw ?? null)
 		expect(physical[method]).toHaveBeenCalledExactlyOnceWith()
 		expect(decodeGoValues(await jobProviderEffect(input))).toEqual(reply)
 		expect(physical[method]).toHaveBeenCalledOnce()
@@ -80,10 +80,10 @@ it.each([false, true])(
 		await vi.waitFor(() => expect(physical.play).toHaveBeenCalledOnce())
 		expect(physical.play).toHaveBeenCalledExactlyOnceWith("warm", signal, { duration: "2m", messageId: 17 })
 		await jobProviderEffect({ command: "cancel", id: input.id })
-		expect(signal.aborted).toBe(true)
+		await vi.waitFor(() => expect(signal.aborted).toBe(true))
 		finish()
 		const reply = await completed(input.id)
-		expect(reply.value).toEqual(raw)
+		expect(reply.value).toEqual(raw ?? null)
 		expect(decodeGoValues(await jobProviderEffect(input))).toEqual(reply)
 		expect(physical.wait).toHaveBeenCalledOnce()
 		expect(physical.play).toHaveBeenCalledOnce()

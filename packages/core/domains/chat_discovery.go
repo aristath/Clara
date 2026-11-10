@@ -2,6 +2,8 @@ package domains
 
 import (
 	"errors"
+	settings "github.com/aristath/go-settings"
+	"log"
 	"regexp"
 	"strings"
 	"sync"
@@ -130,3 +132,96 @@ func (e *chatExposure) connectTool(name string) error {
 }
 
 var chatMCPServerName = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+func (e *chatExposure) prepareDirectTools() error {
+	if e.scope == nil {
+		return nil
+	}
+	profile := stringValue(e.scope.Get("profile"))
+	permission := objectValue(objectValue(settings.NormalizeToolPermissions(e.settings.Get("toolPermissions")).Get("profiles")).Get(profile))
+	requested := []any{}
+	exposure := objectValue(permission.Get("exposure"))
+	for _, name := range exposure.Keys() {
+		if exposure.Get(name) == "exposed" && strings.HasPrefix(name, "mcp__") {
+			requested = append(requested, name)
+		}
+	}
+	if len(requested) == 0 {
+		return nil
+	}
+	allowed, err := e.policy("permitted", j.New("names", requested))
+	if err != nil {
+		return err
+	}
+	configs := values(e.settings.Get("mcpServers"))
+	if e.pinned {
+		configs = nil // Prepare the original handles without selecting a new connection.
+	}
+	selected := map[string]bool{}
+	for _, value := range values(allowed) {
+		name := stringValue(value)
+		if server := stringValue(objectValue(e.binding(name).Get("selectedMcp")).Get("serverName")); server != "" {
+			selected[server] = true
+		}
+		for _, v := range configs {
+			server := objectValue(v)
+			prefix := "mcp__" + chatMCPServerName.ReplaceAllString(stringValue(server.Get("name")), "_") + "__"
+			if strings.HasPrefix(name, prefix) {
+				selected[stringValue(server.Get("name"))] = true
+			}
+		}
+	}
+	for _, config := range configs {
+		server := stringValue(objectValue(config).Get("name"))
+		if !selected[server] {
+			continue
+		}
+		connected := false
+		for _, v := range e.handles {
+			connected = connected || objectValue(v).Get("name") == server
+		}
+		if !connected {
+			if _, err := e.h.chatMCP(e.ctx, e.user, "ensure", j.New("id", e.lease, "name", server, "timeoutMs", float64(1000))); err != nil {
+				if e.ctx.Err() != nil {
+					return e.ctx.Err()
+				}
+				log.Printf("Direct MCP tools for %s unavailable: %v", server, err)
+			}
+		}
+	}
+	if err := e.refresh(); err != nil {
+		return err
+	}
+	if selected["songya"] && e.songyaTypes == nil {
+		for _, v := range e.handles {
+			if handle := objectValue(v); handle.Get("name") == "songya" {
+				e.loadSongyaTypes(handle)
+				break
+			}
+		}
+		if err := e.ctx.Err(); err != nil {
+			return err
+		}
+		if err := e.refresh(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *chatExposure) directToolInstructions(server string) string {
+	guide := ""
+	for _, v := range e.handles {
+		if handle := objectValue(v); handle.Get("name") == server {
+			guide = stringValue(handle.Get("instructions"))
+			break
+		}
+	}
+	if server == "songya" && truthy(e.songyaTypes.Get("instructions")) {
+		if guide != "" {
+			guide += "\n"
+		}
+		guide += stringValue(e.songyaTypes.Get("instructions"))
+	}
+	return guide
+}

@@ -17,6 +17,10 @@ const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 const publications: ToolPublication[] = []
 const invocationRunId = randomUUID()
 async function invokeTool(name: string, args: Record<string, unknown>) {
+	const { settingsMutation } = await import("$lib/server/core/settings-engine")
+	await settingsMutation("save-device", {
+		value: await (await import("$lib/server/core/settings")).loadSettings(),
+	})
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { currentUserId } = await import("$lib/server/core/users")
 	return callBuiltinTool(name, args, {
@@ -95,8 +99,8 @@ await run("finish.mjs");
 	}, "file")
 
 	const { startClaraServer } = await import("./runtime")
-	application = await startClaraServer({ backgroundServices: false, log: false })
 	front = await startTestGoHost(root)
+	application = await startClaraServer({ backgroundServices: false, log: false })
 })
 
 afterAll(async () => {
@@ -129,7 +133,7 @@ afterAll(async () => {
 })
 
 it("runs the original tool-to-script-to-prompt pipeline through the durable playbook queue and returns its last helper output", async () => {
-	const { getAppHandle } = await import("$lib/server/core/app-store")
+	const { nativeRuntime } = await import("./native-playbook-test-support")
 	const { currentUserId } = await import("$lib/server/core/users")
 	const list = await invokeTool("list_playbooks", {})
 	expect(list).toMatchObject({
@@ -148,7 +152,7 @@ it("runs the original tool-to-script-to-prompt pipeline through the durable play
 	expect(result).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
 	if (!result || typeof result === "string") throw new Error("Playbook output missing")
 	expect(result.text).toContain('{"selected":["asset-1","asset-2"],"scene":"writing in a notebook"}')
-	expect(getAppHandle().getPlaybookRun(runId)).toMatchObject({
+	expect(nativeRuntime.getPlaybookRun(runId)).toMatchObject({
 		runAsUserId: "clara",
 		triggeringUserId: currentUserId(),
 		inputs: { scene: "writing in a notebook" },
@@ -157,7 +161,7 @@ it("runs the original tool-to-script-to-prompt pipeline through the durable play
 	const input = requests[0].messages.find((message) => message.role === "user")?.content
 	expect(input).toContain("writing in a notebook")
 	expect(input).toContain(readFileSync(join(root, "candidates.json"), "utf8"))
-	expect(getAppHandle().listPlaybookRunEvents(runId)).toEqual(
+	expect(nativeRuntime.listPlaybookRunEvents(runId)).toEqual(
 		expect.arrayContaining([expect.objectContaining({ eventType: "node:complete", stepId: "orchestrator" })]),
 	)
 }, 15_000)

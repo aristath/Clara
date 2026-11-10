@@ -25,7 +25,6 @@ function revisionOffset(name: string, label: string): number {
 	if (label === "created") return -1
 	if (name === "batched-text") return label === "timer" ? 0 : -1
 	if (name === "threshold" || name === "mixed-output") return label === "finish" ? -1 : 0
-	if (name.startsWith("split-")) return label === "split" ? -2 : -3
 	// The fixture observes the native timer's final text flush before finishing.
 	if (name === "retry-actions") return label === "retry" || label === "retry-again" || label === "finish" ? 2 : 1
 	if (name === "accepted-job") return label === "accepted" ? 0 : -1

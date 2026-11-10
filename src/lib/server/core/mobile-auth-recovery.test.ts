@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 import { generateKeyPairSync, sign } from "node:crypto"
 import { chmodSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { once } from "node:events"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
 import type { Worker } from "node:worker_threads"
 import type { startCoreTestOwner } from "../../../server/test-core-owner"
@@ -32,13 +32,19 @@ vi.mock("./go-engine.ts", async (original) => {
 	fixture.owner = await startCoreTestOwner()
 	return {
 		...actual,
-		createGoQuery: (_executable: () => string, script: () => string) => {
+		createGoQuery: (executable: () => string, script: () => string) => {
+			const address = JSON.parse(executable()) as { socketPath: string; path: string }
+			const native = address.path === "/_clara/effects"
 			const query = actual.createGoQuery(
-				() => JSON.stringify({ socketPath: fixture.owner!.socketPath, path: "/_clara/auth" }),
+				() =>
+					JSON.stringify({
+						socketPath: native ? fixture.owner!.nativeSocketPath : fixture.owner!.socketPath,
+						path: address.path,
+					}),
 				script,
 			)
 			const wrapped = <T>(request: Record<string, unknown>): T => {
-				const reply = query<T>(request)
+				const reply = query<T>(native ? { ...request, _testRoot: dirname(address.socketPath) } : request)
 				if (
 					request.command === "finish" &&
 					fixture.loseReply &&

@@ -1,37 +1,50 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { randomUUID } from "node:crypto"
+import { executionEffect } from "../core/execution-client"
+import { publishRuntimeOperations } from "../../../server/native-playbook-test-support"
+import { restartTestCoreOwner } from "../../../server/test-core-owner"
+import type { WorkItem } from "./runtime-types"
 const loss = vi.hoisted(() => ({ before: 0, after: 0, calls: 0 }))
 const callTool = vi.fn(() => "found")
-vi.mock("./runtime-files/engine.ts", async (original) => {
-	const actual = await original<typeof import("./runtime-files/engine.ts")>()
+vi.mock("../core/domain-client.ts", async (original) => {
+	const actual = await original<typeof import("../core/domain-client.ts")>()
 	const { GoTransportError } = await import("../core/go-engine.ts")
-	const query = actual.playbookQuery
+	const query = actual.domainTransport
 	const wrapped = <T>(request: Record<string, unknown>): T => {
-		if (request.domain !== "interpretation") return query<T>(request)
+		if (request.domain !== "playbook-interpretation") return query<T>(request)
 		loss.calls++
 		if (loss.before-- > 0) throw new GoTransportError("Interpreter disconnected")
 		const value = query<T>(request)
 		if (loss.after-- > 0) throw new GoTransportError("Interpretation reply lost")
 		return value
 	}
-	return { playbookQuery: Object.assign(wrapped, { async: query.async }) }
+	return {
+		...actual,
+		get executionHostIdentity() {
+			return actual.executionHostIdentity
+		},
+		domainTransport: Object.assign(wrapped, { async: query.async }),
+	}
 })
 import { interpretationCall } from "./interpretation-engine.ts"
 import { serializePlaybookInputs } from "./input-values.ts"
-import { PlaybookFiles } from "./runtime-files/files.ts"
-import { buildPlaybookFileStore } from "./runtime-files/store.ts"
 import { callTool as invokeTool } from "../tools/registry"
 import { testMcpLease } from "../integrations/mcp-test-support"
 import { testToolContext } from "../tools/native-tool-test-support"
-let root: string, files: PlaybookFiles, store: ReturnType<typeof buildPlaybookFileStore>
-beforeEach(() => {
+let prefix: string
+const id = (name: string) => `${prefix}:${name}`
+const read = <T>(method: string, ...args: unknown[]) => executionEffect<T>("playbookRuntime", { method, args })
+const enqueue = (name: string, now: number) =>
+	publishRuntimeOperations([
+		{
+			method: "enqueueWorkItem",
+			args: [{ id: id(name), playbookId: "example", scheduleId: "manual", runAsUserId: "user-1" }, now],
+		},
+	])
+beforeEach(async () => {
 	callTool.mockClear()
-	root = mkdtempSync(join(tmpdir(), "clara-playbook-interpretation-"))
-	files = new PlaybookFiles(join(root, "records"))
-	store = buildPlaybookFileStore(files)
-	store.enqueueWorkItem({ id: "saved", playbookId: "example", scheduleId: "manual", runAsUserId: "user-1" }, 1)
+	prefix = randomUUID()
+	await enqueue("saved", 1)
 	loss.before = 0
 	loss.after = 0
 	loss.calls = 0
@@ -39,29 +52,19 @@ beforeEach(() => {
 afterEach(() => {
 	loss.before = 0
 	loss.after = 0
-	try {
-		files.close()
-	} finally {
-		rmSync(root, { recursive: true, force: true })
-	}
 })
-async function killWorker(signal: NodeJS.Signals = "SIGKILL") {
-	const writer = JSON.parse(readFileSync(join(root, "records/writer.json"), "utf8")) as { pid: number }
-	process.kill(writer.pid, signal)
-	await vi.waitFor(() => expect(() => process.kill(writer.pid, 0)).toThrow(), { timeout: 10_000 })
-}
 it.each(["SIGKILL", "SIGTERM"] as const)(
-	"recovers pure interpretation and shared durable records after %s",
+	"recovers pure interpretation and retained native records after Core %s",
 	async (signal) => {
 		expect(interpretationCall<string>("output", ["{value:3}"])).toBe('{"value":3}')
-		await killWorker(signal)
+		await restartTestCoreOwner(signal)
 		expect(interpretationCall<string>("output", ["{value:4}"])).toBe('{"value":4}')
-		expect(store.getWorkItem("saved")?.id).toBe("saved")
-		store.enqueueWorkItem({ id: "next", playbookId: "example", scheduleId: "manual", runAsUserId: "user-1" }, 2)
+		expect(read<WorkItem>("getWorkItem", id("saved")).id).toBe(id("saved"))
+		await enqueue("next", 2)
 		expect(
-			store
-				.listWorkItems()
-				.map((x) => x.id)
+			read<WorkItem[]>("listWorkItems")
+				.filter((x) => x.id.startsWith(prefix + ":"))
+				.map((x) => x.id.slice(prefix.length + 1))
 				.sort(),
 		).toEqual(["next", "saved"])
 	},
