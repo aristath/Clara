@@ -5,7 +5,6 @@ import { runWithUserContext } from "../core/users"
 import { chatStore, FileChatStore } from "./file-store"
 import { mutateConversation } from "./mutation-engine"
 import { subscribeActivity } from "../observability/activity"
-import { subscribeSessionChanges } from "../audio/session-changes"
 import { createChatSession, appendChatMessage, updateChatSession } from "./sessions"
 import { readFileSync, writeFileSync } from "node:fs"
 import { createPersistentChatRun, emitRunText, finishRun, hasRunningChatRun } from "./run-state"
@@ -21,10 +20,8 @@ it("keeps publication recovery silent for a store with notifications disabled", 
 			files = chatStore()
 		const saved = files.appendMessage(session.id, "assistant", "Accepted", { requestId: "silent-receipt" })!
 		await Promise.resolve()
-		const activity = vi.fn(),
-			changed = vi.fn()
-		const stopActivity = subscribeActivity(activity),
-			stopChanged = subscribeSessionChanges(changed)
+		const activity = vi.fn()
+		const stopActivity = subscribeActivity(activity)
 		try {
 			const silent = new FileChatStore(files.directory, files.userId, false)
 			expect(
@@ -38,10 +35,8 @@ it("keeps publication recovery silent for a store with notifications disabled", 
 			).toEqual(saved)
 			await Promise.resolve()
 			expect(activity).not.toHaveBeenCalled()
-			expect(changed).not.toHaveBeenCalled()
 		} finally {
 			await stopActivity()
-			stopChanged()
 		}
 	})
 })
@@ -119,28 +114,16 @@ it.each([
 	},
 )
 
-it("notifies once for a saved append and suppresses notifications for an explicit receipt replay", async () => {
-	await runWithUserContext("mutation-append-notifications", async () => {
+it("preserves the original append receipt without changing history on replay", () => {
+	runWithUserContext("mutation-append-notifications", () => {
 		const session = createChatSession("Notifications"),
 			files = chatStore()
-		await Promise.resolve()
-		const changed = vi.fn()
-		const stopChanged = subscribeSessionChanges(changed)
-		try {
-			const first = files.appendMessage(session.id, "assistant", "Accepted", { requestId: "accepted-once" })
-			const revision = files.historyRevision(session.id)
-			await Promise.resolve()
-			expect(files.appendMessage(session.id, "assistant", "Accepted", { requestId: "accepted-once" })).toEqual(
-				first,
-			)
-			await Promise.resolve()
-			expect(files.historyRevision(session.id)).toBe(revision)
-			expect(changed).toHaveBeenCalledTimes(1)
-			expect(() =>
-				files.appendMessage(session.id, "assistant", "Different", { requestId: "accepted-once" }),
-			).toThrow(/different message content/)
-		} finally {
-			stopChanged()
-		}
+		const first = files.appendMessage(session.id, "assistant", "Accepted", { requestId: "accepted-once" })
+		const revision = files.historyRevision(session.id)
+		expect(files.appendMessage(session.id, "assistant", "Accepted", { requestId: "accepted-once" })).toEqual(first)
+		expect(files.historyRevision(session.id)).toBe(revision)
+		expect(() => files.appendMessage(session.id, "assistant", "Different", { requestId: "accepted-once" })).toThrow(
+			/different message content/,
+		)
 	})
 })

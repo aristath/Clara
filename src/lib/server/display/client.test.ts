@@ -28,7 +28,6 @@ vi.mock("node:child_process", async (original) => ({
 }))
 vi.mock("../integrations/tts", () => ({
 	prepareSpeech: vi.fn((x: unknown) => Promise.resolve(x)),
-	speechAudio: vi.fn(),
 }))
 import { execFile } from "node:child_process"
 import { saveAssetBuffer } from "../chat/assets"
@@ -36,15 +35,8 @@ import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { mkdirSync } from "node:fs"
 import { SHARED_DIR } from "../core/paths"
-import { prepareSpeech, speechAudio } from "../integrations/tts"
-import {
-	attention,
-	displayConfiguration,
-	displayStatus,
-	openDisplayChat,
-	playSpeechOnDisplay,
-	setDisplay,
-} from "./client"
+import { prepareSpeech } from "../integrations/tts"
+import { attention, displayConfiguration, displayStatus, openDisplayChat, setDisplay } from "./client"
 const fetcher = vi.fn<typeof fetch>()
 let sessionSequence = 0
 beforeEach(() => {
@@ -145,29 +137,5 @@ describe("physical display boundaries", () => {
 			chat.metadata.meta.system = true
 		})
 		await expect(openDisplayChat(request("approved"))).rejects.toMatchObject({ status: 404 })
-	})
-	it("streams audio once, waits for playback completion, and aborts the producer on completion", async () => {
-		let stopped = false
-		vi.mocked(speechAudio).mockImplementation(async function* (_input, signal) {
-			signal?.addEventListener("abort", () => {
-				stopped = true
-			})
-			yield await Promise.resolve(Buffer.from([0, 1, 2, 3]))
-			return { device: "cpu", finish_reason: "stop" }
-		})
-		fetcher.mockImplementation(async (url, init) => {
-			if (typeof url === "string" && url.endsWith("/audio")) {
-				const reader = (init!.body as ReadableStream<Uint8Array>).getReader()
-				expect((await reader.read()).value?.length).toBe(4)
-				expect((await reader.read()).done).toBe(true)
-			}
-			return new Response(JSON.stringify(state.status))
-		})
-		expect(await playSpeechOnDisplay({ text: "Hi", mode: "custom", language: "English" })).toMatchObject({
-			output: "phone",
-			finish_reason: "stop",
-		})
-		expect(speechAudio).toHaveBeenCalledTimes(1)
-		expect(stopped).toBe(true)
 	})
 })

@@ -1,18 +1,14 @@
 import runtime from "../lib/server/core/runtime-config.ts"
 import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-deletion"
 import { shutdownSoundPlayback } from "$lib/server/integrations/sound-renderer"
-import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
 import { stopChatRuns } from "$lib/server/chat/run-state"
 import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
-import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
-import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
 import { errorMessage } from "@clara/shared"
 import { startMobileAccess, stopMobileAccess } from "$lib/server/mobile"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
 
 import { reconcileMcpPool, shutdownPool } from "$lib/server/integrations/mcp-pool"
-import { configureVoiceListener, shutdownVoiceListener } from "$lib/server/audio/voice-listener"
 import { configureDefaultBreathing, shutdownBreathing } from "$lib/server/integrations/breathing"
 
 import { startChatMessageQueue, stopChatMessageQueue } from "$lib/server/chat/message-queue"
@@ -32,7 +28,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	void startChatCompaction().catch((err: unknown) =>
 		console.error("Chat compaction start deferred:", errorMessage(err)),
 	)
-	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>
 		console.error("Failed to configure default breathing:", errorMessage(err)),
 	)
@@ -68,16 +63,12 @@ export async function stopBackgroundServices(playbooksDrained: () => void): Prom
 		stopChatRuns,
 		stopToolJobs,
 		stopMediaCleanup,
-		shutdownVoiceListener,
-		shutdownAudioPlayback,
 		shutdownSoundPlayback,
 		shutdownBreathing,
 		stopMobileAccess,
 	].map(attempt)
 	const results = [...quiesced, ...(await Promise.allSettled(workers))]
-	const integrations = await Promise.allSettled(
-		[shutdownPool, shutdownPlaybackMeter, shutdownInputMeter].map(attempt),
-	)
+	const integrations = await Promise.allSettled([shutdownPool].map(attempt))
 	const errors = [...results, ...integrations].filter((result) => result.status === "rejected")
 	if (errors.length)
 		throw new AggregateError(

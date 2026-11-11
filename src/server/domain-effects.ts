@@ -2,9 +2,7 @@ import type { DeviceSettings } from "$lib/types/settings"
 import type { SettingsChange } from "$lib/server/core/settings"
 import { configureActivityHeartbeat } from "$lib/server/observability/activity"
 import { reconcileMcpPool } from "$lib/server/integrations/mcp-pool"
-import { configureVoiceListener } from "$lib/server/audio/voice-listener"
 import { applyBreathingVolume } from "$lib/server/integrations/breathing-output"
-import { applySpeechVolume } from "$lib/server/integrations/audio-output"
 import { configureDefaultBreathing } from "$lib/server/integrations/breathing"
 import { getDefaultBreathingPreset } from "$lib/server/integrations/sound-breathing"
 
@@ -14,13 +12,9 @@ export const domainEffects = {
 	async settingsDeviceApplied(args: unknown): Promise<null> {
 		const { previous, saved } = args as SettingsChange<DeviceSettings>
 		if (saved.breathingVolume !== previous.breathingVolume) applyBreathingVolume(saved.breathingVolume ?? 0.25)
-		await applySpeechVolume().catch((error: unknown) =>
-			console.error("Failed to update active speech volume:", error),
-		)
 		await configureDefaultBreathing().catch((error: unknown) =>
 			console.error("Failed to apply default breathing:", error),
 		)
-		await configureVoiceListener()
 		reconcileMcpPool(saved.mcpServers ?? [])
 		configureActivityHeartbeat(saved.activityHeartbeatMs)
 		return null

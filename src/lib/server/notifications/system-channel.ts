@@ -30,15 +30,11 @@ export function postUserNotification(
 		...fields,
 		command: "prepare-post",
 	})
-	let changed = false
 	let result: { messageId: number; posted: boolean } | undefined
 	try {
-		result = conversationStateQuery("notification", { ...fields, ...prepared, command: "post" }, () => {
-			changed = true
-		})
+		result = conversationStateQuery("notification", { ...fields, ...prepared, command: "post" })
 		return { messageId: result!.messageId }
 	} finally {
-		if (changed) files.notifyNativeSessionChange()
 		if (result?.posted)
 			void emitActivity({
 				type: "chat.read-state.updated",

@@ -7,6 +7,7 @@ require (
 	github.com/aristath/go-automation-events v0.0.0 // indirect
 	github.com/aristath/go-automations v0.0.0 // indirect
 	github.com/aristath/go-todos v0.0.0 // indirect
+	github.com/coder/websocket v1.8.15 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
 	github.com/dop251/base64dec v0.0.0-20231022112746-c6c9f9a96217 // indirect
@@ -53,6 +54,7 @@ replace github.com/aristath/go-llm-response => ../llm-response
 require (
 	github.com/aristath/Clara/apps/clara-ui v0.0.0
 	github.com/aristath/go-agenda v0.0.0
+	github.com/aristath/go-audio-transcription v0.0.0
 	github.com/aristath/go-auth v0.0.0
 	github.com/aristath/go-calendar v0.0.0
 	github.com/aristath/go-chat-context v0.0.0
@@ -104,3 +106,5 @@ replace github.com/aristath/go-playbook-runtime => ../playbook-runtime
 replace github.com/aristath/go-mcp-client => ../mcp-client
 
 replace github.com/aristath/go-lighting => ../lighting
+
+replace github.com/aristath/go-audio-transcription => ../audio-transcription

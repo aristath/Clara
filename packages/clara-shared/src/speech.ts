@@ -31,30 +31,10 @@ export interface SpeechPlayback extends SpeechSettings {
 	text: string
 }
 
-export function speechSettings(input: SpeechSettings): SpeechSettings {
-	return {
-		mode: input.mode,
-		language: input.language,
-		...(input.voice ? { voice: input.voice } : {}),
-		...(input.instructions ? { instructions: input.instructions } : {}),
-		...(input.voice_description ? { voice_description: input.voice_description } : {}),
-		...(input.voice_clone_prompt ? { voice_clone_prompt: input.voice_clone_prompt } : {}),
-	}
-}
 export function isSpeechSettings(value: unknown): value is SpeechSettings {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false
 	const settings = value as Partial<SpeechSettings>
 	return typeof settings.language === "string" && ["custom", "design", "clone"].includes(String(settings.mode))
-}
-export function isSpeechPlayback(value: unknown): value is SpeechPlayback {
-	return (
-		isSpeechSettings(value) &&
-		typeof (value as SpeechPlayback).text === "string" &&
-		!!(value as SpeechPlayback).text.trim()
-	)
-}
-export function speechInput(speech: SpeechPlayback): SpeechInput {
-	return { input: speech.text, ...speechSettings(speech) }
 }
 
 /** Bounded producer/consumer buffer. Refill after starvation; never skip PCM. */

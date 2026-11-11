@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"sync"
 	"syscall"
@@ -23,6 +24,84 @@ type Server struct {
 	jobs    map[string]context.CancelFunc
 	pending sync.WaitGroup
 	closed  bool
+	streams int
+}
+
+// Stream shares the retained runtime but gives each deliberate consumer its own
+// cancellation and backpressure. Only formats used by current consumers exist.
+func (s *Server) Stream(ctx context.Context, request *j.Object, format string, output io.Writer) (*j.Object, error) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil, context.Canceled
+	}
+	if s.r == nil {
+		s.r = New(s.ctx, RequestConfig(request))
+	}
+	r := s.r
+	s.streams++
+	s.pending.Add(1)
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.streams--
+		s.mu.Unlock()
+		s.pending.Done()
+	}()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(s.ctx, cancel)
+	defer stop()
+	if format == "ogg" {
+		return nil, r.SpeechMedia(ctx, request.Get("input"), output)
+	}
+	encoder := json.NewEncoder(output)
+	metadata, err := r.Speech(ctx, request.Get("input"), func(pcm []byte) error {
+		if format == "pcm" {
+			_, err := output.Write(pcm)
+			return err
+		}
+		return encoder.Encode(j.New("type", "audio", "pcm", base64.StdEncoding.EncodeToString(pcm)))
+	})
+	if err == nil && format == "ndjson" {
+		err = encoder.Encode(j.New("type", "done", "metadata", metadata))
+	}
+	return metadata, err
+}
+
+func (s *Server) ActiveStreams() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.streams
+}
+
+func (s *Server) Initialized() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.r != nil
+}
+
+func (s *Server) ActiveWork() int {
+	s.mu.Lock()
+	active, r := len(s.jobs)+s.streams, s.r
+	s.mu.Unlock()
+	if r != nil {
+		r.mu.Lock()
+		voice := r.voice
+		active += len(r.voiceDeliveries)
+		if r.playback != nil || r.recording != nil {
+			active++
+		}
+		r.mu.Unlock()
+		if voice != nil {
+			voice.mu.Lock()
+			if voice.state.Phase == "recording" || voice.state.Phase == "transcribing" {
+				active++
+			}
+			voice.mu.Unlock()
+		}
+	}
+	return active
 }
 
 func NewServer(ctx context.Context) *Server {
@@ -225,10 +304,17 @@ func (r *Runtime) dispatch(ctx context.Context, q *j.Object) (any, error) {
 		expires, _ := number(value.Get("expiresAt"))
 		target := &VoiceTarget{UserID: text(value.Get("userId")), SessionID: text(value.Get("sessionId")), ClientID: text(value.Get("clientId")), Mode: text(value.Get("mode")), Phrase: text(value.Get("phrase")), Threshold: threshold, Paused: truth(value.Get("paused")), ExpiresAt: int64(expires)}
 		return nil, r.ConfigureVoice(ctx, target, devices)
+	case "voice-drain":
+		return nil, r.DrainVoice(ctx)
 	case "voice-status":
 		return r.VoiceStatus(user, text(q.Get("sessionId")), text(q.Get("clientId"))), nil
 	case "voice-poll":
-		return map[string]any{"generation": r.generation, "deliveries": r.TakeVoiceDeliveries(user)}, nil
+		return map[string]any{"generation": r.generation, "deliveries": r.VoiceDeliveries(user)}, nil
+	case "voice-pending-users":
+		return r.PendingVoiceUsers(), nil
+	case "voice-ack":
+		r.AcknowledgeVoice(user, text(q.Get("utteranceId")))
+		return nil, nil
 	case "voice-error":
 		r.mu.Lock()
 		v := r.voice

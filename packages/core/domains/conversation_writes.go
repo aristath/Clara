@@ -183,7 +183,7 @@ func (h *Handler) conversationWrite(input *j.Object) *j.Object {
 		case "session-update":
 			changes, _ := q.Get("changes").(*j.Object)
 			if changes.Has("listening_mode") || changes.Has("archived") {
-				_, err = h.callback(h.done, "conversationVoice", user, nil)
+				h.wakeVoiceListener()
 			}
 		}
 		if err != nil {

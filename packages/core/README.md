@@ -215,11 +215,22 @@ same media owner for clone prompts and standalone replay recipes. Embedded speec
 keeps an opaque attachment identity and delivery settings rather than creating
 audio files. Batches retain each completed clip before preparing another; a later
 failure does not regenerate completed passages. Voice preparation, clone-prompt
-generation, bounded recipe references and playback use finite data effects to the
-existing audio/display hosts until M5. Invalid JSON is parsed and classified in
-Go; the remaining JavaScript host supplies its diagnostic text through a
-data-only effect. Accepted provider bytes and playback metadata survive local source,
+generation, bounded recipe references and playback run in the retained native
+execution process with the embedded audio host. Phone PCM is forwarded directly
+there; the remaining display adapter supplies configuration data. JSON parsing
+and its useful diagnostics are native. Accepted provider bytes and playback metadata survive local source,
 publication or presentation repair without repeating the physical operation.
+
+Go also owns authenticated audio/device/recording/replay APIs, shared meter
+subscriptions, focus leases, listener reconciliation and voice-command submission.
+The retained execution process owns physical resources, original focus sequences,
+unacknowledged transcripts and audio receipts. Canonical chat append identities
+prevent duplicate spoken messages or replies after lost acknowledgements.
+Core replacement reattaches; full-owner quiescence drains accepted recognition
+and retains deliveries until authorization and canonical submission settle.
+Sounds/breathing application choices and display configuration remain M5.6/M5.7;
+their adapters exchange data with the same native audio owner, never PCM.
+
 Queued jobs without a selected binding request the same `mcp-connect` effect;
 the physical holder returns `{handles: [...]}`. Native code retains that one
 leased discovery and resolves its exact canonical name before authorization and

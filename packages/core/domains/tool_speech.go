@@ -22,6 +22,9 @@ func (h *Handler) speechEffect(ctx context.Context, q, effect *j.Object, after s
 	if ctx.Err() != nil {
 		return h.speechFailure(ctx, q, fileReply(nil, context.Cause(ctx)))
 	}
+	if err := h.configureAudioEffect(stringValue(objectValue(q.Get("toolInvocation")).Get("user")), effect); err != nil {
+		return h.speechFault(ctx, q, err)
+	}
 	q.Del("stage")
 	q.Set("speechNext", after)
 	q.Set("effect", effect)

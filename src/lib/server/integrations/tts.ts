@@ -1,20 +1,14 @@
-import { audioRequest } from "../audio/engine"
-import { nativeSpeech } from "../audio/speech-stream"
+import { domainQueryAsync } from "../core/domain-client"
 import type { SpeechInput } from "@clara/shared/speech"
 export type { SpeechInput } from "@clara/shared/speech"
 
-export async function createSpeechClonePrompt(
-	input: Pick<SpeechInput, "reference_audio" | "reference_text" | "x_vector_only_mode">,
-	signal?: AbortSignal,
-): Promise<Buffer> {
-	return Buffer.from(await audioRequest<string>("clone-prompt", { input }, signal), "base64")
-}
-export function speechVoices(signal?: AbortSignal): Promise<unknown> {
-	return audioRequest("speech-voices", {}, signal)
-}
-export function speechAudio(input: SpeechInput, signal?: AbortSignal): AsyncGenerator<Buffer, Record<string, unknown>> {
-	return nativeSpeech(input, signal)
-}
-export function prepareSpeech(input: SpeechInput, signal?: AbortSignal): Promise<SpeechInput> {
-	return audioRequest("prepare-speech", { input }, signal)
+/** The remaining display application supplies data; Go owns accepted audio work. */
+export async function prepareSpeech(input: SpeechInput, signal?: AbortSignal): Promise<SpeechInput> {
+	const reply = await domainQueryAsync<SpeechInput>(
+		{ domain: "audio-application", op: "speech-prepare", input },
+		undefined,
+		signal,
+	)
+	if (reply.error) throw new Error(reply.error)
+	return reply.result
 }

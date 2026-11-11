@@ -6,8 +6,8 @@ import { createReadStream } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { SHARED_DIR } from "../core/paths"
-import { prepareSpeech, speechAudio } from "../integrations/tts"
-import { speechInput, type SpeechPlayback } from "@clara/shared/speech"
+import { prepareSpeech } from "../integrations/tts"
+import type { SpeechPlayback } from "@clara/shared/speech"
 import type { SpeechGenerationOptions } from "../tools/speech-parameters"
 import { domainQueryAsync } from "../core/domain-client"
 
@@ -138,48 +138,13 @@ export async function playSpeechOnDisplay(
 	signal?: AbortSignal,
 	options: SpeechGenerationOptions = {},
 ): Promise<Record<string, unknown>> {
-	const status = await displayStatus(signal)
-	if (!status.online) throw new Error("Phone display is offline")
-	if (status.availability === "quiet") throw new Error("The phone is set to Quiet; speech was not played")
-	const controller = new AbortController()
-	const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
-	const stream = speechAudio({ ...speechInput(speech), ...options }, combined)
-	let metadata: Record<string, unknown> = {}
-	const body = new ReadableStream<Uint8Array>({
-		async pull(target) {
-			try {
-				const item = await stream.next()
-				if (item.done) {
-					metadata = item.value
-					target.close()
-				} else target.enqueue(item.value)
-			} catch (error) {
-				target.error(error)
-			}
-		},
-		async cancel() {
-			controller.abort()
-			await stream.return({})
-		},
-	})
-	try {
-		await displayRequest(
-			"/audio",
-			{
-				method: "POST",
-				headers: { "content-type": "audio/L16", "x-sample-rate": "24000" },
-				body,
-				duplex: "half",
-				signal: combined,
-			} as RequestInit,
-			900_000,
-		)
-		if (!Object.keys(metadata).length) throw new Error("Phone speech ended without a generation receipt")
-		return { ...metadata, output: "phone" }
-	} finally {
-		controller.abort()
-		await stream.return({})
-	}
+	const reply = await domainQueryAsync<Record<string, unknown>>(
+		{ domain: "audio-application", op: "display-speech", speech, controls: options },
+		undefined,
+		signal,
+	)
+	if (reply.error) throw new Error(reply.error)
+	return reply.result
 }
 
 const linkPath = () => join(SHARED_DIR, "phone-display-link.json")

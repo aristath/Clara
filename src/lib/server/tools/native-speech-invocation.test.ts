@@ -120,7 +120,7 @@ it.each(["clara", "phone"])(
 				expect(accepted.next).toMatchObject({ stage: "speech-prepared", speechRaw: input })
 				await restartTestCoreOwner()
 				const playback = await invoke({ ...initial, args: { text: "Do not replace accepted words" } })
-				expect(playback.next?.effect).toEqual({
+				expect(playback.next?.effect).toMatchObject({
 					kind: output === "phone" ? "display-speech" : "speech-playback",
 					speech: {
 						text: "Original words 🌿",

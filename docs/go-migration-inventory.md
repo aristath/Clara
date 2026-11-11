@@ -521,20 +521,19 @@ finalization wakes the existing owner directly; Node cannot start or stop recall
 
 ### G29 — Audio, voice focus and speech application wiring
 
-**Target:** M5.5. **Existing owner/boundary:** audio-transcription/host, media, process-runtime.
+**Target:** M5.5. Native implementation candidate; integration/release pending.
+See the [speech and voice handoff](go-speech-voice-handoff.md).
 
-Native audio already owns capture, playback, ASR/TTS transport, meters and physical-resource locking. Core retains authenticated stream consumers, selected devices, focus/listener lifecycle, voice-command chat submission, clip/reference publication and speech choices. Private audio pipes are additional execution entries beyond worker bridges.
+Go Core now owns speech/recognition policy, authenticated audio APIs, focus and
+listener reconciliation, voice-command submission, recipes and clip/reference
+publication. Its retained native execution process embeds audio-transcription/host
+for physical resources, ASR/TTS, PCM/Opus streams, meters and accepted outcomes.
+Node audio orchestration, worker supervision and PCM pipes are removed.
 
-**Directory:** `src/lib/server/`. **Files (23):**
-
-`audio/capture.ts`, `audio/config.ts`, `audio/engine.ts`, `audio/level-stream.ts`,
-`audio/listen.ts`, `audio/meters.ts`, `audio/session-changes.ts`, `audio/speech-stream.ts`,
-`audio/transcription.ts`, `audio/types.ts`, `audio/voice-command.ts`, `audio/voice-focus.ts`,
-`audio/voice-listener.ts`, `chat/voice-settings.ts`, `integrations/asr.ts`,
-`integrations/audio-input.ts`, `integrations/audio-output.ts`,
-`integrations/audio-playback-events.ts`, `integrations/input-meter.ts`,
-`integrations/playback-meter.ts`, `integrations/speech-http.ts`, `integrations/speech-replay.ts`,
-`integrations/tts.ts`
+Remaining data-only adapters are `audio/engine.ts`, `integrations/audio-output.ts`
+and `integrations/tts.ts`, used by M5.6/M5.7 consumers. The existing
+`integrations/audio-playback-events.ts` only informs M5.6 breathing choices;
+native playback and physical pause/resume do not depend on Node.
 
 ### G30 — Sounds, breathing and lighting application choices
 
@@ -884,14 +883,16 @@ Folder definition/file metadata editing, validation, manual execution and queued
 
 **Target:** M5.5; M5.6. **Existing owner/boundary:** audio-transcription/host, sounds, media.
 
-Authentication and streams wrap native devices, meters, playback/capture/transcription and sound preparation. Voice focus updates chat/listener behavior; speech references and saved clips remain scoped.
+The M5.5 candidate moves device, meter, playback, capture, speech replay and
+voice/focus APIs into `packages/core/domains/audio_http.go` and its native voice
+handlers. Authentication, original chat targets and recording/recipe publication
+remain with their native owners. See [current API paths](api-routes.md#audio)
+and the [speech and voice handoff](go-speech-voice-handoff.md).
 
-**Directory:** `src/server/routes/api/audio/`. **Files (15):**
-
-`breathing/route.ts`, `input-level/route.ts`, `inputs/route.ts`, `level/route.ts`,
-`outputs/route.ts`, `playback/route.ts`, `record/route.ts`, `sounds/playback/[playbackId]/route.ts`,
-`sounds/playback/route.ts`, `sounds/preview/route.ts`, `sounds/recording/route.ts`,
-`sounds/route.ts`, `speech/[id]/route.ts`, `voice/focus/route.ts`, `voice/route.ts`
+Remaining M5.6 handlers in `src/server/routes/api/audio/`:
+`breathing/route.ts`, `sounds/playback/[playbackId]/route.ts`,
+`sounds/playback/route.ts`, `sounds/preview/route.ts`, `sounds/recording/route.ts`
+and `sounds/route.ts`.
 
 ### G58 — Display/desktop API modules
 

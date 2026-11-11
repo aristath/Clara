@@ -25,9 +25,7 @@ export interface InnerThought {
 	pauseReason?: string
 }
 function query<T>(command: string, fields: Record<string, unknown> = {}, files = chatStore("clara")): T {
-	return conversationStateQuery("thought", { directory: files.directory, now: Date.now(), ...fields, command }, () =>
-		files.notifyNativeSessionChange(),
-	)
+	return conversationStateQuery("thought", { directory: files.directory, now: Date.now(), ...fields, command })
 }
 function bound(id: string, files = chatStore("clara")) {
 	const state = thoughtState(id, files)
@@ -73,13 +71,11 @@ export function startThought(content: string, ctx: ToolContext, recovering = fal
 	}
 	query("prepare-start", fields, files)
 	const id = query<string>("start", fields, files)
-	files.notifyNativeSessionChange()
 	return id
 }
 export function returnThought(id: string, text: string): void {
 	const fields = bound(id)
 	query("return", { ...fields, text })
-	if (fields.observedSource) chatStore(fields.observedSource.userId).notifyNativeSessionChange()
 }
 export function thoughtSessions(): { id: string; status: InnerThought["status"]; reason?: string }[] {
 	return query("list")

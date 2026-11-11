@@ -54,7 +54,7 @@ func (h *Handler) diagnostics(ctx context.Context, user string) (any, error) {
 		func() (any, error) {
 			return h.diagnosticFact(ctx, "diagnosticMcp", user, j.New("configs", config.Get("mcpServers")))
 		},
-		func() (any, error) { return h.diagnosticFact(ctx, "diagnosticAudio", user, nil) },
+		func() (any, error) { return h.audioTranscriptionStatus(ctx, user), nil },
 	}
 	results := make([]diagnosticResult, len(readers))
 	var jobs sync.WaitGroup

@@ -2,17 +2,13 @@ import { afterEach, expect, it, vi } from "vitest"
 const effects = vi.hoisted(() => ({
 	seed: vi.fn(),
 	volume: vi.fn(),
-	speech: vi.fn().mockResolvedValue(undefined),
 	breathing: vi.fn().mockResolvedValue(undefined),
-	voice: vi.fn().mockResolvedValue(undefined),
 	mcp: vi.fn(),
 	heartbeat: vi.fn(),
 	preset: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock("$lib/server/integrations/breathing-output", () => ({ applyBreathingVolume: effects.volume }))
-vi.mock("$lib/server/integrations/audio-output", () => ({ applySpeechVolume: effects.speech }))
 vi.mock("$lib/server/integrations/breathing", () => ({ configureDefaultBreathing: effects.breathing }))
-vi.mock("$lib/server/audio/voice-listener", () => ({ configureVoiceListener: effects.voice }))
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: effects.mcp }))
 vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbeat: effects.heartbeat }))
 vi.mock("$lib/server/integrations/sound-breathing", () => ({ getDefaultBreathingPreset: effects.preset }))
@@ -103,10 +99,8 @@ it("does not dispatch arbitrary actions", async () => {
 	expect(response.status).toBe(404)
 })
 
-it("applies Go-published device settings to all live consumers despite a failed speech update", async () => {
+it("applies Go-published device settings to the remaining live consumers", async () => {
 	vi.clearAllMocks()
-	effects.speech.mockRejectedValueOnce(new Error("audio temporarily unavailable"))
-	const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
 	const servers = [{ name: "selected", command: "fixture" }]
 	const response = await ownerEffect(
 		new Request("http://private/_clara/effects", {
@@ -123,12 +117,9 @@ it("applies Go-published device settings to all live consumers despite a failed 
 	)
 	expect(response.status).toBe(200)
 	expect(effects.volume).toHaveBeenCalledWith(0.8)
-	expect(effects.speech).toHaveBeenCalledOnce()
 	expect(effects.breathing).toHaveBeenCalledOnce()
-	expect(effects.voice).toHaveBeenCalledOnce()
 	expect(effects.mcp).toHaveBeenCalledWith(servers)
 	expect(effects.heartbeat).toHaveBeenCalledWith(45000)
-	expect(error).toHaveBeenCalledWith("Failed to update active speech volume:", expect.any(Error))
 })
 
 it("validates selected breathing presets and forwards the user reconciliation flag", async () => {

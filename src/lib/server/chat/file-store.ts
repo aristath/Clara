@@ -17,7 +17,6 @@ import {
 import { invalidateContextSnapshot, removeContextSnapshot } from "./context-snapshot.ts"
 import type { MessageRole } from "@clara/shared"
 import { currentUserId, userDataDir } from "../core/users.ts"
-import { publishSessionChange } from "../audio/session-changes.ts"
 import { type FileChatMessage, type FileChatMetadata, type MarkdownChat } from "./markdown.ts"
 
 export function chatsDirectory(userId = currentUserId()): string {
@@ -211,17 +210,9 @@ export class FileChatStore {
 			} catch {
 				console.warn("Could not clean saved model context")
 			}
-
-			publishSessionChange()
 		}
 	}
 
-	/** Native metadata edits are observed through existing fingerprints and subscriptions. */
-	notifyNativeSessionChange(): void {
-		if (this.notificationsEnabled) {
-			publishSessionChange()
-		}
-	}
 	session(id: string): FileSessionRecord | null {
 		try {
 			return conversationStateQuery("application", {

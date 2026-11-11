@@ -479,7 +479,7 @@ func TestThinkingPrivateContinuationReturnsOneSourceBoundContributionWithoutVisi
 	}
 }
 
-func TestThinkingRunsWithoutBlockingLegacyConversationObservers(t *testing.T) {
+func TestThinkingRunsWithoutBlockingVoiceReconciliation(t *testing.T) {
 	var requests atomic.Int32
 	h := nativeQueueFixture(t, func(w http.ResponseWriter, _ *http.Request, _ *j.Object) {
 		requests.Add(1)
@@ -495,7 +495,7 @@ func TestThinkingRunsWithoutBlockingLegacyConversationObservers(t *testing.T) {
 			t.Error("Native publication still requires a Node observer", action)
 			<-ctx.Done()
 			return nil, ctx.Err()
-		case "conversationVoice":
+		case "voiceFocus":
 			if voiceStarted.CompareAndSwap(false, true) {
 				close(voice)
 			}
@@ -510,7 +510,7 @@ func TestThinkingRunsWithoutBlockingLegacyConversationObservers(t *testing.T) {
 	select {
 	case <-voice:
 	case <-ctx.Done():
-		t.Fatal("Physical voice observer did not enter the held callback")
+		t.Fatal("Native voice reconciliation did not enter the held callback")
 	}
 	for range 100 {
 		h.wakeVoiceListener()
@@ -523,7 +523,7 @@ func TestThinkingRunsWithoutBlockingLegacyConversationObservers(t *testing.T) {
 	}
 	id := admitThinkingThought(t, h, "Do not depend on a legacy observer")
 	if _, err := h.thoughtTick(ctx); err != nil || requests.Load() != 1 {
-		t.Fatal("A legacy subscriber blocked useful native work", err, requests.Load())
+		t.Fatal("Stalled voice reconciliation blocked useful native work", err, requests.Load())
 	}
 	if thoughtStateForTest(t, h, id).Get("status") != "active" {
 		t.Fatal("Native private result was not retained")
@@ -537,7 +537,7 @@ func TestThinkingRunsWithoutBlockingLegacyConversationObservers(t *testing.T) {
 		found = found || event.Get("type") == "chat.read-state.updated" && objectValue(event.Get("event")).Get("sessionId") == "origin"
 	}
 	if !found {
-		t.Fatal("Native publication lost read-state activity while Node was stalled")
+		t.Fatal("Native publication lost read-state activity while voice reconciliation was stalled")
 	}
 }
 

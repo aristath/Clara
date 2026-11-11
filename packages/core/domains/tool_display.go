@@ -14,8 +14,8 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// The phone API and tool callbacks share preparation. Physical HTTP and audio
-// streams stay with the existing M5 host; no tool callback crosses that boundary.
+// The phone API and tools share preparation. Remaining phone HTTP calls use the
+// M5.7 host; speech preparation and PCM transport belong to the native executor.
 func (h *Handler) displayApplication(ctx context.Context, user string, q *j.Object) *j.Object {
 	switch q.Get("op") {
 	case "chat-available":
@@ -232,9 +232,10 @@ func (h *Handler) displayToolStep(ctx context.Context, q *j.Object) *j.Object {
 		if input == nil {
 			return h.retainToolReply(ctx, q, displayToolResult("display_attention", objectValue(q.Get("displayStatus"))))
 		}
-		q.Del("stage")
-		q.Set("effect", j.New("kind", "speech-prepare", "input", input))
-		return h.retainToolReply(ctx, q, j.New("next", q))
+		return h.audioToolEffect(ctx, q, j.New("kind", "speech-prepare", "input", input))
+	}
+	if q.Get("stage") == "display-speech-ready" {
+		return h.audioToolEffect(ctx, q, j.New("kind", "display-speech", "speech", q.Get("displaySpeech")))
 	}
 	reply := h.prepareDisplay(ctx, stringValue(objectValue(q.Get("toolInvocation")).Get("user")), q)
 	if reply.Get("next") != nil || reply.Get("error") != nil {
@@ -251,7 +252,7 @@ func (h *Handler) displayEffectOutcome(ctx context.Context, q, effect, outcome *
 		if name == "display_status" {
 			return h.retainToolReply(ctx, q, displayToolResult(name, offlineDisplay(stringValue(outcome.Get("error")))))
 		}
-		if effect.Get("kind") == "display-speech" {
+		if effect.Get("kind") == "display-speech" || effect.Get("kind") == "speech-prepare" {
 			outcome = outcome.Copy()
 			outcome.Set("error", displaySpeechError(stringValue(outcome.Get("error"))))
 		}
@@ -259,7 +260,8 @@ func (h *Handler) displayEffectOutcome(ctx context.Context, q, effect, outcome *
 	}
 	if effect.Get("kind") == "speech-prepare" {
 		speech := j.New("text", objectValue(q.Get("args")).Get("message")).Merge(objectValue(outcome.Get("result")))
-		q.Set("effect", j.New("kind", "display-speech", "speech", speech))
+		q.Del("effect")
+		q.Merge(j.New("stage", "display-speech-ready", "displaySpeech", speech))
 		return h.retainToolReply(ctx, q, j.New("next", q))
 	}
 	if effect.Get("kind") == "display-speech" {

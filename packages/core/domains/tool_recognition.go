@@ -48,6 +48,9 @@ func (h *Handler) audioToolEffect(ctx context.Context, q, effect *j.Object) *j.O
 	if ctx.Err() != nil {
 		return h.retainToolReply(ctx, q, fileReply(nil, context.Cause(ctx)))
 	}
+	if err := h.configureAudioEffect(stringValue(objectValue(q.Get("toolInvocation")).Get("user")), effect); err != nil {
+		return h.waitRequestTool(ctx, q, fileReply(nil, err))
+	}
 	q.Del("stage")
 	q.Set("effect", effect)
 	return h.retainToolReply(ctx, q, j.New("next", q))

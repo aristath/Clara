@@ -48,7 +48,6 @@ import {
 	publicSessionPrivacy,
 	sessionIsLocked,
 } from "./privacy"
-import { subscribeSessionChanges } from "../audio/session-changes"
 let files: FileChatStore
 const row = () => files.session("chat")!
 const locked = () => publicSessionPrivacy(row()).locked
@@ -114,20 +113,12 @@ for (const mode of ["before", "lost", "flush"]) {
 		expect(revision()).toBe(before + 1)
 	})
 }
-it("publishes subscriber changes only after the foreground unlock grant is applied", async () => {
+it("applies the foreground unlock grant before returning and locks it immediately", () => {
 	markSessionPrivate("chat", "known", files)
-	await Promise.resolve()
-	const observed: boolean[] = []
-	const stop = subscribeSessionChanges(() => observed.push(locked()))
-	try {
-		unlockSession("chat", "known", files)
-		await Promise.resolve()
-		lockSession("chat", files)
-		await Promise.resolve()
-	} finally {
-		stop()
-	}
-	expect(observed).toEqual([false, true])
+	expect(unlockSession("chat", "known", files)).toBe("ok")
+	expect(locked()).toBe(false)
+	lockSession("chat", files)
+	expect(locked()).toBe(true)
 })
 it("retains a prepared verifier through failed writes and locks only its own completed operation", async () => {
 	const initial = revision()

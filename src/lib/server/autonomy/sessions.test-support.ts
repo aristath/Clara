@@ -39,5 +39,5 @@ export function ensureAutonomySession(
 		topicArchiveDays: runtime.autonomy.topicArchiveDays,
 	}
 	conversationStateQuery("session", { ...fields, command: "prepare" })
-	return conversationStateQuery("session", { ...fields, command: "ensure" }, () => handle.notifyNativeSessionChange())
+	return conversationStateQuery("session", { ...fields, command: "ensure" })
 }

@@ -11,7 +11,6 @@ const voice = vi.hoisted(() => ({
 	settings: {
 		wakeWord: { enabled: false, phrase: "Clara", sessionId: "", threshold: 0.1, userId: "user-1", mode: "wake" },
 	},
-	configure: vi.fn(),
 	user: "user-1",
 }))
 vi.mock("$lib/server/core/settings", () => ({
@@ -24,7 +23,6 @@ vi.mock("$lib/server/core/users", async (original) => ({
 	...(await original<typeof import("$lib/server/core/users")>()),
 	currentUserId: () => voice.user,
 }))
-vi.mock("$lib/server/audio/voice-listener", () => ({ configureVoiceListener: voice.configure }))
 let files: ReturnType<typeof chatStore>
 beforeAll(() => {
 	files = chatStore()
@@ -41,7 +39,6 @@ beforeEach(() => {
 		mode: "wake",
 	}
 	voice.user = "user-1"
-	voice.configure.mockClear()
 	files.delete(SESSION_ID)
 	fixtureSession(files, SESSION_ID, "Test", 1000, 1000, null)
 })
@@ -81,7 +78,6 @@ describe("session route", () => {
 			expect(await (await GET(makeEvent({}, "brain-other"))).json()).toMatchObject({ chat_brain: "normal" })
 			await PUT(makeEvent({ chat_brain: "normal" }))
 			expect(await (await GET(makeEvent({}))).json()).toMatchObject({ chat_brain: "normal" })
-			expect(voice.configure).not.toHaveBeenCalled()
 		} finally {
 			files.delete("brain-other")
 		}

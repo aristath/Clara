@@ -35,7 +35,12 @@ type Handler struct {
 	soul                       *soulRuntime
 	soulRequestMu              sync.Mutex
 	voiceMu                    sync.Mutex
+	voiceFocusMu               sync.Mutex
+	voiceCommandMu             sync.Mutex
+	voiceConfigureMu           sync.Mutex
 	voiceWake                  chan struct{}
+	voiceError                 string
+	audioQuiescing             atomic.Bool
 	thinkingMu                 sync.Mutex
 	thinking                   *thinkingRuntime
 	executionAdmission         sync.RWMutex
@@ -294,7 +299,35 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		return true
 	}
 	postChat := r.Method+" "+path == "POST /api/chat"
-	owned := automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || memoryPath(path) || sessionContextPath(path) || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	if path == "/api/health" {
+		// Health includes the native speech owner and remains available without
+		// the legacy application process.
+		if user == "" {
+			jsonResponse(w, 401, j.New("message", "Login required"))
+			return true
+		}
+		if err := h.restoreObservations(r.Context()); err != nil {
+			jsonResponse(w, 503, j.New("message", err.Error()))
+			return true
+		}
+		switch r.Method + " " + path {
+		case "GET /api/health", "HEAD /api/health":
+		default:
+			jsonResponse(w, 404, j.New("message", "Not found"))
+			return true
+		}
+		value, err := h.health(r.Context(), user)
+		if err == nil {
+			err = h.rememberObservations(context.WithoutCancel(r.Context()))
+		}
+		if err != nil {
+			jsonResponse(w, 503, j.New("message", err.Error()))
+		} else {
+			jsonResponse(w, 200, value)
+		}
+		return true
+	}
+	owned := audioPath(path) || automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || memoryPath(path) || sessionContextPath(path) || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 
 	if !owned {
 		return false
@@ -326,7 +359,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 			return true
 		}
 		conversation, _ := input.Get("request").(*j.Object)
-		if input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" || input.Get("domain") == "display-application" && (input.Get("op") == "prepare" || input.Get("op") == "chat-available") {
+		if input.Get("domain") == "audio-publication" || input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" || input.Get("domain") == "display-application" && (input.Get("op") == "prepare" || input.Get("op") == "chat-available") {
 			if err := h.restoreObservations(r.Context()); err != nil {
 				jsonResponse(w, 503, j.New("error", err.Error()))
 				return true
@@ -399,7 +432,13 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 	var status int
 	var value any
 	var err error
-	if memoryPath(path) {
+	if audioPath(path) {
+		var streamed bool
+		status, value, err, streamed = h.audioHTTP(w, r, user)
+		if streamed {
+			return true
+		}
+	} else if memoryPath(path) {
 		status, value, err = h.memoryHTTP(r, user)
 	} else if sessionContextPath(path) {
 		status, value, err = h.sessionContextHTTP(r, user)

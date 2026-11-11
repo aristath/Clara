@@ -7,14 +7,11 @@ const mocks = vi.hoisted(() => ({
 	stopHeartbeat: vi.fn(),
 	stopRuns: vi.fn(),
 	stopJobs: vi.fn(),
-	stopVoice: vi.fn(),
-	stopSpeech: vi.fn(),
 	stopSounds: vi.fn(),
+	stopMedia: vi.fn(),
 	stopBreathing: vi.fn(),
 	stopMobile: vi.fn(),
 	stopMcp: vi.fn(),
-	stopPlayback: vi.fn(),
-	stopInput: vi.fn(),
 }))
 vi.mock("$lib/server/chat/message-queue", () => ({
 	startChatMessageQueue: vi.fn(),
@@ -30,20 +27,14 @@ vi.mock("$lib/server/observability/activity", () => ({
 }))
 vi.mock("$lib/server/chat/run-state", () => ({ stopChatRuns: mocks.stopRuns }))
 vi.mock("$lib/server/tools/jobs/service", () => ({ startToolJobs: vi.fn(), stopToolJobs: mocks.stopJobs }))
-vi.mock("$lib/server/audio/voice-listener", () => ({
-	configureVoiceListener: vi.fn(),
-	shutdownVoiceListener: mocks.stopVoice,
-}))
 vi.mock("$lib/server/integrations/breathing", () => ({
 	configureDefaultBreathing: vi.fn(),
 	shutdownBreathing: mocks.stopBreathing,
 }))
 vi.mock("$lib/server/mobile", () => ({ startMobileAccess: vi.fn(), stopMobileAccess: mocks.stopMobile }))
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn(), shutdownPool: mocks.stopMcp }))
-vi.mock("$lib/server/integrations/playback-meter", () => ({ shutdownPlaybackMeter: mocks.stopPlayback }))
-vi.mock("$lib/server/integrations/audio-output", () => ({ shutdownAudioPlayback: mocks.stopSpeech }))
 vi.mock("$lib/server/integrations/sound-renderer", () => ({ shutdownSoundPlayback: mocks.stopSounds }))
-vi.mock("$lib/server/integrations/input-meter", () => ({ shutdownInputMeter: mocks.stopInput }))
+vi.mock("$lib/server/chat/media-deletion", () => ({ startMediaCleanup: vi.fn(), stopMediaCleanup: mocks.stopMedia }))
 vi.mock("$lib/server/playbooks/queue-worker", () => ({ drainPlaybookQueue: mocks.drainPlaybooks }))
 import { stopBackgroundServices } from "./startup"
 beforeEach(() => {

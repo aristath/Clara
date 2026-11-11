@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { audioCall, audioRequest } from "../audio/engine"
-import { notifySpeechPlayback } from "./audio-playback-events"
 import {
 	startBreathing,
 	stopBreathing,
@@ -48,21 +47,4 @@ it("uses native ownership for status, selection, configuration and controls", as
 	expect(audioRequest).toHaveBeenCalledWith("breathing-stop", { fadeMs: 300 })
 	await shutdownBreathingOutput()
 	expect(audioRequest).toHaveBeenCalledWith("breathing-shutdown")
-})
-it("waits for the native pause before allowing foreground application callbacks to settle", async () => {
-	let finish!: () => void
-	vi.mocked(audioRequest).mockReturnValue(
-		new Promise((resolve) => {
-			finish = () => resolve(null)
-		}),
-	)
-	let settled = false
-	const pending = notifySpeechPlayback(true).then(() => {
-		settled = true
-	})
-	await Promise.resolve()
-	expect(settled).toBe(false)
-	finish()
-	await pending
-	expect(audioRequest).toHaveBeenCalledWith("breathing-pause")
 })

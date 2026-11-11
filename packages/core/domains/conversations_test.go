@@ -19,59 +19,52 @@ import (
 )
 
 func TestConversationExecutionEffectsRecoverWithoutRepeatingHistoryMutation(t *testing.T) {
-	for _, action := range []string{"native-publication", "conversationVoice"} {
-		t.Run(action, func(t *testing.T) {
-			root := t.TempDir()
-			var unavailable, completed atomic.Bool
-			h := New(root, root, "user-1", func(_ context.Context, current, _ string, args any) (any, error) {
-				native := current == "domainObservations" && objectValue(objectValue(args).Get("pending")).Get("saved") != nil
-				if current == action || action == "native-publication" && native {
-					if unavailable.Load() {
-						return nil, errors.New("execution callback temporarily unavailable")
-					}
-					completed.Store(true)
-				}
-				return nil, nil
-			})
-			defer h.Close()
-			fields := j.New("directory", filepath.Join(root, "users/user-1/chats"), "sessionId", "chat", "userId", "user-1", "name", "Example")
-			if _, err := h.conversationMutation(context.Background(), "user-1", fields, "create"); err != nil {
-				t.Fatal(err)
+	root := t.TempDir()
+	var unavailable, completed atomic.Bool
+	h := New(root, root, "user-1", func(_ context.Context, current, _ string, args any) (any, error) {
+		native := current == "domainObservations" && objectValue(objectValue(args).Get("pending")).Get("saved") != nil
+		if native {
+			if unavailable.Load() {
+				return nil, errors.New("execution callback temporarily unavailable")
 			}
-			unavailable.Store(true)
-			completed.Store(false)
-			command := "clear"
-			if action == "conversationVoice" {
-				command = "session-update"
-				fields.Set("changes", j.New("listening_mode", "wake"))
-			}
-			if _, err := h.conversationMutation(context.Background(), "user-1", fields, command); err == nil {
-				t.Fatal("unavailable execution effect was falsely acknowledged")
-			}
-			if _, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "append", "role", "user", "content", "Newer input", "requestId", "newer", "now", float64(time.Now().UnixMilli())))); err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(root, "users/user-1/chats/chat.md")
-			before, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			unavailable.Store(false)
-			deadline := time.Now().Add(3 * time.Second)
-			for !completed.Load() && time.Now().Before(deadline) {
-				time.Sleep(10 * time.Millisecond)
-			}
-			if !completed.Load() {
-				t.Fatal("execution callback did not recover")
-			}
-			after, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !bytes.Equal(before, after) {
-				t.Fatal("callback recovery republished discarded history or overwrote newer input")
-			}
-		})
+			completed.Store(true)
+		}
+		return nil, nil
+	})
+	defer h.Close()
+	fields := j.New("directory", filepath.Join(root, "users/user-1/chats"), "sessionId", "chat", "userId", "user-1", "name", "Example")
+	if _, err := h.conversationMutation(context.Background(), "user-1", fields, "create"); err != nil {
+		t.Fatal(err)
+	}
+	unavailable.Store(true)
+	completed.Store(false)
+	command := "clear"
+
+	if _, err := h.conversationMutation(context.Background(), "user-1", fields, command); err == nil {
+		t.Fatal("unavailable execution effect was falsely acknowledged")
+	}
+	if _, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "append", "role", "user", "content", "Newer input", "requestId", "newer", "now", float64(time.Now().UnixMilli())))); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "users/user-1/chats/chat.md")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unavailable.Store(false)
+	deadline := time.Now().Add(3 * time.Second)
+	for !completed.Load() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !completed.Load() {
+		t.Fatal("execution callback did not recover")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("callback recovery republished discarded history or overwrote newer input")
 	}
 }
 

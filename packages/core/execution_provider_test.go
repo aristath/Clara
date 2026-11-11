@@ -19,8 +19,32 @@ import (
 
 	"github.com/aristath/Clara/packages/core/domains"
 	conversations "github.com/aristath/go-conversations"
+	media "github.com/aristath/go-media"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestAudioPublicationPreservesDeletionAcrossTheRealApplicationTransport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "owner.sock")
+	listener, err := ListenOwnerSocket(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/_clara/domains" {
+			t.Error("audio publication used the wrong owner endpoint", r.Method, r.URL.Path)
+		}
+		authJSON(w, 200, j.New("value", j.New("error", "Original publication was deleted", "code", "MEDIA_PUBLICATION_DELETED")))
+	}))
+	owner.Listener.Close()
+	owner.Listener = listener
+	owner.Start()
+	defer owner.Close()
+	endpoint := &url.URL{Scheme: "unix", Path: path}
+	_, err = CallExecutionApplication(t.Context(), endpoint, nil, "", "audioPublication", "user-1", j.New("id", "original-capture", "path", "original.wav"))
+	if !errors.Is(err, media.ErrPublicationDeleted) {
+		t.Fatal("deleted capture would be republished or retried forever", err)
+	}
+}
 
 func TestPhysicalLeafCancellationKeepsTheOriginalLateResponse(t *testing.T) {
 	entered, firstCancel, cancelled, returned := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})

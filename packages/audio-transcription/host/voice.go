@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -55,10 +56,10 @@ type voiceListener struct {
 	done        chan struct{}
 	renew       chan struct{}
 	expires     atomic.Int64
+	draining    atomic.Bool
 	mu          sync.Mutex
 	state       VoiceState
 	liveIDs     []string
-	deliveries  []VoiceDelivery
 }
 
 func (r *Runtime) ConfigureVoice(ctx context.Context, target *VoiceTarget, devices []string) error {
@@ -165,21 +166,65 @@ func (r *Runtime) VoiceStatus(user, session, client string) VoiceState {
 	defer v.mu.Unlock()
 	return v.state
 }
-func (r *Runtime) TakeVoiceDeliveries(user string) []VoiceDelivery {
+
+// Full-owner handoff stops new utterances while the current capture/recognition
+// finishes. Core-only replacement never calls this method.
+func (r *Runtime) DrainVoice(ctx context.Context) error {
+	r.voiceMu.Lock()
+	defer r.voiceMu.Unlock()
 	r.mu.Lock()
 	v := r.voice
 	r.mu.Unlock()
-	if v == nil || v.target.UserID != user {
-		return []VoiceDelivery{}
+	if v == nil {
+		return nil
 	}
+	v.draining.Store(true)
 	v.mu.Lock()
-	defer v.mu.Unlock()
-	events := v.deliveries
-	v.deliveries = nil
-	if events == nil {
-		return []VoiceDelivery{}
+	busy := v.state.Phase == "recording" || v.state.Phase == "transcribing"
+	v.mu.Unlock()
+	if !busy {
+		v.cancel()
+	}
+	select {
+	case <-v.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Polling is observation. Retain each original target and utterance until Core
+// has stored its canonical command or explicitly rejected that delivery.
+func (r *Runtime) VoiceDeliveries(user string) []VoiceDelivery {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	events := []VoiceDelivery{}
+	for _, event := range r.voiceDeliveries {
+		if event.Target.UserID == user {
+			events = append(events, event)
+		}
 	}
 	return events
+}
+
+func (r *Runtime) AcknowledgeVoice(user, utterance string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.voiceDeliveries = slices.DeleteFunc(r.voiceDeliveries, func(event VoiceDelivery) bool {
+		return event.Target.UserID == user && event.UtteranceID == utterance
+	})
+}
+
+func (r *Runtime) PendingVoiceUsers() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	users := []string{}
+	for _, event := range r.voiceDeliveries {
+		if !slices.Contains(users, event.Target.UserID) {
+			users = append(users, event.Target.UserID)
+		}
+	}
+	return users
 }
 func (v *voiceListener) update(fn func(*VoiceState)) { v.mu.Lock(); fn(&v.state); v.mu.Unlock() }
 func (v *voiceListener) fail(err error) {
@@ -394,13 +439,15 @@ func (v *voiceListener) run(selection []string) {
 		uuid[8] = uuid[8]&63 | 128
 		utterance = fmt.Sprintf("%x-%x-%x-%x-%x", uuid[:4], uuid[4:6], uuid[6:8], uuid[8:10], uuid[10:])
 		id := utterance
-		v.update(func(s *VoiceState) {
-			s.Error = ""
-			s.Partial = ""
-			s.Phase = "recording"
-			s.UtteranceID = &id
-			s.WakeDetected = v.target.Mode != "always-on" && event.wake
-		})
+		v.mu.Lock()
+		if v.draining.Load() {
+			v.mu.Unlock()
+			return nil
+		}
+		v.state.Error, v.state.Partial = "", ""
+		v.state.Phase, v.state.UtteranceID = "recording", &id
+		v.state.WakeDetected = v.target.Mode != "always-on" && event.wake
+		v.mu.Unlock()
 		frames = len(prebuffer)
 		quiet = 0
 		live := []microphone{}
@@ -487,6 +534,9 @@ func (v *voiceListener) run(selection []string) {
 	lease := time.NewTimer(time.Until(time.UnixMilli(v.expires.Load())))
 	defer lease.Stop()
 	for {
+		if v.draining.Load() && stream == nil && !finishing {
+			return
+		}
 		select {
 		case <-v.ctx.Done():
 			return
@@ -499,6 +549,9 @@ func (v *voiceListener) run(selection []string) {
 			}
 			lease.Reset(time.Until(time.UnixMilli(v.expires.Load())))
 		case <-lease.C:
+			if v.draining.Load() && (stream != nil || finishing) {
+				continue
+			}
 			v.update(func(s *VoiceState) { *s = VoiceState{Phase: "disabled", Owned: true} })
 			return
 		case result := <-finished:
@@ -526,7 +579,9 @@ func (v *voiceListener) run(selection []string) {
 					if len(records) == 1 && len(failures) == 0 {
 						records = nil
 					}
-					v.deliveries = append(v.deliveries, VoiceDelivery{Target: v.target, UtteranceID: result.utterance, Text: result.result.Text, Transcriptions: records})
+					v.r.mu.Lock()
+					v.r.voiceDeliveries = append(v.r.voiceDeliveries, VoiceDelivery{Target: v.target, UtteranceID: result.utterance, Text: result.result.Text, Transcriptions: records})
+					v.r.mu.Unlock()
 				}
 				v.mu.Unlock()
 			}

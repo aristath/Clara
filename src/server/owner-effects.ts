@@ -18,6 +18,11 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
+				case "audioPlaybackChanged": {
+					const { notifySpeechPlayback } = await import("$lib/server/integrations/audio-playback-events")
+					await notifySpeechPlayback(args.playing === true)
+					return Response.json({ value: null })
+				}
 				case "physicalLeaf": {
 					const { physicalLeafEffect } = await import("./job-effects")
 					return Response.json(encodeGoValues({ value: await physicalLeafEffect(args) }))
@@ -26,17 +31,12 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					const { cancelPhysicalLeaf } = await import("./job-effects")
 					return Response.json({ value: cancelPhysicalLeaf(args) })
 				}
-				case "liveSource": {
-					const { liveSourceEffect } = await import("./live-source")
-					return liveSourceEffect(args, userId, request)
-				}
 				case "contextProvider": {
 					const { contextProvider } = await import("./context-providers")
 					return Response.json({ value: await contextProvider(args, request.signal) })
 				}
 				case "diagnosticPlaybooks":
-				case "diagnosticMcp":
-				case "diagnosticAudio": {
+				case "diagnosticMcp": {
 					const { diagnosticEffect } = await import("./diagnostic-effects")
 					try {
 						return Response.json({ value: { result: await diagnosticEffect(body.action, args) } })
@@ -50,14 +50,12 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					const { subconciousActive } = await import("$lib/server/integrations/subconcious-activity")
 					return Response.json({ value: subconciousActive() })
 				}
-				case "streamSpeech":
 				case "mediaBreathing":
 				case "mediaProcessing": {
 					const { mediaEffect } = await import("./media-effects")
 					return mediaEffect(body.action, args, request)
 				}
 				case "conversationContext":
-				case "conversationVoice":
 					return Response.json({ value: await conversationEffect(body.action, args) })
 				case "settingsDeviceApplied":
 					return Response.json({ value: await domainEffects.settingsDeviceApplied(args) })

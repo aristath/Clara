@@ -25,20 +25,20 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 ## audio
 
 - **GET, DELETE** `/api/audio/breathing` — [handler](../src/server/routes/api/audio/breathing/route.ts)
-- **GET** `/api/audio/input-level` — [handler](../src/server/routes/api/audio/input-level/route.ts)
-- **GET** `/api/audio/inputs` — [handler](../src/server/routes/api/audio/inputs/route.ts)
-- **GET** `/api/audio/level` — [handler](../src/server/routes/api/audio/level/route.ts)
-- **GET** `/api/audio/outputs` — [handler](../src/server/routes/api/audio/outputs/route.ts)
-- **POST, DELETE** `/api/audio/playback` — [handler](../src/server/routes/api/audio/playback/route.ts)
-- **POST, DELETE** `/api/audio/record` — [handler](../src/server/routes/api/audio/record/route.ts)
+- **GET** `/api/audio/input-level` — [handler](../packages/core/domains/audio_http.go)
+- **GET** `/api/audio/inputs` — [handler](../packages/core/domains/audio_http.go)
+- **GET** `/api/audio/level` — [handler](../packages/core/domains/audio_http.go)
+- **GET** `/api/audio/outputs` — [handler](../packages/core/domains/audio_http.go)
+- **POST, DELETE** `/api/audio/playback` — [handler](../packages/core/domains/audio_http.go)
+- **POST, DELETE** `/api/audio/record` — [handler](../packages/core/domains/audio_http.go)
 - **GET, PUT** `/api/audio/sounds` — [handler](../src/server/routes/api/audio/sounds/route.ts)
 - **POST, DELETE** `/api/audio/sounds/playback` — [handler](../src/server/routes/api/audio/sounds/playback/route.ts)
 - **POST, DELETE** `/api/audio/sounds/playback/[playbackId]` — [handler](../src/server/routes/api/audio/sounds/playback/[playbackId]/route.ts)
 - **POST** `/api/audio/sounds/preview` — [handler](../src/server/routes/api/audio/sounds/preview/route.ts)
 - **GET** `/api/audio/sounds/recording` — [handler](../src/server/routes/api/audio/sounds/recording/route.ts)
-- **POST** `/api/audio/speech/[id]` — [handler](../src/server/routes/api/audio/speech/[id]/route.ts)
-- **GET, DELETE** `/api/audio/voice` — [handler](../src/server/routes/api/audio/voice/route.ts)
-- **POST** `/api/audio/voice/focus` — [handler](../src/server/routes/api/audio/voice/focus/route.ts)
+- **POST** `/api/audio/speech/[id]` — [handler](../packages/core/domains/audio_http.go)
+- **GET, DELETE** `/api/audio/voice` — [handler](../packages/core/domains/audio_http.go)
+- **POST** `/api/audio/voice/focus` — [handler](../packages/core/domains/audio_http.go)
 
 ## auth
 
@@ -105,7 +105,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## health
 
-- **GET** `/api/health` — [handler](../src/server/routes/api/health/route.ts)
+- **GET** `/api/health` — [handler](../packages/core/domains/handler.go)
 
 ## identity
 

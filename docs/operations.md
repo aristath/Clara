@@ -207,6 +207,16 @@ delivery separately. If the handover is abandoned before shutdown, use
 `resume-background` and restore the separately paused admission/sender state.
 A legacy-only stop does not quiesce these native services.
 
+For native speech/voice releases, the same quiescence also stops new utterances
+and waits for accepted recognition. Retain its original delivery until canonical
+submission or explicit stale-target rejection; an authorization/storage outage
+prevents a successful handoff. Check the execution owner's `audioState` alongside
+physical-call and opaque application observations: accepted recordings, voice
+deliveries and browser/phone speech streams must settle before replacing it.
+Audio admission pauses reject new recording, host playback and speech replay;
+status, explicit stop and existing focus renewal remain available. A Core-only
+restart detaches from the native audio lifetime and does not interrupt it.
+
 Autonomy, private thoughts, follow-ups and SOUL reviews run in Go Core. The remaining Node
 helper must not start their retired coordinators. A Core-only replacement detaches
 native observers and resumes accepted background chats through the unchanged

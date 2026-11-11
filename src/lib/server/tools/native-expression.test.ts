@@ -3,7 +3,6 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { SHARED_DIR } from "../core/paths"
 import { contextPNG, seedContextImage } from "../chat/media-context-test-support"
-import * as speech from "../integrations/tts"
 import { getAssetLocalPath, saveAssetBuffer, deleteAsset } from "../chat/assets"
 import { normalizeContent } from "@clara/shared"
 import { chatStore, FileChatStore } from "../chat/file-store"
@@ -124,7 +123,7 @@ it("saves native presence once, retains its timestamp after reopen, and isolates
 	})
 })
 
-it("forwards every native display and attention control without claiming acknowledgement", async () => {
+it("forwards native media and attention cues without claiming acknowledgement", async () => {
 	const status: display.DisplayStatus = {
 		online: true,
 		mode: "face",
@@ -136,10 +135,6 @@ it("forwards every native display and attention control without claiming acknowl
 		audio_playing: false,
 	}
 	const send = vi.spyOn(display, "sendDisplayRequest").mockResolvedValue(status)
-	const prepare = vi
-		.spyOn(speech, "prepareSpeech")
-		.mockResolvedValue({ input: "Chosen words", mode: "custom", language: "English", instructions: "Warm" })
-	const spoken = vi.spyOn(display, "playSpeechOnDisplay").mockResolvedValue({ request_id: "original-speech" })
 	await seedContextImage("saved-media")
 	fixtureSession(chatStore(), "public-chat")
 	mkdirSync(SHARED_DIR, { recursive: true })
@@ -173,7 +168,7 @@ it("forwards every native display and attention control without claiming acknowl
 			light: false,
 			vibrate: true,
 			sound: false,
-			speak: true,
+			speak: false,
 			instructions: "Warm",
 			chat_id: "public-chat",
 		}
@@ -197,20 +192,6 @@ it("forwards every native display and attention control without claiming acknowl
 					sound: cues.sound,
 					link_id: link.link,
 				},
-			},
-			expect.any(AbortSignal),
-		)
-		expect(prepare).toHaveBeenCalledExactlyOnceWith(
-			{ input: cues.message, mode: "custom", language: "English", instructions: cues.instructions },
-			expect.any(AbortSignal),
-		)
-		expect(spoken).toHaveBeenCalledExactlyOnceWith(
-			{
-				text: cues.message,
-				input: cues.message,
-				mode: "custom",
-				language: "English",
-				instructions: cues.instructions,
 			},
 			expect.any(AbortSignal),
 		)

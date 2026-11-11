@@ -1,6 +1,5 @@
 import { audioCall, audioRequest } from "../audio/engine"
 import { loadDeviceSettings } from "../core/settings"
-import { onSpeechPlaybackChange } from "./audio-playback-events"
 
 export interface BreathingPreset {
 	filename: string
@@ -16,9 +15,6 @@ interface Selection {
 	selection: string[]
 }
 
-onSpeechPlaybackChange(async () => {
-	await audioRequest("breathing-pause")
-})
 export function applyBreathingVolume(volume: number): void {
 	audioCall("breathing-volume", { volume })
 }

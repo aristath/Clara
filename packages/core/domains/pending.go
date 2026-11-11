@@ -25,6 +25,7 @@ type pendingWrite struct {
 	consumer string
 	public   bool
 	user     string
+	domain   string
 	release  func()
 	input    *j.Object
 	reply    *j.Object
@@ -38,7 +39,7 @@ func retainedWrite(input *j.Object) bool {
 		return input.Get("command") == "start" || input.Get("command") == "enqueue" || input.Get("command") == "cancel"
 	case "chat-background":
 		return input.Get("command") == "title" || input.Get("command") == "recall" || input.Get("command") == "preview-context"
-	case "automation-tool", "memory-write":
+	case "automation-tool", "memory-write", "audio-application", "voice-command", "voice-focus":
 		return true
 	case "tool-invoke":
 		return true
@@ -92,7 +93,10 @@ func (h *Handler) privateRequest(ctx context.Context, input *j.Object) *j.Object
 func (h *Handler) retainWriteLocked(id, consumer string, input *j.Object) *pendingWrite {
 	call := h.pending[id]
 	if call == nil {
-		call = &pendingWrite{consumer: consumer, input: j.Clone(input).(*j.Object), public: input.Get("public") == true, user: stringValue(input.Get("user"))}
+		call = &pendingWrite{consumer: consumer, input: j.Clone(input).(*j.Object), public: input.Get("public") == true, user: stringValue(input.Get("user")), domain: stringValue(input.Get("domain"))}
+		if call.domain == "audio-application" {
+			call.input.Set("consumer", consumer)
+		}
 		if h.pending == nil {
 			h.pending = map[string]*pendingWrite{}
 		}
@@ -106,6 +110,10 @@ func (h *Handler) retainWriteLocked(id, consumer string, input *j.Object) *pendi
 }
 
 func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *j.Object {
+	if call.domain == "voice-command" {
+		h.voiceCommandMu.Lock()
+		defer h.voiceCommandMu.Unlock()
+	}
 	call.Lock()
 	defer call.Unlock()
 	if call.finished {
@@ -113,7 +121,7 @@ func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *
 	}
 	// Orphan recovery uses the latest Go-authored continuation. A live caller
 	// may still be obtaining a lost preparation reply before it can retain it.
-	if input == nil || call.input.Get("domain") == "memory-write" || call.input.Get("domain") == "tool-delivery" || call.input.Get("domain") == "chat-background" || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
+	if input == nil || call.input.Get("domain") == "voice-focus" || call.input.Get("domain") == "voice-command" || call.input.Get("domain") == "audio-application" || call.input.Get("domain") == "memory-write" || call.input.Get("domain") == "tool-delivery" || call.input.Get("domain") == "chat-background" || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
 		// These native frames have no caller-authored outcomes or codecs. A
 		// lost preparation reply must resume the retained publication, even
 		// when the still-live caller only knows its earlier request.

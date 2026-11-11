@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	audio "github.com/aristath/go-audio-transcription/host"
 	auth "github.com/aristath/go-auth"
 	conversations "github.com/aristath/go-conversations"
 	lighting "github.com/aristath/go-lighting"
@@ -21,24 +22,29 @@ import (
 // This replaces the corresponding Node lifetime and owns runtime and lighting
 // storage through their native packages.
 type ExecutionProvider struct {
-	id, templates string
-	calls         *physicalCalls
-	observations  *physicalObservations
-	runtime       *playbooks.Runtime
-	mcp           *mcp.Server
-	lighting      *lighting.Application
-	effect        func(context.Context, string, string, any) (any, error)
-	mu            sync.Mutex
-	guard         *j.Object
-	streams       *j.Object
-	cleanupReady  bool
+	id, templates  string
+	calls          *physicalCalls
+	observations   *physicalObservations
+	runtime        *playbooks.Runtime
+	mcp            *mcp.Server
+	audio          *audio.Server
+	lighting       *lighting.Application
+	effect         func(context.Context, string, string, any) (any, error)
+	mu             sync.Mutex
+	guard          *j.Object
+	streams        *j.Object
+	cleanupReady   bool
+	audioLevels    audioLevels
+	voiceFocus     *j.Object
+	voiceSequences *j.Object
 }
 
 func NewExecutionProvider(root string, effect func(context.Context, string, string, any) (any, error)) *ExecutionProvider {
 	p := &ExecutionProvider{id: uuid(), templates: filepath.Join(root, "model-templates"),
 		observations: newPhysicalObservations(), runtime: playbooks.NewRuntime(filepath.Join(root, "playbook-runtime")),
-		mcp: mcp.NewServer(context.Background()), lighting: lighting.NewApplication(context.Background(), filepath.Join(root, "lighting", "animations"), ""), effect: effect, streams: j.New()}
+		mcp: mcp.NewServer(context.Background()), audio: audio.NewServer(context.Background()), lighting: lighting.NewApplication(context.Background(), filepath.Join(root, "lighting", "animations"), ""), effect: effect, streams: j.New()}
 	p.calls = newPhysicalCalls(context.Background(), p.execute)
+	p.audioLevels.init()
 	return p
 }
 
@@ -66,6 +72,12 @@ func (p *ExecutionProvider) Call(ctx context.Context, action, user string, input
 		q.Del("numbers")
 	}
 	switch action {
+	case "audio":
+		return p.audioRequest(ctx, user, q)
+	case "audioState":
+		return j.New("initialized", p.audio.Initialized(), "active", p.audio.ActiveWork(), "streams", p.audio.ActiveStreams()), nil
+	case "voiceFocus":
+		return p.focusVoice(user, q), nil
 	case "subconsciousActivity":
 		if p.subconsciousActive() {
 			return true, nil
@@ -307,7 +319,11 @@ func (p *ExecutionProvider) execute(ctx context.Context, input *j.Object, call *
 			return physicalFailure(err)
 		}
 		return j.New("value", value)
-	case "audio-request", "audio-capture", "speech-playback", "media-process", "media-preset-update", "url-summarizer", "display-request", "speech-prepare", "display-speech", "sound":
+	case "audio-request", "audio-capture", "audio-playback", "speech-playback", "speech-prepare":
+		return p.audioEffect(ctx, effect, call)
+	case "display-speech":
+		return p.displaySpeech(ctx, effect)
+	case "media-process", "media-preset-update", "url-summarizer", "display-request", "sound":
 		// Explicit remaining application/device leaves. The native call retains
 		// their lifetime and structured result; Node must not wrap another registry.
 		if p.effect != nil {
@@ -361,6 +377,15 @@ func (p *ExecutionProvider) Close(ctx context.Context) error {
 		return err
 	}
 	p.mcp.Pool.Shutdown()
+	p.audioLevels.close()
+	for p.audio.ActiveWork() > 0 {
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-ticker.C:
+		}
+	}
+	p.audio.Close()
 	p.lighting.Shutdown()
 	return nil
 }

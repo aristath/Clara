@@ -4,8 +4,8 @@ import { runWithUserContext } from "$lib/server/core/users"
 import { RuntimeShutdownError } from "$lib/server/core/shutdown"
 import { cancelPhysicalLeaf, physicalLeafEffect } from "./job-effects"
 
-const audio = vi.hoisted(() => vi.fn())
-vi.mock("$lib/server/audio/engine", () => ({ audioRequest: audio }))
+const send = vi.hoisted(() => vi.fn())
+vi.mock("$lib/server/display/client", () => ({ sendDisplayRequest: send }))
 
 it("keeps the original finite leaf result after explicit shutdown cancellation", async () => {
 	let complete!: (value: unknown) => void
@@ -14,7 +14,7 @@ it("keeps the original finite leaf result after explicit shutdown cancellation",
 		accepted = resolve
 	})
 	let signal!: AbortSignal
-	audio.mockImplementation((_op, _args, physicalSignal: AbortSignal) => {
+	send.mockImplementation((_request, physicalSignal: AbortSignal) => {
 		signal = physicalSignal
 		accepted()
 		return new Promise((resolve) => {
@@ -24,7 +24,7 @@ it("keeps the original finite leaf result after explicit shutdown cancellation",
 	const input = {
 		physicalId: randomUUID(),
 		operation: "tool-effect",
-		effect: { kind: "audio-request", request: { op: "controlled" } },
+		effect: { kind: "display-request", path: "/status", method: "GET" },
 	}
 	const ari = <T>(fn: () => T) => runWithUserContext("user-1", fn)
 	expect(ari(() => cancelPhysicalLeaf(input))).toBe(false)
@@ -37,7 +37,7 @@ it("keeps the original finite leaf result after explicit shutdown cancellation",
 	const value = { accepted: "late α🐾", unchanged: -0 }
 	complete(value)
 	expect(await original).toEqual({ value })
-	expect(audio).toHaveBeenCalledTimes(1)
+	expect(send).toHaveBeenCalledTimes(1)
 	expect(ari(() => cancelPhysicalLeaf(input))).toBe(false)
 })
 

@@ -42,20 +42,6 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	// Use a controlled local model; microphone and production services stay isolated.
-	vi.doMock("$lib/server/audio/voice-listener", () => ({
-		configureVoiceListener: () => Promise.resolve(),
-		stopVoiceListener: () => Promise.resolve(),
-		shutdownVoiceListener: () => Promise.resolve(),
-		voiceListenerStatus: () => ({
-			phase: "idle",
-			mode: "disabled",
-			partial: "",
-			error: "",
-			owned: false,
-			wakeDetected: false,
-		}),
-	}))
 	const users = await import("$lib/server/core/users")
 	const { seedProfiles } = await import("./test-profiles")
 	await seedProfiles([

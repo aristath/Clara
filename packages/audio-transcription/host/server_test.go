@@ -3,9 +3,45 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 
 	"testing"
+	"time"
+
+	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestServerCloseCancelsPendingServiceAndWaitsForCleanup(t *testing.T) {
+	started, stopped := make(chan struct{}), make(chan struct{})
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		_, _ = io.Copy(io.Discard, q.Body)
+		close(started)
+		<-q.Context().Done()
+		close(stopped)
+	}))
+	defer backend.Close()
+	s := NewServer(t.Context())
+	job := s.Accept(j.Encode(j.New("id", 1, "request", j.New("op", "prepare-speech", "requestId", "pending", "config", j.New("speechURL", backend.URL), "input", j.New("input", "hello")))))
+	result := make(chan []byte, 1)
+	go func() { result <- job() }()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("controlled service request did not start")
+	}
+	s.Close()
+	if data := <-result; !strings.Contains(string(data), `"error"`) {
+		t.Fatal("interrupted service request was reported successful", string(data))
+	}
+	select {
+	case <-stopped:
+	case <-time.After(3 * time.Second):
+		t.Fatal("closing the native host left its service request running")
+	}
+}
 
 func TestServerAdmitsCancellationBeforeDispatch(t *testing.T) {
 	r, _, _ := fixtureRuntime(t)

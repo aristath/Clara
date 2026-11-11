@@ -367,7 +367,12 @@ func (h *Handler) liveSourceFrames(ctx context.Context, user string, q *j.Object
 			send(j.New("type", "error", "status", 503, "error", "Live source is unavailable"))
 			return
 		}
-		response, err := h.streamEffect(ctx, "liveSource", user, q)
+		config, err := h.audioConfig()
+		if err != nil {
+			send(j.New("type", "error", "status", 503, "error", err.Error()))
+			return
+		}
+		response, err := h.streamEffect(ctx, "liveSource", user, q.Copy().Merge(j.New("config", config)))
 		if err != nil {
 			send(j.New("type", "error", "status", 503, "error", err.Error()))
 			return

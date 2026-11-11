@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"log"
 	"net/http"
 	"path/filepath"
 
@@ -47,6 +48,16 @@ func (h *Handler) settingInput(user string, input *j.Object) (*j.Object, error) 
 func (h *Handler) callback(ctx context.Context, action, user string, args any) (any, error) {
 	if action == "settingsDeviceApplied" || action == "settingsUserApplied" {
 		h.wakeThinking()
+	}
+	if action == "settingsDeviceApplied" {
+		h.wakeVoiceListener()
+		volume := objectValue(objectValue(args).Get("saved")).Get("speechVolume")
+		if volume == nil {
+			volume = float64(1)
+		}
+		if _, err := h.audioCall(ctx, user, j.New("op", "speech-volume", "volume", volume)); err != nil {
+			log.Printf("Active speech volume needs repair: %v", err)
+		}
 	}
 	if action == "conversationChanges" {
 		return nil, h.conversationChanged(ctx, user, objectValue(args))

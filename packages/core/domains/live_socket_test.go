@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -167,6 +168,12 @@ func TestNativeLiveSocketActivityRestartExpiryAndProfileIsolation(t *testing.T) 
 
 func TestNativeLiveSocketPlaybookAndMetersUseFiniteSourcesAndPreserveVisibility(t *testing.T) {
 	h, conn := liveSocketFixture(t, func(h *Handler) {
+		if err := os.Mkdir(filepath.Join(h.appRoot, "data"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(h.appRoot, "data/runtime.json"), []byte(`{}`), 0600); err != nil {
+			t.Fatal(err)
+		}
 		h.effect = func(_ context.Context, action, user string, args any) (any, error) {
 			q := objectValue(args)
 			if action == "domainObservations" {

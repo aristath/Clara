@@ -15,6 +15,7 @@ import (
 
 	"github.com/aristath/Clara/packages/core/domains"
 	conversations "github.com/aristath/go-conversations"
+	media "github.com/aristath/go-media"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -55,6 +56,14 @@ func ExecutionHandler(provider *domains.ExecutionProvider) http.Handler {
 			}
 		}
 		ctx := domains.WithConsumer(r.Context(), OwnerProcess(r))
+		if q.Get("action") == "audioStream" {
+			provider.StreamAudio(w, r.WithContext(ctx), user, obj(q.Get("args")))
+			return
+		}
+		if q.Get("action") == "liveSource" {
+			provider.StreamLevels(w, r.WithContext(ctx), user, obj(q.Get("args")))
+			return
+		}
 		result, err := provider.Call(ctx, j.String(q.Get("action")), user, q.Get("args"))
 		if err != nil {
 			authJSON(w, 500, j.New("error", err.Error()))
@@ -206,6 +215,17 @@ func callPhysicalLeaf(ctx context.Context, legacy *url.URL, credential, user str
 // CallExecutionApplication connects retained work to the existing application
 // and finite legacy leaves, without another owner or state cache.
 func CallExecutionApplication(ctx context.Context, owner, legacy *url.URL, credential, action, user string, args any) (any, error) {
+	if action == "audioPublication" {
+		reply, err := callOwnerDomain(ctx, owner, args.(*j.Object).Copy().Merge(j.New("domain", "audio-publication", "user", user)))
+		if err == nil && reply.Has("error") {
+			if reply.Get("code") == "MEDIA_PUBLICATION_DELETED" {
+				err = media.ErrPublicationDeleted
+			} else {
+				err = errors.New(j.String(reply.Get("error")))
+			}
+		}
+		return reply.Get("result"), err
+	}
 	if action == "physicalLeaf" {
 		return callPhysicalLeaf(ctx, legacy, credential, user, args.(*j.Object))
 	}

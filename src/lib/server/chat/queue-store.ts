@@ -17,9 +17,7 @@ export interface QueueRow {
 
 export function queueQuery<T>(command: string, fields: Record<string, unknown> = {}): T {
 	const store = chatStore()
-	return conversationStateQuery("queue", { command, directory: store.directory, ...fields }, () =>
-		store.notifyNativeSessionChange(),
-	)
+	return conversationStateQuery("queue", { command, directory: store.directory, ...fields })
 }
 export function queuedRecords(sessionId?: string): QueueRow[] {
 	return sessionId === undefined ? queueQuery("list") : queueQuery("session", { sessionId })

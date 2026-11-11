@@ -18,6 +18,12 @@ import (
 
 func TestMediaHTTPRetainsPresetEditingAndStreamingExecutionHosts(t *testing.T) {
 	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "data"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "data/runtime.json"), []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	preset := j.New("filename", "calm.wav", "displayName", "Calm.wav", "sizeBytes", 5, "createdAt", 123, "provenance", j.New("tool", "start_breathing", "session_id", "private"))
 	busy, deleted, edits := false, false, 0
 	h := New(root, root, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
@@ -103,7 +109,7 @@ func TestMediaHTTPRetainsPresetEditingAndStreamingExecutionHosts(t *testing.T) {
 	if w := call("GET", "/api/media/breathing%3Acalm.wav", ""); w.Code != 404 {
 		t.Fatal(w.Code)
 	}
-	if _, err := h.media.Publish(filepath.Join(root, "users", "user-1", "assets"), bytes.NewBufferString("recipe"), media.Record{"id": "speech", "filename": "speech.json", "mimeType": "audio/vnd.clara.speech+json", "buffer": true}, 123); err != nil {
+	if _, err := h.media.Publish(filepath.Join(root, "users", "user-1", "assets"), bytes.NewReader(j.Encode(j.New("text", "Original words", "mode", "custom", "language", "English"))), media.Record{"id": "speech", "filename": "speech.json", "mimeType": "audio/vnd.clara.speech+json", "buffer": true}, 123); err != nil {
 		t.Fatal(err)
 	}
 	cancelled := make(chan struct{})
@@ -117,7 +123,7 @@ func TestMediaHTTPRetainsPresetEditingAndStreamingExecutionHosts(t *testing.T) {
 	}))
 	defer executor.Close()
 	h.SetStreamEffect(func(ctx context.Context, action, user string, args any) (*http.Response, error) {
-		if action != "streamSpeech" || user != "user-1" || objectValue(args).Get("id") != "speech" {
+		if action != "audioStream" || user != "user-1" || objectValue(objectValue(args).Get("input")).Get("input") != "Original words" || objectValue(args).Get("format") != "ogg" {
 			t.Error("Speech execution contract changed")
 		}
 		r, _ := http.NewRequestWithContext(ctx, "GET", executor.URL, nil)

@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { liveRunRead, liveRunWrite, forgetLiveRunReceipts, liveRunReadAsync } from "./live-engine.ts"
 import { domainStreamValues } from "../core/domain-stream.ts"
 import { RuntimeShutdownError } from "../core/shutdown"
-import { chatStore, FileChatStore } from "./file-store"
+import { chatStore } from "./file-store"
 import { emitActivity } from "../observability/activity"
 import { runWithUserContext } from "../core/users"
 import { domainQueryAsync } from "../core/domain-client"
@@ -60,7 +60,6 @@ interface RunObserver {
 	notified: boolean
 	settled: Promise<void>
 	resolve: () => void
-	changed: number
 }
 const observers = new Map<string, RunObserver>()
 const key = (user: string, id: string) => `${user}:${id}`
@@ -80,14 +79,6 @@ function apply(state: NativeRun): ChatRun {
 	Object.assign(run, state, { error: state.error ?? undefined })
 	if (state.aborted && !run.abort.signal.aborted)
 		run.abort.abort(state.shutdown ? new RuntimeShutdownError() : undefined)
-	if (handle && state.sessionId && (state.changedVersion ?? 0) > handle.changed) {
-		handle.changed = state.changedVersion ?? 0
-		try {
-			new FileChatStore(state.directory, state.userId).notifyNativeSessionChange()
-		} catch (error) {
-			console.warn("Chat change notification deferred:", error)
-		}
-	}
 	if (handle && state.status !== "running" && !handle.notified) {
 		handle.notified = true
 		runWithUserContext(state.userId, () => {
@@ -119,7 +110,6 @@ function register(state: NativeRun): ChatRun {
 			notified: false,
 			settled,
 			resolve,
-			changed: 0,
 		}
 		observers.set(id, handle)
 		void observeRun(handle)

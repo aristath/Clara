@@ -80,17 +80,18 @@ func TestNativeListenerProcessesFramesAndDeliversOnceWithoutSavingAudio(t *testi
 		t.Fatal(err)
 	}
 	var deliveries []VoiceDelivery
-	waitUntil(t, func() bool { deliveries = r.TakeVoiceDeliveries("alice"); return len(deliveries) > 0 })
+	waitUntil(t, func() bool { deliveries = r.VoiceDeliveries("alice"); return len(deliveries) > 0 })
 	if len(deliveries) != 1 || deliveries[0].Text != "turn on the lights" || deliveries[0].Target.SessionID != "chat" || len(deliveries[0].Transcriptions) != 0 {
 		t.Fatalf("voice result changed: %#v", deliveries)
 	}
 	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(deliveries[0].UtteranceID) {
 		t.Fatal("utterance identity changed format")
 	}
-	if len(r.TakeVoiceDeliveries("alice")) != 0 {
+	r.AcknowledgeVoice("alice", deliveries[0].UtteranceID)
+	if len(r.VoiceDeliveries("alice")) != 0 {
 		t.Fatal("completed voice command was replayed")
 	}
-	if r.VoiceStatus("bob", "", "").Owned || r.VoiceStatus("alice", "other", "").Owned {
+	if r.VoiceStatus("user-2", "", "").Owned || r.VoiceStatus("alice", "other", "").Owned {
 		t.Fatal("voice state crossed its user/chat boundary")
 	}
 	if !r.InputLevel("alice").Available {
@@ -127,7 +128,7 @@ func TestAlwaysOnDoesNotRequireOrStripTheWakePhrase(t *testing.T) {
 		t.Fatal(err)
 	}
 	var deliveries []VoiceDelivery
-	waitUntil(t, func() bool { deliveries = r.TakeVoiceDeliveries("alice"); return len(deliveries) > 0 })
+	waitUntil(t, func() bool { deliveries = r.VoiceDeliveries("alice"); return len(deliveries) > 0 })
 	if len(deliveries) != 1 || deliveries[0].Text != "Clara, turn on the lights" {
 		t.Fatal("always-on required or stripped a wake phrase", deliveries)
 	}
@@ -219,7 +220,7 @@ time.sleep(30)
 		t.Fatal(err)
 	}
 	var deliveries []VoiceDelivery
-	waitUntil(t, func() bool { deliveries = r.TakeVoiceDeliveries("alice"); return len(deliveries) > 0 })
+	waitUntil(t, func() bool { deliveries = r.VoiceDeliveries("alice"); return len(deliveries) > 0 })
 	if len(deliveries) != 1 || deliveries[0].Text != "turn on the lights" || requests.Load() != 1 {
 		t.Fatal("listening did not resume once", deliveries, requests.Load())
 	}

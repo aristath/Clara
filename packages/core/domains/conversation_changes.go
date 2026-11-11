@@ -30,9 +30,8 @@ func (h *Handler) conversationChanged(ctx context.Context, user string, args *j.
 				return err
 			}
 		}
-		// Listening/focus settings still have an explicit physical reconciliation
-		// below their native mutation. Privacy and deletion also invalidate a
-		// selected voice target; notify that remaining owner without waiting on it.
+		// Listening changes reconcile after their native mutation. Privacy and
+		// deletion also invalidate the selected target; wake the native listener.
 		if fields.Get("command") == "privacy" || fields.Get("command") == "delete" {
 			h.wakeVoiceListener()
 		}
@@ -56,8 +55,7 @@ func (h *Handler) publishConversationRead(ctx context.Context, user, session, pu
 	return h.activity.delivered(ctx, envelope)
 }
 
-// The remaining Node voice owner reconciles CURRENT focus, so coalesce wakes.
-// A stalled observer holds at most one notification and no native mutation.
+// Coalesce reconciliation against current policy; never queue stale targets.
 func (h *Handler) wakeVoiceListener() {
 	if h.effect == nil || h.done.Err() != nil {
 		return
@@ -65,18 +63,7 @@ func (h *Handler) wakeVoiceListener() {
 	h.voiceMu.Lock()
 	if h.voiceWake == nil {
 		h.voiceWake = make(chan struct{}, 1)
-		go func(wake <-chan struct{}) {
-			for {
-				select {
-				case <-h.done.Done():
-					return
-				case <-wake:
-					if h.done.Err() == nil {
-						_, _ = h.effect(h.done, "conversationVoice", h.defaultUser, nil)
-					}
-				}
-			}
-		}(h.voiceWake)
+		go h.voiceLoop(h.voiceWake)
 	}
 	select {
 	case h.voiceWake <- struct{}{}:

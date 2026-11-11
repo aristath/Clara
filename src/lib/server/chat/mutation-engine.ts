@@ -22,7 +22,6 @@ export function mutateConversation<T>(
 	committed?: (value: T) => void,
 ): T {
 	let result: MutationResult<T>
-	let changed = false
 	try {
 		const prepared = conversationStateQuery<{ request?: Record<string, unknown>; result?: MutationResult<T> }>(
 			"prepare-mutation",
@@ -38,13 +37,8 @@ export function mutateConversation<T>(
 		if (prepared.result) return prepared.result.value
 		fields = prepared.request!
 
-		result = conversationStateQuery<MutationResult<T>>("mutation", fields, () => {
-			changed = true
-		})
+		result = conversationStateQuery<MutationResult<T>>("mutation", fields)
 	} catch (cause) {
-		// Multi-chat focus changes may have published before a later write failed.
-		// Let live listeners observe that saved state even when retry is deferred.
-		if (changed) files.notifyNativeSessionChange()
 		if (cause instanceof Error && typeof (cause as Error & { historyError?: string }).historyError === "string")
 			throw new ChatFileError((cause as Error & { historyError: string }).historyError, cause)
 		if (cause instanceof Error && (cause as Error & { conflict?: boolean }).conflict) error(409, cause.message)
@@ -67,5 +61,4 @@ export function publishConversationMutation(
 	if (files.notificationsEnabled)
 		for (const id of result.readUpdated ?? [])
 			void emitActivity({ type: "chat.read-state.updated", userId: files.userId, sessionId: id })
-	if (result.changed.length) files.notifyNativeSessionChange()
 }

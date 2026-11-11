@@ -346,23 +346,11 @@ func (h *Handler) mediaEffect(ctx context.Context, action, user string, args any
 }
 
 func (h *Handler) speechMedia(w http.ResponseWriter, r *http.Request, user, id string) error {
-	if h.streamEffect == nil {
-		return failure{503, "Execution Core is temporarily unavailable"}
-	}
-	response, err := h.streamEffect(r.Context(), "streamSpeech", user, j.New("id", id))
+	speech, err := h.readSpeech(r.Context(), user, id, nil)
 	if err != nil {
 		return err
 	}
-	defer response.Body.Close()
-	for key, values := range response.Header {
-		for _, value := range values {
-			w.Header().Add(key, value)
-		}
-	}
-	w.WriteHeader(response.StatusCode)
-	_ = http.NewResponseController(w).Flush()
-	_, _ = io.Copy(flushedMediaWriter{w}, response.Body)
-	return nil
+	return h.streamAudio(w, r, user, speech, "ogg")
 }
 
 type flushedMediaWriter struct{ http.ResponseWriter }

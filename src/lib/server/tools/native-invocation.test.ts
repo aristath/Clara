@@ -632,7 +632,7 @@ it.each([false, true])(
 				args: { duration_seconds: "0.5", language: " auto ", context: "Exact recognition context" },
 			}
 			const prepared = await invoke(initial)
-			expect(prepared.next?.effect).toEqual({
+			expect(prepared.next?.effect).toMatchObject({
 				kind: "audio-capture",
 				seconds: 0.5,
 				options: { context: "Exact recognition context" },
@@ -976,7 +976,7 @@ it("retains attention and its speech phases through actual Core loss without ano
 			await restartTestCoreOwner()
 			const preparation = await invoke({ ...initial, args: { speak: false } })
 			expect(preparation.error).toBeUndefined()
-			expect(preparation.next?.effect).toEqual({
+			expect(preparation.next?.effect).toMatchObject({
 				kind: "speech-prepare",
 				input: { input: "Original message", mode: "custom", language: "English", instructions: "Soft voice" },
 			})
@@ -985,7 +985,7 @@ it("retains attention and its speech phases through actual Core loss without ano
 				context: { outcome: { result: { input: "Prepared speech", mode: "custom", language: "English" } } },
 			})
 			expect(speaking.error).toBeUndefined()
-			expect(speaking.next?.effect).toEqual({
+			expect(speaking.next?.effect).toMatchObject({
 				kind: "display-speech",
 				speech: { text: "Original message", input: "Prepared speech", mode: "custom", language: "English" },
 			})

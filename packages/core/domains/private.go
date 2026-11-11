@@ -121,6 +121,9 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		// publication listeners are still available. A Node-only stop does not.
 		switch input.Get("command") {
 		case "quiesce-background":
+			if err := h.stopAudio(ctx); err != nil {
+				return fileReply(nil, err)
+			}
 			if err := h.stopChatRecall(ctx); err != nil {
 				return fileReply(nil, err)
 			}
@@ -130,6 +133,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 			h.stopCalendarSync()
 			return j.New("result", true)
 		case "resume-background":
+			h.StartAudio()
 			h.StartChatRecall()
 			h.StartAutomations()
 			h.StartCalendarSync()
@@ -304,6 +308,10 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 	source, err := h.sourceRoot(observed)
 	if err != nil {
 		reply := j.New("error", err.Error(), "retryable", true)
+		if containsString([]string{"audio-application", "voice-command", "voice-focus"}, stringValue(input.Get("domain"))) {
+			reply.Set("next", input.Copy())
+			reply.Set("delay", 250)
+		}
 		switch stringValue(input.Get("op")) {
 		case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish", "mutate", "confirm", "write", "write-json", "prepare-write", "prepare", "scratchpad_write", "scratchpad_json_write", "write_file", "presence_write", "finish_identity_edit":
 			reply.Set("next", input.Copy())
@@ -337,6 +345,14 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return j.New("error", err.Error())
 	}
 	switch stringValue(input.Get("domain")) {
+	case "voice-focus":
+		return h.voiceFocusApplication(ctx, input)
+	case "voice-command":
+		return h.voiceCommand(ctx, input)
+	case "audio-application":
+		return h.audioApplication(ctx, input)
+	case "audio-publication":
+		return h.publishCapture(ctx, user, input)
 	case "execution-settings":
 		loaded := h.privateSettings(user, j.New("op", "load"))
 		if loaded.Has("error") {

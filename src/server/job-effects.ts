@@ -75,18 +75,7 @@ export function cancelPhysicalLeaf(input: Record<string, unknown>) {
 /** Finite M5 application/device work. Native Go owns its handle and receipt. */
 export async function physicalLeafEffect(input: Record<string, unknown>) {
 	const effect = input.effect as Record<string, unknown> | undefined
-	const leaves = [
-		"audio-request",
-		"audio-capture",
-		"speech-playback",
-		"media-process",
-		"media-preset-update",
-		"url-summarizer",
-		"display-request",
-		"speech-prepare",
-		"display-speech",
-		"sound",
-	]
+	const leaves = ["media-process", "media-preset-update", "url-summarizer", "display-request", "sound"]
 	if (input.operation !== "tool-effect" || !leaves.includes(String(effect?.kind)))
 		throw new Error("Unknown application physical leaf")
 	const key = leafIdentity(input)
@@ -109,28 +98,6 @@ async function executeEffect({ operation, effect }: ProviderInput, signal: Abort
 	signal.throwIfAborted()
 	switch (operation) {
 		case "tool-effect": {
-			if (effect?.kind === "audio-request") {
-				const { audioRequest } = await import("$lib/server/audio/engine")
-				const { op, ...args } = effect.request as { op: string; [key: string]: unknown }
-				return audioRequest(op, args, signal)
-			}
-			if (effect?.kind === "audio-capture") {
-				const { captureAudio } = await import("$lib/server/audio/capture")
-				return captureAudio(
-					effect.seconds as number,
-					undefined,
-					signal,
-					effect.options as Parameters<typeof captureAudio>[3],
-				)
-			}
-			if (effect?.kind === "speech-playback") {
-				const { playSpeech } = await import("$lib/server/integrations/speech-replay")
-				return playSpeech(
-					effect.speech as Parameters<typeof playSpeech>[0],
-					signal,
-					effect.controls as Parameters<typeof playSpeech>[2],
-				)
-			}
 			if (effect?.kind === "media-process") {
 				const { stitchVideos, extractVideoFrame } = await import("$lib/server/chat/video-frames")
 				const request = effect.request as Record<string, unknown>
@@ -172,17 +139,6 @@ async function executeEffect({ operation, effect }: ProviderInput, signal: Abort
 			if (effect?.kind === "display-request") {
 				const { sendDisplayRequest } = await import("$lib/server/display/client")
 				return sendDisplayRequest(effect as unknown as Parameters<typeof sendDisplayRequest>[0], signal)
-			}
-			if (effect?.kind === "speech-prepare") {
-				const { prepareSpeech } = await import("$lib/server/integrations/tts")
-				return prepareSpeech(effect.input as Parameters<typeof prepareSpeech>[0], signal)
-			}
-			if (effect?.kind === "display-speech") {
-				const { playSpeechOnDisplay } = await import("$lib/server/display/client")
-				const speech = effect.speech as Parameters<typeof playSpeechOnDisplay>[0]
-				return effect.controls === undefined
-					? playSpeechOnDisplay(speech, signal)
-					: playSpeechOnDisplay(speech, signal, effect.controls as Parameters<typeof playSpeechOnDisplay>[2])
 			}
 			if (effect?.kind === "sound") {
 				if (effect.method === "catalog")

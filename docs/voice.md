@@ -102,7 +102,7 @@ in which case the saved audio should be retried through `transcribe_audio`.
 A `no_speech` result is a valid silent recording, not text to send as a user message.
 These tools operate on Clara's host/files, not a remote phone microphone.
 
-Saved-file transcription uses the [Go audio package](../packages/audio-transcription/README.md) through `.bin/audio-runtime`, built by `npm run audio:build` and normal builds/tests. Clara checks file access; Go snapshots and hashes the source, decodes audio through FFmpeg and streams it in one ASR request, and caches the complete result with its segments in `~/.clara/audio-transcription/`. The ASR service retains its 15-second inference windows and holds its reservation for the entire file. File jobs serialize across profiles; live microphone recognition uses a separate streaming connection. ASR contention is returned without retries. Saved-file inference has no fixed timeout and stops on caller cancellation. Memory and byte safeguards are configured in `data/audio.json`. Live ASR also uses those byte safeguards, with 64 MiB of pending PCM and no fixed inference deadline. Idle streaming connections close after 600 seconds without incoming messages.
+Saved-file transcription uses the [Go audio package](../packages/audio-transcription/README.md) directly in Clara's retained native execution process, built by `npm run core:build` and normal builds/tests. Go Core checks file access; the audio owner snapshots and hashes the source, decodes audio through FFmpeg and streams it in one ASR request, and caches the complete result with its segments in `~/.clara/audio-transcription/`. The ASR service retains its 15-second inference windows and holds its reservation for the entire file. File jobs serialize across profiles; live microphone recognition uses a separate streaming connection. ASR contention is returned without retries. Saved-file inference has no fixed timeout and stops on caller cancellation. Memory and byte safeguards are configured in `data/audio.json`. Live ASR also uses those byte safeguards, with 64 MiB of pending PCM and no fixed inference deadline. Idle streaming connections close after 600 seconds without incoming messages.
 
 `baseURL`, `ffmpeg`, `ffprobe`, and `cacheDir` in `data/audio.json` configure saved-file transcription. The ASR server reads its `model`, `modelPath`, `revision`, `threads`, and listening address from the same file.
 
@@ -170,7 +170,7 @@ conversation including the new speech. Clara decides whether to call the speech
 tool based on the conversation context. There is no automatic response-to-audio generation.
 
 Both detector and capture process use Linux parent-death protection, including
-across capture exec, to avoid orphan microphones after abrupt Node termination.
+across capture exec, to avoid orphan microphones after abrupt native-executor termination.
 Device disappearance stops capture rather than moving to another source.
 Changing mode, destination or microphone cancels the current recognition stream
 and stops the old capture before starting another listener. Explicit recording

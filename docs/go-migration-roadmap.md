@@ -428,6 +428,7 @@ timers only after their effect endpoints and state owners are ready.
       WAV/base64 handling and playback coordination. Remove unnecessary Go → Node
       PCM → Go round trips. Move voice focus, listener lifecycle, recording,
       transcription delivery, authenticated audio routes and voice-command submission.
+      Implementation and qualification in progress; reference `004db8c191f0c73fe74cd767a14600af7129b992`.
 - [ ] **M5.6** Move sounds/breathing/lighting application choices, settings,
       lifecycle and shutdown coordination around existing native implementations.
       Preserve one owner of physical playback, capture and hardware resources.

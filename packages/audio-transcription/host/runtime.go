@@ -43,6 +43,7 @@ type Runtime struct {
 	owner                        *os.File
 	voiceMu                      sync.Mutex
 	voice                        *voiceListener
+	voiceDeliveries              []VoiceDelivery
 }
 
 type Config struct {

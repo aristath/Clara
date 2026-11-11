@@ -58,6 +58,9 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy, execu
 	})
 	authentication.logoutPush = domain.RemoveBrowserPush
 	domain.SetStreamEffect(func(ctx context.Context, action, user string, args any) (*http.Response, error) {
+		if action == "audioStream" || action == "liveSource" && (obj(args).Get("channel") == "input" || obj(args).Get("channel") == "output") {
+			return OpenLegacyEffect(ctx, execution, credential, action, user, args)
+		}
 		return OpenLegacyEffect(ctx, legacy, credential, action, user, args)
 	})
 
@@ -77,7 +80,7 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy, execu
 // composition and disposable assembled fixtures.
 func NativeExecutionEffect(action string, args any) bool {
 	switch action {
-	case "jobProvider", "domainObservations", "playbookReferences", "playbookPrune", "playbookRuntime", "playbookGuard", "playbookCleanupReady", "liveFacts", "subconsciousActivity":
+	case "audio", "audioState", "voiceFocus", "jobProvider", "domainObservations", "playbookReferences", "playbookPrune", "playbookRuntime", "playbookGuard", "playbookCleanupReady", "liveFacts", "subconsciousActivity":
 		return true
 	case "contextProvider":
 		q, _ := args.(*j.Object)
@@ -100,6 +103,7 @@ func (a *Application) DetachExecution(ctx context.Context) error {
 
 // The application entry owns these dispatchers independently of legacy startup.
 func (a *Application) StartBackgroundServices() {
+	a.domains.StartAudio()
 	a.domains.StartChatRecall()
 	a.domains.StartAutomations()
 	a.domains.StartCalendarSync()
