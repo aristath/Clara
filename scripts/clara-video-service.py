@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import shutil
 import signal
 import subprocess
 import threading
@@ -255,6 +256,36 @@ def workflow(settings, prefix, reference_name=None, media=None):
     return graph, frames, native_frames
 
 
+def run_codec(command, timeout):
+    try:
+        return subprocess.run(
+            command, check=True, capture_output=True, text=True, timeout=timeout
+        ).stdout
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or str(error)).strip()
+        raise RuntimeError(
+            f"{command[0]} exited with status {error.returncode}: {detail}"
+        ) from error
+
+
+def check_export_tools(include_audio=True):
+    for executable in ("ffmpeg", "ffprobe"):
+        if not shutil.which(executable):
+            raise RuntimeError(f"Video export requires {executable} on PATH")
+    encoders = run_codec(["ffmpeg", "-hide_banner", "-encoders"], timeout=15)
+    names = {parts[1] for line in encoders.splitlines() if len(parts := line.split()) >= 2}
+    required = {"libx264"}
+    if include_audio:
+        required.add("aac")
+    missing = required - names
+    if missing:
+        raise RuntimeError(
+            "Video export requires FFmpeg encoders: "
+            + ", ".join(sorted(missing))
+            + ". Install the full codecs (Fedora: libavcodec-freeworld). No GPU render was started."
+        )
+
+
 def export_command(ffmpeg, listing, video, frames, audio=None, fps=FPS):
     command = [
         str(ffmpeg),
@@ -431,6 +462,7 @@ class VideoService:
             atomic_json(folder / "request.json", settings)
             job = {
                 "id": job_id,
+                "model": normalized.get("model", "minimax-h3"),
                 "status": "queued",
                 "request_sha256": digest,
                 "created_at": time.time(),
@@ -676,6 +708,7 @@ class VideoService:
         try:
             self.update(job_id, status="running")
             self.check(started)
+            check_export_tools(settings.get("include_audio", True))
             out.mkdir(exist_ok=False)
             (out / "prompt.txt").write_text(settings["prompt"] + "\n")
             if is_wan:
@@ -819,13 +852,12 @@ class VideoService:
             ffprobe = "ffprobe"
             video = out / "video.mp4"
             self.check(started)
-            subprocess.run(
+            run_codec(
                 export_command(ffmpeg, listing, video, frames, audio_path, fps),
-                check=True,
                 timeout=60,
             )
             probe = json.loads(
-                subprocess.check_output(
+                run_codec(
                     [
                         str(ffprobe),
                         "-v",
@@ -840,9 +872,8 @@ class VideoService:
                 )
             )
             audio_stream = validate_output(probe, settings, frames)
-            subprocess.run(
+            run_codec(
                 [str(ffmpeg), "-v", "error", "-i", str(video), "-f", "null", "-"],
-                check=True,
                 timeout=30,
             )
             self.check(started)

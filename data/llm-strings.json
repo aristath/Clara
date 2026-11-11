@@ -388,7 +388,7 @@
     "tool_results.video.pending": "Video job {{id}} is pending. Observe this same job ID; do not submit a duplicate.",
     "tool_results.video.generated": "Video job {{id}} completed: {{url}}",
     "tool_results.media.display_failed": "\nThe media was saved successfully, but automatic phone display delivery failed: {{error}}. Do not regenerate it to retry display delivery.",
-    "tool_results.video.failed": "Video job {{id}} {{status}}: {{error}}",
+    "tool_results.video.failed": "Video job {{id}} (model: {{model}}) {{status}}: {{error}}",
     "tools.media_update.parameters.tags.description": "Optional array of arbitrary labels, for example [\"identity-seed\", \"garden\"]. Separate from people names. Replaces the saved tag list; [] clears it. Omit to preserve current tags. Read current tags with media_get before adding to an existing list.",
     "tools.chat_read_file.description": "Read a page of an owned conversation Markdown file inside your chats folder. Use returned nextOffset to continue; reasoning and exact tool data remain in the file after leaving the rolling context. Private conversations require unlocking.",
     "tools.chat_read_file.parameters.message_id.description": "Optional: read one complete message block with the chat header. Continue long blocks with nextOffset; sha256 still identifies the whole current chat file.",

@@ -450,6 +450,10 @@ func TestNativeVideoCompletionKeepsCancelledFailedAndUnknownOutcomes(t *testing.
 	if f.displays != 0 {
 		t.Fatal("Non-successful video displayed an attachment")
 	}
+	result, err := f.x.completeVideo(context.Background(), f.job, j.New("id", "backend", "model", "wan-remix", "status", "failed", "error", "Unknown encoder 'libx264'"), j.New())
+	if err != nil || objectValue(result.Get("data")).Get("model") != "wan-remix" || !strings.Contains(stringValue(result.Get("text")), "wan-remix") || !strings.Contains(stringValue(result.Get("text")), "Unknown encoder 'libx264'") {
+		t.Fatal("failure lost the actual model or encoder error", result, err)
+	}
 }
 
 func TestNativeVideoPublicationPreservesPublicationAndOfflineDisplay(t *testing.T) {

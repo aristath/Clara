@@ -132,6 +132,11 @@ VAE decoding. The worker uses the verified RTX GPU UUID. MiniMax retains its
 existing `~/minimax-h3-b60/comfy-xpu` runtime; the historical path does not select
 an Intel GPU. Both use the existing verified FFmpeg exporter.
 
+The service uses `ffmpeg` and `ffprobe` from PATH. Fedora's `libavcodec-freeworld`
+package supplies `libx264` for MP4 export; boot provisioning installs it in the
+runtime container. Required encoders are checked before GPU work starts, and
+codec failures return their stderr with the selected model.
+
 Receipts remain in the service root's `video-jobs/<id>`. Artifacts are under the
 selected runtime's `output/tool-<id>`: exact input frames/references, effective
 prompt, identity/default recipe hashes, settings, workflow, history, MP4, preview

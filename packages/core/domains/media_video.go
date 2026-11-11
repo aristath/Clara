@@ -158,8 +158,7 @@ func (x *executionRuntime) renderVideo(ctx context.Context, job *j.Object) (any,
 			return cancelledResult, nil
 		}
 		if submission == nil {
-			input := objectValue(job.Get("args")).Copy()
-			input.Del("parameters")
+			input := objectValue(job.Get("args")).Without("parameters")
 			input.Set("id", id)
 			if _, err := x.handler.toolString(input, "prompt", true); err != nil {
 				return nil, err
@@ -238,7 +237,7 @@ func (x *executionRuntime) renderVideo(ctx context.Context, job *j.Object) (any,
 			}
 			var unknown *conversations.JobOutcomeUnknown
 			if !errors.As(err, &unknown) {
-				return nil, err
+				return nil, fmt.Errorf("Video request for model %s failed: %w", stringValue(input.Get("model")), err)
 			}
 		}
 	}
@@ -456,12 +455,19 @@ func (x *executionRuntime) completeVideo(ctx context.Context, job, status, origi
 		return nil, nil
 	}
 	if status.Get("status") != "succeeded" {
+		model := stringValue(status.Get("model"))
+		if model == "" {
+			model = stringValue(objectValue(job.Get("args")).Get("model"))
+		}
+		if model == "" {
+			model = "not reported"
+		}
 		detail := status.Get("error")
 		if detail == nil {
 			detail = "No details"
 		}
-		text, err := h.llmString("tool_results.video.failed", map[string]any{"id": id, "status": status.Get("status"), "error": detail})
-		return j.New("ok", false, "text", text, "data", j.New("video_job_id", id, "cancelled", status.Get("status") == "cancelled", "outcomeUnknown", status.Get("status") == "unknown")), err
+		text, err := h.llmString("tool_results.video.failed", map[string]any{"id": id, "model": model, "status": status.Get("status"), "error": detail})
+		return j.New("ok", false, "text", text, "data", j.New("video_job_id", id, "model", model, "cancelled", status.Get("status") == "cancelled", "outcomeUnknown", status.Get("status") == "unknown")), err
 	}
 	result := objectValue(status.Get("result"))
 	path, valid := result.Get("video_path").(string)

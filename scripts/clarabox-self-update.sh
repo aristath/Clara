@@ -41,7 +41,7 @@ else
 fi
 
 echo "--- [$(date +%T)] toolbox dnf upgrade ---"
-if [ "$toolbox_trust_ready" -eq 1 ] && cexec_root 'dnf -y upgrade --refresh && dnf -y install poppler-utils' && refresh_toolbox_trust; then
+if [ "$toolbox_trust_ready" -eq 1 ] && cexec_root 'dnf -y upgrade --refresh && dnf -y install poppler-utils libavcodec-freeworld' && refresh_toolbox_trust; then
 	echo "[toolbox] dnf upgrade, runtime dependencies, and CA trust refresh OK"
 else
 	echo "[toolbox] dnf upgrade skipped or FAILED"

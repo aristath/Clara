@@ -17,6 +17,44 @@ spec.loader.exec_module(video)
 
 
 class VideoTests(unittest.TestCase):
+    def test_codec_failure_retains_the_actual_diagnostic(self):
+        failure = subprocess.CalledProcessError(8, ["ffmpeg"], stderr="Unknown encoder 'libx264'\n")
+        with (
+            patch.object(video.subprocess, "run", side_effect=failure),
+            self.assertRaisesRegex(RuntimeError, "status 8: Unknown encoder 'libx264'"),
+        ):
+            video.run_codec(["ffmpeg"], timeout=15)
+
+    def test_missing_export_codec_fails_before_gpu_work_and_retains_the_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service = video.VideoService(Path(tmp))
+            (service.jobs_dir / "job-1").mkdir()
+            video.atomic_json(
+                service.jobs_dir / "job-1" / "job.json", {"id": "job-1", "status": "queued"}
+            )
+            with (
+                patch.object(video.shutil, "which", return_value="/usr/bin/tool"),
+                patch.object(
+                    video, "run_codec", return_value=" V..... libopenh264 H.264\n A..... aac AAC\n"
+                ),
+                patch.object(video, "workflow") as workflow,
+            ):
+                service.generate(self.settings())
+            workflow.assert_not_called()
+            job = service.get("job-1")
+            self.assertEqual(job["status"], "failed")
+            self.assertIn("libx264", job["error"])
+            self.assertIn("No GPU render was started", job["error"])
+
+    def test_silent_video_does_not_require_an_audio_encoder(self):
+        with (
+            patch.object(video.shutil, "which", return_value="/usr/bin/tool"),
+            patch.object(video, "run_codec", return_value=" V..... libx264 H.264\n"),
+        ):
+            video.check_export_tools(False)
+            with self.assertRaisesRegex(RuntimeError, "aac"):
+                video.check_export_tools(True)
+
     def test_delete_removes_video_render_frames_references_and_job_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
