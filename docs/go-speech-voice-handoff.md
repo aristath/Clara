@@ -1,7 +1,7 @@
 # Native speech and voice application
 
-M5.5 implementation candidate. Integration, final reviews and production release
-are pending; this document does not mark the roadmap item complete.
+M5.5 is complete. Runtime `fbaa3a8c2fcc468918d404bf6526e2873234b465` was
+integrated, pushed, built and verified on `clara.local` on 2026-11-11.
 
 TS reference: `004db8c191f0c73fe74cd767a14600af7129b992`.
 
@@ -80,12 +80,30 @@ All providers and devices in automated checks are controlled; no live inference
 or production microphones, speakers or lighting are used.
 
 The workstation checks passed across full runs and affected corrections: native
-race/vet checks for every Go module; the application suite and corrected native
-boundary tests; application/shared TypeScript checks; lint and documentation
-checks. Browser validation passed 166 checks (one pre-existing fixture skip).
-Committed main `0366a00a` was integrated. Checks for its video changes and final
-source review remain separate from production release.
+race/vet checks for every Go module, filesystem checks, 2,689 current application
+checks, application/shared TypeScript checks, lint and documentation checks.
+Browser validation passed 166 checks (one pre-existing fixture skip). Meaningful
+speech/display assertions moved to native tests before their TS wrappers were
+removed. Corrected affected checks include their cancellation and late-result
+behavior; no source skips or relaxed deadlines were added.
 
-Final integrated review, complete check results, release revision, one brief
-read-only production verification and task cleanup must be recorded here before
-marking M5.5 complete.
+Implementation commit `4152f0f5` and integration commit `fbaa3a8c` passed the normal
+format, lint, type, documentation and production-build hooks. Four reviews were
+clear on unchanged integrated tree `ae1cd280a2f771ebaba45aefd0079234a3dedb52`:
+TS functionality, isolated correctness/recovery, holistic integration and
+simplification. This includes committed video changes through `0366a00a` and
+image changes through `d32ea4cf`; their affected integration checks passed.
+
+## Production release
+
+The committed runtime was built and activated after accepted work settled.
+Original opaque filesystem/domain observations and authentication guards were
+restored before Core startup. Customized workflows, device settings, service
+overrides and independent services were preserved.
+
+One brief final verification passed for the exact loaded Core/execution artifacts,
+remaining Node helper, authenticated health, reopened chat admission and served
+shell/client assets. Native audio was initialized with zero active operations and
+streams; the retired audio worker process and binary were absent. Authenticated
+device/listener reads verified availability. No inference, recording or playback
+was triggered. Runtime probing stopped after success.

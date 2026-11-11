@@ -424,11 +424,19 @@ timers only after their effect endpoints and state owners are ready.
       by the user's explicit product decision; its tools, workers, settings and
       build dependency have been removed. Preserve stored memory data and accepted
       historical work. Do not recreate the retired engine or its maintenance scheduler.
-- [ ] **M5.5** Move speech parameters/modes, batches, partial clips, references,
+- [x] **M5.5** Move speech parameters/modes, batches, partial clips, references,
       WAV/base64 handling and playback coordination. Remove unnecessary Go → Node
       PCM → Go round trips. Move voice focus, listener lifecycle, recording,
       transcription delivery, authenticated audio routes and voice-command submission.
-      Implementation and qualification in progress; reference `004db8c191f0c73fe74cd767a14600af7129b992`.
+      Complete 2026-11-11: runtime `fbaa3a8c` is integrated,
+      pushed, built, deployed and verified; TS reference `004db8c1`.
+      Four reviews clear on integrated tree `ae1cd280`; native race/vet/filesystem,
+      2,689 application and 166 browser checks passed across full/affected runs,
+      with normal type/lint/docs/build hooks and Node-absent Core-loss recovery.
+      One read-only artifact/health/admission/audio/device/listener/asset proof
+      passed. Original opaque/auth/calendar observations, Songya and overrides
+      were preserved.
+      [Ownership, checks and release proof](go-speech-voice-handoff.md).
 - [ ] **M5.6** Move sounds/breathing/lighting application choices, settings,
       lifecycle and shutdown coordination around existing native implementations.
       Preserve one owner of physical playback, capture and hardware resources.
@@ -570,7 +578,7 @@ release record; this document should remain a usable checklist.
 | M4.3 | Complete | `c3e92133` | Native race, application and browser checks | Native preparation helpers for image, video, references and identity |
 | M4.4 | Complete; M4.5 pending | `eb0b41e1` | Native race, application and browser checks | Frozen generation, public regeneration, publication and recovery |
 | M4.5 / M4 exit | Complete | `5a13d838` | Native race, application and browser checks | Retained native execution, queue supervision, publication and recovery |
-| M5                   | M5.1–M5.4 complete; M5.5–M5.10 open                                             | `02b05eaf` (M5.4)                                          | Four clean reviews on `817e19cc`; native race/vet, 2,809 application and 166 browser checks across full/affected runs; Node-unavailable Core-loss recovery | One artifact/health/admission/memory/context/asset proof; opaque/auth/calendar guards and accepted work preserved                     |
+| M5                   | M5.1–M5.5 complete; M5.6–M5.10 open                                             | `fbaa3a8c` (M5.5)                                          | Four clean reviews on `ae1cd280`; native race/vet/filesystem, 2,689 application and 166 browser checks across full/affected runs; Node-unavailable Core-loss recovery | One artifact/health/admission/audio/device/listener/asset proof; original opaque/auth/calendar observations and accepted work preserved |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
 
