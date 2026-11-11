@@ -222,6 +222,7 @@ func (h *Handler) Close() {
 	h.executionDraining.Store(true)
 	h.executionDrainHost = ""
 	h.executionAdmission.Unlock()
+	soul := h.stopSoul(true)
 	h.stopThinking(true)
 	h.detachAutomations()
 	h.stopCalendarSync()
@@ -249,6 +250,9 @@ func (h *Handler) Close() {
 	}
 	cancel()
 	h.cancel()
+	if soul != nil {
+		soul.workers.Wait()
+	}
 	if h.notificationDone != nil {
 		<-h.notificationDone
 	}

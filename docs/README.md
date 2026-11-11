@@ -35,6 +35,7 @@ current feature guide and inspect the actual operation's result.
 - [Architecture](architecture.md) — runtime boundaries and source owners.
 - [Go migration roadmap](go-migration-roadmap.md) — ordered TODOs, ownership handoffs, and release gates for the full application migration.
 - [Thinking runtime handoff](go-thinking-runtime-handoff.md) — M5.2 native autonomy, follow-ups and private thoughts; qualification in progress.
+- [SOUL runtime handoff](go-soul-runtime-handoff.md) — M5.3 daily/manual reviews, retained model/MAGI execution and publication recovery.
 - [JavaScript execution handoff](go-javascript-handoff.md) — script inventory, native engine boundary and qualification status.
 - [Playbook execution handoff](go-playbook-execution-handoff.md) — M4.1 ownership, callback migration and qualification status.
 - [Bundled helper handoff](go-playbook-helpers-handoff.md) — M4.3 native preparation, customized copies and qualification status.

@@ -26,7 +26,7 @@ import { ensureAutonomySession } from "./sessions.test-support"
 import { FileChatStore } from "../chat/file-store"
 import { runWithUserContext, currentUserId, DEFAULT_USER_ID } from "../core/users"
 import { parseWorkflow } from "../tools/workflows/spec"
-import { parseMagiVote } from "../instructions/magi"
+import { workflowCall } from "../tools/workflows/engine"
 import { nativeWorkflowFixture } from "../tools/workflows/test-support"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
@@ -546,7 +546,10 @@ for (const phase of ["before", "after"]) {
 			limit: 1,
 		})
 		fault("workflow", "", phase)
-		expect(parseMagiVote("VOTE: approve\nREASONING: Kept.")).toEqual({ vote: "approve", reasoning: "Kept." })
+		expect(workflowCall("vote", { text: "VOTE: approve\nREASONING: Kept." })).toEqual({
+			vote: "approve",
+			reasoning: "Kept.",
+		})
 		expect(existsSync(native.fault)).toBe(false)
 	})
 }

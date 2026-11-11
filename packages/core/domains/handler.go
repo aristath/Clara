@@ -31,6 +31,9 @@ import (
 )
 
 type Handler struct {
+	soulMu                     sync.Mutex
+	soul                       *soulRuntime
+	soulRequestMu              sync.Mutex
 	voiceMu                    sync.Mutex
 	voiceWake                  chan struct{}
 	thinkingMu                 sync.Mutex

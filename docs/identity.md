@@ -118,28 +118,48 @@ new profiles start with the seed, not a copy of another user's personal identity
 
 ## Daily reaction-driven update
 
-[soul/update.ts](../src/lib/server/soul/update.ts) runs in-process at 03:00 local
-process time. It is enabled unless `soulUpdate.enabled` is explicitly false.
-The scheduler reviews login profiles independently, without a duplicate internal
-SOUL review. Manual updates targeting `clara` use its private reactions and edit only the
-subconscious collection. A
-failed profile does not prevent the remaining profiles from being reviewed.
+[Go SOUL runtime](../packages/core/domains/soul_runtime.go) owns the daily
+03:00 process-local schedule, manual updates, model/MAGI execution and recovery.
+It is enabled unless `soulUpdate.enabled` is explicitly false. The current
+schedule defines a daily trigger, with no additional maintenance window or idle
+gate. Explicit manual commands do not consult scheduler enablement.
+Login profiles are discovered for each cycle and deduplicated. Healthy profiles
+continue independently when another profile needs repair. Manual updates targeting
+`clara` use its private reactions and edit only the subconscious collection.
 
 At least 100 unprocessed reactions belonging to the profile are required; up to
-200 are fetched with context. The pipeline summarizes patterns, judges whether
-change is warranted, asks MAGI to approve the brief, and reviews at most five
-drafts. Drafts are complete logical JSON definitions for the proposing voice:
-all its modules and available ordered compositions are supplied to draft and
-review steps. The other voice's identity is preserved unchanged. Invalid definitions are
-returned as draft feedback before MAGI review, and cannot be published. A
-successful final review needs `TALLY: 3/3`. Saving creates an identity
-revision and verifies read-back. A superseded draft remains in the run log and
-its reactions stay pending for a later review. Other processed terminal outcomes
-mark only that profile's reactions processed; below-threshold work does not.
+200 are selected with context by the conversation owner. The pipeline summarizes
+patterns, judges whether change is warranted, asks MAGI to approve the brief and
+reviews at most five drafts. Drafts contain complete logical module definitions
+and ordered compositions for the proposing voice. Other voices and unused modules
+remain intact. Invalid definitions return as draft feedback before MAGI review.
+A successful review needs `TALLY: 3/3`.
 
-Prompts live under [data/soul](../data/soul); the job uses current [file-based device LLM
-settings](device-settings.md), including the normal defaults and recovery behavior. It has a one-hour deadline per review and writes detailed
-[run logs](run-logging.md). The manual command
-`node scripts/run-soul-update.mjs --user <profile-id>` uses the same scoped pipeline.
-It changes real identity/reaction state and is not a read-only diagnostic.
-The reactions helper likewise requires `--user <profile-id>`.
+The identity owner publishes with the original expected version and verifies
+read-back. Identity conflicts and infrastructure failures leave reactions pending.
+No-change, rejected, exhausted and successful reviews acknowledge only the original
+reviewed reaction observations; newer reactions stay pending.
+
+Prompts remain under [data/soul](../data/soul). The pipeline snapshots device LLM
+settings and has a one-hour deadline per review. Native activity reports started,
+finished and failed reviews. Existing execution-host continuations retain requests,
+returned outcomes, prepared identity publications and reaction guards across Core
+replacement; recovery does not resubmit accepted model/MAGI work. Full quiescence
+stops admission and drains accepted work. Core replacement detaches observers.
+
+The native operator command addresses the running Core owner over its private
+Unix socket. It never opens a second store or falls back to offline execution:
+
+```sh
+.bin/clara-soul update --user <profile-id>
+.bin/clara-soul count --user <profile-id> --threshold 100
+.bin/clara-soul list --user <profile-id> --limit 200
+.bin/clara-soul mark --user <profile-id> < reviewed-reactions.json
+.bin/clara-soul inspect --user <profile-id>
+```
+
+Update and mark change real identity/reaction state. Use `--id <invocation-id>`
+to reconnect to an unacknowledged command after a transport failure; retain the
+reported ID. Ctrl-C explicitly cancels that invocation. Terminal results remain
+with the owner until the command receives and acknowledges them. `inspect` reports
+schedule/admission metadata without triggering a review or consuming reactions.

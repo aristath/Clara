@@ -162,7 +162,7 @@ func (h *Handler) thinkingFrames(ctx context.Context, kind string) ([]*j.Object,
 	return frames, nil
 }
 
-func (h *Handler) retainThinking(ctx context.Context, frame *j.Object) error {
+func (h *Handler) retainBackground(ctx context.Context, frame *j.Object) error {
 	if err := h.rememberObservations(ctx); err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func (h *Handler) retainThinking(ctx context.Context, frame *j.Object) error {
 // stays in its existing opaque continuation until all local publication settles.
 func (h *Handler) runThinking(ctx context.Context, frame *j.Object) error {
 	user, id := stringValue(frame.Get("user")), stringValue(frame.Get("runId"))
-	if err := h.retainThinking(ctx, frame); err != nil {
+	if err := h.retainBackground(ctx, frame); err != nil {
 		return err
 	}
 	if frame.Get("phase") == "autonomy-begin" {
@@ -183,7 +183,7 @@ func (h *Handler) runThinking(ctx context.Context, frame *j.Object) error {
 			return err
 		}
 		frame.Set("phase", "autonomy-append")
-		if err := h.retainThinking(ctx, frame); err != nil {
+		if err := h.retainBackground(ctx, frame); err != nil {
 			return err
 		}
 	}
@@ -204,7 +204,7 @@ func (h *Handler) runThinking(ctx context.Context, frame *j.Object) error {
 		frame.Set("body", j.New("sessionId", frame.Get("sessionId"), "messages", messages))
 		frame.Del("prompt")
 		frame.Set("phase", "start")
-		if err := h.retainThinking(ctx, frame); err != nil {
+		if err := h.retainBackground(ctx, frame); err != nil {
 			return err
 		}
 	}
@@ -218,7 +218,7 @@ func (h *Handler) runThinking(ctx context.Context, frame *j.Object) error {
 			return err
 		}
 		frame.Set("phase", "wait")
-		if err := h.retainThinking(ctx, frame); err != nil {
+		if err := h.retainBackground(ctx, frame); err != nil {
 			return err
 		}
 	}
@@ -238,7 +238,7 @@ func (h *Handler) runThinking(ctx context.Context, frame *j.Object) error {
 		}
 		frame.Set("result", state.Copy())
 		frame.Set("phase", "complete")
-		if err := h.retainThinking(ctx, frame); err != nil {
+		if err := h.retainBackground(ctx, frame); err != nil {
 			return err
 		}
 	}

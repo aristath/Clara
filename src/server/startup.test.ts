@@ -4,7 +4,6 @@ const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
 	drainPlaybooks: vi.fn(),
 	stopCompaction: vi.fn(),
-	stopSoul: vi.fn(),
 	stopHeartbeat: vi.fn(),
 	stopRuns: vi.fn(),
 	stopJobs: vi.fn(),
@@ -25,7 +24,6 @@ vi.mock("$lib/server/chat/compaction-service", () => ({
 	startChatCompaction: vi.fn(),
 	stopChatCompaction: mocks.stopCompaction,
 }))
-vi.mock("$lib/server/soul/update", () => ({ startSoulUpdate: vi.fn(), stopSoulUpdate: mocks.stopSoul }))
 vi.mock("$lib/server/observability/activity", () => ({
 	startActivityHeartbeat: vi.fn(),
 	stopActivityHeartbeat: mocks.stopHeartbeat,

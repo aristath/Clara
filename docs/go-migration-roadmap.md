@@ -403,6 +403,7 @@ timers only after their effect endpoints and state owners are ready.
 - [ ] **M5.3** Move SOUL daily/reaction/MAGI orchestration, model requests and
       publication. Retain current user timezone, permitted maintenance windows and
       idle requirements; test scheduling outside the allowed window and after restart.
+      Implementation and qualification in progress; reference `3ff984642f5da18bbf4b357e779c2c486419722d`.
 - [ ] **M5.4** Move Songya clients and automatic recall/context integration.
       Songya owns query and record embeddings. The legacy memory engine is retired
       by the user's explicit product decision; its tools, workers, settings and

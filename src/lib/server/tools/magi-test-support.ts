@@ -1,9 +1,10 @@
-import type { AgentRunOpts } from "./types"
 import { modelTestEndpoint } from "../llm/http-test-support"
+
+export interface MagiReviewOptions { agent?: string }
 
 /** Controlled provider for the real native MAGI workflow. Review policy stays
  * with its canonical owner; only the four model responses are supplied here. */
-export async function magiTestModel(review: (prompt: string, opts?: AgentRunOpts) => Promise<string>) {
+export async function magiTestModel(review: (prompt: string, opts?: MagiReviewOptions) => Promise<string>) {
 	let verdict: Promise<string> | undefined
 	const baseURL = await modelTestEndpoint(async (url, init) => {
 		if (!init?.body)

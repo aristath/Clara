@@ -96,8 +96,8 @@ when it is absent. The E2E setup and service stubs are in the configuration and
 individual fixtures; unit/E2E tests are not proof of a live production model or phone.
 
 [lefthook.yml](../lefthook.yml) runs formatters, documentation checks, lint,
-type checks, build, unit tests, and browser E2E serially when the staged file globs
-apply. Rust/Python have their own checks. `npm ci` installs hooks through `prepare`.
+and type/build checks serially when the staged file globs apply. Behavioral
+suites run explicitly through `npm run verify`, once per completed change. Rust/Python have their own checks. `npm ci` installs hooks through `prepare`.
 For Markdown-only changes, run documentation/format checks; runtime changes need
 the applicable full gate. Do not run repository-wide fixing formatters merely to
 format one document, because they also modify other languages and files.
@@ -111,8 +111,9 @@ Pairing and tunnel forwarding are owned by [mobile access](../src/lib/server/mob
 ## Maintenance helpers
 
 Chat recall searches Markdown directly; there is no chat embedding indexer.
-Soul/reaction scripts operate on real stored user data. Their existence is not a reason to run
-them during an ordinary code check.
+`.bin/clara-soul update|mark --user <id>` changes real stored identity/reaction
+data through the running Go owner. Do not run these commands during an ordinary
+code check. `count`, `list` and `inspect` are read-only; see [identity](identity.md#daily-reaction-driven-update).
 
 `npm run eval:playbook -- <id>` calls the authenticated playbook validation route.
 It validates the definition without running its steps or model calls. It needs a

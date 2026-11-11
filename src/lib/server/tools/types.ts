@@ -30,18 +30,6 @@ export interface ToolResult {
 	})[]
 }
 
-export interface AgentRunOpts {
-	reasoningEffort?: string
-	agent?: string
-	systemPrompt?: string
-	signal?: AbortSignal
-	parentSessionId?: string
-	parentJobId?: string
-	parentIteration?: number
-	profile?: ToolPermissionProfileId
-	workspace?: string
-}
-
 export interface ToolPublication {
 	name: string
 	callId: string

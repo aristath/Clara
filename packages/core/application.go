@@ -104,5 +104,6 @@ func (a *Application) StartBackgroundServices() {
 	a.domains.StartAutomations()
 	a.domains.StartCalendarSync()
 	a.domains.StartThinking()
+	a.domains.StartSoul()
 	a.domains.StartPlaybooks()
 }

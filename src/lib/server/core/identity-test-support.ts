@@ -1,12 +1,34 @@
 import type { Identity, IdentityTarget, IdentityVersion, SoulDefinition } from "@clara/shared"
 import { domainAPI } from "../../../server/test-domain-api.ts"
 import { currentUserId } from "./users.ts"
-import { identityCall } from "./identity-engine.ts"
-import { readIdentity } from "./identity.ts"
+import { identityCall, identityMutation } from "./identity-engine.ts"
 
 export * from "./identity.ts"
 
 export { domainAPI }
+
+export function readIdentity(target: IdentityTarget, userId = currentUserId()): IdentityVersion | null {
+	return identityCall("read", { target }, userId)
+}
+
+export async function saveIdentity(
+	target: IdentityTarget,
+	content: string,
+	expectedVersion: number,
+	userId = currentUserId(),
+	force = false,
+): Promise<IdentityVersion> {
+	return identityMutation("save", { target, content, expected: expectedVersion, force }, userId)
+}
+
+export async function saveSoulDefinition(
+	value: SoulDefinition,
+	expectedVersion: number,
+	userId = currentUserId(),
+	force = false,
+): Promise<IdentityVersion> {
+	return identityMutation("save-definition", { definition: value, expected: expectedVersion, force }, userId)
+}
 
 export async function restoreIdentity(
 	target: IdentityTarget,

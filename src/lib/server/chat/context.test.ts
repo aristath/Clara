@@ -58,7 +58,9 @@ beforeEach(async () => {
 	await event.createItem({ title: "Near-now event.", at: new Date(Date.now() + 3600000).toISOString() })
 	const prepare = nativeFrames.prepareSystemContext
 	vi.spyOn(nativeFrames, "prepareSystemContext").mockImplementation(async (input) => {
-		const identity = await vi.importActual<typeof import("../core/identity")>("../core/identity")
+		const identity = await vi.importActual<typeof import("../core/identity-test-support")>(
+			"../core/identity-test-support",
+		)
 		for (const target of ["soul", "user"] as const) {
 			const before = identity.readIdentity(target)
 			if (target === "soul") {

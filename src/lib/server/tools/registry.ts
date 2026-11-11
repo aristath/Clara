@@ -9,7 +9,7 @@ import { toolContextData, toolRegistry } from "./native-registry"
 import { invokeNativeTool, acknowledgeNativeTool } from "./jobs/service"
 import type { ToolContext, ToolPublication, ToolResult } from "./types"
 
-export type { AgentRunOpts, ToolContext, ToolPublication, ToolResult } from "./types"
+export type { ToolContext, ToolPublication, ToolResult } from "./types"
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	return toolRegistry("definitions", { context: toolContextData(ctx) })

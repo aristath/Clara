@@ -63,6 +63,11 @@ func (o *physicalObservations) observe(input *j.Object) *j.Object {
 	}
 	lookup := stringValue(q.Get("lookupCall"))
 	if lookup == "" {
+		if id := stringValue(q.Get("cancelSoul")); id != "" {
+			if frame := objectValue(o.active.Get(id)); frame.Get("domain") == "soul-runtime" {
+				frame.Set("cancelled", true)
+			}
+		}
 		if source := objectValue(q.Get("source")); source != nil {
 			o.state.Set("source", source.Copy().Merge(objectValue(o.state.Get("source"))))
 		}
@@ -97,6 +102,9 @@ func (o *physicalObservations) observe(input *j.Object) *j.Object {
 		if next := objectValue(q.Get("pending")); next != nil {
 			if id, ok := next.Get("callId").(string); ok {
 				previous := objectValue(o.active.Get(id))
+				if previous.Get("domain") == "soul-runtime" && previous.Get("cancelled") == true {
+					next.Set("cancelled", true)
+				}
 				if next.Get("domain") == "chat-runtime" {
 					key := string(j.Encode([]any{next.Get("user"), next.Get("runId")}))
 					live := objectValue(o.live.Get(key))

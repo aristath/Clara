@@ -51,11 +51,8 @@ retains the draft for correction. Already-published work continues reconciliatio
 Run `npm run identity:check` for native race tests and vet. Core links this
 package directly.
 
-`testdata/predecessor.json` captures 52 operations from the TypeScript implementation
-at `98ef4649`, using a fixed clock and isolated synthetic profiles. Its replay
-compares returned results, errors and complete final revision files. Native and
-integration checks also cover concurrent writers, damaged history, private voice
-isolation and repeated connection and owner interruptions before and after publication.
+Current native tests cover concurrent writers, damaged history, private voice
+isolation, cancellation and owner replacement before and after publication.
 
 ## Presence
 
@@ -86,9 +83,8 @@ migration is introduced. Unusable empty history page sizes use the ordinary
 default instead of the predecessor's empty-page TypeError; context zero still
 intentionally excludes saved entries.
 
-`testdata/presence-predecessor.json` captures the actual TypeScript predecessor's
-results and final Markdown bytes. Integration checks cover owner replacement and lost replies, concurrent duplicates, foreign storage trees,
-Unicode, paging, caller ownership and healthy work during recovery.
+Current native checks cover owner replacement, lost replies, concurrent duplicates,
+foreign storage trees, Unicode, paging, caller ownership and healthy work during recovery.
 
 ## SOUL proposals
 
@@ -98,12 +94,6 @@ views and change summaries. It reuses the existing definition validator and
 publication path. Core retains authorization, actual LLM/MAGI execution and
 conflict handling; preparation cannot publish or change an identity.
 
-The 102-case proposal predecessor fixture and controlled pipeline captures come
-from TypeScript at `75328bd4`. Pipeline cases cover every terminal outcome,
-model inputs, private voice, identity conflicts, and exact canonical file hashes.
-Original pipe-defect captures are retained: large synchronous stdin could fail
-with EAGAIN, and per-buffer stdout decoding could corrupt split UTF-8. Successful
-supplemental captures execute the same original TypeScript with only its test
-harness fixing the pipe boundaries. The native path preserves the original text
-and avoids those subprocesses. Connection-loss tests verify that pure proposal
-reconnection leaves the identity and revision count unchanged.
+Go Core's SOUL runtime and interactive tools share these proposal and publication
+owners. Current controlled-provider checks cover terminal pipeline outcomes,
+private voice, identity conflicts and retained execution through replacement.

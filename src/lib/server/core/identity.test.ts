@@ -148,10 +148,10 @@ describe("file identities", () => {
 	it("publishes at most one competing edit across independent processes", async () => {
 		const { saveIdentity, readIdentity, identityDirectory } = await fresh()
 		await saveIdentity("soul", "original", 0)
-		const moduleUrl = new URL("./identity.ts", import.meta.url).href
+		const moduleUrl = new URL("./identity-engine.ts", import.meta.url).href
 		const run = (content: string) =>
 			new Promise<number | null>((resolve, reject) => {
-				const code = `import {saveIdentity} from ${JSON.stringify(moduleUrl)}; try { await saveIdentity('soul',${JSON.stringify(content)},1) } catch(e) { if(e.status===409) process.exitCode=9; else throw e }`
+				const code = `import {identityMutation} from ${JSON.stringify(moduleUrl)}; try { await identityMutation('save',{target:'soul',content:${JSON.stringify(content)},expected:1},'user-1') } catch(e) { if(e.status===409) process.exitCode=9; else throw e }`
 				const child = spawn(process.execPath, ["--input-type=module", "-e", code], {
 					env: { ...process.env, HOME: TMP_HOME, CLARA_USER_ID: "user-1" },
 					stdio: ["ignore", "ignore", "pipe"],

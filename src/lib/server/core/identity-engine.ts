@@ -31,7 +31,7 @@ function result<T>(reply: DomainReply<T>): T {
 }
 
 function request(op: string, args: Record<string, unknown>, user: string) {
-	return { ...args, domain: args.domain ?? "identity", op, user, now: Date.now() }
+	return { ...args, domain: "identity", op, user, now: Date.now() }
 }
 
 export function identityCall<T>(op: string, args: Record<string, unknown> = {}, user = currentUserId()): T {

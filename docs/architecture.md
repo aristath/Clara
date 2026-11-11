@@ -39,7 +39,7 @@ services keep their separate process lifecycles.
   available until service cleanup has settled accepted work.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
   activity heartbeat and remaining service/device adapters,
-  soul updates and remote web access once per process. It also owns their
+  and remote web access once per process. It also owns their
   shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
   then remote web access, the MCP pool, and meters close. Integrations do not install
   process exit handlers. An active automation evaluation finishes its durable outcome
@@ -97,10 +97,12 @@ Go starts before legacy and remains available until legacy finishes draining.
   runs, decisions, scheduling, and event dispatch.
 - [autonomy runtime](../packages/core/domains/thinking_runtime.go): native scheduling into durable internal chat sessions.
 - [memory](../src/lib/server/memory): Songya MCP and query clients, record browsing, and automatic context recall.
-- [soul](../src/lib/server/soul): daily reaction-driven identity review. Go conversations
-  selects and acknowledges reviewed reactions; Go identity prepares logical SOUL
-  proposals for both the daily pipeline and interactive tools. Core retains the
-  03:00 local timer, authentication, model/MAGI execution, cancellation and activity.
+- [SOUL runtime](../packages/core/domains/soul_runtime.go): Go owns daily scheduling,
+  manual commands, retained model/MAGI execution, cancellation and activity.
+  Conversations selects and acknowledges the original reaction cohort; identity
+  prepares proposals and publishes reviewed revisions through its canonical owner.
+  Full quiescence drains accepted reviews; Core replacement preserves their
+  continuations with the existing execution host.
 - [mobile](../src/lib/server/mobile): QR pairing, P-256 device proof, short-lived browser handoffs, device cookies, revocation, and HTTP/WebSocket forwarding through the existing tunnel.
 - [Go workspace files](../packages/workspace-files): the shared Files workspace and
   scratchpad owner, linked directly into Go Core. Remaining [Node file consumers](../src/lib/server/files)

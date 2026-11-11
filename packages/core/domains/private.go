@@ -52,6 +52,9 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 // Native invocation resumes enter above; their internal application step uses
 // this same domain dispatcher without recursively starting another invocation.
 func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "soul-runtime" {
+		return h.soulCall(ctx, input)
+	}
 	if input.Get("domain") == "playbook-application" {
 		return h.playbookApplication(ctx, input)
 	}
@@ -115,6 +118,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		// publication listeners are still available. A Node-only stop does not.
 		switch input.Get("command") {
 		case "quiesce-background":
+			h.stopSoul(false)
 			h.stopThinking(false)
 			h.StopAutomations()
 			h.stopCalendarSync()
@@ -123,6 +127,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 			h.StartAutomations()
 			h.StartCalendarSync()
 			h.StartThinking()
+			h.StartSoul()
 			return j.New("result", true)
 		}
 		return h.executionCall(ctx, input)
@@ -469,10 +474,6 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 				reply.Set("delay", 250)
 			}
 			return reply
-		}
-	case "soul-proposal":
-		if input.Get("op") == "prepare-proposal" {
-			return identity.RunSoulProposal(input)
 		}
 	}
 	return j.New("error", "Unknown domain operation")

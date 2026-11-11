@@ -4,18 +4,18 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import type { ToolContext, ToolPublication, AgentRunOpts } from "./types"
-import { magiTestModel } from "./magi-test-support"
+import type { ToolContext, ToolPublication } from "./types"
+import { magiTestModel, type MagiReviewOptions } from "./magi-test-support"
 
 const models = vi.hoisted(() => ({
-	review: vi.fn<(input: { prompt: string; opts?: AgentRunOpts }) => Promise<string>>(),
+	review: vi.fn<(input: { prompt: string; opts?: MagiReviewOptions }) => Promise<string>>(),
 }))
 let provider: Awaited<ReturnType<typeof magiTestModel>>
 beforeAll(async () => {
 	provider = await magiTestModel((prompt, opts) => models.review({ prompt, opts }))
 })
 const cleanup: (() => Promise<void>)[] = []
-type ReviewContext = ToolContext & { reviewModel?: (prompt: string, opts?: AgentRunOpts) => Promise<string> }
+type ReviewContext = ToolContext & { reviewModel?: (prompt: string, opts?: MagiReviewOptions) => Promise<string> }
 
 let TMP_HOME: string
 

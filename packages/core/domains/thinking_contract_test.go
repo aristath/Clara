@@ -206,7 +206,7 @@ func TestThinkingThoughtUnavailableWorkDoesNotBlockHealthySource(t *testing.T) {
 			} else {
 				// Retain a pre-admission continuation whose own publication is unavailable.
 				frame := j.New("domain", "thinking-runtime", "kind", "thought", "callId", "thought:unavailable", "user", "clara", "sessionId", broken, "runId", "unavailable", "phase", "start")
-				if err := h.retainThinking(t.Context(), frame); err != nil {
+				if err := h.retainBackground(t.Context(), frame); err != nil {
 					t.Fatal(err)
 				}
 				original := h.effect
@@ -269,7 +269,7 @@ func TestThinkingAutonomyRetainsUnavailableAdmissionAndRunsAnotherDueTopic(t *te
 		t.Fatal(err)
 	}
 	frame := j.New("domain", "thinking-runtime", "kind", "autonomy", "callId", "autonomy:pending", "user", "clara", "sessionId", "system_autonomy_generic", "runId", "pending", "phase", "autonomy-begin", "scope", j.New("kind", "generic", "userId", "clara"), "startedAt", float64(100000), "prompt", "Retain the original accepted admission")
-	if err := h.retainThinking(t.Context(), frame); err != nil {
+	if err := h.retainBackground(t.Context(), frame); err != nil {
 		t.Fatal(err)
 	}
 	original := h.effect

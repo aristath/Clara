@@ -1,13 +1,11 @@
 package core
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
-	"net/http"
+	"net/url"
 	"path/filepath"
 	"syscall"
 
@@ -45,31 +43,10 @@ func Configure(ctx context.Context, root, appRoot, command, argument, cwd string
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
 			return err
 		}
-		request, err := http.NewRequestWithContext(ctx, "POST", "http://owner/_clara/domains", bytes.NewReader(j.Encode(input)))
+		reply, err = callOwner(ctx, root, input)
 		if err != nil {
 			return err
 		}
-		request.Header.Set(ProxyOwnerHeader, "1")
-		request.Header.Set("Content-Type", "application/json")
-		client := http.Client{Transport: socketTransport(filepath.Join(root, OwnerSocketName))}
-		response, err := client.Do(request)
-		if err != nil {
-			return fmt.Errorf("Application storage is owned; configuration outcome is unconfirmed: %w", err)
-		}
-		defer response.Body.Close()
-		data, err := io.ReadAll(response.Body)
-		if err != nil {
-			return fmt.Errorf("Configuration outcome is unconfirmed: %w", err)
-		}
-		value, err := j.Decode(data)
-		if err != nil {
-			return fmt.Errorf("Configuration outcome is unconfirmed: %w", err)
-		}
-		envelope, ok := value.(*j.Object)
-		if response.StatusCode != 200 || !ok {
-			return fmt.Errorf("Configuration owner returned HTTP %d: %s", response.StatusCode, data)
-		}
-		reply, _ = envelope.Get("value").(*j.Object)
 	}
 	if reply == nil {
 		return errors.New("Configuration owner returned no result")
@@ -78,4 +55,22 @@ func Configure(ctx context.Context, root, appRoot, command, argument, cwd string
 		return fmt.Errorf("%v", reply.Get("error"))
 	}
 	return nil
+}
+
+// Operator commands always address the running mutation owner. Transport loss
+// is uncertainty, never permission to open another application store.
+func callOwner(ctx context.Context, root string, input *j.Object) (*j.Object, error) {
+	reply, err := callOwnerDomain(ctx, &url.URL{Scheme: "unix", Path: filepath.Join(root, OwnerSocketName)}, input)
+	if err != nil {
+		return nil, fmt.Errorf("Application owner outcome is unconfirmed: %w", err)
+	}
+	return reply, nil
+}
+
+func SoulCommand(ctx context.Context, root string, input *j.Object) (*j.Object, error) {
+	reply, err := callOwner(ctx, root, input.Copy().Merge(j.New("domain", "soul-runtime")))
+	if err == nil && reply.Has("error") {
+		err = errors.New(j.String(reply.Get("error")))
+	}
+	return reply, err
 }

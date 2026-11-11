@@ -86,7 +86,6 @@ type Request = OpenAI.Chat.ChatCompletionCreateParamsStreaming
 const requests: Request[] = []
 let service: typeof import("../jobs/service")
 let queue: typeof import("../../chat/message-queue")
-let runtime: typeof import("./runtime")
 let deliveryMessageId: number | undefined
 let deliveryRunId: string | undefined
 const heldRuns: ChatRun[] = []
@@ -146,7 +145,7 @@ beforeEach(async () => {
 	const address = mcp.address()
 	if (!address || typeof address === "string") throw new Error("Controlled MCP server did not listen")
 	mocks.mcpUrl = `http://127.0.0.1:${address.port}`
-	const identity = await import("../../core/identity")
+	const identity = await import("../../core/identity-test-support")
 	await identity.saveSoulDefinition(coreSoul("SOUL_MARKER"), identity.readIdentity("soul")?.version ?? 0)
 	await identity.saveIdentity("user", "USER_MARKER", identity.readIdentity("user")?.version ?? 0)
 	modelConnection = await modelTestClient(mocks.create, "test", [{ id: "test-model", context: 262144 }])
@@ -168,7 +167,6 @@ beforeEach(async () => {
 	})
 	service = await import("../jobs/service")
 	queue = await import("../../chat/message-queue")
-	runtime = await import("./runtime")
 	mocks.call.mockResolvedValue({ text: '{"value":7}', isError: false, images: [] })
 	mocks.create.mockImplementation((request: Request) => {
 		requests.push(structuredClone(request))
@@ -773,10 +771,6 @@ it("omits worker effort when the configured model has no reasoning levels", asyn
 	mocks.reasoningLevels = []
 	await dispatch("spawn_clara_agent", { prompt: "effort-disabled", reasoning_effort: "xhigh" })
 	expect(requests[0]).not.toHaveProperty("reasoning_effort")
-})
-it("forwards programmatic subagent choices through the durable worker job", async () => {
-	await runtime.runClaraAgentJob("effort-programmatic", { reasoningEffort: "medium", parentSessionId: "parent" })
-	expect(requests[0].reasoning_effort).toBe("medium")
 })
 
 it("sends only named Markdown instructions and the literal prompt to an isolated agent", async () => {

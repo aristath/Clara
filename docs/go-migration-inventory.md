@@ -499,11 +499,11 @@ Baseline inventory: startup/control tools schedule self-directed work, select sc
 
 **Target:** M5.3. **Existing owner/boundary:** identity, conversations.
 
-update/proposal/reactions retain daily timers, permitted maintenance windows, MAGI/model execution and acknowledged identity publication around native identity/reaction decisions.
-
-**Directory:** `src/lib/server/soul/`. **Files (3):**
-
-`proposal.ts`, `reactions.ts`, `update.ts`
+The native [SOUL runtime](../packages/core/domains/soul_runtime.go) now owns
+scheduling, model/MAGI execution, reaction review and identity publication around
+existing identity and conversation decisions. `.bin/clara-soul` supplies manual
+update/count/list/mark through the same running owner. The TS coordinators and
+Node maintenance scripts are removed; release verification remains tracked in M5.3.
 
 ### G28 — Songya memory
 
@@ -729,13 +729,11 @@ Pinned guacamole-1.6.0.min.js implements browser RDP interaction; retaining brow
 
 **Target:** M7.2; M5.1; M5.3–M5.4. **Existing owner/boundary:** settings, conversations, identity, Songya memory.
 
-These are operator/maintenance entries beyond index.ts: configure calendar/Songya settings, discover configured users and trigger/read SOUL review. Replace needed commands with Go-owner/API entrypoints before Node retirement; do not remove their capabilities merely because startup does not import them.
-
-**Directory:** `./`. **Files (5):**
-
-`scripts/configure-calendar-sync.mjs`,
-`scripts/configure-songya.mjs`, `scripts/configured-users.mjs`, `scripts/run-soul-update.mjs`,
-`scripts/soul-reactions.mjs`
+The remaining Node operator command is `scripts/configured-users.mjs`.
+Calendar/Songya configuration now uses `.bin/clara-configure`; SOUL update and
+reaction count/list/mark use `.bin/clara-soul`, calling the same running Go owner.
+The replaced Node commands and their TS-only SOUL callers are removed. Preserve
+these capabilities when removing the remaining application Node dependency.
 
 ### G45 — Optional evaluation/trial launchers
 

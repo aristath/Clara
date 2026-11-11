@@ -4,7 +4,7 @@ import { nativeChatModel } from "../chat/native-model-test-support"
 import { stopChatMessageQueue } from "../chat/message-queue"
 import { previewChatContext } from "../chat/context-preview"
 import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
-import { readIdentity, saveIdentity, saveSoulDefinition } from "../core/identity"
+import { readIdentity, saveIdentity, saveSoulDefinition } from "../core/identity-test-support"
 
 let model: Awaited<ReturnType<typeof nativeChatModel>>
 beforeAll(async () => {

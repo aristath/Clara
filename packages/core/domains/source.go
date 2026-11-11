@@ -106,6 +106,16 @@ func (h *Handler) restoreObservations(ctx context.Context) error {
 						return err
 					}
 					switch call.Get("domain") {
+					case "soul-runtime":
+						if publication := objectValue(call.Get("publication")); publication != nil && call.Get("published") == nil {
+							q, err := h.identityInput(user, publication)
+							if err != nil {
+								return err
+							}
+							if reply := h.identity.Retain(q); reply.Error != "" {
+								return errors.New(reply.Error)
+							}
+						}
 					case "automation-tool":
 						if scope := objectValue(call.Get("scope")); scope != nil && call.Get("prepared") != nil {
 							// Restore the existing prepared envelope before new

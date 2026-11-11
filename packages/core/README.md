@@ -295,3 +295,11 @@ original physical request. Calendar recovery confirms accepted pending writes in
 complete snapshots before acknowledging them. The application creates no parallel
 journal or scheduler. See the [handoff](../../docs/go-automation-runtime-handoff.md)
 for qualification status; the milestone remains open until integration and release.
+
+SOUL daily and manual reviews run in [the native application runtime](domains/soul_runtime.go).
+The same conversation and identity owners select/acknowledge reactions and publish
+complete reviewed definitions. Model and MAGI requests use the existing retained
+executor; prepared publications and terminal decisions survive Core replacement
+without replaying accepted work. `.bin/clara-soul` addresses this running owner
+for update/count/list/mark and read-only inspection, without a Node dependency.
+The 03:00 process-local trigger rearms on restart; admitted reviews resume.

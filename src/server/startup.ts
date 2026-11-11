@@ -11,7 +11,6 @@ import { errorMessage } from "@clara/shared"
 import { startMobileAccess, stopMobileAccess } from "$lib/server/mobile"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
-import { startSoulUpdate, stopSoulUpdate } from "$lib/server/soul/update"
 
 import { reconcileMcpPool, shutdownPool } from "$lib/server/integrations/mcp-pool"
 import { configureVoiceListener, shutdownVoiceListener } from "$lib/server/audio/voice-listener"
@@ -48,7 +47,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 		console.error("Failed to load activity heartbeat settings:", errorMessage(err))
 		startActivityHeartbeat()
 	}
-	startSoulUpdate()
 	startMobileAccess(corePort)
 }
 
@@ -67,7 +65,6 @@ export async function stopBackgroundServices(playbooksDrained: () => void): Prom
 		stopChatMessageQueue,
 		stopChatCompaction,
 		stopMemoryRecall,
-		stopSoulUpdate,
 		stopActivityHeartbeat,
 	].map(attempt)
 	const quiesced = await Promise.allSettled(quiescing)
