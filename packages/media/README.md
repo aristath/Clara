@@ -22,7 +22,11 @@ the original files open; existing byte-file symlinks remain supported.
 Deletion retains the existing canonical deletion marker and `.deletions/`
 intent until local and backend cleanup finish. Settled backends leave the existing
 intent's remaining target list; accepted cleanup retries only local acknowledgement. Shared derivatives, backend jobs
-with another media owner, and pending work retain their existing protections.
+with another media owner retain their existing protections. Explicit library
+deletion first saves its cancellation intent, cancels work using the target,
+and waits for that work to settle before removing files. Completed tool receipts
+do not block deletion. The intent also resumes cancellation after a restart or
+client disconnect. Other cleanup callers continue protecting pending work.
 Go Core discovers current conversation/action/profile references using their
 existing owners. The playbook execution host supplies its actual pending records;
 no second playbook store or reference database is created.

@@ -364,7 +364,7 @@ Deleting owned media removes its bytes and canonical metadata. It also
 removes exclusively owned derivatives: video previews and generated scene
 or narration assets. Independently referenced or reused media remains owned by
 its other users. Existing videos are recognised without
-requiring regeneration. Pending work prevents deleting an input it still uses.
+requiring regeneration.
 
 The final owner of a generated output also releases its backend job directory,
 render frames, copied reference inputs, thumbnail, reports and settings through
@@ -375,6 +375,12 @@ until their last media owner is removed.
 A pending intent in `assets/.deletions/` makes partial cleanup retryable across a
 Core restart. Core retries these intents automatically and removes each intent
 when cleanup finishes; no completed deletion history is retained.
+
+Deleting an item from the library cancels queued or running jobs and playbooks
+that use that item, including work importing its backend output. Files are
+removed after cancellation settles. This continues if the browser disconnects
+or Core restarts. Finished results waiting for delivery do not block deletion.
+Unrelated work and media owned by other users retain their normal protections.
 
 For an existing-storage audit, `scripts/audit-media-orphans.py --manifest PATH`
 creates an exact inventory of unowned files in Clara's media and render stores.

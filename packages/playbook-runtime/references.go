@@ -117,8 +117,40 @@ func (f *Files) pendingReferences() ([]any, error) {
 	}
 	sort.Strings(paths)
 	out := []any{}
+	reference := func(path string, meta *Object) error {
+		var value any
+		var err error
+		switch {
+		case strings.HasPrefix(path, "queue/"):
+			value, err = f.work(meta)
+		case strings.Contains(path, "/steps/"):
+			artifacts, failure := f.read(filepath.Dir(path)+"/artifacts.json", false)
+			value, err = meta.Copy().Merge(object(artifacts)), failure
+			if err == nil {
+				parent, failure := f.getRun(text(meta.Get("runId")))
+				if failure != nil {
+					return failure
+				}
+				if parent == nil {
+					return storageError("Pending playbook step has no readable parent", nil)
+				}
+				for _, field := range []string{"id", "playbookId", "runAsUserId"} {
+					object(value).Set(field, object(parent).Get(field))
+				}
+			}
+		default:
+			value, err = f.run(meta)
+		}
+		if err != nil {
+			return err
+		}
+		out = append(out, j.Clone(value))
+		return nil
+	}
 	for _, path := range paths {
-		out = append(out, j.Clone(values[path]))
+		if err := reference(path, values[path]); err != nil {
+			return nil, err
+		}
 	}
 	// Staging can acquire new references, but cannot release canonical protection
 	// until publication succeeds. Rollback therefore leaves cleanup guards intact.
@@ -126,7 +158,9 @@ func (f *Files) pendingReferences() ([]any, error) {
 		if recordPath.MatchString(relative) && strings.HasSuffix(relative, "/meta.json") {
 			meta := object(f.staging.Get(relative))
 			if includes(text(meta.Get("status")), "queued", "claimed", "running", "waiting") {
-				out = append(out, j.Clone(meta))
+				if err := reference(relative, meta); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

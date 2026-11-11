@@ -310,9 +310,19 @@ func (h *Handler) cancelManualExecution(ctx context.Context, p *playbookPump, re
 			}
 		}
 	}
-	rows, err := p.recordOnce("cancel", playbookRecord("cancelQueuedManualExecution", j.New("playbookId", book, "runId", id)))
+	operations := []any{playbookRecord("cancelQueuedManualExecution", j.New("playbookId", book, "runId", id))}
+	if step := stringValue(request.Get("stepId")); step != "" {
+		value, err := h.runtimeRead(ctx, p.user, "getPlaybookRunStep", id, step)
+		if err != nil {
+			return false, err
+		}
+		if record := objectValue(value); record != nil && containsString([]string{"queued", "running", "waiting", "pending"}, stringValue(record.Get("status"))) {
+			operations = append(operations, playbookRecord("upsertPlaybookRunStep", record.Copy().Merge(j.New("status", "cancelled", "error", "Cancelled", "completedAt", float64(time.Now().UnixMilli())))))
+		}
+	}
+	rows, err := p.recordOnce("cancel", operations...)
 	if err != nil {
 		return false, err
 	}
-	return aborted || rows[0] == true, nil
+	return aborted || rows[0] == true || len(rows) > 1, nil
 }

@@ -47,6 +47,7 @@ func (h *Handler) currentMediaReferences(ctx context.Context) (any, error) {
 
 func (h *Handler) mediaReferences(runs []any) (any, error) {
 	assets, seen, pending := []any{}, map[string]bool{}, []string{}
+	work := []any{}
 	collect := func(value any) {
 		text, ok := value.(string)
 		if !ok {
@@ -59,24 +60,25 @@ func (h *Handler) mediaReferences(runs []any) (any, error) {
 			}
 		}
 	}
-	action := func(record *j.Object) {
+	action := func(user string, record *j.Object) {
 		meta := objectValue(record.Get("meta"))
 		if truthy(meta.Get("archived")) || (!containsString([]string{"queued", "running", "pending"}, stringValue(meta.Get("status"))) && !(meta.Has("deliveredAt") && meta.Get("deliveredAt") == nil)) {
 			return
 		}
 		collect(record)
+		if !containsString([]string{"queued", "running", "pending"}, stringValue(meta.Get("status"))) {
+			return
+		}
 		pending = append(pending, string(j.Encode(record)))
+		work = append(work, j.New("kind", "job", "user", user, "record", meta, "references", string(j.Encode(record))))
 	}
-	read := func(path string, pendingFile bool) error {
+	read := func(path string) error {
 		data, err := storage.ReadRegularFile(path)
 		if err != nil {
 			return err
 		}
 		text, _ := unicode.UTF8.NewDecoder().String(string(data))
 		collect(text)
-		if pendingFile {
-			pending = append(pending, text)
-		}
 		return nil
 	}
 	var walk func(string, func(string) error, map[string]bool) error
@@ -112,7 +114,7 @@ func (h *Handler) mediaReferences(runs []any) (any, error) {
 	}
 	document := func(path string) error {
 		if strings.HasSuffix(path, ".json") || strings.HasSuffix(path, ".md") {
-			return read(path, false)
+			return read(path)
 		}
 		return nil
 	}
@@ -145,7 +147,7 @@ func (h *Handler) mediaReferences(runs []any) (any, error) {
 			actions := func(value any) {
 				records := objectValue(value)
 				for _, key := range records.Keys() {
-					action(objectValue(records.Get(key)))
+					action(user.Name(), objectValue(records.Get(key)))
 				}
 			}
 			actions(chat.Get("actions"))
@@ -184,7 +186,7 @@ func (h *Handler) mediaReferences(runs []any) (any, error) {
 				if err != nil {
 					return err
 				}
-				action(record)
+				action(user.Name(), record)
 			}
 			return nil
 		}, nil); err != nil {
@@ -216,31 +218,46 @@ func (h *Handler) mediaReferences(runs []any) (any, error) {
 			return nil, err
 		}
 	}
-	ids := []string{}
+	runWork := []*j.Object{}
 	for _, item := range runs {
 		row := objectValue(item)
+		kind, user := "playbook", stringValue(row.Get("runAsUserId"))
 		if row.Get("toolInvocation") != nil {
 			// Retained tool inputs and accepted outputs are live references.
 			// Catalogue/security checkpoints describe unrelated records too;
 			// they must never pin the entire observed library against deletion.
 			row = row.Without("source", "observation", "agenda", "media", "conversation", "sessionSummaries")
 			item = row
+			kind, user = "tool", stringValue(objectValue(row.Get("toolInvocation")).Get("user"))
+			if row.Get("completed") != nil || row.Get("mediaDeletionOwner") != nil {
+				collect(item)
+				continue
+			}
 		}
 		text := string(j.Encode(item))
 		collect(text)
-		pending = append(pending, text)
-		for _, key := range []string{"id", "runId"} {
-			if id, ok := row.Get(key).(string); ok {
-				ids = append(ids, id)
-			}
-		}
+		runWork = append(runWork, j.New("kind", kind, "user", user, "record", row, "references", text))
 	}
-	if len(ids) > 0 {
+	if len(runWork) > 0 {
 		if err := walk(filepath.Join(playbooks, "artifacts"), func(path string) error {
-			if strings.HasSuffix(path, ".json") {
-				for _, id := range ids {
-					if strings.Contains(path, id) {
-						return read(path, true)
+			if !strings.HasSuffix(path, ".json") {
+				return nil
+			}
+			var data []byte
+			for _, item := range runWork {
+				row := objectValue(item.Get("record"))
+				for _, key := range []string{"id", "runId"} {
+					if id := stringValue(row.Get(key)); id != "" && strings.Contains(path, id) {
+						if data == nil {
+							var err error
+							data, err = storage.ReadRegularFile(path)
+							if err != nil {
+								return err
+							}
+							collect(string(data))
+						}
+						item.Set("references", stringValue(item.Get("references"))+"\n"+string(data))
+						break
 					}
 				}
 			}
@@ -249,8 +266,12 @@ func (h *Handler) mediaReferences(runs []any) (any, error) {
 			return nil, err
 		}
 	}
+	for _, item := range runWork {
+		pending = append(pending, stringValue(item.Get("references")))
+		work = append(work, item)
+	}
 	if err := h.media.Prepare(media.Record{"usersDirectory": users}); err != nil {
 		return nil, err
 	}
-	return j.New("assets", assets, "pending", strings.Join(pending, "\n")), nil
+	return j.New("assets", assets, "pending", strings.Join(pending, "\n"), "work", work), nil
 }

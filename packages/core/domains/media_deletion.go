@@ -99,6 +99,11 @@ func settleMediaDeletion(ctx context.Context, id string, save func() error) erro
 
 func (x *executionRuntime) finishMediaDeletion(ctx context.Context, user string, deletion *media.Deletion, observeOnly bool) error {
 	h := x.handler
+	if deletion.CancelPending && !observeOnly {
+		if err := x.cancelMediaWork(ctx, deletion); err != nil {
+			return err
+		}
+	}
 	refs, err := h.currentMediaReferences(ctx)
 	if err != nil {
 		return err
@@ -172,6 +177,10 @@ func (h *Handler) startMediaDeletion(x *executionRuntime, user string, deletion 
 }
 
 func (h *Handler) deleteMediaFiles(ctx context.Context, user, id string, frame *j.Object) (bool, error) {
+	return h.deleteMediaFilesPolicy(ctx, user, id, frame, false)
+}
+
+func (h *Handler) deleteMediaFilesPolicy(ctx context.Context, user, id string, frame *j.Object, cancelPending bool) (bool, error) {
 	var deletion *media.Deletion
 	observeOnly := false
 	if frame.Get("mediaDeletionOwner") == user && frame.Get("mediaDeletionRecord") != nil {
@@ -218,7 +227,7 @@ func (h *Handler) deleteMediaFiles(ctx context.Context, user, id string, frame *
 		}
 	}
 	if deletion == nil {
-		value, err := h.mediaRun(ctx, user, "begin-delete", media.Record{"id": id, "references": plainMedia(refs), "usersDirectory": filepath.Join(h.root, "users")})
+		value, err := h.mediaRun(ctx, user, "begin-delete", media.Record{"id": id, "cancelPending": cancelPending, "references": plainMedia(refs), "usersDirectory": filepath.Join(h.root, "users")})
 		if err != nil || value == nil {
 			return false, err
 		}
@@ -250,12 +259,12 @@ func (h *Handler) deleteMediaFiles(ctx context.Context, user, id string, frame *
 }
 
 func (h *Handler) deleteLibraryMedia(ctx context.Context, user, id string, frame *j.Object) (bool, error) {
-	deleted, err := h.deleteMediaFiles(ctx, user, id, frame)
+	deleted, err := h.deleteMediaFilesPolicy(ctx, user, id, frame, true)
 	if deleted || err != nil || user != h.defaultUser || user == "clara" {
 		return deleted, err
 	}
 	if frame.Get("mediaDeletionOwner") == "clara" {
-		return h.deleteMediaFiles(ctx, "clara", id, frame)
+		return h.deleteMediaFilesPolicy(ctx, "clara", id, frame, true)
 	}
 	visible, err := h.mediaRun(ctx, user, "visible", media.Record{"id": id})
 	if err != nil {
@@ -263,7 +272,7 @@ func (h *Handler) deleteLibraryMedia(ctx context.Context, user, id string, frame
 	}
 	for _, row := range visible.([]media.VisibleRecord) {
 		if row.Shared {
-			return h.deleteMediaFiles(ctx, row.Owner, id, frame)
+			return h.deleteMediaFilesPolicy(ctx, row.Owner, id, frame, true)
 		}
 	}
 	return false, nil

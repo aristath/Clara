@@ -19,10 +19,11 @@ type Backend struct {
 	ID   string `json:"id"`
 }
 type Deletion struct {
-	Version  int       `json:"version"`
-	ID       string    `json:"id"`
-	Assets   []string  `json:"assets"`
-	Backends []Backend `json:"backends"`
+	Version       int       `json:"version"`
+	ID            string    `json:"id"`
+	Assets        []string  `json:"assets"`
+	Backends      []Backend `json:"backends"`
+	CancelPending bool      `json:"cancelPending,omitempty"`
 }
 
 var backendID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
@@ -38,7 +39,7 @@ func ParseDeletion(value any) (*Deletion, error) {
 	if !ok {
 		return nil, errors.New("Invalid pending media deletion")
 	}
-	d := &Deletion{Version: 1, ID: text(r["id"]), Assets: stringsIn(r["assets"]), Backends: []Backend{}}
+	d := &Deletion{Version: 1, ID: text(r["id"]), Assets: stringsIn(r["assets"]), Backends: []Backend{}, CancelPending: boolean(r["cancelPending"])}
 	for _, id := range d.Assets {
 		if !SafeName(id) {
 			return nil, errors.New("Invalid pending media deletion")
@@ -177,7 +178,7 @@ func (e *Engine) beginDeletion(q Record) (*Deletion, error) {
 	}
 	pending := pendingReferences(q)
 	b := backend(root)
-	if strings.Contains(pending, id) || (b != nil && strings.Contains(pending, b.ID)) {
+	if !boolean(q["cancelPending"]) && (strings.Contains(pending, id) || (b != nil && strings.Contains(pending, b.ID))) {
 		return nil, ErrInUse
 	}
 	rows, err := c.List(number(q["now"]))
@@ -220,7 +221,7 @@ func (e *Engine) beginDeletion(q Record) (*Deletion, error) {
 		return nil, err
 	}
 	retained := retainedAssets(id, candidates, refSet(q), all, byID)
-	d := &Deletion{Version: 1, ID: id, Assets: []string{}, Backends: []Backend{}}
+	d := &Deletion{Version: 1, ID: id, Assets: []string{}, Backends: []Backend{}, CancelPending: boolean(q["cancelPending"])}
 	backends := map[Backend]bool{}
 	for _, child := range candidates {
 		if retained[child] {
