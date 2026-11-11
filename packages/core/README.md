@@ -9,6 +9,13 @@ native domain owners, reuses shared storage, and
 reads the existing `data/runtime.json`. `server.hostname` and `server.port` remain
 the public address.
 
+Songya memory browsing, configuration/statistics, writes and session context
+inspection are native HTTP handlers. Catalogue reads reuse Songya's independent
+query executable through process-runtime; accepted writes reuse the retained
+execution provider and MCP pool. Recall startup, finalization triggers and
+quiescence belong to Go, independently of Node. No memory records or retrieval
+policy are copied into a second store.
+
 `AuthApplication.Handler` resolves application identity before dispatching native
 handlers or forwarding declared legacy paths. `IdentityFrom` supplies that
 context to composed domain handlers. Node consumes the resolved identity rather

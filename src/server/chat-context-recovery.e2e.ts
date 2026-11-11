@@ -33,9 +33,6 @@ beforeAll(async () => {
 	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "tasks"), { recursive: true })
 	vi.resetModules()
-	vi.doMock("$lib/server/memory/context", () => ({
-		prepareChatRecall: () => Promise.resolve(),
-	}))
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
 		SHARED_DIR: join(directory, "shared"),
@@ -140,7 +137,6 @@ afterAll(async () => {
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
-	vi.doUnmock("$lib/server/memory/context")
 })
 
 async function session(messages: { role: string; content: MessageContent }[]) {

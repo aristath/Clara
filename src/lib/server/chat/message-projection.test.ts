@@ -155,7 +155,11 @@ describe("model-facing source observations", () => {
 			expect(wire.map((m) => m.role)).toEqual(["system", "assistant", "tool", "user", "assistant"])
 			expect(wire[1]).toMatchObject({ content: "Checking.", tool_calls: [{ id: "call" }] })
 			expect(wire[2]).toEqual({ role: "tool", tool_call_id: "call", content: "Loaded" })
-			expect(messageParamText(wire[3])).toMatch(/^Tool image observation/)
+			expect(wire[3]).toMatchObject({ name: "clara_image" })
+			expect(JSON.parse(messageParamText(wire[3]).split("\n")[0])).toMatchObject({
+				kind: "image",
+				asset_id: "picture",
+			})
 			expect(wire[4].content).toBe("Done.")
 			expect(JSON.stringify(wire)).not.toContain("Archived")
 		}

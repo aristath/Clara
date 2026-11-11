@@ -96,7 +96,10 @@ Go starts before legacy and remains available until legacy finishes draining.
 - [automations](../packages/automations): user-store rules, triggers, durable
   runs, decisions, scheduling, and event dispatch.
 - [autonomy runtime](../packages/core/domains/thinking_runtime.go): native scheduling into durable internal chat sessions.
-- [memory](../src/lib/server/memory): Songya MCP and query clients, record browsing, and automatic context recall.
+- [memory](../packages/core/domains/memory.go): native Songya catalogue queries,
+  retained MCP writes and [HTTP APIs](../packages/core/domains/memory_http.go).
+  Go owns recall warming, its lifecycle and context inspection; Node does not
+  start or stop recall. Songya remains the independent memory authority.
 - [SOUL runtime](../packages/core/domains/soul_runtime.go): Go owns daily scheduling,
   manual commands, retained model/MAGI execution, cancellation and activity.
   Conversations selects and acknowledges the original reaction cohort; identity

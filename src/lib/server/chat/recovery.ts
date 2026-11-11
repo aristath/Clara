@@ -20,7 +20,7 @@ export function recoverFileChats(
 		recovering: sessionIds !== undefined,
 	})
 	for (const row of result.changed) {
-		files.notifyNativeSessionChange(row.finalized ? row.id : undefined)
+		files.notifyNativeSessionChange()
 		if (row.readUpdated)
 			void emitActivity({ type: "chat.read-state.updated", userId: files.userId, sessionId: row.id })
 	}

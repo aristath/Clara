@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 import * as bridge from "../chat/conversation-engine"
 import { saveChatState } from "../chat/document"
-import { chatStore, onChatMessageFinalized } from "../chat/file-store"
+import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { followUpSourceHash, readFollowUp } from "../chat/follow-up.test-support"
 import { runWithUserContext } from "../core/users"
@@ -95,17 +95,11 @@ it("preserves a foreground follow-up while returning its private reflection", as
 	expect(input.files.read(input.ctx.sessionId)!.metadata.meta.innerContributions).toHaveLength(1)
 })
 
-it("notifies existing memory preparation when the initial private prompt is published", () => {
-	const input = action(),
-		seen: { user: string; id: string }[] = []
-	const unsubscribe = onChatMessageFinalized((files, id) => seen.push({ user: files.userId, id }))
-	try {
-		const id = input.start()
-		expect(seen).toContainEqual({ user: "clara", id })
-		expect(input.files.messages(input.ctx.sessionId)).toHaveLength(1)
-	} finally {
-		unsubscribe()
-	}
+it("publishes the initial private prompt without changing its source conversation", () => {
+	const input = action()
+	const id = input.start()
+	expect(chatStore("clara").messages(id)).toHaveLength(1)
+	expect(input.files.messages(input.ctx.sessionId)).toHaveLength(1)
 })
 
 it("retains accepted creation while its message ID allocator needs repair", async () => {

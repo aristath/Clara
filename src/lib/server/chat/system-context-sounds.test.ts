@@ -56,7 +56,7 @@ it("injects enabled metadata beside native sound guidance and refreshes it witho
 		expect(text).toContain(
 			JSON.stringify([{ name: "visible-preset", description: "Brief amusement, literal {{USER}}", loop: false }]),
 		)
-		expect(text).toContain("no catalogue lookup is needed")
+		expect(text).toContain("Use these exact preset names with play_sfx")
 		expect(text).not.toContain("private-component")
 		expect(text).not.toContain(saved.recordings[0].file)
 		saved.presets[1].description = "Updated description"

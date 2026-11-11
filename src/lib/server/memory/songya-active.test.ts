@@ -12,7 +12,7 @@ import type {
 	SongyaMemoryConfiguration,
 	MemoryRecallPreview,
 } from "@clara/shared"
-import { songyaQuery, songyaWrite, songyaRecall, type SongyaPage } from "./songya"
+import { songyaQuery, songyaWrite, songyaRecall, type SongyaPage } from "./songya-test-support"
 import { startSongyaWeb } from "./songya-test-support"
 import { loadRecollections } from "./recall-test-support"
 import * as settingsModule from "../core/settings"
@@ -23,18 +23,31 @@ import { fixtureMessage, fixtureSession } from "../chat/file-test-support"
 import { getBuiltinToolCatalog, callBuiltinTool } from "../tools/registry"
 import { projectSystemContext } from "../chat/system-context"
 import { withMessageReference } from "../chat/message-projection"
-import { GET as configuration } from "../../../server/routes/api/memory/configuration/route"
-import { GET as stats } from "../../../server/routes/api/memory/stats/route"
-import { GET as list } from "../../../server/routes/api/memory/memories/route"
-import { GET as get } from "../../../server/routes/api/memory/memories/[id]/route"
 import { domainAPI } from "../../../server/test-domain-api"
 import { settingsMutation } from "../core/settings-engine"
+
+async function configuration() {
+	await settingsMutation("save-device", { value: settings })
+	return Response.json(await domainAPI("GET", "/api/memory/configuration", null))
+}
+async function stats() {
+	await settingsMutation("save-device", { value: settings })
+	return Response.json(await domainAPI("GET", "/api/memory/stats", null))
+}
+async function list({ url }: { url: URL }) {
+	await settingsMutation("save-device", { value: settings })
+	return Response.json(await domainAPI("GET", url.pathname + url.search, null))
+}
+async function get({ params }: { params: { id: string } }) {
+	await settingsMutation("save-device", { value: settings })
+	return Response.json(await domainAPI("GET", `/api/memory/memories/${encodeURIComponent(params.id)}`, null))
+}
 
 async function json<T>(response: Response): Promise<T> {
 	return (await response.json()) as T
 }
 async function read(id: string) {
-	return json<SongyaRecord>(await get({ params: { id } } as unknown as Parameters<typeof get>[0]))
+	return json<SongyaRecord>(await get({ params: { id } }))
 }
 let songyaWeb: Awaited<ReturnType<typeof startSongyaWeb>>
 let root: string,
@@ -152,7 +165,7 @@ it("uses Songya for memory tools, browsing, stats and semantic recall", async ()
 	await runWithUserContext("user-1", async () => {
 		expect((await json<SongyaMemoryConfiguration>(await configuration())).engine).toBe("songya")
 		expect((await json<SongyaMemoryStats>(await stats())).totalMemories).toBe(1)
-		const page = await list({ url: new URL("http://test/api/memory/memories") } as Parameters<typeof list>[0])
+		const page = await list({ url: new URL("http://test/api/memory/memories") })
 		expect((await json<SongyaPage>(page)).items[0].id).toBe(id)
 		expect((await read(id)).body).toContain("cello")
 		fixtureMessage(files, "chat", "user", "orchestra")
@@ -283,8 +296,7 @@ it("keeps an explicit all-user query available while ordinary browsing and stats
 	const clara = await save("Clara at the cello rehearsal.", "clara")
 	const userTwo = await save("Mary at the cello rehearsal.", "user-2")
 	await runWithUserContext("user-1", async () => {
-		const request = (query: string) =>
-			list({ url: new URL(`http://test/api/memory/memories?${query}`) } as Parameters<typeof list>[0])
+		const request = (query: string) => list({ url: new URL(`http://test/api/memory/memories?${query}`) })
 		const own = await json<SongyaPage>(await request(""))
 		expect(own.items.map((r: { id: string }) => r.id).sort()).toEqual([userOne, clara].sort())
 		expect((await json<SongyaMemoryStats>(await stats())).totalMemories).toBe(2)
@@ -303,12 +315,10 @@ it("reports incomplete reads as unavailable, preserves healthy identities and do
 	renameSync(path, held)
 	writeFileSync(path, "temporarily blocked")
 	try {
-		await expect(get({ params: { id } } as unknown as Parameters<typeof get>[0])).rejects.toMatchObject({
+		await expect(get({ params: { id } })).rejects.toMatchObject({
 			status: 503,
 		})
-		const identities = await list({ url: new URL("http://test/api/memory/memories?kind=entities") } as Parameters<
-			typeof list
-		>[0])
+		const identities = await list({ url: new URL("http://test/api/memory/memories?kind=entities") })
 		expect((await json<SongyaPage>(identities)).items).toHaveLength(1)
 	} finally {
 		rmSync(path)

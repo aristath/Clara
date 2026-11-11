@@ -164,7 +164,7 @@ it("retains source-checked recollections through actual Core replacement during 
 	)
 	expect(
 		JSON.stringify(next.messages.filter((message) => "name" in message && message.name === "clara_runtime")),
-	).toContain("Songya recall is temporarily unavailable")
+	).toContain("Songya recall unavailable; cached evidence retained.")
 	expect(JSON.stringify(next.messages)).toContain("felt joyful")
 	files.updateMessage(sessionId, id, (message) => {
 		message.content = { version: 1, parts: [{ type: "text", text: "A different subject" }] }

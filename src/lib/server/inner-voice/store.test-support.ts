@@ -73,9 +73,7 @@ export function startThought(content: string, ctx: ToolContext, recovering = fal
 	}
 	query("prepare-start", fields, files)
 	const id = query<string>("start", fields, files)
-	// Memory preparation already coalesces by conversation and source hashes;
-	// a recovered creation receipt must also reach that existing subscription.
-	files.notifyNativeSessionChange(id)
+	files.notifyNativeSessionChange()
 	return id
 }
 export function returnThought(id: string, text: string): void {

@@ -95,8 +95,12 @@ func (p *ExecutionProvider) mcpEffect(ctx context.Context, effect, job *j.Object
 	switch effect.Get("kind") {
 	case "mcp-call":
 		selected := objectValue(effect.Get("selectedMcp"))
+		key := effect.Get("callKey")
+		if key == nil {
+			key = j.String(objectValue(job.Get("owner")).Get("runId")) + ":" + j.String(job.Get("callId"))
+		}
 		return physicalMCPOutcome(physicalMCPQuery(ctx, p.mcp, j.New("op", "call", "generation", objectValue(selected.Get("handle")).Get("generation"),
-			"name", selected.Get("rawToolName"), "args", effect.Get("args"), "callKey", j.String(objectValue(job.Get("owner")).Get("runId"))+":"+j.String(job.Get("callId")))))
+			"name", selected.Get("rawToolName"), "args", effect.Get("args"), "callKey", key)))
 	case "mcp-search":
 		return physicalMCPOutcome(physicalMCPQuery(ctx, p.mcp, j.New("op", "search", "args", effect.Get("args"), "cause", effect.Get("cause"), "baseURL", effect.Get("baseURL"))))
 	}

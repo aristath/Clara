@@ -44,7 +44,7 @@ describe("chat multimodal conversion", () => {
 		expect(msg.role).toBe("user")
 		expect(Array.isArray(msg.content)).toBe(true)
 		const parts = msg.content as { type: string; text?: string }[]
-		expect(parts[0].text).toContain("local_path=")
+		expect(parts[0].text).toContain('"local_path":')
 		expect(parts[0].text).toContain("edit_image")
 		expect(parts[0].text).toContain("flower.png")
 		expect(parts.some((part) => part.type === "image_url")).toBe(true)

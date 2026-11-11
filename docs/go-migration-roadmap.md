@@ -412,6 +412,7 @@ timers only after their effect endpoints and state owners are ready.
       original calendar and filesystem guards retained, no accepted work interrupted.
       See [ownership, checks and release proof](go-soul-runtime-handoff.md).
 - [ ] **M5.4** Move Songya clients and automatic recall/context integration.
+      Implementation and qualification in progress; reference `db6c045f579368d20df7d2612392e6134f8eb38e`.
       Songya owns query and record embeddings. The legacy memory engine is retired
       by the user's explicit product decision; its tools, workers, settings and
       build dependency have been removed. Preserve stored memory data and accepted

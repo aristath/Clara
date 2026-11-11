@@ -101,6 +101,9 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 					if (
 						address &&
 						(request.domain === "execution-host" ||
+							(request.domain === "_test-http" &&
+								(String(request.path).startsWith("/api/memory/") ||
+									String(request.path).endsWith("/context"))) ||
 							request.domain === "chat-background" ||
 							request.domain === "chat-execution" ||
 							request.domain === "playbook-execution" ||

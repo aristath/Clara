@@ -57,7 +57,9 @@ it.each(["chat", "subconscious", "autonomy"] as const)(
 			"ROOM_MARKER",
 			"EVENT_MARKER",
 			"TODO_MARKER",
-			"Use only the native tools available in this session.",
+			mode === "chat"
+				? "Use available tools according to their schemas"
+				: "Use only the native tools available in this session.",
 			"OWN_NOTE_MARKER",
 			"AGENT_MARKER",
 			"SKILL_MARKER",

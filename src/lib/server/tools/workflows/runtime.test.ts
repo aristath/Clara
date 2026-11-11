@@ -70,9 +70,6 @@ vi.mock("../../core/settings", () => ({
 			},
 		}),
 }))
-vi.mock("../../memory/context", () => ({
-	prepareChatRecall: () => Promise.resolve(),
-}))
 vi.mock("../../instructions/skills", async (original) => ({
 	...(await original<typeof import("../../instructions/skills")>()),
 	listSkills: () => Promise.resolve([]),
@@ -436,8 +433,13 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 	expect(first.reasoning_effort).toBe("xhigh")
 	for (const request of requests) {
 		expect(request.messages[0].content).toContain('Tool discovery entry points: ["tools_list"]')
-		expect(request.messages[0].content).not.toContain('"mcp__test__counter"')
+		const counterVisible =
+			request.tools?.some((tool) => tool.type === "function" && tool.function.name === "mcp__test__counter") ??
+			false
+		const header = request.messages[0].content
+		expect(typeof header === "string" && header.includes('"mcp__test__counter"')).toBe(counterVisible)
 	}
+	expect(first.messages[0].content).not.toContain('"mcp__test__counter"')
 	const nested = requests.find((request) =>
 		request.messages.some((message) => promptText(message) === "nested-leaf"),
 	)!

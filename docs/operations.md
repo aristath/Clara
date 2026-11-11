@@ -200,7 +200,7 @@ also reports active Go media HTTP requests; wait for both counts to reach zero.
 For full releases from M5.1 onward, close new chat admission and let accepted
 parents/effects settle. Through Core's protected Unix `/_clara/domains` endpoint,
 send `{"domain":"execution-host","command":"quiesce-background"}` before stopping
-the owners. This stops native automation, thinking and SOUL admissions, drains accepted
+the owners. This stops native recall warming, automation, thinking and SOUL admissions, drains accepted
 autonomy/private-thought/follow-up/SOUL work and calendar writes while their execution
 and MCP clients remain available. Quiesce notification
 delivery separately. If the handover is abandoned before shutdown, use

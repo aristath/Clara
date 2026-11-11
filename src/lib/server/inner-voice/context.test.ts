@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { coreSoul } from "@clara/shared"
+import { coreSoul, type ChatContextSnapshot } from "@clara/shared"
 import { nativeChatModel } from "../chat/native-model-test-support"
 import { stopChatMessageQueue } from "../chat/message-queue"
-import { previewChatContext } from "../chat/context-preview"
+import { domainQueryAsync } from "../core/domain-client"
 import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
 import { readIdentity, saveIdentity, saveSoulDefinition } from "../core/identity-test-support"
 
@@ -25,7 +25,13 @@ afterAll(async () => {
 })
 
 async function contextFor(sessionId: string) {
-	const snapshot = await previewChatContext(sessionId, new AbortController().signal)
+	const reply = await domainQueryAsync<ChatContextSnapshot>({
+		domain: "chat-background",
+		command: "preview-context",
+		body: { sessionId, messages: [] },
+	})
+	if (reply.error) throw new Error(reply.error)
+	const snapshot = reply.result
 	expect(model.requests).toHaveLength(0)
 	return { ...snapshot, messages: snapshot.request.messages as { role: string; name?: string; content?: unknown }[] }
 }

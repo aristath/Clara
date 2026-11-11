@@ -212,19 +212,13 @@ export class FileChatStore {
 				console.warn("Could not clean saved model context")
 			}
 
-			const finalized = new Set(
-				previousMessages?.filter((message) => message.state === "final").map((message) => message.id),
-			)
-			if (chat.messages.some((message) => message.state === "final" && !finalized.has(message.id)))
-				publishMessageFinalized(this, chat.metadata.id)
 			publishSessionChange()
 		}
 	}
 
 	/** Native metadata edits are observed through existing fingerprints and subscriptions. */
-	notifyNativeSessionChange(finalizedSessionId?: string): void {
+	notifyNativeSessionChange(): void {
 		if (this.notificationsEnabled) {
-			if (finalizedSessionId) publishMessageFinalized(this, finalizedSessionId)
 			publishSessionChange()
 		}
 	}
@@ -321,24 +315,6 @@ export class FileChatStore {
 			if (message) return { chat, message }
 		}
 		return null
-	}
-}
-
-const messageListeners = new Set<(store: FileChatStore, id: string) => void>()
-/** One notification when a canonical write adds a finalized message or finalizes streaming output. */
-export function onChatMessageFinalized(listener: (store: FileChatStore, id: string) => void): () => void {
-	messageListeners.add(listener)
-	return () => {
-		messageListeners.delete(listener)
-	}
-}
-function publishMessageFinalized(store: FileChatStore, id: string): void {
-	for (const listener of messageListeners) {
-		try {
-			listener(store, id)
-		} catch {
-			console.warn("Chat compaction scheduling deferred")
-		}
 	}
 }
 

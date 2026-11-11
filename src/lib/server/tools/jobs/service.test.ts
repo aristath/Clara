@@ -62,7 +62,10 @@ beforeEach(async () => {
 	model = await nativeChatModel()
 	mkdirSync(join(CLARA_DIR, "agents"), { recursive: true })
 	mkdirSync(join(CLARA_DIR, "skills/chosen-skill"), { recursive: true })
-	writeFileSync(join(CLARA_DIR, "CONTEXT.md"), "{{AGENT_INSTRUCTIONS}} {{SKILL}}{{CHAT_MESSAGES}}")
+	writeFileSync(
+		join(CLARA_DIR, "CONTEXT.md"),
+		"{{AGENT_INSTRUCTIONS}} {{SKILL}}{{CHAT_MESSAGES}}{{RECOVERY_OBSERVATIONS}}{{#FORMAT_RECOVERY}}<clara_runtime>\n{{DATA}}\n</clara_runtime>{{/FORMAT_RECOVERY}}",
+	)
 	for (const name of ["chosen-agent", "first", "second"])
 		writeFileSync(join(CLARA_DIR, "agents", name + ".md"), `---\nname: ${name}\n---\nAGENT_${name}`)
 	writeFileSync(join(CLARA_DIR, "skills/chosen-skill/SKILL.md"), "---\nname: Chosen skill\n---\nSELECTED_SKILL")

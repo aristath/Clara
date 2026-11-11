@@ -51,7 +51,11 @@ func (h *Handler) contextCall(ctx context.Context, user string, input *j.Object)
 		placeholder := ""
 		for _, part := range values(message.Get("content")) {
 			if objectValue(part).Get("type") == "image_url" {
-				placeholder, err = h.llmString("chat.image_attachment_placeholder", nil)
+				var template *chatcontext.ContextTemplate
+				template, err = chatcontext.LoadContextTemplate(h.root, h.appRoot, "chat")
+				if err == nil {
+					placeholder = chatcontext.FormatContext(template.Formats(), "FORMAT_IMAGE_PLACEHOLDER", nil)
+				}
 				break
 			}
 		}

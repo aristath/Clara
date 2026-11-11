@@ -38,7 +38,7 @@ func retainedWrite(input *j.Object) bool {
 		return input.Get("command") == "start" || input.Get("command") == "enqueue" || input.Get("command") == "cancel"
 	case "chat-background":
 		return input.Get("command") == "title" || input.Get("command") == "recall" || input.Get("command") == "preview-context"
-	case "automation-tool":
+	case "automation-tool", "memory-write":
 		return true
 	case "tool-invoke":
 		return true
@@ -113,7 +113,7 @@ func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *
 	}
 	// Orphan recovery uses the latest Go-authored continuation. A live caller
 	// may still be obtaining a lost preparation reply before it can retain it.
-	if input == nil || call.input.Get("domain") == "tool-delivery" || call.input.Get("domain") == "chat-background" || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
+	if input == nil || call.input.Get("domain") == "memory-write" || call.input.Get("domain") == "tool-delivery" || call.input.Get("domain") == "chat-background" || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
 		// These native frames have no caller-authored outcomes or codecs. A
 		// lost preparation reply must resume the retained publication, even
 		// when the still-live caller only knows its earlier request.
@@ -222,6 +222,9 @@ func (h *Handler) Close() {
 	h.executionDraining.Store(true)
 	h.executionDrainHost = ""
 	h.executionAdmission.Unlock()
+	h.recallMu.Lock()
+	h.recallStopped = true
+	h.recallMu.Unlock()
 	soul := h.stopSoul(true)
 	h.stopThinking(true)
 	h.detachAutomations()

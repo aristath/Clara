@@ -510,15 +510,14 @@ Node maintenance scripts are removed; release verification remains tracked in M5
 **Target:** M5.4; M3.2. **Existing owner/boundary:** Songya Go binaries and chat-context.
 
 Songya is the only long-term memory engine. Core invokes `.bin/songya-query` for
-browsing and recall, and the MCP for writes. Query/record embeddings belong to
+catalogue browsing and uses HTTP `/api/recall` for retrieval and MCP for writes. Query/record embeddings belong to
 Songya. The user explicitly retired the legacy engine; its code, selector, workers
 and build dependency are removed. Existing data is not migrated or deleted.
 
-**Directory:** `src/lib/server/`. **Files (2):**
-
-`memory/context.ts`, `memory/songya.ts`
-
-Recall preview uses the native Core HTTP handler and its shared Songya client.
+The former `src/lib/server/memory/{context,songya}.ts` adapters are removed.
+`packages/core/domains/{memory,memory_http,chat_warm,context_recall}.go` own
+clients, public routes, recall lifecycle and source-bound context. Native
+finalization wakes the existing owner directly; Node cannot start or stop recall.
 
 ### G29 — Audio, voice focus and speech application wiring
 
@@ -911,9 +910,9 @@ Display status/config/gallery/open and desktop configuration complement WebSocke
 Memory routes use Songya for browsing, enrichment, recall preview, stats and
 configuration. The retired deduplication and reinforcement routes are removed.
 
-**Directory:** `src/server/routes/api/memory/`. **Files (4):**
-
-`configuration/route.ts`, `memories/[id]/route.ts`, `memories/route.ts`, `stats/route.ts`
+The four former `src/server/routes/api/memory/` modules and session context
+wrapper are replaced by `packages/core/domains/memory_http.go`. Existing URLs,
+authentication, profile context and unlocked-session requirements are retained.
 
 ### G60 — Activity/run/tool/health/diagnostic API modules
 

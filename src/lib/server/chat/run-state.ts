@@ -61,7 +61,6 @@ interface RunObserver {
 	settled: Promise<void>
 	resolve: () => void
 	changed: number
-	finalized: number
 }
 const observers = new Map<string, RunObserver>()
 const key = (user: string, id: string) => `${user}:${id}`
@@ -82,13 +81,9 @@ function apply(state: NativeRun): ChatRun {
 	if (state.aborted && !run.abort.signal.aborted)
 		run.abort.abort(state.shutdown ? new RuntimeShutdownError() : undefined)
 	if (handle && state.sessionId && (state.changedVersion ?? 0) > handle.changed) {
-		const finalized = (state.finalizedVersion ?? 0) > handle.finalized
 		handle.changed = state.changedVersion ?? 0
-		handle.finalized = state.finalizedVersion ?? 0
 		try {
-			new FileChatStore(state.directory, state.userId).notifyNativeSessionChange(
-				finalized ? state.sessionId : undefined,
-			)
+			new FileChatStore(state.directory, state.userId).notifyNativeSessionChange()
 		} catch (error) {
 			console.warn("Chat change notification deferred:", error)
 		}
@@ -125,7 +120,6 @@ function register(state: NativeRun): ChatRun {
 			settled,
 			resolve,
 			changed: 0,
-			finalized: 0,
 		}
 		observers.set(id, handle)
 		void observeRun(handle)

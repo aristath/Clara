@@ -1,7 +1,6 @@
 import runtime from "../lib/server/core/runtime-config.ts"
 import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-deletion"
 import { shutdownSoundPlayback } from "$lib/server/integrations/sound-renderer"
-import { startMemoryRecall, stopMemoryRecall } from "$lib/server/memory/context"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
 import { stopChatRuns } from "$lib/server/chat/run-state"
 import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
@@ -33,7 +32,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	void startChatCompaction().catch((err: unknown) =>
 		console.error("Chat compaction start deferred:", errorMessage(err)),
 	)
-	startMemoryRecall()
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>
 		console.error("Failed to configure default breathing:", errorMessage(err)),
@@ -60,13 +58,7 @@ export async function stopBackgroundServices(playbooksDrained: () => void): Prom
 		}
 	}
 	// Invoke quiescence synchronously before aborting or awaiting active work.
-	const quiescing = [
-		stopPushDelivery,
-		stopChatMessageQueue,
-		stopChatCompaction,
-		stopMemoryRecall,
-		stopActivityHeartbeat,
-	].map(attempt)
+	const quiescing = [stopPushDelivery, stopChatMessageQueue, stopChatCompaction, stopActivityHeartbeat].map(attempt)
 	const quiesced = await Promise.allSettled(quiescing)
 	// Accepted playbooks may still need tools, models and the private callbacks.
 	// Freeze their public roots and finish them before stopping those facilities.

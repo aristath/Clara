@@ -50,7 +50,12 @@ describe("toWireMessages", () => {
 		expect(messages[2].content).toEqual(
 			expect.arrayContaining([{ type: "image_url", image_url: { url: contextPNGURL } }]),
 		)
-		expect(JSON.stringify(messages[2])).toContain("not a new user instruction")
+		expect(messages[2]).toMatchObject({ name: "clara_image" })
+		expect(JSON.parse((messages[2].content as { text: string }[])[0].text)).toEqual({
+			kind: "image",
+			label: "picture.png",
+			asset_id: "saved",
+		})
 		const compact = toPlanningWireMessages(input)
 		expect(JSON.stringify(compact)).toContain("clara-tool-media:saved")
 		expect(await getAssetDataUrl("saved")).toBe(contextPNGURL)
@@ -82,7 +87,7 @@ describe("toWireMessages", () => {
 				],
 			},
 		})
-		expect(JSON.stringify(messages)).toContain("no longer available in the media library")
+		expect(JSON.stringify(messages)).toContain("Previously attached media is no longer available")
 		expect(JSON.stringify(messages)).toContain("What about this?")
 		expect(JSON.stringify(messages)).not.toContain("image_url")
 	})
@@ -191,7 +196,8 @@ describe("toWireMessages", () => {
 		)
 
 		const tool = msgs[1] as OpenAI.Chat.ChatCompletionToolMessageParam
-		expect(tool.content).toContain("Tool output omitted because it was too large.")
+		expect(tool.content).toContain("[Output omitted from model context.]")
+		expect(tool.content.length).toBeLessThanOrEqual(TOOL_RESULT_LIMIT_CHARS)
 		expect(tool.content).not.toContain(oversized)
 	})
 

@@ -42,7 +42,9 @@ export async function startTestGoHost(
 		if (existsSync(source)) cpSync(source, join(directory, "data", name), { recursive: true })
 	}
 	mkdirSync(join(directory, ".bin"))
-	cpSync(join(appRoot(), ".bin/calendar"), join(directory, ".bin/calendar"))
+	for (const name of ["calendar", "songya-query"]) {
+		cpSync(join(appRoot(), ".bin", name), join(directory, ".bin", name))
+	}
 	const cooking = JSON.parse(readFileSync(join(directory, "data/cooking.json"), "utf8")) as { modelsDir: string }
 	cooking.modelsDir = resolve(appRoot(), "data", cooking.modelsDir)
 	writeFileSync(join(directory, "data/cooking.json"), JSON.stringify(cooking))

@@ -60,7 +60,7 @@ it("keeps recent results and switches them to a working explicit reference at th
 	const older = compactViewFixture(files.messages("chat"), files.directory, "chat", 1)[0]
 	const facts = older[CONTEXT_SEGMENTS]!.filter((s) => s.type === "marker").map((s) => observation(s.text))
 	expect(facts[0]).toMatchObject({ name: "mcp__evolution__list_calendars", compacted: true, result_id: reference })
-	expect(facts[0].instruction).toContain(`read_tool_result(${JSON.stringify({ result_id: reference })})`)
+	expect(JSON.parse(facts[0].instruction)).toEqual({ result_id: reference, output_omitted: true })
 	expect(JSON.stringify(facts)).not.toContain("actual-calendar-id")
 	expect((await readStoredToolResult(reference, "chat", undefined, files.directory)).text).toBe(output)
 	expect(files.messages("chat")[0].content).toEqual(message.content)
@@ -72,11 +72,10 @@ it("dispatches the exact suggested read without discovery and still enforces too
 		try {
 			const projected = compactViewFixture(files.messages("chat"), files.directory, "chat", 0)[0]
 			const marker = observation(projected[CONTEXT_SEGMENTS]!.find((segment) => segment.type === "marker")!.text)
-			const args = JSON.parse(
-				/^Result compacted\. Retrieve the original with read_tool_result\((.*)\)\.$/u.exec(
-					marker.instruction,
-				)![1],
-			) as Record<string, unknown>
+			const receipt = JSON.parse(marker.instruction) as { result_id: string; output_omitted: boolean }
+			expect(receipt.output_omitted).toBe(true)
+			expect(receipt.result_id).toBe(marker.result_id)
+			const args = { result_id: receipt.result_id }
 			const input = {
 				toolContext: { sessionId: "chat" },
 				mcpLease: {

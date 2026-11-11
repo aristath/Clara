@@ -17,12 +17,29 @@ type chatWarm struct {
 	err  error
 }
 
-// Native finalization wakes the existing context owner directly. Remaining TS
-// producers may still relay their own changes until their callers migrate.
+// Application startup and native finalization own recall independently of Node.
 func (h *Handler) StartChatRecall() {
 	h.recallMu.Lock()
 	h.recallStopped = false
 	h.recallMu.Unlock()
+}
+
+func (h *Handler) stopChatRecall(ctx context.Context) error {
+	h.recallMu.Lock()
+	h.recallStopped = true
+	pending := []*chatWarm{}
+	for _, call := range h.recallWarming {
+		pending = append(pending, call)
+	}
+	h.recallMu.Unlock()
+	for _, call := range pending {
+		select {
+		case <-call.done:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	}
+	return nil
 }
 
 func (h *Handler) queueChatRecall(user, directory, session string) {
@@ -39,25 +56,6 @@ func (h *Handler) queueChatRecall(user, directory, session string) {
 
 func (h *Handler) chatRecallLifecycle(ctx context.Context, input *j.Object) *j.Object {
 	command := stringValue(input.Get("command"))
-	if command == "start-recall" || command == "stop-recall" {
-		h.recallMu.Lock()
-		h.recallStopped = command == "stop-recall"
-		pending := []*chatWarm{}
-		if h.recallStopped {
-			for _, call := range h.recallWarming {
-				pending = append(pending, call)
-			}
-		}
-		h.recallMu.Unlock()
-		for _, call := range pending {
-			select {
-			case <-call.done:
-			case <-ctx.Done():
-				return fileReply(nil, context.Cause(ctx))
-			}
-		}
-		return j.New("result", nil)
-	}
 	user, err := h.userID(stringValue(input.Get("user")))
 	if err != nil {
 		return fileReply(nil, err)

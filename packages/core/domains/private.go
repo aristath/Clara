@@ -52,6 +52,9 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 // Native invocation resumes enter above; their internal application step uses
 // this same domain dispatcher without recursively starting another invocation.
 func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "memory-write" {
+		return h.memoryWrite(ctx, input)
+	}
 	if input.Get("domain") == "soul-runtime" {
 		return h.soulCall(ctx, input)
 	}
@@ -100,7 +103,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 	}
 	if input.Get("domain") == "chat-background" {
 		switch input.Get("command") {
-		case "recall", "start-recall", "stop-recall", "preview-context":
+		case "recall", "preview-context":
 			return h.chatRecallLifecycle(ctx, input)
 		}
 	}
@@ -118,12 +121,16 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		// publication listeners are still available. A Node-only stop does not.
 		switch input.Get("command") {
 		case "quiesce-background":
+			if err := h.stopChatRecall(ctx); err != nil {
+				return fileReply(nil, err)
+			}
 			h.stopSoul(false)
 			h.stopThinking(false)
 			h.StopAutomations()
 			h.stopCalendarSync()
 			return j.New("result", true)
 		case "resume-background":
+			h.StartChatRecall()
 			h.StartAutomations()
 			h.StartCalendarSync()
 			h.StartThinking()

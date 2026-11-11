@@ -2,7 +2,7 @@ import { observeChatRun } from "./live-test-support"
 import { deleteChatSession, deleteChatMessages } from "../../../server/test-conversation-api"
 import { afterEach, expect, it, vi } from "vitest"
 import { runWithUserContext } from "../core/users"
-import { chatStore, onChatMessageFinalized, FileChatStore } from "./file-store"
+import { chatStore, FileChatStore } from "./file-store"
 import { mutateConversation } from "./mutation-engine"
 import { subscribeActivity } from "../observability/activity"
 import { subscribeSessionChanges } from "../audio/session-changes"
@@ -22,10 +22,8 @@ it("keeps publication recovery silent for a store with notifications disabled", 
 		const saved = files.appendMessage(session.id, "assistant", "Accepted", { requestId: "silent-receipt" })!
 		await Promise.resolve()
 		const activity = vi.fn(),
-			finalized = vi.fn(),
 			changed = vi.fn()
 		const stopActivity = subscribeActivity(activity),
-			stopFinalized = onChatMessageFinalized(finalized),
 			stopChanged = subscribeSessionChanges(changed)
 		try {
 			const silent = new FileChatStore(files.directory, files.userId, false)
@@ -40,11 +38,9 @@ it("keeps publication recovery silent for a store with notifications disabled", 
 			).toEqual(saved)
 			await Promise.resolve()
 			expect(activity).not.toHaveBeenCalled()
-			expect(finalized).not.toHaveBeenCalled()
 			expect(changed).not.toHaveBeenCalled()
 		} finally {
 			await stopActivity()
-			stopFinalized()
 			stopChanged()
 		}
 	})
@@ -128,10 +124,8 @@ it("notifies once for a saved append and suppresses notifications for an explici
 		const session = createChatSession("Notifications"),
 			files = chatStore()
 		await Promise.resolve()
-		const finalized = vi.fn(),
-			changed = vi.fn()
-		const stopFinalized = onChatMessageFinalized(finalized),
-			stopChanged = subscribeSessionChanges(changed)
+		const changed = vi.fn()
+		const stopChanged = subscribeSessionChanges(changed)
 		try {
 			const first = files.appendMessage(session.id, "assistant", "Accepted", { requestId: "accepted-once" })
 			const revision = files.historyRevision(session.id)
@@ -141,13 +135,11 @@ it("notifies once for a saved append and suppresses notifications for an explici
 			)
 			await Promise.resolve()
 			expect(files.historyRevision(session.id)).toBe(revision)
-			expect(finalized).toHaveBeenCalledTimes(1)
 			expect(changed).toHaveBeenCalledTimes(1)
 			expect(() =>
 				files.appendMessage(session.id, "assistant", "Different", { requestId: "accepted-once" }),
 			).toThrow(/different message content/)
 		} finally {
-			stopFinalized()
 			stopChanged()
 		}
 	})

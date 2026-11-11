@@ -147,6 +147,7 @@ func utf8Text(data []byte) string {
 type Command struct {
 	File                  string
 	Args                  []string
+	Stdin                 io.Reader
 	Cwd                   string
 	Env                   map[string]any
 	ReplaceEnv            bool // Env is complete, including executable lookup; false inherits the host.
@@ -203,6 +204,7 @@ func Run(ctx context.Context, q Command, controls <-chan Control, emit func(Even
 		return result, err
 	}
 	cmd := exec.Command(file, q.Args...)
+	cmd.Stdin = q.Stdin
 	cmd.Dir = q.Cwd
 	cmd.Env = environment(q.Env, q.ReplaceEnv)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

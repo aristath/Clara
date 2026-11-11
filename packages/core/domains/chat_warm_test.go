@@ -47,7 +47,7 @@ func nativeContextReadFixture(t *testing.T, effect func(context.Context, string,
 	}))
 	t.Cleanup(provider.Close)
 	h := settingsApplication(t, effect)
-	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Shared rendered system context {{CHAT_MESSAGES}}"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Shared rendered system context {{RECALLED_MEMORIES}}{{CHAT_MESSAGES}}{{#FORMAT_RECOLLECTION}}<clara_recollection>{{DATA}}</clara_recollection>{{/FORMAT_RECOLLECTION}}"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	settings := j.New("llmBaseUrl", provider.URL+"/v1", "defaultModel", "preview-model", "contextSize", float64(200000), "songyaBaseUrl", provider.URL, "reasoningLevels", []any{"off", "low"}, "defaultReasoningEffort", "off", "mcpServers", []any{}, "memoryContext", j.New("enabled", true))
@@ -200,7 +200,7 @@ func TestNativeChatRecallCoalescesAndSurvivesObservationCancellation(t *testing.
 		t.Fatal("second observation started another context preparation", joined, acquisitions.Load())
 	}
 	stopped := make(chan *j.Object, 1)
-	go func() { stopped <- h.privateCall(j.New("domain", "chat-background", "command", "stop-recall")) }()
+	go func() { stopped <- fileReply(nil, h.stopChatRecall(t.Context())) }()
 	select {
 	case reply := <-stopped:
 		t.Fatal("stop abandoned active recall", reply)
@@ -264,7 +264,7 @@ func TestNativeChatRecallSkipsDisabledInternalAndMissingChatsWithoutAcquiringRes
 }
 
 func TestNativeLiveFinalizationWarmsRecallWithoutLegacyRunObserver(t *testing.T) {
-	for _, producer := range []string{"live-run", "mutation"} {
+	for _, producer := range []string{"live-run", "mutation", "private-thought"} {
 		t.Run(producer, func(t *testing.T) {
 			warmed := make(chan struct{}, 4)
 			h, fields, completions := nativeContextReadFixture(t, func(_ context.Context, action, _ string, args any) (any, error) {
@@ -281,10 +281,20 @@ func TestNativeLiveFinalizationWarmsRecallWithoutLegacyRunObserver(t *testing.T)
 				return nil, nil
 			})
 			h.StartChatRecall()
+			directory, session := stringValue(fields.Get("directory")), "chat"
 			if producer == "mutation" {
 				if _, err := h.conversationMutation(t.Context(), "user-1", fields.Copy().Merge(j.New("sessionId", "chat", "role", "assistant", "content", "Native finalized answer", "requestId", "native-finalized")), "append"); err != nil {
 					t.Fatal(err)
 				}
+			} else if producer == "private-thought" {
+				thinkingWakeFixture(h)
+				context := seedThoughtSource(t, h.root, "Native finalized answer")
+				reply := invokeUntilCompleted(t, h, t.Context(), "user-1", "inner_thought_start", j.New("content", "Native finalized answer"), context)
+				if reply.Has("error") {
+					t.Fatal(reply)
+				}
+				session = stringValue(objectValue(objectValue(reply.Get("result")).Get("data")).Get("session_id"))
+				directory = filepath.Join(h.root, "users/clara/chats")
 			} else {
 				if err := h.liveRuns.BindHost(t.Context(), h.chatOwner); err != nil {
 					t.Fatal(err)
@@ -300,7 +310,7 @@ func TestNativeLiveFinalizationWarmsRecallWithoutLegacyRunObserver(t *testing.T)
 					}
 				}
 			}
-			path := filepath.Join(stringValue(fields.Get("directory")), "chat.md")
+			path := filepath.Join(directory, session+".md")
 			before, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal(err)
@@ -310,8 +320,8 @@ func TestNativeLiveFinalizationWarmsRecallWithoutLegacyRunObserver(t *testing.T)
 			case <-time.After(5 * time.Second):
 				t.Fatal("Native finalization did not warm recall without Node")
 			}
-			if reply := h.chatRecallLifecycle(t.Context(), j.New("command", "stop-recall")); reply.Has("error") {
-				t.Fatal(reply)
+			if err := h.stopChatRecall(t.Context()); err != nil {
+				t.Fatal(err)
 			}
 			after, err := os.ReadFile(path)
 			if err != nil || !strings.Contains(string(after), "Native finalized answer") || string(before) != string(after) || completions.Load() != 0 {
