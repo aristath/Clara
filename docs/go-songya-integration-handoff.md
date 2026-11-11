@@ -1,6 +1,7 @@
 # Native Songya application integration
 
-M5.4 implementation and release verification are in progress. The TS reference is
+M5.4 is complete. Runtime `02b05eafb55e7ca58b8a9f0e04355fe200cc6767` was
+pushed, built and verified on `clara.local` on 2026-11-11. The TS reference is
 `db6c045f579368d20df7d2612392e6134f8eb38e`. The
 [roadmap](go-migration-roadmap.md#m5--move-the-remaining-services-and-device-integrations)
 tracks ownership and completion.
@@ -75,5 +76,27 @@ write in the surviving execution process, kills Core and verifies replacement
 cleanup with exactly one backend invocation. Separate checks cover a lost cleanup
 reply and execution-owner replacement with known and unknown outcomes.
 
-No test uses live inference or production memory mutations. Final integration,
-clean review round, deployment proof and cleanup will be recorded here after completion.
+No test uses live inference or production memory mutations. Native race/vet checks,
+2,809 application checks and 166 browser checks passed across the full gate and
+affected corrections. The existing single browser skip is unchanged. Qualification
+found an undeclared recollection slot, stale context wording/retrieval assertions,
+the retired image-placeholder lookup and a browser fixture sharing selection
+storage with an unrelated refreshing tab. Corrections retained substantive source,
+privacy, permissions, recovery and queue assertions without increasing deadlines.
+The affected browser file passed all 29 checks after isolating that scenario's
+authenticated storage. Passing suites were not repeated for deployment.
+
+All four reviews were clear on unchanged integrated tree `817e19cc`. Normal commit
+hooks passed formatting, lint, documentation, types and production builds.
+
+The production handoff preserved accepted work, original opaque observations,
+authentication and calendar guards before Core startup. Existing workflows,
+prompts, settings, service overrides and independent services were preserved.
+
+One brief verification passed loaded Core/execution artifact hashes, service health,
+open chat admission through ordinary HTTP 400 validation, memory configuration,
+statistics, catalogue and record reads, saved-context access with `no-store`, and
+served asset hashes. It performed no memory writes or inference. Runtime probing
+stopped after success.
+
+Remaining speech/device services and later roadmap items stay outside this release.
