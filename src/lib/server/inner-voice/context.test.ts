@@ -14,7 +14,6 @@ beforeAll(async () => {
 		...loadDeviceSettings(),
 		defaultModel: "outer",
 		innerVoiceModel: "chosen-inner",
-		contextSize: 32768,
 		// Placement tests keep their anchor; eviction is exercised with an explicit small budget below.
 		recentHistoryPercent: 100,
 	})
