@@ -200,14 +200,14 @@ also reports active Go media HTTP requests; wait for both counts to reach zero.
 For full releases from M5.1 onward, close new chat admission and let accepted
 parents/effects settle. Through Core's protected Unix `/_clara/domains` endpoint,
 send `{"domain":"execution-host","command":"quiesce-background"}` before stopping
-the owners. This stops native automation and thinking admissions, drains accepted
-autonomy/private-thought/follow-up work and calendar writes while their execution
+the owners. This stops native automation, thinking and SOUL admissions, drains accepted
+autonomy/private-thought/follow-up/SOUL work and calendar writes while their execution
 and MCP clients remain available. Quiesce notification
 delivery separately. If the handover is abandoned before shutdown, use
 `resume-background` and restore the separately paused admission/sender state.
 A legacy-only stop does not quiesce these native services.
 
-Autonomy, private thoughts and follow-ups run in Go Core. The remaining Node
+Autonomy, private thoughts, follow-ups and SOUL reviews run in Go Core. The remaining Node
 helper must not start their retired coordinators. A Core-only replacement detaches
 native observers and resumes accepted background chats through the unchanged
 execution owner; replacing that owner requires the full drain and observation

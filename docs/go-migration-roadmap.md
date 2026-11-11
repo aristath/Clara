@@ -400,10 +400,17 @@ timers only after their effect endpoints and state owners are ready.
       recall integration and real Node-unavailable Core-loss checks passed.
       First cutover preserved existing guards and accepted work.
       See [ownership, checks and release proof](go-thinking-runtime-handoff.md).
-- [ ] **M5.3** Move SOUL daily/reaction/MAGI orchestration, model requests and
+- [x] **M5.3** Move SOUL daily/reaction/MAGI orchestration, model requests and
       publication. Retain current user timezone, permitted maintenance windows and
       idle requirements; test scheduling outside the allowed window and after restart.
-      Implementation and qualification in progress; reference `3ff984642f5da18bbf4b357e779c2c486419722d`.
+      Completed 2026-11-11: runtime `8e82db7c` pushed, built and verified on
+      `clara.local`; TS reference `3ff98464`, integrated after `c1d7c826`.
+      Four reviews clear on integrated tree `c7e33f50`; native race/vet,
+      2,829 application tests, browser recovery and integrated context checks passed.
+      Native Node-unavailable process-loss coverage preserves accepted model work.
+      One read-only revision/health/admission/SOUL-metadata/asset proof passed;
+      original calendar and filesystem guards retained, no accepted work interrupted.
+      See [ownership, checks and release proof](go-soul-runtime-handoff.md).
 - [ ] **M5.4** Move Songya clients and automatic recall/context integration.
       Songya owns query and record embeddings. The legacy memory engine is retired
       by the user's explicit product decision; its tools, workers, settings and
@@ -554,7 +561,7 @@ release record; this document should remain a usable checklist.
 | M4.3 | Complete | `c3e92133` | Native race, application and browser checks | Native preparation helpers for image, video, references and identity |
 | M4.4 | Complete; M4.5 pending | `eb0b41e1` | Native race, application and browser checks | Frozen generation, public regeneration, publication and recovery |
 | M4.5 / M4 exit | Complete | `5a13d838` | Native race, application and browser checks | Retained native execution, queue supervision, publication and recovery |
-| M5                   | M5.1–M5.2 complete; M5.3–M5.10 open                                             | `61f233fd` (M5.2)                                          | Four clean reviews on `fa85e211`; native race/vet, 2,865 application / 166 browser; affected recall and Node-unavailable Core-loss checks   | One loaded-artifact/health/admission/native-inspection/asset proof; original guards and accepted work preserved                                                       |
+| M5                   | M5.1–M5.3 complete; M5.4–M5.10 open                                             | `8e82db7c` (M5.3)                                          | Four clean reviews on `c7e33f50`; native race/vet, 2,829 application checks; affected browser/context and Node-unavailable Core-loss checks | One loaded-artifact/health/admission/SOUL-metadata/asset proof; original guards and accepted work preserved                                  |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
 

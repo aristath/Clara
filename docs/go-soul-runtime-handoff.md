@@ -1,9 +1,10 @@
 # Native SOUL review runtime
 
-M5.3 moves the daily and manual SOUL review pipeline into Go Core. The TS behavior
-reference is `3ff984642f5da18bbf4b357e779c2c486419722d`. Release verification is
-pending; [the roadmap](go-migration-roadmap.md#m5--move-the-remaining-services-and-device-integrations)
-remains the completion record.
+M5.3 is complete. Runtime `8e82db7cd31e1b606a39aa3b94273eaf93f222b3`
+was pushed, built and verified on `clara.local` on 2026-11-11. The TS behavior
+reference is `3ff984642f5da18bbf4b357e779c2c486419722d`. Integration includes
+the context-authority release `c1d7c826`. [The roadmap](go-migration-roadmap.md#m5--move-the-remaining-services-and-device-integrations)
+tracks remaining milestones.
 
 ## Owners and callers
 
@@ -90,7 +91,21 @@ with the rebuilt production Core. The native SOUL group, Node-unavailable
 process-loss check, background-lifetime checks and final DST cases also passed
 after their affected corrections. No test assertions were weakened.
 
-Integration, the final unchanged integrated review round, exact-revision
-deployment, one brief read-only live verification and task cleanup remain pending.
-Verification must not trigger a real SOUL rewrite, MAGI workflow or reaction
-consumption.
+All four reviews were clear on unchanged integrated tree `c7e33f50`.
+Normal commit hooks passed formatting, lint, documentation, types and production
+build. Integrated SOUL race checks passed; the 63 affected context checks passed
+across scoped runs. Reflection assertions now follow the context owner's explicit
+template-slot contract while checking source binding, uniqueness and conversation
+isolation. Explicit small-budget eviction coverage remains intact.
+
+The production revision was built and activated after accepted work settled.
+The handoff preserved original authentication, filesystem and calendar guards,
+terminal outcomes and existing configuration.
+
+One brief verification passed loaded Core/execution artifact hashes, service
+health, ordinary HTTP 400 chat validation through open admission, running native
+SOUL inspection with a future local trigger and no retained review, and served
+asset hashes. It triggered no SOUL rewrite, MAGI run, inference or reaction ACK.
+Runtime probing stopped after success.
+
+Remaining TS services and M5.4 onward stay outside this release.
