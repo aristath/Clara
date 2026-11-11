@@ -6,6 +6,9 @@
 			<template x-for="(item,index) in selectedAdapters(field)" :key="item.id"
 				><div class="adapter-row">
 					<span x-text="adapterChoice(field,item.id)?.name??item.id"></span>
+					<small class="muted" x-show="adapterChoice(field,item.id)?.always_load===true"
+						>Always loaded · locked</small
+					>
 					<small
 						class="muted"
 						x-show="field.key==='presets'"
@@ -15,6 +18,7 @@
 						type="number"
 						:aria-label="(adapterChoice(field,item.id)?.name??item.id)+' strength'"
 						:value="item.strength??adapterChoice(field,item.id)?.strength??1"
+						:disabled="adapterChoice(field,item.id)?.always_load===true"
 						:min="field.min"
 						:max="field.max"
 						:step="field.step??0.05"
@@ -23,7 +27,7 @@
 					<button
 						type="button"
 						:aria-label="'Move '+(adapterChoice(field,item.id)?.name??item.id)+' up'"
-						:disabled="index===0"
+						:disabled="index===0 || adapterChoice(field,item.id)?.always_load===true || adapterChoice(field,selectedAdapters(field)[index-1]?.id)?.always_load===true"
 						@click="moveAdapter(field,index,-1)"
 					>
 						↑
@@ -31,7 +35,7 @@
 					<button
 						type="button"
 						:aria-label="'Move '+(adapterChoice(field,item.id)?.name??item.id)+' down'"
-						:disabled="index===selectedAdapters(field).length-1"
+						:disabled="index===selectedAdapters(field).length-1 || adapterChoice(field,item.id)?.always_load===true || adapterChoice(field,selectedAdapters(field)[index+1]?.id)?.always_load===true"
 						@click="moveAdapter(field,index,1)"
 					>
 						↓
@@ -40,6 +44,7 @@
 						class="button-red"
 						type="button"
 						:aria-label="'Remove '+(adapterChoice(field,item.id)?.name??item.id)"
+						:disabled="adapterChoice(field,item.id)?.always_load===true"
 						@click="removeAdapter(field,index)"
 					>
 						×

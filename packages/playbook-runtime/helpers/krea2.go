@@ -37,7 +37,45 @@ func (h helper) prepareKrea2(request *j.Object, snapshot bool) (any, error) {
 			out.Set("weights", weights)
 		}
 		out.Set("seed", -1)
-		out.Set("parameters", fallback(saved.Get("parameters"), j.New()))
+		parameters := object(saved.Get("parameters")).Copy()
+		out.Set("parameters", parameters)
+		locked := false
+		for _, v := range catalog {
+			locked = locked || object(v).Get("always_load") == true
+		}
+		if locked {
+			selected := array(parameters.Get("adapters"))
+			adapters, err := resolveKreaAdapters(selected, catalog, out.Get("model_id"), pipeline)
+			if err != nil {
+				return nil, err
+			}
+			enabled, styles := []any{}, []any{}
+			weights := object(out.Get("weights")).Copy()
+			prompt := text(out.Get("prompt"))
+			for _, v := range adapters {
+				entry := object(v)
+				if number(entry.Get("strength")) > 0 {
+					enabled = append(enabled, entry)
+					if entry.Get("kind") == "style" {
+						styles = append(styles, entry)
+					}
+				}
+				if entry.Get("always_load") == true {
+					key := "loras/" + text(entry.Get("filename"))
+					weights.Set(key, object(config.Get("weights")).Get(key))
+					for _, trigger := range flatValues(entry.Get("triggers")) {
+						if !nonempty(trigger) {
+							return nil, errors.New("Required triggers must be nonempty text")
+						}
+						if !strings.Contains(prompt, text(trigger)) {
+							prompt += "\n\n" + text(trigger)
+						}
+					}
+				}
+			}
+			out.Merge(j.New("adapters", enabled, "weights", weights, "prompt", prompt))
+			parameters.Merge(j.New("adapters", adapters, "styles", styles, "weights", weights))
+		}
 		return out, nil
 	}
 	model := fallback(args.Get("model"), recipe.Get("default_model"))
@@ -127,50 +165,9 @@ func (h helper) prepareKrea2(request *j.Object, snapshot bool) (any, error) {
 			}
 		}
 	}
-	adapters := []any{}
-	for _, v := range selected {
-		choice := object(v)
-		if s, ok := v.(string); ok {
-			choice = j.New("id", s)
-		}
-		id, ok := choice.Get("id").(string)
-		if !ok {
-			return nil, errors.New("Each selected adapter needs an id")
-		}
-		var entry *j.Object
-		for _, v := range catalog {
-			e := object(v)
-			if e.Get("id") == id {
-				if entry != nil {
-					return nil, fmt.Errorf("Duplicate catalog ID: %s; repair the catalog", id)
-				}
-				entry = e
-			}
-		}
-		if entry == nil {
-			return nil, fmt.Errorf("Unknown adapter: %s", id)
-		}
-		if (nonempty(entry.Get("pipeline")) && entry.Get("pipeline") != pipeline.Get("id")) || (entry.Get("models") != nil && !contains(array(entry.Get("models")), model)) {
-			return nil, fmt.Errorf("Adapter %s is incompatible with model %s", id, j.String(model))
-		}
-		if !adapterFilename.MatchString(text(entry.Get("filename"))) {
-			return nil, fmt.Errorf("Invalid adapter filename: %s", id)
-		}
-		strength := entry.Get("strength")
-		if choice.Has("strength") {
-			strength = choice.Get("strength")
-		}
-		n, err := numeric(strength, "adapter strength", 0, math.Inf(1), false)
-		if err != nil {
-			return nil, err
-		}
-		for i, v := range adapters {
-			if object(v).Get("id") == id {
-				adapters = append(adapters[:i], adapters[i+1:]...)
-				break
-			}
-		}
-		adapters = append(adapters, entry.Copy().Merge(j.New("strength", n)))
+	adapters, err := resolveKreaAdapters(selected, catalog, model, pipeline)
+	if err != nil {
+		return nil, err
 	}
 	if snapshot {
 		names := []any{"diffusion_models/" + text(defaults.Get("filename")), "text_encoders/" + text(config.Get("encoder")), "vae/" + text(config.Get("vae"))}
@@ -331,4 +328,63 @@ func envDefault(env map[string]string, key, value string) string {
 		return v
 	}
 	return value
+}
+
+func resolveKreaAdapters(selected, catalog []any, model any, pipeline *j.Object) ([]any, error) {
+	// Required adapters are applied last, so neither a preset nor an explicit
+	// empty list or strength override can remove their catalog settings.
+	for _, v := range catalog {
+		entry := object(v)
+		if entry.Get("always_load") == true &&
+			(!nonempty(entry.Get("pipeline")) || entry.Get("pipeline") == pipeline.Get("id")) &&
+			(entry.Get("models") == nil || contains(array(entry.Get("models")), model)) {
+			selected = append(selected, j.New("id", entry.Get("id"), "strength", entry.Get("strength")))
+		}
+	}
+	adapters := []any{}
+	for _, v := range selected {
+		choice := object(v)
+		if s, ok := v.(string); ok {
+			choice = j.New("id", s)
+		}
+		id, ok := choice.Get("id").(string)
+		if !ok {
+			return nil, errors.New("Each selected adapter needs an id")
+		}
+		var entry *j.Object
+		for _, v := range catalog {
+			e := object(v)
+			if e.Get("id") == id {
+				if entry != nil {
+					return nil, fmt.Errorf("Duplicate catalog ID: %s; repair the catalog", id)
+				}
+				entry = e
+			}
+		}
+		if entry == nil {
+			return nil, fmt.Errorf("Unknown adapter: %s", id)
+		}
+		if (nonempty(entry.Get("pipeline")) && entry.Get("pipeline") != pipeline.Get("id")) || (entry.Get("models") != nil && !contains(array(entry.Get("models")), model)) {
+			return nil, fmt.Errorf("Adapter %s is incompatible with model %s", id, j.String(model))
+		}
+		if !adapterFilename.MatchString(text(entry.Get("filename"))) {
+			return nil, fmt.Errorf("Invalid adapter filename: %s", id)
+		}
+		strength := entry.Get("strength")
+		if choice.Has("strength") {
+			strength = choice.Get("strength")
+		}
+		n, err := numeric(strength, "adapter strength", 0, math.Inf(1), false)
+		if err != nil {
+			return nil, err
+		}
+		for i, v := range adapters {
+			if object(v).Get("id") == id {
+				adapters = append(adapters[:i], adapters[i+1:]...)
+				break
+			}
+		}
+		adapters = append(adapters, entry.Copy().Merge(j.New("strength", n)))
+	}
+	return adapters, nil
 }

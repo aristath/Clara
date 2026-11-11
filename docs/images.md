@@ -202,6 +202,7 @@ The single `adapters.json` catalog uses this entry format:
   "description": "Monochrome ink wash. Start at strength 1 and reduce when combining strong styles.",
   "filename": "krea2_darkbrush.safetensors",
   "strength": 1,
+  "always_load": false,
   "triggers": ["monochrome ink wash style"]
 }
 ```
@@ -212,6 +213,15 @@ required phrases in `triggers`; the playbook appends them once in selection orde
 Explain optional words, alternatives, and combination advice in `description`.
 Use this metadata while building presets or experimenting in the manual editor.
 No wording is inferred from tags or descriptions.
+
+`always_load: true` locks an adapter to its catalog strength for compatible
+models. It is included after optional adapters, even with an empty manual list,
+and presets cannot override it. The manual editor shows it as locked, with no
+strength, ordering or removal controls available. Omit this flag for optional
+adapters. Trigger text still comes only from `triggers`.
+Explicitly regenerating an older saved image adds today's locked adapters while
+retaining its other recorded choices. The resulting request freezes that
+selection; later catalog edits do not change accepted or queued jobs.
 
 Adding catalog metadata does not download weights. Install and qualify actual
 weights through the existing bundle/provisioning path. New requests read the

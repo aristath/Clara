@@ -386,9 +386,14 @@
 				this.update(field, checked ? [...values, value] : values.filter((item) => item !== value))
 			},
 			selectedAdapters(field) {
-				return Array.isArray(this.parameters[field.key])
+				const selected = Array.isArray(this.parameters[field.key])
 					? this.parameters[field.key].filter((value) => value && typeof value === "object")
 					: []
+				const locked = (field.choices ?? []).filter((choice) => choice.always_load)
+				return [
+					...selected.filter((item) => !locked.some((choice) => choice.id === item.id)),
+					...locked.map((choice) => ({ id: choice.id, strength: choice.strength })),
+				]
 			},
 			adapterChoice(field, id) {
 				return field.choices?.find((choice) => choice.id === id)

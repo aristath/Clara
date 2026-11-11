@@ -215,7 +215,7 @@ func imageCatalogFields(read func(string) (any, error), pipeline, model string, 
 					labels.Set(id, choice.Get("name"))
 				}
 				selected := j.New()
-				for _, key := range []string{"id", "name", "description", "tags", "kind"} {
+				for _, key := range []string{"id", "name", "description", "tags", "kind", "always_load"} {
 					if choice.Has(key) {
 						selected.Set(key, choice.Get(key))
 					}
