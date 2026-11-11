@@ -173,14 +173,10 @@ class VideoTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "comfy-xpu"
             (root / "input").mkdir(parents=True)
-            export = root.parent / "runtime/export/bin"
-            export.mkdir(parents=True)
-            for tool in ("ffmpeg", "ffprobe"):
-                (export / tool).symlink_to(shutil.which(tool))
             original = root / "source.mp4"
             subprocess.run(
                 [
-                    str(export / "ffmpeg"),
+                    "ffmpeg",
                     "-v",
                     "error",
                     "-f",
@@ -202,7 +198,7 @@ class VideoTests(unittest.TestCase):
             )
             audio = root / "source.wav"
             subprocess.run(
-                [str(export / "ffmpeg"), "-v", "error", "-i", str(original), "-vn", str(audio)],
+                ["ffmpeg", "-v", "error", "-i", str(original), "-vn", str(audio)],
                 check=True,
             )
             out = root / "output"
@@ -227,7 +223,7 @@ class VideoTests(unittest.TestCase):
             probe = json.loads(
                 subprocess.check_output(
                     [
-                        str(export / "ffprobe"),
+                        "ffprobe",
                         "-v",
                         "error",
                         "-show_streams",

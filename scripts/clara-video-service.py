@@ -537,8 +537,8 @@ class VideoService:
         started = time.monotonic() if started is None else started
         media = {"images": [], "videos": [], "audios": []}
         metadata = []
-        ffmpeg = self.root.parent / "runtime/export/bin/ffmpeg"
-        ffprobe = self.root.parent / "runtime/export/bin/ffprobe"
+        ffmpeg = "ffmpeg"
+        ffprobe = "ffprobe"
         suffixes = {
             "image/png": ".png",
             "image/jpeg": ".jpg",
@@ -815,8 +815,8 @@ class VideoService:
             # Generated UUID paths cannot contain concat quoting characters.
             listing = out / "frames.txt"
             listing.write_text("".join("file '" + str(path) + "'\n" for path in paths))
-            ffmpeg = self.root.parent / "runtime/export/bin/ffmpeg"
-            ffprobe = self.root.parent / "runtime/export/bin/ffprobe"
+            ffmpeg = "ffmpeg"
+            ffprobe = "ffprobe"
             video = out / "video.mp4"
             self.check(started)
             subprocess.run(
