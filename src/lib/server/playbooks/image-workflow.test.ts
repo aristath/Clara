@@ -505,3 +505,98 @@ it("keeps numeric manual controls available alongside generation orientations", 
 		height: 640,
 	})
 })
+
+it("locks required adapters through empty selections, presets, edits and strength overrides", () => {
+	const folder = join(cwd, "required")
+	cpSync(definitionDir, folder, { recursive: true })
+	const file = join(folder, "adapters.json")
+	const entries = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>[]
+	entries.push({
+		id: "required-example",
+		name: "Required example",
+		pipeline: "krea2",
+		models: ["krea"],
+		kind: "content",
+		filename: "required-example.safetensors",
+		strength: 1,
+		always_load: true,
+		triggers: [],
+	})
+	writeFileSync(file, JSON.stringify(entries))
+	const configFile = join(folder, "krea2.json")
+	const config = JSON.parse(readFileSync(configFile, "utf8")) as { weights: Record<string, string> }
+	config.weights["loras/required-example.safetensors"] = "f".repeat(64)
+	writeFileSync(configFile, JSON.stringify(config))
+	for (const operation of ["generate", "edit"]) {
+		for (const choices of [
+			{ adapters: [] },
+			{ presets: [] },
+			{ presets: [{ id: "watercolor", strength: 0 }] },
+			{ adapters: [{ id: "required-example", strength: 0 }] },
+			{ adapters: [{ id: "required-example", strength: 4 }] },
+		]) {
+			const request = call(
+				"prepare",
+				{ operation, prompt: "A landscape", instruction: "A landscape", input_path: "owned", ...choices },
+				folder,
+			)
+			const result = call(
+				"compose",
+				{ REQUEST: request, IMAGE_SOURCE: { path: "/owned.png", width: 512, height: 512 }, RUN_ID: "locked" },
+				folder,
+			)
+			expect(
+				(result.adapters as { id: string; strength: number }[]).filter((a) => a.id === "required-example"),
+			).toEqual([expect.objectContaining({ id: "required-example", strength: 1, always_load: true })])
+			expect((result.prompt as string).startsWith("A landscape")).toBe(true)
+		}
+	}
+	const other = call("prepare", { model: "krea2", prompt: "A landscape", adapters: [] }, folder)
+	expect(call("compose", { REQUEST: other, RUN_ID: "other" }, folder).adapters).toEqual([])
+})
+
+it("adds current required adapters to an older saved recipe and freezes the new request", () => {
+	const first = compose({ prompt: "A landscape", adapters: [] }).result
+	const generation = (first.parameters as Record<string, unknown>).image_generation
+	const folder = join(cwd, "regeneration")
+	cpSync(definitionDir, folder, { recursive: true })
+	const file = join(folder, "adapters.json")
+	const entries = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>[]
+	const required = {
+		id: "required-example",
+		name: "Required example",
+		pipeline: "krea2",
+		kind: "content",
+		filename: "required-example.safetensors",
+		strength: 1,
+		always_load: true,
+		triggers: ["Example appearance"],
+		models: undefined as string[] | undefined,
+	}
+	entries.push(required)
+	writeFileSync(file, JSON.stringify(entries))
+	const configFile = join(folder, "krea2.json")
+	const config = JSON.parse(readFileSync(configFile, "utf8")) as { weights: Record<string, string> }
+	config.weights["loras/required-example.safetensors"] = "f".repeat(64)
+	writeFileSync(configFile, JSON.stringify(config))
+	const request = call("prepare", { prompt: "A landscape", image_generation: generation }, folder)
+	required.strength = 0.25
+	writeFileSync(file, JSON.stringify(entries))
+	const result = call("compose", { REQUEST: request, RUN_ID: "regenerated" }, folder)
+	expect(result.adapters).toEqual([expect.objectContaining({ id: "required-example", strength: 1 })])
+	expect(result.prompt).toBe("A landscape\n\nExample appearance")
+	expect(result.weights).toHaveProperty("loras/required-example.safetensors", "f".repeat(64))
+	expect(first.adapters).toEqual([])
+	const next = call("prepare", { prompt: "A landscape", image_generation: generation }, folder)
+	expect(call("compose", { REQUEST: next, RUN_ID: "new-request" }, folder).adapters).toEqual([
+		expect.objectContaining({ id: "required-example", strength: 0.25 }),
+	])
+	const other = compose({ model: "krea2", prompt: "A landscape", adapters: [] }).result
+	required.models = ["krea2"]
+	writeFileSync(file, JSON.stringify(entries))
+	const otherGeneration = (other.parameters as Record<string, unknown>).image_generation
+	const otherRequest = call("prepare", { prompt: "A landscape", image_generation: otherGeneration }, folder)
+	expect(call("compose", { REQUEST: otherRequest, RUN_ID: "other-model" }, folder).adapters).toEqual([
+		expect.objectContaining({ id: "required-example", strength: 0.25 }),
+	])
+})

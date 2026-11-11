@@ -570,6 +570,27 @@ try {
 	await creator.waitFor({ state: "hidden" })
 	assert.equal(generated.at(-1).requestId, first.requestId)
 	assert.equal(jobs.filter((job) => job.requestId === first.requestId).length, 1)
+	const adapterField = imageModel.fields.find((field) => field.key === "adapters")
+	adapterField.choices.push({ id: "required-example", name: "Required example", strength: 1, always_load: true })
+	await options("Create media")
+	await creatorReady()
+	await expand("Generation options")
+	assert.equal(
+		await creator.getByRole("spinbutton", { name: "Required example strength", exact: true }).isDisabled(),
+		true,
+	)
+	assert.equal(
+		await creator.getByRole("spinbutton", { name: "Required example strength", exact: true }).inputValue(),
+		"1",
+	)
+	assert.equal(await creator.getByRole("button", { name: "Remove Required example", exact: true }).isDisabled(), true)
+	await creator
+		.locator(".adapter-row")
+		.filter({ hasText: "Required example" })
+		.getByText("Always loaded · locked", { exact: true })
+		.waitFor()
+	await creator.getByRole("button", { name: "Close create media", exact: true }).click()
+	adapterField.choices.pop()
 	await action("changed.png", "Create video from this image")
 	await creatorReady()
 	await creator.getByRole("combobox", { name: "Model", exact: true }).waitFor()

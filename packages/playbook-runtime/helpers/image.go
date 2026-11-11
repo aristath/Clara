@@ -176,6 +176,11 @@ func (h helper) image(ctx context.Context) (any, error) {
 			}
 			pipeline.Set("sources", sources)
 		}
+		if saved != nil && pipeline.Get("prepare") == "native:krea2" {
+			if err := h.currentLockedAdapters(pipeline, text(fallback(object(saved.Get("settings")).Get("model_id"), model))); err != nil {
+				return nil, err
+			}
+		}
 		v, err = parse(text(object(pipeline.Get("sources")).Get(text(pipeline.Get("config")))))
 		if err != nil {
 			return nil, err
@@ -260,6 +265,64 @@ func (h helper) image(ctx context.Context) (any, error) {
 		return result, nil
 	}
 	return nil, errors.New("Unknown image playbook operation")
+}
+
+// A new regeneration adopts today's required adapters once, before its request
+// is frozen. All other saved choices and all accepted-job snapshots stay intact.
+func (h helper) currentLockedAdapters(pipeline *j.Object, model string) error {
+	value, err := read(h.definition("adapters.json"))
+	if err != nil {
+		return err
+	}
+	sources := object(pipeline.Get("sources"))
+	previous, err := parse(text(sources.Get("adapters.json")))
+	if err != nil {
+		return err
+	}
+	catalog := array(previous)
+	changed := false
+	for i, v := range catalog {
+		if object(v).Get("always_load") == true {
+			catalog[i] = object(v).Copy().Merge(j.New("always_load", false))
+			changed = true
+		}
+	}
+	configValue, err := parse(text(sources.Get("krea2.json")))
+	if err != nil {
+		return err
+	}
+	config := object(configValue)
+	var live *j.Object
+	for _, v := range array(value) {
+		entry := object(v)
+		if entry.Get("always_load") != true {
+			continue
+		}
+		if (nonempty(entry.Get("pipeline")) && entry.Get("pipeline") != pipeline.Get("id")) || (entry.Get("models") != nil && !contains(array(entry.Get("models")), model)) {
+			continue
+		}
+		changed = true
+		for i := len(catalog) - 1; i >= 0; i-- {
+			if object(catalog[i]).Get("id") == entry.Get("id") {
+				catalog = append(catalog[:i], catalog[i+1:]...)
+			}
+		}
+		catalog = append(catalog, entry)
+		if live == nil {
+			liveValue, err := read(h.definition("krea2.json"))
+			if err != nil {
+				return err
+			}
+			live = object(liveValue)
+		}
+		key := "loras/" + text(entry.Get("filename"))
+		object(config.Get("weights")).Set(key, object(live.Get("weights")).Get(key))
+	}
+	if changed {
+		sources.Set("adapters.json", string(j.Encode(catalog)))
+		sources.Set("krea2.json", string(j.Encode(config)))
+	}
+	return nil
 }
 
 func isString(v any) bool { _, ok := v.(string); return ok }
