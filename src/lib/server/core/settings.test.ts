@@ -56,8 +56,6 @@ describe("settings ownership", () => {
 		const current = loadDeviceSettings()
 		const guard = {
 			...current.toolIntentGuard!,
-			preTurnNotice: "Use tools for {{matches}}",
-			postTurnNotice: "Perform the action.",
 		}
 		saveDeviceSettings({ ...current, toolIntentGuard: guard })
 		expect(loadDeviceSettings().toolIntentGuard).toEqual(guard)

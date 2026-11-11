@@ -48,7 +48,7 @@ func TestDirectMCPToolsPrepareOnlyAllowedServersAndKeepSchemasStable(t *testing.
 				}
 				return
 			}
-			if !strings.Contains(wire, "mcp__example__lookup") || !strings.Contains(wire, "Fixture server guidance.") || !strings.Contains(wire, `"required":["query"]`) {
+			if !strings.Contains(wire, "mcp__example__lookup") || !strings.Contains(e.contextGuides(definitions), "Fixture server guidance.") || !strings.Contains(wire, `"required":["query"]`) {
 				t.Fatal(wire)
 			}
 			if err := e.complete([]any{"mcp__example__lookup"}); err != nil {
@@ -90,7 +90,7 @@ func TestDirectSongyaToolsLoadUserTypesBeforeFirstRequest(t *testing.T) {
 			found = fn
 		}
 	}
-	if found == nil || !j.DeepEqual(found.Get("parameters"), schema) || !strings.Contains(stringValue(found.Get("description")), "Songya guide.\nPersonal type guidance.") || types != 1 {
+	if found == nil || !j.DeepEqual(found.Get("parameters"), schema) || strings.Contains(stringValue(found.Get("description")), "Songya guide.") || !strings.Contains(e.contextGuides(definitions), "Songya guide.\nPersonal type guidance.") || types != 1 {
 		t.Fatal(string(j.Encode(definitions)), types)
 	}
 	if _, err := e.definitions("visible"); err != nil || types != 1 {

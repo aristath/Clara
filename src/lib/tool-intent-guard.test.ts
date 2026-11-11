@@ -5,25 +5,18 @@ import {
 	normalizeToolIntentGuard,
 	phrasesFromText,
 	phrasesToText,
-	toolIntentNotice,
 } from "@clara/shared"
 
 describe("tool intent guard", () => {
-	it("preserves configured phrases and recovers empty notices", () => {
+	it("preserves configured guard phrases", () => {
 		const guard = normalizeToolIntentGuard({
 			enabled: false,
 			preTurnPhrases: [],
 			postTurnPhrases: ["Doing it now"],
-			preTurnNotice: "  ",
-			postTurnNotice: "Act via an tool: {{matches}}",
 		})
 		expect(guard.enabled).toBe(false)
 		expect(guard.preTurnPhrases).toEqual([])
-		expect(guard.preTurnNotice).toBe(defaultToolIntentGuard().preTurnNotice)
-		expect(toolIntentNotice(guard.postTurnNotice, ["Doing it now"])).toBe("Act via an tool: Doing it now")
-		expect(normalizeToolIntentGuard({ postTurnNotice: 12 }).postTurnNotice).toBe(
-			defaultToolIntentGuard().postTurnNotice,
-		)
+		expect(guard.postTurnPhrases).toEqual(["Doing it now"])
 	})
 	it("matches configured words and phrases case-insensitively", () => {
 		expect(classifyToolIntent("Please check the latest logs", ["check", "deploy"])).toEqual({

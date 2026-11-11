@@ -202,7 +202,7 @@ func (x *executionRuntime) nativePlaybookModel(ctx context.Context, job, frame, 
 				frame, err := h.systemContext(ctx, user, j.New("kind", "tool", "settings", settings, "toolsEnabled", effect.Get("useTools") != false,
 					"workspace", owner.Get("workspace"), "permissionScope", scope, "workingMemory", objectValue(working).Get("value"),
 					"additionalSystemPrompt", effect.Get("systemPrompt"), "playbookId", toolContext.Get("playbookId"), "playbookCwd", runtime.Get("playbookCwd"),
-					"visibleTools", toolDefinitionNames(tools), "availableTools", toolDefinitionNames(available), "discoveryToolNames", []any{"tools_list"}, "mcpHandles", e.handles))
+					"visibleTools", toolDefinitionNames(tools), "availableTools", toolDefinitionNames(available), "discoveryToolNames", []any{"tools_list"}, "mcpHandles", e.handles, "toolSchemas", tools, "mcpGuides", e.contextGuides(tools)))
 				if err != nil {
 					return nil, err
 				}
@@ -211,7 +211,7 @@ func (x *executionRuntime) nativePlaybookModel(ctx context.Context, job, frame, 
 					return nil, err
 				}
 				messages := append([]any{}, values(data.Get("messages"))...)
-				messages[0] = j.New("role", "system", "content", contextFrame.Render("header", 0, false))
+				messages[0] = j.New("role", "system", "content", contextFrame.Render("header", 0))
 				c := &chatExecutionContext{h: h, user: user, session: stringValue(toolContext.Get("sessionId"))}
 				bounded := &chatMessages{c: c, current: messages, references: map[*j.Object]any{}}
 				if err := bounded.bound(budget); err != nil {
@@ -228,7 +228,7 @@ func (x *executionRuntime) nativePlaybookModel(ctx context.Context, job, frame, 
 					wire = append(wire, selectedContextMessage(bounded.current, projected, int(contextNumber(index)), values(projected.Get("messages"))[at]))
 				}
 
-				prepared := j.New("request", j.New("messages", wire, "tools", tools))
+				prepared := j.New("request", j.New("contextAuthoritative", true, "messages", wire, "tools", tools))
 				retained.Set("request", j.New("round", data.Get("round"), "messages", data.Get("messages"), "prepared", prepared, "published", 0))
 				if err := retain(); err != nil {
 					return nil, err

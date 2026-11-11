@@ -42,9 +42,10 @@ stored locally per chat and included in foreground focus leases, not device sett
 ## Tool-intent guard
 
 Settings → Tools → Tool intent guard controls the enabled flag, user-request
-trigger phrases, assistant action-claim phrases, and both notice texts.
-`toolIntentGuard.preTurnNotice` and `postTurnNotice` support `{{matches}}` for the
-matched phrases; missing or blank notices use the defaults. The defaults require actual tool calls and discourage duplicate effects.
+trigger phrases and assistant action-claim phrases.
+Guard notice wording is defined by `FORMAT_PRE_TURN_GUARD` and
+`FORMAT_POST_TURN_GUARD` in the active CONTEXT template. `{{DATA}}` supplies the
+matched phrases. Omitting a format suppresses its notice; code does not supply replacement wording.
 
 The original phrase-based mechanism is retained: matching user requests receive
 a pre-turn notice. If a matching assistant action claim ends a run before any

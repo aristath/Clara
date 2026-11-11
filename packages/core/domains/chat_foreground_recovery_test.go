@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -24,7 +25,7 @@ func TestNativeForegroundAnswerRecoveryAndGuardContracts(t *testing.T) {
 		"reasoning-intent-unclosed": "The answer is above.<think>I'll write a shorter explanation",
 		"reasoning-intent-case":     "<THINK>I'll read it as a preference.</THINK>No external action is needed.",
 	}
-	modes := []string{"empty", "reasoning", "unsuccessful", "tool-silent", "visible-then-empty", "guard-disabled", "guard-exhausted", "pre-turn", "guard-after-tool", "saved-guard-notices", "context-before-text", "context-after-text"}
+	modes := []string{"empty", "reasoning", "unsuccessful", "tool-silent", "visible-then-empty", "guard-disabled", "guard-exhausted", "pre-turn", "guard-after-tool", "template-guard-notices", "context-before-text", "context-after-text"}
 	for _, name := range []string{"prefix", "quoted", "multiple", "short", "unclosed", "case"} {
 		modes = append(modes, "reasoning-intent-"+name)
 	}
@@ -43,9 +44,9 @@ func TestNativeForegroundAnswerRecoveryAndGuardContracts(t *testing.T) {
 				}
 				delta := j.New("content", "A visible final answer.")
 				switch {
-				case mode == "guard-after-tool" && index == 1 || mode == "saved-guard-notices" && index == 2:
+				case mode == "guard-after-tool" && index == 1 || mode == "template-guard-notices" && index == 2:
 					delta = j.New("tool_calls", []any{j.New("index", 0, "id", "save-note", "type", "function", "function", j.New("name", "conversation_memory_write", "arguments", `{"content":"Read confirmation"}`))})
-				case mode == "guard-after-tool" && index == 2 || mode == "saved-guard-notices" && index == 1:
+				case mode == "guard-after-tool" && index == 2 || mode == "template-guard-notices" && index == 1:
 					delta.Set("content", "I'll read the file now.")
 				case mode == "empty" && index == 1 || mode == "visible-then-empty" && index == 2:
 					delta.Set("content", "")
@@ -74,10 +75,25 @@ func TestNativeForegroundAnswerRecoveryAndGuardContracts(t *testing.T) {
 				fmt.Fprint(w, "data: [DONE]\n\n")
 			})
 			settings := objectValue(h.setting("user-1", "load-device", nil).Get("result"))
-			guard := mode == "guard-exhausted" || mode == "pre-turn" || mode == "guard-after-tool" || mode == "saved-guard-notices" || strings.HasPrefix(mode, "reasoning-intent-")
+			guard := mode == "guard-exhausted" || mode == "pre-turn" || mode == "guard-after-tool" || mode == "template-guard-notices" || strings.HasPrefix(mode, "reasoning-intent-")
 			settings.Set("toolIntentGuard", j.New("enabled", guard, "preTurnPhrases", []any{"check", "logs"}, "postTurnPhrases", []any{"I'll read", "I'll write"}))
-			if mode == "saved-guard-notices" {
-				objectValue(settings.Get("toolIntentGuard")).Merge(j.New("preTurnPhrases", []any{"inspect"}, "preTurnNotice", "Inspect as needed: {{matches}}", "postTurnNotice", "Use an tool: {{matches}}"))
+			if mode == "template-guard-notices" {
+				objectValue(settings.Get("toolIntentGuard")).Merge(j.New("preTurnPhrases", []any{"inspect"}))
+				path := filepath.Join(h.root, "CONTEXT.md")
+				original, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				template := string(original)
+				for name, content := range map[string]string{"FORMAT_PRE_TURN_GUARD": "Inspect as needed: {{DATA}}", "FORMAT_POST_TURN_GUARD": "Use an tool: {{DATA}}"} {
+					start := strings.Index(template, "{{#"+name+"}}") + len("{{#"+name+"}}")
+					end := strings.Index(template[start:], "{{/"+name+"}}") + start
+					template = template[:start] + content + template[end:]
+				}
+				if err := os.WriteFile(path, []byte(template), 0600); err != nil {
+					t.Fatal(err)
+				}
+
 			}
 			if reply := h.setting("user-1", "save-device", settings); reply.Has("error") {
 				t.Fatal(string(j.Encode(reply)))
@@ -86,7 +102,7 @@ func TestNativeForegroundAnswerRecoveryAndGuardContracts(t *testing.T) {
 			if mode == "pre-turn" {
 				userText = "Please check the logs"
 			}
-			if mode == "saved-guard-notices" {
+			if mode == "template-guard-notices" {
 				userText = "inspect notes.md"
 			}
 			fields := j.New("directory", filepath.Join(h.root, "users/user-1/chats"), "sessionId", "chat", "userId", "user-1", "name", "Native parity", "now", float64(1000))
@@ -111,7 +127,7 @@ func TestNativeForegroundAnswerRecoveryAndGuardContracts(t *testing.T) {
 			defer mu.Unlock()
 			wantRequests, wantStatus := 2, "done"
 			switch mode {
-			case "tool-silent", "saved-guard-notices":
+			case "tool-silent", "template-guard-notices":
 				wantRequests = 3
 			case "guard-exhausted":
 				wantRequests, wantStatus = 3, "error"
@@ -135,7 +151,7 @@ func TestNativeForegroundAnswerRecoveryAndGuardContracts(t *testing.T) {
 				t.Fatal("reasoning-only tool-intent language triggered a correction", activity)
 			}
 			switch mode {
-			case "guard-after-tool", "saved-guard-notices":
+			case "guard-after-tool", "template-guard-notices":
 				note, err := h.conversationState("working-memory", fields.Copy().Merge(j.New("command", "read")))
 				if err != nil || note != "Read confirmation" || !strings.Contains(wire, `"tool_call_id":"save-note"`) {
 					t.Fatal("guard continuation did not execute and retain the real tool result", note, err, wire)
@@ -143,7 +159,7 @@ func TestNativeForegroundAnswerRecoveryAndGuardContracts(t *testing.T) {
 				if mode == "guard-after-tool" && strings.Contains(activity, "tool_intent_guard.post_turn") {
 					t.Fatal("guard corrected an answer after a real tool had run", activity)
 				}
-				if mode == "saved-guard-notices" && (!strings.Contains(string(j.Encode(requests[0].Get("messages"))), "Inspect as needed: inspect") || !strings.Contains(string(j.Encode(requests[1].Get("messages"))), "Use an tool: I'll read") || !strings.Contains(activity, "tool_intent_guard.post_turn")) {
+				if mode == "template-guard-notices" && (!strings.Contains(string(j.Encode(requests[0].Get("messages"))), "Inspect as needed: inspect") || !strings.Contains(string(j.Encode(requests[1].Get("messages"))), "Use an tool: I'll read") || !strings.Contains(activity, "tool_intent_guard.post_turn")) {
 					t.Fatal("configured correction wording or activity was lost", requests, activity)
 				}
 			case "empty", "reasoning", "tool-silent", "unsuccessful":

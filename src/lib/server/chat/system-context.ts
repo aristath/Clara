@@ -42,8 +42,6 @@ export interface SystemContextInput {
 export interface SystemContextSnapshot {
 	template: { text: string; source: ContextTemplateSource }
 	values?: ContextValues
-	topic?: string
-	compactValues?: ContextValues
 	omittedMessages?: number
 	newThought?: boolean
 }
@@ -57,8 +55,8 @@ export interface SystemContextFrame {
 }
 
 export function createSystemContextFrame(snapshot: SystemContextSnapshot): SystemContextFrame {
-	const render = (part: string, omitted = 0, compact = false) =>
-		contextCall<string>("system-context-render", [snapshot, part, omitted, compact])
+	const render = (part: string, omitted = 0) =>
+		contextCall<string>("system-context-render", [snapshot, part, omitted])
 	return {
 		snapshot,
 		template: snapshot.template.source,
@@ -84,6 +82,7 @@ export async function prepareSystemContext(input: SystemContextInput): Promise<S
 				signal: undefined,
 				permissionScope: input.exposure?.permissionScope,
 				visibleTools: names(input.exposure?.visibleTools()),
+				toolSchemas: input.exposure?.visibleTools() ?? [],
 				availableTools: names(input.exposure?.availableDefinitions?.()),
 				discoveryToolNames: input.exposure?.discoveryToolNames?.() ?? [],
 				mcpHandles: input.lease?.handles?.() ?? [],

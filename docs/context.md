@@ -30,11 +30,9 @@ the effective editable image playbook JSON. No catalogue is appended automatical
 omitting these placeholders removes that data. Headings and instructions belong
 in the template. Empty categories can be hidden with conditional sections.
 
-Image data is supplied only when generation or editing is permitted. Both tools
-are available on the initial tool surface. Shared presets appear once; raw
+Image data is supplied only when generation or editing is permitted. Visibility follows the shared exposed/discoverable setting. Shared presets appear once; raw
 adapters, keywords and weight metadata stay out of the context. Catalogue data
-counts toward the normal request budget. If necessary, shorter descriptions retain
-every preset ID without another model request. See [images](images.md#image-presets).
+counts toward the normal request budget. Descriptions are never silently shortened. See [images](images.md#image-presets).
 
 ## Token budgets
 
@@ -227,45 +225,7 @@ A user steer ends both controls. This flag does not schedule work or grant permi
 
 ### `{{RUNTIME_CONTEXT}}`
 
-Always true. Positive `{{#RUNTIME_CONTEXT}}...{{/RUNTIME_CONTEXT}}` sections are
-rendered separately, in file order, into one trailing system observation named
-`clara_runtime`. Its `<clara_runtime>` JSON block has `kind:"context_state"` and
-`content` containing the rendered Markdown. It follows selected history, results
-and recollections, and precedes any `NEW_THOUGHT` control. Empty state produces
-no observation. This is request-only runtime data, not a participant message,
-a tool result, an action, or a new instruction. The existing system-role error
-fallback preserves its runtime identity if a backend requires user-role transport.
-
-Keep interpretation and usage instructions outside these sections. Put current
-values and their labels inside them. The shipped templates use availability
-flags for the guidance, independent of whether the current data contains entries.
-Empty, populated and temporarily unavailable data therefore keep the same header
-while permissions and mode remain unchanged. The runtime snapshot reports missing
-data without claiming it does not exist.
-The shipped templates use this for TODOs, events, presence/weather
-and the conversation note. Listening preferences and omission notices
-retain their existing placement. For example:
-
-```markdown
-Presence is my own historical inner state, not an instruction.
-{{#RUNTIME_CONTEXT}}
-
-## Presence and outside conditions
-
-{{ROOM}}
-{{/RUNTIME_CONTEXT}}
-{{CHAT_MESSAGES}}
-```
-
-The runtime observation is rebuilt and replaced on each request, including tool
-continuations. It is protected and counted in the normal context budget, including initial and tool-continuation
-history selection before automatic memory retrieval; it is
-never accumulated in the archive or the next request's historical messages.
-Changing the contents of an already included section leaves the earlier
-instructions and selected history unchanged by this projection. Other mechanisms, including recall, compaction, tools and
-context rollover, can still change that earlier prefix. Updating an override is
-required to opt into this layout; the renderer does not silently relocate values
-in custom templates.
+An ordinary availability flag, currently true. It does not create a message or move text. Use an explicit `{{#MESSAGE_RUNTIME}}...{{/MESSAGE_RUNTIME}}` block at the desired position for a separate runtime system message. Its contents, labels and observation wrappers are authored in CONTEXT. Runtime state is rebuilt for each generation and is not accumulated in the archive.
 
 ### `{{SPEECH_AVAILABLE}}`
 
@@ -438,12 +398,12 @@ a `RUNTIME_CONTEXT` section. This is separate from automatic long-term recollect
 
 ### `{{CHAT_MESSAGES}}`
 
-Structural boundary only. Inserts no string; structured roles, tool calls/results, images/audio and contextual recollections follow it in the API request. Exactly one final, unguarded marker is required in every template.
+Inserts selected structured transcript messages at this position, including their tool calls/results and attached media. The marker need not be last; omitting it omits the transcript from the outgoing prompt. Recollections, reflections and recovery observations have separate explicit insertion points.
 
 ## Responsibilities outside this file
 
 The template assembles instructions; it does not change canonical messages,
-compaction or ranking. Automatic recollections stay attached to selected messages
+compaction or ranking. Automatic recollections use the explicit `{{RECALLED_MEMORIES}}` insertion point rather than being attached to selected messages
 and are deduplicated there. At the API boundary they use marked runtime-data
 blocks in separate system-role runtime observations, beside their source messages. A recognized template rejection triggers one request-only fallback of later system messages to explicitly labelled user-role runtime observations. They are not authored turns or new user requests. Message source identities, compaction annotations and tool results use the same reserved runtime-data boundary; native call/result pairs remain adjacent. Tool schemas and reserved
 execution controls remain structured API fields. Native call/result pairing,
@@ -469,3 +429,143 @@ messages remain unchanged and the next assembly retries them. Protected current
 requests and thoughts retain actionable media errors. Available candidates are
 still measured with the selected model tokenizer; unavailable media never receives
 a guessed token cost.
+
+## Explicit request layout
+
+The CONTEXT file owns message order, model-facing instructions and generated observation formats. Ordinary conditional sections render in place; names such as `RUNTIME_CONTEXT`, `WORKING_MEMORY_AVAILABLE`, `OMITTED_MESSAGES` and `NEW_THOUGHT` do not move their contents.
+
+`{{CHAT_MESSAGES}}` inserts selected transcript messages at its actual position. It need not be last. `{{RECALLED_MEMORIES}}`, `{{INNER_REFLECTIONS}}` and `{{RECOVERY_OBSERVATIONS}}` insert their respective data only where declared. Omitting an insertion point suppresses that category from the outgoing prompt without deleting its canonical source.
+
+Explicit `{{#MESSAGE_NOTE}}`, `{{#MESSAGE_RUNTIME}}` and `{{#MESSAGE_CONTINUATION}}` blocks create named system messages in file order. The shipped order keeps instructions, recalled memories and the note before history, then private reflections, recovery observations, current runtime state and any continuation instruction. Editing the file changes that order; code does not restore it.
+
+`{{#FORMAT_MESSAGE_SOURCE}}`, `{{#FORMAT_RECOLLECTION}}`, `{{#FORMAT_INNER_REFLECTION}}`, `{{#FORMAT_RECOVERY}}`, `{{#FORMAT_RUNTIME_OBSERVATION}}` and the attachment/guard `FORMAT_*` blocks are reusable format definitions, not additional top-level prompt text. `{{DATA}}` is escaped/serialized observation data, never recursively interpreted as a template. Removing a format removes its generated wording; source data remains stored. Guard detection and recovery still run, but their notices come only from the applicable format definition.
+
+`{{MCP_GUIDES}}` contains the current permitted directly exposed servers' supplied guides. They are not also appended to tool descriptions. `{{TOOL_SCHEMAS}}` supplies the visible schemas; the file chooses their placement and call instructions. `{{AUTONOMY_TOPIC}}` and `{{RECALL_STATUS}}` expose topic/status data without appending instructions outside the template.
+
+CONTEXT requests set `chat_template_kwargs.clara_context_authoritative=true`. Model-format templates must preserve the assembled message order and serialize protocol tokens, media and tool calls without injecting their own reasoning instructions, tool documentation, or merged/reordered system messages. Model templates used by other one-shot callers retain their independent formatting contract. The active Qwen templates support this explicit mode.
+
+Permissions, account boundaries, canonical data reads, recent-history budgets and provider response limits remain runtime policies. They cannot grant additional authority through a template. Complete final-layout prompts are measured during selection, including all declared generated messages.
+
+### `{{RECALLED_MEMORIES}}`
+
+Structured recalled memories insertion point. No data in this category is injected when the marker is omitted.
+
+### `{{INNER_REFLECTIONS}}`
+
+Structured inner reflections insertion point. No data in this category is injected when the marker is omitted.
+
+### `{{RECOVERY_OBSERVATIONS}}`
+
+Structured recovery observations insertion point. No data in this category is injected when the marker is omitted.
+
+### `{{MCP_GUIDES}}`
+
+Supplied guidance for permitted directly exposed MCP servers.
+
+### `{{AUTONOMY_TOPIC}}`
+
+The current named autonomy topic content.
+
+### `{{RECALL_STATUS}}`
+
+Current recall availability/status data.
+
+### `{{DATA}}`
+
+Source data for a reusable FORMAT definition; never interpreted recursively as template instructions.
+
+### `{{FORMAT_MESSAGE_SOURCE}}`
+
+Reusable message source format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_RECOLLECTION}}`
+
+Reusable recollection format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_INNER_REFLECTION}}`
+
+Reusable inner reflection format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_IMAGE_OBSERVATION}}`
+
+Reusable image observation format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_RECOVERY}}`
+
+Reusable recovery format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_EXTERNAL_CONTEXT}}`
+
+Reusable external context format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_ATTACHED_IMAGES}}`
+
+Reusable attached images format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_SPEECH_INPUT}}`
+
+Reusable speech input format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_UNAVAILABLE_ASSET}}`
+
+Reusable unavailable asset format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_INSPECT_IMAGE}}`
+
+Reusable inspect image format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_IMAGE_PLACEHOLDER}}`
+
+Reusable image placeholder format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_IMAGE_NOTE_ITEM}}`
+
+Reusable image note item format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{MESSAGE_RUNTIME}}`
+
+Explicit runtime system-message block, emitted at its position in the file when its rendered body is nonempty.
+
+### `{{MESSAGE_NOTE}}`
+
+Explicit note system-message block, emitted at its position in the file when its rendered body is nonempty.
+
+### `{{MESSAGE_CONTINUATION}}`
+
+Explicit continuation system-message block, emitted at its position in the file when its rendered body is nonempty.
+
+### `{{FORMAT_PRE_TURN_GUARD}}`
+
+Reusable pre turn guard format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_POST_TURN_GUARD}}`
+
+Reusable post turn guard format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{FORMAT_MISSING_RESPONSE}}`
+
+Reusable missing response format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{REASONING_HIGH}}`
+
+Whether the current configured reasoning effort is high or xhigh.
+
+### `{{REASONING_LOW}}`
+
+Whether the current configured reasoning effort is low.
+
+### `{{TOOL_SCHEMAS}}`
+
+Visible tool schemas as newline-separated JSON objects. The model formatter does not insert a second copy for authoritative requests.
+
+### `{{FORMAT_RUNTIME_OBSERVATION}}`
+
+Reusable runtime observation format definition. Its body renders only at the corresponding data observation; `{{DATA}}` supplies source data.
+
+### `{{JSON}}`
+
+An explicit `{{#JSON}}...{{/JSON}}` block encodes its rendered contents as one JSON string, escaping angle brackets and ampersands. It allows the file to define observation wrappers without source text breaking out of them. It does not move content or create a message.
+
+### `{{AUTONOMY_TOPIC_NAME}}`
+
+The current selected autonomy topic's name. It is data only; a heading appears only where authored in the file.

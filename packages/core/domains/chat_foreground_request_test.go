@@ -31,7 +31,7 @@ func TestNativeForegroundKeepsRequestControlsAcrossToolContinuations(t *testing.
 				w.Header().Set("Content-Type", "text/event-stream")
 				fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(j.New("choices", []any{j.New("index", 0, "delta", delta)})))
 			})
-			if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Stable instructions.{{#NEW_THOUGHT}}No new user message has arrived.{{/NEW_THOUGHT}}{{CHAT_MESSAGES}}"), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Stable instructions.{{CHAT_MESSAGES}}{{#NEW_THOUGHT}}{{#MESSAGE_CONTINUATION}}No new user message has arrived.{{/MESSAGE_CONTINUATION}}{{/NEW_THOUGHT}}"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			settings := objectValue(h.setting("user-1", "load-device", nil).Get("result"))
@@ -87,6 +87,9 @@ func TestNativeForegroundKeepsRequestControlsAcrossToolContinuations(t *testing.
 				wantEffort = "high"
 			}
 			for _, request := range requests {
+				if objectValue(request.Get("chat_template_kwargs")).Get("clara_context_authoritative") != true {
+					t.Fatal("compiled CONTEXT lost authority at transport", request)
+				}
 				if request.Get("reasoning_effort") != wantEffort || request.Get("max_tokens") != float64(256) {
 					t.Fatal("selected effort/output budget did not reach every real model request", string(j.Encode(request)))
 				}

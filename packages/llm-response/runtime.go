@@ -214,7 +214,7 @@ func Execute(ctx context.Context, input *Object, emit Emit, callback Callback) e
 			return err
 		}
 		if detection == nil {
-			if !received && !fallbackUsed && RejectsSystem(errorValue(err)) && fallbackRequest(request) {
+			if !received && !fallbackUsed && obj(request.Get("chat_template_kwargs")).Get("clara_context_authoritative") != true && RejectsSystem(errorValue(err)) && fallbackRequest(request) {
 				fallbackUsed = true
 				continue
 			}

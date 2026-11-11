@@ -19,7 +19,7 @@ func Run(q *Object) *Object {
 	var err error
 	switch text(q.Get("op")) {
 	case "image-catalog-values":
-		value = ImageCatalogValues(object(arg(0)), truth(arg(1)))
+		value = ImageCatalogValues(object(arg(0)))
 	case "system-context-render", "system-context-project":
 		snapshot := arg(0)
 		if q.Get("op") == "system-context-project" {
@@ -35,7 +35,7 @@ func Run(q *Object) *Object {
 				if !finite(omitted) {
 					omitted = 0
 				}
-				value = frame.Render(text(arg(1)), omitted, truth(arg(3)))
+				value = frame.Render(text(arg(1)), omitted)
 			}
 		}
 	case "context-template-load":

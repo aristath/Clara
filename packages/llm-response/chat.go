@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	chatcontext "github.com/aristath/go-chat-context"
 	settings "github.com/aristath/go-settings"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"golang.org/x/text/cases"
@@ -52,6 +53,9 @@ func ExecuteChatWithRequest(ctx context.Context, input *Object, emit Emit, callb
 		return err
 	}
 	note := func(message *Object, transient bool) error {
+		if transient && text(message.Get("content")) == "" {
+			return nil
+		}
 		_, err := call("append", New("message", message, "transient", transient))
 		return err
 	}
@@ -60,7 +64,7 @@ func ExecuteChatWithRequest(ctx context.Context, input *Object, emit Emit, callb
 	}
 	if resume == nil && truth(guard.Get("enabled")) && text(input.Get("userText")) != "" {
 		if matches := intentMatches(text(input.Get("userText")), arr(guard.Get("preTurnPhrases"))); len(matches) > 0 {
-			if err := note(New("role", "user", "content", intentNotice(text(guard.Get("preTurnNotice")), matches)), true); err != nil {
+			if err := note(New("role", "system", "name", "clara_recovery", "content", chatcontext.FormatContext(obj(input.Get("contextFormats")), "FORMAT_PRE_TURN_GUARD", New("DATA", matchedIntentText(matches)))), true); err != nil {
 				return err
 			}
 			if err := activity("tool_intent_guard.pre_turn", New("matches", matches)); err != nil {
@@ -190,7 +194,7 @@ func ExecuteChatWithRequest(ctx context.Context, input *Object, emit Emit, callb
 					if err := note(assistant, false); err != nil {
 						return err
 					}
-					if err := note(New("role", "user", "content", intentNotice(text(guard.Get("postTurnNotice")), matches)), true); err != nil {
+					if err := note(New("role", "system", "name", "clara_recovery", "content", chatcontext.FormatContext(obj(input.Get("contextFormats")), "FORMAT_POST_TURN_GUARD", New("DATA", matchedIntentText(matches)))), true); err != nil {
 						return err
 					}
 					if err := activity("tool_intent_guard.post_turn", New("requestIndex", iterations, "matches", matches, "correction", corrections)); err != nil {
@@ -204,7 +208,7 @@ func ExecuteChatWithRequest(ctx context.Context, input *Object, emit Emit, callb
 					return finish("The model did not provide a visible response, even after retrying with thinking disabled.")
 				}
 				recovery = true
-				if err := note(New("role", "system", "name", "clara_runtime", "content", "Your previous attempt ended without a visible response. Provide your final answer to the user's latest message now. Keep internal reasoning out of the answer. Any completed tool actions are already recorded; do not repeat them."), true); err != nil {
+				if err := note(New("role", "system", "name", "clara_recovery", "content", chatcontext.FormatContext(obj(input.Get("contextFormats")), "FORMAT_MISSING_RESPONSE", New())), true); err != nil {
 					return err
 				}
 				if err := activity("chat.response.recovery", New("requestIndex", iterations, "reason", "missing_visible_response")); err != nil {
@@ -274,10 +278,10 @@ func intentMatches(value string, phrases []any) []any {
 	return matches
 }
 
-func intentNotice(template string, matches []any) string {
-	values := []string{}
+func matchedIntentText(matches []any) string {
+	words := make([]string, 0, len(matches))
 	for _, value := range matches {
-		values = append(values, text(value))
+		words = append(words, text(value))
 	}
-	return strings.ReplaceAll(template, "{{matches}}", strings.Join(values, ", "))
+	return strings.Join(words, ", ")
 }

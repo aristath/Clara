@@ -75,9 +75,11 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 		discovery = append(discovery, values(input.Get("discoveryToolNames"))...)
 	}
 	text := func(key string) string { return stringValue(input.Get(key)) }
-	values := j.New("IS_CHAT", chat, "SONGYA_MEMORY", tools, "PRIVATE_WORKER", worker != nil && mode != "chat", "NEW_THOUGHT", chat && input.Get("newThought") == true, "FOLLOW_UP", chat && input.Get("newThought") == true && input.Get("followUp") == true, "RUNTIME_CONTEXT", true, "TODOS_AVAILABLE", todos, "EVENTS_AVAILABLE", chat, "WORKING_MEMORY_AVAILABLE", working, "TOOLS_ENABLED", tools, "SPEECH_AVAILABLE", tools && slices.Contains(available, any("generate_speech")), "WORKSPACE", text("workspace"), "ADDITIONAL_INSTRUCTIONS", j.Trim(text("additionalSystemPrompt")), "DISCOVERY_TOOL_NAMES", string(j.Encode(discovery)), "PLAYBOOK_ID", text("playbookId"), "PLAYBOOK_CWD", text("playbookCwd"), "WORKING_MEMORY", text("workingMemory"))
-	topic := ""
-	var compactValues *j.Object
+	schemas := []string{}
+	for _, schema := range values(input.Get("toolSchemas")) {
+		schemas = append(schemas, string(j.Encode(schema)))
+	}
+	values := j.New("IS_CHAT", chat, "SONGYA_MEMORY", tools, "PRIVATE_WORKER", worker != nil && mode != "chat", "NEW_THOUGHT", chat && input.Get("newThought") == true, "FOLLOW_UP", chat && input.Get("newThought") == true && input.Get("followUp") == true, "RUNTIME_CONTEXT", true, "TODOS_AVAILABLE", todos, "EVENTS_AVAILABLE", chat, "WORKING_MEMORY_AVAILABLE", working, "TOOLS_ENABLED", tools, "SPEECH_AVAILABLE", tools && slices.Contains(available, any("generate_speech")), "WORKSPACE", text("workspace"), "ADDITIONAL_INSTRUCTIONS", j.Trim(text("additionalSystemPrompt")), "DISCOVERY_TOOL_NAMES", string(j.Encode(discovery)), "PLAYBOOK_ID", text("playbookId"), "PLAYBOOK_CWD", text("playbookCwd"), "WORKING_MEMORY", text("workingMemory"), "MCP_GUIDES", input.Get("mcpGuides"), "TOOL_SCHEMAS", strings.Join(schemas, "\n"), "REASONING_HIGH", input.Get("reasoningEffort") == "high" || input.Get("reasoningEffort") == "xhigh", "REASONING_LOW", input.Get("reasoningEffort") == "low")
 	if tools && template.UsesPrefix("IMAGE_") && (slices.Contains(visible, any("generate_image")) || slices.Contains(visible, any("edit_image"))) {
 		catalog, readErr := h.imageRecipe()
 		if readErr != nil {
@@ -87,8 +89,7 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 			for _, warning := range warnings {
 				log.Print(warning)
 			}
-			values.Merge(chatcontext.ImageCatalogValues(objectValue(catalog), false))
-			compactValues = chatcontext.ImageCatalogValues(objectValue(catalog), true)
+			values.Merge(chatcontext.ImageCatalogValues(objectValue(catalog)))
 		}
 	}
 	if chat {
@@ -150,10 +151,8 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 				return nil, readErr
 			}
 			if content != nil {
-				topic, err = h.llmString("autonomy.topic.context", map[string]any{"name": system.Get("topic"), "content": content})
-				if err != nil {
-					return nil, err
-				}
+				values.Set("AUTONOMY_TOPIC", content)
+				values.Set("AUTONOMY_TOPIC_NAME", system.Get("topic"))
 			}
 		}
 		if events, readErr := h.contextEvents(ctx, runtimeInput); readErr == nil {
@@ -166,7 +165,7 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	return j.New("template", j.New("text", template.Text, "source", template.Source), "values", values, "topic", topic, "compactValues", compactValues, "omittedMessages", input.Get("omittedMessages"), "newThought", input.Get("newThought")), nil
+	return j.New("template", j.New("text", template.Text, "source", template.Source), "values", values, "omittedMessages", input.Get("omittedMessages"), "newThought", input.Get("newThought")), nil
 }
 
 func (h *Handler) contextRoom(ctx context.Context, user string, setting, input *j.Object) string {

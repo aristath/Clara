@@ -57,9 +57,7 @@
 	"toolIntentGuard": {
 		"enabled": "boolean",
 		"preTurnPhrases": "strings",
-		"postTurnPhrases": "strings",
-		"preTurnNotice": "string",
-		"postTurnNotice": "string"
+		"postTurnPhrases": "strings"
 	},
 	"autonomy": {
 		"generic": {

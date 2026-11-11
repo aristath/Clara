@@ -41,7 +41,7 @@ func TestPlaybookDirectSongyaToolsUseTheirSelectedGenerationAndUserSchemas(t *te
 			found = function
 		}
 	}
-	if found == nil || !j.DeepEqual(found.Get("parameters"), schema) || !strings.Contains(stringValue(found.Get("description")), "Songya guide.\nPersonal type guidance.") || types != 1 {
+	if found == nil || !j.DeepEqual(found.Get("parameters"), schema) || strings.Contains(stringValue(found.Get("description")), "Songya guide.") || !strings.Contains(e.contextGuides(first), "Songya guide.\nPersonal type guidance.") || types != 1 {
 		t.Fatal("selected playbook omitted original user schemas or guidance", types, string(j.Encode(first)))
 	}
 	if err := e.complete([]any{"mcp__songya__save_memory"}); err != nil {

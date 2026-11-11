@@ -507,8 +507,6 @@ export interface ToolIntentGuardSettings {
 	enabled: boolean
 	preTurnPhrases: string[]
 	postTurnPhrases: string[]
-	preTurnNotice: string
-	postTurnNotice: string
 }
 export interface ToolCatalogItem {
 	name: string

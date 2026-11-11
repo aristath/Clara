@@ -40,7 +40,7 @@ func TestNativeForegroundPresenceKeepsItsNormalContinuation(t *testing.T) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(j.New("choices", []any{j.New("index", 0, "delta", delta)})))
 			})
-			if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Instructions {{#RUNTIME_CONTEXT}}Room snapshot:\n{{ROOM}}{{/RUNTIME_CONTEXT}}{{CHAT_MESSAGES}}"), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Instructions {{CHAT_MESSAGES}}{{#MESSAGE_RUNTIME}}Room snapshot:\n{{ROOM}}{{/MESSAGE_RUNTIME}}"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			seed := finishDomain(h, j.New("domain", "tool", "user", "user-1", "op", "presence_write", "callId", "initial-presence", "args", j.New("text", "REFRESH_BEFORE"), "now", float64(1000)))

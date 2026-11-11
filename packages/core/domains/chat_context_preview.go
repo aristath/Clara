@@ -55,7 +55,7 @@ func (h *Handler) previewChatContext(ctx context.Context, user string, body *j.O
 			wire = append(wire, message)
 		}
 	}
-	requestInput := j.New("model", c.settings.Get("defaultModel"), "messages", wire, "tools", tools, "contextWindow", window)
+	requestInput := j.New("contextAuthoritative", true, "model", c.settings.Get("defaultModel"), "messages", wire, "tools", tools, "contextWindow", window)
 	if c.temperature != nil {
 		requestInput.Set("temperature", c.temperature)
 	}

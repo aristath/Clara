@@ -23,7 +23,7 @@ describe("deviceSettingsFromSettings", () => {
 			defaultModel: "old-model",
 			urlSummarizerBaseUrl: "http://summarizer.local",
 			activityHeartbeatMs: 2500,
-			toolIntentGuard: { ...defaultToolIntentGuard(), postTurnNotice: "Use the appropriate action." },
+			toolIntentGuard: defaultToolIntentGuard(),
 			toolPermissions: {
 				profiles: {
 					chat: {

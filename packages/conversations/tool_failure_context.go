@@ -72,6 +72,6 @@ func (s *jobStore) failureContext(q *Object) (*Object, error) {
 	if math.IsNaN(limit) {
 		limit = 0
 	}
-	text = "Background work has finished. Its outputs belong to the conversation and media library. Continue from the saved outputs.\n" + sliceUTF16(text, 0, int(math.Min(float64(len(j.CodeUnits(text))), limit)))
-	return New("ids", ids, "jobIds", []any{}, "messages", []any{New("role", "system", "name", "clara_runtime", "content", text)}), nil
+	text = sliceUTF16(text, 0, int(math.Min(float64(len(j.CodeUnits(text))), limit)))
+	return New("ids", ids, "jobIds", []any{}, "messages", []any{New("role", "system", "name", "clara_recovery", "content", text)}), nil
 }

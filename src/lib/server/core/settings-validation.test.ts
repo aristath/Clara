@@ -7,8 +7,6 @@ it("validates guard settings including editable notices", () => {
 		enabled: false,
 		preTurnPhrases: [],
 		postTurnPhrases: ["Doing it now"],
-		preTurnNotice: "Before {{matches}}",
-		postTurnNotice: "After {{matches}}",
 	}
 	expect(
 		validateDeviceSettings({

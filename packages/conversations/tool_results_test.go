@@ -123,7 +123,7 @@ func TestMaterializationOutageKeepsUsefulBoundedContext(t *testing.T) {
 	q := toolResultFrame(root, "materialize-context").Merge(New("input", New("sessionId", "chat", "toolCallId", "saved", "result", strings.Repeat("α😀", 4000), "maxContextBytes", 2000)))
 	value := obj(jobTestValue(t, root, "toolContext", q))
 	text := str(value.Get("contextResult"))
-	if value.Get("file") != nil || !strings.Contains(text, "Do not repeat the action.") || len(j.UTF8(text)) > 2000 {
+	if value.Get("file") != nil || !strings.Contains(text, "Output omitted from model context") || len(j.UTF8(text)) > 2000 {
 		t.Fatalf("Outage lost useful bounded context: %s", Encode(value))
 	}
 	data, err := os.ReadFile(path)

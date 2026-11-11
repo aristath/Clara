@@ -68,7 +68,7 @@ func (h *Handler) selectSystemContext(ctx context.Context, user string, input *j
 	}
 	memories := options.Get("recollections")
 	recallState := objectValue(input.Get("recallState"))
-	if truthy(input.Get("sessionId")) && input.Get("retrieveMemories") != false {
+	if truthy(input.Get("sessionId")) && input.Get("retrieveMemories") != false && frame.Template.UsesPrefix("RECALLED_MEMORIES") {
 		preliminary, err := frame.ProjectCounted(messages, options.Copy().Without("recollections"), count)
 		if err != nil {
 			return nil, err
@@ -235,7 +235,7 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 	if err != nil {
 		return nil, err
 	}
-	combined := []any{j.New("role", "system", "content", frame.Render("header", 0, false))}
+	combined := []any{j.New("role", "system", "content", frame.Render("header", 0))}
 	refs := []any{nil}
 	entryIndices := [][]int{}
 	entryObservations := make([][]int, len(views))
@@ -258,7 +258,7 @@ func (h *Handler) assembleChatContext(ctx context.Context, user string, input *j
 		view := objectValue(entry)
 		message := objectValue(view.Get("message"))
 		option := j.New("model", setting.Get("defaultModel"), "sessionId", input.Get("sessionId"), "preserveReasoning", input.Has("newThoughtMessageId") && message.Get("id") == input.Get("newThoughtMessageId"), "runtimeInput", runtimeInput)
-		project := view.Copy().Merge(j.New("options", option, "supportsTools", response.ModelCapabilities(stringValue(setting.Get("defaultModel"))).Get("tools")))
+		project := view.Copy().Merge(j.New("formats", frame.Template.Formats(), "options", option, "supportsTools", response.ModelCapabilities(stringValue(setting.Get("defaultModel"))).Get("tools")))
 		projection, err := h.projectContextMessage(ctx, user, project)
 		if err != nil {
 			media := false

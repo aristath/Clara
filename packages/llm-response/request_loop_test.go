@@ -35,3 +35,21 @@ func TestReasoningRepetitionStopsAfterItsConfiguredRetry(t *testing.T) {
 		t.Fatal("reasoning loop was ignored or exceeded its retry limit", err, requests.Load(), loops)
 	}
 }
+
+func TestContextAuthorityIsExplicitAndPreservesReasoningControls(t *testing.T) {
+	for _, tool := range []bool{false, true} {
+		for _, authority := range []bool{false, true} {
+			request, err := BuildModelRequest(New("model", "fixture", "messages", []any{New("role", "system", "content", "From CONTEXT")}, "reasoningEffort", "off", "contextAuthoritative", authority), tool, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			kwargs := obj(request.Get("chat_template_kwargs"))
+			if truth(kwargs.Get("clara_context_authoritative")) != authority {
+				t.Fatal("CONTEXT authority leaked into a different caller", request)
+			}
+			if !tool && kwargs.Get("enable_thinking") != false {
+				t.Fatal("authority replaced configured reasoning", request)
+			}
+		}
+	}
+}

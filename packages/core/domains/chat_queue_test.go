@@ -73,7 +73,7 @@ func nativeQueueFixture(t *testing.T, complete func(http.ResponseWriter, *http.R
 	})
 	t.Cleanup(h.Close)
 	h.ConfigureExecution(func(context.Context) ([]any, error) { return []any{"user-1"}, nil })
-	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Native queue context {{CHAT_MESSAGES}}"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte(fixtureContextTemplate(t, "Native queue context ")), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if reply := h.setting("user-1", "save-device", j.New("llmBaseUrl", provider.URL+"/v1", "defaultModel", "queue-model", "contextSize", float64(200000), "mcpServers", []any{}, "memoryContext", j.New("enabled", false))); reply.Has("error") {

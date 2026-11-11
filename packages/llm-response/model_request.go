@@ -48,6 +48,12 @@ func BuildModelRequest(input *Object, tool bool, templates string) (*Object, err
 	}
 	params.Set("max_tokens", reserved)
 	// Tool requests apply templates at the HTTP boundary, as they always have.
+	if truth(input.Get("contextAuthoritative")) {
+		kwargs := obj(params.Get("chat_template_kwargs")).Copy()
+		kwargs.Set("clara_context_authoritative", true)
+		params.Set("chat_template_kwargs", kwargs)
+	}
+
 	if tool {
 		return params, nil
 	}

@@ -65,11 +65,9 @@ describe("context template contract", () => {
 		expect(() => compile("{{#IS_CHAT}}{{UNKNOWN}}{{/IS_CHAT}}{{CHAT_MESSAGES}}")).toThrow("Unknown placeholder")
 	})
 	it.each([
-		"No boundary",
 		"{{AVAILABLE_TOOL_NAMES}}{{CHAT_MESSAGES}}",
 		"{{DATE_TIME}}{{CHAT_MESSAGES}}",
 		"{{CHAT_MESSAGES}}{{CHAT_MESSAGES}}",
-		"{{CHAT_MESSAGES}}More text",
 		"{{#USER}}{{CHAT_MESSAGES}}{{/USER}}",
 		"{{#USER}}unclosed {{CHAT_MESSAGES}}",
 		"{{/USER}}{{CHAT_MESSAGES}}",
@@ -127,7 +125,7 @@ describe("context template contract", () => {
 	})
 	it("includes omission instructions in the final rolling-context budget", () => {
 		const template = compile(
-			"Instructions {{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}} older entries.{{/OMITTED_MESSAGES}}{{CHAT_MESSAGES}}",
+			"Instructions {{CHAT_MESSAGES}}{{#MESSAGE_RUNTIME}}{{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}} older entries.{{/OMITTED_MESSAGES}}{{/MESSAGE_RUNTIME}}",
 		)
 		const frame = createSystemContextFrame({ template: { text: template.text, source } })
 		const result = projectSystemContext(
@@ -147,7 +145,9 @@ describe("context template contract", () => {
 })
 
 it("renders editable new-thought guidance after history without retaining duplicate controls", () => {
-	const template = compile("Base {{#NEW_THOUGHT}}Private moment {{SESSION_ID}}{{/NEW_THOUGHT}}{{CHAT_MESSAGES}}")
+	const template = compile(
+		"Base {{CHAT_MESSAGES}}{{#NEW_THOUGHT}}{{#MESSAGE_CONTINUATION}}Private moment {{SESSION_ID}}{{/MESSAGE_CONTINUATION}}{{/NEW_THOUGHT}}",
+	)
 	const values = { NEW_THOUGHT: true, SESSION_ID: "chat" }
 	expect(template.render(values)).toBe("Base")
 	expect(template.render(values, "newThought")).toBe("Private moment chat")
@@ -290,7 +290,7 @@ it("replaces protected runtime state after history, before continuation controls
 	expect(first.messages[3].content).not.toContain("<presence>")
 	expect(JSON.parse((first.messages[3].content as string).split("\n")[1])).toEqual({
 		kind: "context_state",
-		content: frame.runtime!(),
+		content: frame.snapshot.values?.WORKING_MEMORY,
 	})
 	expect(first.messages[4]).toMatchObject({ role: "system", name: "clara_control" })
 	expect(first.sourceMessages).toHaveLength(3)
@@ -336,7 +336,7 @@ it("replaces protected runtime state after history, before continuation controls
 
 it("budgets current state and final omission counts without evicting them or retaining old snapshots", () => {
 	const template = compile(
-		"Stable {{#RUNTIME_CONTEXT}}{{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}}. {{/OMITTED_MESSAGES}}{{WORKING_MEMORY}}{{/RUNTIME_CONTEXT}}{{CHAT_MESSAGES}}",
+		"Stable {{CHAT_MESSAGES}}{{#MESSAGE_RUNTIME}}{{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}}. {{/OMITTED_MESSAGES}}{{WORKING_MEMORY}}{{/MESSAGE_RUNTIME}}",
 	)
 	const frame = createSystemContextFrame({
 		template: { text: template.text, source },

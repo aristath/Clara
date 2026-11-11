@@ -122,15 +122,18 @@ func (h *Handler) contextMessageProjection(input *j.Object, resolved []contextMe
 	message, options := objectValue(input.Get("message")), objectValue(input.Get("options"))
 	planning := input.Get("planning") == true
 	parts := values(objectValue(message.Get("content")).Get("parts"))
-	var renderErr error
-	phrase := func(key string, vars map[string]any) string {
-		if renderErr != nil {
-			return ""
+	formats := objectValue(input.Get("formats"))
+	if !input.Has("formats") {
+		template, err := chatcontext.LoadContextTemplate(h.root, h.appRoot, "chat")
+		if err != nil {
+			return nil, err
 		}
-		text, err := h.llmString(key, vars)
-		renderErr = err
-		return text
+		formats = template.Formats()
 	}
+	format := func(name string, data any) string {
+		return chatcontext.FormatContext(formats, name, j.New("DATA", data))
+	}
+
 	projectedParts, contexts, imageNotes := []any{}, []any{}, []string{}
 	available, unavailable := j.New(), j.New()
 	speech := ""
@@ -154,17 +157,17 @@ func (h *Handler) contextMessageProjection(input *j.Object, resolved []contextMe
 			part = presentation
 		case "tool_result":
 			if length := len(j.CodeUnits(stringValue(part.Get("result")))); length > 64*1024 {
-				part = part.Copy().Merge(j.New("contextResult", phrase("tool_results.omitted_too_large", map[string]any{"size": length, "limit": 64 * 1024})))
+				part = part.Copy().Merge(j.New("contextResult", chatcontext.BoundedResult(stringValue(part.Get("result")), part.Get("resultId"), 64*1024)))
 			}
 		case "text":
 			if part.Get("source") == "speech" {
-				speech = phrase("chat.speech_input_note", nil)
+				speech = format("FORMAT_SPEECH_INPUT", nil)
 			}
 		case "image", "video":
 			if !planning && message.Get("role") == "user" {
 				current, key := resolved[index], strconv.Itoa(index)
 				if current.unavailable {
-					unavailable.Set(key, phrase("chat.unavailable_asset", map[string]any{"filename": part.Get("filename"), "asset_id": part.Get("assetId")}))
+					unavailable.Set(key, format("FORMAT_UNAVAILABLE_ASSET", chatcontext.RuntimeJSON(j.New("filename", part.Get("filename"), "asset_id", part.Get("assetId")))))
 				}
 				available.Set(key, current.url != "" && (part.Get("type") == "video" || current.path != ""))
 				if part.Get("type") == "image" && current.url != "" && current.path != "" {
@@ -172,7 +175,7 @@ func (h *Handler) contextMessageProjection(input *j.Object, resolved []contextMe
 					if url == nil {
 						url = "/api/assets/" + stringValue(part.Get("assetId"))
 					}
-					imageNotes = append(imageNotes, phrase("chat.image_note_item", map[string]any{"filename": part.Get("filename"), "asset_id": part.Get("assetId"), "local_path": current.path, "url": url}))
+					imageNotes = append(imageNotes, format("FORMAT_IMAGE_NOTE_ITEM", chatcontext.RuntimeJSON(j.New("filename", part.Get("filename"), "asset_id", part.Get("assetId"), "local_path", current.path, "url", url))))
 				}
 			}
 		}
@@ -180,10 +183,10 @@ func (h *Handler) contextMessageProjection(input *j.Object, resolved []contextMe
 	}
 	contextNote, imageNote := "", ""
 	if len(contexts) > 0 {
-		contextNote = phrase("chat.external_context_note", map[string]any{"contexts": string(j.Encode(contexts))})
+		contextNote = format("FORMAT_EXTERNAL_CONTEXT", chatcontext.RuntimeJSON(contexts))
 	}
 	if len(imageNotes) > 0 {
-		imageNote = phrase("chat.attached_image_note", map[string]any{"image_notes": strings.Join(imageNotes, "\n"), "native_image_note": phrase("chat.native_image_note", nil)})
+		imageNote = format("FORMAT_ATTACHED_IMAGES", strings.Join(imageNotes, "\n"))
 	}
 	var reference *j.Object
 	if truthy(options.Get("sessionId")) && j.SafeInteger(message.Get("id")) && contextNumber(message.Get("id")) > 0 {
@@ -197,10 +200,7 @@ func (h *Handler) contextMessageProjection(input *j.Object, resolved []contextMe
 	for index := range videos {
 		indices = append(indices, float64(index))
 	}
-	q := j.New("role", message.Get("role"), "parts", projectedParts, "sourceText", input.Get("sourceText"), "segments", input.Get("segments"), "reference", reference, "planning", planning, "supportsTools", input.Get("supportsTools"), "preserveReasoning", options.Get("preserveReasoning"), "runtimeInput", options.Get("runtimeInput"), "available", available, "nativeVideos", indices, "notes", j.New("speech", speech, "context", contextNote, "unavailable", unavailable, "images", imageNote, "inspect", phrase("chat.inspect_attached_image", nil), "imagePlaceholder", phrase("chat.image_attachment_placeholder", nil)))
-	if renderErr != nil {
-		return nil, renderErr
-	}
+	q := j.New("role", message.Get("role"), "parts", projectedParts, "sourceText", input.Get("sourceText"), "segments", input.Get("segments"), "reference", reference, "planning", planning, "supportsTools", input.Get("supportsTools"), "preserveReasoning", options.Get("preserveReasoning"), "runtimeInput", options.Get("runtimeInput"), "available", available, "nativeVideos", indices, "notes", j.New("speech", speech, "context", contextNote, "unavailable", unavailable, "images", imageNote, "inspect", format("FORMAT_INSPECT_IMAGE", nil), "imagePlaceholder", format("FORMAT_IMAGE_PLACEHOLDER", nil)))
 	projection := chatcontext.ProjectMessages(q)
 
 	projection.Set("reference", reference)

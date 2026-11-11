@@ -23,6 +23,7 @@ func (h *Handler) contextTokenCounter(ctx context.Context, input *j.Object) chat
 	if client == nil {
 		client = response.ModelConnection(setting.Get("llmBaseUrl"), setting.Get("llmApiKey"), "normal")
 	}
+	base.Set("contextAuthoritative", true)
 	cache := map[string]float64{}
 	return func(messages, tools []any) (float64, error) {
 		request, err := response.BuildModelRequest(base.Copy().Merge(j.New("messages", messages, "tools", tools)), false, filepath.Join(h.root, "model-templates"))

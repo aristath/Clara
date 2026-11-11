@@ -67,8 +67,6 @@ export function draftFromSettings(settings: Settings, identity: Identity) {
 		toolIntentGuardEnabled: toolIntentGuard.enabled,
 		toolIntentPreTurnPhrases: phrasesToText(toolIntentGuard.preTurnPhrases),
 		toolIntentPostTurnPhrases: phrasesToText(toolIntentGuard.postTurnPhrases),
-		toolIntentPreTurnNotice: toolIntentGuard.preTurnNotice,
-		toolIntentPostTurnNotice: toolIntentGuard.postTurnNotice,
 	}
 }
 
@@ -115,8 +113,6 @@ export function payloadFromDraft(draft: SettingsDraft): {
 			enabled: draft.toolIntentGuardEnabled,
 			preTurnPhrases: phrasesFromText(draft.toolIntentPreTurnPhrases),
 			postTurnPhrases: phrasesFromText(draft.toolIntentPostTurnPhrases),
-			preTurnNotice: draft.toolIntentPreTurnNotice,
-			postTurnNotice: draft.toolIntentPostTurnNotice,
 		}),
 
 		autonomy: {

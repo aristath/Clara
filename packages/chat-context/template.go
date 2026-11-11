@@ -75,9 +75,6 @@ func CompileContextTemplate(content string, source *Object) (*ContextTemplate, e
 				return nil, invalid("CHAT_MESSAGES must appear exactly once, outside sections", token.start)
 			}
 			boundary = token.start
-			if trim(content[token.end:]) != "" {
-				return nil, invalid("CHAT_MESSAGES must be the last content in the file", token.start)
-			}
 		case token.marker == '#' || token.marker == '^':
 			stack = append(stack, token.name)
 		case token.marker == '/':
@@ -89,9 +86,6 @@ func CompileContextTemplate(content string, source *Object) (*ContextTemplate, e
 	}
 	if len(stack) > 0 {
 		return nil, invalid("Unclosed section "+stack[len(stack)-1], len(content))
-	}
-	if boundary < 0 {
-		return nil, invalid("Missing final {{CHAT_MESSAGES}} boundary", len(content))
 	}
 	remainder := templateTokens.ReplaceAllString(content, "")
 	if strings.Contains(remainder, "{{") || strings.Contains(remainder, "}}") {
@@ -110,64 +104,141 @@ func (t *ContextTemplate) UsesPrefix(prefix string) bool {
 	return false
 }
 
-func (t *ContextTemplate) Render(values *Object, part string) string {
-	if part == "" {
-		part = "header"
-	}
-	enabled, sections, parts := []bool{true}, []bool{}, []string{"header"}
-	include := func() bool { return enabled[len(enabled)-1] && parts[len(parts)-1] == part }
+// Layout follows the file in order. Message blocks declare message boundaries;
+// scalar sections are ordinary conditions and never move their contents.
+func (t *ContextTemplate) Layout(values *Object) []any {
+	result := []any{}
+	enabled := []bool{true}
+	definition := 0
+	kind := "header"
+	jsonParents := []string{}
 	var output strings.Builder
+	flush := func() {
+		if content := trim(output.String()); content != "" {
+			result = append(result, New("kind", kind, "content", content))
+		}
+		output.Reset()
+	}
 	cursor := 0
 	for _, token := range t.tokens {
-		if include() {
+		active := enabled[len(enabled)-1] && definition == 0
+		if active {
 			output.WriteString(t.Text[cursor:token.start])
 		}
 		cursor = token.end
-		value := values.Get(token.name)
-		switch token.marker {
-		case '#', '^':
-			section := ""
-			if token.marker == '#' {
-				switch token.name {
-				case "NEW_THOUGHT":
-					section = "newThought"
-				case "RUNTIME_CONTEXT":
-					section = "runtime"
-					for _, parent := range parts {
-						if parent == "conversationNote" {
-							section = ""
-						}
-					}
-				case "WORKING_MEMORY_AVAILABLE":
-					section = "conversationNote"
-				case "OMITTED_MESSAGES":
-					section = "runtime"
-				}
+		if token.marker == '#' || token.marker == '^' {
+			if strings.HasPrefix(token.name, "FORMAT_") {
+				definition++
 			}
-			sections = append(sections, section != "")
-			if section != "" {
-				parts = append(parts, section)
+			structural := strings.HasPrefix(token.name, "MESSAGE_")
+			if active && structural {
+				flush()
+				kind = token.name
 			}
-			present := truth(value)
+			if active && token.name == "JSON" {
+				jsonParents = append(jsonParents, output.String())
+				output.Reset()
+			}
+			present := truth(values.Get(token.name))
+			if structural || token.name == "JSON" {
+				present = true
+			}
 			if token.marker == '^' {
 				present = !present
 			}
 			enabled = append(enabled, enabled[len(enabled)-1] && present)
-		case '/':
-			if sections[len(sections)-1] {
-				parts = parts[:len(parts)-1]
-			}
-			sections = sections[:len(sections)-1]
+		} else if token.marker == '/' {
 			enabled = enabled[:len(enabled)-1]
-		default:
-			if include() && token.marker == '!' {
+			if token.name == "JSON" && enabled[len(enabled)-1] && definition == 0 {
+				encoded := runtimeJSON(output.String())
+				output.Reset()
+				output.WriteString(jsonParents[len(jsonParents)-1])
+				jsonParents = jsonParents[:len(jsonParents)-1]
+				output.WriteString(encoded)
+			}
+			if strings.HasPrefix(token.name, "FORMAT_") {
+				definition--
+			}
+			if strings.HasPrefix(token.name, "MESSAGE_") && enabled[len(enabled)-1] && definition == 0 {
+				flush()
+				kind = "system"
+			}
+		} else if active {
+			if token.marker == '!' {
 				output.WriteString("{{" + token.name + "}}")
-			} else if include() && token.name != "CHAT_MESSAGES" && value != nil {
+			} else if token.name == "CHAT_MESSAGES" || token.name == "RECALLED_MEMORIES" || token.name == "INNER_REFLECTIONS" || token.name == "RECOVERY_OBSERVATIONS" {
+				flush()
+				result = append(result, New("kind", token.name))
+				kind = "system"
+			} else if value := values.Get(token.name); value != nil {
 				output.WriteString(j.String(value))
 			}
 		}
 	}
-	return trim(output.String())
+	if enabled[len(enabled)-1] && definition == 0 {
+		output.WriteString(t.Text[cursor:])
+	}
+	flush()
+	return result
+}
+
+func (t *ContextTemplate) Render(values *Object, part string) string {
+	kind := part
+	switch part {
+	case "", "header":
+		kind = "header"
+	case "runtime":
+		kind = "MESSAGE_RUNTIME"
+	case "conversationNote":
+		kind = "MESSAGE_NOTE"
+	case "newThought":
+		kind = "MESSAGE_CONTINUATION"
+	}
+	pieces := []string{}
+	for _, value := range t.Layout(values) {
+		item := object(value)
+		if part == "text" || item.Get("kind") == kind {
+			if content := text(item.Get("content")); content != "" {
+				pieces = append(pieces, content)
+			}
+		}
+	}
+	return strings.Join(pieces, "\n\n")
+}
+
+// Formats are definitions in the same file, not an additional instruction source.
+func (t *ContextTemplate) Formats() *Object {
+	result := New()
+	for i, token := range t.tokens {
+		if token.marker != '#' || !strings.HasPrefix(token.name, "FORMAT_") {
+			continue
+		}
+		depth := 1
+		for _, end := range t.tokens[i+1:] {
+			if end.marker == '#' || end.marker == '^' {
+				depth++
+			} else if end.marker == '/' {
+				depth--
+			}
+			if depth == 0 {
+				result.Set(token.name, t.Text[token.end:end.start])
+				break
+			}
+		}
+	}
+	return result
+}
+
+func FormatContext(formats *Object, name string, data *Object) string {
+	source := text(formats.Get(name))
+	if source == "" {
+		return ""
+	}
+	compiled, err := CompileContextTemplate(source, New("path", name))
+	if err != nil {
+		return ""
+	}
+	return compiled.Render(data, "text")
 }
 
 func LoadContextTemplate(dataRoot, appRoot, mode string) (*ContextTemplate, error) {

@@ -49,9 +49,8 @@ func TestFailureContextPreservesSessionAndBudget(t *testing.T) {
 	}
 	value := obj(jobTestValue(t, root, "toolContext", q))
 	content := str(obj(arr(value.Get("messages"))[0]).Get("content"))
-	prefix := "Background work has finished. Its outputs belong to the conversation and media library. Continue from the saved outputs.\n"
-	if !strings.HasPrefix(content, prefix) || len(j.CodeUnits(strings.TrimPrefix(content, prefix))) > 256 {
-		t.Fatal("Failure context changed its predecessor UTF-16 budget")
+	if !strings.HasPrefix(content, "[") || len(j.CodeUnits(content)) > 256 {
+		t.Fatal("Failure context exceeded the current data budget")
 	}
 }
 
@@ -64,9 +63,9 @@ func TestFailureContextPreservesUnboundedAndNaNBudgets(t *testing.T) {
 			q := toolResultFrame(root, "failure-context").Merge(New("runId", "resume", "budget", budget))
 			value := obj(jobTestValue(t, root, "toolContext", q))
 			content := str(obj(arr(value.Get("messages"))[0]).Get("content"))
-			tail := strings.SplitN(content, "\n", 2)[1]
+			tail := content
 			if math.IsNaN(budget) && tail != "" || math.IsInf(budget, 1) && (!strings.HasPrefix(tail, "[") || !strings.HasSuffix(tail, "]")) {
-				t.Fatal("Failure context changed predecessor slice semantics")
+				t.Fatal("Failure context did not respect the supplied budget")
 			}
 		})
 	}

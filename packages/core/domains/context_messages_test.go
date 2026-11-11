@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	chatcontext "github.com/aristath/go-chat-context"
 	media "github.com/aristath/go-media"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
@@ -117,4 +118,20 @@ func TestNativeModelMediaCacheRetainsVisibilityAndCodecOutcomes(t *testing.T) {
 	if _, err := h.assetDataURL(context.Background(), "user-1", q); !os.IsNotExist(err) {
 		t.Fatal("deleted asset remained in cache", err)
 	}
+}
+
+// Native fixtures declare their actual prompt slots and use the current shipped
+// observation formats, without implicit renderer insertions.
+func fixtureContextTemplate(t *testing.T, header string) string {
+	t.Helper()
+	template, err := chatcontext.LoadContextTemplate(t.TempDir(), contextApp(t), "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := header + `{{RECALLED_MEMORIES}}{{#MESSAGE_NOTE}}{{#WORKING_MEMORY_AVAILABLE}}{{WORKING_MEMORY}}{{/WORKING_MEMORY_AVAILABLE}}{{/MESSAGE_NOTE}}{{CHAT_MESSAGES}}{{INNER_REFLECTIONS}}{{RECOVERY_OBSERVATIONS}}{{#MESSAGE_RUNTIME}}{{RECALL_STATUS}}{{/MESSAGE_RUNTIME}}{{#NEW_THOUGHT}}{{#MESSAGE_CONTINUATION}}No new user message has arrived. Continue my thought.{{/MESSAGE_CONTINUATION}}{{/NEW_THOUGHT}}`
+	formats := template.Formats()
+	for _, key := range formats.Keys() {
+		text += "{{#" + key + "}}" + stringValue(formats.Get(key)) + "{{/" + key + "}}"
+	}
+	return text
 }

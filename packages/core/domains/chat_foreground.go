@@ -188,7 +188,7 @@ func (f *chatForeground) execute() error {
 		if err != nil {
 			return err
 		}
-		messages := []any{j.New("role", "system", "name", "clara_runtime", "content", value)}
+		messages := []any{j.New("role", "system", "name", "clara_recovery", "content", value)}
 		f.messages.append(messages, nil, true)
 		if err := f.checkpoints(messages); err != nil {
 			return err
@@ -223,7 +223,13 @@ func (f *chatForeground) execute() error {
 	}
 	inner := f.c.classification.Get("innerThought") == true || f.c.classification.Get("profile") == "inner_autonomy" || f.c.classification.Get("privateWorker") == true
 	input := j.New("client", f.c.route.Get("client"), "configuredWindow", f.c.settings.Get("contextSize"), "modelWindow", f.c.modelWindow,
-		"newThought", f.c.body.Has("newThoughtMessageId"), "toolIntentGuard", f.c.settings.Get("toolIntentGuard"), "userText", userText,
+		"contextFormats", func() any {
+			frame, _ := chatcontext.NewSystemContextFrame(f.c.frame)
+			if frame == nil {
+				return j.New()
+			}
+			return frame.Template.Formats()
+		}(), "newThought", f.c.body.Has("newThoughtMessageId"), "toolIntentGuard", f.c.settings.Get("toolIntentGuard"), "userText", userText,
 		"requiresAnswer", !inner && f.c.classification.Get("profile") == "chat" && f.c.body.Get("followUp") != true && f.c.assembled.Get("autonomous") != true,
 		"request", request, "templateDirectory", filepath.Join(f.c.h.root, "model-templates"))
 	execute := response.Execute
@@ -563,5 +569,5 @@ func (f *chatForeground) prepare(data *j.Object) (*j.Object, error) {
 		}
 	}
 	refreshed, err := f.c.exposure.definitions("visible")
-	return j.New("request", j.New("messages", f.prepared.Get("messages")), "tools", f.tools, "refreshedTools", refreshed), err
+	return j.New("request", j.New("contextAuthoritative", true, "messages", f.prepared.Get("messages")), "tools", f.tools, "refreshedTools", refreshed), err
 }

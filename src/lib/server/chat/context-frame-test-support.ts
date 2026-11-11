@@ -15,7 +15,7 @@ export function contextFrameFixture(
 ) {
 	return createSystemContextFrame({
 		template: {
-			text: "{{SOUL}}{{#RUNTIME_CONTEXT}}{{WORKING_MEMORY}}{{/RUNTIME_CONTEXT}}{{#NEW_THOUGHT}}{{ADDITIONAL_INSTRUCTIONS}}{{/NEW_THOUGHT}}{{CHAT_MESSAGES}}",
+			text: '{{SOUL}}{{CHAT_MESSAGES}}{{RECALLED_MEMORIES}}{{#WORKING_MEMORY}}{{#MESSAGE_RUNTIME}}<clara_runtime>\n{"kind":"context_state","content":{{#JSON}}{{WORKING_MEMORY}}{{/JSON}}}\n</clara_runtime>{{/MESSAGE_RUNTIME}}{{/WORKING_MEMORY}}{{#NEW_THOUGHT}}{{#MESSAGE_CONTINUATION}}{{ADDITIONAL_INSTRUCTIONS}}{{/MESSAGE_CONTINUATION}}{{/NEW_THOUGHT}}{{#FORMAT_RECOLLECTION}}<clara_recollection>\n{{DATA}}\n</clara_recollection>{{/FORMAT_RECOLLECTION}}',
 			source,
 		},
 		values: {

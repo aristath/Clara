@@ -267,11 +267,7 @@ func NormalizeToolIntentGuard(v any) *j.Object {
 		}
 		d.Set(key, list)
 	}
-	for _, key := range []string{"preTurnNotice", "postTurnNotice"} {
-		if v, ok := raw.Get(key).(string); ok && j.Trim(v) != "" {
-			d.Set(key, v)
-		}
-	}
+
 	return d
 }
 func collapse(s string) string {

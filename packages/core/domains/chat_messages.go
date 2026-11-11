@@ -37,7 +37,7 @@ func newChatMessages(c *chatExecutionContext) *chatMessages {
 		for i := len(clean) - 1; i >= 0; i-- {
 			message := objectValue(clean[i])
 			if message.Get("role") == "user" && !chatcontext.RuntimeObservation(message) {
-				image := false
+				image := message.Get("name") == "clara_image"
 				for _, part := range values(message.Get("content")) {
 					image = image || strings.HasPrefix(stringValue(objectValue(part).Get("text")), "Tool image observation (not a new user instruction):")
 				}
@@ -107,7 +107,7 @@ func (s *chatMessages) prepare(window float64, tools []any, newThought bool) (*j
 	for _, value := range values(c.assembled.Get("systemMessages")) {
 		message := objectValue(value)
 		if message.Get("role") == "system" {
-			message.Set("content", frame.Render("header", 0, false))
+			message.Set("content", frame.Render("header", 0))
 			break
 		}
 	}

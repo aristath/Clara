@@ -85,7 +85,7 @@ it("omits image selection data when both image tools are denied and keeps it for
 	}
 })
 
-it("keeps every image preset visible within the context budget", async () => {
+it("keeps complete image descriptions without silently shortening them", async () => {
 	const { readImageRecipe } = await import("../integrations/image-recipes-test-support")
 	const exposure = createRunToolExposure({
 		mcpServers: [],
@@ -105,12 +105,12 @@ it("keeps every image preset visible within the context budget", async () => {
 			{ role: "user", content: "Draw a fox." },
 		],
 		{
-			tokenLimit: 22528,
+			tokenLimit: 50000,
 			tools: exposure.visibleTools(),
 		},
 	)
 	const header = selected.messages[0].content as string
-	expect(header.length).toBeLessThanOrEqual(frame.render().length)
+	expect(header).toBe(frame.render())
 	for (const choice of readImageRecipe().choices.krea) expect(header, choice.id).toContain(`${choice.id} | `)
 	expect(selected.messages.findLast((message) => message.role === "user")).toMatchObject({
 		role: "user",
@@ -130,7 +130,7 @@ it("keeps accumulated omission counts in runtime state without changing the lead
 	mkdirSync(CLARA_DIR, { recursive: true })
 	writeFileSync(
 		override,
-		"Stable {{#RUNTIME_CONTEXT}}Omitted {{OMITTED_MESSAGES}} entries.{{/RUNTIME_CONTEXT}}\n{{CHAT_MESSAGES}}",
+		"Stable {{CHAT_MESSAGES}}{{#MESSAGE_RUNTIME}}Omitted {{OMITTED_MESSAGES}} entries.{{/MESSAGE_RUNTIME}}",
 	)
 	const frame = await prepareSystemContext({ settings, workspace: "/tmp", omittedMessages: 2 })
 	expect(frame.render()).toBe(frame.render(3))
@@ -301,7 +301,7 @@ it("keeps generic autonomy free of USER context while user autonomy receives its
 })
 
 it.each(["chat", "tool", "generic", "user", "worker"])(
-	"projects permitted direct controls and discovery for %s, with other schemas separate",
+	"projects permitted direct controls and discovery for %s, with schemas placed by CONTEXT",
 	async (mode) => {
 		const sessionId = `discovery-${mode}`
 		fixtureSession(chatStore(), sessionId)
@@ -353,7 +353,9 @@ it.each(["chat", "tool", "generic", "user", "worker"])(
 			}
 			expect(request.messages[0].content).toContain('["tools_list"]')
 			expect(request.messages[0].content).not.toContain('"event_query"')
-			expect(request.messages[0].content).not.toContain('"generate_image"')
+			expect((request.messages[0].content as string).includes('"generate_image"')).toBe(
+				!overrideTemplate || mode === "generic",
+			)
 			expect(request.tools.map((t) => (t.type === "function" ? t.function.name : ""))).toEqual([
 				"tools_list",
 				"presence_write",
@@ -384,14 +386,17 @@ it("injects only the current topic, refreshes edits, and works with a custom aut
 	await runWithUserContext("clara", async () => {
 		writeTopic("garden.md", "# Garden\n\nSeeds and soil.\n", true)
 		writeTopic("news.md", "# News\n\nStories to follow.\n", true)
-		writeFileSync(path, "# Custom autonomy context\n\n{{CHAT_MESSAGES}}")
+		writeFileSync(
+			path,
+			"# Custom autonomy context\n\n{{#AUTONOMY_TOPIC}}# My subconscious topic — {{AUTONOMY_TOPIC_NAME}}\n\n{{AUTONOMY_TOPIC}}{{/AUTONOMY_TOPIC}}{{CHAT_MESSAGES}}",
+		)
 		try {
 			const garden = ensureAutonomySession("generic", "clara", 1, chatStore(), undefined, "garden.md")
 			const news = ensureAutonomySession("generic", "clara", 1, chatStore(), undefined, "news.md")
 			const input = { settings, workspace: "/tmp" }
 			const first = (await prepareSystemContext({ ...input, sessionId: garden })).render()
 			expect(first).toContain("# Custom autonomy context")
-			expect(first).toContain("# My subconscious topic — garden.md\n\n# Garden\n\nSeeds and soil.\n")
+			expect(first).toContain("# My subconscious topic — garden.md\n\n# Garden\n\nSeeds and soil.")
 			expect(first).not.toContain("Stories to follow")
 			const other = (await prepareSystemContext({ ...input, sessionId: news })).render()
 			expect(other).toContain("Stories to follow")

@@ -27,7 +27,7 @@ func TestNativeChatPreparationUsesCanonicalHistorySelectedModelAndSharedPool(t *
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Stable instructions {{CHAT_MESSAGES}}"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte(fixtureContextTemplate(t, "Stable instructions ")), 0600); err != nil {
 		t.Fatal(err)
 	}
 	model := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -293,7 +293,7 @@ func TestNativeChatContinuationBudgetsRefreshedNoteBeforeRecallingSelectedSource
 	h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) {
 		t.Error("context selection must not invoke completion")
 	})
-	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte("Stable instructions {{#WORKING_MEMORY_AVAILABLE}}{{#RUNTIME_CONTEXT}}{{WORKING_MEMORY}}{{/RUNTIME_CONTEXT}}{{/WORKING_MEMORY_AVAILABLE}}{{CHAT_MESSAGES}}"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(h.root, "CONTEXT.md"), []byte(fixtureContextTemplate(t, "Stable instructions ")), 0600); err != nil {
 		t.Fatal(err)
 	}
 	settings := objectValue(h.setting("user-1", "load-device", nil).Get("result"))

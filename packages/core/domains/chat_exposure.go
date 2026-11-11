@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	conversations "github.com/aristath/go-conversations"
@@ -206,25 +208,10 @@ func (e *chatExposure) definitions(command string) ([]any, error) {
 		}
 		result = append(result, values(definitions)...)
 	}
-	permissions := settings.NormalizeToolPermissions(e.settings.Get("toolPermissions"))
-	guides := map[string]bool{}
 	for _, name := range names {
 		for _, value := range e.bindings {
 			if binding := objectValue(value); binding.Get("name") == name {
 				definition := binding.Get("definition")
-				if command == "visible" && binding.Has("selectedMcp") && settings.ToolExposureFor(permissions, stringValue(name)) == "exposed" {
-					server := stringValue(objectValue(binding.Get("selectedMcp")).Get("serverName"))
-					if !guides[server] {
-						guide := e.directToolInstructions(server)
-						if guide != "" {
-							copy := j.Clone(definition).(*j.Object)
-							fn := objectValue(copy.Get("function"))
-							fn.Set("description", stringValue(fn.Get("description"))+"\n\nMCP server instructions:\n"+guide)
-							definition = copy
-						}
-						guides[server] = true
-					}
-				}
 				result = append(result, definition)
 				break
 			}
@@ -241,4 +228,24 @@ func (e *chatExposure) complete(called []any) error {
 	state := objectValue(value)
 	e.used, e.discovered = values(state.Get("used")), values(state.Get("discovered"))
 	return nil
+}
+
+func (e *chatExposure) contextGuides(visible []any) string {
+	guides, seen := []string{}, map[string]bool{}
+	names := toolDefinitionNames(visible)
+	for _, binding := range e.bindings {
+		b := objectValue(binding)
+		if !slices.Contains(names, b.Get("name")) || !b.Has("selectedMcp") || settings.ToolExposureFor(settings.NormalizeToolPermissions(e.settings.Get("toolPermissions")), stringValue(b.Get("name"))) != "exposed" {
+			continue
+		}
+		server := stringValue(objectValue(b.Get("selectedMcp")).Get("serverName"))
+		if seen[server] {
+			continue
+		}
+		seen[server] = true
+		if guide := e.directToolInstructions(server); guide != "" {
+			guides = append(guides, guide)
+		}
+	}
+	return strings.Join(guides, "\n\n")
 }

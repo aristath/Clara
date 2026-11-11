@@ -72,15 +72,15 @@ func BoundedResultText(s string, resultID any, budget float64) string {
 	if float64(len(j.UTF8(s))) <= budget {
 		return s
 	}
-	receipt := "Output could not be saved for retrieval. Inspect the existing action and chat history before continuing."
+	receipt := "Original output unavailable for retrieval."
 	if truth(resultID) {
-		receipt = "Exact output: " + j.String(resultID) + ". Use read_tool_result to page it."
+		receipt = "Exact output: " + j.String(resultID) + "."
 	}
-	return PreviewText(s, math.Max(0, budget-512)) + "\n[Output omitted from model context.] " + receipt + " Do not repeat the action."
+	return PreviewText(s, math.Max(0, budget-512)) + "\n[Output omitted from model context.] " + receipt
 }
 
 func ResultRetrievalInstruction(id string) string {
-	return "Result compacted. Retrieve the original with read_tool_result(" + string(Encode(New("result_id", id))) + ")."
+	return string(Encode(New("result_id", id, "output_omitted", true)))
 }
 
 func (a *autonomyRequest) ownedResultMaterialize(jobs *jobStore) (any, error) {

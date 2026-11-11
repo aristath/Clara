@@ -39,10 +39,9 @@ func recollectionEvidence(memory *Object) *Object {
 		}
 	}
 	if memory.Get("retracted") == true {
-		evidence = New("id", memory.Get("id"), "retracted", true, "notice", "Songya confirms this record is no longer available in the current scope. Do not use earlier recalled versions of this record as current evidence.")
+		evidence = New("id", memory.Get("id"), "retracted", true)
 	} else if memory.Get("update") == true {
 		evidence.Set("update", true)
-		evidence.Set("notice", "This is the current version of this record and supersedes earlier recalled versions with the same id.")
 	}
 	return evidence
 }

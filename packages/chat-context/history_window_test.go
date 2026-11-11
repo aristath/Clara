@@ -24,7 +24,7 @@ func TestHistoryWindowKeepsWholeToolGroupsAndIndependentMemory(t *testing.T) {
 		}
 		return float64(n), nil
 	}
-	options := New("tokenLimit", 1000, "historyTokenLimit", 30, "references", refs, "stableRecollections", true, "conversationNote", "NOTE", "recollections", []any{[]any{float64(1), []any{New("id", "memory", "content", "Remember me")}}})
+	options := New("tokenLimit", 1000, "historyTokenLimit", 30, "references", refs, "stableRecollections", true, "layout", []any{New("kind", "header", "content", "SOUL"), New("kind", "RECALLED_MEMORIES"), New("kind", "MESSAGE_NOTE", "content", "NOTE"), New("kind", "CHAT_MESSAGES")}, "formats", New("FORMAT_RECOLLECTION", "<clara_recollection>\n{{DATA}}\n</clara_recollection>"), "recollections", []any{[]any{float64(1), []any{New("id", "memory", "content", "Remember me")}}})
 	selected, err := RollingCounted(messages, options, count)
 	if err != nil {
 		t.Fatal(err)
@@ -66,13 +66,13 @@ func TestHistoryViewKeepsOriginalWordsAndRetrievableBoundedToolEvidence(t *testi
 		t.Fatal("dialogue or source changed", view)
 	}
 	wire := js(view)
-	if !strings.Contains(wire, "message:42:result:call") || !strings.Contains(wire, "read_tool_result") || strings.Contains(wire, strings.Repeat("Original tool evidence ", 50)) {
+	if !strings.Contains(wire, "message:42:result:call") || !strings.Contains(wire, "result_id") || strings.Contains(wire, strings.Repeat("Original tool evidence ", 50)) {
 		t.Fatal("unbounded or unretrievable tool evidence", view)
 	}
 }
 
 func TestConversationNoteAndOmissionCounterDoNotChangeStableHeader(t *testing.T) {
-	template, err := CompileContextTemplate("SOUL\n{{#WORKING_MEMORY_AVAILABLE}}Guide.{{#RUNTIME_CONTEXT}}Note: {{WORKING_MEMORY}}{{/RUNTIME_CONTEXT}}{{/WORKING_MEMORY_AVAILABLE}}\n{{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}}{{/OMITTED_MESSAGES}}{{CHAT_MESSAGES}}", nil)
+	template, err := CompileContextTemplate("SOUL\n{{#MESSAGE_NOTE}}{{#WORKING_MEMORY_AVAILABLE}}Guide. Note: {{WORKING_MEMORY}}{{/WORKING_MEMORY_AVAILABLE}}{{/MESSAGE_NOTE}}{{CHAT_MESSAGES}}{{#MESSAGE_RUNTIME}}{{#OMITTED_MESSAGES}}Omitted {{OMITTED_MESSAGES}}{{/OMITTED_MESSAGES}}{{/MESSAGE_RUNTIME}}", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestConversationNoteAndOmissionCounterDoNotChangeStableHeader(t *testing.T)
 }
 
 func TestStableMemoryBudgetDoesNotExposeAnObsoleteVersion(t *testing.T) {
-	options := New("stableRecollections", true, "recollections", []any{[]any{float64(1), []any{
+	options := New("layout", []any{New("kind", "header", "content", "SOUL"), New("kind", "RECALLED_MEMORIES"), New("kind", "CHAT_MESSAGES")}, "formats", New("FORMAT_RECOLLECTION", "{{DATA}}"), "stableRecollections", true, "recollections", []any{[]any{float64(1), []any{
 		New("id", "record", "content", "Old fact"),
 		New("id", "record", "content", "Corrected fact", "update", true),
 	}}})

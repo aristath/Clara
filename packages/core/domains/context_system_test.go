@@ -47,7 +47,7 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 	if values.Get("IS_CHAT") != true || values.Get("SPEECH_AVAILABLE") != true || values.Get("SOUND_CATALOG") != "SOUND_MARKER" || !strings.Contains(stringValue(values.Get("ROOM")), "Outside in Corinth: 14°C, overcast.") {
 		t.Fatal(string(j.Encode(snapshot)))
 	}
-	if strings.Join(providers, ",") != "sound-catalog,weather" || !strings.Contains(stringValue(values.Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") || !strings.Contains(stringValue(objectValue(snapshot.Get("compactValues")).Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") {
+	if strings.Join(providers, ",") != "sound-catalog,weather" || !strings.Contains(stringValue(values.Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") {
 		t.Fatal(providers, string(j.Encode(snapshot)))
 	}
 	providers = nil

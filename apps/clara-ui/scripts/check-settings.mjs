@@ -599,7 +599,6 @@ try {
 	await page.getByRole("combobox", { name: "Chat default", exact: true }).selectOption("deny")
 	await page.locator("summary").filter({ hasText: "Tool intent guard" }).click()
 	await page.getByRole("textbox", { name: "Pre-turn phrases", exact: true }).fill("I will publish\nI have sent")
-	await page.getByRole("textbox", { name: "Post-turn notice", exact: true }).fill("A fixture receipt is required.")
 	await main.getByRole("button", { name: "Save", exact: true }).click()
 	await status("Saved")
 	assert.deepEqual(settings.mcpServers[1].env, { KEEP_FIXTURE: "retained" })
@@ -607,7 +606,7 @@ try {
 	assert.deepEqual(settings.mcpServers[1].args, ["one", "two words"])
 	assert.equal(settings.toolPermissions.profiles.chat.default, "deny")
 	assert.equal(settings.toolPermissions.profiles.chat.tools.mcp__example__lookup, "deny")
-	assert.equal(settings.toolIntentGuard.postTurnNotice, "A fixture receipt is required.")
+
 	assert.equal(settings.toolPermissions.exposure.mcp__example__lookup, "exposed")
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")))
 	await page.waitForFunction(() => !document.querySelector(".settings-page")._x_dataStack[0].loading)

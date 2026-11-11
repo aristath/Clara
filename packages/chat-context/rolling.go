@@ -6,6 +6,9 @@ import (
 )
 
 func imageObservation(m *Object) bool {
+	if m.Get("name") == "clara_image" {
+		return true
+	}
 	if m.Get("role") != "user" {
 		return false
 	}

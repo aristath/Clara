@@ -14,7 +14,7 @@ func ProjectToolResult(result *Object, id string, budget float64) *Object {
 	if float64(len(j.UTF8(js(result)))) <= budget {
 		return nil
 	}
-	return New("ok", result.Get("ok"), "text", previewText(text(result.Get("text")), math.Max(0, math.Floor(budget/4))), "data", New("result_id", id, "output_omitted", true, "instruction", "Read the exact saved output with read_tool_result. Do not repeat an action to recover its output."))
+	return New("ok", result.Get("ok"), "text", previewText(text(result.Get("text")), math.Max(0, math.Floor(budget/4))), "data", New("result_id", id, "output_omitted", true, "retrieval_tool", "read_tool_result"))
 }
 
 func BoundedResult(s string, resultID any, budget float64) string {

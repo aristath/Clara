@@ -290,7 +290,7 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 	}
 	notice := ""
 	if err != nil {
-		notice = "Songya recall is temporarily unavailable. Previously recalled evidence is retained and may need refreshing."
+		notice = "Songya recall unavailable; cached evidence retained."
 	}
 	candidates := []any{}
 	fresh := map[string]*j.Object{}
@@ -303,7 +303,7 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 			}
 			batch := objectValue(batches[index])
 			if batch.Get("incomplete") == true {
-				notice = "Songya recall is incomplete. Previously recalled evidence is retained; missing search results are not deletions."
+				notice = "Songya recall incomplete; cached evidence retained."
 			}
 			for _, value := range values(batch.Get("items")) {
 				m := objectValue(value)
@@ -326,7 +326,7 @@ func (h *Handler) contextRecollections(ctx context.Context, user string, input *
 			case "missing", "retracted":
 				fresh[mid] = j.New("id", mid, "content", "", "retracted", true)
 			case "unknown":
-				notice = "Some previously recalled records could not be refreshed. Their last available evidence is retained."
+				notice = "Some recalled records could not be refreshed; cached evidence retained."
 			}
 		}
 		// Ranked omission cannot withdraw a record. Only knownStates can confirm it.

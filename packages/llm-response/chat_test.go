@@ -47,7 +47,7 @@ func TestChatContinuationRecoveryAndAcceptedToolIdentity(t *testing.T) {
 				fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(New("choices", []any{New("delta", delta)})))
 			})))
 			defer provider.Close()
-			input := New("client", New("baseURL", provider.URL, "apiKey", "fixture"), "modelWindow", 64000, "requiresAnswer", true, "request", New("model", "configured-model"), "toolIntentGuard", New("enabled", mode == "guard"))
+			input := New("client", New("baseURL", provider.URL, "apiKey", "fixture"), "contextFormats", New("FORMAT_MISSING_RESPONSE", "Your previous attempt ended without a visible response. Provide the final answer.", "FORMAT_POST_TURN_GUARD", "Perform the action or explain the limitation: {{DATA}}"), "modelWindow", 64000, "requiresAnswer", true, "request", New("model", "configured-model"), "toolIntentGuard", New("enabled", mode == "guard"))
 			messages := []any{New("role", "user", "content", "Hello")}
 			windows := []float64{}
 			toolCalls, errors := 0, ""
@@ -163,7 +163,7 @@ func TestChatRebudgetsChangedToolDefinitionsBeforeInference(t *testing.T) {
 	initial := []any{New("type", "function", "function", New("name", "tools_list", "parameters", New("type", "object")))}
 	connected := append(append([]any{}, initial...), New("type", "function", "function", New("name", "mcp__search__web_search", "parameters", New("type", "object"))))
 	preparations := 0
-	err := ExecuteChat(context.Background(), New("client", New("baseURL", provider.URL, "apiKey", "fixture"), "modelWindow", 64000, "requiresAnswer", true, "request", New("model", "configured-model")),
+	err := ExecuteChat(context.Background(), New("client", New("baseURL", provider.URL, "apiKey", "fixture"), "contextFormats", New("FORMAT_MISSING_RESPONSE", "Your previous attempt ended without a visible response. Provide the final answer.", "FORMAT_POST_TURN_GUARD", "Perform the action or explain the limitation: {{DATA}}"), "modelWindow", 64000, "requiresAnswer", true, "request", New("model", "configured-model")),
 		func(*Object) error { return nil }, func(event *Object) (*Object, error) {
 			if event.Get("type") == "chat-callback" && event.Get("name") == "prepare" {
 				preparations++

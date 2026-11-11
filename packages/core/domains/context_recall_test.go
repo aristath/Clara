@@ -446,7 +446,7 @@ func TestContextRecallCleansOnlyBeforeANewUserMessagesRetrieval(t *testing.T) {
 	appendMessage("user", "Another user message during an outage")
 	phase.Store(4)
 	value, state = recall()
-	if len(flatten(value)) != 3 || state.Get("userMessageId") != float64(5) || !strings.Contains(stringValue(state.Get("notice")), "temporarily unavailable") {
+	if len(flatten(value)) != 3 || state.Get("userMessageId") != float64(5) || !strings.Contains(stringValue(state.Get("notice")), "unavailable") {
 		t.Fatal("retrieval failure lost cleaned current evidence or its boundary", value, state)
 	}
 }

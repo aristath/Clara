@@ -82,18 +82,6 @@ export function defaultToolIntentGuard(): ToolIntentGuardSettings {
 		enabled: true,
 		preTurnPhrases: [...DEFAULT_PRE_TURN_PHRASES],
 		postTurnPhrases: [...DEFAULT_POST_TURN_PHRASES],
-		preTurnNotice: [
-			"[AUTOMATED CLARA NOTICE] The latest user message may require external action or current external state.",
-			"Matched trigger phrase(s): {{matches}}",
-			"If the request requires an action, perform it using the appropriate tool before saying the work is done. Inspect the existing result before repeating an action.",
-			"If no external action is needed, answer normally. If the action cannot be performed, say that plainly.",
-		].join("\n"),
-		postTurnNotice: [
-			"[AUTOMATED CLARA NOTICE] Your previous assistant message claimed or implied an external action, but no tool call was executed in this run.",
-			"Matched action phrase(s): {{matches}}",
-			"Perform the action using the appropriate tool, or state plainly that you cannot perform it. Inspect any existing receipt or accepted job before repeating an action.",
-			"Do not repeat the promise without performing the action.",
-		].join("\n"),
 	}
 }
 
@@ -104,19 +92,7 @@ export function normalizeToolIntentGuard(input: unknown): ToolIntentGuardSetting
 		enabled: typeof input.enabled === "boolean" ? input.enabled : defaults.enabled,
 		preTurnPhrases: normalizePhraseList(input.preTurnPhrases, defaults.preTurnPhrases, true),
 		postTurnPhrases: normalizePhraseList(input.postTurnPhrases, defaults.postTurnPhrases, true),
-		preTurnNotice:
-			typeof input.preTurnNotice === "string" && input.preTurnNotice.trim()
-				? input.preTurnNotice
-				: defaults.preTurnNotice,
-		postTurnNotice:
-			typeof input.postTurnNotice === "string" && input.postTurnNotice.trim()
-				? input.postTurnNotice
-				: defaults.postTurnNotice,
 	}
-}
-
-export function toolIntentNotice(template: string, matches: string[]): string {
-	return template.replaceAll("{{matches}}", matches.join(", "))
 }
 
 export function classifyToolIntent(text: string, phrases: string[]): ToolIntentMatch {
