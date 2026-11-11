@@ -68,7 +68,7 @@ it.each(["inner_thought", "inner_autonomy"] as const)(
 	},
 )
 
-it("places a returned thought beside its delivery anchor without changing source messages or foreground model selection", async () => {
+it("places a source-bound returned thought at the template slot without changing source messages or foreground model selection", async () => {
 	const files = chatStore("user-1")
 	fixtureSession(files, "context-source")
 	const id = files.appendMessage("context-source", "assistant", {
@@ -93,14 +93,22 @@ it("places a returned thought beside its delivery anchor without changing source
 	const position = history.findIndex((m) => m.name === "clara_inner_reflection")
 	expect(position).toBeGreaterThan(0)
 	expect(history[position].content).toContain("CONTRIBUTION_MARKER")
-	expect(
-		history
-			.slice(position + 1)
-			.some((m) => typeof m.content === "string" && m.content.includes("LATEST_USER_MARKER")),
-	).toBe(true)
+	const latest = history.findIndex((m) => typeof m.content === "string" && m.content.includes("LATEST_USER_MARKER"))
+	expect(latest).toBeGreaterThan(0)
+	expect(position).toBeGreaterThan(latest)
+	expect(history.filter((m) => m.name === "clara_inner_reflection")).toHaveLength(1)
+	expect(history[position].content).toContain(thought)
+	expect(files.read("context-source")!.metadata.meta.innerContributions).toHaveLength(1)
+	expect(files.read("context-source")!.metadata.meta.innerContributions).toMatchObject([
+		{ id: thought, source: { userId: "user-1", sessionId: "context-source", messageId: id } },
+	])
 	expect(history.filter((m) => m.role === "user")).toHaveLength(1)
 	expect(context.request.model).toBe("outer")
 	expect(files.messages("context-source")).toEqual(before)
+	fixtureSession(files, "unrelated-reflection")
+	expect(
+		JSON.stringify((await runWithUserContext("user-1", () => contextFor("unrelated-reflection"))).messages),
+	).not.toContain("CONTRIBUTION_MARKER")
 	const privateContext = await runWithUserContext("clara", () => contextFor(thought))
 	expect(privateContext.request.model).toBe("chosen-inner")
 	expect(JSON.stringify(privateContext.messages)).toContain("inner_thought")
@@ -142,7 +150,7 @@ it("evicts old returned thoughts with their source group rather than pinning the
 	expect(request.messages.at(-1)?.content).toBe("Current user turn")
 })
 
-it("keeps a returned reflection anchored when the foreground responses contain only completed tool actions", async () => {
+it("keeps a returned reflection source-bound at the template slot when foreground responses contain only completed tool actions", async () => {
 	const files = chatStore("user-1"),
 		sessionId = "tool-only-source"
 	fixtureSession(files, sessionId)
@@ -174,11 +182,16 @@ it("keeps a returned reflection anchored when the foreground responses contain o
 			{ type: "tool_result", id: "later_private", name: "inner_thought_start", result: "Later thought saved" },
 		],
 	})
-	const snapshot = await runWithUserContext("user-1", () => previewChatContext(sessionId, new AbortController().signal))
+	const snapshot = await runWithUserContext("user-1", () => contextFor(sessionId))
 	const wire = JSON.stringify(snapshot.request.messages)
 	expect(wire).toContain("TOOL_ONLY_SELECTED_REFLECTION")
 	expect(wire).toContain("later_private")
-	expect(wire.indexOf("TOOL_ONLY_SELECTED_REFLECTION")).toBeLessThan(wire.indexOf("later_private"))
+	expect(wire.indexOf("TOOL_ONLY_SELECTED_REFLECTION")).toBeGreaterThan(wire.indexOf("later_private"))
+	expect(snapshot.messages.filter((m) => m.name === "clara_inner_reflection")).toHaveLength(1)
+	expect(files.read(sessionId)!.metadata.meta.innerContributions).toHaveLength(1)
+	expect(files.read(sessionId)!.metadata.meta.innerContributions).toMatchObject([
+		{ id: thought, source: { userId: "user-1", sessionId, messageId: first.id } },
+	])
 })
 
 it("reloads only the current conversation's notes on initial context, tool continuation and fresh assembly", async () => {

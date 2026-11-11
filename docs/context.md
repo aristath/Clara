@@ -405,7 +405,7 @@ Inserts selected structured transcript messages at this position, including thei
 The template assembles instructions; it does not change canonical messages,
 compaction or ranking. Automatic recollections use the explicit `{{RECALLED_MEMORIES}}` insertion point rather than being attached to selected messages
 and are deduplicated there. At the API boundary they use marked runtime-data
-blocks in separate system-role runtime observations, beside their source messages. A recognized template rejection triggers one request-only fallback of later system messages to explicitly labelled user-role runtime observations. They are not authored turns or new user requests. Message source identities, compaction annotations and tool results use the same reserved runtime-data boundary; native call/result pairs remain adjacent. Tool schemas and reserved
+blocks in separate system-role runtime observations at the declared insertion points. Source identities remain bound to their original records; they do not override the file's layout. A recognized template rejection triggers one request-only fallback of later system messages to explicitly labelled user-role runtime observations. They are not authored turns or new user requests. Message source identities, compaction annotations and tool results use the same reserved runtime-data boundary; native call/result pairs remain adjacent. Tool schemas and reserved
 execution controls remain structured API fields. Native call/result pairing,
 media projections, rolling selection and token budgets retain their own logic.
 
