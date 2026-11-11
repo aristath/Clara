@@ -392,7 +392,10 @@ it("stores rapid sends while busy and restores the server queue on refresh", asy
 
 it("shows preparation through queue state while live transport is unavailable", async () => {
 	const previous = page
-	page = await context.newPage()
+	// The unrelated live page keeps refreshing its selected conversation. Give
+	// this transport scenario its own storage so those refreshes cannot select it.
+	const preparationContext = await browser.newContext({ baseURL, storageState: await context.storageState() })
+	page = await preparationContext.newPage()
 	await page.routeWebSocket("**/api/live/ws", (route) => route.close())
 	try {
 		const sessionId = await freshSession(),
@@ -409,7 +412,7 @@ it("shows preparation through queue state while live transport is unavailable", 
 		expect((await queued(sessionId)).messages.length).toBe(1)
 		await runs[before].finish()
 	} finally {
-		await page.close()
+		await preparationContext.close()
 		page = previous
 	}
 })
