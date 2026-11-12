@@ -1,8 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs"
 import { randomUUID } from "node:crypto"
-import { join } from "node:path"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { SHARED_DIR } from "$lib/server/core/paths"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import { startTestPhoneDisplay } from "./native-display-test-support"
 import { dispatchToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
 
 const status = {
@@ -11,18 +9,15 @@ const status = {
 	availability: "available",
 	attention: { id: "original-attention", acknowledged: false },
 }
-beforeEach(() => {
-	vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(Response.json(status)))
-	mkdirSync(SHARED_DIR, { recursive: true })
-	writeFileSync(
-		join(SHARED_DIR, "phone-display.json"),
-		JSON.stringify({ url: "http://controlled-display", token: "controlled-fixture-token-32-bytes-long" }),
-	)
+let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
+beforeEach(async () => {
+	phone = await startTestPhoneDisplay(status)
 })
 afterEach(async () => {
 	await stopToolJobs()
-	vi.restoreAllMocks()
+	await phone?.close()
 })
+
 function input(name: string, args: Record<string, unknown>) {
 	return {
 		name,
@@ -34,21 +29,21 @@ function input(name: string, args: Record<string, unknown>) {
 	}
 }
 
-it("dispatches native status and display controls through the actual configured raw HTTP helper", async () => {
+it("dispatches native status and display controls through the actual native HTTP transport", async () => {
 	const observed = await dispatchToolJob(input("display_status", {}))
 	expect(observed).toEqual({ ok: true, text: "Phone display status.", data: status })
 	const updated = await dispatchToolJob(
 		input("display_set", { mode: "text", text: "Literal display text", brightness: "0.7" }),
 	)
 	expect(updated).toEqual({ ok: true, text: "Phone display updated.", data: status })
-	expect(fetch).toHaveBeenCalledTimes(2)
-	const [url, request] = vi.mocked(fetch).mock.calls[1]
-	expect(url).toBe("http://controlled-display/display")
-	expect(request?.headers).toMatchObject({
-		authorization: "Bearer controlled-fixture-token-32-bytes-long",
+	expect(phone.requests).toHaveLength(2)
+	const request = phone.requests[1]
+	expect(request.path).toBe("/display")
+	expect(request.headers).toMatchObject({
+		authorization: `Bearer ${phone.token}`,
 		"content-type": "application/json",
 	})
-	expect(JSON.parse(request?.body as string)).toEqual({
+	expect(JSON.parse(request.bytes.toString())).toEqual({
 		mode: "text",
 		expression: "calm",
 		text: "Literal display text",

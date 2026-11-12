@@ -57,11 +57,3 @@ export function authCall<T>(op: string, args: Record<string, unknown> = {}, cont
 		})
 	return reply.result
 }
-export function mobileAuthCall<T>(
-	command: string,
-	input: Record<string, unknown> = {},
-	at = Date.now(),
-	context: Context = {},
-): T {
-	return authCall<{ value: T }>("mobile", { command, input, at }, context).value
-}

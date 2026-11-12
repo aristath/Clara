@@ -1,7 +1,8 @@
+import { startTestPhoneDisplay } from "./native-display-test-support"
 import { randomUUID } from "node:crypto"
 import { readFileSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
+import { beforeAll, afterAll, afterEach, expect, it, vi } from "vitest"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { dispatchToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { getAssetLocalPath } from "$lib/server/chat/assets"
@@ -17,10 +18,6 @@ vi.mock("$lib/server/core/app-root", async (original) => {
 	fixture.directory = mediaTestApp(actual.appRoot())
 	return { ...actual, appRoot: () => fixture.directory }
 })
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 let backend: Awaited<ReturnType<typeof controlledVideoBackend>>
 beforeAll(async () => {
 	backend = await controlledVideoBackend(fixture.directory, physical.submit)
@@ -110,4 +107,12 @@ it("repairs partial video publication after actual Core loss without submitting 
 		}
 		await outcome
 	}
+})
+
+let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
+beforeAll(async () => {
+	phone = await startTestPhoneDisplay({ online: true, mode: "media" })
+})
+afterAll(async () => {
+	await phone?.close()
 })

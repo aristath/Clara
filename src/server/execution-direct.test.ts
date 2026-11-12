@@ -1,8 +1,9 @@
+import { startTestPhoneDisplay } from "./native-display-test-support"
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, expect, it, vi } from "vitest"
+import { beforeAll, afterAll, afterEach, expect, it, vi } from "vitest"
 import { acknowledgeNativeTool, enqueueToolJob, invokeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import {
@@ -17,10 +18,6 @@ import { CLARA_DIR } from "$lib/server/core/paths"
 import type { ToolResult } from "$lib/server/tools/types"
 import { enableTestCoreEffects, interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 const directories: string[] = []
 let finish: (() => void) | undefined
 afterEach(async () => {
@@ -326,4 +323,12 @@ it("retains an accepted append when graceful replacement interrupts its registry
 		finish!()
 		interceptTestCoreEffect()
 	}
+})
+
+let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
+beforeAll(async () => {
+	phone = await startTestPhoneDisplay({ online: true, mode: "media" })
+})
+afterAll(async () => {
+	await phone?.close()
 })

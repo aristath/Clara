@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { SHARED_DIR } from "../core/paths"
 import { contextPNG, seedContextImage } from "../chat/media-context-test-support"
-import { getAssetLocalPath, saveAssetBuffer, deleteAsset } from "../chat/assets"
+import { saveAssetBuffer, deleteAsset } from "../chat/assets"
 import { normalizeContent } from "@clara/shared"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
@@ -12,7 +12,7 @@ import { createRunToolExposure } from "../chat/tool-exposure"
 import { runWithUserContext } from "../core/users"
 import { presenceStore, PresenceStore } from "../presence/store"
 import { thoughtState } from "../inner-voice/store.test-support"
-import * as display from "../display/client"
+import { startTestPhoneDisplay } from "../../../server/native-display-test-support"
 import { stopToolJobs } from "./jobs/service"
 import { callTestChatTool, callTestTool, settleTestTools } from "./native-tool-test-support"
 import type { ToolResult } from "./types"
@@ -124,7 +124,7 @@ it("saves native presence once, retains its timestamp after reopen, and isolates
 })
 
 it("forwards native media and attention cues without claiming acknowledgement", async () => {
-	const status: display.DisplayStatus = {
+	const status = {
 		online: true,
 		mode: "face",
 		expression: "calm",
@@ -134,7 +134,7 @@ it("forwards native media and attention cues without claiming acknowledgement", 
 		attention: { id: "attention", message: "Chosen words", acknowledged: false },
 		audio_playing: false,
 	}
-	const send = vi.spyOn(display, "sendDisplayRequest").mockResolvedValue(status)
+	const phone = await startTestPhoneDisplay(status)
 	await seedContextImage("saved-media")
 	fixtureSession(chatStore(), "public-chat")
 	mkdirSync(SHARED_DIR, { recursive: true })
@@ -148,21 +148,16 @@ it("forwards native media and attention cues without claiming acknowledgement", 
 			brightness: 0.4,
 		}
 		await invoke(run, "display_set", args)
-		expect(send).toHaveBeenCalledExactlyOnceWith(
-			{
-				kind: "display-request",
-				path: "/display",
-				method: "POST",
-				timeoutMs: 120000,
-				file: {
-					path: getAssetLocalPath("saved-media"),
-					size: contextPNG.length,
-					mime: "image/png",
-					metadata: { ...args, mime: "image/png" },
-				},
-			},
-			expect.any(AbortSignal),
-		)
+		expect(phone.requests).toHaveLength(1)
+		expect(phone.requests[0].path).toBe("/display")
+		expect(phone.requests[0].bytes).toEqual(contextPNG)
+		expect(phone.requests[0].headers.authorization).toBe(`Bearer ${phone.token}`)
+		expect(
+			JSON.parse(Buffer.from(String(phone.requests[0].headers["x-clara-display"]), "base64").toString()),
+		).toEqual({
+			...args,
+			mime: "image/png",
+		})
 		const cues = {
 			message: "Chosen words",
 			light: false,
@@ -173,43 +168,37 @@ it("forwards native media and attention cues without claiming acknowledgement", 
 			chat_id: "public-chat",
 		}
 		const result = await invoke(run, "display_attention", cues)
-		expect(send).toHaveBeenCalledTimes(2)
+		expect(phone.requests).toHaveLength(2)
 		const link = JSON.parse(readFileSync(join(SHARED_DIR, "phone-display-link.json"), "utf8")) as {
 			link: string
 			id: string
 		}
 		expect(link.id).toBe(cues.chat_id)
-		expect(send).toHaveBeenLastCalledWith(
-			{
-				kind: "display-request",
-				path: "/attention",
-				method: "POST",
-				timeoutMs: 15000,
-				body: {
-					message: cues.message,
-					light: cues.light,
-					vibrate: cues.vibrate,
-					sound: cues.sound,
-					link_id: link.link,
-				},
-			},
-			expect.any(AbortSignal),
-		)
+		expect(phone.requests[1].path).toBe("/attention")
+		expect(JSON.parse(phone.requests[1].bytes.toString())).toEqual({
+			message: cues.message,
+			light: cues.light,
+			vibrate: cues.vibrate,
+			sound: cues.sound,
+			link_id: link.link,
+		})
 		expect(result[0].content).toContain("does not mean it was noticed")
 	} finally {
 		await finishRun(run, "done")
+		await phone.close()
 	}
 })
 
 it("does not publish a cancelled native phone request", async () => {
-	const attention = vi.spyOn(display, "sendDisplayRequest")
+	const phone = await startTestPhoneDisplay({ online: true })
 	const run = await runIn("native-phone-cancel")
 	try {
 		run.abort.abort()
 		await expect(invoke(run, "display_attention", { message: "Must not be sent" })).rejects.toThrow(/abort/i)
-		expect(attention).not.toHaveBeenCalled()
+		expect(phone.requests).toHaveLength(0)
 	} finally {
 		await finishRun(run, "cancelled")
+		await phone.close()
 	}
 })
 

@@ -87,9 +87,9 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## display
 
-- **GET, POST** `/api/display` — [handler](../src/server/routes/api/display/route.ts)
-- **GET** `/api/display/gallery` — [handler](../src/server/routes/api/display/gallery/route.ts)
-- **POST** `/api/display/open` — [handler](../src/server/routes/api/display/open/route.ts)
+- **GET, POST** `/api/display` — [handler](../packages/core/domains/display_http.go)
+- **GET** `/api/display/gallery` — [handler](../packages/core/domains/display_http.go)
+- **POST** `/api/display/open` — [handler](../packages/core/domains/display_http.go)
 
 ## events
 

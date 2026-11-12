@@ -1,7 +1,8 @@
+import { startTestPhoneDisplay } from "./native-display-test-support"
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { existsSync, renameSync, readFileSync, writeFileSync } from "node:fs"
-import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import { beforeAll, afterAll, beforeEach, afterEach, expect, it, vi } from "vitest"
 import { nativeImageRenderArgs, imageResult } from "./native-image-test-support"
 import { jobProviderEffect } from "./native-physical-test-support"
 import { CLARA_DIR } from "$lib/server/core/paths"
@@ -23,11 +24,6 @@ import { RuntimeShutdownError } from "$lib/server/core/shutdown"
 import { dispatchToolJob, enqueueToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import type { ToolJob } from "$lib/server/tools/jobs/model"
-
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 
 let marker: string, gate: string | undefined, beforeResult: string
 const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
@@ -490,4 +486,12 @@ it("retains a returned outcome through source loss and an actual Core replacemen
 	expect(job.status).toBe("succeeded")
 	expect(job.result?.text).toContain("Image job: " + providerIds()[0])
 	expect(providerIds()).toHaveLength(1)
+})
+
+let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
+beforeAll(async () => {
+	phone = await startTestPhoneDisplay({ online: true, mode: "media" })
+})
+afterAll(async () => {
+	await phone?.close()
 })

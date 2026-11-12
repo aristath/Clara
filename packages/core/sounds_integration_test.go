@@ -50,7 +50,7 @@ func TestNativeSoundRoutesKeepAuthenticationProfileGuardsAndRecordingRanges(t *t
 		data, _ := io.ReadAll(r.Body)
 		value, _ := j.Decode(data)
 		action := obj(value).Get("action")
-		if r.URL.Path != "/_clara/effects" || action != "mobileState" && action != "seedSoul" {
+		if r.URL.Path != "/_clara/effects" || action != "seedSoul" {
 			t.Error("native sound route attempted legacy execution", r.URL.Path, action)
 			http.Error(w, "unexpected legacy request", 500)
 			return

@@ -7,9 +7,6 @@ const effects = vi.hoisted(() => ({
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: effects.mcp }))
 vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbeat: effects.heartbeat }))
 vi.mock("$lib/server/core/identity", () => ({ seedSoul: effects.seed }))
-vi.mock("$lib/server/mobile", () => ({
-	mobileAccessState: () => ({ enabled: true, host: "paired.example", port: 44444 }),
-}))
 import { ownerEffect } from "./owner-effects"
 import { executionEffectAsync } from "$lib/server/core/execution-client"
 import { domainObservations } from "$lib/server/core/domain-client"
@@ -73,15 +70,6 @@ it.each([false, true])("handles identity rejection after deferral: %s", async (d
 	reject(new Error("seed needs repair"))
 	expect((await pending).status).toBe(200)
 	await vi.waitFor(() => expect(warning).toHaveBeenCalledWith("SOUL initialization deferred:", "seed needs repair"))
-})
-it("reads the remaining mobile transport state", async () => {
-	const state = await ownerEffect(
-		new Request("http://private/_clara/effects", {
-			method: "POST",
-			body: JSON.stringify({ action: "mobileState", userId: "user-2" }),
-		}),
-	)
-	expect(await state.json()).toEqual({ value: { enabled: true, host: "paired.example", port: 44444 } })
 })
 it("does not dispatch arbitrary actions", async () => {
 	const response = await ownerEffect(

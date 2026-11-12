@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,19 +37,72 @@ func readDisplayConfiguration(root string) (*j.Object, error) {
 	return config.Copy().Merge(j.New("url", strings.TrimSuffix(address, "/"))), nil
 }
 
+func (p *ExecutionProvider) displayConfiguration() (*j.Object, error) {
+	root := filepath.Dir(p.templates)
+	var source applicationSource
+	if observed := objectValue(p.observations.observe(nil).Get("source")); observed != nil {
+		if err := decode(observed, &source); err != nil {
+			return nil, err
+		}
+	} else {
+		identity, err := storage.SnapshotDirectory(root)
+		if err != nil {
+			return nil, err
+		}
+		source.DirectoryIdentity = *identity
+	}
+	if source.Path != root {
+		return nil, errors.New("Original phone configuration source is required")
+	}
+	if err := source.Check(); err != nil {
+		return nil, err
+	}
+	if source.Shared == nil {
+		identity, err := storage.SnapshotDirectory(filepath.Join(root, "shared"))
+		if err != nil {
+			return nil, err
+		}
+		source.Shared = identity
+	}
+	// Keep the first observed identity if another native caller raced this read.
+	observed := p.observations.observe(j.New("source", wireObject(source)))
+	if err := decode(observed.Get("source"), &source); err != nil {
+		return nil, err
+	}
+	if source.Shared.Path != filepath.Join(root, "shared") {
+		return nil, errors.New("Original phone configuration source is required")
+	}
+	if err := source.Shared.Check(); err != nil {
+		return nil, err
+	}
+	return readDisplayConfiguration(root)
+}
+
 func phoneSpeechRequest(ctx context.Context, config *j.Object, path string, body io.Reader) (*j.Object, error) {
 	method := "GET"
 	if body != nil {
 		method = "POST"
 	}
+	headers := make(http.Header)
+	if body != nil {
+		headers.Set("Content-Type", "audio/L16")
+		headers.Set("X-Sample-Rate", "24000")
+	}
+	return phoneRequest(ctx, config, method, path, body, headers)
+}
+
+func phoneRequest(ctx context.Context, config *j.Object, method, path string, body io.Reader, headers http.Header) (*j.Object, error) {
 	request, err := http.NewRequestWithContext(ctx, method, stringValue(config.Get("url"))+path, body)
 	if err != nil {
 		return nil, err
 	}
+	request.Header = headers
 	request.Header.Set("Authorization", "Bearer "+stringValue(config.Get("token")))
-	if body != nil {
-		request.Header.Set("Content-Type", "audio/L16")
-		request.Header.Set("X-Sample-Rate", "24000")
+	if size := headers.Get("Content-Length"); size != "" {
+		request.ContentLength, err = strconv.ParseInt(size, 10, 64)
+		if err != nil {
+			return nil, err
+		}
 	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
@@ -65,11 +119,14 @@ func phoneSpeechRequest(ctx context.Context, config *j.Object, path string, body
 	}
 	result := objectValue(value)
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		message := stringValue(result.Get("error"))
-		if message == "" {
+		message := j.String(result.Get("error"))
+		if !result.Has("error") {
 			message = fmt.Sprintf("Phone display HTTP %d", response.StatusCode)
 		}
 		return nil, errors.New(message)
+	}
+	if result == nil {
+		return nil, errors.New("Phone display returned an invalid response")
 	}
 	return result, nil
 }
@@ -77,7 +134,7 @@ func phoneSpeechRequest(ctx context.Context, config *j.Object, path string, body
 // PCM travels directly from the existing native audio runtime to the phone.
 // A failed/disconnected destination cancels generation; neither side is replayed.
 func (p *ExecutionProvider) displaySpeech(ctx context.Context, effect *j.Object) *j.Object {
-	config, err := readDisplayConfiguration(filepath.Dir(p.templates))
+	config, err := p.displayConfiguration()
 	if err != nil {
 		return physicalFailure(err)
 	}
@@ -110,7 +167,9 @@ func (p *ExecutionProvider) displaySpeech(ctx context.Context, effect *j.Object)
 		err = generationError
 	}
 	if err != nil {
-		return physicalFailure(err)
+		reply := physicalFailure(err)
+		objectValue(reply.Get("failure")).Set("outcomeUnknown", true)
+		return reply
 	}
 	if metadata == nil || len(metadata.Keys()) == 0 {
 		return physicalFailure(errors.New("Phone speech ended without a generation receipt"))

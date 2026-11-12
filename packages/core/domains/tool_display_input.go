@@ -8,8 +8,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// Shared by native tool callbacks and the still-hosted M5 phone API client.
-// These are input decisions only; physical transport remains with that owner.
+// HTTP, tools and generation share these native display input decisions.
 func displayInput(name string, args *j.Object) (*j.Object, error) {
 	if name == "display_attention" {
 		message := args.Get("message")

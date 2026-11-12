@@ -1,8 +1,9 @@
+import { startTestPhoneDisplay } from "./native-display-test-support"
 import { controlledVideoBackend } from "./native-video-test-support"
 import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { beforeAll, afterAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 import { CLARA_DIR, PLAYBOOKS_DIR } from "$lib/server/core/paths"
 import { nativeRuntime, publishRuntimeOperations } from "./native-playbook-test-support"
 import { settingsMutation } from "$lib/server/core/settings-engine"
@@ -25,10 +26,6 @@ vi.mock("$lib/server/core/app-root", async (original) => {
 	fixture.directory = mediaTestApp(actual.appRoot())
 	return { ...actual, appRoot: () => fixture.directory }
 })
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 let backend: Awaited<ReturnType<typeof controlledVideoBackend>>
 beforeAll(async () => {
 	backend = await controlledVideoBackend(fixture.directory, (id, signal) =>
@@ -245,3 +242,11 @@ it("leaves a worker slot for its nested child while ordinary native jobs fill th
 	expect(physical.video).toHaveBeenCalledOnce()
 	for (const job of ordinary) expect(getToolJobStore().get(job.id)?.status).toBe("running")
 }, 15000)
+
+let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
+beforeAll(async () => {
+	phone = await startTestPhoneDisplay({ online: true, mode: "media" })
+})
+afterAll(async () => {
+	await phone?.close()
+})

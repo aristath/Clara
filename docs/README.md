@@ -39,6 +39,7 @@ current feature guide and inspect the actual operation's result.
 - [Songya integration handoff](go-songya-integration-handoff.md) — M5.4 native memory APIs, recall lifecycle, accepted-write recovery and verified release.
 - [Speech and voice handoff](go-speech-voice-handoff.md) — M5.5 native audio application, retained transcripts and speech recovery; release pending.
 - [Sounds and breathing handoff](go-sounds-breathing-handoff.md) — M5.6 native orchestration, catalog/archive recovery and current validation; release pending.
+- [Phone and mobile handoff](go-phone-mobile-handoff.md) — M5.7 native display requests, safe gallery and authenticated tunnel lifecycle; release pending.
 - [JavaScript execution handoff](go-javascript-handoff.md) — script inventory, native engine boundary and qualification status.
 - [Playbook execution handoff](go-playbook-execution-handoff.md) — M4.1 ownership, callback migration and qualification status.
 - [Bundled helper handoff](go-playbook-helpers-handoff.md) — M4.3 native preparation, customized copies and qualification status.

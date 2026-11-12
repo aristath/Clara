@@ -1,3 +1,4 @@
+import { startTestPhoneDisplay } from "./native-display-test-support"
 import { nativeImageRenderArgs } from "./native-image-test-support"
 import { executionEffect } from "$lib/server/core/execution-client"
 import { WebSocket } from "ws"
@@ -13,10 +14,6 @@ import { enqueueToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession } from "$lib/server/chat/file-test-support"
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 
 vi.unmock("$lib/server/core/go-engine")
 let core: ClaraServerHandle
@@ -204,4 +201,12 @@ it("keeps signed browser access and private IPC working when the supplied servic
 	} finally {
 		renameSync(path + ".fixture-removed", path)
 	}
+})
+
+let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
+beforeAll(async () => {
+	phone = await startTestPhoneDisplay({ online: true, mode: "media" })
+})
+afterAll(async () => {
+	await phone?.close()
 })

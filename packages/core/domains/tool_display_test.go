@@ -92,10 +92,10 @@ func TestIndependentDisplayCallsRetainKnownSharedDirectoryAndLink(t *testing.T) 
 				h := New(root, app, "user-1", nil)
 				defer func() { h.Close() }()
 				prepare := func(source *j.Object) *j.Object {
-					return h.displayApplication(context.Background(), "user-1", j.New("op", "prepare", "name", "display_attention", "args", j.New("chat_id", "public"), "source", source))
+					return h.prepareDisplay(context.Background(), "user-1", j.New("op", "prepare", "name", "display_attention", "args", j.New("chat_id", "public"), "source", source))
 				}
 				first := prepare(nil)
-				accepted := h.displayApplication(context.Background(), "user-1", objectValue(first.Get("next")))
+				accepted := h.prepareDisplay(context.Background(), "user-1", objectValue(first.Get("next")))
 				if accepted.Get("result") == nil {
 					t.Fatal(string(j.Encode(accepted)))
 				}
@@ -127,7 +127,7 @@ func TestIndependentDisplayCallsRetainKnownSharedDirectoryAndLink(t *testing.T) 
 				if _, err := os.Stat(filepath.Join(shared, "phone-display-link.json")); !os.IsNotExist(err) {
 					t.Fatal("Unavailable link was recreated", err)
 				}
-				status := h.displayApplication(context.Background(), "user-1", j.New("op", "prepare", "name", "display_status"))
+				status := h.prepareDisplay(context.Background(), "user-1", j.New("op", "prepare", "name", "display_status"))
 				if status.Get("result") == nil {
 					t.Fatal("Unrelated phone status was blocked", string(j.Encode(status)))
 				}
@@ -140,7 +140,7 @@ func TestIndependentDisplayCallsRetainKnownSharedDirectoryAndLink(t *testing.T) 
 					t.Fatal(err)
 				}
 				repaired := prepare(objectValue(failed.Get("source")))
-				finished := h.displayApplication(context.Background(), "user-1", objectValue(repaired.Get("next")))
+				finished := h.prepareDisplay(context.Background(), "user-1", objectValue(repaired.Get("next")))
 				if finished.Get("result") == nil {
 					t.Fatal("Restored original phone state did not resume", string(j.Encode(finished)))
 				}

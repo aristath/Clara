@@ -158,13 +158,23 @@ func (o *physicalObservations) observeAuthentication(scope string, state *j.Obje
 	defer o.mu.Unlock()
 	previous := objectValue(o.auth.Get(scope))
 	if state != nil {
+		mobile := objectValue(previous.Get("mobileSource")).Copy()
+		incoming := objectValue(state.Get("mobileSource"))
+		for _, key := range []string{"root", "edge"} {
+			if mobile.Get(key) == nil && incoming.Get(key) != nil {
+				mobile.Set(key, j.Clone(incoming.Get(key)))
+			}
+		}
+		if incoming.Get("known") == true {
+			mobile.Set("known", true)
+		}
 		directory := previous.Get("directory")
 		if directory == nil {
 			directory = state.Get("directory")
 		}
 		previous = j.New("directory", j.Clone(directory),
 			"securityKnown", previous.Get("securityKnown") == true || state.Get("securityKnown") == true,
-			"profilesKnown", previous.Get("profilesKnown") == true || state.Get("profilesKnown") == true)
+			"profilesKnown", previous.Get("profilesKnown") == true || state.Get("profilesKnown") == true, "mobileSource", mobile)
 		o.auth.Set(scope, previous)
 	}
 	return objectValue(j.Clone(previous))

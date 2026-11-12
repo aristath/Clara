@@ -328,7 +328,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		}
 		return true
 	}
-	owned := audioPath(path) || automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || memoryPath(path) || sessionContextPath(path) || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := displayPath(path) || audioPath(path) || automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || memoryPath(path) || sessionContextPath(path) || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 
 	if !owned {
 		return false
@@ -360,7 +360,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 			return true
 		}
 		conversation, _ := input.Get("request").(*j.Object)
-		if input.Get("domain") == "audio-publication" || input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" || input.Get("domain") == "display-application" && (input.Get("op") == "prepare" || input.Get("op") == "chat-available") {
+		if input.Get("domain") == "audio-publication" || input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" {
 			if err := h.restoreObservations(r.Context()); err != nil {
 				jsonResponse(w, 503, j.New("error", err.Error()))
 				return true
@@ -433,7 +433,13 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 	var status int
 	var value any
 	var err error
-	if audioPath(path) {
+	if displayPath(path) {
+		var streamed bool
+		status, value, err, streamed = h.displayHTTP(w, r, user)
+		if streamed {
+			return true
+		}
+	} else if audioPath(path) {
 		var streamed bool
 		status, value, err, streamed = h.audioHTTP(w, r, user)
 		if streamed {

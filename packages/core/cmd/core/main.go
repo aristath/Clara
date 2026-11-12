@@ -70,6 +70,7 @@ func main() {
 	results := make(chan error, 2)
 	go func() { results <- server.Serve(private) }()
 	go func() { results <- server.Serve(listener) }()
+	application.StartMobileAccess(listener.Addr().(*net.TCPAddr).Port)
 	application.StartBackgroundServices()
 	log.Printf("Clara Go listening on http://%s", listener.Addr())
 	var failed error

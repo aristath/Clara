@@ -1,6 +1,5 @@
-import { CLARA_DIR } from "../core/paths"
-import { buildPairedDevicesStore } from "./devices"
-import type { PairedDevice } from "./devices"
+import { buildPairedDevicesStore } from "./devices-test-support"
+import type { PairedDevice } from "./devices-test-support"
 import type { Cookies } from "../http-kit"
 
 export const DEVICE_COOKIE = "__Host-clara_device"
@@ -10,19 +9,21 @@ export const WEB_HANDOFF_MS = 30000
 export const AUTH_DOMAIN = "clara-web-auth-v1\n"
 
 export function beginDeviceAuthentication(
+	root: string,
 	input: { publicKey?: unknown; label?: unknown; pairingToken?: unknown },
 	now = Date.now(),
 ): { id: string; message: string; expiresAt: number } {
-	return buildPairedDevicesStore(CLARA_DIR).mobileAuth("begin", input, now)
+	return buildPairedDevicesStore(root).mobileAuth("begin", input, now)
 }
 export function finishDeviceAuthentication(
+	root: string,
 	input: { id?: unknown; signature?: unknown },
 	now = Date.now(),
 ): { handoff: string; expiresAt: number; userId: string } {
-	return buildPairedDevicesStore(CLARA_DIR).mobileAuth("finish", input, now)
+	return buildPairedDevicesStore(root).mobileAuth("finish", input, now)
 }
-export function redeemWebHandoff(value: unknown, cookies: Cookies, now = Date.now()): PairedDevice {
-	const result = buildPairedDevicesStore(CLARA_DIR).mobileAuth<{ device: PairedDevice; cookie: string }>(
+export function redeemWebHandoff(root: string, value: unknown, cookies: Cookies, now = Date.now()): PairedDevice {
+	const result = buildPairedDevicesStore(root).mobileAuth<{ device: PairedDevice; cookie: string }>(
 		"redeem",
 		{ handoff: value },
 		now,
@@ -38,9 +39,25 @@ export function redeemWebHandoff(value: unknown, cookies: Cookies, now = Date.no
 	cookies.delete("clara_user", { path: "/" })
 	return result.device
 }
-export { authenticatedDevice, authenticatedDeviceBinding } from "./access"
-export function logoutDevice(cookies: Cookies): void {
+export function authenticatedDevice(root: string, cookies: Cookies, now = Date.now()): PairedDevice | null {
 	const cookie = cookies.get(DEVICE_COOKIE)
-	if (cookie) buildPairedDevicesStore(CLARA_DIR).mobileAuth("logout", { cookie })
+	if (!cookie) return null
+	try {
+		return buildPairedDevicesStore(root).mobileAuth("verify", { cookie }, now)
+	} catch {
+		return null
+	}
+}
+export function logoutDevice(root: string, cookies: Cookies): void {
+	const cookie = cookies.get(DEVICE_COOKIE)
+	if (cookie) buildPairedDevicesStore(root).mobileAuth("logout", { cookie })
 	cookies.delete(DEVICE_COOKIE, { path: "/" })
+}
+
+export function issuePairingToken(
+	root: string,
+	userId: string,
+	now = Date.now(),
+): { token: string; expiresAt: number } {
+	return buildPairedDevicesStore(root).mobileAuth("issue", { userId }, now)
 }

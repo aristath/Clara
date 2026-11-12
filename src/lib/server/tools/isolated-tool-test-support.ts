@@ -22,6 +22,22 @@ export async function isolatedToolHome() {
 		const registry = await import("./registry")
 		const users = await import("../core/users")
 		stop = (await import("./jobs/service")).stopToolJobs
+		// Complete lazy owner/transport startup as fixture setup. Behavioral
+		// deadlines should measure the tool calls, including their real writes.
+		registry.getBuiltinToolDefinitions()
+		const { enableTestCoreEffects } = await import("../../../server/test-core-owner")
+		await enableTestCoreEffects(join(home, ".clara"))
+		const { ensureUserDir } = await import("../core/users-test-support")
+		ensureUserDir()
+		const service = await import("./jobs/service")
+		service.startToolJobs()
+		const execution = await import("../core/domain-client")
+		const started = await execution.domainQueryAsync({
+			domain: "execution-host",
+			command: "start",
+			executionHost: execution.executionHostIdentity,
+		})
+		if (started.error) throw new Error(started.error)
 		const context = (ctx: ToolContext = {}): ToolContext => ({
 			...ctx,
 			publications,

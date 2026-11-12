@@ -452,6 +452,7 @@ timers only after their effect endpoints and state owners are ready.
 - [ ] **M5.7** Move physical-phone display configuration/client auth, attention,
       gallery/generated media and speech forwarding. Move mobile proxy/tunnel
       headers, origin checks and revocation integration around existing auth owners.
+      Implementation and qualification in progress; reference `f43c2b97a1cefe4b43eb7f9a69efd5fb97df2c5e`.
 - [ ] **M5.8** Move terminal streaming and desktop RDP/Guacamole TCP/WebSocket
       handshakes. Preserve capability/auth/profile checks, resize, disconnect cleanup
       and reconnect. A working reverse proxy alone does not complete these hosts.

@@ -38,10 +38,9 @@ services keep their separate process lifecycles.
   and closure of persistent connections. Its private callback listener remains
   available until service cleanup has settled accepted work.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue,
-  activity heartbeat and remaining service/device adapters,
-  and remote web access once per process. It also owns their
+  activity heartbeat and remaining service/device adapters. It also owns their
   shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
-  then remote web access and the MCP pool close. Integrations do not install
+  then the MCP pool closes. Go owns the mobile listener and its shutdown. Integrations do not install
   process exit handlers. An active automation evaluation finishes its durable outcome
   before its native dispatcher stops; later outbox entries remain pending. Go Core
   owns automation subscriptions/supervision and calendar MCP synchronization through
@@ -81,8 +80,7 @@ Go starts before legacy and remains available until legacy finishes draining.
   [Go instructions](../packages/instructions) owns agents, skills, frontmatter,
   editing, overlays and discovery caching; Go Core renders application prompts.
 - [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
-- [integrations](../src/lib/server/integrations): remaining LLM/MCP, shell, image,
-  and display adapters.
+- [integrations](../src/lib/server/integrations): remaining LLM/MCP, shell and image adapters.
   [Go MCP client](../packages/mcp-client) owns MCP sessions, transport I/O,
   discovery, connection leases and reconnection. Core supplies configuration,
   localized tool presentation, caller cancellation and media publication.
@@ -94,7 +92,8 @@ Go starts before legacy and remains available until legacy finishes draining.
   [sound orchestration](../packages/core/domains/physical_sounds.go) owns default
   and temporary breathing, settings, response sequencing and foreground transitions.
   [Sound APIs](../packages/core/domains/sounds.go) and archived media use the existing
-  sounds, media and storage owners. Phone configuration remains a separate handoff.
+  sounds, media and storage owners. Native phone requests share this same retained
+  execution lifetime and direct audio path.
 - [Go system telemetry](../packages/system-telemetry) owns host measurements,
   sample caching and GPU-power socket requests inside Go Core. Go owns the
   authenticated metrics response and activity sampling boundary; the retained
@@ -115,7 +114,14 @@ Go starts before legacy and remains available until legacy finishes draining.
   prepares proposals and publishes reviewed revisions through its canonical owner.
   Full quiescence drains accepted reviews; Core replacement preserves their
   continuations with the existing execution host.
-- [mobile](../src/lib/server/mobile): QR pairing, P-256 device proof, short-lived browser handoffs, device cookies, revocation, and HTTP/WebSocket forwarding through the existing tunnel.
+- [Native mobile access](../packages/core/mobile.go) owns the existing tunnel's loopback
+  listener, HTTP/WebSocket forwarding, trusted headers and active-connection
+  expiry/revocation. It shares [Core auth](../packages/core/auth.go) for pairing,
+  device proof, session handoff and cookies.
+- [Native phone display](../packages/core/domains/display_http.go) owns authenticated
+  controls, safe gallery selection and current public conversation links. The
+  retained native executor sends media/cues and direct PCM speech, preserving
+  accepted results across Core replacement. See [the handoff](go-phone-mobile-handoff.md).
 - [Go workspace files](../packages/workspace-files): the shared Files workspace and
   scratchpad owner, linked directly into Go Core. Remaining [Node file consumers](../src/lib/server/files)
   request authorized inspection and byte streams through the private owner socket.

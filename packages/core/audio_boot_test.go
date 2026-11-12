@@ -296,6 +296,85 @@ elif name=='paplay':
 	if _, err := CallLegacyEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-sound")); err != nil {
 		t.Fatal(err)
 	}
+	// The original phone cue shares this surviving native execution lifetime.
+	// A lost Core and a lost final reply must not notify the phone twice.
+	phoneAccepted, phoneRelease := make(chan struct{}), make(chan struct{})
+	var phoneOnce sync.Once
+	unblockPhone := func() { phoneOnce.Do(func() { close(phoneRelease) }) }
+	defer unblockPhone()
+	var cues atomic.Int64
+	phone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/attention" || r.Header.Get("Authorization") != "Bearer controlled-display-token-at-least-32-characters" {
+			t.Error("Phone authentication or target changed")
+		}
+		data, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(data), "Original phone cue") {
+			t.Error("Phone cue changed", string(data))
+		}
+		if cues.Add(1) == 1 {
+			close(phoneAccepted)
+		} else {
+			t.Error("Core loss repeated the cue")
+		}
+		select {
+		case <-phoneRelease:
+		case <-r.Context().Done():
+			t.Error("Core loss cancelled accepted phone work")
+			return
+		}
+		authJSON(w, 200, j.New("online", true, "attention", j.New("id", "original-phone-cue", "acknowledged", false)))
+	}))
+	t.Cleanup(func() { unblockPhone(); phone.CloseClientConnections(); phone.Close() })
+	if err := os.WriteFile(filepath.Join(root, "shared/phone-display.json"), j.Encode(j.New("url", phone.URL, "token", "controlled-display-token-at-least-32-characters")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	phoneInput := j.New("domain", "display-application", "op", "perform", "name", "display_attention", "user", "user-1", "callId", "original-phone", "args", j.New("message", "Original phone cue"))
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		_, err := callOwner(ctx, root, phoneInput)
+		cancel()
+		select {
+		case <-phoneAccepted:
+			goto phoneRetained
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Phone did not reach controlled transport", err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+phoneRetained:
+	if err := current.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-currentDone
+	unblockPhone()
+	current, currentDone = start("phone-replacement-core", "-test.run=^TestCoreClockHost$", "--", "--clock-host")
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		reply, err := callOwner(ctx, root, phoneInput)
+		cancel()
+		if err == nil && reply.Get("next") == nil {
+			result = reply
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Replacement lost accepted phone cue", reply, err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if result.Has("error") || obj(obj(result.Get("result")).Get("attention")).Get("id") != "original-phone-cue" || cues.Load() != 1 {
+		t.Fatal("Phone outcome changed through process loss", result, cues.Load())
+	}
+	replay, err = callOwner(t.Context(), root, phoneInput.Copy().Merge(j.New("args", j.New("message", "Do not repeat"))))
+	if err != nil || replay.Get("next") != nil || !j.DeepEqual(replay.Get("result"), result.Get("result")) || cues.Load() != 1 {
+		t.Fatal("Lost reply repeated phone cue", replay, err, cues.Load())
+	}
+	if _, err := CallLegacyEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-phone")); err != nil {
+		t.Fatal(err)
+	}
 	if err := current.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}

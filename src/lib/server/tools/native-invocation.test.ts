@@ -1,3 +1,4 @@
+import { startTestPhoneDisplay } from "../../../server/native-display-test-support"
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, readdirSync } from "node:fs"
 import { once } from "node:events"
 import { createServer } from "node:http"
@@ -1020,31 +1021,45 @@ it("retains attention and its speech phases through actual Core loss without ano
 })
 
 it("retains a phone API's known public conversation through actual Core loss and source repair", async () => {
-	await runWithUserContext("user-1", async () => {
-		const files = chatStore(),
-			id = "native-display-api-public"
-		fixtureSession(files, id)
-		await enableTestCoreEffects(CLARA_DIR)
-		const request = { domain: "display-application", op: "chat-available", id }
-		const original = await domainQueryAsync<boolean>(request)
-		expect(original.result).toBe(true)
-		const path = files.path(id)
-		renameSync(path, path + ".held")
-		try {
-			await restartTestCoreOwner()
-			const held = await domainTransport.async<InvocationReply>({ ...request, user: "user-1" })
-			expect(held.error).toBeDefined()
-			expect(held.storage).toBe(true)
-			expect(held.next).toMatchObject({ domain: "display-application", op: "chat-available", id })
-			expect(existsSync(path)).toBe(false)
-			renameSync(path + ".held", path)
-			const repaired = await domainQueryAsync<boolean>(request)
-			expect(repaired.error).toBeUndefined()
-			expect(repaired.result).toBe(true)
-		} finally {
-			if (existsSync(path + ".held")) renameSync(path + ".held", path)
-		}
-	})
+	const phone = await startTestPhoneDisplay({ online: true, availability: "quiet" })
+	try {
+		await runWithUserContext("user-1", async () => {
+			const files = chatStore(),
+				id = "native-display-api-public"
+			fixtureSession(files, id)
+			await enableTestCoreEffects(CLARA_DIR)
+			const request = {
+				domain: "display-application",
+				op: "perform",
+				name: "display_attention",
+				args: { chat_id: id },
+			}
+			const original = await domainQueryAsync<Record<string, unknown>>(request)
+			expect(original.result).toMatchObject({ online: true })
+			const path = files.path(id)
+			renameSync(path, path + ".held")
+			try {
+				await restartTestCoreOwner()
+				const held = await domainTransport.async<InvocationReply>({ ...request, user: "user-1" })
+				expect(held.error).toBeDefined()
+				expect(held.storage).toBe(true)
+				expect(held.next).toMatchObject({
+					domain: "display-application",
+					op: "perform",
+					name: "display_attention",
+				})
+				expect(existsSync(path)).toBe(false)
+				renameSync(path + ".held", path)
+				const repaired = await domainQueryAsync<Record<string, unknown>>(request)
+				expect(repaired.error).toBeUndefined()
+				expect(repaired.result).toMatchObject({ online: true })
+			} finally {
+				if (existsSync(path + ".held")) renameSync(path + ".held", path)
+			}
+		})
+	} finally {
+		await phone.close()
+	}
 })
 
 it.each([false, true])("retains identity-reference %s outcome through actual Core loss", async (failure) => {

@@ -530,9 +530,9 @@ publication. Its retained native execution process embeds audio-transcription/ho
 for physical resources, ASR/TTS, PCM/Opus streams, meters and accepted outcomes.
 Node audio orchestration, worker supervision and PCM pipes are removed.
 
-Remaining data-only adapters are `audio/engine.ts` and `integrations/tts.ts`,
-used by M5.7 consumers. M5.6 removed `integrations/audio-output.ts`
-and `integrations/audio-playback-events.ts`; playback coordination stays native.
+M5.7 removed the last unused `audio/engine.ts` and `integrations/tts.ts` adapters.
+M5.6 removed `integrations/audio-output.ts` and
+`integrations/audio-playback-events.ts`; playback coordination stays native.
 
 ### G30 — Sounds, breathing and lighting application choices
 
@@ -550,12 +550,17 @@ Integrated, deployed and verified at `f0f02147`; see the
 
 **Target:** M2.1; M5.7. **Existing owner/boundary:** auth, media, audio-transcription; external display host.
 
-Pairing/grants/device records are native. TS retains authenticated HTTP/cookie handling, selected-profile context, tunnel/proxy headers, revocation integration and physical-phone display/gallery/speech forwarding.
+Go Core now owns the existing tunnel's loopback listener, HTTP/WebSocket proxy,
+trusted headers, origin and Host admission, active-stream revocation/expiry and
+startup/shutdown recovery. It composes the same native auth owner as pairing,
+grants, device records and session handoff; no second credential store exists.
 
-**Directory:** `src/lib/server/`. **Files (8):**
-
-`display/client.ts`, `display/gallery.ts`, `display/generated-media.ts`, `mobile/access.ts`,
-`mobile/devices.ts`, `mobile/index.ts`, `mobile/pairing.ts`, `mobile/proxy.ts`
+Native display HTTP and tools share preparation and the existing media owner.
+The retained native executor owns authenticated phone requests, accepted results,
+media streams, direct PCM speech and fixed local conversation-browser launches.
+The replaced `display/`, mobile lifecycle/proxy/access/device facades and display
+route modules are removed. Remaining files under `src/lib/server/mobile/` are
+current auth test fixtures only. See [the handoff](go-phone-mobile-handoff.md).
 
 ### G32 — MCP and shell/process integration
 
@@ -777,14 +782,11 @@ react-app serves built React assets and root static files with route fallback an
 
 **Target:** M2.1; M5.7. **Existing owner/boundary:** auth, identity.
 
-Login/status/logout, profile selection and paired-device grants/revocation retain HTTP cookies and selected-user semantics. Logout also calls native-push removal. Mobile host/tunnel lifecycle remains a separate M5.7 dependency.
-
-**Directory:** `src/server/routes/api/`. **Files (13):**
-
-`auth/login/route.ts`, `auth/logout/route.ts`, `auth/status/route.ts`,
-`mobile/authenticate/route.ts`, `mobile/challenge/route.ts`, `mobile/devices/[id]/revoke/route.ts`,
-`mobile/devices/route.ts`, `mobile/qr/route.ts`, `mobile/session/route.ts`,
-`mobile/status/route.ts`, `users/active/route.ts`, `users/me/route.ts`, `users/route.ts`
+Go owns login/status/logout, profile selection, paired-device proof, grants,
+revocation, cookies and selected-user semantics in `packages/core/auth*.go`.
+Logout also calls native-push removal. `packages/core/mobile.go` owns the tunnel
+listener and reads its actual state for status and QR responses. The former TS
+route modules are removed; temporary test adapters call the same auth owner.
 
 ### G50 — Settings/identity/instruction/workspace API modules
 
@@ -896,11 +898,10 @@ and `sounds/route.ts`.
 
 **Target:** M5.7; M5.8. **Existing owner/boundary:** auth, native process/audio; external display/RDP.
 
-Display status/config/gallery/open and desktop configuration complement WebSocket hosts; forwarding alone does not transfer their device/protocol lifetimes.
-
-**Directory:** `src/server/routes/api/`. **Files (4):**
-
-`desktop/route.ts`, `display/gallery/route.ts`, `display/open/route.ts`, `display/route.ts`
+Display status, gallery, attention and opening linked chats are native in
+`packages/core/domains/display_http.go`; the TS display routes are removed.
+Terminal and desktop connection/protocol ownership remains M5.8. The remaining
+TS route is `src/server/routes/api/desktop/route.ts`.
 
 ### G59 — Songya memory API modules
 

@@ -1,6 +1,5 @@
 import { legacyHelperHost, setLegacyHelperReady } from "./legacy-lifecycle"
 import { domainQueryAsync, registerExecutionHost } from "../lib/server/core/domain-client"
-import runtime from "../lib/server/core/runtime-config.ts"
 import { createAdaptorServer, type ServerType, type HttpBindings, type Http2Bindings } from "@hono/node-server"
 import { app } from "./app"
 import {
@@ -32,7 +31,6 @@ export interface ClaraServerHandle {
 
 export interface StartClaraServerOptions {
 	socketPath?: string
-	publicPort?: number
 	log?: boolean
 	backgroundServices?: boolean
 }
@@ -79,7 +77,7 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 			startupRetry.unref()
 			return
 		}
-		if (background) startBackgroundServices(options.publicPort ?? runtime.server.port)
+		if (background) startBackgroundServices()
 	}
 	void start()
 	let closing: Promise<void> | null = null

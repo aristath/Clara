@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
 	stopRuns: vi.fn(),
 	stopJobs: vi.fn(),
 	stopMedia: vi.fn(),
-	stopMobile: vi.fn(),
 	stopMcp: vi.fn(),
 }))
 vi.mock("$lib/server/chat/message-queue", () => ({
@@ -25,7 +24,6 @@ vi.mock("$lib/server/observability/activity", () => ({
 }))
 vi.mock("$lib/server/chat/run-state", () => ({ stopChatRuns: mocks.stopRuns }))
 vi.mock("$lib/server/tools/jobs/service", () => ({ startToolJobs: vi.fn(), stopToolJobs: mocks.stopJobs }))
-vi.mock("$lib/server/mobile", () => ({ startMobileAccess: vi.fn(), stopMobileAccess: mocks.stopMobile }))
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn(), shutdownPool: mocks.stopMcp }))
 vi.mock("$lib/server/chat/media-deletion", () => ({ startMediaCleanup: vi.fn(), stopMediaCleanup: mocks.stopMedia }))
 vi.mock("$lib/server/playbooks/queue-worker", () => ({ drainPlaybookQueue: mocks.drainPlaybooks }))
@@ -42,7 +40,7 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 				drain = resolve
 			}),
 	)
-	mocks.stopMobile.mockRejectedValue(new Error("mobile failure"))
+	mocks.stopMedia.mockRejectedValue(new Error("mobile failure"))
 	const close = stopBackgroundServices(() => undefined)
 	await vi.waitFor(() => expect(mocks.stopRuns).toHaveBeenCalledOnce())
 	const assertion = expect(close).rejects.toThrow("Core shutdown failed")

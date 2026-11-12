@@ -1,7 +1,6 @@
 import { conversationEffect } from "./conversation-effects"
 import { seedSoul } from "$lib/server/core/identity"
 import { requireUserId, runWithUserContext } from "$lib/server/core/users"
-import { mobileAccessState } from "$lib/server/mobile"
 import { isRecord } from "$lib/server/records"
 import { domainEffects } from "./domain-effects"
 import { decodeGoValues, encodeGoValues } from "$lib/server/core/go-values"
@@ -66,8 +65,6 @@ export async function ownerEffect(request: Request): Promise<Response> {
 						})
 					} else await seedSoul(userId)
 					return Response.json({ value: null })
-				case "mobileState":
-					return Response.json({ value: mobileAccessState() })
 				default:
 					return Response.json({ error: "Unknown legacy effect" }, { status: 404 })
 			}

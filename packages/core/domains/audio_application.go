@@ -8,7 +8,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// HTTP and remaining display callers use the existing pending-write and physical
+// HTTP audio and display callers use the existing pending-write and physical
 // invocation receipts. Core can be replaced between admission and acknowledgement
 // without creating another queue or repeating an audio action.
 func (h *Handler) audioApplication(ctx context.Context, input *j.Object) *j.Object {

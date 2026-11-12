@@ -25,9 +25,9 @@ func (h *Handler) rememberPublicWrite(ctx context.Context, user string, pending 
 		pending.Set("source", wireObject(source))
 	}
 	pending.Set("public", true)
-	// A remaining display caller still awaits its audio result across Core loss.
+	// A native display/audio caller can await its result across Core loss.
 	// Its verified Unix identity, set by retainWriteLocked, owns acknowledgement.
-	if pending.Get("domain") != "audio-application" || !truthy(pending.Get("consumer")) {
+	if pending.Get("domain") != "audio-application" && pending.Get("domain") != "display-application" || !truthy(pending.Get("consumer")) {
 		pending.Set("consumer", storage.WriterIdentity(os.Getpid()))
 	}
 	pending.Set("recovering", true)

@@ -217,7 +217,7 @@ audio files. Batches retain each completed clip before preparing another; a late
 failure does not regenerate completed passages. Voice preparation, clone-prompt
 generation, bounded recipe references and playback run in the retained native
 execution process with the embedded audio host. Phone PCM is forwarded directly
-there; the remaining display adapter supplies configuration data. JSON parsing
+there; native display execution reads its guarded configuration. JSON parsing
 and its useful diagnostics are native. Accepted provider bytes and playback metadata survive local source,
 publication or presentation repair without repeating the physical operation.
 
@@ -297,7 +297,7 @@ the current sole playbook writer. The queue supervisor remains M4.5; speech,
 preset editing and playback retain their existing execution hosts.
 
 Go serves media headers, ranges and bytes, including the private reader used by
-remaining display/audio callers. Telemetry sampling and activity projection share
+native display/audio callers. Telemetry sampling and activity projection share
 one native sampler; the execution host supplies its current activity fact after
 collection. Diagnostics uses native settings/path expansion, LLM metadata and disk
 reads, with narrow actual MCP/audio/playbook facts from their retained owners.
@@ -324,3 +324,23 @@ executor; prepared publications and terminal decisions survive Core replacement
 without replaying accepted work. `.bin/clara-soul` addresses this running owner
 for update/count/list/mark and read-only inspection, without a Node dependency.
 The 03:00 process-local trigger rearms on restart; admitted reviews resume.
+
+## Phone display and mobile access
+
+Core owns the existing mobile tunnel's loopback listener and HTTP/WebSocket
+forwarding in [mobile.go](mobile.go). Pairing, proof, handoff and cookies share
+Core's authoritative auth owner. The proxy strips internal credentials, preserves
+expected-user guards, enforces Host/origin and bootstrap bounds, streams without
+buffering, and closes existing connections after revocation, expiry or shutdown.
+Startup failures retry. Positive configuration-directory/file observations travel
+in the existing auth observation handoff; no tunnel is provisioned or restarted.
+
+[Display HTTP](domains/display_http.go) and tools share native input preparation,
+media visibility and public-conversation checks. Phone calls and browser launches
+use the existing retained physical invocation owner. Accepted cues/results survive
+Core replacement; lost replies do not cause resends. Attention speech reuses native
+speech preparation and direct CPU PCM forwarding. Quiet never starts synthesis.
+The gallery exposes only the primary/shared library's five latest safe generated
+images and rechecks access for each file request. Dedicated tokens and fixed local
+conversation URLs stay server-owned. See [the handoff](../../docs/go-phone-mobile-handoff.md)
+for review and release status.

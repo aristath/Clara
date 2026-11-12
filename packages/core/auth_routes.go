@@ -266,11 +266,7 @@ func (a *AuthApplication) serveAuth(w http.ResponseWriter, r *http.Request, iden
 		}
 		authJSON(w, 200, j.New("revoked", count))
 	case "GET /api/mobile/status", "GET /api/mobile/qr":
-		state, err := CallLegacyEffect(r.Context(), a.legacy, a.credentialPath, "mobileState", identity.UserID, nil)
-		if err != nil {
-			authError(w, 503, "Remote web access is unavailable")
-			return
-		}
+		state := a.mobile.state()
 		if r.URL.Path == "/api/mobile/status" {
 			authJSON(w, 200, state)
 			return

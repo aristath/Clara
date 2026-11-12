@@ -342,9 +342,13 @@ func (p *ExecutionProvider) execute(ctx context.Context, input *j.Object, call *
 		return p.audioEffect(ctx, effect, call)
 	case "display-speech":
 		return p.displaySpeech(ctx, effect)
+	case "display-request":
+		return p.displayRequest(ctx, call.user, effect)
+	case "display-open":
+		return p.openDisplayChat(ctx, effect)
 	case "sound":
 		return p.soundEffect(ctx, effect, call)
-	case "media-process", "url-summarizer", "display-request":
+	case "media-process", "url-summarizer":
 		// Explicit remaining application/device leaves. The native call retains
 		// their lifetime and structured result; Node must not wrap another registry.
 		if p.effect != nil {

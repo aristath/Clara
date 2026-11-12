@@ -61,7 +61,8 @@ vi.mock("./go-engine.ts", async (original) => {
 		},
 	}
 })
-import { authCall, mobileAuthCall } from "./auth-engine"
+import { authCall } from "./auth-engine"
+import { mobileAuthCall } from "../mobile/devices-test-support"
 let root: string
 const at = 10000
 const mobile = <T>(command: string, input: Record<string, unknown> = {}, now = at) =>

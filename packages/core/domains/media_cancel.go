@@ -35,10 +35,21 @@ func (x *executionRuntime) cancelMediaWork(ctx context.Context, deletion *media.
 			return err
 		}
 		matched := []*j.Object{}
+		seenPlaybooks := map[string]bool{}
 		for _, value := range values(objectValue(refs).Get("work")) {
 			work := objectValue(value)
 			if !deletionReferences(deletion, stringValue(work.Get("references"))) {
 				continue
+			}
+			if work.Get("kind") == "playbook" {
+				// The queue item and canonical run can reference the same work.
+				// One cancellation must own its publication and acknowledgement.
+				record := objectValue(work.Get("record"))
+				key := string(j.Encode([]any{work.Get("user"), record.Get("playbookId"), record.Get("id"), stringValue(record.Get("stepId"))}))
+				if seenPlaybooks[key] {
+					continue
+				}
+				seenPlaybooks[key] = true
 			}
 			matched = append(matched, work)
 		}

@@ -85,6 +85,7 @@ func TestCoreClockHost(t *testing.T) {
 	defer cancel()
 	go server.Serve(private)
 	go server.Serve(public)
+	application.StartMobileAccess(public.Addr().(*net.TCPAddr).Port)
 	application.StartBackgroundServices()
 	fmt.Fprintf(os.Stderr, "Clara Go listening on http://%s\n", public.Addr())
 	<-ctx.Done()

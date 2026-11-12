@@ -106,7 +106,7 @@ format one document, because they also modify other languages and files.
 
 See [the Android README](../apps/clara-app/README.md) for JDK 21, SDK/API 36,
 the single app module, signing, packaging, and disposable-emulator acceptance.
-Pairing and tunnel forwarding are owned by [mobile access](../src/lib/server/mobile). No native synchronization protocol remains.
+Pairing uses [Core auth](../packages/core/auth_routes.go); tunnel forwarding and active-stream revocation belong to [native mobile access](../packages/core/mobile.go). No native synchronization protocol remains.
 
 ## Maintenance helpers
 

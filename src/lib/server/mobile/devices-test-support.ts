@@ -1,6 +1,14 @@
 // Controlled native-owner fixtures; never imported by application code.
-import { authCall, mobileAuthCall } from "../core/auth-engine"
-import type { PairedDevice } from "./devices"
+import { authCall } from "../core/auth-engine"
+export interface PairedDevice {
+	id: number
+	pubkey: string
+	label: string
+	user: string
+	createdAt: number
+	lastSeen: number | null
+	revoked: boolean
+}
 export function buildPairedDevicesStore(root: string) {
 	const call = <T>(op: string, args: Record<string, unknown> = {}) => authCall<T>(op, args, { root })
 	return {
@@ -23,3 +31,12 @@ export function buildPairedDevicesStore(root: string) {
 	}
 }
 export type PairedDevicesStore = ReturnType<typeof buildPairedDevicesStore>
+
+export function mobileAuthCall<T>(
+	command: string,
+	input: Record<string, unknown> = {},
+	at = Date.now(),
+	context: { root: string },
+): T {
+	return authCall<{ value: T }>("mobile", { command, input, at }, context).value
+}

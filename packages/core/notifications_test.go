@@ -38,8 +38,6 @@ func notificationApplication(t *testing.T) (*Application, string) {
 				observations["domainObservations"] = known.Merge(state)
 			}
 			authJSON(w, 200, j.New("value", observations["domainObservations"]))
-		case "mobileState":
-			authJSON(w, 200, j.New("value", j.New("enabled", true, "host", "paired.example", "port", 44444)))
 		case "seedSoul":
 			authJSON(w, 200, j.New("value", nil))
 		default:
@@ -54,6 +52,9 @@ func notificationApplication(t *testing.T) (*Application, string) {
 	// operator has credentials, this fixture cannot reach the real provider.
 	a := NewApplication(root, filepath.Join(root, "application"), "user-1", credential(t), upstream, upstream)
 	t.Cleanup(a.Close)
+	a.authentication.mobile.server = NewServer("", nil)
+	a.authentication.mobile.host = "paired.example"
+	a.authentication.mobile.port = 44444
 	if reply := a.authentication.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John"), j.New("id", "user-2", "label", "Mary")})); reply.Has("error") {
 		t.Fatal(reply)
 	}

@@ -12,13 +12,12 @@ import { generateKeyPairSync, sign } from "node:crypto"
 import { beforeAll, afterAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
-import type { startRemoteProxy } from "$lib/server/mobile/proxy"
 
 // Real Core, built website, paired cookies, and authenticated HTTP/WebSocket proxy.
 // The outer TLS hop is a local equivalent of the existing Cloudflare tunnel.
 let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let directory: string, origin: string, core: ServerType, tls: HttpsServer, browser: Browser
-let gateway: Awaited<ReturnType<typeof startRemoteProxy>>
+let gateway: { port: number }
 let successfulProofs = 0
 let unavailable = false
 let clock = 0
@@ -72,24 +71,6 @@ beforeAll(async () => {
 				},
 			}),
 	)
-	const corePort = await new Promise<number>((resolve) => {
-		core = serve(
-			{
-				fetch: (request) => application.fetch(request),
-				port: 0,
-				hostname: "127.0.0.1",
-			},
-			(info) => resolve(info.port),
-			true,
-		)
-	})
-	// Seed conversations only after their authoritative Core socket is ready.
-	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
-	for (const user of ["user-1", "user-2"])
-		users.runWithUserContext(user, () => {
-			const chat = createChatSession(`Fixture ${user} chat`)
-			appendChatMessage(chat.id, "assistant", `Private fixture message for ${user}`)
-		})
 	const service = (user: string) => ({ "x-clara-service-token": "frontdoor-fixture", "x-clara-service-user": user })
 	const qr = createRequire(join(process.cwd(), "apps/clara-ui/package.json"))("qrcode") as {
 		toBuffer: (text: string, opts: { width: number; margin: number }) => Promise<Buffer>
@@ -212,7 +193,6 @@ beforeAll(async () => {
 	const address = tls.address()
 	if (!address || typeof address === "string") throw new Error("TLS fixture did not bind")
 	origin = `https://localhost:${address.port}`
-	const mobile = await import("$lib/server/mobile")
 	const probe = createHttpServer()
 	await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve))
 	const probeAddress = probe.address()
@@ -224,10 +204,30 @@ beforeAll(async () => {
 		join(directory, "edge", "cloudflare-proxy.json"),
 		JSON.stringify({ host: new URL(origin).host, port: proxyPort, enabled: true }),
 	)
+	const corePort = await new Promise<number>((resolve) => {
+		core = serve(
+			{
+				fetch: (request) => application.fetch(request),
+				port: 0,
+				hostname: "127.0.0.1",
+			},
+			(info) => resolve(info.port),
+			true,
+		)
+	})
+	// Seed conversations only after their authoritative Core socket is ready.
+	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
+	for (const user of ["user-1", "user-2"])
+		users.runWithUserContext(user, () => {
+			const chat = createChatSession(`Fixture ${user} chat`)
+			appendChatMessage(chat.id, "assistant", `Private fixture message for ${user}`)
+		})
 	coreUrl = `http://127.0.0.1:${corePort}`
-	mobile.startMobileAccess(Number(new URL(coreUrl).port))
-	await vi.waitFor(() => expect(mobile.mobileAccessState().enabled).toBe(true))
-	gateway = { port: proxyPort, close: () => mobile.stopMobileAccess() }
+	gateway = { port: proxyPort }
+	await vi.waitFor(async () => {
+		const state = await fetch(coreUrl + "/api/mobile/status", { headers: service("user-1") })
+		expect(await state.json()).toMatchObject({ enabled: true, port: proxyPort })
+	})
 
 	tls.on("upgrade", (request, socket, head) => {
 		const upstream = connect(gateway.port, "127.0.0.1", () => {
@@ -268,7 +268,6 @@ afterAll(async () => {
 	vi.useRealTimers()
 	for (const context of contexts) await context.close()
 	await browser?.close()
-	await gateway?.close()
 	if (tls) {
 		tls.closeAllConnections()
 		await new Promise<void>((resolve) => tls.close(() => resolve()))

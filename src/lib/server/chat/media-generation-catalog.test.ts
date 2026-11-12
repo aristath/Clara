@@ -1,8 +1,9 @@
+import { startTestPhoneDisplay } from "../../../server/native-display-test-support"
 import { createServer } from "node:http"
 import { once } from "node:events"
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs"
 import { join } from "node:path"
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { beforeAll, afterAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 import { PLAYBOOKS_DIR } from "../core/paths"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { startToolJobs, stopToolJobs, waitForToolJob } from "../tools/jobs/service"
@@ -15,11 +16,6 @@ import { nativeRuntime } from "../../../server/native-playbook-test-support"
 import { domainTransport, domainQueryAsync, executionHostIdentity, domainObservations } from "../core/domain-client"
 import { GoTransportError, decodeGoReply } from "../core/go-engine"
 import { interceptTestCoreEffect, restartTestCoreOwner } from "../../../server/test-core-owner"
-
-vi.mock("../display/client", async (original) => ({
-	...(await original<typeof import("../display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 
 const fixture = vi.hoisted(() => ({ directory: "", failures: [] as unknown[] }))
 vi.mock("../core/app-root", async (original) => {
@@ -438,3 +434,11 @@ it("recovers an accepted public creation after Core death and a lost HTTP reply 
 		transport.mockRestore()
 	}
 }, 15000)
+
+let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
+beforeAll(async () => {
+	phone = await startTestPhoneDisplay({ online: true, mode: "media" })
+})
+afterAll(async () => {
+	await phone?.close()
+})

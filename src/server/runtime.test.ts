@@ -21,7 +21,6 @@ import { legacyHelperState } from "./legacy-lifecycle"
 import { listenPrivate } from "./private-listener"
 vi.mock("./private-listener", () => ({ listenPrivate: vi.fn(() => Promise.resolve()) }))
 vi.mock("../lib/server/core/auth-engine", () => ({ authCall: vi.fn() }))
-import runtime from "../lib/server/core/runtime-config.ts"
 import * as execution from "../lib/server/core/domain-client"
 
 describe("Clara server runtime", () => {
@@ -31,10 +30,10 @@ describe("Clara server runtime", () => {
 		expect(mocks.startBackgroundServices).not.toHaveBeenCalled()
 		expect(mocks.stopBackgroundServices).not.toHaveBeenCalled()
 	})
-	it("keeps the private bind separate from the public mobile-proxy target", async () => {
+	it("starts remaining Node services independently of the Go mobile listener", async () => {
 		const handle = await startClaraServer({ socketPath: "fixture.sock", log: false })
 		expect(listenPrivate).toHaveBeenLastCalledWith(handle.server, "fixture.sock")
-		await vi.waitFor(() => expect(mocks.startBackgroundServices).toHaveBeenCalledWith(runtime.server.port))
+		await vi.waitFor(() => expect(mocks.startBackgroundServices).toHaveBeenCalledExactlyOnceWith())
 		await handle.close()
 	})
 	beforeEach(() => {

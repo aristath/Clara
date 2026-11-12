@@ -81,7 +81,7 @@ func NewLegacyHandler(upstream *url.URL, credentialPath string) http.Handler {
 			authError(w, http.StatusNotFound, "Not found")
 			return
 		}
-		proxy.ServeHTTP(w, r)
+		proxy.ServeHTTP(upgradeResponse{w}, r)
 	})
 
 }

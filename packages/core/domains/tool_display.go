@@ -14,28 +14,53 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// The phone API and tools share preparation. Remaining phone HTTP calls use the
-// M5.7 host; speech preparation and PCM transport belong to the native executor.
+// Phone HTTP and tools share native preparation and retained execution.
 func (h *Handler) displayApplication(ctx context.Context, user string, q *j.Object) *j.Object {
-	switch q.Get("op") {
-	case "chat-available":
-		failure := h.publicDisplayChat(stringValue(q.Get("id")))
-		if failure != nil && (failure.Get("storage") == true || stringValue(failure.Get("historyError")) != "") {
-			return failure.Copy().Merge(j.New("next", q, "delay", 250, "retryable", true))
-		}
-		return j.New("result", failure == nil, "conversation", h.conversations.Checkpoint(), "sessionSummaries", h.conversations.SummaryCheckpoint())
-	case "prepare":
-		return h.prepareDisplay(ctx, user, q)
-	case "speech-input":
-		return j.New("result", displaySpeechInput(objectValue(q.Get("args")), objectValue(q.Get("status"))))
-	case "offline":
-		return j.New("result", offlineDisplay(stringValue(q.Get("error"))))
-	case "speech-result":
-		return j.New("result", displaySpeechResult(objectValue(q.Get("status")), objectValue(q.Get("metadata"))))
-	case "speech-error":
-		return j.New("result", displaySpeechError(stringValue(q.Get("error"))))
+	if q.Get("op") != "perform" {
+		return j.New("error", "Unknown display application operation")
 	}
-	return j.New("error", "Unknown display application operation")
+	// A reconnected caller may know only its original display request after
+	// the surviving receipt has advanced to native physical execution.
+	if h.effect != nil {
+		observed, err := h.callback(ctx, "domainObservations", user, j.New("lookupCall", q.Get("callId")))
+		if err != nil {
+			return j.New("next", q.Copy(), "error", err.Error(), "delay", 100)
+		}
+		for _, value := range values(objectValue(observed).Get("active")) {
+			saved := objectValue(value)
+			if saved.Get("callId") != q.Get("callId") {
+				continue
+			}
+			if saved.Get("user") != user {
+				return j.New("error", "Display continuation belongs to its original invocation")
+			}
+			if saved.Get("domain") == "audio-application" {
+				return h.audioApplication(ctx, saved)
+			}
+			if saved.Get("domain") != "display-application" {
+				return j.New("error", "Display continuation belongs to its original invocation")
+			}
+			q = saved
+			break
+		}
+	}
+	reply := h.prepareDisplay(ctx, user, q)
+	if reply.Has("error") || reply.Get("next") != nil {
+		return reply
+	}
+	if q.Get("cancelled") == true {
+		return j.New("error", "Display request cancelled")
+	}
+	effect := objectValue(reply.Get("result"))
+	effect.Set("appRoot", h.appRoot)
+	if q.Get("name") == "display_attention" {
+		effect.Set("attention", q.Get("args"))
+	}
+	next := q.Copy().Merge(j.New("domain", "audio-application", "effect", effect))
+	if err := h.rememberPublicWrite(ctx, user, next); err != nil {
+		return j.New("next", q.Copy(), "error", err.Error(), "delay", 250)
+	}
+	return j.New("next", next)
 }
 
 func (h *Handler) prepareDisplay(ctx context.Context, user string, q *j.Object) (reply *j.Object) {
@@ -98,9 +123,20 @@ func (h *Handler) prepareDisplay(ctx context.Context, user string, q *j.Object) 
 		if err != nil {
 			return displayPreparationFailure(q, err)
 		}
+		var directory *storage.DirectoryIdentity
+		for _, identity := range h.media.Checkpoint()[filepath.Dir(path)] {
+			if identity.Path == filepath.Dir(path) {
+				copy := identity
+				directory = &copy
+				break
+			}
+		}
+		if directory == nil {
+			return displayPreparationFailure(q, fmt.Errorf("Original display media directory is unavailable"))
+		}
 		metadata := command.Copy().Merge(j.New("mime", mime, "asset_id", asset.Get("id")))
 		plan.Del("body")
-		plan.Merge(j.New("timeoutMs", float64(120000), "file", j.New("path", path, "size", float64(info.Size()), "mime", mime, "metadata", metadata)))
+		plan.Merge(j.New("timeoutMs", float64(120000), "file", j.New("path", path, "directory", wireObject(directory), "size", float64(info.Size()), "mime", mime, "metadata", metadata)))
 		return j.New("result", plan)
 	}
 	plan.Set("path", "/attention")

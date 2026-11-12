@@ -34,7 +34,11 @@ func (x *executionRuntime) generationProcess(ctx context.Context, job *j.Object,
 }
 
 func (h *Handler) mediaRuntime() (*j.Object, error) {
-	data, err := storage.ReadRegularFile(filepath.Join(h.appRoot, "data/runtime.json"))
+	return readMediaRuntime(h.appRoot)
+}
+
+func readMediaRuntime(appRoot string) (*j.Object, error) {
+	data, err := storage.ReadRegularFile(filepath.Join(appRoot, "data/runtime.json"))
 	if err != nil {
 		return nil, conversations.JobStorageUnavailable("Generation runtime configuration needs repair: " + err.Error())
 	}

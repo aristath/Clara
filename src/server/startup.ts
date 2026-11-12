@@ -1,9 +1,7 @@
-import runtime from "../lib/server/core/runtime-config.ts"
 import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-deletion"
 import { stopChatRuns } from "$lib/server/chat/run-state"
 import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
 import { errorMessage } from "@clara/shared"
-import { startMobileAccess, stopMobileAccess } from "$lib/server/mobile"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
 
@@ -16,7 +14,7 @@ import { drainPlaybookQueue } from "$lib/server/playbooks/queue-worker"
 
 let started = false
 
-export function startBackgroundServices(corePort = runtime.server.port): void {
+export function startBackgroundServices(): void {
 	if (started) return
 	started = true
 	startPushDelivery()
@@ -35,7 +33,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 		console.error("Failed to load activity heartbeat settings:", errorMessage(err))
 		startActivityHeartbeat()
 	}
-	startMobileAccess(corePort)
 }
 
 /** All process-owned services are stopped here; integrations never exit the process. */
@@ -54,7 +51,7 @@ export async function stopBackgroundServices(playbooksDrained: () => void): Prom
 	// Freeze their public roots and finish them before stopping those facilities.
 	await drainPlaybookQueue()
 	playbooksDrained()
-	const workers = [stopChatRuns, stopToolJobs, stopMediaCleanup, stopMobileAccess].map(attempt)
+	const workers = [stopChatRuns, stopToolJobs, stopMediaCleanup].map(attempt)
 	const results = [...quiesced, ...(await Promise.allSettled(workers))]
 	const integrations = await Promise.allSettled([shutdownPool].map(attempt))
 	const errors = [...results, ...integrations].filter((result) => result.status === "rejected")

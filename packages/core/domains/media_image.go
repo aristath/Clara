@@ -301,7 +301,7 @@ func (x *executionRuntime) finishImage(ctx context.Context, job, asset *j.Object
 
 func (x *executionRuntime) generatedDisplay(ctx context.Context, job, asset *j.Object) (*j.Object, string, error) {
 	h := x.handler
-	plan, err := toolInvocationResult(h.displayApplication(ctx, jobUser(job), j.New("op", "prepare", "name", "display_set", "args", j.New("mode", "media", "asset_id", asset.Get("id")))))
+	plan, err := toolInvocationResult(h.prepareDisplay(ctx, jobUser(job), j.New("op", "prepare", "name", "display_set", "args", j.New("mode", "media", "asset_id", asset.Get("id")))))
 	if err == nil {
 		var reply *j.Object
 		reply, err = x.waitProvider(ctx, job, "media-display", j.New("operation", "tool-effect", "job", job, "effect", plan))

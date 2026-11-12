@@ -29,17 +29,12 @@ func authFixture(t *testing.T) (*AuthApplication, http.Handler) {
 		if r.URL.Path != "/_clara/effects" || r.Header.Get(ProxyTokenHeader) != "fixture-key" {
 			t.Error("invalid private effect request")
 		}
-		data, _ := io.ReadAll(r.Body)
-		value, _ := j.Decode(data)
-		if obj(value).Get("action") == "mobileState" {
-			authJSON(w, 200, j.New("value", j.New("enabled", true, "host", "paired.example", "port", 44444)))
-			return
-		}
 		authJSON(w, 200, j.New("value", nil))
 	}))
 	t.Cleanup(effects.Close)
 	upstream, _ := url.Parse(effects.URL)
 	app := NewAuthApplication(t.TempDir(), "user-1", credential(t), upstream, upstream)
+	app.mobile.server, app.mobile.host, app.mobile.port = NewServer("", nil), "paired.example", 44444
 	t.Cleanup(app.Close)
 	if reply := app.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John"), j.New("id", "user-2", "label", "Mary")})); reply.Has("error") {
 		t.Fatal(reply.Get("error"))

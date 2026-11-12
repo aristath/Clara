@@ -5,7 +5,7 @@ import { RuntimeShutdownError } from "$lib/server/core/shutdown"
 import { cancelPhysicalLeaf, physicalLeafEffect } from "./job-effects"
 
 const send = vi.hoisted(() => vi.fn())
-vi.mock("$lib/server/display/client", () => ({ sendDisplayRequest: send }))
+vi.mock("$lib/server/chat/video-frames", () => ({ extractVideoFrame: send, stitchVideos: vi.fn() }))
 
 it("keeps the original finite leaf result after explicit shutdown cancellation", async () => {
 	let complete!: (value: unknown) => void
@@ -14,7 +14,7 @@ it("keeps the original finite leaf result after explicit shutdown cancellation",
 		accepted = resolve
 	})
 	let signal!: AbortSignal
-	send.mockImplementation((_request, physicalSignal: AbortSignal) => {
+	send.mockImplementation((_id, _frame, physicalSignal: AbortSignal) => {
 		signal = physicalSignal
 		accepted()
 		return new Promise((resolve) => {
@@ -24,7 +24,7 @@ it("keeps the original finite leaf result after explicit shutdown cancellation",
 	const input = {
 		physicalId: randomUUID(),
 		operation: "tool-effect",
-		effect: { kind: "display-request", path: "/status", method: "GET" },
+		effect: { kind: "media-process", request: { op: "extract-frame", id: "saved-video", frame: "first" } },
 	}
 	const ari = <T>(fn: () => T) => runWithUserContext("user-1", fn)
 	expect(ari(() => cancelPhysicalLeaf(input))).toBe(false)

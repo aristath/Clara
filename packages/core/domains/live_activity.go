@@ -43,6 +43,26 @@ func newActivityBus() *activityBus {
 	return &activityBus{instance: uuid(), next: 1, subscribers: map[*activitySubscription]struct{}{}, publications: map[string]*j.Object{}, changed: make(chan struct{})}
 }
 
+// EmitActivity publishes application lifecycle events through the same native
+// activity owner and internal-consumer acknowledgements as other producers.
+func (h *Handler) EmitActivity(event *j.Object) {
+	id := "lifecycle:" + uuid()
+	for h.done.Err() == nil {
+		// Lifecycle failures can precede the execution host becoming available.
+		// Restore original guards before starting any event consumer.
+		if err := h.restoreObservations(h.done); err == nil {
+			h.publishRunActivity(h.done, h.defaultUser, id, event, true)
+			h.forgetRunActivity(h.defaultUser, id)
+			return
+		}
+		select {
+		case <-h.done.Done():
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
 func copyActivity(value *j.Object) *j.Object {
 	// Activity values cross goroutine/caller boundaries; no consumer may mutate
 	// another observer's event or the canonical replay envelope.

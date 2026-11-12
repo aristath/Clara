@@ -35,15 +35,19 @@ type AuthApplication struct {
 	ctx                         context.Context
 	cancel                      context.CancelFunc
 	logoutPush                  func(context.Context, string, string) error
+	mobile                      *mobileAccess
 }
 
 func NewAuthApplication(root, defaultUser, credentialPath string, legacy, execution *url.URL) *AuthApplication {
 	defaultUser = auth.SanitizeUserID(defaultUser)
 	ctx, cancel := context.WithCancel(context.Background())
-	return &AuthApplication{owner: auth.NewOwner(root, defaultUser), clock: time.Now, defaultUser: defaultUser, credentialPath: credentialPath, legacy: legacy, execution: execution, ctx: ctx, cancel: cancel, seeds: map[string]*time.Timer{}}
+	a := &AuthApplication{owner: auth.NewOwner(root, defaultUser), clock: time.Now, defaultUser: defaultUser, credentialPath: credentialPath, legacy: legacy, execution: execution, ctx: ctx, cancel: cancel, seeds: map[string]*time.Timer{}}
+	a.mobile = &mobileAccess{auth: a, root: root}
+	return a
 }
 func (a *AuthApplication) Close() {
 	a.cancel()
+	a.mobile.close()
 	a.seedMu.Lock()
 	for _, timer := range a.seeds {
 		timer.Stop()
@@ -241,14 +245,7 @@ func (a *AuthApplication) ownerHTTP(w http.ResponseWriter, r *http.Request) {
 	switch op {
 	case "observe":
 		authJSON(w, 200, j.New("value", j.New("state", a.owner.Observe(obj(q.Get("state"))), "result", nil)))
-	case "profiles", "details", "deviceBinding":
-		authJSON(w, 200, j.New("value", a.owner.Call(op, q)))
-	case "mobile":
-		command, _ := q.Get("command").(string)
-		if command != "verify" && command != "verifyBinding" {
-			authError(w, 400, "Unknown authentication operation")
-			return
-		}
+	case "profiles", "details":
 		authJSON(w, 200, j.New("value", a.owner.Call(op, q)))
 	case "browserUser":
 		a.owner.Observe(obj(q.Get("state")))
@@ -269,7 +266,10 @@ func (a *AuthApplication) restore(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	a.mirrored = string(j.Encode(a.owner.Observe(obj(value))))
+	if err := a.mobile.observe(obj(obj(value).Get("mobileSource"))); err != nil {
+		return err
+	}
+	a.mirrored = string(j.Encode(a.owner.Observe(obj(value)).Merge(j.New("mobileSource", a.mobile.observations()))))
 	a.restored = true
 	return nil
 }
@@ -279,7 +279,7 @@ func (a *AuthApplication) restore(ctx context.Context) error {
 func (a *AuthApplication) remember(ctx context.Context) error {
 	a.mirrorMu.Lock()
 	defer a.mirrorMu.Unlock()
-	state := a.owner.Observe(nil)
+	state := a.owner.Observe(nil).Merge(j.New("mobileSource", a.mobile.observations()))
 	encoded := string(j.Encode(state))
 	if encoded == a.mirrored {
 		return nil

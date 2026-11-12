@@ -1,9 +1,10 @@
+import { startTestPhoneDisplay } from "./native-display-test-support"
 import { nativeImageRenderArgs, imageResult } from "./native-image-test-support"
 import { randomUUID } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { CLARA_DIR } from "$lib/server/core/paths"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeAll, afterAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 import { dispatchToolJob, enqueueToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
 import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
 import { chatStore } from "$lib/server/chat/file-store"
@@ -11,10 +12,6 @@ import { fixtureSession, fixtureMessage } from "$lib/server/chat/file-test-suppo
 import { readStoredToolResult } from "$lib/server/chat/tool-result-test-support"
 import { interceptTestCoreEffect, restartTestCoreOwner } from "./test-core-owner"
 
-vi.mock("$lib/server/display/client", async (original) => ({
-	...(await original<typeof import("$lib/server/display/client")>()),
-	sendDisplayRequest: vi.fn(() => Promise.resolve({ ok: true })),
-}))
 let finish: (() => void) | undefined
 beforeEach(() => {
 	finish = undefined
@@ -144,4 +141,12 @@ it("keeps a large model-facing wait result readable in the existing conversation
 			.map((job) => job.id)
 			.filter((id) => !imagesBefore.includes(id)),
 	).toEqual([])
+})
+
+let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
+beforeAll(async () => {
+	phone = await startTestPhoneDisplay({ online: true, mode: "media" })
+})
+afterAll(async () => {
+	await phone?.close()
 })
