@@ -93,7 +93,7 @@ No session recordings are created.
 
 ## Implementation and verification
 
-The [server bridge](../src/server/desktop.ts) connects directly to Apache `guacd`;
+The [native server bridge](../packages/core/domains/desktop.go) connects directly to Apache `guacd`;
 there is no separate Guacamole web login, database or Java application.
 The [viewer](../apps/clara-ui/templates/components/desktop.html) uses the pinned upstream
 Apache browser library bundled in the web build. Development and preview proxy

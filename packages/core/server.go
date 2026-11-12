@@ -5,14 +5,17 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	j "github.com/aristath/go-storage/jsonvalue"
 )
 
 type Server struct {
 	*http.Server
-	handler  http.Handler
-	mu       sync.Mutex
-	closing  bool
-	upgrades map[*http.Request]context.CancelFunc
+	handler        http.Handler
+	mu             sync.Mutex
+	closing        bool
+	upgradesPaused bool
+	upgrades       map[*http.Request]context.CancelFunc
 }
 
 func NewServer(address string, handler http.Handler) *Server {
@@ -22,6 +25,10 @@ func NewServer(address string, handler http.Handler) *Server {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/_clara/connections" {
+		s.connectionControl(w, r)
+		return
+	}
 	s.mu.Lock()
 	if s.closing {
 		s.mu.Unlock()
@@ -29,6 +36,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Header.Get("Upgrade") != "" {
+		if s.upgradesPaused {
+			s.mu.Unlock()
+			rejectSocket(w, 503)
+			return
+		}
 		key := r
 		ctx, cancel := context.WithCancel(r.Context())
 		s.upgrades[key] = cancel
@@ -42,6 +54,54 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	s.handler.ServeHTTP(w, r)
+}
+
+// Full releases pause new upgrades and observe the same live request registry
+// used by shutdown. Existing sessions keep running until their users disconnect.
+func (s *Server) connectionControl(w http.ResponseWriter, r *http.Request) {
+	if !IsOwnerRequest(r, "") {
+		authError(w, 403, "Private owner transport is required")
+		return
+	}
+	if r.Method != "POST" {
+		authError(w, 404, "Not found")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	q, ok := readAuthObject(w, r, false)
+	if !ok {
+		return
+	}
+	command := q.Get("command")
+	if command != "pause" && command != "resume" && command != "state" {
+		authError(w, 400, "Unknown connection command")
+		return
+	}
+	s.mu.Lock()
+	switch command {
+	case "pause":
+		s.upgradesPaused = true
+	case "resume":
+		if s.closing {
+			s.mu.Unlock()
+			authError(w, 503, "Clara is shutting down")
+			return
+		}
+		s.upgradesPaused = false
+	case "state":
+	}
+	terminal, desktop := 0, 0
+	for request := range s.upgrades {
+		switch request.URL.Path {
+		case "/api/terminal/ws", "/_clara/terminal":
+			terminal++
+		case "/api/desktop/ws":
+			desktop++
+		}
+	}
+	state := j.New("paused", s.upgradesPaused, "terminal", terminal, "desktop", desktop)
+	s.mu.Unlock()
+	authJSON(w, 200, j.New("value", state))
 }
 
 func (s *Server) stopUpgrades() {

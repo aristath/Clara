@@ -167,6 +167,12 @@ func (a *AuthApplication) Handler(next http.Handler) http.Handler {
 				rejectSocket(w, 401)
 				return
 			}
+			if r.URL.Path == "/api/terminal/ws" || r.URL.Path == "/api/desktop/ws" {
+				if expected := r.URL.Query().Get("expectedUser"); expected != "" && expected != identity.AuthenticatedUserID {
+					rejectSocket(w, 409)
+					return
+				}
+			}
 		} else if strings.HasPrefix(r.URL.Path, "/api/") && !publicAPI(r.URL.Path) && identity.AuthenticatedUserID == "" && !identity.ServiceAuthenticated {
 			authError(w, 401, "Login required")
 			return

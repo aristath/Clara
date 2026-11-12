@@ -357,12 +357,17 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return h.soundMediaWrite(ctx, input)
 	case "audio-publication":
 		return h.publishCapture(ctx, user, input)
-	case "execution-settings":
+	case "execution-settings", "terminal-workspace":
 		loaded := h.privateSettings(user, j.New("op", "load"))
 		if loaded.Has("error") {
 			return loaded
 		}
-		return workspace.Expand(j.New("op", "expandSettings", "value", loaded.Get("result"), "root", h.root, "home", filepath.Dir(h.root), "workspace", filepath.Join(h.root, "users", user), "playbooks", filepath.Join(h.root, "playbooks")))
+		q := j.New("op", "expandSettings", "value", loaded.Get("result"), "root", h.root, "home", filepath.Dir(h.root), "workspace", filepath.Join(h.root, "users", user), "playbooks", filepath.Join(h.root, "playbooks"))
+		if input.Get("domain") == "terminal-workspace" {
+			q.Set("op", "expandPath")
+			q.Set("value", objectValue(loaded.Get("result")).Get("workspace"))
+		}
+		return workspace.Expand(q)
 	case "chat-context":
 		if err := h.observeMedia(input.Get("media")); err != nil {
 			return fileReply(nil, err)

@@ -178,23 +178,23 @@ The baseline import/call search finds no callers for `reasoning-text.ts` or `app
 
 index → runtime → app/startup establishes HTTP admission, size limits, cookie/error adaptation, trusted loopback marker, profile context and service drain. app eagerly mounts route modules with import.meta.glob. Forwarding must preserve original caller trust; a loopback proxy peer is not itself a new authorization grant.
 
-**Directory:** `src/`. **Files (14):**
+**Directory:** `src/`. **Files (13):**
 
 `lib/server/core/shutdown.ts`, `lib/server/http-kit.ts`, `lib/server/http.ts`,
-`server/app-websockets.ts`, `server/app.ts`, `server/body-limit.ts`, `server/cookies.ts`,
+`server/app.ts`, `server/body-limit.ts`, `server/cookies.ts`,
 `server/index.ts`, `server/local-service-request.ts`, `server/route-adapter.ts`,
-`server/runtime.ts`, `server/shutdown.ts`, `server/startup.ts`, `server/websockets.ts`
+`server/runtime.ts`, `server/shutdown.ts`, `server/startup.ts`
 
 ### G04 — Live, terminal and desktop hosts
 
 **Target:** M1.3; M3.5; M5.8. **Existing owner/boundary:** conversations, process-runtime; external RDP/Guacamole.
 
-app-websockets attaches authenticated upgrades. Core currently owns live replay/subscriptions/acks and terminal/desktop socket lifetimes; native PTY execution is already Go. Preserve origin/profile checks and disconnection cleanup, initially by explicit forwarding.
-
-**Directory:** `src/`. **Files (5):**
-
-`lib/server/desktop/config.ts`, `lib/server/desktop/protocol.ts`, `server/desktop.ts`,
-`server/live.ts`, `server/terminal.ts`
+Go Core owns live replay/subscriptions/acks and desktop configuration, Guacamole
+handshakes and connection lifetimes. Terminal authentication and upgrade routing
+are native; the retained native executor runs its PTY bridge in the existing
+toolbox environment using process-runtime admission, flow control and cleanup.
+The TS socket hosts, desktop configuration/protocol modules and shared upgrade
+router are removed. See [the M5.8 handoff](go-terminal-desktop-handoff.md).
 
 ### G05 — Shared native-process transport
 
@@ -900,8 +900,9 @@ and `sounds/route.ts`.
 
 Display status, gallery, attention and opening linked chats are native in
 `packages/core/domains/display_http.go`; the TS display routes are removed.
-Terminal and desktop connection/protocol ownership remains M5.8. The remaining
-TS route is `src/server/routes/api/desktop/route.ts`.
+Desktop availability and its Guacamole WebSocket are native in
+`packages/core/domains/desktop.go`; the TS desktop route is removed. Core routes
+terminal sessions to the native execution host without Node.
 
 ### G59 — Songya memory API modules
 

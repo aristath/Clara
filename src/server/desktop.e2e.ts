@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
 import { WebSocket } from "ws"
-import { GuacamoleParser, instruction } from "../lib/server/desktop/protocol"
+import { GuacamoleParser, instruction } from "./desktop-test-support"
 
 let directory: string, server: ServerType, gateway: Server, browser: Browser, context: BrowserContext, baseURL: string
 const upstream = new Set<Socket>()

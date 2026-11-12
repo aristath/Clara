@@ -29,6 +29,10 @@ func ExecutionHandler(provider *domains.ExecutionProvider) http.Handler {
 			authJSON(w, 403, j.New("error", "Private owner transport is required"))
 			return
 		}
+		if r.URL.Path == "/_clara/terminal" && r.Method == "GET" {
+			nativeTerminalSocket(w, r, provider.TerminalWorkspace)
+			return
+		}
 		if r.URL.Path != "/_clara/effects" || r.Method != "POST" {
 			authJSON(w, 404, j.New("error", "Unknown native execution effect"))
 			return
@@ -232,8 +236,12 @@ func CallExecutionApplication(ctx context.Context, owner, legacy *url.URL, crede
 	if action == "executionPlaybook" {
 		return callOwnerDomain(ctx, owner, args.(*j.Object))
 	}
-	if action == "executionSettings" {
-		reply, err := callOwnerDomain(ctx, owner, j.New("domain", "execution-settings", "user", user))
+	if action == "executionSettings" || action == "terminalWorkspace" {
+		domain := "execution-settings"
+		if action == "terminalWorkspace" {
+			domain = "terminal-workspace"
+		}
+		reply, err := callOwnerDomain(ctx, owner, j.New("domain", domain, "user", user))
 		if err != nil {
 			return nil, err
 		}

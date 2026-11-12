@@ -1,3 +1,4 @@
+/** Controlled Guacamole peer for the native browser fixture. */
 /** Guacamole lengths count Unicode code points, not UTF-8 bytes or UTF-16 units. */
 export function instruction(...elements: string[]): string {
 	return elements.map((value) => `${Array.from(value).length}.${value}`).join(",") + ";"

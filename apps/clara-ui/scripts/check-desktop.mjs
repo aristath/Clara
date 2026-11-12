@@ -5,7 +5,7 @@ import { createServer } from "vite"
 const loader = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom" })
 let GuacamoleParser, instruction
 try {
-	;({ GuacamoleParser, instruction } = await loader.ssrLoadModule("/src/lib/server/desktop/protocol.ts"))
+	;({ GuacamoleParser, instruction } = await loader.ssrLoadModule("/src/server/desktop-test-support.ts"))
 } finally {
 	await loader.close()
 }

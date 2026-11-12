@@ -153,7 +153,7 @@ func (h *Handler) prepareDisplay(ctx context.Context, user string, q *j.Object) 
 		}
 		return failure
 	}
-	source, err := h.displaySource(objectValue(q.Get("source")))
+	source, err := h.sharedSource(objectValue(q.Get("source")))
 	if source != nil {
 		q.Set("source", wireObject(source))
 	}
@@ -193,7 +193,7 @@ func (h *Handler) publishDisplayLink(q *j.Object) *j.Object {
 	if err := directory.Check(); err != nil {
 		return displayPreparationFailure(q, err)
 	}
-	source, err := h.displaySource(objectValue(q.Get("source")))
+	source, err := h.sharedSource(objectValue(q.Get("source")))
 	if source != nil {
 		q.Set("source", wireObject(source))
 	}

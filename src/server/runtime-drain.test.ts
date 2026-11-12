@@ -8,7 +8,6 @@ import { executionEffect } from "$lib/server/core/execution-client"
 
 const services = vi.hoisted(() => ({ stop: vi.fn<(drained: () => void) => Promise<void>>() }))
 vi.mock("./startup", () => ({ startBackgroundServices: vi.fn(), stopBackgroundServices: services.stop }))
-vi.mock("./app-websockets", () => ({ attachAppWebSockets: () => vi.fn() }))
 vi.mock("../lib/server/core/auth-engine", () => ({ authCall: () => undefined }))
 import { startClaraServer } from "./runtime"
 

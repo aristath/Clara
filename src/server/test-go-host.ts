@@ -12,6 +12,7 @@ export async function startTestGoHost(
 	claraDirectory: string,
 	options: {
 		controlledClock?: boolean
+		controlledSockets?: boolean
 		port?: number
 		defaultUserId?: string
 		services?: { videoBaseUrl: string; inferenceGpuReleaseUrl?: string }
@@ -48,7 +49,7 @@ export async function startTestGoHost(
 	const cooking = JSON.parse(readFileSync(join(directory, "data/cooking.json"), "utf8")) as { modelsDir: string }
 	cooking.modelsDir = resolve(appRoot(), "data", cooking.modelsDir)
 	writeFileSync(join(directory, "data/cooking.json"), JSON.stringify(cooking))
-	const controlledClock = options.controlledClock === true
+	const controlledClock = options.controlledClock === true || options.controlledSockets === true
 	let port = options.port ?? 0
 	let child: ChildProcess
 	const execution = await startCoreTestOwner(spawn, claraDirectory)
@@ -123,6 +124,13 @@ export async function startTestGoHost(
 		},
 		get remoteUrl() {
 			return remote ? `http://${remote}:${port}` : null
+		},
+		async sockets(open: boolean) {
+			const response = await fetch(this.url + "/_test/sockets", {
+				method: "POST",
+				body: JSON.stringify({ open }),
+			})
+			if (!response.ok) throw new Error("Native fixture socket control unavailable")
 		},
 		async restart(signal: NodeJS.Signals = "SIGTERM") {
 			await stop(signal)

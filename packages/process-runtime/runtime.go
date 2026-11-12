@@ -25,19 +25,20 @@ const DefaultMaxBuffer = 8 * 1024 * 1024
 const stopGrace = 250 * time.Millisecond
 
 type Request struct {
-	Terminal              bool           `json:"terminal"`
-	Command               string         `json:"command"`
-	File                  string         `json:"file"`
-	Args                  []string       `json:"args"`
-	Cwd                   string         `json:"cwd"`
-	Env                   map[string]any `json:"env"`
-	ReplaceEnv            bool           `json:"replaceEnv"`
-	OwnDescendantSessions bool           `json:"ownDescendantSessions,omitempty"`
-	MaxBuffer             any            `json:"maxBuffer"`
-	Binary                bool           `json:"binary"`
-	TimeoutMs             any            `json:"timeoutMs"`
-	Cols                  any            `json:"cols"`
-	Rows                  any            `json:"rows"`
+	Terminal              bool                       `json:"terminal"`
+	Command               string                     `json:"command"`
+	File                  string                     `json:"file"`
+	Args                  []string                   `json:"args"`
+	Cwd                   string                     `json:"cwd"`
+	Directory             *storage.DirectoryIdentity `json:"directory,omitempty"`
+	Env                   map[string]any             `json:"env"`
+	ReplaceEnv            bool                       `json:"replaceEnv"`
+	OwnDescendantSessions bool                       `json:"ownDescendantSessions,omitempty"`
+	MaxBuffer             any                        `json:"maxBuffer"`
+	Binary                bool                       `json:"binary"`
+	TimeoutMs             any                        `json:"timeoutMs"`
+	Cols                  any                        `json:"cols"`
+	Rows                  any                        `json:"rows"`
 }
 type Control struct {
 	Type  string `json:"type"`

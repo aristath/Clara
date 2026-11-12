@@ -265,6 +265,10 @@ func nativeError(replyError string, status int) error {
 // separators until a dynamic segment is decoded below.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, ownerRequest bool) bool {
 	path := r.URL.Path
+	if path == "/api/desktop" || path == "/api/desktop/ws" {
+		h.desktopHTTP(w, r, user)
+		return true
+	}
 	if r.Method == "POST" && (path == "/api/chat/queue" || path == "/api/chat/steer") && h.executionDraining.Load() {
 		if user == "" {
 			jsonResponse(w, 401, j.New("message", "Login required"))

@@ -197,6 +197,17 @@ check; HTTP uploads can process media independently of chat runs.
 Check the execution host's existing active-operation observations for uploads,
 codec calls and retained media publication. The private media `activity` query
 also reports active Go media HTTP requests; wait for both counts to reach zero.
+For native terminal/desktop releases, pause new upgrades through the protected
+Unix `/_clara/connections` endpoint using `{"command":"pause"}`. Its `state`
+command reports actual terminal and desktop request counts from the server's
+existing connection registry. Existing sessions keep running; wait for both
+counts to reach zero before stopping their owners. The retained execution server
+exposes the same control for its native terminal endpoint. Use `resume` on both
+owners if abandoning the handover. Do not terminate useful sessions to create an
+idle window. The first M5.8 cutover must pause the predecessor's actual Node
+upgrade router instead, retaining its original listeners and existing sessions
+until its live WebSocket inventory is empty; that predecessor has no native
+connection-control endpoint.
 For full releases from M5.1 onward, close new chat admission and let accepted
 parents/effects settle. Through Core's protected Unix `/_clara/domains` endpoint,
 send `{"domain":"execution-host","command":"quiesce-background"}` before stopping

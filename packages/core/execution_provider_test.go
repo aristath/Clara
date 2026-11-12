@@ -149,6 +149,16 @@ func TestExecutionProviderRejectsPublicTransport(t *testing.T) {
 	if response.Code != http.StatusForbidden {
 		t.Fatal("TCP caller acquired physical-owner access", response.Code, response.Body.String())
 	}
+	request = httptest.NewRequest("GET", "/_clara/terminal", nil)
+	request.Header.Set(ProxyOwnerHeader, "1")
+	request.Header.Set(ProxyTokenHeader, "a-service-token-is-not-a-Unix-peer")
+	request.Header.Set("Connection", "Upgrade")
+	request.Header.Set("Upgrade", "websocket")
+	response = httptest.NewRecorder()
+	ExecutionHandler(provider).ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatal("TCP caller opened a private terminal", response.Code)
+	}
 }
 
 func TestExecutionProviderProcessDrainsAcceptedWorkAndReceiptsWithoutNode(t *testing.T) {

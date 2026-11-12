@@ -64,9 +64,14 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy, execu
 		return OpenLegacyEffect(ctx, legacy, credential, action, user, args)
 	})
 
+	terminal := newTerminalProxy(execution)
 	remaining := ui.NewHandler(os.DirFS(filepath.Join(appRoot, "apps/clara-ui/web")), os.DirFS(filepath.Join(appRoot, "apps/clara-ui/templates")), NewLegacyHandler(legacy, credential))
 	handler := authentication.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, _ := IdentityFrom(r)
+		if r.URL.Path == "/api/terminal/ws" {
+			terminal.ServeHTTP(w, r)
+			return
+		}
 		r = r.WithContext(domains.WithConsumer(r.Context(), OwnerProcess(r)))
 		r = r.WithContext(domains.WithLocalMediaAccess(r.Context(), identity.LocalService && len(r.Header.Values("Cookie")) == 0))
 		if !domain.Serve(w, r, identity.UserID, IsOwnerRequest(r, credential)) {

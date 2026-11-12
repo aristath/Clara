@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -15,15 +16,72 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// ValidTerminalControl is shared by the WebSocket boundary and PTY owner.
+// Input semantics and numeric acknowledgement normalization live here once.
+func ValidTerminalControl(c Control) bool {
+	switch c.Type {
+	case "input":
+		_, ok := c.Data.(string)
+		return ok
+	case "resize":
+		return true
+	case "ack":
+		n := number(c.Bytes)
+		return n > 0 && n <= 9007199254740991 && n == float64(int64(n))
+	default:
+		return false
+	}
+}
+
+// PrepareTerminal binds the application's selected workspace in the actual
+// execution environment. A lost directory is never replaced with HOME.
+func PrepareTerminal(cwd string) (Request, error) {
+	cwd, err := filepath.Abs(cwd)
+	if err != nil {
+		return Request{}, err
+	}
+	path, err := storage.CanonicalPath(cwd)
+	if err != nil {
+		return Request{}, err
+	}
+	directory, err := storage.SnapshotDirectory(path)
+	if err != nil {
+		return Request{}, err
+	}
+	return Request{Terminal: true, Cwd: cwd, Directory: directory}, nil
+}
+
 func terminal(ctx context.Context, q Request, controls <-chan Control, emit func(Event) bool) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cwd := q.Cwd
-	if info, err := storage.Stat(cwd); err != nil || !info.IsDir() {
+	var pinned *os.File
+	if q.Directory != nil {
+		path, err := storage.CanonicalPath(cwd)
+		if err != nil {
+			return err
+		}
+		if path != q.Directory.Path {
+			return fmt.Errorf("Terminal workspace changed before admission")
+		}
+		root, err := q.Directory.OpenRoot()
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		pinned, err = storage.OpenFileInRoot(root, ".", os.O_RDONLY, 0)
+		if err != nil {
+			return err
+		}
+		defer pinned.Close()
+	} else if info, err := storage.Stat(cwd); err != nil || !info.IsDir() {
 		cwd, _ = os.UserHomeDir()
 	}
 	cmd := exec.Command("/bin/bash", "-l")
 	cmd.Dir = cwd
+	if pinned != nil {
+		cmd.Dir = storage.DescriptorPath(pinned)
+	}
 	if q.Env == nil {
 		q.Env = map[string]any{}
 	}
@@ -100,6 +158,7 @@ func terminal(ctx context.Context, q Request, controls <-chan Control, emit func
 	go func() {
 		defer cancel()
 		var queued []string
+		queuedBytes := 0
 		for {
 			var forward chan<- string
 			var next string
@@ -115,6 +174,7 @@ func terminal(ctx context.Context, q Request, controls <-chan Control, emit func
 			} else {
 				select {
 				case forward <- next:
+					queuedBytes -= len(next)
 					queued[0] = ""
 					queued = queued[1:]
 					continue
@@ -124,28 +184,28 @@ func terminal(ctx context.Context, q Request, controls <-chan Control, emit func
 				}
 			}
 
+			if !ValidTerminalControl(c) {
+				emit(Event{Type: "invalid"})
+				return
+			}
 			switch c.Type {
 			case "input":
-				data, ok := c.Data.(string)
-				if !ok {
+				data := c.Data.(string)
+				// A blocked shell must not turn the private control reader into
+				// an unbounded input buffer. Reuse the process capture safeguard.
+				if len(data) > DefaultMaxBuffer-queuedBytes {
 					emit(Event{Type: "invalid"})
 					return
 				}
 				queued = append(queued, data)
+				queuedBytes += len(data)
 			case "resize":
 				if pty.Setsize(master, &pty.Winsize{Cols: uint16(dimension(c.Cols, cols)), Rows: uint16(dimension(c.Rows, rows))}) != nil {
 					return
 				}
 			case "ack":
 				n := number(c.Bytes)
-				if n <= 0 || n > 9007199254740991 || n != float64(int64(n)) {
-					emit(Event{Type: "invalid"})
-					return
-				}
 				flow.acknowledge(int(n))
-			default:
-				emit(Event{Type: "invalid"})
-				return
 			}
 		}
 	}()

@@ -1,6 +1,5 @@
 /** Browser fixtures use the same authenticated socket routes as production. */
 import { createAdaptorServer, serve as serveHttp, type ServerType } from "@hono/node-server"
-import { attachAppWebSockets } from "./app-websockets"
 import { join } from "node:path"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import { registerExecutionHost } from "$lib/server/core/domain-client"
@@ -10,15 +9,13 @@ import { isPrivateServer } from "./local-service-request"
 import { privateApplicationRequest } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
 const fronts = new WeakMap<ServerType, Awaited<ReturnType<typeof startTestGoHost>>>()
-const sockets = new WeakMap<ServerType, () => void>()
-export function closeTestSockets(server: ServerType) {
-	const close = sockets.get(server)
-	sockets.delete(server)
-	close?.()
+export async function closeTestSockets(server: ServerType) {
+	const front = fronts.get(server)
+	if (front) await front.sockets(false)
 }
-export function openTestSockets(server: ServerType) {
-	closeTestSockets(server)
-	sockets.set(server, attachAppWebSockets(server))
+export async function openTestSockets(server: ServerType) {
+	const front = fronts.get(server)
+	if (front) await front.sockets(true)
 }
 export function serve(
 	options: NonNullable<Parameters<typeof serveHttp>[0]>,
@@ -31,12 +28,12 @@ export function serve(
 		...options,
 		fetch: (request, env) => privateApplicationRequest(request, env, isPrivateServer(server), application),
 	})
-	openTestSockets(server)
 	let front: Awaited<ReturnType<typeof startTestGoHost>> | undefined
 	const ready = (async () => {
 		await listenPrivate(server, join(CLARA_DIR, "legacy-core.sock"))
 		front = await startTestGoHost(CLARA_DIR, {
 			controlledClock,
+			controlledSockets: true,
 			port: options.port,
 			defaultUserId: runtime.server.defaultUserId,
 		})
@@ -46,7 +43,6 @@ export function serve(
 	})()
 	const close = server.close.bind(server)
 	server.close = ((callback) => {
-		closeTestSockets(server)
 		void ready.then(
 			async () => {
 				await front?.close()
@@ -59,7 +55,6 @@ export function serve(
 		return server
 	}) as typeof server.close
 	void ready.catch((error: unknown) => server.emit("error", error))
-	server.once("close", () => closeTestSockets(server))
 	return server
 }
 

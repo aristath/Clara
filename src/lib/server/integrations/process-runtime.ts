@@ -1,12 +1,10 @@
 import { spawn } from "node:child_process"
-import { isAbsolute, join } from "node:path"
+import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { appRoot } from "../core/app-root"
 
 interface ProcessEvent<T> {
 	type: string
-	data?: string
-	exitCode?: number
 	pid?: number
 	birth?: string
 	result?: T
@@ -41,13 +39,9 @@ export async function runNativeProcess<T = CommandResult>(
 }
 
 /** A private invocation owns one operation. A lost reply never replays it. */
-export function openNativeProcess<T = CommandResult>(
-	request: Record<string, unknown>,
-	name = "process-runtime",
-	args: string[] = [],
-) {
-	const binary = isAbsolute(name) ? name : join(appRoot(), ".bin", name)
-	const child = spawn(binary, args, { stdio: "pipe" })
+function openNativeProcess<T = CommandResult>(request: Record<string, unknown>) {
+	const binary = join(appRoot(), ".bin", "process-runtime")
+	const child = spawn(binary, [], { stdio: "pipe" })
 	let details = "",
 		pid = 0,
 		birth = "",
@@ -96,7 +90,7 @@ export function openNativeProcess<T = CommandResult>(
 						send({ type: "admit" })
 					}
 				} else {
-					if (event.type === (request.terminal ? "exit" : "result")) complete = true
+					if (event.type === "result") complete = true
 					yield event
 				}
 			}

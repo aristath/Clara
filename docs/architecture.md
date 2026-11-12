@@ -23,6 +23,12 @@ services keep their separate process lifecycles.
 - [Go authentication](../packages/core/auth.go) owns cookies, service/profile
   selection, public authentication APIs and HTTP/WebSocket admission. It restores
   opaque observations before admitting public work after restart.
+- [Native terminal hosting](../packages/core/terminal.go) routes authenticated
+  terminal sessions to the retained Go executor in the toolbox. It reuses native
+  PTY admission, acknowledgement flow control and process-identity cleanup.
+  [Native desktop hosting](../packages/core/domains/desktop.go) owns the complete
+  Guacamole handshake and TCP/WebSocket lifecycle directly in Core. Both preserve
+  expected-user guards and mobile expiry/revocation without the legacy Node host.
 - [src/server/index.ts](../src/server/index.ts) listens on private
   `~/.clara/legacy-core.sock`. It consumes Go's trusted context and remains the
   host for unmigrated background/device capabilities. Native execution requests

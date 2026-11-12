@@ -20,7 +20,6 @@ import { authCall } from "../lib/server/core/auth-engine"
 import { listenPrivate } from "./private-listener"
 import { ownerEffect } from "./owner-effects"
 import { startBackgroundServices, stopBackgroundServices } from "./startup"
-import { attachAppWebSockets } from "./app-websockets"
 
 export interface ClaraServerHandle {
 	server: ServerType
@@ -49,7 +48,6 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 	await listenPrivate(server, socketPath)
 	if (options.log !== false) console.log(`Clara private Core listening on ${socketPath}`)
 
-	const closeSockets = attachAppWebSockets(server)
 	const background = options.backgroundServices !== false
 	let startupRetry: ReturnType<typeof setTimeout> | undefined
 	const start = async () => {
@@ -99,7 +97,6 @@ export async function startClaraServer(options: StartClaraServerOptions = {}): P
 				shuttingDown = true
 				setLegacyHelperReady(false)
 				clearTimeout(startupRetry)
-				closeSockets()
 				// Reject new application requests above, but leave private owner effects
 				// reachable while native-backed callbacks settle accepted work.
 				const results = await Promise.allSettled([

@@ -464,6 +464,7 @@ timers only after their effect endpoints and state owners are ready.
 - [ ] **M5.8** Move terminal streaming and desktop RDP/Guacamole TCP/WebSocket
       handshakes. Preserve capability/auth/profile checks, resize, disconnect cleanup
       and reconnect. A working reverse proxy alone does not complete these hosts.
+      Implementation and qualification in progress; reference `d6d406403914d828e8fb3e5141775ace85078689`.
 - [ ] **M5.9** Move remaining activity, heartbeat, metrics, diagnostics, run-view
       projection, weather and URL-summarizer clients, plus any residual file,
       instruction, todo, event or cooking adapters. Keep the independent Rust URL

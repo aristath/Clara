@@ -946,7 +946,7 @@ it("recovers accepted input and published partial text after a restart, then acc
 		originalRunId = entry.run.id
 	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	const port = Number(new URL(baseURL).port)
-	;(await import("./test-server")).closeTestSockets(server)
+	await (await import("./test-server")).closeTestSockets(server)
 	if ("closeAllConnections" in server) server.closeAllConnections()
 	await new Promise<void>((resolve) => server.close(() => resolve()))
 	// This fixture restarts Go as well as Node; the old model connection is gone.
@@ -1001,13 +1001,13 @@ it("reloads authoritative history when the activity replay window expires", asyn
 	const { emitActivity } = await import("$lib/server/observability/activity")
 	await emitActivity({ type: "marker", userId: "user-1" })
 	await page.waitForTimeout(100)
-	;(await import("./test-server")).closeTestSockets(server)
+	await (await import("./test-server")).closeTestSockets(server)
 	for (let i = 0; i < 5100; i++) await emitActivity({ type: "filler", userId: "user-1" })
 	const saved = await context.request.post(`/api/sessions/${sessionId}/messages`, {
 		data: { role: "assistant", content: textContent("Saved while replay was unavailable") },
 	})
 	expect(saved.ok()).toBe(true)
-	;(await import("./test-server")).openTestSockets(server)
+	await (await import("./test-server")).openTestSockets(server)
 	await page.getByText("Saved while replay was unavailable", { exact: true }).waitFor()
 	expect(await page.getByText("Saved while replay was unavailable", { exact: true }).count()).toBe(1)
 })
@@ -1111,14 +1111,14 @@ it("does not resurrect reverted history when a pre-recovery snapshot arrives lat
 			.toBe(true)
 		await expect.poll(() => captured).toBe(true)
 		const sockets = await import("./test-server")
-		sockets.closeTestSockets(server)
+		await sockets.closeTestSockets(server)
 		const saved = page.waitForResponse(
 			(response) =>
 				response.request().method() === "PUT" && response.url().endsWith(`/sessions/${sessionId}/messages`),
 		)
 		await page.getByRole("button", { name: "Revert", exact: true }).click()
 		expect((await saved).status()).toBe(200)
-		sockets.openTestSockets(server)
+		await sockets.openTestSockets(server)
 		release()
 		await page.unrouteAll({ behavior: "wait" })
 		await expect

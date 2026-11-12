@@ -66,7 +66,27 @@ func TestCoreClockHost(t *testing.T) {
 	app := application.authentication
 	var offset atomic.Int64
 	app.clock = func() time.Time { return time.Now().Add(time.Duration(offset.Load()) * time.Millisecond) }
-	server := NewServer(config.Address, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var server *Server
+	server = NewServer(config.Address, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/_test/sockets" {
+			var input struct {
+				Open bool `json:"open"`
+			}
+			if json.NewDecoder(r.Body).Decode(&input) != nil {
+				http.Error(w, "invalid socket control", 400)
+				return
+			}
+			server.mu.Lock()
+			server.upgradesPaused = !input.Open
+			if !input.Open {
+				for _, cancel := range server.upgrades {
+					cancel()
+				}
+			}
+			server.mu.Unlock()
+			json.NewEncoder(w).Encode(map[string]bool{"open": input.Open})
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == "/_test/clock/advance" {
 			var input struct {
 				Milliseconds int64 `json:"milliseconds"`

@@ -32,7 +32,7 @@ func (h *Handler) authorizePhone(r *http.Request) error {
 			}
 		}
 	}
-	if _, err := h.displaySource(nil); err != nil {
+	if _, err := h.sharedSource(nil); err != nil {
 		return failure{503, err.Error()}
 	}
 	config, err := readDisplayConfiguration(h.root)
@@ -93,7 +93,7 @@ func (h *Handler) displayHTTP(w http.ResponseWriter, r *http.Request, user strin
 			return 0, nil, err, false
 		}
 		input := objectValue(decodedBody)
-		source, err := h.displaySource(nil)
+		source, err := h.sharedSource(nil)
 		if err != nil {
 			return 0, nil, failure{503, err.Error()}, false
 		}

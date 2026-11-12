@@ -257,7 +257,7 @@ func TestRealPTYUnderRaceDetector(t *testing.T) {
 	}
 	controls <- Control{Type: "admit"}
 	select {
-	case controls <- Control{Type: "input", Data: "printf '\\nNATIVE_RACE:'; test -t 0 && printf 'tty:'; stty size; printf 'Καλημέρα\\n'; exit 7\n"}:
+	case controls <- Control{Type: "input", Data: "printf '\\nNATIVE_RACE:'; test -t 0 && printf 'tty:'; printf '%s:%s:' \"$TERM\" \"$COLORTERM\"; stty size; printf 'Καλημέρα\\n'; exit 7\n"}:
 	case <-ctx.Done():
 		t.Fatal("PTY admission timed out")
 	}
@@ -274,7 +274,7 @@ func TestRealPTYUnderRaceDetector(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "NATIVE_RACE:tty:29 83\r\n") || !strings.Contains(text, "Καλημέρα\r\n") || code != 7 {
+	if !strings.Contains(text, "NATIVE_RACE:tty:xterm-256color:truecolor:29 83\r\n") || !strings.Contains(text, "Καλημέρα\r\n") || code != 7 {
 		t.Fatalf("Unexpected terminal result: exit=%d, output=%q", code, text)
 	}
 }

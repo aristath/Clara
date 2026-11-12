@@ -79,7 +79,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## desktop
 
-- **GET** `/api/desktop` — [handler](../src/server/routes/api/desktop/route.ts)
+- **GET** `/api/desktop` — [handler](../packages/core/domains/desktop.go)
 
 ## diagnostics
 

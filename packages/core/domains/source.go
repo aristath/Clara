@@ -258,7 +258,7 @@ func (h *Handler) sourceRoot(observed *j.Object) (*applicationSource, error) {
 	return &copy, copy.Check()
 }
 
-func (h *Handler) displaySource(observed *j.Object) (*applicationSource, error) {
+func (h *Handler) sharedSource(observed *j.Object) (*applicationSource, error) {
 	source, err := h.sourceRoot(observed)
 	if err != nil {
 		return source, err

@@ -3,11 +3,11 @@ import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { expect, it, vi } from "vitest"
 import { runCommand } from "./shell-exec"
-import { openNativeProcess, runNativeProcess } from "./process-runtime"
+import { runNativeProcess } from "./process-runtime"
 
 it("transports exact argv and binary output through the existing process owner", async () => {
 	const literal = "literal; $(not-a-command) Καλημέρα\n"
-	const native = openNativeProcess<{
+	const result = await runNativeProcess<{
 		stdout: string
 		stderr: string
 		stdoutBytes: string
@@ -20,9 +20,6 @@ it("transports exact argv and binary output through the existing process owner",
 		replaceEnv: true,
 		binary: true,
 	})
-	let result
-	for await (const event of native.events) if (event.type === "result") result = event.result
-	if (!result) throw new Error("Native process did not return its binary result")
 	expect(result.exitCode).toBe(0)
 	expect(Buffer.from(result.stdoutBytes, "base64")).toEqual(
 		Buffer.concat([Buffer.from([255, 0]), Buffer.from(literal)]),
@@ -40,42 +37,6 @@ it("preserves detached background command behavior", async () => {
 		rmSync(root, { recursive: true, force: true })
 	}
 })
-it("preserves real PTY mode, Unicode, resize, and exit behavior", async () => {
-	const native = openNativeProcess({ terminal: true, cwd: "/tmp", cols: 81, rows: 25 })
-	let text = "",
-		exit: number | undefined,
-		resized = false
-	const work = (async () => {
-		for await (const event of native.events) {
-			if (event.type === "output") {
-				text += event.data
-				native.send({ type: "ack", bytes: Buffer.byteLength(event.data!) })
-				if (text.includes("\r\nREADY\r\n") && !resized) {
-					resized = true
-					native.send({ type: "resize", cols: "101", rows: "37" })
-					native.send({
-						type: "input",
-						data: "printf '\\nSECOND:'; stty size; printf 'UNICODE:Καλημέρα\\n'; exit 7\n",
-					})
-				}
-			} else if (event.type === "exit") exit = event.exitCode
-		}
-	})()
-	try {
-		native.send({
-			type: "input",
-			data: "stty -echo; printf '\\nFIRST:'; test -t 0 && printf tty; printf ':%s:%s:' \"$TERM\" \"$COLORTERM\"; stty size; printf 'MODES:'; stty -g; printf 'READY\\n'\n",
-		})
-		await work
-		expect(/FIRST:(tty:[^\r\n]+)/.exec(text)?.[1]).toBe("tty:xterm-256color:truecolor:25 81")
-		expect(/SECOND:([^\r\n]+)/.exec(text)?.[1]).toBe("37 101")
-		expect(text).toContain("UNICODE:Καλημέρα\r\n")
-		expect(exit).toBe(7)
-	} finally {
-		native.close()
-		await work
-	}
-}, 10000)
 
 it.each(["cancel", "owner-loss"])(
 	"cleans internal JavaScript helper sessions after %s",
@@ -164,92 +125,6 @@ it("does not replay work after owner loss and stops its ignoring descendants", a
 		expect(existsSync(marker)).toBe(false)
 	} finally {
 		rmSync(root, { recursive: true, force: true })
-	}
-}, 10000)
-
-it("pauses output until acknowledged and resumes without losing terminal bytes", async () => {
-	const native = openNativeProcess({ terminal: true, cwd: "/tmp" })
-	let text = "",
-		acknowledging = false
-	const work = (async () => {
-		for await (const event of native.events)
-			if (event.type === "output") {
-				text += event.data
-				if (acknowledging) native.send({ type: "ack", bytes: Buffer.byteLength(event.data!) })
-			}
-	})()
-	try {
-		native.send({
-			type: "input",
-			data: 'stty -echo; python3 -c \'import sys;sys.stdout.write("x" * (1024 * 1024));sys.stdout.flush();print("FLOW_DONE")\'; exit\n',
-		})
-		await vi.waitFor(() => expect(text.length).toBeGreaterThan(128 * 1024), { timeout: 5000 })
-		await new Promise((resolve) => setTimeout(resolve, 80))
-		expect(text.length).toBeLessThan(192 * 1024)
-		acknowledging = true
-		native.send({ type: "ack", bytes: Buffer.byteLength(text) })
-		await work
-		expect(text).toContain("x".repeat(1024 * 1024) + "FLOW_DONE\r\n")
-	} finally {
-		native.close()
-		await work
-	}
-}, 10000)
-
-it("closing a PTY stops its foreground job even when it ignores termination", async () => {
-	const root = mkdtempSync(join(tmpdir(), "clara-terminal-cancel-")),
-		marker = join(root, "late")
-	const native = openNativeProcess({ terminal: true, cwd: root })
-	let text = ""
-	const work = (async () => {
-		for await (const event of native.events)
-			if (event.type === "output") {
-				text += event.data
-				native.send({ type: "ack", bytes: Buffer.byteLength(event.data!) })
-			}
-	})()
-	try {
-		native.send({
-			type: "input",
-			data: `stty -echo; python3 -c 'import signal,time;from pathlib import Path;signal.signal(signal.SIGHUP,signal.SIG_IGN);signal.signal(signal.SIGTERM,signal.SIG_IGN);print("\\nREADY_FOR_CLOSE",flush=True);time.sleep(2);Path("${marker}").touch()'\n`,
-		})
-		await vi.waitFor(() => expect(text).toContain("\r\nREADY_FOR_CLOSE\r\n"), { timeout: 5000 })
-		native.close()
-		await work
-		await new Promise((resolve) => setTimeout(resolve, 2100))
-		expect(existsSync(marker)).toBe(false)
-	} finally {
-		native.close()
-		await work
-		rmSync(root, { recursive: true, force: true })
-	}
-}, 10000)
-
-it("keeps acknowledgements responsive while pasted input waits for the foreground reader", async () => {
-	const native = openNativeProcess({ terminal: true, cwd: "/tmp" })
-	let text = "",
-		acknowledging = false
-	const work = (async () => {
-		for await (const event of native.events)
-			if (event.type === "output") {
-				text += event.data
-				if (acknowledging) native.send({ type: "ack", bytes: Buffer.byteLength(event.data!) })
-			}
-	})()
-	try {
-		native.send({
-			type: "input",
-			data: 'stty -echo -icanon; python3 -c \'import sys;sys.stdout.write("x" * (1024*1024));sys.stdout.flush();data=sys.stdin.buffer.read(256*1024);print("INPUT_DONE:"+str(len(data)),flush=True)\'; exit\n',
-		})
-		await vi.waitFor(() => expect(text.length).toBeGreaterThan(128 * 1024), { timeout: 5000 })
-		for (let i = 0; i < 32; i++) native.send({ type: "input", data: "a".repeat(8192) })
-		acknowledging = true
-		native.send({ type: "ack", bytes: Buffer.byteLength(text) })
-		await vi.waitFor(() => expect(text).toContain("INPUT_DONE:262144"), { timeout: 2000 })
-		await work
-	} finally {
-		native.close()
-		await work
 	}
 }, 10000)
 

@@ -42,6 +42,17 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 	observers := map[string]string{}
 	closing := false
 	server := core.NewServer("", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if core.IsOwnerRequest(r, "") && r.Method == "GET" && r.URL.Path == "/_clara/terminal" && fixedRoot != "" {
+			mu.Lock()
+			provider := providers[fixedRoot]
+			mu.Unlock()
+			if provider == nil {
+				http.Error(w, "Native fixture is not ready", 503)
+				return
+			}
+			core.ExecutionHandler(provider).ServeHTTP(w, r)
+			return
+		}
 		if !core.IsOwnerRequest(r, "") || r.Method != "POST" {
 			http.Error(w, "Private fixture request required", 403)
 			return

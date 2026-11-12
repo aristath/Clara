@@ -14,6 +14,9 @@ Terminals stream output and accept input, resize and acknowledgement messages.
 The existing browser terminal protocol is unchanged. Output pauses above 128 KiB
 of unacknowledged text and resumes below 32 KiB. Commands retain their 8 MiB
 per-stream capture safeguard; timeouts come from their application callers.
+Terminal input waiting behind a blocked shell shares that 8 MiB safeguard;
+overflow rejects the input and cleans up the owned session rather than growing
+an unbounded queue.
 
 Go callers use `Run` for direct argument-vector execution. Binary stdout can
 stream into a caller-owned writer without UTF-8 conversion. These operations
@@ -38,6 +41,10 @@ No command/session state is persisted.
 
 Working-directory checks and process metadata reads use shared storage. PTY
 allocation and terminal operations use [creack/pty](https://github.com/creack/pty).
+Application terminal requests prepare an original workspace directory identity
+in their execution environment. The worker checks and pins that directory before
+admission. Source loss or substitution cannot fall back to HOME, and legitimate
+workspace symlinks remain supported.
 
 Playbook shell steps pass cancellation through to native execution and finish
 cleanup before releasing their step. Interrupted shell steps need an explicit

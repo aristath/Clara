@@ -344,3 +344,19 @@ The gallery exposes only the primary/shared library's five latest safe generated
 images and rechecks access for each file request. Dedicated tokens and fixed local
 conversation URLs stay server-owned. See [the handoff](../../docs/go-phone-mobile-handoff.md)
 for review and release status.
+
+## Terminal and desktop connections
+
+[Terminal hosting](terminal.go) authenticates through Core and keeps shell
+execution in the retained native executor's toolbox environment. A native worker
+uses process-runtime's existing PTY, child admission, resize, acknowledgement and
+session cleanup protocol. Losing Core closes the executor connection; losing the
+executor closes the worker's admission/control pipe. A lost worker invokes cleanup
+for the original recorded process identity. Input and commands are never replayed.
+
+[Desktop hosting](domains/desktop.go) reads guarded operator configuration,
+checks the current account and owns Guacamole framing and the complete RDP
+handshake. Credentials and destinations remain server-owned. Browser input cannot
+replace that handshake. Direct bounded I/O provides backpressure; disconnect and
+shutdown close both network sides. The browser retains its pinned Guacamole
+client. See [the handoff](../../docs/go-terminal-desktop-handoff.md) for release status.
