@@ -217,22 +217,32 @@ func TestRetainedPublicationResumesOnlyUncommittedMatchingPrefixes(t *testing.T)
 	}
 }
 
-func TestLibraryDetailsExposeSavedGenerationWithoutMutatingOrLeakingPrivateInputs(t *testing.T) {
-	provenance := Record{"tool": "generate_image", "prompt": "Submitted prompt", "parameters": Record{"prompt": "Requested prompt", "seed": 42, "private_path": "/private/reference.png"}}
+func TestLibraryDetailsExposeResolvedSettingsWithoutSnapshotsOrPrivateInputs(t *testing.T) {
+	adapter := Record{"filename": "selected.safetensors", "strength": 1, "description": "catalog prose", "source": Record{"sha256": "digest"}}
+	settings := Record{"prompt": "Expanded prompt", "model": "selected-model", "seed": -1, "width": 1024, "height": 1024, "adapters": []any{adapter}, "alt": "image", "operation": "generate"}
+	parameters := Record{"prompt": "Original prompt", "seed": 42, "private_path": "/private/reference.png", "image_generation": Record{"settings": settings, "pipeline": Record{"sources": "source code"}}, "weights": Record{"model": "digest"}, "image_recipe": Record{"models": "all models"}}
+	provenance := Record{"tool": "generate_image", "prompt": "Expanded prompt", "job_id": "internal", "parameters": parameters}
 	record := Record{"id": "image", "filename": "image.png", "mimeType": "image/png", "provenance": provenance}
 	request := object(LibraryDetails(record, false)["generationRequest"])
-	if request["prompt"] != "Submitted prompt" || object(request["parameters"])["seed"] != 42 {
-		t.Fatal("saved generation fields were omitted", request)
+	if request["prompt"] != "Expanded prompt" || request["seed"] != 42 || request["width"] != 1024 || request["model"] != "selected-model" {
+		t.Fatal("effective generation settings were lost", request)
 	}
-	object(request["parameters"])["seed"] = 99
-	if object(provenance["parameters"])["seed"] != 42 {
+	if len(request) != 6 || len(object(request["adapters"].([]any)[0])) != 2 {
+		t.Fatal("request includes execution snapshots or adapter catalogue metadata", request)
+	}
+	object(request["adapters"].([]any)[0])["strength"] = 0
+	if adapter["strength"] != 1 || settings["seed"] != -1 {
 		t.Fatal("details modified stored generation inputs")
 	}
 	shared := object(LibraryDetails(record, true)["generationRequest"])
-	if object(shared["parameters"])["private_path"] != nil {
-		t.Fatal("shared media exposed private generation inputs")
+	if len(shared) != 1 || shared["prompt"] != "Expanded prompt" {
+		t.Fatal("shared media exposed private generation inputs", shared)
 	}
 	if object(LibraryDetails(Record{"id": "upload"}, false)["generationRequest"]) != nil {
-		t.Fatal("uploaded media invented a generation request")
+		t.Fatal("uploaded media invented generation settings")
+	}
+	video := generationSettings(Record{"prompt": "Video prompt", "parameters": Record{"seed": 8, "fps": 24, "duration_seconds": 5, "width": 1024, "image_recipe": Record{}}})
+	if len(video) != 5 || video["fps"] != 24 || video["prompt"] != "Video prompt" {
+		t.Fatal("video settings were omitted or mixed with recipe snapshots", video)
 	}
 }

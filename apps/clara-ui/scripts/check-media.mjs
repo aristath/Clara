@@ -343,14 +343,12 @@ try {
 			return json({
 				...item,
 				generationRequest: {
-					tool: "generate_image",
-					prompt: "Submitted prompt",
-					parameters: {
-						prompt: "Clara prompt",
-						seed: 42,
-						nested: { enabled: false },
-						text: "<script>untrusted</script>",
-					},
+					prompt: "Submitted prompt <script>untrusted</script>",
+					model: "chosen-model",
+					seed: 42,
+					width: 1024,
+					height: 1024,
+					adapters: [{ filename: "chosen-adapter.safetensors", strength: 1 }],
 				},
 			})
 		}
@@ -483,17 +481,15 @@ try {
 	await viewer.getByRole("heading", { name: "changed.png", exact: true }).waitFor()
 	assert.deepEqual(assets.find((asset) => asset.id === "image").tags, ["tag,with,commas", "new"])
 	loseEdit = false
-	const request = viewer.getByRole("region", { name: "Generation request", exact: true })
+	const request = viewer.getByRole("region", { name: "Generator settings", exact: true })
 	await request.waitFor()
 	assert.deepEqual(JSON.parse(await request.locator("pre").innerText()), {
-		tool: "generate_image",
-		prompt: "Submitted prompt",
-		parameters: {
-			prompt: "Clara prompt",
-			seed: 42,
-			nested: { enabled: false },
-			text: "<script>untrusted</script>",
-		},
+		prompt: "Submitted prompt <script>untrusted</script>",
+		model: "chosen-model",
+		seed: 42,
+		width: 1024,
+		height: 1024,
+		adapters: [{ filename: "chosen-adapter.safetensors", strength: 1 }],
 	})
 	await closeViewer()
 	await page.evaluate(() => sessionStorage.setItem("clara-ui-media-regenerate:user-1:image", "damaged request ID"))

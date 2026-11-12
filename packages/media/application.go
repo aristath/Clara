@@ -187,14 +187,60 @@ func LibraryDetails(record Record, shared bool) Record {
 	asset := AssetFromRecord(record, shared)
 	p := object(record["provenance"])
 	asset = libraryDetails(asset, p)
-	asset["generationRequest"] = PublicProvenance(p, shared)
+	asset["generationRequest"] = generationSettings(PublicProvenance(p, shared))
 	return asset
 }
 
 func libraryDetails(asset, p Record) Record {
-	asset["generationRequest"] = cloneRecord(p)
+	asset["generationRequest"] = generationSettings(p)
 	asset["adapters"] = RecordedAdapters(p)
 	return asset
+}
+
+// generationSettings describes the effective generator inputs, not the retained
+// execution bundle. Image settings contain the expanded prompt; returned
+// parameters supply resolved values such as a randomly selected seed.
+func generationSettings(provenance Record) Record {
+	parameters := object(provenance["parameters"])
+	settings := object(object(parameters["image_generation"])["settings"])
+	var result Record
+	if settings != nil {
+		result = cloneRecord(settings)
+		for key := range result {
+			if key != "prompt" && parameters[key] != nil {
+				result[key] = cloneValue(parameters[key])
+			}
+		}
+	} else {
+		result = cloneRecord(parameters)
+	}
+	if result == nil {
+		result = Record{}
+	}
+	if prompt, ok := provenance["prompt"].(string); ok {
+		result["prompt"] = prompt
+	}
+	for _, key := range []string{"image_generation", "image_recipe", "image_recipe_sha256", "recipe", "pipeline", "settings", "weights", "styles", "backend", "model_id", "pipeline_job_id", "filename", "alt", "operation", "orientation", "presets", "reid"} {
+		delete(result, key)
+	}
+	if adapters, ok := result["adapters"].([]any); ok {
+		selected := make([]any, 0, len(adapters))
+		for _, value := range adapters {
+			adapter := object(value)
+			input := Record{}
+			for _, key := range []string{"filename", "strength"} {
+				if v, exists := adapter[key]; exists {
+					input[key] = cloneValue(v)
+				}
+			}
+			selected = append(selected, input)
+		}
+		result["adapters"] = selected
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
 }
 
 func PublicProvenance(provenance Record, shared bool) Record {

@@ -180,8 +180,8 @@
 							x-text="asset.adapters?'No adapters were enabled.':'Adapter information was not saved for this image.'"
 						></p>
 					</section>
-					<section x-show="asset.generationRequest" aria-label="Generation request">
-						<h3>Generation request</h3>
+					<section x-show="asset.generationRequest" aria-label="Generator settings">
+						<h3>Generator settings</h3>
 						<pre x-text="JSON.stringify(asset.generationRequest, null, 2)"></pre>
 					</section>
 					<p role="status" x-show="notice" x-text="notice"></p>
