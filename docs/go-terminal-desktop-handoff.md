@@ -1,6 +1,6 @@
 # Native terminal and desktop hosting
 
-M5.8 implementation and integrated reviews complete; production release remains pending.
+M5.8 is complete. Runtime release `df1475283770b44bd215ee9cce4a3d4c756156b6` is merged, pushed, built, deployed and verified.
 TS reference: `d6d406403914d828e8fb3e5141775ace85078689`.
 
 ## Ownership and contracts
@@ -66,6 +66,28 @@ race tests and vet, and affected checks after source-review corrections. The
 full browser run passed 165 checks with one pre-existing skip and one stale
 fixture import; correcting that import passes its unchanged check, completing
 166 checks. The simplified socket-interruption fixture and final desktop
-corrections pass all 32 affected browser checks. All four final source reviews are clear on the same unchanged candidate,
-integrated with main `d7db4d448`. Production release remains pending; record
-its actual evidence before marking M5.8 done.
+corrections pass all 32 affected browser checks. All four final source reviews
+are clear on the same unchanged candidate, integrated with main `d7db4d448`.
+The normal formatting, lint, type, documentation and production-build hooks
+passed. The committed tree is exactly the reviewed candidate
+`aea6ce0f5600f78d5b8447d194166d65d5cb55dd`.
+
+## Production release
+
+The full handover waited for useful image/playbook work and stopped new
+interactive admissions without interrupting existing sessions. Original native
+observations and authentication guards were restored before replacement Core
+started. Completed admission/execution receipts were checked against their
+canonical completed or cancelled runs and transferred intact, including cancellation results;
+none were discarded or replayed.
+
+One brief verification passed for the exact installed/running artifacts,
+health, normal chat admission, native interactive admission/availability and
+served terminal/desktop/browser assets. It launched no PTY, desktop session,
+model request or user notification. Runtime probing stopped after that proof.
+
+Independent Songya, inference-router and Sentinel services and existing service
+overrides were preserved. Installation wrote only application artifacts and
+versioned service templates.
+
+This documentation record changes no runtime code and requires no second restart.

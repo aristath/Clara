@@ -461,10 +461,15 @@ timers only after their effect endpoints and state owners are ready.
       mobile/listener/asset proof passed. Original guards and settled work were
       preserved, together with independent services.
       [Ownership, checks and release proof](go-phone-mobile-handoff.md).
-- [ ] **M5.8** Move terminal streaming and desktop RDP/Guacamole TCP/WebSocket
+- [x] **M5.8** Move terminal streaming and desktop RDP/Guacamole TCP/WebSocket
       handshakes. Preserve capability/auth/profile checks, resize, disconnect cleanup
       and reconnect. A working reverse proxy alone does not complete these hosts.
-      Implementation and qualification in progress; reference `d6d406403914d828e8fb3e5141775ace85078689`.
+      Runtime release `df1475283770b44bd215ee9cce4a3d4c756156b6` is merged, pushed, built,
+      deployed and verified. Four clean reviews on the unchanged integrated tree;
+      native race/vet, current application/browser checks and normal build hooks
+      passed. Node-absent terminal owner-loss and desktop handshake checks passed.
+      Original observations and accepted receipts were preserved.
+      [Ownership, checks and release proof](go-terminal-desktop-handoff.md).
 - [ ] **M5.9** Move remaining activity, heartbeat, metrics, diagnostics, run-view
       projection, weather and URL-summarizer clients, plus any residual file,
       instruction, todo, event or cooking adapters. Keep the independent Rust URL
@@ -597,7 +602,8 @@ release record; this document should remain a usable checklist.
 | M4.3 | Complete | `c3e92133` | Native race, application and browser checks | Native preparation helpers for image, video, references and identity |
 | M4.4 | Complete; M4.5 pending | `eb0b41e1` | Native race, application and browser checks | Frozen generation, public regeneration, publication and recovery |
 | M4.5 / M4 exit | Complete | `5a13d838` | Native race, application and browser checks | Retained native execution, queue supervision, publication and recovery |
-| M5                   | M5.1–M5.7 complete; M5.8–M5.10 open                                             | `d1b45643f` (M5.7)                                         | Four clean reviews on `c9de5e04`; native race/vet/filesystem, 2,589 application and 166 browser checks across full/affected runs; Node-unavailable Core-loss recovery | One artifact/health/admission/display/gallery/mobile/listener/asset proof; original guards and settled work preserved                        |
+| M5.1–M5.7                   | Complete                                             | `d1b45643f` (M5.7)                                         | Four clean reviews on `c9de5e04`; native race/vet/filesystem, 2,589 application and 166 browser checks across full/affected runs; Node-unavailable Core-loss recovery | One artifact/health/admission/display/gallery/mobile/listener/asset proof; original guards and settled work preserved                        |
+| M5.8                 | Complete: terminal and desktop application hosting                              | `df1475283`                                                | Four clean reviews; native race/vet, 2,579 retained application and 166 browser checks across full/affected runs; normal hooks                                        | Exact artifact/health/admission/availability/asset proof; original observations and receipts preserved; task cleanup complete                                                                 |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
 

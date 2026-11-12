@@ -208,8 +208,13 @@ idle window. The first M5.8 cutover must pause the predecessor's actual Node
 upgrade router instead, retaining its original listeners and existing sessions
 until its live WebSocket inventory is empty; that predecessor has no native
 connection-control endpoint.
-For full releases from M5.1 onward, close new chat admission and let accepted
-parents/effects settle. Through Core's protected Unix `/_clara/domains` endpoint,
+For full releases from M5.1 onward, let accepted parents/effects settle while
+queue dispatch remains available. The live-run `stop-admission` flag alone does
+not close public queue admission: a new queued request can be accepted and then
+wait for a run it is prevented from starting. Use the native helper's existing
+drain to freeze public queue/steering roots while accepted parents finish; do
+not use that run-creation flag as the public deployment gate.
+Through Core's protected Unix `/_clara/domains` endpoint,
 send `{"domain":"execution-host","command":"quiesce-background"}` before stopping
 the owners. This stops native recall warming, automation, thinking and SOUL admissions, drains accepted
 autonomy/private-thought/follow-up/SOUL work and calendar writes while their execution
