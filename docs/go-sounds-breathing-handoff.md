@@ -1,6 +1,7 @@
 # Native sounds, breathing and lighting orchestration
 
-M5.6 implementation candidate. **Not yet integrated or deployed.**
+M5.6 complete: integrated, pushed, deployed and verified on 2026-11-12.
+Runtime revision: `f0f0214712f7cc8e1ff441b815063e78d9dc629c`.
 
 TS reference: `386575979ebdded1b19c8724b4ab2f4aa38a8f22`.
 
@@ -53,18 +54,20 @@ deadlines, assertions or skip conditions were relaxed.
 Review fixes included preview-field compatibility, regular recording streams
 pinned to the observed library, immediate cancellation during slow startup,
 original-outcome recovery, and native settings reconciliation without changing
-unrelated callback recovery. Commit hooks and release verification remain
-separate requirements.
+unrelated callback recovery. Normal formatting, lint, type, documentation and production-build hooks passed.
+All four reviews were clear on integrated tree
+`5b6a379d584c16601c50127de08e98c7ad540223`; hooks and main integration preserved
+that exact tree, including the concurrent context commit `ce3dab17`.
 
-## Release still required
+## Production handoff and proof
 
-Reconcile current main and concurrent work. Capture the actual predecessor's
-retained sound-library observations before replacing Node; fresh loading or old
-snapshots cannot substitute for those guards. Coordinate the release slot and
-wait for useful work to settle. Preserve original auth/filesystem/calendar
-observations, data, custom workflows, configuration and service overrides.
+The runtime was built on the deployment host without remote tests or
+qualification workloads. The handoff drained accepted work and restored original
+opaque filesystem, authentication, calendar and sound-library observations before
+Core startup. Settled playbook receipts remained available for recovery.
 
-Commit, integrate, push and build the exact production revision. After cutover,
-perform one brief read-only revision/artifact, health, sound/breathing/lighting
-and served-asset verification, then stop runtime probing. Record actual release
-evidence and clean up only this task's artifacts before marking M5.6 complete.
+One brief read-only check verified the loaded artifacts, authenticated health,
+chat admission, native sound catalog, breathing and lighting status, and served
+assets. It started no playback, recording or inference and changed no lighting.
+Independent services, service overrides, canonical data and custom workflows were
+preserved. Runtime probing stopped after successful verification.

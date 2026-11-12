@@ -531,19 +531,19 @@ for physical resources, ASR/TTS, PCM/Opus streams, meters and accepted outcomes.
 Node audio orchestration, worker supervision and PCM pipes are removed.
 
 Remaining data-only adapters are `audio/engine.ts` and `integrations/tts.ts`,
-used by M5.7 consumers. The M5.6 candidate removes `integrations/audio-output.ts`
+used by M5.7 consumers. M5.6 removed `integrations/audio-output.ts`
 and `integrations/audio-playback-events.ts`; playback coordination stays native.
 
 ### G30 — Sounds, breathing and lighting application choices
 
 **Target:** M5.6. **Existing owner/boundary:** sounds, lighting, audio-transcription/host.
 
-The M5.6 candidate moves sound HTTP, settings, default/temporary breathing,
+M5.6 moved sound HTTP, settings, default/temporary breathing,
 foreground coordination, expiry and response waits into Core/native execution.
 The existing media owner handles archived WAV inventory, labels and deletion.
 The TS sound/breathing integrations and routes, playback notice and sounds CLI
 are removed. Lighting already has one native application/SDK owner.
-Integration and release remain pending; see the
+Integrated, deployed and verified at `f0f02147`; see the
 [ownership and validation record](go-sounds-breathing-handoff.md).
 
 ### G31 — Phone access, display and media forwarding
