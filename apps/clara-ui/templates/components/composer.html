@@ -989,30 +989,27 @@
 				this.editingId = id
 				this.editContent = displayText(normalizeContent(message.content))
 				this.$nextTick(() => this.historyElement.querySelector('textarea[aria-label="Edit message"]')?.focus())
-			} else if (["save", "resend", "revert"].includes(action)) {
+			} else if (
+				(["save", "resend", "revert"].includes(action) && message.role === "user") ||
+				(action === "redo" && message.role === "assistant")
+			) {
 				if (this.blocked || this.draining || this.outbox.length || this.queue.messages.length) {
 					this.error = "Wait for pending sends before changing chat history."
 					return
 				}
-				let target = message,
-					content = null
+				let content = null
 				if (action !== "revert" && message.role === "user") {
 					const text = (
 						action === "save" ? this.editContent : displayText(normalizeContent(message.content))
 					).trim()
 					content = setTextPart(normalizeContent(message.content), text)
 					if (!text && !content.parts.some((part) => part.type !== "text")) return
-				} else if (action === "resend") {
-					const index = this.messages.indexOf(message)
-					const userIndex = this.messages.slice(0, index).findLastIndex((row) => row.role === "user")
-					if (userIndex < 0) return
-					target = this.messages[userIndex + 1]
 				}
 				this.historyBusy = true
 				this.transcriptGeneration++
 				this.stopReadReceipts?.()
 				try {
-					await this.replaceHistoryPrefix(target.id)
+					await this.replaceHistoryPrefix(message.id)
 					if (content) {
 						this.outbox.push({
 							requestId: clientUuid(),
@@ -1027,10 +1024,12 @@
 						})
 						this.persist()
 						void this.drain()
-					} else if (action === "resend") {
+					} else if (action === "redo") {
+						const anchor = this.messages.at(-1)
 						const stream = await clara.chat.start({
 							sessionId: this.selectedId,
 							messages: [],
+							...(anchor?.role === "assistant" ? { newThoughtMessageId: anchor.id } : {}),
 							agentId: this.session?.agent_id,
 							temperature: this.temperature,
 						})

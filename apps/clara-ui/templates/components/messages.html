@@ -611,20 +611,11 @@
 				if (message.role === "user") {
 					const edit = button("Edit", "edit")
 					edit.setAttribute("aria-label", "Edit and resend")
-					toolbar.append(edit)
+					toolbar.append(edit, button("Resend", "resend"), button("Revert", "revert"))
+				} else if (message.role === "assistant") {
+					toolbar.append(button("Redo", "redo"))
 				}
-				const index = this.controls.messages.findIndex((row) => row.id === message.id)
-				toolbar.append(
-					button(
-						"Resend",
-						"resend",
-						this.controls.busy ||
-							(message.role !== "user" &&
-								!this.controls.messages.slice(0, index).some((row) => row.role === "user")),
-					),
-					button("Revert", "revert"),
-					button("Cancel", "cancel"),
-				)
+				toolbar.append(button("Cancel", "cancel"))
 				root.append(toolbar)
 			}
 			if (
@@ -667,7 +658,7 @@
 			const content = element("div")
 			content.className = "chat-message-content markdown-content"
 			content.dataset.key = "content"
-			const editing = controls.editingId === row.message.id
+			const editing = row.message.role === "user" && controls.editingId === row.message.id
 			if (editing) {
 				const input = element("textarea")
 				input.setAttribute("aria-label", "Edit message")

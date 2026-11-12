@@ -222,32 +222,59 @@ try {
 	reset()
 	await open()
 	await answer.locator("h2").click()
-	await answer.getByRole("button", { name: "Resend", exact: true }).click()
+	assert.equal(await answer.getByRole("button", { name: "Edit and resend", exact: true }).count(), 0)
+	assert.equal(await answer.getByRole("button", { name: "Resend", exact: true }).count(), 0)
+	assert.equal(await answer.getByRole("button", { name: "Revert", exact: true }).count(), 0)
+	await page.evaluate(() => {
+		const row = document.querySelector(".chat-message.assistant:last-of-type clara-message")
+		for (const action of ["edit", "save", "resend", "revert"])
+			row.dispatchEvent(new CustomEvent("chat-message-action", { bubbles: true, detail: { action, id: 3 } }))
+	})
+	assert.equal(await page.getByRole("textbox", { name: "Edit message", exact: true }).count(), 0)
+	assert.equal(writes.length, 0)
+	assert.equal(starts.length, 0)
+	await answer.getByRole("button", { name: "Redo", exact: true }).click()
+	await page.getByText("Regenerated answer", { exact: true }).waitFor()
+	assert.deepEqual(
+		writes.at(-1).messages.map((message) => message.id),
+		[1, 2],
+	)
+	assert.deepEqual(starts.at(-1).messages, [])
+	assert.equal(starts.at(-1).newThoughtMessageId, 2)
+	assert.equal(sends.length, 0)
+	reset()
+	await open()
+	const earlierThought = page.locator(".activity-group")
+	await earlierThought.locator("summary").click()
+	await earlierThought.locator("li").first().focus()
+	await page.keyboard.press("Enter")
+	await earlierThought.getByRole("button", { name: "Redo", exact: true }).click()
 	await page.getByText("Regenerated answer", { exact: true }).waitFor()
 	assert.deepEqual(
 		writes.at(-1).messages.map((message) => message.id),
 		[1],
 	)
-	assert.deepEqual(starts.at(-1).messages, [])
+	assert.equal(starts.at(-1).newThoughtMessageId, undefined)
 	assert.equal(sends.length, 0)
+
 	reset()
 	await open()
-	// A history read started before Revert must not resurrect the discarded reply.
+	// A history read started before a user Revert must not resurrect discarded messages.
 	const captured = new Promise((resolve) => {
 		captureHistory = resolve
 	})
 	delayHistory = true
 	revision++
 	await captured
-	await answer.locator("h2").click()
-	await answer.getByRole("button", { name: "Revert", exact: true }).click()
-	await page.waitForFunction(() => document.querySelectorAll(".chat-message").length === 2)
+	await user.locator(".chat-message-content").click({ position: { x: 30, y: 10 } })
+	await user.getByRole("button", { name: "Revert", exact: true }).click()
+	await page.waitForFunction(() => document.querySelectorAll(".chat-message").length === 0)
 	releaseHistory()
 	await page.waitForTimeout(100)
-	assert.equal(await page.locator(".chat-message").count(), 2)
+	assert.equal(await page.locator(".chat-message").count(), 0)
 	assert.deepEqual(
 		messages.map((message) => message.id),
-		[1, 2],
+		[],
 	)
 	assert.equal(starts.length, 0)
 	reset()
@@ -260,7 +287,7 @@ try {
 	assert.ok(await answer.locator("table").evaluate((node) => node.scrollWidth > node.clientWidth))
 	assert.deepEqual(errors, [])
 	console.log(
-		"PASS: chat bubbles, typography and mobile overflow; source-message actions; receipt popovers; reactions and partial failures; edit preserves attachments; failed writes retain editor; failed sends survive reload with stable retry IDs; resend avoids duplicate prompts; canonical revert.",
+		"PASS: chat bubbles, typography and mobile overflow; source-message actions; receipt popovers; reactions and partial failures; edit preserves attachments; failed writes retain editor; failed sends survive reload with stable retry IDs; assistant redo retains the exact prefix without duplicate prompts; user-only edits/resends; canonical revert.",
 	)
 } finally {
 	await fixture.close()
