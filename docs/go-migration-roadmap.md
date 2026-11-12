@@ -470,11 +470,20 @@ timers only after their effect endpoints and state owners are ready.
       passed. Node-absent terminal owner-loss and desktop handshake checks passed.
       Original observations and accepted receipts were preserved.
       [Ownership, checks and release proof](go-terminal-desktop-handoff.md).
-- [ ] **M5.9** Move remaining activity, heartbeat, metrics, diagnostics, run-view
+- [x] **M5.9** Move remaining activity, heartbeat, metrics, diagnostics, run-view
       projection, weather and URL-summarizer clients, plus any residual file,
       instruction, todo, event or cooking adapters. Keep the independent Rust URL
       summarizer and other external services outside the language rewrite scope.
-      Implementation and qualification in progress; reference `df5f5746302cf02ff3d52fef33b58a3aa7b229db`.
+      Completed 2026-11-12: runtime release
+      `e5a0ccbbd18f8e8729d6232d1e2b062c225666ae` is merged, pushed, built,
+      deployed and verified; TS reference `df5f5746302cf02ff3d52fef33b58a3aa7b229db`.
+      Four reviews clear on unchanged integrated tree `5343a0e3`; native
+      race/vet/filesystem, 2,550 application and 166 active browser/API checks
+      passed across full/affected runs, with normal type/lint/docs/build hooks
+      and Node-absent Core-loss recovery. One read-only artifact/health/admission/
+      heartbeat/metrics/tools/diagnostics/asset proof passed. Original observations,
+      accepted receipts, settings/workflows and independent services were preserved.
+      [Ownership, checks and release proof](go-remaining-domains-handoff.md).
 - [ ] **M5.10** Remove the remaining application timers, reconnect
       loops and Node native-worker supervisors. Preserve directory/security/profile
       guards and provider outcomes identified by the push-delivery work.
@@ -605,6 +614,7 @@ release record; this document should remain a usable checklist.
 | M4.5 / M4 exit | Complete | `5a13d838` | Native race, application and browser checks | Retained native execution, queue supervision, publication and recovery |
 | M5.1–M5.7                   | Complete                                             | `d1b45643f` (M5.7)                                         | Four clean reviews on `c9de5e04`; native race/vet/filesystem, 2,589 application and 166 browser checks across full/affected runs; Node-unavailable Core-loss recovery | One artifact/health/admission/display/gallery/mobile/listener/asset proof; original guards and settled work preserved                        |
 | M5.8                 | Complete: terminal and desktop application hosting                              | `df1475283`                                                | Four clean reviews; native race/vet, 2,579 retained application and 166 browser checks across full/affected runs; normal hooks                                        | Exact artifact/health/admission/availability/asset proof; original observations and receipts preserved; task cleanup complete                                                                 |
+| M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
 

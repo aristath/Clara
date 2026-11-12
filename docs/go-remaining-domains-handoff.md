@@ -1,6 +1,8 @@
 # Remaining domain clients and observability
 
-M5.9 implementation is in progress. It is not yet released or marked complete.
+M5.9 is complete. Runtime release
+`e5a0ccbbd18f8e8729d6232d1e2b062c225666ae` is merged, pushed, built,
+deployed and verified on `clara.local` on 2026-11-12.
 Predecessor:
 `df5f5746302cf02ff3d52fef33b58a3aa7b229db`.
 
@@ -43,19 +45,26 @@ Workstation checks passed across full and affected runs: native Core, conversati
 settings and storage race checks; native vet and filesystem checks; 2,550 application
 checks and 166 active browser/API checks. One pre-existing browser/API check remains
 skipped. The source includes the concurrent assistant Redo release `b2670f7de`.
-Clean review sign-off, commit, deployment and cleanup remain pending.
+The final predecessor, isolated, holistic and simplification reviews found no
+issues on unchanged integrated tree `5343a0e3b824bc956b42d950487ca65dd916de63`.
+The normal commit hooks passed; the committed runtime tree matches that reviewed
+candidate.
 
-## Release requirements
+## Release proof
 
-Integrate current main, preserving subsequent work. Complete predecessor, isolated, holistic and simplification
-reviews on the same unchanged integrated candidate. Run the required workstation
-checks and normal hooks.
+The release includes concurrent chat-image grid and assistant Redo changes through
+`b2670f7de`. Production built the exact pushed revision in its execution toolbox;
+no automated tests or qualification workloads ran on the deployment host.
 
-Coordinate the release slot and follow the existing native public-admission drain.
-Do not stop live-run admission alone while public queued messages can still be
-accepted. Preserve current retained observations and completed/cancelled provider
-receipts using fresh release observations, not a previous milestone's snapshot.
+Native terminal/desktop admission paused on both owners. The handoff drained
+accepted work, froze new public queue roots and preserved pending notices without
+marking them complete or cancelling them to permit deployment. Original native
+observations and accepted receipts were restored before Core startup. Canonical
+data, configuration, customized workflows and independent services were preserved.
 
-Build and deploy the exact pushed revision. Perform one brief revision/artifact,
-health, affected-capability and served-asset verification, then stop runtime
-probing. Update this record and the roadmap only after release is verified.
+One brief read-only proof verified the running revision and artifacts, health,
+public/interactive admission, native heartbeat and telemetry, tool catalogue,
+MCP inspection, diagnostics and served assets. It started no model, tool or
+notification work. Runtime probing stopped after successful verification.
+
+This documentation closure requires no additional runtime restart.
