@@ -69,11 +69,11 @@ vi.mock("$lib/server/core/go-engine", async (importOriginal) => {
 				() => (coreRequest ? resolve("scripts/core-owner-client.mjs") : script()),
 			)
 			if (address?.path === "/_clara/domains") {
-				owner.rememberRoot(dirname(address.socketPath), dirname(dirname(script())))
+				const fixtureAppRoot = owner.rememberRoot(dirname(address.socketPath), dirname(dirname(script())))
 				query({
 					op: "_test_open_root",
 					_testRoot: dirname(address.socketPath),
-					appRoot: dirname(dirname(script())),
+					appRoot: fixtureAppRoot,
 				})
 			}
 			const prepare = (request: Record<string, unknown>) => {

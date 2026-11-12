@@ -4,7 +4,7 @@ import { once } from "node:events"
 import { createServer } from "node:http"
 import { join } from "node:path"
 import { expect, it } from "vitest"
-import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
+import { enableTestCoreEffects, restartTestCoreOwner, testCoreAppRoot } from "../../../server/test-core-owner"
 import { saveAssetBuffer, renameAsset, getAsset } from "../chat/assets"
 import { testChatFiles, fixtureSession, fixtureMessage } from "../chat/file-test-support"
 import { postUserNotification } from "../notifications/system-channel"
@@ -183,8 +183,8 @@ it("retains a sound loop's accepted startup through actual Core loss", async () 
 			messageId: 42,
 		})
 		expect(config).toMatchObject({
-			appRoot: process.cwd(),
-			audioConfigPath: join(process.cwd(), "data/audio.json"),
+			appRoot: testCoreAppRoot(CLARA_DIR),
+			audioConfigPath: join(testCoreAppRoot(CLARA_DIR), "data/audio.json"),
 		})
 		expect(settings).toMatchObject(await settingsMutation<DeviceSettings>("load-device"))
 		await restartTestCoreOwner()

@@ -41,7 +41,7 @@ func retainedWrite(input *j.Object) bool {
 		return input.Get("command") == "start" || input.Get("command") == "enqueue" || input.Get("command") == "cancel"
 	case "chat-background":
 		return input.Get("command") == "title" || input.Get("command") == "recall" || input.Get("command") == "preview-context"
-	case "automation-tool", "memory-write", "audio-application", "voice-command", "voice-focus", "sound-catalog", "sound-media":
+	case "media-processing-step", "automation-tool", "memory-write", "audio-application", "voice-command", "voice-focus", "sound-catalog", "sound-media":
 		return true
 	case "tool-invoke":
 		return true
@@ -58,6 +58,11 @@ func retainedWrite(input *j.Object) bool {
 			return true
 		}
 		return input.Get("op") == "scratchpad_write" || input.Get("op") == "scratchpad_json_write" || input.Get("op") == "write_file" || input.Get("op") == "finish_identity_edit"
+	case "playbook-definitions":
+		switch objectValue(input.Get("request")).Get("op") {
+		case "create", "delete", "writeFile", "createFile", "deleteFile", "updateMeta", "copy":
+			return true
+		}
 	case "settings":
 		switch input.Get("op") {
 		case "save-device", "save-editor", "set-subconscious", "save-user", "write-device", "publish":
@@ -123,11 +128,22 @@ func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *
 	}
 	// Orphan recovery uses the latest Go-authored continuation. A live caller
 	// may still be obtaining a lost preparation reply before it can retain it.
-	if input == nil || call.input.Get("domain") == "conversation-write" && objectValue(call.input.Get("request")).Get("command") == "recover" || call.input.Get("domain") == "display-application" || call.input.Get("domain") == "voice-focus" || call.input.Get("domain") == "voice-command" || call.input.Get("domain") == "audio-application" || call.input.Get("domain") == "memory-write" || call.input.Get("domain") == "tool-delivery" || call.input.Get("domain") == "chat-background" || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
+	if input == nil || call.domain == "media-processing-step" || call.domain == "playbook-definitions" || call.input.Get("domain") == "conversation-write" && objectValue(call.input.Get("request")).Get("command") == "recover" || call.input.Get("domain") == "display-application" || call.input.Get("domain") == "voice-focus" || call.input.Get("domain") == "voice-command" || call.input.Get("domain") == "audio-application" || call.input.Get("domain") == "memory-write" || call.input.Get("domain") == "tool-delivery" || call.input.Get("domain") == "chat-background" || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
 		// These native frames have no caller-authored outcomes or codecs. A
 		// lost preparation reply must resume the retained publication, even
 		// when the still-live caller only knows its earlier request.
 		input = call.input
+	}
+	// Direct identity/settings callers retain their prepared plan here before
+	// advancing it. Their orphan recovery uses this same path after caller loss.
+	if call.public && input.Get("localWrite") == true {
+		observations := j.New()
+		if call.domain == "playbook-definitions" {
+			observations.Set("definitionSources", wireObject(h.definitions.DefinitionSources()))
+		}
+		if err := h.rememberPublicWrite(h.done, call.user, input.Copy(), observations); err != nil {
+			return j.New("error", err.Error(), "next", input.Copy(), "delay", 250)
+		}
 	}
 	reply := h.privateCallContext(context.WithValue(h.done, advancingWriteKey{}, call), input)
 	call.reply = reply
@@ -227,6 +243,7 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
+	h.stopServiceStarts()
 	h.StopHeartbeat()
 	h.executionAdmission.Lock()
 	h.executionClosing.Store(true)

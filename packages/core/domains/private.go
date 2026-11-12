@@ -52,6 +52,40 @@ func (h *Handler) privateCallContext(ctx context.Context, input *j.Object) (repl
 // Native invocation resumes enter above; their internal application step uses
 // this same domain dispatcher without recursively starting another invocation.
 func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply *j.Object) {
+	if input.Get("domain") == "application-lifecycle" {
+		if input.Get("command") != "drain" {
+			return j.New("error", "Unknown lifecycle command")
+		}
+		return fileReply(true, h.Drain(ctx))
+	}
+	if input.Get("domain") == "media-processing-step" {
+		return h.mediaProcessingStep(ctx, input)
+	}
+	if input.Get("domain") == "media-codec" {
+		return h.mediaCodec(ctx, input)
+	}
+	if input.Get("domain") == "media-processing-cancel" {
+		return h.cancelMediaProcessing(ctx, input)
+	}
+	if input.Get("domain") == "media-processing" {
+		user, err := h.userID(stringValue(input.Get("user")))
+		if err != nil {
+			return mediaReply(nil, err)
+		}
+		q := h.mediaScope(user)
+		q["callId"] = input.Get("callId")
+		request := objectValue(input.Get("request"))
+		for _, name := range []string{"op", "id", "ids", "frame", "includeAudio", "filename", "data", "options"} {
+			if request.Has(name) {
+				q[name] = plainMedia(request.Get(name))
+			}
+		}
+		// This caller has already supplied its complete request. Disconnecting
+		// its observer leaves the native receipt alive; cancellation has its own
+		// control of that original frame.
+		value, err := h.processMedia(context.WithoutCancel(ctx), user, q)
+		return mediaReply(value, err).Merge(j.New("media", h.mediaCheckpoint()))
+	}
 	if input.Get("domain") == "memory-write" {
 		return h.memoryWrite(ctx, input)
 	}
@@ -118,7 +152,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 	}
 	if input.Get("domain") == "execution-host" {
 		// Full releases drain these native owners while their execution and
-		// publication listeners are still available. A Node-only stop does not.
+		// publication listeners are still available. Core replacement only detaches.
 		switch input.Get("command") {
 		case "quiesce-background":
 			h.StopHeartbeat()

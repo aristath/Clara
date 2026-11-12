@@ -179,7 +179,7 @@ func TestNativeCalendarReconcilesAcceptedWriteAfterCoreProcessLossWithoutNode(t 
 	start("execution", "--execution-provider")
 	physical := &url.URL{Scheme: "unix", Path: filepath.Join(root, ExecutionSocketName)}
 	pool := func(op string, fields *j.Object) (any, error) {
-		return CallLegacyEffect(t.Context(), physical, "", "contextProvider", "user-1", j.New("provider", "mcp-pool", "operation", op, "fields", fields))
+		return CallOwnerEffect(t.Context(), physical, "", "contextProvider", "user-1", j.New("provider", "mcp-pool", "operation", op, "fields", fields))
 	}
 	until(func() bool { _, err := pool("acquire", j.New("id", "fixture", "configs", configs)); return err == nil })
 	if _, err := pool("initial", j.New("id", "fixture")); err != nil {
@@ -204,7 +204,7 @@ func TestNativeCalendarReconcilesAcceptedWriteAfterCoreProcessLossWithoutNode(t 
 	until(func() bool {
 		// A successful status is retained in the existing checkpoint; no test-only
 		// synchronization route or alternate calendar implementation is involved.
-		value, err := CallLegacyEffect(t.Context(), physical, "", "domainObservations", "user-1", nil)
+		value, err := CallOwnerEffect(t.Context(), physical, "", "domainObservations", "user-1", nil)
 		if err != nil {
 			return false
 		}

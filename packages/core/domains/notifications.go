@@ -48,6 +48,9 @@ func (h *Handler) ConfigureNotifications(credentialPath string, authenticate con
 }
 
 func (h *Handler) notificationRuntime(ctx context.Context, command string) (value *j.Object, err error) {
+	if command == "start" && h.servicesStopped.Load() {
+		return nil, errors.New("Notification startup is paused while application shutdown completes")
+	}
 	if err := h.restoreObservations(ctx); err != nil {
 		return nil, err
 	}

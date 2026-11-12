@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ExternalContextPart, ImagePart } from "@clara/shared"
-import type { HttpBindings } from "@hono/node-server"
 import { getAsset, getAssetLocalPath, listAssets } from "$lib/server/chat/assets"
 import { mediaCatalog } from "$lib/server/chat/media-catalog"
 import { toWireMessages } from "$lib/server/chat/messages"
@@ -14,8 +13,6 @@ import { inspectWorkspaceFile } from "$lib/server/files/workspace"
 import { nativeMediaHTTP } from "../../../../media-http-test-support"
 const POST = ({ request }: { request: Request }) => nativeMediaHTTP(request)
 const readMedia = ({ request }: { request: Request }) => nativeMediaHTTP(request, true)
-import { createRequestCookies } from "../../../../cookies"
-import { withLocalServiceRequestMarker, PROXY_IDENTITY_HEADER } from "../../../../local-service-request"
 
 vi.mock("$lib/server/core/runtime-config", async (original) => {
 	const runtime = await original<typeof import("$lib/server/core/runtime-config")>()
@@ -166,57 +163,20 @@ describe("chat attachment upload API", () => {
 		const video = message.content.find((p) => "video_url" in p) as unknown as { video_url: { url: string } }
 		const url = new URL(video.video_url.url)
 		expect(url.searchParams.get("user")).toBe(user)
-		const local = withLocalServiceRequestMarker(
-			new Request(url, {
-				headers: {
-					[PROXY_IDENTITY_HEADER]: JSON.stringify({
-						userId: "inference-default",
-						authenticatedUserId: "",
-						serviceAuthenticated: true,
-						localService: true,
-					}),
-				},
-			}),
-			{ incoming: { socket: { remoteAddress: "127.0.0.1" } } } as unknown as HttpBindings,
-			true,
-		)
+		// Go's assembled auth/transport tests establish local provenance; this
+		// route fixture receives that trusted context directly.
 		const response = await runWithUserContext("inference-default", () =>
-			readMedia({ url, request: local, cookies: createRequestCookies(null) } as never),
+			nativeMediaHTTP(new Request(url), true, true),
 		)
 		expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes)
-		const remote = withLocalServiceRequestMarker(
-			new Request(url, { headers: { "x-clara-local-service-request": "1" } }),
-			{
-				incoming: { socket: { remoteAddress: "192.168.1.22" } },
-			} as unknown as HttpBindings,
-		)
 		await expect(
 			runWithUserContext("other-profile", () =>
-				readMedia({ url, request: remote, cookies: createRequestCookies(null) } as never),
+				nativeMediaHTTP(new Request(url, { headers: { "x-clara-local-service-request": "1" } }), true),
 			),
 		).rejects.toMatchObject({ status: 403 })
-		const browser = withLocalServiceRequestMarker(
-			new Request(url, {
-				headers: {
-					[PROXY_IDENTITY_HEADER]: JSON.stringify({
-						userId: "other-profile",
-						authenticatedUserId: "other-profile",
-						serviceAuthenticated: false,
-						localService: true,
-					}),
-					cookie: "clara_user=other-profile",
-				},
-			}),
-			{} as HttpBindings,
-			true,
-		)
 		await expect(
 			runWithUserContext("other-profile", () =>
-				readMedia({
-					url,
-					request: browser,
-					cookies: createRequestCookies("clara_user=other-profile"),
-				} as never),
+				nativeMediaHTTP(new Request(url, { headers: { cookie: "clara_user=other-profile" } }), true, true),
 			),
 		).rejects.toMatchObject({ status: 403 })
 	})

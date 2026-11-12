@@ -43,8 +43,8 @@ func (h *Handler) executionParentsSettled() bool {
 	if err != nil || len(runs) != 0 || len(h.nativeAgentWork()) != 0 {
 		return false
 	}
-	jobs, err := h.conversations.PendingJobHistory(nil)
-	if err != nil || len(jobs) != 0 {
+	pending, err := h.conversations.HasPendingExecution()
+	if err != nil || pending {
 		return false
 	}
 	if h.executionProfiles != nil {
@@ -75,21 +75,21 @@ func (h *Handler) playbookWorkSettled(ctx context.Context) (bool, error) {
 
 func (h *Handler) playbookQueueCall(ctx context.Context, input *j.Object) *j.Object {
 	command := stringValue(input.Get("command"))
-	if command == "resume-helper" {
-		return h.resumeLegacyHelper(ctx, input)
+	if command == "resume" {
+		return h.resumeExecution(ctx, input)
 	}
-	drainHost := stringValue(input.Get("helperHost"))
+	drainHost := stringValue(input.Get("executionHost"))
 	if command == "drain" {
 		// Finish admissions already crossing the boundary before freezing new
 		// public roots. Child callbacks keep using the live execution owner.
 		h.executionAdmission.Lock()
 		if drainHost != "" {
-			if err := h.verifyLegacyHelper(ctx, drainHost, false); err != nil {
+			if err := h.verifyExecutionHost(ctx, drainHost); err != nil {
 				h.executionAdmission.Unlock()
 				return fileReply(nil, err)
 			}
 		}
-		// A helper cannot turn an actual application shutdown into a reversible pause.
+		// A retained owner cannot turn application shutdown into a reversible pause.
 		if h.executionClosing.Load() || h.executionDraining.Load() && h.executionDrainHost == "" {
 			drainHost = ""
 		}
@@ -140,7 +140,7 @@ func (h *Handler) playbookQueueCall(ctx context.Context, input *j.Object) *j.Obj
 			current := h.executionDraining.Load() && h.executionDrainHost == drainHost
 			h.executionAdmission.RUnlock()
 			if !current {
-				return fileReply(nil, errors.New("Helper drain was superseded by its replacement"))
+				return fileReply(nil, errors.New("Execution drain was superseded by its replacement"))
 			}
 			q.mu.Lock()
 			idle := q.started && !q.pumping && q.lastError == nil
@@ -187,7 +187,7 @@ func (h *Handler) playbookQueueCall(ctx context.Context, input *j.Object) *j.Obj
 					h.executionAdmission.Lock()
 					if !h.executionDraining.Load() || h.executionDrainHost != drainHost {
 						h.executionAdmission.Unlock()
-						return fileReply(nil, errors.New("Helper drain was superseded by its replacement"))
+						return fileReply(nil, errors.New("Execution drain was superseded by its replacement"))
 					}
 					settled, err := h.playbookWorkSettled(ctx)
 					if err != nil || !settled || !h.executionParentsSettled() {

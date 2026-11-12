@@ -172,7 +172,7 @@ retained:
 	heartbeat(first.Process.Pid)
 	articleOwner := &url.URL{Scheme: "unix", Path: filepath.Join(root, ExecutionSocketName)}
 	articleStart := j.New("command", "start", "id", "original-article", "input", j.New("operation", "tool-effect", "job", j.New("id", "article-job", "callId", "article-call", "owner", j.New("userId", "user-1", "runId", "article-run")), "effect", j.New("kind", "url-summarizer", "baseURL", backend.URL, "body", j.New("url", "https://example.test/article", "includeContent", true))))
-	if _, err := CallLegacyEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", articleStart); err != nil {
+	if _, err := CallOwnerEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", articleStart); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -205,11 +205,11 @@ retained:
 		t.Fatal("accepted audio changed across process loss", string(j.Encode(result)), requests.Load())
 	}
 	heartbeat(replacement.Process.Pid)
-	article, err := CallLegacyEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", articleStart)
+	article, err := CallOwnerEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", articleStart)
 	if err != nil || obj(obj(obj(article).Get("value")).Get("body")).Get("summary") != "Original accepted article α🐾" || articleRequests.Load() != 1 {
 		t.Fatal("Article response was not retained through Core loss", article, err)
 	}
-	if _, err := CallLegacyEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", j.New("command", "ack", "id", "original-article", "receipt", obj(article).Get("receipt"))); err != nil {
+	if _, err := CallOwnerEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", j.New("command", "ack", "id", "original-article", "receipt", obj(article).Get("receipt"))); err != nil {
 		t.Fatal(err)
 	}
 	// Lose the terminal reply too: the earlier request still resolves to the
@@ -219,10 +219,10 @@ retained:
 		t.Fatal("lost terminal reply repeated accepted audio", replay, err, requests.Load())
 	}
 	owner := &url.URL{Scheme: "unix", Path: filepath.Join(root, ExecutionSocketName)}
-	if _, err := CallLegacyEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-audio")); err != nil {
+	if _, err := CallOwnerEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-audio")); err != nil {
 		t.Fatal(err)
 	}
-	physical, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "list"))
+	physical, err := CallOwnerEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "list"))
 	if err != nil {
 		t.Fatal("recovered audio left an unacknowledged physical receipt", physical, err)
 	}
@@ -279,7 +279,7 @@ elif name=='paplay':
 	config := j.New("appRoot", app, "audioConfigPath", filepath.Join(app, "data/audio.json"), "wakeRoot", programs)
 	sound := func(op string, fields ...any) *j.Object {
 		t.Helper()
-		value, err := CallLegacyEffect(t.Context(), owner, "", "sounds", "user-1", j.New("op", op, "config", config).Merge(j.New(fields...)))
+		value, err := CallOwnerEffect(t.Context(), owner, "", "sounds", "user-1", j.New("op", op, "config", config).Merge(j.New(fields...)))
 		if err != nil || obj(value).Has("error") {
 			t.Fatal(op, value, err)
 		}
@@ -308,7 +308,7 @@ elif name=='paplay':
 		}
 		time.Sleep(time.Millisecond)
 	}
-	state, err := CallLegacyEffect(t.Context(), owner, "", "audioState", "user-1", nil)
+	state, err := CallOwnerEffect(t.Context(), owner, "", "audioState", "user-1", nil)
 	if err != nil || obj(state).Get("active").(float64) <= 0 {
 		t.Fatal("blocked sound preparation appeared idle", state, err)
 	}
@@ -352,7 +352,7 @@ elif name=='paplay':
 	if err != nil || replay.Get("next") != nil || !j.DeepEqual(replay.Get("result"), result.Get("result")) || count("decodes") != 1 || count("plays") != 1 {
 		t.Fatal("lost sound reply repeated or changed playback", replay, err)
 	}
-	if _, err := CallLegacyEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-sound")); err != nil {
+	if _, err := CallOwnerEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-sound")); err != nil {
 		t.Fatal(err)
 	}
 	// The original phone cue shares this surviving native execution lifetime.
@@ -431,7 +431,7 @@ phoneRetained:
 	if err != nil || replay.Get("next") != nil || !j.DeepEqual(replay.Get("result"), result.Get("result")) || cues.Load() != 1 {
 		t.Fatal("Lost reply repeated phone cue", replay, err, cues.Load())
 	}
-	if _, err := CallLegacyEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-phone")); err != nil {
+	if _, err := CallOwnerEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-phone")); err != nil {
 		t.Fatal(err)
 	}
 	if err := current.Process.Signal(syscall.SIGTERM); err != nil {
@@ -454,7 +454,7 @@ phoneRetained:
 			t.Fatal(err)
 		}
 		id := "blocked-sound-" + mode
-		value, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "start", "id", id, "input", j.New("operation", "tool-effect", "job", j.New("owner", j.New("userId", "user-1")), "effect", j.New("kind", "sound", "method", "preview", "sequence", "laugh", "config", config))))
+		value, err := CallOwnerEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "start", "id", id, "input", j.New("operation", "tool-effect", "job", j.New("owner", j.New("userId", "user-1")), "effect", j.New("kind", "sound", "method", "preview", "sequence", "laugh", "config", config))))
 		if err != nil {
 			t.Fatal(value, err)
 		}
@@ -478,17 +478,17 @@ phoneRetained:
 			t.Fatal("blocked decoding prevented independent queries")
 		}
 		if mode == "cancel" {
-			if _, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "cancel", "id", id)); err != nil {
+			if _, err := CallOwnerEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "cancel", "id", id)); err != nil {
 				t.Fatal(err)
 			}
 			deadline = time.Now().Add(5 * time.Second)
 			for {
-				value, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "status", "id", id))
+				value, err := CallOwnerEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "status", "id", id))
 				if err == nil && obj(value).Get("status") == "done" {
 					if obj(value).Get("failure") == nil {
 						t.Fatal("cancelled decoding reported success", value)
 					}
-					if _, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "ack", "id", id, "receipt", obj(value).Get("receipt"))); err != nil {
+					if _, err := CallOwnerEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "ack", "id", id, "receipt", obj(value).Get("receipt"))); err != nil {
 						t.Fatal(err)
 					}
 					break

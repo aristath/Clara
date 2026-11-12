@@ -3,11 +3,9 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { Cookies } from "../http-kit"
-import type { ServerType } from "@hono/node-server"
 import { startTestGoHost } from "../../../server/test-go-host"
 vi.unmock("$lib/server/core/go-engine")
 let front: Awaited<ReturnType<typeof startTestGoHost>> | undefined
-let effects: ServerType | undefined
 
 let root: string
 const user = "login-test"
@@ -29,11 +27,6 @@ async function setup() {
 	const identity = await import("./identity-test-support")
 	const { domainTransport: identityQuery } = await import("./domain-client")
 	const auth = await import("./auth")
-	const { createAdaptorServer } = await import("@hono/node-server")
-	const { ownerEffect } = await import("../../../server/owner-effects")
-	const { listenPrivate } = await import("../../../server/private-listener")
-	effects = createAdaptorServer({ fetch: ownerEffect })
-	await listenPrivate(effects, join(root, "legacy-core.sock"))
 	front = await startTestGoHost(root)
 	const values = new Map<string, string>()
 	const cookies: Cookies = {
@@ -68,8 +61,6 @@ async function setup() {
 afterEach(async () => {
 	await front?.close()
 	front = undefined
-	await new Promise<void>((resolve) => (effects ? effects.close(() => resolve()) : resolve()))
-	effects = undefined
 	vi.restoreAllMocks()
 	vi.doUnmock("./paths.ts")
 	vi.resetModules()
@@ -98,11 +89,9 @@ it.each([false, true])(
 		let release!: () => void
 		const resumed = new Promise<void>((resolve) => (release = resolve))
 		let failures = 0,
-			owners = 0,
 			saved = false
 		vi.spyOn(identityQuery, "async").mockImplementation(async <T>(request: Record<string, unknown>): Promise<T> => {
 			const reply = await query<T>(request)
-			if (request.op === "mutate" && request.action === "seed") owners++
 			if (request.op === "publish" && (reply as { errno?: number }).errno === -13) {
 				failures++
 				if (queuedBeforeFailure && failures === 1) await resumed
@@ -121,7 +110,13 @@ it.each([false, true])(
 				return value
 			})
 			if (queuedBeforeFailure) {
-				await vi.waitFor(() => expect(owners).toBeGreaterThanOrEqual(1))
+				const { executionEffect } = await import("./execution-client")
+				await vi.waitFor(() => {
+					const state = executionEffect<{ active: Record<string, unknown>[] }>("domainObservations")
+					expect(state.active.some((frame) => frame.domain === "identity" && frame.action === "seed")).toBe(
+						true,
+					)
+				})
 				release()
 			}
 			await vi.waitFor(() => expect(response).toBeDefined())
@@ -169,10 +164,8 @@ it("waits for healthy queued work before first-login seeding", async () => {
 	let entered!: () => void, release!: () => void
 	const waiting = new Promise<void>((resolve) => (entered = resolve))
 	const resumed = new Promise<void>((resolve) => (release = resolve))
-	let owners = 0,
-		finished = false
+	let finished = false
 	vi.spyOn(identityQuery, "async").mockImplementation(async <T>(request: Record<string, unknown>): Promise<T> => {
-		if (request.op === "mutate" && request.action === "seed") owners++
 		if (request.op === "publish" && (request.plan as { target?: string }).target === "user") {
 			entered()
 			await resumed
@@ -186,7 +179,11 @@ it("waits for healthy queued work before first-login seeding", async () => {
 		return value
 	})
 	try {
-		await vi.waitFor(() => expect(owners).toBeGreaterThanOrEqual(1))
+		const { executionEffect } = await import("./execution-client")
+		await vi.waitFor(() => {
+			const state = executionEffect<{ active: Record<string, unknown>[] }>("domainObservations")
+			expect(state.active.some((frame) => frame.domain === "identity" && frame.action === "seed")).toBe(true)
+		})
 		expect(finished).toBe(false)
 		expect(identity.getIdentity("soul", user)).toBe("")
 	} finally {

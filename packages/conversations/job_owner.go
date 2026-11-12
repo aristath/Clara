@@ -38,10 +38,41 @@ func (o *Owner) jobCallLocked(request *Object) *Object {
 func (o *Owner) PendingJobHistory(roots []string) ([]any, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	protected, seen := []any{}, map[string]bool{}
+	err := o.pendingJobs(roots, func(job *Object) {
+		owner := obj(job.Get("owner"))
+		ids := append([]any{job.Get("id"), owner.Get("runId"), owner.Get("parentJobId")}, arr(job.Get("callOutcomeIds"))...)
+		for _, value := range ids {
+			if id := str(value); id != "" && !seen[id] {
+				protected, seen[id] = append(protected, id), true
+			}
+		}
+	})
+	return protected, err
+}
+
+// Dormant completion notices stay in canonical history until a conversation
+// consumes them. They own no execution, and must not prevent an idle handover.
+// Missing inventories and notices with active deliveries still block drain.
+func (o *Owner) HasPendingExecution() (bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	pending := false
+	err := o.pendingJobs(nil, func(job *Object) {
+		event := obj(job.Get("event"))
+		dormant := job.Get("name") == completionNotice && job.Get("status") == "pending" &&
+			slices.Contains([]any{"resume", "failure"}, event.Get("kind")) && slices.Contains([]any{"queued", "done"}, event.Get("status")) &&
+			len(arr(job.Get("resources"))) == 0 && len(arr(job.Get("dependencies"))) == 0 && len(arr(job.Get("external"))) == 0
+		pending = pending || !dormant
+	})
+	return pending, err
+}
+
+// Caller holds o.mu. Complete the same guarded inventory for retention and drain.
+func (o *Owner) pendingJobs(roots []string, visit func(*Object)) error {
 	if roots == nil {
 		roots = o.jobs.Keys()
 	}
-	protected, seen := []any{}, map[string]bool{}
 	for _, root := range roots {
 		query := func(method string, args ...any) (any, error) {
 			reply := o.jobCallLocked(New("root", root, "method", method, "args", args, "now", float64(time.Now().UnixMilli())))
@@ -50,31 +81,22 @@ func (o *Owner) PendingJobHistory(roots []string) ([]any, error) {
 			}
 			return reply.Get("value"), nil
 		}
-		// Re-read known rows before the final inventory gate so restored files
-		// can repair earlier failed reads without weakening completeness checks.
 		value, err := query("files.list", []any{"queued", "running", "pending"})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		jobs, ok := value.([]any)
 		if !ok {
-			return nil, jobStorage("Pending tool-job inventory is unavailable")
+			return jobStorage("Pending tool-job inventory is unavailable")
 		}
 		for _, value := range jobs {
-			job := obj(value)
-			owner := obj(job.Get("owner"))
-			ids := append([]any{job.Get("id"), owner.Get("runId"), owner.Get("parentJobId")}, arr(job.Get("callOutcomeIds"))...)
-			for _, value := range ids {
-				if id := str(value); id != "" && !seen[id] {
-					protected, seen[id] = append(protected, id), true
-				}
-			}
+			visit(obj(value))
 		}
 		if _, err := query("files.requireInventory"); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return protected, nil
+	return nil
 }
 
 // Accepted action guards travel with the existing opaque owner checkpoint.

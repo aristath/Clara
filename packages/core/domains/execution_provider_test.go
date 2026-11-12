@@ -17,7 +17,7 @@ func TestExecutionProviderDoesNotReplayAnUncertainApplicationLeaf(t *testing.T) 
 			provider := NewExecutionProvider(t.TempDir(), func(_ context.Context, action, user string, input any) (any, error) {
 				calls++
 				q := objectValue(input)
-				if action != "physicalLeaf" || user != "user-1" || !strings.HasSuffix(stringValue(q.Get("physicalId")), ":original") {
+				if action != "mediaCodec" || user != "user-1" || !strings.HasSuffix(stringValue(q.Get("physicalId")), ":original") {
 					t.Error("leaf acquired another provider or lost its identity", action, user, string(j.Encode(q)))
 				}
 				if malformed {

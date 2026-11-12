@@ -25,14 +25,15 @@ type compactEntry struct {
 }
 
 type chatCompactor struct {
-	h        *Handler
-	ctx      context.Context
-	cancel   context.CancelFunc
-	mu       sync.Mutex
-	pending  []compactEntry
-	running  chan struct{}
-	active   *compactEntry
-	loopDone chan struct{}
+	h         *Handler
+	ctx       context.Context
+	cancel    context.CancelFunc
+	mu        sync.Mutex
+	pending   []compactEntry
+	running   chan struct{}
+	active    *compactEntry
+	loopDone  chan struct{}
+	quiescing bool
 }
 
 func newChatCompactor(h *Handler) *chatCompactor {
@@ -64,7 +65,7 @@ func (c *chatCompactor) schedule(entry compactEntry) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.ctx.Err() != nil {
+	if c.ctx.Err() != nil || c.quiescing && entry.record == nil {
 		return nil
 	}
 	for i, pending := range c.pending {
@@ -106,7 +107,10 @@ func (c *chatCompactor) tick(now int64) error {
 	}
 	index := -1
 	for i, entry := range c.pending {
-		if entry.due <= now && (index < 0 || entry.priority) {
+		if c.quiescing && entry.record == nil {
+			continue
+		}
+		if (entry.due <= now || c.quiescing && entry.record != nil) && (index < 0 || entry.priority) {
 			index = i
 			if entry.priority {
 				break

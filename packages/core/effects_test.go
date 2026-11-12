@@ -14,7 +14,7 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestLegacyEffectRetainsSpecialNumbersInBothDirections(t *testing.T) {
+func TestOwnerEffectRetainsSpecialNumbersInBothDirections(t *testing.T) {
 	socket := filepath.Join(t.TempDir(), "effects.sock")
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
@@ -48,7 +48,7 @@ func TestLegacyEffectRetainsSpecialNumbersInBothDirections(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	args := j.New("values", []any{math.NaN(), math.Inf(1), math.Inf(-1), math.Copysign(0, -1)}, "numbers", []any{"literal metadata"})
-	value, err := CallLegacyEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", "domainObservations", "user-1", args)
+	value, err := CallOwnerEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", "domainObservations", "user-1", args)
 	if err != nil {
 		t.Fatal(err)
 	}

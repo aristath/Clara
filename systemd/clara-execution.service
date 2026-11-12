@@ -2,7 +2,7 @@
 Description=Clara retained native execution owner
 After=clara-box.service self-update.service
 Requires=clara-box.service
-Before=clara.service clara-legacy-core.service
+Before=clara.service
 
 [Service]
 Type=simple

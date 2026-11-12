@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	media "github.com/aristath/go-media"
@@ -58,31 +56,16 @@ func (h *Handler) assetDataURL(ctx context.Context, user string, scope media.Rec
 	}
 	url := ""
 	if convert == true {
-		// Existing Node host keeps codec admission/cancellation until M3.4.
-		// It calls back into this SAME media owner, never a second catalogue.
-		if err := h.rememberObservations(context.WithoutCancel(ctx)); err != nil {
-			return "", err
-		}
 		q := media.Record{}
 		for name, value := range scope {
 			q[name] = value
 		}
 		q["op"] = "image-data-url"
-		value, err := h.callback(ctx, "mediaProcessing", user, orderedMedia(q))
+		value, err := h.processMedia(ctx, user, q)
 		if err != nil {
 			return "", err
 		}
-		reply := objectValue(value)
-		if reply.Get("error") != nil {
-			if reply.Get("code") == "UNSUPPORTED_IMAGE_FORMAT" {
-				return "", media.NewUnsupportedImageFormatError(stringValue(reply.Get("error")))
-			}
-			if reply.Get("errno") == float64(-2) || reply.Get("code") == "ASSET_NOT_FOUND" || reply.Get("code") == "ENOENT" {
-				return "", fmt.Errorf("%s: %w", stringValue(reply.Get("error")), os.ErrNotExist)
-			}
-			return "", errors.New(stringValue(reply.Get("error")))
-		}
-		url = stringValue(reply.Get("result"))
+		url = stringValue(value)
 		if !strings.HasPrefix(url, "data:") {
 			return "", errors.New("Media conversion returned no model image")
 		}

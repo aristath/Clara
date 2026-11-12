@@ -45,7 +45,7 @@ func TestApplicationCompositionUsesNativeDomainsAndTrustedProfileContext(t *test
 	if err := os.WriteFile(filepath.Join(appRoot, "data/runtime.json"), []byte(`{"services":{"ttsBaseUrl":"http://fixture"},"media":{"ttsTimeoutMs":5000},"audio":{"wakeRoot":"wake"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	application := NewApplication(root, appRoot, "user-1", credential(t), upstream, upstream)
+	application := NewApplication(root, appRoot, "user-1", credential(t), upstream)
 	defer application.Close()
 	if reply := application.authentication.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John")})); reply.Has("error") {
 		t.Fatal(reply.Get("error"))
@@ -67,7 +67,7 @@ func TestApplicationCompositionUsesNativeDomainsAndTrustedProfileContext(t *test
 	if anonymous := nativeRequest(application, "GET", "/api/settings", "", ""); anonymous.Code != 401 {
 		t.Fatal("domain bypassed authentication", anonymous.Code)
 	}
-	if encoded := nativeRequest(application, "GET", "/api%2Fsettings", "", cookie); encoded.Code != 502 || forwarded.Load() != 1 {
+	if encoded := nativeRequest(application, "GET", "/api%2Fsettings", "", cookie); encoded.Code != 404 || forwarded.Load() != 0 {
 		t.Fatal("encoded fixed prefix became a native settings route", encoded.Code, forwarded.Load())
 	}
 	private, err := ListenOwnerSocket(filepath.Join(root, OwnerSocketName))
@@ -103,8 +103,8 @@ func TestApplicationCompositionUsesNativeDomainsAndTrustedProfileContext(t *test
 			input = next
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(root, "scratchpad/user-1/notes"))
-	if err != nil || string(data) != "once" || forwarded.Load() != 1 {
+	data, err := os.ReadFile(filepath.Join(root, "scratchpad/ari/notes"))
+	if err != nil || string(data) != "once" || forwarded.Load() != 0 {
 		t.Fatalf("native domain dispatch failed or fell through: %q %v, forwarded %d", data, err, forwarded.Load())
 	}
 }

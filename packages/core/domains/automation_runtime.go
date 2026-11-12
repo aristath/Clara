@@ -30,7 +30,7 @@ func (h *Handler) rawAutomationScope(user string) *j.Object {
 
 func (h *Handler) StartAutomations() {
 	h.automationMu.Lock()
-	if h.automationService != nil {
+	if h.automationService != nil || h.done.Err() != nil || h.servicesStopped.Load() {
 		h.automationMu.Unlock()
 		return
 	}

@@ -198,7 +198,7 @@ if(!selected.ok)throw new Error(selected.text);const nested=await runPlaybook("b
 	call := func(action string, args any) (*j.Object, error) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		value, err := CallLegacyEffect(ctx, endpoint, "", action, "user-1", args)
+		value, err := CallOwnerEffect(ctx, endpoint, "", action, "user-1", args)
 		return obj(value), err
 	}
 	until(func() bool {
@@ -331,9 +331,9 @@ if(!selected.ok)throw new Error(selected.text);const nested=await runPlaybook("b
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
-			pending, err := CallLegacyEffect(ctx, endpoint, "", "domainObservations", "user-1", nil)
+			pending, err := CallOwnerEffect(ctx, endpoint, "", "domainObservations", "user-1", nil)
 			t.Log("generation pending", err, string(j.Encode(pending)))
-			work, err := CallLegacyEffect(ctx, endpoint, "", "playbookRuntime", "user-1", j.New("method", "listPlaybookRuns", "args", []any{float64(20)}))
+			work, err := CallOwnerEffect(ctx, endpoint, "", "playbookRuntime", "user-1", j.New("method", "listPlaybookRuns", "args", []any{float64(20)}))
 			t.Log("generation runs", err, string(j.Encode(work)))
 		})
 	}
@@ -343,7 +343,7 @@ if(!selected.ok)throw new Error(selected.text);const nested=await runPlaybook("b
 		// that child's durable completion before waiting for its parent, using
 		// the same bounded wait for each actual execution boundary.
 		until(func() bool {
-			value, err := CallLegacyEffect(t.Context(), endpoint, "", "playbookRuntime", "user-1", j.New("method", "listPlaybookRuns", "args", []any{float64(20)}))
+			value, err := CallOwnerEffect(t.Context(), endpoint, "", "playbookRuntime", "user-1", j.New("method", "listPlaybookRuns", "args", []any{float64(20)}))
 			if err != nil {
 				return false
 			}

@@ -37,16 +37,16 @@ effects out of legacy Core.
 
 Inspect effective service units, not just tracked templates.
 
-[index.ts](../src/server/index.ts) establishes telemetry and starts
-[runtime.ts](../src/server/runtime.ts), which attaches Hono, body handling and
+`src/server/index.ts` (retired by [native lifecycle](go-lifecycle-handoff.md)) establishes telemetry and starts
+`src/server/runtime.ts` (retired by [native lifecycle](go-lifecycle-handoff.md)), which attaches Hono, body handling and
 the predecessor WebSocket hosts (now retired by M5.8), then calls
-[startup.ts](../src/server/startup.ts). The startup list owns exactly one instance
+`src/server/startup.ts` (retired by [native lifecycle](go-lifecycle-handoff.md)). The startup list owns exactly one instance
 of push delivery, tool jobs, media cleanup, chat queue/compaction, memory recall, voice/breathing, activity/MCP, autonomy, inner voice, follow-ups,
 automation/event delivery, calendar sync, SOUL, playbook queue/cleanup and mobile
 access. Every one stays there in M1.
 
 Shutdown stops admissions/supervisors before awaiting workers and integrations.
-[shutdown.ts](../src/server/shutdown.ts) gives Core 25 seconds within the unit's
+`src/server/shutdown.ts` (retired by [native lifecycle](go-lifecycle-handoff.md)) gives Core 25 seconds within the unit's
 30-second stop timeout. Keep the established drain/recovery behavior; an operator
 release still waits for useful live work rather than relying on that deadline.
 
@@ -111,7 +111,7 @@ new public domain API is needed for this first handoff.
 
 ### Preserve provenance without granting service authority
 
-[Current HTTP middleware](../src/server/app.ts) resolves cookie identity first,
+`src/server/app.ts` (retired by [native lifecycle](go-lifecycle-handoff.md)) resolves cookie identity first,
 then an authenticated service user, then the existing fallback profile. Only a
 real service token or the socket-derived marker for `/api/playbook-queue`,
 `/api/memory/*`, `/api/chat/media` permits service admission. A plain loopback

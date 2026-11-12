@@ -44,7 +44,7 @@ func TestMediaApplicationOwnsUploadsRangesAndTrustedProfileAccess(t *testing.T) 
 	defer legacy.Close()
 	upstream, _ := url.Parse(legacy.URL)
 	root := t.TempDir()
-	app := NewApplication(root, t.TempDir(), "user-1", credential(t), upstream, upstream)
+	app := NewApplication(root, t.TempDir(), "user-1", credential(t), upstream)
 	defer app.Close()
 	if reply := app.authentication.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John"), j.New("id", "user-2", "label", "Mary")})); reply.Has("error") {
 		t.Fatal(reply.Get("error"))

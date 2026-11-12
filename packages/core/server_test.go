@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -33,7 +32,7 @@ func TestStreamsFlushBeforeCompletionAndDisconnectDetaches(t *testing.T) {
 	release := make(chan struct{})
 	detached := make(chan struct{})
 	var once sync.Once
-	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		_, _ = io.WriteString(w, "first\n")
 		w.(http.Flusher).Flush()
@@ -43,10 +42,9 @@ func TestStreamsFlushBeforeCompletionAndDisconnectDetaches(t *testing.T) {
 		case <-r.Context().Done():
 			close(detached)
 		}
-	}))
-	t.Cleanup(backend.Close)
+	})
 	t.Cleanup(func() { once.Do(func() { close(release) }) })
-	_, base := startHost(t, legacy(t, backend, credential(t)))
+	_, base := startHost(t, handler)
 	client := &http.Client{Timeout: 3 * time.Second}
 	response, err := client.Get(base + "/api/runs/saved/stream")
 	if err != nil {
@@ -65,28 +63,25 @@ func TestStreamsFlushBeforeCompletionAndDisconnectDetaches(t *testing.T) {
 	}
 }
 
-func TestShutdownClosesEveryUpgradeWithoutStoppingLegacy(t *testing.T) {
+func TestShutdownClosesEveryTrackedUpgrade(t *testing.T) {
 	for _, path := range []string{"/api/live/ws", "/api/terminal/ws", "/api/desktop/ws"} {
 		t.Run(path, func(t *testing.T) {
 			closed := make(chan struct{})
-			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/api/health" {
-					_, _ = io.WriteString(w, "legacy still alive")
-					return
-				}
-				conn, rw, err := w.(http.Hijacker).Hijack()
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				connection, stream, err := w.(http.Hijacker).Hijack()
 				if err != nil {
 					t.Error(err)
 					return
 				}
-				defer conn.Close()
+				defer connection.Close()
 				defer close(closed)
-				_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
-				_ = rw.Flush()
-				_, _ = io.Copy(conn, conn)
-			}))
-			t.Cleanup(backend.Close)
-			host, base := startHost(t, legacy(t, backend, credential(t)))
+				stop := context.AfterFunc(r.Context(), func() { connection.Close() })
+				defer stop()
+				_, _ = stream.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
+				_ = stream.Flush()
+				_, _ = io.Copy(connection, connection)
+			})
+			host, base := startHost(t, handler)
 			r, _ := http.NewRequest("GET", base+path, nil)
 			r.Header.Set("Connection", "Upgrade")
 			r.Header.Set("Upgrade", "websocket")
@@ -128,15 +123,7 @@ func TestShutdownClosesEveryUpgradeWithoutStoppingLegacy(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("Go shutdown left upstream tunnel open")
 			}
-			response, err = client.Get(backend.URL + "/api/health")
-			if err != nil {
-				t.Fatal("Go shutdown stopped the legacy owner", err)
-			}
-			body, _ := io.ReadAll(response.Body)
-			_ = response.Body.Close()
-			if !strings.Contains(string(body), "still alive") {
-				t.Fatal(string(body))
-			}
+
 		})
 	}
 }

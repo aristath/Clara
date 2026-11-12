@@ -14,7 +14,7 @@ import (
 	"golang.org/x/text/language"
 )
 
-func (h *Handler) toolPlaybooks(q *j.Object) ([]any, error) {
+func (h *Handler) playbookEntries(q *j.Object) ([]any, error) {
 	if err := h.definitions.ObserveDefinitionSources(objectValue(q.Get("definitionSources"))); err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func (h *Handler) toolPlaybooks(q *j.Object) ([]any, error) {
 		}
 		return order.CompareString(stringValue(a.Get("id")), stringValue(b.Get("id"))) < 0
 	})
-	return entries, nil
+	return entries, order.Err()
 }
 
 func (h *Handler) toolPlaybook(q *j.Object, name string) (*j.Object, error) {
@@ -50,7 +50,7 @@ func (h *Handler) toolPlaybook(q *j.Object, name string) (*j.Object, error) {
 	if needle == "" {
 		return nil, nil
 	}
-	entries, err := h.toolPlaybooks(q)
+	entries, err := h.playbookEntries(q)
 	if err != nil {
 		return nil, err
 	}

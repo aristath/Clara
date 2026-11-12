@@ -55,19 +55,36 @@ func TestCoreClockHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer private.Close()
-	legacy := &url.URL{Scheme: "unix", Path: filepath.Join(root, LegacySocketName)}
 	appRoot, err := filepath.Abs(".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	execution := &url.URL{Scheme: "unix", Path: filepath.Join(root, ExecutionSocketName)}
-	application := NewApplication(root, appRoot, config.DefaultUser, filepath.Join(root, "shared/service-auth.json"), legacy, execution)
+	application := NewApplication(root, appRoot, config.DefaultUser, filepath.Join(root, "shared/service-auth.json"), execution)
 	defer application.Close()
 	app := application.authentication
 	var offset atomic.Int64
 	app.clock = func() time.Time { return time.Now().Add(time.Duration(offset.Load()) * time.Millisecond) }
 	var server *Server
 	server = NewServer(config.Address, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/wrapper-file-test" || r.URL.Path == "/wrapper-file-test/download" {
+			app.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/wrapper-file-test/download" {
+					w.Header().Set("Content-Type", "text/plain")
+					w.Header().Set("Content-Disposition", `attachment; filename="wrapper-http.txt"`)
+					_, _ = w.Write([]byte("Exact fixture download\n"))
+					return
+				}
+				body, err := storage.ReadFile(filepath.Join(appRoot, "wrapper-file-fixture.html"))
+				if err != nil {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = w.Write(body)
+			})).ServeHTTP(w, r)
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == "/_test/sockets" {
 			var input struct {
 				Open bool `json:"open"`

@@ -40,18 +40,23 @@ func TestAudioPublicationPreservesDeletionAcrossTheRealApplicationTransport(t *t
 	owner.Start()
 	defer owner.Close()
 	endpoint := &url.URL{Scheme: "unix", Path: path}
-	_, err = CallExecutionApplication(t.Context(), endpoint, nil, "", "audioPublication", "user-1", j.New("id", "original-capture", "path", "original.wav"))
+	_, err = CallExecutionApplication(t.Context(), endpoint, "audioPublication", "user-1", j.New("id", "original-capture", "path", "original.wav"))
 	if !errors.Is(err, media.ErrPublicationDeleted) {
 		t.Fatal("deleted capture would be republished or retried forever", err)
 	}
 }
 
-func TestPhysicalLeafCancellationKeepsTheOriginalLateResponse(t *testing.T) {
+func TestNativeCodecCancellationKeepsTheOriginalLateResponse(t *testing.T) {
 	entered, firstCancel, cancelled, returned := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var actions, controls atomic.Int32
 	var admitted atomic.Bool
 	var firstOnce, returnedOnce sync.Once
-	legacy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	socketPath := filepath.Join(t.TempDir(), "codec.sock")
+	listener, err := ListenOwnerSocket(socketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var data bytes.Buffer
 		_, _ = data.ReadFrom(r.Body)
 		value, err := j.Decode(data.Bytes())
@@ -60,12 +65,12 @@ func TestPhysicalLeafCancellationKeepsTheOriginalLateResponse(t *testing.T) {
 			return
 		}
 		q := obj(value)
-		args := obj(q.Get("args"))
-		if q.Get("userId") != "user-1" || args.Get("physicalId") != "original-leaf" {
+		args := q
+		if q.Get("user") != "user-1" || args.Get("physicalId") != "original-leaf" {
 			t.Error("leaf control identity changed", string(j.Encode(q)))
 		}
-		switch q.Get("action") {
-		case "physicalLeaf":
+		switch q.Get("command") {
+		case "start":
 			actions.Add(1)
 			close(entered)
 			<-firstCancel
@@ -75,27 +80,30 @@ func TestPhysicalLeafCancellationKeepsTheOriginalLateResponse(t *testing.T) {
 				t.Error("cancellation discarded the original response connection")
 			}
 			authJSON(w, 200, j.New("value", j.New("value", j.New("accepted", "late α🐾"))))
-		case "physicalLeafCancel":
-			if args.Get("shutdown") != true {
+		case "cancel":
+			if q.Get("shutdown") != true {
 				t.Error("shutdown reason was not preserved")
 			}
 			if controls.Add(1) == 1 {
-				authJSON(w, 200, j.New("value", false))
+				authJSON(w, 200, j.New("value", j.New("result", false)))
 				firstOnce.Do(func() { close(firstCancel) })
 				return
 			}
 			if !admitted.Load() {
 				t.Error("controller retry overtook original admission")
 			}
-			authJSON(w, 200, j.New("value", true))
+			authJSON(w, 200, j.New("value", j.New("result", true)))
 			close(cancelled)
 		default:
 			t.Error("unexpected leaf action", q.Get("action"))
 		}
 	}))
-	defer legacy.Close()
+	owner.Listener.Close()
+	owner.Listener = listener
+	owner.Start()
+	defer owner.Close()
 	defer func() { firstOnce.Do(func() { close(firstCancel) }); returnedOnce.Do(func() { close(returned) }) }()
-	endpoint, _ := url.Parse(legacy.URL)
+	endpoint := &url.URL{Scheme: "unix", Path: socketPath}
 	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
 	type outcome struct {
@@ -104,7 +112,7 @@ func TestPhysicalLeafCancellationKeepsTheOriginalLateResponse(t *testing.T) {
 	}
 	completed := make(chan outcome, 1)
 	go func() {
-		value, err := callPhysicalLeaf(ctx, endpoint, credential(t), "user-1", j.New("physicalId", "original-leaf"))
+		value, err := callMediaCodec(ctx, endpoint, "user-1", j.New("physicalId", "original-leaf"))
 		completed <- outcome{value, err}
 	}()
 	select {
@@ -201,7 +209,7 @@ func TestExecutionProviderProcessDrainsAcceptedWorkAndReceiptsWithoutNode(t *tes
 	query := func(user string, args *j.Object) (*j.Object, error) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		value, err := CallLegacyEffect(ctx, endpoint, "", "jobProvider", user, args)
+		value, err := CallOwnerEffect(ctx, endpoint, "", "jobProvider", user, args)
 		reply, _ := value.(*j.Object)
 		return reply, err
 	}

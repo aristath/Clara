@@ -17,16 +17,11 @@ import (
 )
 
 func TestNativePlaybookDrainWaitsForAcceptedChatToLaunchItsLaterPlaybook(t *testing.T) {
-	for _, replaceHelper := range []bool{false, true} {
-		t.Run(fmt.Sprintf("replacement=%v", replaceHelper), func(t *testing.T) {
+	for _, reversible := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reversible=%v", reversible), func(t *testing.T) {
 
 			h, provider, directory := nativeManualFixture(t, `require("node:fs").appendFileSync(playbook.dir+"/accepted","x");await finish({ok:true,text:"Original useful child α🐾"});`)
-			var helper atomic.Pointer[j.Object]
-			helper.Store(j.New("host", "old", "ready", true))
 			provider.effect = func(ctx context.Context, action, _ string, input any) (any, error) {
-				if action == "contextProvider" && objectValue(input).Get("provider") == "legacy-lifecycle" {
-					return helper.Load(), nil
-				}
 				if action == "executionPlaybook" {
 					return h.privateDomainCall(ctx, objectValue(input)), nil
 				}
@@ -93,11 +88,11 @@ func TestNativePlaybookDrainWaitsForAcceptedChatToLaunchItsLaterPlaybook(t *test
 			}
 			chatID := stringValue(objectValue(running[0]).Get("id"))
 			drained := make(chan *j.Object, 1)
-			helperHost := ""
-			if replaceHelper {
-				helperHost = "old"
+			host := ""
+			if reversible {
+				host = provider.id
 			}
-			go func() { drained <- h.playbookQueueCall(ctx, j.New("command", "drain", "helperHost", helperHost)) }()
+			go func() { drained <- h.playbookQueueCall(ctx, j.New("command", "drain", "executionHost", host)) }()
 			for !h.executionDraining.Load() && ctx.Err() == nil {
 				time.Sleep(time.Millisecond)
 			}
@@ -121,10 +116,9 @@ func TestNativePlaybookDrainWaitsForAcceptedChatToLaunchItsLaterPlaybook(t *test
 					t.Fatal("legacy admission bypassed native drain", string(j.Encode(input)), string(j.Encode(reply)))
 				}
 			}
-			if replaceHelper {
-				helper.Store(j.New("host", "new", "ready", true))
-				if reply := h.resumeLegacyHelper(ctx, j.New("helperHost", "new")); reply.Has("error") {
-					t.Fatal("ready replacement did not resume accepted work", reply)
+			if reversible {
+				if reply := h.resumeExecution(ctx, j.New("executionHost", provider.id)); !reply.Has("error") {
+					t.Fatal("Resume interrupted an unfinished drain", reply)
 				}
 			}
 			finish()
@@ -133,8 +127,8 @@ func TestNativePlaybookDrainWaitsForAcceptedChatToLaunchItsLaterPlaybook(t *test
 			}
 			select {
 			case reply := <-drained:
-				if reply.Has("error") != replaceHelper {
-					t.Fatal("drain was not completed or superseded as expected", string(j.Encode(reply)))
+				if reply.Has("error") {
+					t.Fatal("drain did not finish its accepted child", string(j.Encode(reply)))
 				}
 			case <-ctx.Done():
 				t.Fatal("accepted child was stranded", nativePlaybookPendingCalls(provider))

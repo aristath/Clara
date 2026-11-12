@@ -487,6 +487,7 @@ timers only after their effect endpoints and state owners are ready.
 - [ ] **M5.10** Remove the remaining application timers, reconnect
       loops and Node native-worker supervisors. Preserve directory/security/profile
       guards and provider outcomes identified by the push-delivery work.
+      Implementation and qualification in progress; reference `0a099f6d721d214ab79f74bc0721b487dc9f610d`.
 
 Exit: all recurring and device work is Go-hosted. Node no longer owns a timer,
 provider callback, hardware resource, native-worker supervisor or application stream.

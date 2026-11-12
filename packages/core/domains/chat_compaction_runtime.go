@@ -35,10 +35,11 @@ func (h *Handler) compactionCheckpoint() *j.Object {
 func (h *Handler) startCompactor(observation *j.Object) {
 	h.compactionMu.Lock()
 	defer h.compactionMu.Unlock()
-	if h.compactor != nil || h.done.Err() != nil {
+	if h.compactor != nil || h.done.Err() != nil || h.servicesStopped.Load() && observation == nil {
 		return
 	}
 	c := newChatCompactor(h)
+	c.quiescing = h.servicesStopped.Load()
 	for _, value := range values(observation.Get("entries")) {
 		entry := objectValue(value)
 		// Finish publishing already accepted summaries, but do not resume
@@ -78,6 +79,46 @@ func (h *Handler) startCompactor(observation *j.Object) {
 			}
 		}
 	}()
+}
+
+// Stop choosing speculative inference, then finish the already accepted result
+// and its canonical publication before removing this owner from the checkpoint.
+func (h *Handler) drainCompactor(ctx context.Context) error {
+	h.compactionMu.Lock()
+	c := h.compactor
+	h.compactionMu.Unlock()
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	c.quiescing = true
+	c.mu.Unlock()
+	for {
+		c.mu.Lock()
+		running := c.running
+		pending := false
+		for _, entry := range c.pending {
+			pending = pending || entry.record != nil
+		}
+		c.mu.Unlock()
+		if running == nil && !pending {
+			return nil
+		}
+		if running != nil {
+			select {
+			case <-running:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			continue
+		}
+		if err := c.tick(time.Now().UnixMilli()); err != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err := executionPause(ctx, 25*time.Millisecond, nil); err != nil {
+			return ctx.Err()
+		}
+	}
 }
 
 func (h *Handler) stopCompactor() {

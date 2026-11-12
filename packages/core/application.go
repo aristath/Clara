@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/aristath/Clara/packages/core/domains"
 )
@@ -21,13 +22,13 @@ type Application struct {
 	domains        *domains.Handler
 }
 
-func NewApplication(root, appRoot, defaultUser, credential string, legacy, execution *url.URL) *Application {
-	authentication := NewAuthApplication(root, defaultUser, credential, legacy, execution)
+func NewApplication(root, appRoot, defaultUser, credential string, execution *url.URL) *Application {
+	authentication := NewAuthApplication(root, defaultUser, credential, execution)
 	domain := domains.New(root, appRoot, defaultUser, func(ctx context.Context, action, user string, args any) (any, error) {
 		if NativeExecutionEffect(action, args) {
-			return CallLegacyEffect(ctx, execution, credential, action, user, args)
+			return CallOwnerEffect(ctx, execution, credential, action, user, args)
 		}
-		return CallLegacyEffect(ctx, legacy, credential, action, user, args)
+		return nil, errors.New("Unknown native execution effect: " + action)
 	})
 	home, _ := os.UserHomeDir()
 	domain.ConfigureNotifications(filepath.Join(home, ".config/clara/firebase-service-account.json"), func(ctx context.Context, op string, fields *j.Object) (*j.Object, error) {
@@ -57,15 +58,22 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy, execu
 		return ids, nil
 	})
 	authentication.logoutPush = domain.RemoveBrowserPush
+	authentication.seedIdentity = domain.SeedIdentity
 	domain.SetStreamEffect(func(ctx context.Context, action, user string, args any) (*http.Response, error) {
 		if action == "audioStream" || action == "liveSource" && (obj(args).Get("channel") == "input" || obj(args).Get("channel") == "output") {
-			return OpenLegacyEffect(ctx, execution, credential, action, user, args)
+			return OpenOwnerEffect(ctx, execution, credential, action, user, args)
 		}
-		return OpenLegacyEffect(ctx, legacy, credential, action, user, args)
+		return nil, errors.New("Unknown native stream: " + action)
 	})
 
 	terminal := newTerminalProxy(execution)
-	remaining := ui.NewHandler(os.DirFS(filepath.Join(appRoot, "apps/clara-ui/web")), os.DirFS(filepath.Join(appRoot, "apps/clara-ui/templates")), NewLegacyHandler(legacy, credential))
+	remaining := ui.NewHandler(os.DirFS(filepath.Join(appRoot, "apps/clara-ui/web")), os.DirFS(filepath.Join(appRoot, "apps/clara-ui/templates")), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			authJSON(w, 404, j.New("message", "Not found"))
+		} else {
+			http.NotFound(w, r)
+		}
+	}))
 	handler := authentication.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, _ := IdentityFrom(r)
 		if r.URL.Path == "/api/terminal/ws" {
@@ -73,6 +81,7 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy, execu
 			return
 		}
 		r = r.WithContext(domains.WithConsumer(r.Context(), OwnerProcess(r)))
+		r = r.WithContext(domains.WithBrowserUser(r.Context(), identity.AuthenticatedUserID))
 		r = r.WithContext(domains.WithLocalMediaAccess(r.Context(), identity.LocalService && len(r.Header.Values("Cookie")) == 0))
 		if !domain.Serve(w, r, identity.UserID, IsOwnerRequest(r, credential)) {
 			remaining.ServeHTTP(w, r)
@@ -119,4 +128,5 @@ func (a *Application) StartBackgroundServices() {
 	a.domains.StartThinking()
 	a.domains.StartSoul()
 	a.domains.StartPlaybooks()
+	a.domains.StartServices()
 }

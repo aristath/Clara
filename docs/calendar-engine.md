@@ -80,11 +80,11 @@ standalone date operations and combined calendar projection. Aborting a request
 kills only its calculation, leaving stores and other callers running.
 
 Core embeds `packages/agenda`: one event engine and one todo engine serve HTTP,
-tools, context readers, synchronization and automation/outbox consumers. Remaining
-Node callers use the existing private Core socket. The Node host retains calendar
-provider/MCP execution, sync timers and automation physical callbacks until M5;
-its store access reaches this same owner. No request-time fallback or independent
-writer is retained.
+tools, context readers, synchronization and automation/outbox consumers. Native
+Core owns calendar synchronization and automation scheduling; retained Go
+execution owns MCP connections and accepted remote effects. Operator/test
+TypeScript callers use the existing private Core socket and create no second
+writer or request-time fallback.
 
 Original directory and known-record observations cross the existing opaque
 handoff boundary before private mutations/publication. Canonical redo operations

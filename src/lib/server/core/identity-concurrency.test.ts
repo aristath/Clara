@@ -97,11 +97,8 @@ it("reports an unwriteable module name, releases queued edits, and accepts the c
 	const queued = identity.saveIdentity("user", "healthy queued edit", 1)
 	const failure = await failed
 	expect(failure).toMatchObject({ status: 400 })
-	const { responseFromThrown } = await import("../../../server/route-adapter")
-	const response = responseFromThrown(failure, true)
-	expect(response.status).toBe(400)
-	const body = (await response.json()) as { message: string }
-	expect(body.message).toContain("Correct the filename or path")
+	if (failure instanceof Response) throw new Error("Invalid identity path was accepted")
+	expect(failure.body?.message).toContain("Correct the filename or path")
 	expect((await queued).version).toBe(2)
 	expect(identity.getIdentity("user")).toBe("healthy queued edit")
 	expect(identity.listIdentityVersions("soul")).toHaveLength(1)

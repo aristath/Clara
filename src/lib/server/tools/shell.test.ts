@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { CLARA_DIR } from "../core/paths"
+import { testCoreAppRoot } from "../../../server/test-core-owner"
 import { executionEffect } from "../core/execution-client"
 import { callTestTool } from "./native-tool-test-support"
 import type { ToolResult } from "./types"
@@ -15,14 +16,14 @@ describe("native run_shell", () => {
 	it("passes the Clara runtime environment to the actual native shell", async () => {
 		const command = `printf '%s\\n' "$CLARA_USER_ID" "$CLARA_DATA_DIR" "$CLARA_APP_ROOT"`
 		const result = (await callTestTool("run_shell", { command, cwd: "/tmp", timeout: 1 })) as ToolResult
-		expect(result.data).toMatchObject({ stdout: `user-1\n${CLARA_DIR}\n${process.cwd()}\n`, exitCode: 0 })
+		expect(result.data).toMatchObject({ stdout: `user-1\n${CLARA_DIR}\n${testCoreAppRoot(CLARA_DIR)}\n`, exitCode: 0 })
 		expect(shellEffects()).toEqual([
 			{
 				kind: "shell",
 				command,
 				cwd: "/tmp",
 				timeoutMs: 1000,
-				env: { CLARA_USER_ID: "user-1", CLARA_DATA_DIR: CLARA_DIR, CLARA_APP_ROOT: process.cwd() },
+				env: { CLARA_USER_ID: "user-1", CLARA_DATA_DIR: CLARA_DIR, CLARA_APP_ROOT: testCoreAppRoot(CLARA_DIR) },
 			},
 		])
 	})

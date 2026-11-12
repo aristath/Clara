@@ -6,7 +6,7 @@ import { join, resolve } from "node:path"
 import { startSongyaWeb } from "$lib/server/memory/songya-test-support"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
-import type { ServerType } from "@hono/node-server"
+import type { Server as ServerType } from "node:http"
 
 async function json<T>(response: { json(): Promise<unknown> }): Promise<T> {
 	return (await response.json()) as T
@@ -66,11 +66,10 @@ beforeAll(async () => {
 		...(await original<typeof import("$lib/server/integrations/llm")>()),
 		fetchModelContextWindow: () => Promise.resolve(262144),
 	}))
-	const { createApp } = await import("./app"),
-		{ serve } = await import("./test-server")
-	const app = createApp()
+	const { serve } = await import("./test-server")
+
 	const port = await new Promise<number>((r) => {
-		server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => r(info.port))
+		server = serve({ hostname: "127.0.0.1", port: 0 }, (info) => r(info.port))
 	})
 	const { saveDeviceSettings } = await import("$lib/server/core/settings-test-support")
 	await saveDeviceSettings({

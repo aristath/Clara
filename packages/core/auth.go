@@ -24,7 +24,7 @@ type AuthApplication struct {
 	owner                       *auth.Owner
 	clock                       func() time.Time
 	defaultUser, credentialPath string
-	legacy                      *url.URL
+	seedIdentity                func(context.Context, string, bool) error
 	execution                   *url.URL
 	restoreMu                   sync.Mutex
 	restored                    bool
@@ -38,10 +38,10 @@ type AuthApplication struct {
 	mobile                      *mobileAccess
 }
 
-func NewAuthApplication(root, defaultUser, credentialPath string, legacy, execution *url.URL) *AuthApplication {
+func NewAuthApplication(root, defaultUser, credentialPath string, execution *url.URL) *AuthApplication {
 	defaultUser = auth.SanitizeUserID(defaultUser)
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &AuthApplication{owner: auth.NewOwner(root, defaultUser), clock: time.Now, defaultUser: defaultUser, credentialPath: credentialPath, legacy: legacy, execution: execution, ctx: ctx, cancel: cancel, seeds: map[string]*time.Timer{}}
+	a := &AuthApplication{owner: auth.NewOwner(root, defaultUser), clock: time.Now, defaultUser: defaultUser, credentialPath: credentialPath, execution: execution, ctx: ctx, cancel: cancel, seeds: map[string]*time.Timer{}}
 	a.mobile = &mobileAccess{auth: a, root: root}
 	return a
 }
@@ -268,7 +268,7 @@ func (a *AuthApplication) restore(ctx context.Context) error {
 	if a.restored {
 		return nil
 	}
-	value, err := CallLegacyEffect(ctx, a.execution, a.credentialPath, "authObservations", a.defaultUser, nil)
+	value, err := CallOwnerEffect(ctx, a.execution, a.credentialPath, "authObservations", a.defaultUser, nil)
 	if err != nil {
 		return err
 	}
@@ -290,7 +290,7 @@ func (a *AuthApplication) remember(ctx context.Context) error {
 	if encoded == a.mirrored {
 		return nil
 	}
-	if _, err := CallLegacyEffect(ctx, a.execution, a.credentialPath, "authObservations", a.defaultUser, j.New("state", state)); err != nil {
+	if _, err := CallOwnerEffect(ctx, a.execution, a.credentialPath, "authObservations", a.defaultUser, j.New("state", state)); err != nil {
 		return err
 	}
 	a.mirrored = encoded
@@ -298,7 +298,7 @@ func (a *AuthApplication) remember(ctx context.Context) error {
 }
 
 func (a *AuthApplication) seedSoul(ctx context.Context, user string, deferred bool) error {
-	_, err := CallLegacyEffect(ctx, a.legacy, a.credentialPath, "seedSoul", user, j.New("deferredOK", deferred))
+	err := a.seedIdentity(ctx, user, deferred)
 	if err != nil {
 		a.deferSeed(user)
 	}
@@ -314,7 +314,7 @@ func (a *AuthApplication) deferSeed(user string) {
 		return
 	}
 	a.seeds[user] = time.AfterFunc(250*time.Millisecond, func() {
-		_, err := CallLegacyEffect(a.ctx, a.legacy, a.credentialPath, "seedSoul", user, j.New("deferredOK", true))
+		err := a.seedIdentity(a.ctx, user, true)
 		a.seedMu.Lock()
 		delete(a.seeds, user)
 		a.seedMu.Unlock()

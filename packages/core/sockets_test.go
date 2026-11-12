@@ -70,7 +70,7 @@ func TestPrivateSocketPreservesActiveAndForeignPathsAndRecoversDeadOwner(t *test
 
 func TestPrivateOwnerTransportIsIndependentOfPublicCredentials(t *testing.T) {
 	root := t.TempDir()
-	owner := NewAuthApplication(root, "user-1", filepath.Join(root, "missing-credential.json"), &url.URL{Scheme: "unix", Path: "unused"}, &url.URL{Scheme: "unix", Path: "unused"})
+	owner := NewAuthApplication(root, "user-1", filepath.Join(root, "missing-credential.json"), &url.URL{Scheme: "unix", Path: "unused"})
 	defer owner.Close()
 	listener, err := ListenOwnerSocket(filepath.Join(root, "core.sock"))
 	if err != nil {
@@ -108,6 +108,19 @@ func TestPrivateOwnerTransportIsIndependentOfPublicCredentials(t *testing.T) {
 	response.Body.Close()
 	if response.StatusCode != 403 {
 		t.Fatal("ordinary socket proxy request acquired owner intent", response.StatusCode)
+	}
+	endpoint := &url.URL{Scheme: "unix", Path: listener.Addr().String()}
+	foreign := context.WithValue(t.Context(), ownerParentKey{}, os.Getpid())
+	response, err = openOwnerJSON(foreign, endpoint, "", "/_clara/connections", j.New("command", "pause", "application", true))
+	if err == nil {
+		response.Body.Close()
+		t.Fatal("Launcher controlled an application belonging to another parent")
+	}
+	owned := context.WithValue(t.Context(), ownerParentKey{}, os.Getppid())
+	response, err = openOwnerJSON(owned, endpoint, "", "/_clara/connections", j.New("command", "state"))
+	state, err := ownerJSONReply(response, err)
+	if err != nil || obj(state).Get("paused") == true || obj(state).Get("applicationPaused") == true {
+		t.Fatal("Rejected launcher changed another application's admission", state, err)
 	}
 }
 

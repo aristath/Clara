@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import type { ServerType } from "@hono/node-server"
+import type { Server as ServerType } from "node:http"
 import type OpenAI from "openai"
 import type { MessageContent } from "@clara/shared"
 
@@ -94,11 +94,10 @@ beforeAll(async () => {
 			Promise.resolve({ choices: [{ message: { content: "Semantic summary of the earlier conversation." } }] }),
 	}))
 
-	const { createApp } = await import("./app")
 	const { serve } = await import("./test-server")
-	const app = createApp()
+
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve({ port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
 	const login = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ userId: "user-1", pin: "0000" }) })

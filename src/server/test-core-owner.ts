@@ -1,9 +1,19 @@
 import { createServer, request as httpRequest } from "node:http"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import {
+	constants,
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { isAbsolute, join, relative, resolve } from "node:path"
 
 export async function startCoreTestOwner(createProcess: typeof spawn = spawn, nativeRoot?: string) {
 	const directory = mkdtempSync(join(tmpdir(), "clara-core-owner-fixture-"))
@@ -22,7 +32,6 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn, na
 					userId: string
 					args?: Record<string, unknown>
 				}
-				const { ownerEffect } = await import("./owner-effects")
 				let response: Response
 				if (
 					input.action === "domainObservations" ||
@@ -46,14 +55,7 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn, na
 							),
 						}),
 					)
-				} else
-					response = await ownerEffect(
-						new Request("http://fixture/_clara/effects", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: Buffer.concat(chunks),
-						}),
-					)
+				} else response = Response.json({ error: "Unknown fixture effect" }, { status: 404 })
 				await effectReply?.(JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>)
 				outgoing.writeHead(response.status, Object.fromEntries(response.headers))
 				outgoing.end(Buffer.from(await response.arrayBuffer()))
@@ -153,7 +155,43 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn, na
 		socketPath,
 		nativeSocketPath,
 		rememberRoot(root: string, appRoot: string) {
-			roots.set(root, { ...roots.get(root), appRoot })
+			const known = roots.get(root)
+			if (known) return known.appRoot
+			// An explicitly disposable app already owns its mutable configuration.
+			// Keep its live edits visible instead of making another configuration copy.
+			const temporary = relative(tmpdir(), appRoot)
+			if (temporary && temporary !== ".." && !temporary.startsWith("../") && !isAbsolute(temporary)) {
+				roots.set(root, { appRoot })
+				return appRoot
+			}
+			// Native owners read actual configuration files. Each disposable root gets
+			// its own copy, so codec doubles cannot modify checkout/runtime settings.
+			const local = mkdtempSync(join(directory, "application-"))
+			cpSync(join(appRoot, "data"), join(local, "data"), { recursive: true, mode: constants.COPYFILE_FICLONE })
+			for (const name of ["scripts", "docs"])
+				cpSync(join(appRoot, name), join(local, name), { recursive: true, mode: constants.COPYFILE_FICLONE })
+			mkdirSync(join(local, ".bin"))
+			for (const name of ["calendar", "songya-query"]) {
+				const source = join(appRoot, ".bin", name)
+				if (existsSync(source)) cpSync(source, join(local, ".bin", name), { mode: constants.COPYFILE_FICLONE })
+			}
+			roots.set(root, { appRoot: local })
+			return local
+		},
+		appRoot(root: string) {
+			const known = roots.get(root)
+			if (!known) throw new Error("Disposable application is not open")
+			return known.appRoot
+		},
+		configureMedia(root: string, media: unknown) {
+			const known = roots.get(root)
+			if (!known) return
+			const path = join(known.appRoot, "data/runtime.json")
+			const data = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
+			const next = JSON.stringify({ ...data, media })
+			if (next === JSON.stringify(data)) return
+			writeFileSync(path + ".next", next)
+			renameSync(path + ".next", path)
 		},
 		forgetRoot(root: string) {
 			roots.delete(root)
@@ -246,7 +284,17 @@ export function interceptTestCoreEffect(reply?: (request: Record<string, unknown
 	effectReply = reply
 }
 
+export function configureTestCoreMedia(root: string, media: unknown) {
+	currentFixture().configureMedia(root, media)
+}
+
+export function testCoreAppRoot(root: string) {
+	return currentFixture().appRoot(root)
+}
+
 interface ActiveFixture {
+	appRoot(root: string): string
+	configureMedia(root: string, media: unknown): void
 	readonly diagnostic: string
 	restart(signal?: NodeJS.Signals): Promise<void>
 	enableEffects(root: string, callbackSocket?: string): Promise<void>

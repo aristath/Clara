@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { createServer, type Server, type Socket } from "node:net"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
-import type { ServerType } from "@hono/node-server"
+import type { Server as ServerType } from "node:http"
 import { WebSocket } from "ws"
 import { GuacamoleParser, instruction } from "./desktop-test-support"
 
@@ -74,15 +74,12 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	const { createApp } = await import("./app")
 
 	const { serve } = await import("./test-server")
 
-	const application = createApp()
 	const httpPort = await new Promise<number>((resolve) => {
 		server = serve(
 			{
-				fetch: (request) => application.fetch(request),
 				port: 0,
 				hostname: "127.0.0.1",
 			},

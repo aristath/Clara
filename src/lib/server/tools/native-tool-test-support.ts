@@ -1,3 +1,6 @@
+import runtime from "../core/runtime-config"
+import { CLARA_DIR } from "../core/paths"
+import { configureTestCoreMedia } from "../../../server/test-core-owner"
 import { randomUUID } from "node:crypto"
 import { afterEach } from "vitest"
 import { currentUserId, runWithUserContext } from "../core/users"
@@ -37,6 +40,8 @@ export function testToolContext(context: ToolContext = {}): ToolContext {
 }
 
 export function callTestTool(name: string, args: Record<string, unknown>, context: ToolContext = {}) {
+	if (name === "media_extract_frames" || name === "media_stitch_videos")
+		configureTestCoreMedia(CLARA_DIR, runtime.media)
 	return callBuiltinTool(name, args, testToolContext(context))
 }
 

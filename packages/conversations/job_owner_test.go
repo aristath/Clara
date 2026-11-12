@@ -1,10 +1,64 @@
 package conversations
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestDormantContinuationSurvivesExecutionDrainInventoryAndOwnerReplacement(t *testing.T) {
+	root := jobTestRoot(t)
+	original := &Owner{}
+	job := obj(ownerJob(t, original, root, "create", jobTestInput()).Get("value"))
+	ownerJob(t, original, root, "finish", job.Get("id"), "failed", New("ok", false, "text", "Original failure awaiting its conversation"))
+	ownerJob(t, original, root, "markDelivered", job.Get("id"))
+	rows := arr(ownerJob(t, original, root, "files.list", []any{"pending"}).Get("value"))
+	if len(rows) != 1 || obj(rows[0]).Get("name") != completionNotice {
+		t.Fatal("Real tool retirement did not retain its continuation", rows)
+	}
+	notice := str(obj(rows[0]).Get("id"))
+	path, err := Path(filepath.Join(filepath.Dir(root), "chats"), "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active, err := original.HasPendingExecution(); err != nil || active {
+		t.Fatal("Dormant continuation blocked drain", active, err)
+	}
+	if retained, err := original.PendingJobHistory(nil); err != nil || !containsAny(retained, notice) {
+		t.Fatal("Drain filtering lost retention protection", retained, err)
+	}
+	checkpoint := original.Checkpoint()
+	ownerJob(t, original, root, "close")
+	replacement := &Owner{}
+	replacement.Observe(checkpoint)
+	if active, err := replacement.HasPendingExecution(); err != nil || active {
+		t.Fatal("Replacement invented execution for a saved notice", active, err)
+	}
+	if retained, err := replacement.PendingJobHistory(nil); err != nil || !containsAny(retained, notice) {
+		t.Fatal("Replacement lost pending delivery", retained, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("Drain or replacement changed the pending conversation", err)
+	}
+	ownerJob(t, replacement, root, "create", jobTestInput().Copy().Merge(New("callId", "new-real-work")))
+	if active, err := replacement.HasPendingExecution(); err != nil || !active {
+		t.Fatal("Queued execution no longer blocked drain", active, err)
+	}
+	chats := filepath.Dir(path)
+	if err := os.Rename(chats, chats+"-held"); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Rename(chats+"-held", chats)
+	if _, err := replacement.HasPendingExecution(); err == nil {
+		t.Fatal("An unavailable known inventory became idle")
+	}
+}
 
 func ownerJob(t *testing.T, owner *Owner, root, method string, args ...any) *Object {
 	t.Helper()

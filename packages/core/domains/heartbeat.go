@@ -30,7 +30,7 @@ func (h *Handler) StartHeartbeat() {
 	b := &h.heartbeat
 	b.Lock()
 	defer b.Unlock()
-	if b.cancel != nil || h.done.Err() != nil {
+	if b.cancel != nil || h.done.Err() != nil || h.servicesStopped.Load() {
 		return
 	}
 	ctx, cancel := context.WithCancel(h.done)

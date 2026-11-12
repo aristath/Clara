@@ -164,7 +164,7 @@ func TestNativeThinkingSurvivesCoreProcessLossWithoutNode(t *testing.T) {
 	observe := func() (*j.Object, error) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		value, err := CallLegacyEffect(ctx, physical, "", "domainObservations", "clara", nil)
+		value, err := CallOwnerEffect(ctx, physical, "", "domainObservations", "clara", nil)
 		return obj(value), err
 	}
 	select {

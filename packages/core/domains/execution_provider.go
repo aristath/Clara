@@ -10,7 +10,6 @@ import (
 
 	audio "github.com/aristath/go-audio-transcription/host"
 	auth "github.com/aristath/go-auth"
-	conversations "github.com/aristath/go-conversations"
 	lighting "github.com/aristath/go-lighting"
 	mcp "github.com/aristath/go-mcp-client"
 	playbooks "github.com/aristath/go-playbook-runtime"
@@ -105,6 +104,20 @@ func (p *ExecutionProvider) Call(ctx context.Context, action, user string, input
 			stopping := p.calls.closed
 			p.calls.mu.Unlock()
 			return j.New("host", p.id, "calls", p.calls.inventory(user), "stopping", stopping), nil
+		}
+		if q.Get("command") == "wait" {
+			for {
+				reply, err := p.calls.request(user, q.Copy().Merge(j.New("command", "status")))
+				if err != nil {
+					return nil, err
+				}
+				if reply.Get("status") != "running" {
+					return reply.Merge(j.New("host", p.id)), nil
+				}
+				if err := executionPause(ctx, 25*time.Millisecond, nil); err != nil {
+					return nil, ctx.Err()
+				}
+			}
 		}
 		result, err := p.calls.request(user, q)
 		if err != nil {
@@ -348,18 +361,11 @@ func (p *ExecutionProvider) execute(ctx context.Context, input *j.Object, call *
 	case "url-summarizer":
 		return physicalArticle(ctx, effect)
 	case "media-process":
-		// Explicit remaining application/device leaves. The native call retains
-		// their lifetime and structured result; Node must not wrap another registry.
+		if ctx.Err() != nil {
+			return physicalFailure(context.Cause(ctx))
+		}
 		if p.effect != nil {
-			value, err := p.effect(ctx, "physicalLeaf", call.user, input.Copy().Merge(j.New("physicalId", p.id+":"+call.id)))
-			if err != nil {
-				return physicalFailure(&conversations.JobOutcomeUnknown{Err: err})
-			}
-			reply := objectValue(value)
-			if reply == nil || !reply.Has("value") && !reply.Has("failure") {
-				return physicalFailure(&conversations.JobOutcomeUnknown{Err: errors.New("Physical leaf returned no accepted outcome")})
-			}
-			return reply
+			return p.physicalMedia(ctx, effect, call)
 		}
 	}
 	return physicalFailure(errors.New("Physical tool effect " + stringValue(effect.Get("kind")) + " is unavailable"))

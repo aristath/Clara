@@ -31,6 +31,15 @@ import (
 )
 
 type Handler struct {
+	services                   sync.Once
+	serviceStartMu             sync.Mutex
+	servicesStopped            atomic.Bool
+	serviceStartCancel         context.CancelFunc
+	serviceStartContext        context.Context
+	serviceStarts              sync.WaitGroup
+	codecMu                    sync.Mutex
+	codecs                     map[string]*mediaCodecCall
+	codecHandles               map[string]context.CancelCauseFunc
 	soulMu                     sync.Mutex
 	soul                       *soulRuntime
 	soulRequestMu              sync.Mutex
@@ -290,15 +299,13 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		h.mediaActive.Add(1)
 		defer h.mediaActive.Add(-1)
 	}
-	if path == "/_clara/media/upload" || path == "/_clara/media/process" || path == "/_clara/media/file" {
+	if path == "/_clara/media/upload" || path == "/_clara/media/file" {
 		if !ownerRequest {
 			jsonResponse(w, 401, j.New("message", "Login required"))
 			return true
 		}
 		if path == "/_clara/media/file" {
 			h.mediaFileHTTP(w, r)
-		} else if path == "/_clara/media/process" {
-			h.mediaProcessHTTP(w, r)
 		} else {
 			h.mediaUploadHTTP(w, r)
 		}
@@ -333,7 +340,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		}
 		return true
 	}
-	owned := inspectionPath(path) || displayPath(path) || audioPath(path) || automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || memoryPath(path) || sessionContextPath(path) || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := chatQueuePath(path) || playbookEditorPath(path) || path == "/api/chat-embeddings/index" || inspectorPath(path) || inspectionPath(path) || displayPath(path) || audioPath(path) || automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || memoryPath(path) || sessionContextPath(path) || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 
 	if !owned {
 		return false
@@ -365,7 +372,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 			return true
 		}
 		conversation, _ := input.Get("request").(*j.Object)
-		if input.Get("domain") == "audio-publication" || input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" {
+		if input.Get("domain") == "media-processing" || input.Get("domain") == "media-codec" || input.Get("domain") == "audio-publication" || input.Get("domain") == "tool" || retainedWrite(input) || input.Get("domain") == "conversations" && conversation.Get("executionHost") == "" {
 			if err := h.restoreObservations(r.Context()); err != nil {
 				jsonResponse(w, 503, j.New("error", err.Error()))
 				return true
@@ -432,7 +439,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		h.rawFile(w, r, user)
 		return true
 	}
-	if path == "/api/system/gpu-power" || sessionContextPath(path) || path == "/api/system/metrics" || strings.HasPrefix(path, "/api/sessions/") && strings.HasSuffix(path, "/compaction") {
+	if inspectorPath(path) || path == "/api/system/gpu-power" || sessionContextPath(path) || path == "/api/system/metrics" || strings.HasPrefix(path, "/api/sessions/") && strings.HasSuffix(path, "/compaction") {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	var status int
@@ -502,6 +509,21 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 }
 
 func (h *Handler) route(r *http.Request, user string) (int, any, error) {
+	if chatQueuePath(r.URL.Path) {
+		return h.chatQueueHTTP(r, user)
+	}
+	if playbookEditorPath(r.URL.Path) {
+		return h.playbookEditorHTTP(r, user)
+	}
+	if r.URL.Path == "/api/chat-embeddings/index" {
+		if r.Method+" "+r.URL.Path != "POST /api/chat-embeddings/index" {
+			return notFound()
+		}
+		return 0, nil, failure{410, "Chat history is searched directly from Markdown files; embedding indexes are no longer used"}
+	}
+	if inspectorPath(r.URL.Path) {
+		return h.inspectorHTTP(r)
+	}
 	if inspectionPath(r.URL.Path) {
 		return h.inspectionHTTP(r, user)
 	}

@@ -165,7 +165,7 @@ func (h *Handler) preparePlaybookAdmission(user, command string, request *j.Obje
 	if command == "enqueue" {
 		requested = stringValue(request.Get("playbook"))
 	}
-	entries, err := h.toolPlaybooks(j.New())
+	entries, err := h.playbookEntries(j.New())
 	if err != nil {
 		return nil, err
 	}

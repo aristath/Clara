@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 
@@ -14,6 +15,15 @@ import (
 // Native child/cleanup entry points run before the application acquires storage
 // or opens listeners. Codecs use the existing process admission protocol.
 func ProcessUtility() (bool, error) {
+	if len(os.Args) >= 2 && os.Args[1] == "--run" {
+		if len(os.Args) == 2 {
+			return true, runApplication(false)
+		}
+		if len(os.Args) == 3 && os.Args[2] == "--watch" {
+			return true, runApplication(true)
+		}
+		return true, fmt.Errorf("Usage: core --run [--watch]")
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--terminal-worker" {
 		return true, process.Serve(context.Background(), os.Stdin, os.Stdout)
 	}

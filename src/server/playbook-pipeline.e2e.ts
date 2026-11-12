@@ -1,4 +1,3 @@
-import type { ClaraServerHandle } from "./runtime"
 import { randomUUID } from "node:crypto"
 import type { ToolPublication } from "$lib/server/tools/types"
 import { startTestGoHost } from "./test-go-host"
@@ -9,7 +8,6 @@ import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 
-let application: ClaraServerHandle
 let front: Awaited<ReturnType<typeof startTestGoHost>>
 let root: string
 let reasoningLevels = ["low", "medium", "xhigh"]
@@ -97,10 +95,7 @@ await run("finish.mjs");
 			},
 		})
 	}, "file")
-
-	const { startClaraServer } = await import("./runtime")
 	front = await startTestGoHost(root)
-	application = await startClaraServer({ backgroundServices: false, log: false })
 })
 
 afterAll(async () => {
@@ -116,13 +111,12 @@ afterAll(async () => {
 		async () => (await import("$lib/server/playbooks/queue-worker")).stopPlaybookQueue(),
 		async () => (await import("$lib/server/integrations/mcp-pool")).shutdownPool(),
 		() => front?.close(),
-		async () => {
-			await application?.close()
+		() => {
 			if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 		},
 	]) {
 		try {
-			await close()
+			await Promise.resolve(close())
 		} catch (error) {
 			failures.push(error)
 		}

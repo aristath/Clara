@@ -362,7 +362,7 @@ func (x *executionRuntime) reconcileMediaDeletions(ctx context.Context) error {
 func (h *Handler) startMediaCleanup() {
 	h.mediaCleanupMu.Lock()
 	defer h.mediaCleanupMu.Unlock()
-	if h.mediaCleanupDone != nil || h.done.Err() != nil {
+	if h.mediaCleanupDone != nil || h.done.Err() != nil || h.servicesStopped.Load() {
 		return
 	}
 	ctx, cancel := context.WithCancel(h.done)

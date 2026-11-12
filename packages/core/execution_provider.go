@@ -96,11 +96,9 @@ func runExecutionProvider() error {
 		return err
 	}
 	defer listener.Close()
-	legacy := &url.URL{Scheme: "unix", Path: filepath.Join(root, LegacySocketName)}
 	owner := &url.URL{Scheme: "unix", Path: filepath.Join(root, OwnerSocketName)}
-	credential := filepath.Join(root, "shared", "service-auth.json")
 	provider := domains.NewExecutionProvider(root, func(ctx context.Context, action, user string, args any) (any, error) {
-		return CallExecutionApplication(ctx, owner, legacy, credential, action, user, args)
+		return CallExecutionApplication(ctx, owner, action, user, args)
 	})
 	if err := RetainExecutionInventory(provider, owner, config.DefaultUser); err != nil {
 		return err
@@ -181,7 +179,9 @@ func drainExecutionPlaybooks(provider *domains.ExecutionProvider, owner *url.URL
 // Explicit cancellation addresses the finite leaf's controller. The original
 // response remains observable even when an uninterruptible action accepts late.
 // There is no second receipt registry and the action request is never replayed.
-func callPhysicalLeaf(ctx context.Context, legacy *url.URL, credential, user string, input *j.Object) (any, error) {
+// Cancellation is control of the original native codec request. Keep its HTTP
+// response alive until cleanup settles; losing an observer must not replay it.
+func callMediaCodec(ctx context.Context, owner *url.URL, user string, input *j.Object) (any, error) {
 	control, stop := context.WithCancel(context.WithoutCancel(ctx))
 	defer stop()
 	finished := make(chan struct{})
@@ -194,14 +194,11 @@ func callPhysicalLeaf(ctx context.Context, legacy *url.URL, credential, user str
 		}
 		for control.Err() == nil {
 			attempt, cancel := context.WithTimeout(control, time.Second)
-			value, err := CallLegacyEffect(attempt, legacy, credential, "physicalLeafCancel", user,
-				j.New("physicalId", input.Get("physicalId"), "shutdown", errors.Is(context.Cause(ctx), conversations.ErrJobShutdown)))
+			reply, err := callOwnerDomain(attempt, owner, j.New("domain", "media-codec", "command", "cancel", "user", user, "physicalId", input.Get("physicalId"), "shutdown", errors.Is(context.Cause(ctx), conversations.ErrJobShutdown)))
 			cancel()
-			if err == nil && value == true {
+			if err == nil && reply.Get("result") == true {
 				return
 			}
-			// A cancel can precede admission. Only the idempotent control message
-			// retries; the original action is never resubmitted.
 			timer := time.NewTimer(250 * time.Millisecond)
 			select {
 			case <-timer.C:
@@ -210,15 +207,15 @@ func callPhysicalLeaf(ctx context.Context, legacy *url.URL, credential, user str
 			}
 		}
 	}()
-	value, err := CallLegacyEffect(control, legacy, credential, "physicalLeaf", user, input)
+	reply, err := callOwnerDomain(control, owner, input.Copy().Merge(j.New("domain", "media-codec", "command", "start", "user", user)))
 	stop()
 	<-finished
-	return value, err
+	return reply, err
 }
 
 // CallExecutionApplication connects retained work to the existing application
-// and finite legacy leaves, without another owner or state cache.
-func CallExecutionApplication(ctx context.Context, owner, legacy *url.URL, credential, action, user string, args any) (any, error) {
+// without another owner or state cache.
+func CallExecutionApplication(ctx context.Context, owner *url.URL, action, user string, args any) (any, error) {
 	if action == "audioPublication" {
 		reply, err := callOwnerDomain(ctx, owner, args.(*j.Object).Copy().Merge(j.New("domain", "audio-publication", "user", user)))
 		if err == nil && reply.Has("error") {
@@ -230,8 +227,8 @@ func CallExecutionApplication(ctx context.Context, owner, legacy *url.URL, crede
 		}
 		return reply.Get("result"), err
 	}
-	if action == "physicalLeaf" {
-		return callPhysicalLeaf(ctx, legacy, credential, user, args.(*j.Object))
+	if action == "mediaCodec" {
+		return callMediaCodec(ctx, owner, user, args.(*j.Object))
 	}
 	if action == "executionPlaybook" {
 		return callOwnerDomain(ctx, owner, args.(*j.Object))
@@ -250,5 +247,5 @@ func CallExecutionApplication(ctx context.Context, owner, legacy *url.URL, crede
 		}
 		return reply.Get("result"), nil
 	}
-	return CallLegacyEffect(ctx, legacy, credential, action, user, args)
+	return nil, errors.New("Unknown native application callback: " + action)
 }

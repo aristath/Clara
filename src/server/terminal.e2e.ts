@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
-import type { ServerType } from "@hono/node-server"
+import type { Server as ServerType } from "node:http"
 import { WebSocket } from "ws"
 
 let root: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
@@ -23,15 +23,12 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 		PLAYBOOKS_DIR: root + "/playbooks",
 	}))
-	const { createApp } = await import("./app")
 
 	const { serve } = await import("./test-server")
 
-	const app = createApp()
 	const port = await new Promise<number>((resolve) => {
 		server = serve(
 			{
-				fetch: (request) => app.fetch(request),
 				port: 0,
 				hostname: "127.0.0.1",
 			},

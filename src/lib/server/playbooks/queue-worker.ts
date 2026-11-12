@@ -1,4 +1,3 @@
-import { legacyHelperHost } from "../../../server/legacy-lifecycle"
 import { domainQuery, domainQueryAsync } from "../core/domain-client"
 
 interface QueueState {
@@ -16,7 +15,6 @@ async function queue(command: string): Promise<void> {
 	const reply = await domainQueryAsync({
 		domain: "playbook-queue",
 		command,
-		...(command === "drain" ? { helperHost: legacyHelperHost } : {}),
 	})
 	if (reply.error) throw new Error(reply.error)
 }

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { beforeAll, afterAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
-import type { ServerType } from "@hono/node-server"
+import type { Server as ServerType } from "node:http"
 let directory: string, server: ServerType, browser: Browser, context: BrowserContext, baseURL: string, sessionId: string
 const title = "Privacy browser fixture",
 	message = "Private fixture message α🙂",
@@ -25,10 +25,9 @@ beforeAll(async () => {
 		{ id: "user-1", label: "John" },
 		{ id: "other", label: "Other" },
 	])
-	const { createApp } = await import("./app"),
-		{ serve } = await import("./test-server")
+	const { serve } = await import("./test-server")
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve({ port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
 	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings-test-support")

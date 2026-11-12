@@ -7,7 +7,6 @@ import { beforeAll, afterAll, expect, it, vi } from "vitest"
 import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync } from "node:fs"
 import { join } from "node:path"
 import { CLARA_DIR, SHARED_DIR } from "$lib/server/core/paths"
-import { startClaraServer, type ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
 import { fixtureServiceToken, type ProfileRequest } from "./test-auth-profile"
 import { enqueueToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
@@ -16,7 +15,6 @@ import { chatStore } from "$lib/server/chat/file-store"
 import { fixtureSession } from "$lib/server/chat/file-test-support"
 
 vi.unmock("$lib/server/core/go-engine")
-let core: ClaraServerHandle
 let front: Awaited<ReturnType<typeof startTestGoHost>>
 beforeAll(async () => {
 	expect(CLARA_DIR).toContain("clara-unit-home-")
@@ -32,7 +30,6 @@ beforeAll(async () => {
 	)
 	writeFileSync(join(SHARED_DIR, "service-auth.json"), JSON.stringify({ token: fixtureServiceToken }))
 	front = await startTestGoHost(CLARA_DIR)
-	core = await startClaraServer({ backgroundServices: false, log: false })
 	expect(
 		front.remoteUrl,
 		"fixture needs a local non-loopback address to exercise real remote peer provenance",
@@ -40,7 +37,6 @@ beforeAll(async () => {
 })
 afterAll(async () => {
 	await front?.close()
-	await core?.close()
 })
 
 const request: ProfileRequest = (path, headers = {}, body, peer = "192.0.2.10") => {

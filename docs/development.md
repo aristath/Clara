@@ -6,7 +6,7 @@ Rust have their own build systems.
 
 ## Requirements
 
-Use Node.js 24 LTS with npm. Install locked dependencies with `npm ci`.
+Use Node.js 24 LTS with npm for browser asset builds and development/test tooling. Install locked dependencies with `npm ci`.
 
 No Node engine pin is currently declared in `package.json`.
 
@@ -50,28 +50,27 @@ npm ci
 npm run dev
 ```
 
-[scripts/run.mjs](../scripts/run.mjs) starts the public Go host, one private Node
-Core, the Vite server-build watcher and the web dev server on port 5174. Web
-`/api` traffic still reaches port 3000. A rebuilt Go binary restarts only Go;
-a rebuilt `build/index.js` replaces only the legacy child. Repeated build events
-cannot launch two replacement execution owners. Unexpected child exits recover
-that child independently; stopping the launcher drains legacy before stopping
-Go so native stores remain available for settlement.
+[scripts/run.mjs](../scripts/run.mjs) starts browser asset build watching and
+`.bin/core --run --watch`. Go supervises the public application and retained
+executor. Rebuilding `.bin/core` replaces only Core; the executor retains accepted
+handles. Unexpected role exits recover independently, including while shutdown
+waits for accepted work. Full shutdown drains application work before stopping
+Core and then the executor.
 
-Background work remains in Node, so use disposable home/config/model services
-when development should not use installed state. The `backgroundServices: false`
-runtime option is for controlled fixtures and the native UI preview. The production private
-entry keeps background services enabled after its owner handshake.
+Use a disposable home/configuration and controlled providers when development
+must not use installed state. Native fixtures compose the real Go application
+with disposable configuration and controlled providers. Node tooling does not host
+application APIs, callbacks or supervisors.
 
 `npm run core:build` builds the Go application and `.bin/clara-configure` operator
 command. Settings, identity, instructions, workspace files, agenda and cooking
 are linked into Core; their package check commands run native race tests and vet.
 
-`npm run build` builds the native packages and Go host, builds the native browser modules,
-bundles the legacy Node entry and copies its assets. `npm start` and
-`npm run server:start` launch the complete pair without watchers. The public
-address stays in `server.hostname`/`port`; private Node uses
-`~/.clara/legacy-core.sock` and owner clients use `~/.clara/core.sock`. The public Go application serves the native pages and assets directly.
+`npm run build` builds native packages, Go application binaries and browser
+assets. `npm start` and `npm run server:start` run `.bin/core --run` without
+watchers. The public address remains in `server.hostname`/`port`; private owner
+clients use `~/.clara/core.sock` and `~/.clara/execution.sock`.
+Go serves native pages and assets directly; there is no backend Node bundle.
 
 ## Verification commands
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { dirname, join } from "node:path"
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
 import { CLARA_DIR, PLAYBOOKS_DIR } from "$lib/server/core/paths"
 import { nativeRuntime } from "./native-playbook-test-support"
@@ -10,7 +10,7 @@ import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { stopPlaybookQueue } from "$lib/server/playbooks/queue-worker"
 import { acknowledgeNativeTool, invokeNativeTool, stopToolJobs } from "$lib/server/tools/jobs/service"
 import type { ToolResult } from "$lib/server/tools/types"
-import { restartTestCoreOwner } from "./test-core-owner"
+import { restartTestCoreOwner, testCoreAppRoot } from "./test-core-owner"
 import * as contextProviders from "./native-playbook-test-support"
 
 const directories: string[] = []
@@ -107,7 +107,11 @@ it("resolves helper scripts from the definition and injects application paths wh
 	})
 	const completed = await execute(definition)
 	expect(completed.result.ok).toBe(true)
-	expect(JSON.parse(completed.output!)).toEqual({ app: resolve("."), data: CLARA_DIR, cwd: definition.work })
+	expect(JSON.parse(completed.output!)).toEqual({
+		app: testCoreAppRoot(CLARA_DIR),
+		data: CLARA_DIR,
+		cwd: definition.work,
+	})
 })
 
 it("resolves a relative helper cwd from the definition directory", async () => {

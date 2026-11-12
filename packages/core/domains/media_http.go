@@ -324,25 +324,6 @@ func previewMediaFile(file *os.File) (any, error) {
 	return j.New("text", string(text), "truncated", info.Size() > int64(n)), nil
 }
 
-func (h *Handler) mediaEffect(ctx context.Context, action, user string, args any) (any, error) {
-	value, err := h.callback(ctx, action, user, args)
-	if err != nil {
-		return nil, err
-	}
-	reply, _ := value.(*j.Object)
-	if reply == nil {
-		return nil, errors.New("Invalid media execution reply")
-	}
-	if reply.Get("error") != nil {
-		status, ok := j.Number(reply.Get("status")).(float64)
-		if !ok || status < 400 || status > 599 {
-			status = 500
-		}
-		return nil, failure{int(status), stringValue(reply.Get("error"))}
-	}
-	return reply.Get("result"), nil
-}
-
 func (h *Handler) speechMedia(w http.ResponseWriter, r *http.Request, user, id string) error {
 	speech, err := h.readSpeech(r.Context(), user, id, nil)
 	if err != nil {

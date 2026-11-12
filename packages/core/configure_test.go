@@ -164,7 +164,7 @@ func TestConfigureUsesRunningOwnerAndNeverFallsBackAfterLostReply(t *testing.T) 
 
 func TestConfigureDoesNotBypassSurvivingExecutionHostWhileCoreRecovers(t *testing.T) {
 	root, appRoot := configureFixture(t)
-	listener, err := net.Listen("unix", filepath.Join(root, LegacySocketName))
+	listener, err := net.Listen("unix", filepath.Join(root, ExecutionSocketName))
 	if err != nil {
 		t.Fatal(err)
 	}

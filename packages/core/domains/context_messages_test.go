@@ -76,18 +76,11 @@ func TestContextMaterializationUsesSingleMediaOwnerAndKeepsPlanningIOFree(t *tes
 
 func TestNativeModelMediaCacheRetainsVisibilityAndCodecOutcomes(t *testing.T) {
 	root := t.TempDir()
-	calls := 0
-	h := New(root, contextApp(t), "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-		if action == "domainObservations" {
-			return nil, nil
-		}
-		if action != "mediaProcessing" || user != "user-1" || objectValue(args).Get("op") != "image-data-url" {
-			t.Fatal(action, user, args)
-		}
-		calls++
-		return j.New("result", "data:image/png;base64,converted"), nil
-	})
-	defer h.Close()
+	appRoot, marker, gate := controlledCodec(t)
+	if err := os.WriteFile(gate, []byte("continue"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := codecOwner(t, root, appRoot)
 	data, err := os.ReadFile("../../media/testdata/processing/source.avif")
 	if err != nil {
 		t.Fatal(err)
@@ -100,12 +93,12 @@ func TestNativeModelMediaCacheRetainsVisibilityAndCodecOutcomes(t *testing.T) {
 	q["id"] = "avif"
 	for range 2 {
 		value, err := h.assetDataURL(context.Background(), "user-1", q)
-		if err != nil || value != "data:image/png;base64,converted" {
+		if err != nil || !strings.HasPrefix(value, "data:image/png;base64,") {
 			t.Fatal(value, err)
 		}
 	}
-	if calls != 1 {
-		t.Fatal("codec result not cached", calls)
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "x" {
+		t.Fatal("codec result not cached", string(data), err)
 	}
 	q["op"] = "asset-path"
 	path, err := h.media.Run(q)

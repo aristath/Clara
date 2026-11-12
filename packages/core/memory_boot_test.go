@@ -158,8 +158,8 @@ func TestMemoryWriteSurvivesCoreProcessLossWithoutNode(t *testing.T) {
 	deadline = time.Now().Add(10 * time.Second)
 	for {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-		observed, observeErr := CallLegacyEffect(ctx, owner, "", "domainObservations", "user-1", nil)
-		physical, physicalErr := CallLegacyEffect(ctx, owner, "", "jobProvider", "user-1", j.New("command", "list"))
+		observed, observeErr := CallOwnerEffect(ctx, owner, "", "domainObservations", "user-1", nil)
+		physical, physicalErr := CallOwnerEffect(ctx, owner, "", "jobProvider", "user-1", j.New("command", "list"))
 		cancel()
 		pending := false
 		frames, _ := obj(observed).Get("active").([]any)

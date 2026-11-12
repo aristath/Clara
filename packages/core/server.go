@@ -11,11 +11,12 @@ import (
 
 type Server struct {
 	*http.Server
-	handler        http.Handler
-	mu             sync.Mutex
-	closing        bool
-	upgradesPaused bool
-	upgrades       map[*http.Request]context.CancelFunc
+	handler           http.Handler
+	mu                sync.Mutex
+	closing           bool
+	upgradesPaused    bool
+	applicationPaused bool
+	upgrades          map[*http.Request]context.CancelFunc
 }
 
 func NewServer(address string, handler http.Handler) *Server {
@@ -30,7 +31,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	if s.closing {
+	if s.closing || s.applicationPaused && !IsOwnerRequest(r, "") {
 		s.mu.Unlock()
 		http.Error(w, "Clara is shutting down", http.StatusServiceUnavailable)
 		return
@@ -81,6 +82,9 @@ func (s *Server) connectionControl(w http.ResponseWriter, r *http.Request) {
 	switch command {
 	case "pause":
 		s.upgradesPaused = true
+		if q.Get("application") == true {
+			s.applicationPaused = true
+		}
 	case "resume":
 		if s.closing {
 			s.mu.Unlock()
@@ -88,6 +92,9 @@ func (s *Server) connectionControl(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.upgradesPaused = false
+		if q.Get("application") == true {
+			s.applicationPaused = false
+		}
 	case "state":
 	}
 	terminal, desktop := 0, 0
@@ -99,7 +106,7 @@ func (s *Server) connectionControl(w http.ResponseWriter, r *http.Request) {
 			desktop++
 		}
 	}
-	state := j.New("paused", s.upgradesPaused, "terminal", terminal, "desktop", desktop)
+	state := j.New("paused", s.upgradesPaused, "applicationPaused", s.applicationPaused, "terminal", terminal, "desktop", desktop)
 	s.mu.Unlock()
 	authJSON(w, 200, j.New("value", state))
 }

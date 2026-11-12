@@ -43,7 +43,7 @@ func (h *Handler) diagnostics(ctx context.Context, user string) (any, error) {
 			}
 			return value, nil
 		},
-		func() (any, error) { return h.toolPlaybooks(j.New()) },
+		func() (any, error) { return h.playbookEntries(j.New()) },
 		func() (any, error) { return h.diagnosticDisk(ctx) },
 		func() (any, error) {
 			return h.diagnosticFact(ctx, "diagnosticMcp", user, j.New("configs", config.Get("mcpServers")))

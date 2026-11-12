@@ -60,9 +60,8 @@ func main() {
 		log.Fatal(err)
 	}
 	defer private.Close()
-	legacy := &url.URL{Scheme: "unix", Path: filepath.Join(root, core.LegacySocketName)}
 	execution := &url.URL{Scheme: "unix", Path: filepath.Join(root, core.ExecutionSocketName)}
-	application := core.NewApplication(root, appRoot, config.DefaultUser, credential, legacy, execution)
+	application := core.NewApplication(root, appRoot, config.DefaultUser, credential, execution)
 	defer application.Close()
 	server := core.NewServer(config.Address, application)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

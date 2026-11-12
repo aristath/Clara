@@ -17,7 +17,18 @@ func (h *Handler) conversationRun(ctx context.Context, user, session string) (*j
 	if err := h.bindConversationExecution(ctx); err != nil {
 		return nil, err
 	}
-	return h.liveRuns.Lookup(user, session, "")
+	for {
+		run, err := h.liveRuns.Lookup(user, session, "")
+		var pending *conversations.JobStorageError
+		if !errors.As(err, &pending) {
+			return run, err
+		}
+		// The canonical registration already owns this conversation. Wait for
+		// its first retained observation before answering retries or steering.
+		if err := executionPause(ctx, 250*time.Millisecond, nil); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // Capture the exact run before editing history. A later cancellation must never

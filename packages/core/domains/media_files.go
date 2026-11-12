@@ -176,8 +176,7 @@ func normalizeBlobHeaders(data []byte, boundary string) {
 	}
 }
 
-// Normalization decisions belong here; the retained host supervises the actual
-// codec execution until its execution/resource handoff.
+// Normalization, codec admission and publication share the native media owner.
 func (h *Handler) uploadedAsset(ctx context.Context, user string, data []byte, filename, declared, source string, scope media.Record) (any, error) {
 	q := h.mediaScope(user)
 	for key, value := range scope {
@@ -190,7 +189,7 @@ func (h *Handler) uploadedAsset(ctx context.Context, user string, data []byte, f
 	}
 	if convert == true {
 		q["op"], q["data"], q["options"] = "upload-image", base64.StdEncoding.EncodeToString(data), options
-		value, err := h.mediaEffect(ctx, "mediaProcessing", user, orderedMedia(q))
+		value, err := h.processMedia(ctx, user, q)
 		if err != nil {
 			return nil, err
 		}

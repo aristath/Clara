@@ -11,6 +11,7 @@ import { startCoreTestOwner } from "./test-core-owner"
 export async function startTestGoHost(
 	claraDirectory: string,
 	options: {
+		wrapperFileFixture?: string
 		controlledClock?: boolean
 		controlledSockets?: boolean
 		port?: number
@@ -49,6 +50,8 @@ export async function startTestGoHost(
 	const cooking = JSON.parse(readFileSync(join(directory, "data/cooking.json"), "utf8")) as { modelsDir: string }
 	cooking.modelsDir = resolve(appRoot(), "data", cooking.modelsDir)
 	writeFileSync(join(directory, "data/cooking.json"), JSON.stringify(cooking))
+	if (options.wrapperFileFixture)
+		writeFileSync(join(directory, "wrapper-file-fixture.html"), options.wrapperFileFixture)
 	const controlledClock = options.controlledClock === true || options.controlledSockets === true
 	let port = options.port ?? 0
 	let child: ChildProcess
@@ -60,6 +63,7 @@ export async function startTestGoHost(
 		writeFileSync(
 			join(directory, "data/runtime.json"),
 			JSON.stringify({
+				media: runtime.media,
 				services: options.services,
 				server: {
 					hostname: "0.0.0.0",

@@ -128,7 +128,7 @@ func main() {
 						}
 						return nil, fmt.Errorf("Fixture execution effects are not enabled")
 					}
-					return core.CallLegacyEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", action, user, args)
+					return core.CallOwnerEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", action, user, args)
 				})
 				domain.ConfigureExecution(func(context.Context) ([]any, error) {
 					reply := owner.Call("profiles", nil)

@@ -52,6 +52,7 @@ current feature guide and inspect the actual operation's result.
 - [Coordinated chat cutover preparation](go-chat-cutover-handoff.md) — M3.8 native execution preparation and remaining integration/release work.
 - [First Go host handoff](go-host-handoff.md) — current owners, proxy trust, process lifetimes, and the M1 cutover.
 - [Remaining domain clients handoff](go-remaining-domains-handoff.md) — M5.9 ownership, recovery and validation status.
+- [Native application lifecycle](go-lifecycle-handoff.md): service startup, codecs, safe drain and two-role supervision.
 - [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
 - [Current test policy](development.md#test-isolation) — behavioral tests, controlled providers, and verification.
 - [Development](development.md) — builds, checks, tests, and Android workflow.

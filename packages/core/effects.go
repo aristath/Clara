@@ -11,23 +11,25 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// Effects remain with the existing execution owner until its domain handoff.
+const ProxyTokenHeader = "X-Clara-Proxy-Token"
+
+// Effects remain with the existing retained execution owner.
 // A new private connection prevents an ambiguous accepted command being retried.
 var effectClient = &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DisableCompression: true}, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 
-// OpenLegacyEffect keeps streaming effects on the same authenticated private
+// OpenOwnerEffect keeps streaming effects on the same authenticated private
 // connection contract as JSON callbacks. The caller owns the returned body.
-func OpenLegacyEffect(ctx context.Context, legacy *url.URL, credentialPath, action, userID string, args any) (*http.Response, error) {
-	return openOwnerJSON(ctx, legacy, credentialPath, "/_clara/effects", j.New("action", action, "userId", userID, "args", args))
+func OpenOwnerEffect(ctx context.Context, owner *url.URL, credentialPath, action, userID string, args any) (*http.Response, error) {
+	return openOwnerJSON(ctx, owner, credentialPath, "/_clara/effects", j.New("action", action, "userId", userID, "args", args))
 }
 
-func openOwnerJSON(ctx context.Context, legacy *url.URL, credentialPath, path string, value *j.Object) (*http.Response, error) {
-	target := *legacy
+func openOwnerJSON(ctx context.Context, owner *url.URL, credentialPath, path string, value *j.Object) (*http.Response, error) {
+	target := *owner
 	client := effectClient
 	token := ""
-	if legacy.Scheme == "unix" {
-		client = &http.Client{Transport: socketTransport(legacy.Path)}
-		target = url.URL{Scheme: "http", Host: "legacy"}
+	if owner.Scheme == "unix" {
+		client = &http.Client{Transport: socketTransport(owner.Path)}
+		target = url.URL{Scheme: "http", Host: "owner"}
 	} else {
 		token = ServiceAuthToken(credentialPath)
 		if token == "" {
@@ -51,8 +53,8 @@ func openOwnerJSON(ctx context.Context, legacy *url.URL, credentialPath, path st
 	return client.Do(request)
 }
 
-func CallLegacyEffect(ctx context.Context, legacy *url.URL, credentialPath, action, userID string, args any) (any, error) {
-	response, err := OpenLegacyEffect(ctx, legacy, credentialPath, action, userID, args)
+func CallOwnerEffect(ctx context.Context, owner *url.URL, credentialPath, action, userID string, args any) (any, error) {
+	response, err := OpenOwnerEffect(ctx, owner, credentialPath, action, userID, args)
 	return ownerJSONReply(response, err)
 }
 
@@ -84,7 +86,7 @@ func ownerJSONReply(response *http.Response, err error) (any, error) {
 	}
 	reply, _ := value.(*j.Object)
 	if response.StatusCode != 200 || reply == nil {
-		return nil, fmt.Errorf("Legacy effect unavailable (%d)", response.StatusCode)
+		return nil, fmt.Errorf("Native owner effect unavailable (%d)", response.StatusCode)
 	}
 	if reply.Has("error") {
 		return nil, fmt.Errorf("%v", reply.Get("error"))

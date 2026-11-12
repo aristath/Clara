@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -17,10 +18,10 @@ import (
 )
 
 const OwnerSocketName = "core.sock"
-const LegacySocketName = "legacy-core.sock"
 
 type ownerTransportKey struct{}
 type ownerProcessKey struct{}
+type ownerParentKey struct{}
 
 // OwnerProcess comes from the Unix peer's host PID/start identity, never from
 // request JSON or a container-local PID. An unavailable identity grants no lease.
@@ -53,7 +54,31 @@ func ownerConnection(ctx context.Context, conn net.Conn) context.Context {
 }
 func socketTransport(path string) *http.Transport {
 	return &http.Transport{DisableKeepAlives: true, DisableCompression: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
+		if err != nil {
+			return nil, err
+		}
+		if parent, guarded := ctx.Value(ownerParentKey{}).(int); guarded {
+			// A launcher controls only its own Core. A competing application may
+			// own this pathname after a failed start or an unexpected role exit.
+			peer, _ := conn.(*net.UnixConn).SyscallConn()
+			pid := 0
+			if peer != nil {
+				_ = peer.Control(func(fd uintptr) {
+					if credentials, failure := syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED); failure == nil {
+						pid = int(credentials.Pid)
+					}
+				})
+			}
+			stat, failure := storage.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+			end := strings.LastIndexByte(string(stat), ')')
+			parts := strings.Fields(string(stat)[end+1:])
+			if failure != nil || len(parts) < 2 || parts[1] != strconv.Itoa(parent) {
+				conn.Close()
+				return nil, errors.New("Application socket belongs to another supervisor")
+			}
+		}
+		return conn, nil
 	}}
 }
 

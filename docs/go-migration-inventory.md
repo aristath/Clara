@@ -1,5 +1,26 @@
 # Remaining TypeScript and Node inventory
 
+## M5.10 runtime ownership update
+
+The native lifecycle work removes the Node application entry, startup/shutdown
+host, private listener and last 15 TS API route modules. Public queue/steering,
+folder playbook editing, subconscious inspection and the retired embeddings
+endpoint now dispatch directly in Go; the generated [API inventory](api-routes.md)
+is authoritative for current methods and owners.
+
+Core starts and recovers native service owners, handles identity initialization
+and media processing, and coordinates full drain. The retained Go executor keeps
+physical handles and accepted outcomes. `.bin/core --run` supervises both roles;
+production uses two corresponding units. There is no Node application listener,
+provider callback, timer, stream or native-worker supervisor. The
+[lifecycle handoff](go-lifecycle-handoff.md) records review and release status.
+
+Remaining TS facades and worker bridges serve current local tests and operator
+scripts. They do not start in the shipped application. Their final retirement
+remains M6/M7 work, alongside browser policy and operational scripts. Node asset
+building and automated tests remain deliberate tooling roles. The dated source
+inventories below describe their named baselines, not a second current runtime.
+
 This is the M0.2 source inventory for [the Go migration roadmap](go-migration-roadmap.md).
 It assigns existing responsibilities; it does not add a runtime, remove a capability,
 or complete the later ownership/fixture/implementation milestones.
@@ -59,7 +80,7 @@ Counts include available configurable code, not a claim that every export execut
 
 Coverage was independently checked against the named Git tree, imports/exports,
 entry points and dynamic/spawn call sites. A static import graph alone misses the
-[route glob](../src/server/app.ts), Vite `?url` assets, generated worker source,
+[native route inventory](api-routes.md), Vite `?url` assets, generated worker source,
 `ssrLoadModule`, folder playbook execution and operator CLIs. Those paths were traced
 separately below. This is a dated inventory, not a new migration registry or generator.
 

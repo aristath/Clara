@@ -28,7 +28,7 @@ func Configure(ctx context.Context, root, appRoot, command, argument, cwd string
 		defer claim.Close()
 		// The surviving execution host can retain prepared settings while Go
 		// restarts. It must hand those back before an operator starts a new save.
-		connection, dialError := (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(root, LegacySocketName))
+		connection, dialError := (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(root, ExecutionSocketName))
 		if dialError == nil {
 			_ = connection.Close()
 			return errors.New("Clara's execution host is active; let Go Core recover before editing configuration")

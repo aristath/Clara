@@ -88,6 +88,9 @@ func (h *Handler) StartCalendarSync() {
 	s := h.calendarService()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if h.servicesStopped.Load() || h.done.Err() != nil {
+		return
+	}
 	s.quiesced = false
 	if s.done != nil {
 		return

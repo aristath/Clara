@@ -10,9 +10,9 @@
 	"scripts": {
 		"firebase:configure": "node scripts/configure-firebase.mjs",
 		"dev": "npm run tools:build && npm run ui:assets && node scripts/run.mjs --dev",
-		"build": "npm run tools:build && npm run ui:assets && vite build && node scripts/copy-build-data.mjs",
-		"start": "node scripts/run.mjs",
-		"server:start": "node scripts/run.mjs",
+		"build": "npm run tools:build && npm run ui:assets",
+		"start": ".bin/core --run",
+		"server:start": ".bin/core --run",
 		"check": "tsc -p tsconfig.json --noEmit",
 		"check:strict": "tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters",
 		"check:watch": "tsc -p tsconfig.json --noEmit --watch",
@@ -84,16 +84,14 @@
 		"eslint-config-prettier": "^10.1.8",
 		"globals": "^17.6.0",
 		"lefthook": "^2.1.9",
+		"openai": "^6.34.0",
 		"prettier": "^3.8.4",
 		"typescript": "^6.0.2",
 		"typescript-eslint": "^8.61.0",
 		"vite": "^8.0.7",
-		"vitest": "^4.1.5",
-		"openai": "^6.34.0"
+		"vitest": "^4.1.5"
 	},
 	"dependencies": {
-		"@hono/node-server": "^2.0.4",
-		"hono": "^4.12.23",
 		"jsdom": "^29.1.1",
 		"playwright-core": "^1.60.0",
 		"ws": "^8.21.3"

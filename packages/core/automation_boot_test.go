@@ -226,7 +226,7 @@ func TestNativeAutomationsSurviveCoreProcessLossAndDrainWithoutNode(t *testing.T
 	if err != nil || strings.Count(string(data), "Retained original α🐾") != 1 {
 		t.Fatal("Core replacement lost or repeated the original publication", err, string(data))
 	}
-	value, err := CallLegacyEffect(context.Background(), physical, "", "jobProvider", "user-1", j.New("command", "list"))
+	value, err := CallOwnerEffect(context.Background(), physical, "", "jobProvider", "user-1", j.New("command", "list"))
 	calls, _ := obj(value).Get("calls").([]any)
 	if err != nil || len(calls) != 0 {
 		t.Fatal("settled model left a stranded physical receipt", err, string(j.Encode(value)))

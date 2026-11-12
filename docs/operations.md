@@ -7,59 +7,32 @@ one-command installer. The production host is `clara.local`, checkout
 
 ## Service ownership and boot
 
-[clara.service](../systemd/clara.service) runs `.bin/core` directly as the service
-owner. Its main PID is the public Go listener. It also orders the retained
-[clara-execution.service](../systemd/clara-execution.service), running the same
-Go binary with `--execution-provider` inside the toolbox. It wants/orders the temporary
-[clara-legacy-core.service](../systemd/clara-legacy-core.service), which runs one
-Node Core inside the toolbox on private `~/.clara/legacy-core.sock`. Go owner
-queries use `~/.clara/core.sock`; both sockets have mode 0600. Go composes the
-auth/profile, settings, identity, instructions, workspace, agenda, cooking and
-conversation owners. Go also owns tool dispatch, live job registrations,
-host-wide resource leases, supervision, cancellation and result settlement.
-Go Core owns playbook admission, queue supervision and dispatch. The retained
-native execution host composes the sole playbook writer, JavaScript VMs,
-subprocesses, model transports and MCP leases through private mode-0600
-`~/.clara/execution.sock`. Core replacement reattaches to those same accepted
-calls. A full release drains useful work and canonical publication before
-replacing that execution lifetime. Node retains the finite M5 background/device
-capabilities; it no longer supervises playbooks or opens their execution store.
-Generation/provider orchestration and cleanup scheduling remain native. Accepted
-image-script and backend-deletion receipts survive Core replacement until their
-canonical outcomes are acknowledged. See the [supervisor handoff](go-playbook-supervisor-handoff.md)
-for implementation qualification and release status.
-Go owns chat admission, foreground and isolated model requests, queue dispatch,
-activity, transcript delivery and public subscriptions.
-Its physical callback handles retain accepted invocations and raw outcomes
-until the Go owner and result caller acknowledge canonical publication.
-A Go-only restart never runs Node's explicit pre-start/stop/post-stop commands.
-The execution and legacy units are static and are pulled in by Go, rather than
-independently enabled. A Core-only restart must not restart the execution unit.
-Full cutover must stop old execution ownership before starting its replacement;
-the execution service has no deadline that kills useful accepted work.
+[clara.service](../systemd/clara.service) runs `.bin/core` directly as the
+service owner. [clara-execution.service](../systemd/clara-execution.service)
+starts the retained Go executor inside the toolbox before Core. They use private
+mode-0600 `~/.clara/core.sock` and `~/.clara/execution.sock`. The application has
+no Node listener or callback host. Inspect effective units and drop-ins before
+assuming installed services match these templates.
 
-Go drains ordinary HTTP and closes upgraded tunnels. A Go-only restart detaches
-execution observers and checkpoints native state. The native execution host retains playbook handles and accepted outcomes for
-reattachment; remaining finite Node device operations retain their original response. Go-owned model
-connections do not survive Go process loss: foreground runs become interrupted
-with accepted partial output preserved; unfinished isolated model exchanges remain
-unknown and are never automatically repeated. A returned isolated-model completion
-is retained before presentation, so local publication repair reuses that exact
-answer. A physical Node replacement leaves Go-owned foreground models alive and
-drains isolated-model receipts before replacing their job observer. Go Core has a
-25-second shutdown budget within its 30-second service stop timeout. Node waits
-for accepted playbooks to drain before starting its 25-second connection-cleanup
-budget; its service stop timeout is unbounded. The retained execution service also
-waits without a deadline that kills accepted work. A full release waits for useful
-work and drains execution before stopping all three owners; a replaced connection
-is not an application cancellation command.
-Readiness comes from the authenticated application health contract through Go.
-An unavailable legacy listener returns an unavailable response, not fake health.
+Core owns public APIs, authentication, profiles, live connections, scheduling,
+resource leases, device policy, codecs and canonical publication. Retained
+execution owns physical processes, provider connections, JavaScript playbook
+VMs and accepted results. A Core-only restart detaches observers and restores
+those same outcomes and original storage/auth guards. Foreground model streams
+owned by Core become interrupted on Core loss; accepted partial output remains.
+Unfinished external effects are never automatically replayed.
 
-Node still uses `~/.local/lib/clara-node-v24.22.2/bin/node`. Build with Node24 first
-in `PATH` inside the toolbox. The Go host has no Node/container supervisor and
-uses the existing JSON configuration and shared storage. Inspect effective units
-and drop-ins before assuming templates match the running service.
+Core has a 25-second connection-cleanup budget within its 30-second service stop
+timeout. This is not a useful-work drain deadline. Full releases first stop new
+admissions and drain accepted work with both private owners alive. The retained
+executor has no service deadline that kills accepted work. Native full shutdown
+uses the same ordering. Dormant continuation notices remain canonical pending
+history but do not count as active execution; damaged inventories still prevent
+a safe handover.
+
+`npm start` runs `.bin/core --run`, whose native supervisor recovers each role
+independently. Production uses the two units instead. Node24 remains browser
+asset/build/test tooling; it is not an application runtime requirement.
 
 [self-update.service](../systemd/self-update.service) runs the installed
 `~/self-update.sh`, whose tracked template is
@@ -159,8 +132,8 @@ hostname
 git -C /var/home/aristath/clara rev-parse HEAD
 systemctl --user list-jobs
 systemctl --user show clara.service -p ActiveState -p SubState -p ExecStart
-systemctl --user status clara.service clara-legacy-core.service inference-router.service
-journalctl --user -u clara.service -u clara-legacy-core.service -n 100 --no-pager
+systemctl --user status clara.service clara-execution.service inference-router.service
+journalctl --user -u clara.service -u clara-execution.service -n 100 --no-pager
 journalctl --user -u self-update.service -n 100 --no-pager
 ss -ltn
 curl --fail --max-time 5 http://127.0.0.1:8894/v1/asr
@@ -211,7 +184,7 @@ connection-control endpoint.
 For full releases from M5.1 onward, let accepted parents/effects settle while
 queue dispatch remains available. The live-run `stop-admission` flag alone does
 not close public queue admission: a new queued request can be accepted and then
-wait for a run it is prevented from starting. Use the native helper's existing
+wait for a run it is prevented from starting. Use the native playbook queue's existing
 drain to freeze public queue/steering roots while accepted parents finish; do
 not use that run-creation flag as the public deployment gate.
 Through Core's protected Unix `/_clara/domains` endpoint,
@@ -221,7 +194,7 @@ autonomy/private-thought/follow-up/SOUL work and calendar writes while their exe
 and MCP clients remain available. Quiesce notification
 delivery separately. If the handover is abandoned before shutdown, use
 `resume-background` and restore the separately paused admission/sender state.
-A legacy-only stop does not quiesce these native services.
+A Core-only restart preserves the executor; a full release must quiesce these native services explicitly.
 
 For native speech/voice releases, the same quiescence also stops new utterances
 and waits for accepted recognition. Retain its original delivery until canonical
@@ -233,8 +206,7 @@ Audio admission pauses reject new recording, host playback and speech replay;
 status, explicit stop and existing focus renewal remain available. A Core-only
 restart detaches from the native audio lifetime and does not interrupt it.
 
-Autonomy, private thoughts, follow-ups and SOUL reviews run in Go Core. The remaining Node
-helper must not start their retired coordinators. A Core-only replacement detaches
+Autonomy, private thoughts, follow-ups and SOUL reviews run in Go Core. A Core-only replacement detaches
 native observers and resumes accepted background chats through the unchanged
 execution owner; replacing that owner requires the full drain and observation
 handoff above.
@@ -249,54 +221,44 @@ execution owner before starting Core. See the
 After that quiescence, activate the matching units in their declared order:
 
 ```sh
-systemctl --user stop clara-legacy-core.service clara.service
+systemctl --user stop clara.service
 # Capture final opaque observations from the still-live execution owner.
 systemctl --user stop clara-execution.service
 # Install the exact built artifacts and matching units.
 systemctl --user daemon-reload
 systemctl --user start clara-execution.service
 # Restore the captured observations before starting Core.
-systemctl --user start clara.service clara-legacy-core.service
+systemctl --user start clara.service
 ```
 
-The units start retained execution before Go Core, then the Node callback host;
-shutdown reverses that order. Keep Go's stores and Node's private callback
-listener alive until accepted work has settled. Install all three matching unit
-templates and reload the user daemon when changing this ordering. Node shutdown
-stops admissions and drains useful playbook work before closing its callback
-listener and integrations. A Go-only restart reattaches to the retained native
-execution lifetime and remaining Node physical invocations; it does not preserve
-Go-owned foreground model connections. Automation model requests retain their
-original physical identity in the native provider, and calendar synchronization
-reconciles accepted remote writes against its existing pending link. Both services
-start directly in Go Core; restarting the legacy Node host does not stop them.
-A ready replacement legacy helper can restore its predecessor's helper-scoped
-playbook/chat drain. It cannot reopen an actual Core shutdown or clear an
-independent operator admission pause. Include public admission in release proof:
-malformed chat input should reach ordinary HTTP 400 validation, without admitting
-real work, rather than return a drain-related 503.
+The units start retained execution before Core; full shutdown stops Core before
+the executor after accepted work and publication have settled. Keep private
+callbacks alive during drain. Install both matching unit templates and reload
+the user daemon when changing their ordering. Remove the retired Node unit and
+any overrides that start it only during its coordinated first cutover.
 
-The host and retained execution toolbox both need ICU 78's `libicui18n`, `libicuuc`
-and `libicudata` runtime libraries. Provision them before activating the native
-execution owner; the toolbox's older ICU alone is insufficient. They can coexist
-with ICU 77. Compilation does not prove this runtime dependency is available.
+For reversible execution admission, use `playbook-queue` command `drain` with the
+actual `executionHost`, then `resume` with that same owner if abandoning the
+handover. Hard application shutdown cannot be resumed. An independent live-run
+admission pause remains independent. Public malformed chat input should reach
+ordinary HTTP 400 validation after resumption, without starting real work.
 
-Then prove the effective unit/process started the intended build, authenticated
-health/affected API behavior, and the web bundle actually served. Build success,
-Git SHA, and running service status each prove different things. Perform this one brief verification after the restart settles, including the
-affected capability and served artifact, then stop when it passes. Android packaging/install and model provisioners are
-separate release operations; see their guides.
+The native launcher pauses public requests through `/_clara/connections` with
+`{"command":"pause","application":true}`, then invokes private
+`{"domain":"application-lifecycle","command":"drain"}`. Both private owners
+remain available while it waits. No useful work is killed to manufacture idle.
+A deployment operator must also wait for existing terminal/desktop sessions.
 
 ### Restart and rollback
 
 For a full application release, the ordered commands above keep retained
 execution alive until final observations are captured, then start its replacement
 and restore those observations before Core. This also loads the matching native
-execution and TS builds. `systemctl --user restart clara.service` is a Go-only
+execution binaries and browser assets. `systemctl --user restart clara.service` is a Go-only
 operation: accepted physical actions keep their handles and clients reconnect. Do not use
-that operation as a substitute for activating a changed legacy build.
+that operation as a substitute for a coordinated full release when retained execution changes.
 
-Rollback first quiesces/stops all three units and waits for their actual processes.
+Rollback first quiesces/stops both application units and waits for their actual processes.
 Restore the chosen versioned code and its matching unit templates, reload the
 manager and start the services in their declared order. Restore code/config,
 not user data or inference tuning. Existing formats and receipts remain valid;

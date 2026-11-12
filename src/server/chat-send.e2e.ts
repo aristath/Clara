@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
-import type { ServerType } from "@hono/node-server"
+import type { Server as ServerType } from "node:http"
 import {
 	displayText,
 	normalizeContent,
@@ -94,11 +94,10 @@ beforeAll(async () => {
 			/* Queue tests use controlled local inference. */
 		},
 	}))
-	const { createApp } = await import("./app"),
-		{ serve } = await import("./test-server")
-	const app = createApp()
+	const { serve } = await import("./test-server")
+
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve({ port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
 	browser = await chromium.launch({ headless: true })
@@ -952,11 +951,10 @@ it("recovers accepted input and published partial text after a restart, then acc
 	// This fixture restarts Go as well as Node; the old model connection is gone.
 	for (const entry of runs) entry.finish = () => Promise.resolve()
 	vi.resetModules()
-	const { createApp } = await import("./app"),
-		{ serve } = await import("./test-server")
-	const app = createApp()
+	const { serve } = await import("./test-server")
+
 	await new Promise<void>((resolve) => {
-		server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => resolve())
+		server = serve({ port, hostname: "127.0.0.1" }, () => resolve())
 	})
 	;(await import("$lib/server/chat/message-queue")).startChatMessageQueue()
 	await expect

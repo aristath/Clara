@@ -1,7 +1,7 @@
 # API reference
 
-Clara mounts exported `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` handlers below
-`/api` in [app.ts](../src/server/app.ts). The [generated route inventory](api-routes.md)
+Clara serves native HTTP handlers below `/api` through
+[Go application composition](../packages/core/application.go). The [generated route inventory](api-routes.md)
 contains every current method/path pair and links to its handler. It is not an
 OpenAPI specification; request schemas and validation remain in source.
 This is the HTTP transport reference for clients and operators. Clara normally

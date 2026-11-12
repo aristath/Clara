@@ -5,10 +5,9 @@ import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
 import type OpenAI from "openai"
-import type { ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
 
-let directory: string, core: ClaraServerHandle, front: Awaited<ReturnType<typeof startTestGoHost>>
+let directory: string, front: Awaited<ReturnType<typeof startTestGoHost>>
 let browser: Browser, context: BrowserContext
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 
@@ -65,10 +64,7 @@ beforeAll(async () => {
 			},
 		})
 	}, "file")
-
-	const { startClaraServer } = await import("./runtime")
 	front = await startTestGoHost(directory)
-	core = await startClaraServer({ backgroundServices: false, log: false })
 	const { saveDeviceSettings, loadDeviceSettings, saveUserPreferences, loadUserPreferences } =
 		await import("$lib/server/core/settings-test-support")
 	await saveDeviceSettings({
@@ -91,7 +87,6 @@ afterAll(async () => {
 	await browser?.close()
 	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
-	await core?.close()
 	await front?.close()
 	vi.doUnmock("$lib/server/core/paths")
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })

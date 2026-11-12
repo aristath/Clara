@@ -61,7 +61,7 @@ func soulLocalTime(wall time.Time, location *time.Location) time.Time {
 func (h *Handler) StartSoul() {
 	h.soulMu.Lock()
 	defer h.soulMu.Unlock()
-	if h.soul != nil || h.done.Err() != nil || h.executionClosing.Load() {
+	if h.soul != nil || h.done.Err() != nil || h.executionClosing.Load() || h.servicesStopped.Load() {
 		return
 	}
 	ctx, cancel := context.WithCancelCause(h.done)

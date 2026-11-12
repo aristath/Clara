@@ -3,8 +3,6 @@ package core
 import (
 	"bytes"
 	"context"
-	"io"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -46,21 +44,8 @@ func TestNativeSoundRoutesKeepAuthenticationProfileGuardsAndRecordingRanges(t *t
 			t.Error(err)
 		}
 	})
-	legacy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _ := io.ReadAll(r.Body)
-		value, _ := j.Decode(data)
-		action := obj(value).Get("action")
-		if r.URL.Path != "/_clara/effects" || action != "seedSoul" {
-			t.Error("native sound route attempted legacy execution", r.URL.Path, action)
-			http.Error(w, "unexpected legacy request", 500)
-			return
-		}
-		authJSON(w, 200, j.New("value", j.New("enabled", false)))
-	}))
-	defer legacy.Close()
-	upstream, _ := url.Parse(legacy.URL)
 	execution := &url.URL{Scheme: "unix", Path: filepath.Join(root, ExecutionSocketName)}
-	app := NewApplication(root, appRoot, "user-1", credential(t), upstream, execution)
+	app := NewApplication(root, appRoot, "user-1", credential(t), execution)
 	t.Cleanup(app.Close)
 	if reply := app.authentication.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John"), j.New("id", "user-2", "label", "Mary")})); reply.Has("error") {
 		t.Fatal(reply)

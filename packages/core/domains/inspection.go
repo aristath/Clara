@@ -54,8 +54,8 @@ func (h *Handler) reconcileMCP(ctx context.Context, user string, configs any) er
 // startup. Their current readers can retry a temporarily unavailable source.
 func (h *Handler) StartObservability() {
 	h.StartHeartbeat()
-	go func() {
-		if err := h.restoreObservations(h.done); err != nil {
+	h.startService(func(ctx context.Context) {
+		if err := h.restoreObservations(ctx); err != nil {
 			log.Printf("Application clients will retry on demand: %v", err)
 			return
 		}
@@ -75,8 +75,8 @@ func (h *Handler) StartObservability() {
 			log.Printf("MCP settings unavailable: %s", stringValue(loaded.Get("error")))
 			return
 		}
-		if err := h.reconcileMCP(h.done, h.defaultUser, objectValue(loaded.Get("result")).Get("mcpServers")); err != nil {
+		if err := h.reconcileMCP(ctx, h.defaultUser, objectValue(loaded.Get("result")).Get("mcpServers")); err != nil {
 			log.Printf("MCP initialization will retry on demand: %v", err)
 		}
-	}()
+	})
 }

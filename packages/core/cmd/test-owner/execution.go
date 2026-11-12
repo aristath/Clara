@@ -130,14 +130,7 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 				return
 			}
 			provider = domains.NewExecutionProvider(root, func(ctx context.Context, action, user string, args any) (any, error) {
-				mu.Lock()
-				socket := effects[root]
-				mu.Unlock()
-				if socket == "" {
-					socket = leaves
-				}
-				return core.CallExecutionApplication(ctx, &url.URL{Scheme: "unix", Path: filepath.Join(root, core.OwnerSocketName)},
-					&url.URL{Scheme: "unix", Path: socket}, "", action, user, args)
+				return core.CallExecutionApplication(ctx, &url.URL{Scheme: "unix", Path: filepath.Join(root, core.OwnerSocketName)}, action, user, args)
 			})
 			if err := core.RetainExecutionInventory(provider, &url.URL{Scheme: "unix", Path: filepath.Join(root, core.OwnerSocketName)}, "user-1"); err != nil {
 				mu.Unlock()
@@ -167,9 +160,9 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 		stream := q.Get("action") == "contextProvider" && object(q.Get("args")).Get("provider") == "playbook-transport"
 		ack := q.Get("action") == "jobProvider" && object(q.Get("args")).Get("command") == "ack"
 		args := object(q.Get("args"))
-		inventory := q.Get("action") == "domainObservations" && (args != nil && len(args.Keys()) == 0 || args.Has("playbookRuntimeInventory") || args.Has("contextSnapshot"))
+		inventory := q.Get("action") == "domainObservations" && (args == nil || len(args.Keys()) == 0 || args.Has("playbookRuntimeInventory") || args.Has("contextSnapshot"))
 		if observe && callback != "" && !inventory && (q.Get("action") == "domainObservations" || stream || ack) {
-			value, err := core.CallLegacyEffect(r.Context(), &url.URL{Scheme: "unix", Path: callback}, "", j.String(q.Get("action")), j.String(q.Get("userId")), q.Get("args"))
+			value, err := core.CallOwnerEffect(r.Context(), &url.URL{Scheme: "unix", Path: callback}, "", j.String(q.Get("action")), j.String(q.Get("userId")), q.Get("args"))
 			if err != nil {
 				http.Error(w, err.Error(), 500)
 				return
@@ -217,7 +210,7 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 }
 
 func callFixtureNative(ctx context.Context, socket, root, action, user string, args any) (any, error) {
-	return core.CallLegacyEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", action, user,
+	return core.CallOwnerEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", action, user,
 		j.New("_testRoot", root, "_testObserve", true, "request", args))
 }
 

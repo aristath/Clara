@@ -24,7 +24,7 @@ type thinkingRuntime struct {
 func (h *Handler) StartThinking() {
 	h.thinkingMu.Lock()
 	defer h.thinkingMu.Unlock()
-	if h.thinking != nil || h.done.Err() != nil || h.executionClosing.Load() {
+	if h.thinking != nil || h.done.Err() != nil || h.executionClosing.Load() || h.servicesStopped.Load() {
 		return
 	}
 	ctx, cancel := context.WithCancelCause(h.done)

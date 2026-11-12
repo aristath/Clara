@@ -106,7 +106,7 @@ func TestChatApplicationOwnsPOSTAndIsolatesEphemeralReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := NewApplication(root, appRoot, "user-1", credential(t), upstream, upstream)
+	app := NewApplication(root, appRoot, "user-1", credential(t), upstream)
 	t.Cleanup(app.Close)
 	if reply := app.authentication.owner.Call("saveProfiles", j.New("profiles", []any{j.New("id", "user-1", "label", "John"), j.New("id", "user-2", "label", "Mary")})); reply.Has("error") {
 		t.Fatal(reply.Get("error"))

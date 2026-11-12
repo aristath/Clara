@@ -11,7 +11,7 @@ import { createRequire } from "node:module"
 import { generateKeyPairSync, sign } from "node:crypto"
 import { beforeAll, afterAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
-import type { ServerType } from "@hono/node-server"
+import type { Server as ServerType } from "node:http"
 
 // Real Core, built website, paired cookies, and authenticated HTTP/WebSocket proxy.
 // The outer TLS hop is a local equivalent of the existing Cloudflare tunnel.
@@ -47,30 +47,17 @@ beforeAll(async () => {
 		{ id: "user-1", label: "John" },
 		{ id: "user-2", label: "Mary" },
 	])
-	const { createApp } = await import("./app")
 
 	const { serve, advanceTestClock } = await import("./test-server")
-	const application = createApp()
-	application.get("/wrapper-file-test", (c) =>
-		c.html(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wrapper file fixture</title>
+
+	const wrapperFileFixture = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wrapper file fixture</title>
  <h1>Selected file handoffs</h1><input id="file" type="file" accept="text/plain"><button id="upload">Upload selected file</button><p id="result"></p>
  <a href="/wrapper-file-test/download" download>Save HTTP file</a><button id="blob">Save JSON export</button><button id="logout">Log out of Clara</button>
  <script>
  document.querySelector('#upload').onclick=async()=>{const data=new FormData();data.set('file',document.querySelector('#file').files[0]);const response=await fetch('/api/assets',{method:'POST',body:data});const saved=await response.json();document.querySelector('#result').textContent=response.ok?'Uploaded '+saved.filename:'Upload failed';};
  document.querySelector('#blob').onclick=()=>{const url=URL.createObjectURL(new Blob(['{"fixture":"exact displayed JSON"}'],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='wrapper-export.json';link.click();};
  document.querySelector('#logout').onclick=async()=>{const response=await fetch('/api/auth/logout',{method:'POST'});if(response.ok)location.reload();};
- </script>`),
-	)
-	application.get(
-		"/wrapper-file-test/download",
-		() =>
-			new Response("Exact fixture download\n", {
-				headers: {
-					"Content-Type": "text/plain",
-					"Content-Disposition": 'attachment; filename="wrapper-http.txt"',
-				},
-			}),
-	)
+ </script>`
 	const service = (user: string) => ({ "x-clara-service-token": "frontdoor-fixture", "x-clara-service-user": user })
 	const qr = createRequire(join(process.cwd(), "apps/clara-ui/package.json"))("qrcode") as {
 		toBuffer: (text: string, opts: { width: number; margin: number }) => Promise<Buffer>
@@ -207,9 +194,9 @@ beforeAll(async () => {
 	const corePort = await new Promise<number>((resolve) => {
 		core = serve(
 			{
-				fetch: (request) => application.fetch(request),
 				port: 0,
 				hostname: "127.0.0.1",
+				wrapperFileFixture,
 			},
 			(info) => resolve(info.port),
 			true,

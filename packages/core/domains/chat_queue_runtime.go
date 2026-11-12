@@ -82,7 +82,7 @@ func (h *Handler) chatQueueCheckpoint() *j.Object {
 func (h *Handler) startChatQueue(observation *j.Object) *chatQueue {
 	h.chatQueueMu.Lock()
 	defer h.chatQueueMu.Unlock()
-	if h.chatQueue != nil || h.done.Err() != nil {
+	if h.chatQueue != nil || h.done.Err() != nil || h.executionClosing.Load() {
 		return h.chatQueue
 	}
 	ctx, cancel := context.WithCancel(h.done)

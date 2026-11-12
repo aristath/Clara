@@ -75,7 +75,7 @@ func TestDisplayAttentionKeepsAcceptedNoticeAcrossCoreReplacementAndNativeSpeech
 			// Core before speech must never dispatch that request again.
 			originalEffect := f.p.effect
 			f.p.effect = func(ctx context.Context, action, user string, raw any) (any, error) {
-				if action == "physicalLeaf" {
+				if action == "mediaCodec" {
 					t.Error("Core replacement repeated the accepted attention")
 					return j.New("value", status), nil
 				}

@@ -1,4 +1,3 @@
-import type { ClaraServerHandle } from "./runtime"
 import { startTestGoHost } from "./test-go-host"
 import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -11,7 +10,6 @@ import { randomUUID } from "node:crypto"
 import type OpenAI from "openai"
 import type { ToolContext, ToolPublication, ToolResult } from "$lib/server/tools/types"
 
-let application: ClaraServerHandle
 let front: Awaited<ReturnType<typeof startTestGoHost>>
 let root: string
 let interpretationCall: typeof import("$lib/server/playbooks/interpretation-engine").interpretationCall
@@ -381,11 +379,9 @@ else:
 	await once(videoBackend, "listening")
 	const videoAddress = videoBackend.address()
 	if (!videoAddress || typeof videoAddress === "string") throw new Error("Video fixture did not listen")
-	const { startClaraServer } = await import("./runtime")
 	front = await startTestGoHost(root, {
 		services: { videoBaseUrl: `http://127.0.0.1:${videoAddress.port}`, inferenceGpuReleaseUrl: "" },
 	})
-	application = await startClaraServer({ backgroundServices: false, log: false })
 	;({ interpretationCall } = await import("$lib/server/playbooks/interpretation-engine"))
 	const { settingsMutation } = await import("$lib/server/core/settings-engine")
 	await settingsMutation("save-device", {
@@ -582,7 +578,6 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/integrations/process-runtime")
 	vi.restoreAllMocks()
 	await front?.close()
-	await application?.close()
 	if (imageBackend)
 		await new Promise<void>((resolve, reject) => imageBackend.close((error) => (error ? reject(error) : resolve())))
 	if (videoBackend)

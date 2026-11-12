@@ -93,7 +93,7 @@ func (h *Handler) playbookToolStep(ctx context.Context, q *j.Object) *j.Object {
 		if failure != nil {
 			return h.waitRequestTool(ctx, q, failure)
 		}
-		entries, err := h.toolPlaybooks(q)
+		entries, err := h.playbookEntries(q)
 		if err != nil {
 			return h.waitRequestTool(ctx, q, fileReply(nil, err))
 		}

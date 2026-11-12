@@ -1,70 +1,46 @@
 # Architecture
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
-Clara Core has a [Go application host](../packages/core) and one temporary private
-Node service/device host. Go owns the public listener, connection lifecycle and authentication/profile
-application boundary. Go also owns settings, identity, instructions, workspace files, scratchpad and
-presence application APIs, together with events, todos, calendar projections and
-cooking tool policy. One embedded agenda composition serves their remaining
-Node callers. Go owns tool execution, host-wide resource leases, live run state,
-activity and transcript transports. Go also executes JavaScript playbooks and their
-modules. Bundled generation preparation, reference planning and identity selection
-also run in Go. Core owns playbook admission and queue supervision. A retained
-Go execution process owns the canonical playbook writer, JavaScript VMs, model
-transports, subprocesses and MCP leases until publication is acknowledged. Node
-retains the finite background/device capabilities scheduled for M5. Clients share the same contracts. Inference and auxiliary
-services keep their separate process lifecycles.
+Clara's [Go application](../packages/core) owns public HTTP, authentication,
+profiles, live connections, chat, tools, background services and device policy.
+A retained Go executor owns physical processes, JavaScript playbook VMs, provider
+connections and accepted outcomes until canonical publication is acknowledged.
+Both compose the existing domain packages and shared storage. Browser assets
+are served by Go. Inference and auxiliary services have independent lifecycles.
 
 ## Runtime entry points
 
-- [Go entry](../packages/core/cmd/core/main.go) starts the public HTTP/stream/WebSocket host.
-  Its [legacy handler](../packages/core/proxy.go) preserves the Node interface and
-  authenticates peer locality independently of application service/profile auth.
-- [Go authentication](../packages/core/auth.go) owns cookies, service/profile
-  selection, public authentication APIs and HTTP/WebSocket admission. It restores
-  opaque observations before admitting public work after restart.
-- [Native terminal hosting](../packages/core/terminal.go) routes authenticated
-  terminal sessions to the retained Go executor in the toolbox. It reuses native
-  PTY admission, acknowledgement flow control and process-identity cleanup.
-  [Native desktop hosting](../packages/core/domains/desktop.go) owns the complete
-  Guacamole handshake and TCP/WebSocket lifecycle directly in Core. Both preserve
-  expected-user guards and mobile expiry/revocation without the legacy Node host.
-- [src/server/index.ts](../src/server/index.ts) listens on private
-  `~/.clara/legacy-core.sock`. It consumes Go's trusted context and remains the
-  host for unmigrated background/device capabilities. Native execution requests
-  never fall back to another physical implementation.
-  Go owns public chat launch, foreground and isolated model requests, queue
-  dispatch and generic agents through its existing live-run and job owners.
-  The [M3.8 handoff](go-chat-cutover-handoff.md) records qualification and release status.
-  [Go tool execution](../packages/conversations/job_executor.go) owns tool admission,
-  dispatch, resource leases, supervision, cancellation and canonical settlement.
-- [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM and waits for
-  accepted playbooks to drain before applying a 25-second connection-cleanup budget.
-- [runtime.ts](../src/server/runtime.ts) owns legacy binding, body limits, admission shutdown,
-  and closure of persistent connections. Its private callback listener remains
-  available until service cleanup has settled accepted work.
-- [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue,
-  remaining service/device adapters. It also owns their
-  shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
-  then the MCP pool closes. Go owns the mobile listener and its shutdown. Integrations do not install
-  process exit handlers. An active automation evaluation finishes its durable outcome
-  before its native dispatcher stops; later outbox entries remain pending. Go Core
-  owns automation subscriptions/supervision and calendar MCP synchronization through
-  [native services](go-automation-runtime-handoff.md). Native audio cleanup waits
-  for its playback/capture children and releases physical ownership after reaping them.
-- [app.ts](../src/server/app.ts) applies authentication/user context, mounts exported
-  HTTP handlers, and retains application execution behind the private Unix socket. The public Go host serves the native UI.
+- [Core](../packages/core/cmd/core/main.go) serves the public listener and private
+  mode-0600 `~/.clara/core.sock`. [Application composition](../packages/core/application.go)
+  applies native cookie/service/profile authentication and dispatches native APIs
+  and UI pages. Unknown requests have no fallback application host.
+- [Retained execution](../packages/core/execution_provider.go) runs the same binary
+  with `--execution-provider` on mode-0600 `~/.clara/execution.sock`. It retains
+  physical results and original cancellation handles across Core replacement.
+- [Native lifecycle](../packages/core/domains/lifecycle.go) independently starts
+  existing service owners, retries readiness, seeds identity through retained
+  prepared writes, and drains accepted work before full application shutdown.
+  Native media processing uses the existing media/catalogue owner directly.
+- [Terminal](../packages/core/terminal.go) proxies authenticated sessions to the
+  native PTY owner. [Desktop](../packages/core/domains/desktop.go) owns the
+  Guacamole connection directly. Cookie expiry, revocation and expected-user
+  guards apply throughout both transports.
+- [Tool execution](../packages/conversations/job_executor.go) owns admission,
+  shared resource leases, cancellation and canonical settlement. A dormant
+  continuation notice remains protected history without blocking an idle drain.
 
-`npm start` and `npm run server:start` use the same [launcher](../scripts/run.mjs)
-for Core, retained native execution and private Node, recovering each child independently. Production uses
-[clara.service](../systemd/clara.service) for the native Go process and
-[clara-execution.service](../systemd/clara-execution.service) for its retained
-execution lifetime, and [clara-legacy-core.service](../systemd/clara-legacy-core.service)
-for Node inside the toolbox. A Go-only restart detaches tool observers and reattaches the replacement
-to retained physical calls, preserving accepted work and its resource ownership. Full application
-releases coordinate all three units. See [operations](operations.md) and the
-[host handoff](go-host-handoff.md).
-Go starts before legacy and remains available until legacy finishes draining.
+`npm start` and `npm run server:start` invoke the [native launcher](../packages/core/launcher.go)
+with `--run`. It recovers Core and executor independently. During full shutdown,
+public admission closes, accepted work settles while both owners remain alive,
+then Core stops before the executor. Development `--watch` replaces only Core
+when its binary changes. Node is used for browser asset build/test tooling.
+
+Production uses [clara.service](../systemd/clara.service) for Core and
+[clara-execution.service](../systemd/clara-execution.service) for retained execution
+inside the toolbox. A Core-only restart detaches observers and preserves the
+executor. A full release coordinates both owners and transfers their original
+opaque observations; see [operations](operations.md) and the
+[lifecycle handoff](go-lifecycle-handoff.md).
 
 ## Modules and ownership
 
@@ -139,10 +115,10 @@ Go starts before legacy and remains available until legacy finishes draining.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
   planning, shared codec publication, reference discovery and HTTP streaming in
   Go Core. Generation recipes, provider orchestration, output publication,
-  reference discovery and cleanup timers run in Go. Node retains precise physical
-  process/cleanup outcomes, the playbook queue supervisor, speech and preset
-  editing/playback until their later handoffs. Go owns playbook execution and
-  JavaScript evaluation.
+  reference discovery and cleanup timers run in Go. Native Core processes codecs
+  through the shared media owner; the retained executor keeps original physical
+  receipts and cancellation handles. Speech, preset editing/playback and playbook
+  queue supervision are native. JavaScript playbooks execute in the retained Go VM.
 
 Routes validate HTTP input and delegate to services. Tools wrap those services;
 they do not create separate storage ownership. In-memory state supports active

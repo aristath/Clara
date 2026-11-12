@@ -20,7 +20,9 @@ type chatWarm struct {
 // Application startup and native finalization own recall independently of Node.
 func (h *Handler) StartChatRecall() {
 	h.recallMu.Lock()
-	h.recallStopped = false
+	if !h.servicesStopped.Load() {
+		h.recallStopped = false
+	}
 	h.recallMu.Unlock()
 }
 

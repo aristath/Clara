@@ -16,46 +16,41 @@ execution provider and MCP pool. Recall startup, finalization triggers and
 quiescence belong to Go, independently of Node. No memory records or retrieval
 policy are copied into a second store.
 
-`AuthApplication.Handler` resolves application identity before dispatching native
-handlers or forwarding declared legacy paths. `IdentityFrom` supplies that
-context to composed domain handlers. Node consumes the resolved identity rather
-than implementing a second cookie/service/profile policy.
+`AuthApplication.Handler` resolves identity before native API and UI dispatch.
+`IdentityFrom` supplies trusted cookie/service/profile context. Inspector access
+requires the primary browser login even when a service selects another profile.
 
-The two existing processes communicate through private mode-0600 Unix sockets:
-`~/.clara/core.sock` for Go owner queries and `~/.clara/legacy-core.sock` for Node
-application requests and explicit effects. Owner intent is admitted only on an
-actual Unix connection. Public proxy assertions are stripped. The supplied
+Two Go processes use mode-0600 Unix sockets: `~/.clara/core.sock` for application
+queries and `~/.clara/execution.sock` for retained execution. Owner intent requires
+an actual Unix connection. Public proxy assertions cannot grant private access.
 `shared/service-auth.json` authenticates application service requests; its absence
 does not break private IPC or otherwise valid browser sessions.
 
-`NewLegacyHandler` remains composable for the native UI host. HTTP transport does
-not replay uncertain actions or alter compression negotiation. Ordinary proxy
-requests cannot invoke private effect callbacks. The shared IO adapter starts no
-auth subprocess and never falls back to another writer.
+Before public admission after restart, Core restores the executor's opaque
+filesystem, auth/profile and pending-publication observations. Changed guards
+are mirrored before public acknowledgement. Private queries remain available
+while restoration completes. [Saved results and recovery](../../docs/go-result-recovery-handoff.md)
+reuse the existing canonical records and retained receipts.
 
-Before public admission after a Go restart, Core restores the surviving Node
-host's opaque auth observations. Changed guards are mirrored before public
-acknowledgement. Private queries remain available during restoration to avoid a
-startup dependency cycle. Go owns tool admission, dispatch, resource leases and
-execution recovery. [Saved results, attachment publication, checkpoints and
-failure recovery](../../docs/go-result-recovery-handoff.md) share those native
-owners and existing retained publication receipts. Go also owns live chat state, activity, run views, transcript
-streams and the shared live WebSocket. Native chat owns foreground model handles,
-queue dispatch, title requests, compaction, recall preparation and their background
-lifecycle. Node retains finite physical/data adapters for remaining M4/M5 consumers.
-Identity initialization uses the same Go identity owner
-as editors and tools. Notification HTTP, logout cleanup and delivery supervision
-use the embedded conversation owner and shared authentication owner. Node only
-announces readiness/drain and retains opaque checkpoints. Settings
-reconciliation configures heartbeat and the retained native MCP/audio/sound owners
-directly. Conversation reads recover startup records through LiveRuns under its
-existing admission lock; no Node conversation-context callback is required.
+[Native lifecycle](domains/lifecycle.go) starts the existing tool dispatcher,
+chat queue, compactor, media cleanup and notification sender independently.
+Auth seeds identity through the same prepared-write owner used by editors.
+[Native codecs](domains/media_codec.go) use the existing media owner and retain
+final observations before returning physical results. The native supervisor in
+[launcher.go](launcher.go) recovers Core and executor independently; production
+uses two corresponding systemd units. There is no Node application listener,
+callback host, timer or native-worker supervisor.
+
+Settings reconciliation configures native heartbeat, MCP, audio and sounds.
+Conversation reads recover startup records through LiveRuns under its existing
+admission lock. HTTP queue/steering, folder playbook editing and subconscious
+inspection use those same owners directly.
 
 Public identity, settings and conversation editors hand their prepared write to that same
 opaque checkpoint before publication. A replacement Go owner restores the native
 queue, confirms existing revision/record receipts, and completes pending live
 settings reconciliation before admitting another device editor. The checkpoint
-adds no files and gives Node no publication or recovery policy. Conversation
+adds no files and gives the retainer no publication or recovery policy. Conversation
 continuations also retain saved results, so notification recovery cannot overwrite
 a newer transcript. Native run subscriptions deliver exact-run cancellation to
 the Go model owner; no native writer lock is held during callbacks.
@@ -168,21 +163,19 @@ replacement in the existing physical-call owner. Core retains each helper frame
 before its intent, so argument preparation can resume without repeating accepted
 work. No Node evaluator or duplicate application supervisor is started. The
 bundled preparation and reference helpers also execute directly in Go through
-`--playbook-helper`, using the same physical receipt and checkpoint path. Media
-provider and queue-supervisor handoffs remain M4.4 and M4.5 respectively.
+`--playbook-helper`, using the same physical receipt and checkpoint path. Media provider orchestration and queue supervision also run in Core.
 
 Core also owns bounded playbook replay, UTF-16 token tails, reconnect cursors,
 truncation, terminal events and expiry. Public playbook WebSocket subscriptions
-read the native stream directly. The retained Node adapter carries opaque replay
-observations and physical legacy SSE/abort handles; it supplies the canonical run
-record through the existing single storage owner. Core replacement restores the
+read the native stream directly. The retained Go executor carries opaque replay observations, physical provider
+handles and the canonical run record through its existing single storage owner. Core replacement restores the
 remaining expiry budget, and disconnecting a viewer does not cancel execution.
 
 Automation tools use the existing `agenda.Automations` owner and runtime file
 handle. One native `ruleStage` returns its public value and existing prepared
 envelope together; the invocation receipt retains both before publication. Lost
 replies resume that frame rather than allocating a second rule. Directory and
-known-record observations travel in the existing agenda checkpoint. The Node
+known-record observations travel in the existing agenda checkpoint. The retained Go executor
 adapter supplies only its established runtime scope and an idempotent refresh
 nudge for the existing M5 scheduler. API consumers retain their current
 transaction adapter until those callers move.
@@ -247,16 +240,17 @@ background MCP clients retain their service adapter until M5.
 The lighting producer emits only finite `lighting` effects with plain controller
 arguments. Native validation and result formatting reuse the existing invocation
 receipt. The retained native execution provider composes the lighting application
-directly, including saved programs, playback and shutdown. The Node lighting
+directly, including saved programs, playback and shutdown. The native lighting
 adapter and worker are removed. Catalog ordering shares the workspace owner's ICU comparator,
 including UTF-16 names; there is no separate application sorting policy. Nested lighting schemas read their configured description strings from the
 same native loader; argument normalization needs no description-file access.
 
 `Server` drains ordinary HTTP and cancels active upgraded tunnels on shutdown.
-That closes transport connections, not the legacy process or its accepted jobs.
-Full application operations coordinate both service units; a Go-only restart
-keeps the legacy execution owner alive. Remove the temporary proxy and legacy
-unit with their last real caller in M7.
+That closes transport connections, not the retained executor or its accepted jobs.
+Full application operations coordinate both native service units; a Core-only
+restart keeps the retained executor alive. Native admission and application
+drain finish accepted parents and publication before either role is replaced.
+The Node host, its proxy and its service unit are removed.
 
 Build with `npm run core:build`; check with `npm run core:check`.
 
@@ -276,11 +270,10 @@ accepted projection before presentation. Codec callbacks retain each accepted
 frame before looking up its metadata or requesting another frame; later failures
 preserve the completed frames. Prepared metadata edits confirm an already-applied
 patch without overwriting newer fields, and reject changed owners or patch fields.
-Remaining
-Node callers supply their trusted store scope. Archived breathing-preset
+Test/operator callers supply their trusted store scope. Archived breathing-preset
 inventory, labels and deletion run directly in Core's shared media owner. Stitch/frame
-effects use the existing execution host's shared codec wrappers until its handoff.
-Remaining Node consumers use private data/stream interfaces; there is no separate
+effects use the native media owner directly, with original physical receipts retained by the executor.
+Remaining test/operator consumers use private data/stream interfaces; there is no separate
 media writer or telemetry worker. Slow uploads and codecs do not hold the
 catalogue lock. Destination/source observations reach the surviving execution
 host before publication, and interrupted retained uploads can resume matching

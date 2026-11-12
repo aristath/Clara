@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
-import type { ServerType } from "@hono/node-server"
+import type { Server as ServerType } from "node:http"
 
 /**
  * API-level e2e for the steer endpoint against a REAL server run with a pausable LLM:
@@ -103,11 +103,9 @@ beforeAll(async () => {
 	}, "file")
 	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({ createLoopProtectedChatCompletion: () => ({}) }))
 
-	const { createApp } = await import("../../../app")
-	const app = createApp()
 	const { serve } = await import("../../../test-server")
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve({ port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
 
