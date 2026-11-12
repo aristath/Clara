@@ -149,6 +149,38 @@ current settings; other conversations prepare new summaries when opened in the w
 another response completes there. Results produced during a model/prompt change are discarded. Old
 pipeline records are also invalidated by a version bump.
 
+Compaction model selection is independent of the main chat model. Use the
+**Subconscious model** control under chat compaction, or save `chatCompaction.model` in shared settings.
+It accepts a concrete model ID or an inference-router alias. For example, select
+`compaction` and configure these router aliases:
+
+```json
+[
+  {"alias": "default", "target": "your-main-model", "slot": 0},
+  {"alias": "compaction", "target": "default", "slot": 1}
+]
+```
+
+With a two-slot llama.cpp backend, this keeps summary preparation in slot 1 and
+ordinary chat in slot 0. llama.cpp queues work for a busy pinned slot. Pinning
+only compaction is insufficient because automatic foreground selection could
+choose its slot. Provision the shared context pool separately; increasing the
+slot count alone can reduce per-slot context. Both slots still share GPU compute.
+
+For the Clara host, the shared pool is 266,240 tokens: 200,704 for a full
+foreground request plus 65,536 alongside it. The advertised per-request context
+remains 200,704. In the router's model configuration, `parallel_slots` is 2 and
+`extra_args` adds `--ctx-size 266240 --kv-unified --kv-unified-per-slot 200704`.
+This is a shared allocation, not separate per-slot quotas; the full MTP backend
+fits on the RTX 3090 with limited remaining VRAM. Cache precision is unchanged.
+
+To use a different compaction model, select its ID in Clara, or repoint the
+`compaction` alias and update/clear the alias's slot to match that backend. Slot
+numbers belong to inference-router rather than Clara, so the same compaction
+setting also works with backends that do not expose llama.cpp slots. A missing
+configured slot is reported unavailable; compaction retains original text and
+uses its existing retry policy instead of silently using the foreground slot.
+
 The subconscious model uses the saved LLM base URL and API key. Model discovery uses the same connection's
 router `/api/models` and `/api/aliases` endpoints. No local Python worker or
 separate compression model is needed. Compaction requests disable thinking and

@@ -28,27 +28,30 @@ Use these exact preset names with play_sfx. One-shots can be sequenced; looping 
 ## Images
 
 Use generate_image with prompt, presets and orientation. Describe what you want to show in prompt. Include every preset you choose, e.g. presets: [{"id":"watercolor"},{"id":"cel-anime"}]. Strength is optional. Omitted presets uses the defaults; presets: [] uses none.
-Orientation is landscape, portrait or square. Omit it to use the configured default.
+Orientation is landscape, portrait or square. Default and prefered is landscape, omit it to use the configured default.
 Use edit_image with instruction and input_path. Its source supplies appearance. Results attach automatically.
 {{#IMAGE_DEFAULT_PRESETS}}
 Default presets: {{IMAGE_DEFAULT_PRESETS}}
 {{/IMAGE_DEFAULT_PRESETS}}
 
-{{#IMAGE_STYLE_PRESETS}}
 
+{{#IMAGE_STYLE_PRESETS}}
 ### Style presets
+Use these to apply a specific style that matches the feeling and detail you want to convey:
 {{IMAGE_STYLE_PRESETS}}
 {{/IMAGE_STYLE_PRESETS}}
-{{#IMAGE_CONTENT_PRESETS}}
 
+{{#IMAGE_CONTENT_PRESETS}}
 ### Content presets
+Use these to add content adapters. These can apply things like clothing, body stances, or other general changes to the content of the images.
 {{IMAGE_CONTENT_PRESETS}}
 {{/IMAGE_CONTENT_PRESETS}}
-{{#IMAGE_SCENE_PRESETS}}
 
+{{#IMAGE_SCENE_PRESETS}}
 ### Scene presets
 {{IMAGE_SCENE_PRESETS}}
 {{/IMAGE_SCENE_PRESETS}}
+
 {{/IMAGE_AVAILABLE}}
 
 {{#SONGYA_MEMORY}}
@@ -167,6 +170,7 @@ An unavailable or empty presence list does not establish an emotional state. The
 
 {{#TOOLS_ENABLED}}
 Tool discovery entry points: {{DISCOVERY_TOOL_NAMES}}
+
 {{/TOOLS_ENABLED}}
 
 {{#AUTONOMY_TOPIC}}
