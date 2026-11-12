@@ -116,7 +116,7 @@ func (h *Handler) InvokeTool(ctx context.Context, user, name string, args, toolC
 			if effect.Get("kind") == "display-request" || effect.Get("kind") == "speech-prepare" || effect.Get("kind") == "display-speech" {
 				return h.displayEffectOutcome(ctx, q, effect, outcome)
 			}
-			if effect.Get("kind") == "media-process" || effect.Get("kind") == "media-preset-update" {
+			if effect.Get("kind") == "media-process" {
 				return h.assetEffectOutcome(ctx, q, effect, outcome)
 			}
 			if effect.Get("kind") == "playbook-run" || effect.Get("kind") == "playbook-read" {

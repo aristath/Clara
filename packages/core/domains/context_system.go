@@ -22,6 +22,9 @@ import (
 )
 
 func (h *Handler) contextProvider(ctx context.Context, user, provider string, input *j.Object) (any, error) {
+	if provider == "sound-catalog" {
+		return h.soundQuery(ctx, user, j.New("op", "context"))
+	}
 	return h.callback(ctx, "contextProvider", user, j.New("provider", provider).Merge(input))
 }
 

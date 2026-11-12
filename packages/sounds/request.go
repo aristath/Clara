@@ -82,6 +82,8 @@ func Run(ctx context.Context, q *j.Object) (reply *j.Object) {
 		}
 	case "discard-performance":
 		discardPerformance(obj(q.Get("plan")))
+	case "confirm-performance":
+		must(storage.ConfirmPublication(performancePath(obj(q.Get("plan")))))
 	case "render":
 		result = s.render(ctx, obj(q.Get("plan")))
 	case "prepare-loop":
@@ -134,19 +136,4 @@ func setError(reply *j.Object, err error) {
 	if errors.As(err, &errno) {
 		reply.Set("errno", -int(errno))
 	}
-}
-func Handle(ctx context.Context, data []byte) []byte {
-	envelope, err := j.Decode(data)
-	if err != nil {
-		return j.Encode(j.New("id", nil, "reply", j.New("value", j.New("error", "Invalid sounds request", "status", 400))))
-	}
-	e := obj(envelope)
-	q := obj(e.Get("request"))
-	restored, err := j.DecodeSpecialNumbers(q, arr(q.Get("numbers")))
-	if err != nil {
-		return j.Encode(j.New("id", e.Get("id"), "reply", j.New("value", j.New("error", err.Error(), "status", 400))))
-	}
-	safe, numbers := j.EncodeSpecialNumbers(Run(ctx, obj(restored)))
-	obj(safe).Set("numbers", numbers)
-	return j.Encode(j.New("id", e.Get("id"), "reply", j.New("value", safe)))
 }

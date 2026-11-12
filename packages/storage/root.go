@@ -29,8 +29,19 @@ func OpenFileInRoot(root *os.Root, name string, flags int, mode fs.FileMode) (*o
 }
 func LstatInRoot(root *os.Root, name string) (os.FileInfo, error) { return root.Lstat(name) }
 func RemoveInRoot(root *os.Root, name string) error               { return root.Remove(name) }
-func RenameInRoot(root *os.Root, from, to string) error           { return root.Rename(from, to) }
-func LinkInRoot(root *os.Root, from, to string) error             { return root.Link(from, to) }
+
+// UnlinkInRoot removes a file or symlink without following it or removing a
+// directory. The parent remains pinned even if its path is moved concurrently.
+func UnlinkInRoot(root *os.Root, name string) error {
+	directory, err := root.Open(filepath.Dir(name))
+	if err != nil {
+		return err
+	}
+	defer directory.Close()
+	return syscall.Unlinkat(int(directory.Fd()), filepath.Base(name))
+}
+func RenameInRoot(root *os.Root, from, to string) error { return root.Rename(from, to) }
+func LinkInRoot(root *os.Root, from, to string) error   { return root.Link(from, to) }
 func FlushDirectoryInRoot(root *os.Root, name string, sync func(*os.File) error) error {
 	return flushDirectory(root.Open, name, sync)
 }

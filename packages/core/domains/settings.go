@@ -7,10 +7,17 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+// Native sound reconciliation retries through the existing retained save; other
+// callback consumers keep their established recovery and ordering contracts.
+type soundSettingsError struct{ error }
+
+func (e soundSettingsError) Unwrap() error { return e.error }
 
 func (h *Handler) setting(user, op string, value any) *j.Object {
 	q, err := h.settingInput(user, j.New("op", op, "value", value))
@@ -46,8 +53,25 @@ func (h *Handler) settingInput(user string, input *j.Object) (*j.Object, error) 
 }
 
 func (h *Handler) callback(ctx context.Context, action, user string, args any) (any, error) {
+	var soundError error
+	if action == "validateBreathingPreset" {
+		prepared, err := h.soundQuery(ctx, user, j.New("op", "prepare-default", "filename", objectValue(args).Get("id")))
+		if err != nil {
+			return nil, err
+		}
+		if plan := objectValue(objectValue(prepared).Get("plan")); plan != nil {
+			_, err = h.soundQuery(ctx, user, j.New("op", "publish-loop", "plan", plan))
+		}
+		return nil, err
+	}
 	if action == "settingsDeviceApplied" || action == "settingsUserApplied" {
+		if err := h.applySoundSettings(ctx, user, objectValue(args).Get("force") == true, objectValue(args).Get("acceptedAt")); err != nil {
+			soundError = soundSettingsError{err}
+		}
 		h.wakeThinking()
+		if action == "settingsUserApplied" {
+			return nil, soundError
+		}
 	}
 	if action == "settingsDeviceApplied" {
 		h.wakeVoiceListener()
@@ -83,7 +107,11 @@ func (h *Handler) callback(ctx context.Context, action, user string, args any) (
 		}
 		ctx = watching
 	}
-	return h.effect(ctx, action, user, args)
+	value, err := h.effect(ctx, action, user, args)
+	if soundError != nil {
+		return value, errors.Join(soundError, err)
+	}
+	return value, err
 }
 
 func (h *Handler) settingsRoute(r *http.Request, user string) (int, any, error) {
@@ -120,6 +148,7 @@ func (h *Handler) settingsRoute(r *http.Request, user string) (int, any, error) 
 	if err != nil {
 		return 0, nil, err
 	}
+	acceptedAt := float64(time.Now().UnixMicro())
 	device := path == "/api/settings/device"
 	op, force := "save-editor", false
 	if !device {
@@ -147,8 +176,9 @@ func (h *Handler) settingsRoute(r *http.Request, user string) (int, any, error) 
 	}
 	id := rand.Text()
 	retained := false
+	var pending *j.Object
 	reply := h.settings.Save(q, func(plan *j.Object) error {
-		pending := j.New("domain", "settings", "op", "publish", "user", user, "callId", id, "plan", plan, "apply", "user", "force", force)
+		pending = j.New("domain", "settings", "op", "publish", "user", user, "callId", id, "plan", plan, "apply", "user", "force", force, "acceptedAt", acceptedAt)
 		if device {
 			pending.Set("apply", "device")
 		}
@@ -165,17 +195,28 @@ func (h *Handler) settingsRoute(r *http.Request, user string) (int, any, error) 
 	// Record ownership is released before callbacks read the published settings.
 	action, args := "settingsDeviceApplied", reply.Get("result")
 	if !device {
-		action, args = "settingsUserApplied", j.New("force", force)
+		action, args = "settingsUserApplied", j.New("force", force, "acceptedAt", acceptedAt)
 	}
-	if _, err := h.callback(context.WithoutCancel(r.Context()), action, user, args); err != nil {
-		return 0, nil, err
+	_, applyError := h.callback(context.WithoutCancel(r.Context()), action, user, args)
+	if applyError != nil {
+		var soundFailure soundSettingsError
+		if retained && errors.As(applyError, &soundFailure) {
+			h.pendingMu.Lock()
+			call := h.retainWriteLocked(id, stringValue(pending.Get("consumer")), pending)
+			if !call.orphan {
+				call.orphan = true
+				go h.finishOrphan(id, call)
+			}
+			h.pendingMu.Unlock()
+		}
+		return 0, nil, applyError
 	}
 	if retained {
 		if err := h.forgetPublicWrite(r.Context(), user, id); err != nil {
 			return 0, nil, err
 		}
 	}
-	if reply.Get("error") != nil {
+	if reply.Has("error") {
 		return 0, nil, failure{500, "Settings were applied, but saving did not finish. Please retry saving."}
 	}
 	return 200, j.New("ok", true), nil

@@ -1,6 +1,5 @@
 import runtime from "../lib/server/core/runtime-config.ts"
 import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-deletion"
-import { shutdownSoundPlayback } from "$lib/server/integrations/sound-renderer"
 import { stopChatRuns } from "$lib/server/chat/run-state"
 import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
 import { errorMessage } from "@clara/shared"
@@ -9,7 +8,6 @@ import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
 
 import { reconcileMcpPool, shutdownPool } from "$lib/server/integrations/mcp-pool"
-import { configureDefaultBreathing, shutdownBreathing } from "$lib/server/integrations/breathing"
 
 import { startChatMessageQueue, stopChatMessageQueue } from "$lib/server/chat/message-queue"
 import { startToolJobs, stopToolJobs } from "$lib/server/tools/jobs/service"
@@ -27,9 +25,6 @@ export function startBackgroundServices(corePort = runtime.server.port): void {
 	startChatMessageQueue()
 	void startChatCompaction().catch((err: unknown) =>
 		console.error("Chat compaction start deferred:", errorMessage(err)),
-	)
-	void configureDefaultBreathing().catch((err: unknown) =>
-		console.error("Failed to configure default breathing:", errorMessage(err)),
 	)
 
 	try {
@@ -59,14 +54,7 @@ export async function stopBackgroundServices(playbooksDrained: () => void): Prom
 	// Freeze their public roots and finish them before stopping those facilities.
 	await drainPlaybookQueue()
 	playbooksDrained()
-	const workers = [
-		stopChatRuns,
-		stopToolJobs,
-		stopMediaCleanup,
-		shutdownSoundPlayback,
-		shutdownBreathing,
-		stopMobileAccess,
-	].map(attempt)
+	const workers = [stopChatRuns, stopToolJobs, stopMediaCleanup, stopMobileAccess].map(attempt)
 	const results = [...quiesced, ...(await Promise.allSettled(workers))]
 	const integrations = await Promise.allSettled([shutdownPool].map(attempt))
 	const errors = [...results, ...integrations].filter((result) => result.status === "rejected")

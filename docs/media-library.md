@@ -293,8 +293,9 @@ catalog entry. Existing links then return 404. Conversations containing a delete
 image remain usable: model input reports that the attachment is unavailable.
 Deleting a breathing preset removes its WAV and metadata, clears it if selected
 as the user's default, and stops it if it is playing. A deleted active variation
-falls back to the remaining default. Preset mutations and generation share an
-admission guard. All library operations use the authenticated user's storage.
+falls back to the remaining default. Archived edits use the existing media owner;
+pending publication and deletion retain their original observations and preserve
+newer edits during recovery. All library operations use the authenticated user's storage.
 Library labels are stored separately from breathing generator provenance; even
 incomplete preset files can be browsed, renamed, and deleted.
 
@@ -349,7 +350,8 @@ directly; text previews render them without execution.
 Storage and catalogue operations use the [Go media package](../packages/media/README.md);
 Core retains generation jobs, playback and HTTP/UI integration.
 
-Implementation: [library](../src/lib/server/chat/media-library.ts),
+Implementation: [library API](../packages/core/domains/media_http.go),
+[archived audio](../packages/core/domains/sound_media.go),
 [asset storage](../src/lib/server/chat/assets.ts),
 [streaming](../src/lib/server/chat/media-response.ts),
 [web view](../apps/clara-ui/templates/components/media-library.html), and

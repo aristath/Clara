@@ -33,6 +33,9 @@ func (h *Handler) beginSoundTool(ctx context.Context, q *j.Object) *j.Object {
 			effect.Set("messageId", context.Get("messageId"))
 		}
 	}
+	if err := h.configureSoundEffect(stringValue(q.Get("user")), effect); err != nil {
+		return h.retainToolReply(ctx, q, fileReply(nil, err))
+	}
 	q.Set("effect", effect)
 	return h.retainToolReply(ctx, q, j.New("next", q))
 }
@@ -49,6 +52,7 @@ func soundToolResult(q, outcome *j.Object) *j.Object {
 		text := "Sound performance finished on Clara's selected audio output."
 		if state.Get("looping") == true {
 			text = "Looping " + j.String(state.Get("name")) + " for " + j.String(state.Get("durationSeconds")) + "s unless replaced sooner; then the saved default breathing resumes."
+			value = state.Without("playbackId")
 		}
 		return j.New("result", j.New("ok", true, "text", text, "data", value))
 	}

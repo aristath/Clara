@@ -69,6 +69,7 @@ require (
 	github.com/aristath/go-playbook-runtime v0.0.0
 	github.com/aristath/go-process-runtime v0.0.0
 	github.com/aristath/go-settings v0.0.0
+	github.com/aristath/go-sounds v0.0.0
 	github.com/aristath/go-storage v0.0.0
 	github.com/aristath/go-system-telemetry v0.0.0
 	github.com/aristath/go-workspace-files v0.0.0
@@ -108,3 +109,5 @@ replace github.com/aristath/go-mcp-client => ../mcp-client
 replace github.com/aristath/go-lighting => ../lighting
 
 replace github.com/aristath/go-audio-transcription => ../audio-transcription
+
+replace github.com/aristath/go-sounds => ../sounds

@@ -228,8 +228,11 @@ unacknowledged transcripts and audio receipts. Canonical chat append identities
 prevent duplicate spoken messages or replies after lost acknowledgements.
 Core replacement reattaches; full-owner quiescence drains accepted recognition
 and retains deliveries until authorization and canonical submission settle.
-Sounds/breathing application choices and display configuration remain M5.6/M5.7;
-their adapters exchange data with the same native audio owner, never PCM.
+Native sound orchestration owns default/temporary breathing, settings application,
+foreground interruption and response sequencing in the same audio lifetime.
+Sound catalogs and archive mutations use the existing sounds/media owners and
+pending frames. Display configuration remains M5.7; its adapter exchanges data
+with the native audio owner, never PCM.
 
 Queued jobs without a selected binding request the same `mcp-connect` effect;
 the physical holder returns `{handles: [...]}`. Native code retains that one
@@ -272,8 +275,8 @@ frame before looking up its metadata or requesting another frame; later failures
 preserve the completed frames. Prepared metadata edits confirm an already-applied
 patch without overwriting newer fields, and reject changed owners or patch fields.
 Remaining
-Node callers supply their trusted store scope; archived breathing-preset
-inventory and preset edits remain data callbacks to their M5 owner. Stitch/frame
+Node callers supply their trusted store scope. Archived breathing-preset
+inventory, labels and deletion run directly in Core's shared media owner. Stitch/frame
 effects use the existing execution host's shared codec wrappers until its handoff.
 Remaining Node consumers use private data/stream interfaces; there is no separate
 media writer or telemetry worker. Slow uploads and codecs do not hold the

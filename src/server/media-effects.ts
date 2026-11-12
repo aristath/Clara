@@ -1,27 +1,9 @@
-// Physical playback, preset editing and codec admission remain with this host
-// until M3-M5. Media policy and catalogue publication belong to Go Core.
+// The remaining data-only processing adapter uses Core's existing media owner.
 
-export async function mediaEffect(action: string, args: Record<string, unknown>, request: Request): Promise<Response> {
+export async function mediaEffect(args: Record<string, unknown>, request: Request): Promise<Response> {
 	try {
-		let result: unknown
-		if (action === "mediaBreathing" && (args.op === "list" || args.op === "get")) {
-			const presets = await import("$lib/server/integrations/breathing-presets")
-			result =
-				args.op === "list"
-					? await presets.listBreathingMediaFiles()
-					: await presets.getBreathingMediaFile(String(args.id).slice("breathing:".length))
-			return Response.json({ value: result })
-		}
-		if (action === "mediaProcessing") {
-			const { processMedia } = await import("$lib/server/chat/media-processing")
-			result = await processMedia(args, request.signal)
-		} else {
-			const media = await import("$lib/server/chat/media-library")
-			result =
-				action === "mediaBreathing" && args.op === "delete"
-					? await media.deleteMedia(String(args.id))
-					: await media.updateMedia(String(args.id), args.value)
-		}
+		const { processMedia } = await import("$lib/server/chat/media-processing")
+		const result = await processMedia(args, request.signal)
 		return Response.json({ value: { result } })
 	} catch (error) {
 		return Response.json({

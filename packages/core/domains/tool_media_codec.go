@@ -76,16 +76,7 @@ func (h *Handler) assetEffectOutcome(ctx context.Context, q, effect, outcome *j.
 		return h.retainToolReply(ctx, q, reply)
 	}
 	q.Del("effect")
-	if effect.Get("kind") == "media-preset-update" {
-		value, _ := plainMedia(outcome.Get("result")).(media.Record)
-		var asset any
-		if value != nil {
-			asset = orderedMedia(media.PresetAsset(value))
-		}
-		q.Merge(j.New("stage", "asset-result", "assetResult", asset))
-	} else {
-		q.Merge(j.New("stage", "asset-codec-accepted", "assetCodecRaw", outcome.Get("result"), "assetCodecRequest", effect.Get("request")))
-	}
+	q.Merge(j.New("stage", "asset-codec-accepted", "assetCodecRaw", outcome.Get("result"), "assetCodecRequest", effect.Get("request")))
 	return h.retainToolReply(ctx, q, j.New("next", q))
 }
 

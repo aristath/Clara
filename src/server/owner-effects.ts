@@ -18,11 +18,6 @@ export async function ownerEffect(request: Request): Promise<Response> {
 			args = isRecord(body.args) ? body.args : {}
 		return await runWithUserContext(userId, async () => {
 			switch (body.action) {
-				case "audioPlaybackChanged": {
-					const { notifySpeechPlayback } = await import("$lib/server/integrations/audio-playback-events")
-					await notifySpeechPlayback(args.playing === true)
-					return Response.json({ value: null })
-				}
 				case "physicalLeaf": {
 					const { physicalLeafEffect } = await import("./job-effects")
 					return Response.json(encodeGoValues({ value: await physicalLeafEffect(args) }))
@@ -50,19 +45,14 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					const { subconciousActive } = await import("$lib/server/integrations/subconcious-activity")
 					return Response.json({ value: subconciousActive() })
 				}
-				case "mediaBreathing":
 				case "mediaProcessing": {
 					const { mediaEffect } = await import("./media-effects")
-					return mediaEffect(body.action, args, request)
+					return mediaEffect(args, request)
 				}
 				case "conversationContext":
 					return Response.json({ value: await conversationEffect(body.action, args) })
 				case "settingsDeviceApplied":
-					return Response.json({ value: await domainEffects.settingsDeviceApplied(args) })
-				case "validateBreathingPreset":
-					return Response.json({ value: await domainEffects.validateBreathingPreset(args) })
-				case "settingsUserApplied":
-					return Response.json({ value: await domainEffects.settingsUserApplied(args) })
+					return Response.json({ value: domainEffects.settingsDeviceApplied(args) })
 				case "seedSoul":
 					if (args.deferredOK === true) {
 						await new Promise<void>((resolve) => {

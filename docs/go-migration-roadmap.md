@@ -440,6 +440,7 @@ timers only after their effect endpoints and state owners are ready.
 - [ ] **M5.6** Move sounds/breathing/lighting application choices, settings,
       lifecycle and shutdown coordination around existing native implementations.
       Preserve one owner of physical playback, capture and hardware resources.
+      Implementation and qualification in progress; reference `386575979ebdded1b19c8724b4ab2f4aa38a8f22`.
 - [ ] **M5.7** Move physical-phone display configuration/client auth, attention,
       gallery/generated media and speech forwarding. Move mobile proxy/tunnel
       headers, origin checks and revocation integration around existing auth owners.

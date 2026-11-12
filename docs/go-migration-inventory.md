@@ -530,23 +530,21 @@ publication. Its retained native execution process embeds audio-transcription/ho
 for physical resources, ASR/TTS, PCM/Opus streams, meters and accepted outcomes.
 Node audio orchestration, worker supervision and PCM pipes are removed.
 
-Remaining data-only adapters are `audio/engine.ts`, `integrations/audio-output.ts`
-and `integrations/tts.ts`, used by M5.6/M5.7 consumers. The existing
-`integrations/audio-playback-events.ts` only informs M5.6 breathing choices;
-native playback and physical pause/resume do not depend on Node.
+Remaining data-only adapters are `audio/engine.ts` and `integrations/tts.ts`,
+used by M5.7 consumers. The M5.6 candidate removes `integrations/audio-output.ts`
+and `integrations/audio-playback-events.ts`; playback coordination stays native.
 
 ### G30 — Sounds, breathing and lighting application choices
 
 **Target:** M5.6. **Existing owner/boundary:** sounds, lighting, audio-transcription/host.
 
-Native owners implement sound lookup/preparation, lighting validation/frames/OpenRGB and playback/capture. TS retains callback receipts, coordinated speech/breathing choices, settings application and lifecycle; keep one physical owner.
-
-**Directory:** `src/lib/server/`. **Files (9):**
-
-`integrations/breathing-output.ts`, `integrations/breathing-presets.ts`,
-`integrations/breathing.ts`, `integrations/sound-breathing.ts`, `integrations/sound-duration.ts`,
-`integrations/sound-library.ts`, `integrations/sound-renderer.ts`, `integrations/sounds-engine.ts`,
-`lighting/engine.ts`
+The M5.6 candidate moves sound HTTP, settings, default/temporary breathing,
+foreground coordination, expiry and response waits into Core/native execution.
+The existing media owner handles archived WAV inventory, labels and deletion.
+The TS sound/breathing integrations and routes, playback notice and sounds CLI
+are removed. Lighting already has one native application/SDK owner.
+Integration and release remain pending; see the
+[ownership and validation record](go-sounds-breathing-handoff.md).
 
 ### G31 — Phone access, display and media forwarding
 

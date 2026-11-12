@@ -25,6 +25,9 @@ func (h *Handler) audioConfig() (*j.Object, error) {
 }
 
 func (h *Handler) configureAudioEffect(user string, effect *j.Object) error {
+	if effect.Get("kind") == "sound" {
+		return h.configureSoundEffect(user, effect)
+	}
 	config, err := h.audioConfig()
 	if err != nil {
 		return err

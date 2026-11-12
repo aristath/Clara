@@ -113,10 +113,11 @@ elif name=='parec':
  pcm=struct.pack('<h',16384)*80000
  sys.stdout.buffer.write(pcm);sys.stdout.buffer.flush();time.sleep(30)
 elif name=='paplay':
- if (root/'hold-playback').exists():time.sleep(30)
+ (root/'player-started').write_text('paplay')
+ while (root/'hold-playback').exists():time.sleep(.005)
 elif name=='pacat':
  (root/'player-started').write_text('pacat')
- if (root/'hold-playback').exists():time.sleep(30)
+ while (root/'hold-playback').exists():time.sleep(.005)
  (root/'played.pcm').write_bytes(sys.stdin.buffer.read())
 `
 	for _, command := range []string{"pactl", "parec", "paplay", "pacat"} {
@@ -137,9 +138,6 @@ elif name=='pacat':
 				return nil, errors.New(stringValue(reply.Get("error")))
 			}
 			return reply.Get("result"), nil
-		}
-		if action == "audioPlaybackChanged" {
-			return nil, errors.New("Node unavailable")
 		}
 		return nil, errors.New("Unexpected legacy effect: " + action)
 	})

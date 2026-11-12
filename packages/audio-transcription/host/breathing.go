@@ -19,6 +19,7 @@ import (
 // Core chooses presets; Go owns routing, controls and every process lifetime.
 type background struct {
 	user                   string
+	path                   string
 	preset                 any
 	volume, relativeVolume float64
 	device                 string
@@ -61,7 +62,7 @@ func (r *Runtime) BreathingSelection(user string) any {
 	if p == nil || p.user != user {
 		return nil
 	}
-	return map[string]any{"preset": p.preset, "device": p.device, "volume": p.volume, "isDefault": p.isDefault, "selection": p.selection}
+	return map[string]any{"preset": p.preset, "path": p.path, "device": p.device, "volume": p.volume, "isDefault": p.isDefault, "selection": p.selection}
 }
 func (r *Runtime) BreathingStatus(user string) any {
 	r.mu.Lock()
@@ -227,7 +228,7 @@ func (r *Runtime) StartBreathing(ctx context.Context, user string, preset any, p
 		r.mu.Unlock()
 		return err
 	}
-	p := &background{user: user, preset: preset, volume: volume * baseVolume, relativeVolume: volume, device: lease.ID, selection: append([]string{}, devices...), isDefault: isDefault, cancel: cancel, done: make(chan struct{}), control: control}
+	p := &background{user: user, path: path, preset: preset, volume: volume * baseVolume, relativeVolume: volume, device: lease.ID, selection: append([]string{}, devices...), isDefault: isDefault, cancel: cancel, done: make(chan struct{}), control: control}
 	r.mu.Lock()
 	r.breathing = p
 	r.breathError = ""

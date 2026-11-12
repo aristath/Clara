@@ -108,8 +108,17 @@ func (h *Handler) assetToolStep(ctx context.Context, q *j.Object) *j.Object {
 				return h.retainToolReply(ctx, q, mediaReply(nil, err))
 			}
 			if strings.HasPrefix(id, "breathing:") {
-				q.Del("stage")
-				q.Set("effect", j.New("kind", "media-preset-update", "id", strings.TrimPrefix(id, "breathing:"), "patch", orderedMedia(valid)))
+				user := stringValue(objectValue(q.Get("toolInvocation")).Get("user"))
+				fields := h.archiveScope(user)
+				fields["filename"], fields["value"] = strings.TrimPrefix(id, "breathing:"), valid
+				plan, err := h.assetCall(ctx, q, "archive-prepare-update", fields)
+				if err != nil {
+					return h.assetToolFailure(ctx, q, err)
+				}
+				if orderedMedia(plan) == nil {
+					return h.retainToolReply(ctx, q, assetUpdateResult(id, nil))
+				}
+				q.Merge(j.New("stage", "asset-archive-publish", "assetUpdate", orderedMedia(plan)))
 				return h.retainToolReply(ctx, q, j.New("next", q))
 			}
 			value, err := h.assetCall(ctx, q, "visible", media.Record{"id": id, "observed": true})
@@ -144,6 +153,18 @@ func (h *Handler) assetToolStep(ctx context.Context, q *j.Object) *j.Object {
 			}
 		}
 		q.Merge(j.New("stage", "asset-publish", "assetImport", plan))
+		return h.retainToolReply(ctx, q, j.New("next", q))
+	}
+	if q.Get("stage") == "asset-archive-publish" {
+		user := stringValue(objectValue(q.Get("toolInvocation")).Get("user"))
+		fields := h.archiveScope(user)
+		fields["plan"] = plainMedia(q.Get("assetUpdate"))
+		value, err := h.assetCall(context.WithoutCancel(ctx), q, "archive-publish-update", fields)
+		if err != nil {
+			return h.assetToolFailure(ctx, q, err)
+		}
+		preset, _ := value.(media.Record)
+		q.Merge(j.New("stage", "asset-result", "settling", true, "assetResult", orderedMedia(media.PresetAsset(preset))))
 		return h.retainToolReply(ctx, q, j.New("next", q))
 	}
 	if q.Get("stage") == "asset-update" {

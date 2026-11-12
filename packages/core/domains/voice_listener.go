@@ -88,6 +88,7 @@ func (h *Handler) configureVoice(ctx context.Context, target *j.Object) error {
 
 func (h *Handler) StartAudio() {
 	h.audioQuiescing.Store(false)
+	go h.startSoundSettings()
 	h.wakeVoiceListener()
 }
 

@@ -79,6 +79,9 @@ func NewApplication(root, appRoot, defaultUser, credential string, legacy, execu
 // NativeExecutionEffect is the finite ownership list shared by application
 // composition and disposable assembled fixtures.
 func NativeExecutionEffect(action string, args any) bool {
+	if action == "sounds" || action == "soundSettings" {
+		return true
+	}
 	switch action {
 	case "audio", "audioState", "voiceFocus", "jobProvider", "domainObservations", "playbookReferences", "playbookPrune", "playbookRuntime", "playbookGuard", "playbookCleanupReady", "liveFacts", "subconsciousActivity":
 		return true

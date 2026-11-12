@@ -3,6 +3,7 @@ import { currentUserId } from "$lib/server/core/users"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import { enableTestCoreEffects } from "./test-core-owner"
 import { isLocalServiceRequest } from "./local-service-request"
+import type { Asset } from "@clara/shared"
 
 /** Invoke the actual native route in the shared disposable owner. */
 export async function nativeMediaHTTP(request: Request, binary = false): Promise<Response> {
@@ -22,4 +23,34 @@ export async function nativeMediaHTTP(request: Request, binary = false): Promise
 		status: reply.status,
 		headers: reply.headers,
 	})
+}
+
+export async function nativeMediaJSON<T>(path: string, method = "GET", value?: unknown): Promise<T | null> {
+	let response: Response
+	try {
+		response = await nativeMediaHTTP(
+			new Request("http://127.0.0.1" + path, {
+				method,
+				...(value === undefined
+					? {}
+					: { headers: { "content-type": "application/json" }, body: JSON.stringify(value) }),
+			}),
+		)
+	} catch (error) {
+		if ((error as { status?: number }).status === 404) return null
+		throw error
+	}
+	if (response.status === 404) return null
+	const result: unknown = await response.json()
+	if (!response.ok)
+		throw new Error(
+			result && typeof result === "object" && "error" in result
+				? String(result.error)
+				: `HTTP ${response.status}`,
+		)
+	return result as T
+}
+
+export function updateNativeMedia(id: string, value: unknown): Promise<Asset | null> {
+	return nativeMediaJSON<Asset>("/api/media/" + encodeURIComponent(id), "PATCH", value)
 }

@@ -37,7 +37,7 @@ services keep their separate process lifecycles.
 - [runtime.ts](../src/server/runtime.ts) owns legacy binding, body limits, admission shutdown,
   and closure of persistent connections. Its private callback listener remains
   available until service cleanup has settled accepted work.
-- [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, default breathing,
+- [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue,
   activity heartbeat and remaining service/device adapters,
   and remote web access once per process. It also owns their
   shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
@@ -82,7 +82,7 @@ Go starts before legacy and remains available until legacy finishes draining.
   editing, overlays and discovery caching; Go Core renders application prompts.
 - [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
 - [integrations](../src/lib/server/integrations): remaining LLM/MCP, shell, image,
-  display and breathing adapters.
+  and display adapters.
   [Go MCP client](../packages/mcp-client) owns MCP sessions, transport I/O,
   discovery, connection leases and reconnection. Core supplies configuration,
   localized tool presentation, caller cancellation and media publication.
@@ -90,8 +90,11 @@ Go starts before legacy and remains available until legacy finishes draining.
   device, recording, replay and meter APIs, speech policy, focus and voice-command
   submission. The retained execution process embeds the [audio host](../packages/audio-transcription/host),
   sharing physical playback/capture, native streams and accepted receipts across
-  Core replacement. PCM does not pass through Node. Remaining breathing choices
-  and phone configuration use data-only adapters to that owner.
+  Core replacement. PCM does not pass through Node. Native
+  [sound orchestration](../packages/core/domains/physical_sounds.go) owns default
+  and temporary breathing, settings, response sequencing and foreground transitions.
+  [Sound APIs](../packages/core/domains/sounds.go) and archived media use the existing
+  sounds, media and storage owners. Phone configuration remains a separate handoff.
 - [Go system telemetry](../packages/system-telemetry) owns host measurements,
   sample caching and GPU-power socket requests inside Go Core. Go owns the
   authenticated metrics response and activity sampling boundary; the retained

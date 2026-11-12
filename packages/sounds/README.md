@@ -1,15 +1,19 @@
 # Sounds
 
-Go owns the sound catalog, sequence resolution and audio preparation. Core keeps
-HTTP/authentication, profile context and coordinating playback with speech,
-breathing, the host player and shutdown. The tool dispatcher remains the
-owner of inline SFX syntax and dispatch.
+The Go package owns sound catalogs, sequence resolution, preparation and positive
+profile/library observations. Core's native domain handlers own authenticated
+routes, settings reconciliation and retained publication plans. The retained
+native execution host coordinates foreground sound/speech, default breathing,
+temporary-loop expiry, cancellation and shutdown through the existing audio host.
+The tool dispatcher owns inline SFX syntax and dispatch.
 
 The existing `users/<id>/sound-library.json` version-1 catalog, bundled Opus IDs,
 SHA-256 revisions, sound-cache manifests and saved breathing audio paths remain.
 There is no new database, index, record wrapper, history, backup or service.
 Filesystem mechanics use `../storage`; archived-media metadata stays with its
-existing media integration.
+existing `media.Owner` in Core. Archived labels and deletions use its scoped
+directory guards and Core's existing pending mutations; there is no archive store
+or second physical-effect bridge inside sounds.
 
 One request inventories the recordings once. Label edits, preset validation,
 preview, path authorization, sequence expansion and loop manifests share that
@@ -21,7 +25,7 @@ presets without becoming directly callable.
 A catalog save prepares fixed JSON and its original revision before publication.
 Newer edits and changed inventories are rejected without replacement. Already
 published writes are confirmed rather than rewritten after a lost reply. Core
-retains observed profile/library directory identities across worker restarts;
+retains observed profile/library directory identities across Core replacement;
 unavailable data cannot become fresh defaults. Unknown persisted metadata survives
 normal edits. Malformed records remain untouched and report repair diagnostics.
 An applied save whose final flush failed refreshes live default breathing before
@@ -40,9 +44,10 @@ native temporary WAV which Core releases after playback or cancellation.
 Loop preparation writes the existing sample-only manifests, including all private
 branches, without decoding audio or running inference.
 
-Build with `npm run sounds:build`; check with `npm run sounds:check`.
-`testdata/predecessor.json` was captured from TypeScript at `2ac9a99a` and covers
-342 pure cases, catalog operations and exact persisted bytes, plus a byte-exact
-Opus-to-WAV render and timeline. Tests also exercise real worker cancellation/death,
-publication failures, replay, missing/replaced storage, profile isolation and
-native artifact cleanup. Existing TypeScript and browser tests exercise callers.
+Core imports this package directly. Run `npm run sounds:check` for package
+checks. Current coverage includes private loop dependencies, catalog conflicts,
+missing/replaced storage, publication repair, fixed random choices, real Opus
+sample ordering and silent pauses, and native artifact cleanup. Core domain tests
+cover authenticated sound routes, preview, settings, temporary-loop replacement
+and expiry, profile isolation, explicit Stop, foreground interruption, context
+visibility and archive deletion with controlled devices and Node absent.

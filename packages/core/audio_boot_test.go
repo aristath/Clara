@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -108,7 +109,7 @@ func TestNativeAudioRetainsAcceptedResultThroughCoreLossAndLostReplyWithoutNode(
 		})
 		return command, done
 	}
-	start("execution", "--execution-provider")
+	execution, executionDone := start("execution", "--execution-provider")
 	first, firstDone := start("first-core", "-test.run=^TestCoreClockHost$", "--", "--clock-host")
 	input := j.New("domain", "audio-application", "user", "user-1", "callId", "original-audio", "op", "speech-prepare", "input", j.New("input", "Original accepted words α🐾", "mode", "custom", "language", "English"))
 	deadline := time.Now().Add(10 * time.Second)
@@ -133,7 +134,7 @@ retained:
 	}
 	<-firstDone
 	unblock()
-	start("replacement-core", "-test.run=^TestCoreClockHost$", "--", "--clock-host")
+	replacement, replacementDone := start("replacement-core", "-test.run=^TestCoreClockHost$", "--", "--clock-host")
 	deadline = time.Now().Add(10 * time.Second)
 	var result *j.Object
 	for {
@@ -169,6 +170,213 @@ retained:
 	for _, value := range obj(physical).Get("calls").([]any) {
 		if obj(value).Get("id") == "original-audio" {
 			t.Fatal("recovered audio left its physical receipt unacknowledged", string(j.Encode(physical)))
+		}
+	}
+
+	// Sound preparation and its accepted outcome use the same retained lifetime.
+	// Kill the real Core while its decoder is held, then recover and acknowledge
+	// the original result without decoding or playing twice.
+	library := filepath.Join(app, "data/female-sounds/expressions")
+	if err := os.MkdirAll(library, 0700); err != nil {
+		t.Fatal(err)
+	}
+	sample, err := os.ReadFile("../../data/female-sounds/expressions/v1-laugh-short-01.opus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(library, "v1-laugh-short-01.opus"), sample, 0600); err != nil {
+		t.Fatal(err)
+	}
+	devices, err := os.ReadFile("../audio-transcription/host/testdata/devices.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(programs, "devices.json"), devices, 0600); err != nil {
+		t.Fatal(err)
+	}
+	program := `#!/usr/bin/python3
+import json,os,pathlib,sys,time
+root=pathlib.Path(__file__).parent
+name=pathlib.Path(sys.argv[0]).name
+if name=='ffmpeg':
+ (root/'decoder-pid').write_text(str(os.getpid()))
+ with (root/'decodes').open('a') as f:f.write('decode\n')
+ while (root/'hold-decode').exists():time.sleep(.005)
+ sys.stdout.buffer.write(b'\x00\x40'*480)
+elif name=='pactl':
+ args=sys.argv[1:];data=json.loads((root/'devices.json').read_text())
+ if args[0] in ('get-default-source','get-default-sink'):print('jabra')
+ elif args[-1] in ('sources','sinks'):print(json.dumps(data[args[-1]]))
+ elif args[-1] in ('modules','sink-inputs'):print('[]')
+ elif args[0]=='load-module':print('42')
+elif name=='paplay':
+ with (root/'plays').open('a') as f:f.write(json.dumps(sys.argv[-1])+'\n')
+`
+	for _, name := range []string{"ffmpeg", "pactl", "paplay"} {
+		if err := os.WriteFile(filepath.Join(programs, name), []byte(program), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config := j.New("appRoot", app, "audioConfigPath", filepath.Join(app, "data/audio.json"), "wakeRoot", programs)
+	sound := func(op string, fields ...any) *j.Object {
+		t.Helper()
+		value, err := CallLegacyEffect(t.Context(), owner, "", "sounds", "user-1", j.New("op", op, "config", config).Merge(j.New(fields...)))
+		if err != nil || obj(value).Has("error") {
+			t.Fatal(op, value, err)
+		}
+		return obj(value)
+	}
+	catalog := obj(sound("load").Get("result"))
+	obj(catalog.Get("recordings").([]any)[0]).Merge(j.New("name", "laugh", "enabled", true))
+	prepared := sound("prepare-save", "value", catalog).Get("result")
+	sound("publish", "plan", prepared)
+	gate := filepath.Join(programs, "hold-decode")
+	if err := os.WriteFile(gate, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	count := func(name string) int {
+		data, _ := os.ReadFile(filepath.Join(programs, name))
+		return strings.Count(string(data), "\n")
+	}
+	soundInput := j.New("domain", "audio-application", "user", "user-1", "callId", "original-sound", "effect", j.New("kind", "sound", "method", "play", "sequence", "laugh", "config", config, "settings", j.New("audioOutputDevices", []any{"jabra"})))
+	deadline = time.Now().Add(10 * time.Second)
+	for count("decodes") == 0 {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		_, err = callOwner(ctx, root, soundInput)
+		cancel()
+		if time.Now().After(deadline) {
+			t.Fatal("sound did not reach its decoder", err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	state, err := CallLegacyEffect(t.Context(), owner, "", "audioState", "user-1", nil)
+	if err != nil || obj(state).Get("active").(float64) <= 0 {
+		t.Fatal("blocked sound preparation appeared idle", state, err)
+	}
+	if err := replacement.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-replacementDone
+	if err := os.Remove(gate); err != nil {
+		t.Fatal(err)
+	}
+	current, currentDone := start("sound-replacement-core", "-test.run=^TestCoreClockHost$", "--", "--clock-host")
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		reply, err := callOwner(ctx, root, soundInput)
+		cancel()
+		if err == nil && reply.Get("next") == nil {
+			result = reply
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("replacement lost prepared sound", reply, err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if result.Has("error") || obj(result.Get("result")).Get("durationSeconds") != .01 || count("decodes") != 1 || count("plays") != 1 {
+		t.Fatal("sound changed or repeated across Core loss", result, count("decodes"), count("plays"))
+	}
+	paths, err := os.ReadFile(filepath.Join(programs, "plays"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := j.Decode([]byte(strings.TrimSpace(string(paths))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path.(string)); !os.IsNotExist(err) {
+		t.Fatal("acknowledged sound retained its temporary WAV", path, err)
+	}
+	replay, err = callOwner(t.Context(), root, soundInput.Copy().Merge(j.New("effect", j.New("kind", "sound", "method", "play", "sequence", "missing"))))
+	if err != nil || replay.Get("next") != nil || !j.DeepEqual(replay.Get("result"), result.Get("result")) || count("decodes") != 1 || count("plays") != 1 {
+		t.Fatal("lost sound reply repeated or changed playback", replay, err)
+	}
+	if _, err := CallLegacyEffect(t.Context(), owner, "", "domainObservations", "user-1", j.New("settled", "original-sound")); err != nil {
+		t.Fatal(err)
+	}
+	if err := current.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-currentDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("settled Core did not stop")
+	}
+
+	// The current execution host, rather than the retired sounds worker, owns
+	// decoder cancellation and parent-death cleanup. Independent queries still
+	// work while a decoder is blocked.
+	for index, mode := range []string{"cancel", "parent-death"} {
+		if err := os.WriteFile(gate, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		id := "blocked-sound-" + mode
+		value, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "start", "id", id, "input", j.New("operation", "tool-effect", "job", j.New("owner", j.New("userId", "user-1")), "effect", j.New("kind", "sound", "method", "preview", "sequence", "laugh", "config", config))))
+		if err != nil {
+			t.Fatal(value, err)
+		}
+		deadline = time.Now().Add(5 * time.Second)
+		for count("decodes") < index+2 {
+			if time.Now().After(deadline) {
+				t.Fatal("decoder did not start", mode)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		pidBytes, err := os.ReadFile(filepath.Join(programs, "decoder-pid"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(string(pidBytes))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+		if sound("duration", "value", "1s").Get("result") != float64(1000) {
+			t.Fatal("blocked decoding prevented independent queries")
+		}
+		if mode == "cancel" {
+			if _, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "cancel", "id", id)); err != nil {
+				t.Fatal(err)
+			}
+			deadline = time.Now().Add(5 * time.Second)
+			for {
+				value, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "status", "id", id))
+				if err == nil && obj(value).Get("status") == "done" {
+					if obj(value).Get("failure") == nil {
+						t.Fatal("cancelled decoding reported success", value)
+					}
+					if _, err := CallLegacyEffect(t.Context(), owner, "", "jobProvider", "user-1", j.New("command", "ack", "id", id, "receipt", obj(value).Get("receipt"))); err != nil {
+						t.Fatal(err)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("cancelled sound did not settle", value, err)
+				}
+				time.Sleep(time.Millisecond)
+			}
+		} else {
+			if err := execution.Process.Kill(); err != nil {
+				t.Fatal(err)
+			}
+			<-executionDone
+		}
+		deadline = time.Now().Add(3 * time.Second)
+		for {
+			data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+			end := strings.LastIndex(string(data), ") ")
+			if os.IsNotExist(err) || err == nil && end >= 0 && strings.HasPrefix(string(data)[end+2:], "Z ") {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("decoder survived " + mode)
+			}
+			time.Sleep(time.Millisecond)
 		}
 	}
 }

@@ -256,8 +256,8 @@ it("includes breathing presets and reads provenance without decoding even incomp
 		people: ["Clara"],
 		tags: ["library-tag"],
 	})
-	const { renameMedia } = await import("../chat/media-library")
-	await runWithUserContext("user-1", () => renameMedia("breathing:calm.wav", "Calm again.wav"))
+	const { updateNativeMedia } = await import("../../../server/media-http-test-support")
+	await runWithUserContext("user-1", () => updateNativeMedia("breathing:calm.wav", { filename: "Calm again.wav" }))
 	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
 		description: "A peaceful recording",
 		people: ["Clara"],

@@ -39,7 +39,7 @@ func retainedWrite(input *j.Object) bool {
 		return input.Get("command") == "start" || input.Get("command") == "enqueue" || input.Get("command") == "cancel"
 	case "chat-background":
 		return input.Get("command") == "title" || input.Get("command") == "recall" || input.Get("command") == "preview-context"
-	case "automation-tool", "memory-write", "audio-application", "voice-command", "voice-focus":
+	case "automation-tool", "memory-write", "audio-application", "voice-command", "voice-focus", "sound-catalog", "sound-media":
 		return true
 	case "tool-invoke":
 		return true

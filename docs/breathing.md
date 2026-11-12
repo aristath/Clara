@@ -2,7 +2,10 @@
 
 Breathing uses looping presets from the [sound library](sound-library.md).
 The [Go sounds package](../packages/sounds/README.md) prepares its sample manifests
-and validates saved-audio lookup; Core retains player lifecycle and transitions.
+and validates saved-audio lookup. The retained native execution host owns player
+lifecycle, expiry and foreground transitions; Core owns authenticated controls
+and settings reconciliation. Core replacement retains running loops and response
+waits. The [handoff record](go-sounds-breathing-handoff.md) tracks release status.
 There is no breathing-generation model, provisioning script or inference worker.
 Existing generated recordings remain user-owned archived media.
 

@@ -16,9 +16,6 @@ func TestNativeMediaReadRetainsTheOriginalOutcomeAcrossOwnerReplacement(t *testi
 	root := t.TempDir()
 	var pending *j.Object
 	effect := func(_ context.Context, action, user string, args any) (any, error) {
-		if action == "mediaBreathing" {
-			return []any{}, nil
-		}
 		if action != "domainObservations" {
 			t.Fatalf("Unexpected callback: %s", action)
 		}
@@ -92,20 +89,41 @@ func TestMediaReadRejectsAReplacementCatalogAndRecoversItsOriginalDirectory(t *t
 func TestMediaToolsDoNotTurnAPresetReadFailureIntoEmptyResults(t *testing.T) {
 	app, _ := filepath.Abs("../../..")
 	for _, args := range []*j.Object{j.New(), j.New("id", "breathing:calm.wav")} {
-		h := New(t.TempDir(), app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-			if action == "domainObservations" {
-				return nil, nil
-			}
-			return j.New("error", "Original preset storage is unavailable"), nil
-		})
+		h := New(t.TempDir(), app, "user-1", nil)
 		t.Cleanup(h.Close)
+		directory := filepath.Join(h.root, "users/user-1/breathing-presets")
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "calm.wav"), []byte("audio"), 0600); err != nil {
+			t.Fatal(err)
+		}
 		name := "media_list"
 		if args.Has("id") {
 			name = "media_get"
 		}
-		reply := h.mediaTool(context.Background(), "user-1", j.New("op", name, "args", args))
-		if reply.Get("error") != "Original preset storage is unavailable" {
+		request := j.New("op", name, "args", args)
+		if reply := h.mediaTool(t.Context(), "user-1", request); reply.Has("error") {
+			t.Fatal("original preset was not readable", reply)
+		}
+		if err := os.Rename(directory, directory+"-held"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		reply := h.mediaTool(t.Context(), "user-1", request)
+		if !reply.Has("error") || !strings.Contains(stringValue(reply.Get("error")), "Runtime directory changed") {
 			t.Fatalf("%s reported success or empty data: %s", name, j.Encode(reply))
+		}
+		if err := os.Remove(directory); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(directory+"-held", directory); err != nil {
+			t.Fatal(err)
+		}
+		if reply := h.mediaTool(t.Context(), "user-1", request); reply.Has("error") {
+			t.Fatal("original preset did not recover", reply)
 		}
 	}
 }

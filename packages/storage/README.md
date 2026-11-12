@@ -22,7 +22,11 @@ The general `MkdirAll` entrypoint provides the same durability for authorized
 symlink paths. Existing stores do not require read access to unrelated ancestors.
 `ReplaceFile` shares the publication mechanics for authorized paths with existing
 parent directories, preserving parent symlinks, destination-link replacement and
-caller-selected umask-filtered permissions. `ReplaceFilePreservingMode` retains existing permissions across a stricter writer
+caller-selected umask-filtered permissions. `AtomicReplaceInRoot` provides scoped
+replacement of an authorized entry, including a damaged metadata link or FIFO,
+without following it. `UnlinkInRoot` removes a file entry without following links
+or removing directories; its owner retains the intent and confirms the directory
+flush. `ReplaceFilePreservingMode` retains existing permissions across a stricter writer
 umask, flushing the mode before publication. `WriteFile` retains private runtime
 record policy. `WriteContents` follows destination links and retains the existing
 file identity and permissions for ordinary in-place edits. It flushes bytes and

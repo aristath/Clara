@@ -83,11 +83,17 @@ func TestChatApplicationOwnsPOSTAndIsolatesEphemeralReplay(t *testing.T) {
 			reply = j.New("host", "http-chat-fixture", "calls", []any{})
 		case "conversationContext":
 			reply = j.New("directory", filepath.Join(root, "users", j.String(input.Get("userId")), "chats"), "executionHost", "http-chat-fixture", "notify", false)
+		case "sounds":
+			// This fixture supplies both native execution and legacy callback URLs.
+			if args.Get("op") != "context" {
+				t.Error("chat attempted a physical sound action", string(data))
+			}
+			reply = j.New("result", j.New("sounds", []any{}, "presets", []any{}))
 		case "contextProvider":
 			switch args.Get("provider") {
 			case "mcp-pool":
 				reply = j.New("handles", []any{}, "states", []any{})
-			case "chat-run", "agent-work-change", "sent-context", "image-catalog", "sound-catalog", "presence-dates":
+			case "chat-run", "agent-work-change", "sent-context", "image-catalog", "presence-dates":
 			default:
 				t.Error("unexpected legacy context capability", string(data))
 			}

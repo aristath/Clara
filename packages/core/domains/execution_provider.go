@@ -14,6 +14,7 @@ import (
 	lighting "github.com/aristath/go-lighting"
 	mcp "github.com/aristath/go-mcp-client"
 	playbooks "github.com/aristath/go-playbook-runtime"
+	sounds "github.com/aristath/go-sounds"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -29,6 +30,8 @@ type ExecutionProvider struct {
 	mcp            *mcp.Server
 	audio          *audio.Server
 	lighting       *lighting.Application
+	sounds         *sounds.Application
+	sound          soundApplication
 	effect         func(context.Context, string, string, any) (any, error)
 	mu             sync.Mutex
 	guard          *j.Object
@@ -44,6 +47,8 @@ func NewExecutionProvider(root string, effect func(context.Context, string, stri
 		observations: newPhysicalObservations(), runtime: playbooks.NewRuntime(filepath.Join(root, "playbook-runtime")),
 		mcp: mcp.NewServer(context.Background()), audio: audio.NewServer(context.Background()), lighting: lighting.NewApplication(context.Background(), filepath.Join(root, "lighting", "animations"), ""), effect: effect, streams: j.New()}
 	p.calls = newPhysicalCalls(context.Background(), p.execute)
+	p.sounds = sounds.NewApplication()
+	p.sound.init()
 	p.audioLevels.init()
 	return p
 }
@@ -72,10 +77,18 @@ func (p *ExecutionProvider) Call(ctx context.Context, action, user string, input
 		q.Del("numbers")
 	}
 	switch action {
+	case "sounds":
+		return p.soundRequest(ctx, user, q), nil
+	case "soundSettings":
+		return nil, p.configureSoundSettings(ctx, user, q)
 	case "audio":
 		return p.audioRequest(ctx, user, q)
 	case "audioState":
-		return j.New("initialized", p.audio.Initialized(), "active", p.audio.ActiveWork(), "streams", p.audio.ActiveStreams()), nil
+		active := int(p.sound.active.Load())
+		if objectValue(p.sound.status.Load().Get("loop")) != nil {
+			active++
+		}
+		return j.New("initialized", p.audio.Initialized(), "active", p.audio.ActiveWork()+active, "streams", p.audio.ActiveStreams()), nil
 	case "voiceFocus":
 		return p.focusVoice(user, q), nil
 	case "subconsciousActivity":
@@ -104,7 +117,13 @@ func (p *ExecutionProvider) Call(ctx context.Context, action, user string, input
 		}
 		return result.Merge(j.New("host", p.id)), nil
 	case "domainObservations":
+		if saved := objectValue(q.Get("sounds")); saved != nil {
+			p.sounds.Observe(saved)
+		}
 		result := p.observations.observe(q)
+		if q.Get("ackOnly") != true && !q.Has("lookupCall") {
+			result.Set("sounds", p.sounds.Checkpoint())
+		}
 		if input == nil {
 			p.mu.Lock()
 			result.Merge(j.New("playbookStreams", j.Clone(p.streams.Values()), "playbookCleanupReady", p.cleanupReady))
@@ -323,7 +342,9 @@ func (p *ExecutionProvider) execute(ctx context.Context, input *j.Object, call *
 		return p.audioEffect(ctx, effect, call)
 	case "display-speech":
 		return p.displaySpeech(ctx, effect)
-	case "media-process", "media-preset-update", "url-summarizer", "display-request", "sound":
+	case "sound":
+		return p.soundEffect(ctx, effect, call)
+	case "media-process", "url-summarizer", "display-request":
 		// Explicit remaining application/device leaves. The native call retains
 		// their lifetime and structured result; Node must not wrap another registry.
 		if p.effect != nil {
@@ -364,7 +385,7 @@ func (p *ExecutionProvider) Close(ctx context.Context) error {
 		p.calls.mu.Lock()
 		retained := len(p.calls.calls.Keys())
 		p.calls.mu.Unlock()
-		if retained == 0 {
+		if retained == 0 && p.sound.active.Load() == 0 {
 			break
 		}
 		select {
@@ -377,6 +398,13 @@ func (p *ExecutionProvider) Close(ctx context.Context) error {
 		return err
 	}
 	p.mcp.Pool.Shutdown()
+	p.sound.mu.Lock()
+	p.sound.closed.Store(true)
+	p.sound.loop.finish()
+	p.sound.interrupted.finish()
+	p.sound.loop, p.sound.interrupted = nil, nil
+	p.sound.publishStatusLocked()
+	p.sound.mu.Unlock()
 	p.audioLevels.close()
 	for p.audio.ActiveWork() > 0 {
 		select {

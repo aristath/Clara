@@ -4,13 +4,8 @@ import { MediaPublishedError } from "$lib/server/chat/media-records"
 import { decodeGoValues } from "$lib/server/core/go-values"
 import { jobProviderEffect } from "./native-physical-test-support"
 
-const physical = vi.hoisted(() => ({ stitch: vi.fn(), frame: vi.fn(), get: vi.fn(), update: vi.fn(), edit: vi.fn() }))
+const physical = vi.hoisted(() => ({ stitch: vi.fn(), frame: vi.fn() }))
 vi.mock("$lib/server/chat/video-frames", () => ({ stitchVideos: physical.stitch, extractVideoFrame: physical.frame }))
-vi.mock("$lib/server/integrations/breathing-presets", () => ({
-	getBreathingMediaFile: physical.get,
-	updateBreathingMedia: physical.update,
-	editBreathingPresets: physical.edit,
-}))
 const retained: { id: string; receipt: unknown }[] = []
 afterEach(async () => {
 	for (const { id, receipt } of retained.splice(0)) await jobProviderEffect({ command: "ack", id, receipt })
@@ -75,37 +70,6 @@ it.each(["stitch-videos", "extract-frame"])(
 		expect(wrapper).toHaveBeenCalledOnce()
 	},
 )
-
-it.each([false, true])("keeps preset update in the existing edit owner, present=%s", async (present) => {
-	let locked = false
-	physical.edit.mockImplementation(async (work: () => Promise<unknown>) => {
-		locked = true
-		try {
-			return await work()
-		} finally {
-			locked = false
-		}
-	})
-	const raw = { filename: "original.wav", displayName: "New label", sizeBytes: 42, createdAt: 123 }
-	physical.get.mockImplementation(() => {
-		expect(locked).toBe(true)
-		return Promise.resolve(present ? raw : null)
-	})
-	physical.update.mockImplementation(() => {
-		expect(locked).toBe(true)
-		return Promise.resolve()
-	})
-	const patch = { description: "Literal description", tags: ["original"], people: [] }
-	const call = await begin({ kind: "media-preset-update", id: "original.wav", patch })
-	const reply = await call.outcome()
-	expect(reply.value).toEqual(present ? raw : null)
-	expect(physical.edit).toHaveBeenCalledOnce()
-	expect(physical.get).toHaveBeenCalledTimes(present ? 2 : 1)
-	if (present) expect(physical.update).toHaveBeenCalledExactlyOnceWith("original.wav", patch)
-	else expect(physical.update).not.toHaveBeenCalled()
-	expect(decodeGoValues(await jobProviderEffect(call.request))).toEqual(reply)
-	expect(physical.edit).toHaveBeenCalledOnce()
-})
 
 it.each([true, false, undefined])("retains the concrete publication state on codec failure: %s", async (published) => {
 	const cause = Object.assign(new Error("Original publication failure"), published === undefined ? {} : { published })

@@ -18,6 +18,10 @@ import (
 
 func physicalFailure(err error) *j.Object {
 	detail := javascript.WorkerFailure(err)
+	var problem failure
+	if errors.As(err, &problem) {
+		detail.Set("status", float64(problem.status))
+	}
 	var jobStorage *conversations.JobStorageError
 	var recordStorage *records.Error
 	detail.Set("storage", errors.As(err, &jobStorage) || errors.As(err, &recordStorage))

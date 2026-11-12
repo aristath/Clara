@@ -18,15 +18,24 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 		t.Fatal(err)
 	}
 	providers := []string{}
+	p := NewExecutionProvider(root, nil)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := p.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	})
 	h := New(root, app, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
+		if action == "sounds" {
+			return p.Call(context.Background(), action, user, args)
+		}
 		if action != "contextProvider" || user != "user-1" {
 			t.Fatalf("unexpected callback %s %s", action, user)
 		}
 		provider := stringValue(objectValue(args).Get("provider"))
 		providers = append(providers, provider)
 		switch provider {
-		case "sound-catalog":
-			return "SOUND_MARKER", nil
 		case "weather":
 			return "14°C, overcast", nil
 		}
@@ -34,6 +43,19 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 		return nil, nil
 	})
 	defer h.Close()
+	catalog, err := h.soundQuery(t.Context(), "user-1", j.New("op", "load"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	objectValue(values(objectValue(catalog).Get("recordings"))[0]).Set("name", "context-source")
+	objectValue(catalog).Set("presets", []any{j.New("name", "marker", "description", "SOUND_MARKER", "sequence", "context-source pause-10ms", "enabled", true)})
+	prepared, err := h.soundQuery(t.Context(), "user-1", j.New("op", "prepare-save", "value", catalog))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.soundQuery(t.Context(), "user-1", j.New("op", "publish", "plan", prepared)); err != nil {
+		t.Fatal(err)
+	}
 	contextImageRecipe(t, root)
 	if err := os.WriteFile(filepath.Join(root, "CONTEXT.md"), []byte("{{IS_CHAT}} {{SPEECH_AVAILABLE}} {{SOUND_CATALOG}} {{IMAGE_MODELS}} {{IMAGE_STYLE_PRESETS}} {{#RUNTIME_CONTEXT}}{{ROOM}}{{/RUNTIME_CONTEXT}}{{CHAT_MESSAGES}}"), 0600); err != nil {
 		t.Fatal(err)
@@ -44,10 +66,10 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 		t.Fatal(err)
 	}
 	values := objectValue(snapshot.Get("values"))
-	if values.Get("IS_CHAT") != true || values.Get("SPEECH_AVAILABLE") != true || values.Get("SOUND_CATALOG") != "SOUND_MARKER" || !strings.Contains(stringValue(values.Get("ROOM")), "Outside in Corinth: 14°C, overcast.") {
+	if values.Get("IS_CHAT") != true || values.Get("SPEECH_AVAILABLE") != true || !strings.Contains(stringValue(values.Get("SOUND_CATALOG")), "SOUND_MARKER") || !strings.Contains(stringValue(values.Get("ROOM")), "Outside in Corinth: 14°C, overcast.") {
 		t.Fatal(string(j.Encode(snapshot)))
 	}
-	if strings.Join(providers, ",") != "sound-catalog,weather" || !strings.Contains(stringValue(values.Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") {
+	if strings.Join(providers, ",") != "weather" || !strings.Contains(stringValue(values.Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") {
 		t.Fatal(providers, string(j.Encode(snapshot)))
 	}
 	providers = nil

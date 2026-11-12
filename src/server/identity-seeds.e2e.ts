@@ -24,6 +24,13 @@ let reasoningLevels = ["low", "medium", "xhigh"]
 let defaultReasoningEffort = "medium"
 let controlledImageScript = ""
 
+// Seed metadata through the same native media owner as the assembled app.
+async function updateMedia(id: string, value: unknown) {
+	const { mediaQuery } = await import("$lib/server/chat/media-engine")
+	const { mediaScope } = await import("$lib/server/chat/media-catalog")
+	return mediaQuery({ op: "asset-update", ...mediaScope(), id, value })
+}
+
 async function prepareNativeFixture() {
 	const { settingsMutation } = await import("$lib/server/core/settings-engine")
 	await settingsMutation("save-device", {
@@ -386,7 +393,6 @@ else:
 	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer, getAssetPath } = await import("$lib/server/chat/assets")
-	const { updateMedia } = await import("$lib/server/chat/media-library")
 	const { mediaCatalog } = await import("$lib/server/chat/media-catalog")
 	await runWithUserContext("user-1", async () => {
 		const fixtures = [
@@ -782,7 +788,6 @@ it("returns exactly two closest references even when the scene has no matching t
 it("includes every catalog page and allows selecting images from later pages", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
-	const { updateMedia } = await import("$lib/server/chat/media-library")
 	const extra: string[] = []
 	await runWithUserContext("user-1", async () => {
 		for (let index = 0; index < 101; index++) {
@@ -1782,7 +1787,6 @@ it.each([
 	"uses the same selector for person $person with the library's normalized matching",
 	async ({ person, stored, extra }) => {
 		const { runWithUserContext } = await import("$lib/server/core/users")
-		const { updateMedia } = await import("$lib/server/chat/media-library")
 		await runWithUserContext("user-1", async () => {
 			for (const name of ["best", "second", "third"]) await updateMedia(ids[name], { people: [stored] })
 		})
@@ -1806,7 +1810,6 @@ it.each([
 
 it("generates images without any house or identity-image catalog", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { updateMedia } = await import("$lib/server/chat/media-library")
 	await runWithUserContext("user-1", async () => {
 		for (const name of ["house-table", "house-sink", "house-garden"]) await updateMedia(ids[name], { tags: [] })
 	})
@@ -1827,7 +1830,6 @@ it("generates images without any house or identity-image catalog", async () => {
 
 it("reports an empty identity-image catalog before invoking the agent", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { updateMedia } = await import("$lib/server/chat/media-library")
 	await runWithUserContext("user-1", async () => {
 		for (const [name, id] of Object.entries(ids))
 			if (!name.startsWith("private")) await updateMedia(id, { tags: [] })

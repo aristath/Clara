@@ -23,6 +23,8 @@ func (e *Engine) Catalog(directory string) *Catalog {
 func (e *Engine) Run(q Record) (any, error) {
 	op := text(q["op"])
 	switch op {
+	case "archive-list", "archive-get", "archive-prepare-update", "archive-publish-update", "archive-prepare-delete", "archive-delete":
+		return e.archive(q)
 	case "upload-options":
 		data, err := base64.StdEncoding.DecodeString(text(q["data"]))
 		if err != nil {

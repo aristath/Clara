@@ -1,17 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest"
 const effects = vi.hoisted(() => ({
 	seed: vi.fn(),
-	volume: vi.fn(),
-	breathing: vi.fn().mockResolvedValue(undefined),
 	mcp: vi.fn(),
 	heartbeat: vi.fn(),
-	preset: vi.fn().mockResolvedValue(undefined),
 }))
-vi.mock("$lib/server/integrations/breathing-output", () => ({ applyBreathingVolume: effects.volume }))
-vi.mock("$lib/server/integrations/breathing", () => ({ configureDefaultBreathing: effects.breathing }))
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: effects.mcp }))
 vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbeat: effects.heartbeat }))
-vi.mock("$lib/server/integrations/sound-breathing", () => ({ getDefaultBreathingPreset: effects.preset }))
 vi.mock("$lib/server/core/identity", () => ({ seedSoul: effects.seed }))
 vi.mock("$lib/server/mobile", () => ({
 	mobileAccessState: () => ({ enabled: true, host: "paired.example", port: 44444 }),
@@ -116,28 +110,8 @@ it("applies Go-published device settings to the remaining live consumers", async
 		}),
 	)
 	expect(response.status).toBe(200)
-	expect(effects.volume).toHaveBeenCalledWith(0.8)
-	expect(effects.breathing).toHaveBeenCalledOnce()
 	expect(effects.mcp).toHaveBeenCalledWith(servers)
 	expect(effects.heartbeat).toHaveBeenCalledWith(45000)
-})
-
-it("validates selected breathing presets and forwards the user reconciliation flag", async () => {
-	vi.clearAllMocks()
-	for (const [action, args] of [
-		["validateBreathingPreset", { id: "selected.wav" }],
-		["settingsUserApplied", { force: true }],
-	] as const) {
-		const response = await ownerEffect(
-			new Request("http://private/_clara/effects", {
-				method: "POST",
-				body: JSON.stringify({ action, userId: "user-2", args }),
-			}),
-		)
-		expect(response.status).toBe(200)
-	}
-	expect(effects.preset).toHaveBeenCalledWith("selected.wav")
-	expect(effects.breathing).toHaveBeenCalledWith(true)
 })
 
 // Automation and calendar owner contracts are exercised by the native HTTP

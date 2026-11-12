@@ -13,7 +13,9 @@ import (
 // without creating another queue or repeating an audio action.
 func (h *Handler) audioApplication(ctx context.Context, input *j.Object) *j.Object {
 	user, id := stringValue(input.Get("user")), stringValue(input.Get("callId"))
-	if input.Get("effect") == nil && h.effect != nil {
+	// A caller may lose any continuation or the terminal reply. Its original
+	// effect is not evidence that the accepted invocation has not already run.
+	if input.Get("outcome") == nil && h.effect != nil {
 		observed, err := h.callback(ctx, "domainObservations", user, j.New("lookupCall", id))
 		if err != nil {
 			return j.New("next", input.Copy(), "delay", 100, "error", err.Error())
@@ -163,6 +165,12 @@ func (h *Handler) runRetainedAudioRequest(ctx context.Context, user string, fram
 			if call.input != nil {
 				call.input.Set("cancelled", true)
 				_ = h.rememberPublicWrite(h.done, user, call.input)
+				if call.input.Get("domain") == "audio-application" && call.input.Get("host") != nil && call.input.Get("outcome") == nil {
+					// Notify the existing handle before returning. In particular,
+					// a queued response must not reach playback while its orphan
+					// continuation is waiting for the next recovery tick.
+					_, _ = h.callback(h.done, "jobProvider", user, j.New("command", "cancel", "host", call.input.Get("host"), "id", id))
+				}
 			}
 			call.Unlock()
 			h.pendingMu.Lock()

@@ -7,8 +7,8 @@ folder structure. They come from NOX SOUND's
 released under CC0, and have been converted to mono 48 kHz Ogg Opus.
 
 Catalog persistence, sequence resolution, rendering and loop preparation are owned
-by the [Go sounds package](../packages/sounds/README.md). TypeScript keeps the
-editor/HTTP interfaces and live playback coordination. The existing catalog,
+by the [Go sounds package](../packages/sounds/README.md). Go Core owns HTTP,
+settings and live playback coordination; browser code owns the editor. The existing catalog,
 recording IDs, revision hashes and audio formats remain unchanged. Catalog writes
 retain newer edits and report unavailable storage without replacing it with an
 empty library; interrupted native work retries its prepared operation.

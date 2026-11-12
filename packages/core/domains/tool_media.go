@@ -77,7 +77,7 @@ func (h *Handler) mediaToolValue(ctx context.Context, user string, input *j.Obje
 		return h.mediaRun(ctx, user, op, q)
 	}
 	readPreset := func(op, id string) (any, error) {
-		value, err := h.callback(ctx, "mediaBreathing", user, j.New("op", op, "id", id))
+		value, err := h.breathingMedia(ctx, user, j.New("op", op, "id", id))
 		if err != nil {
 			return nil, err
 		}

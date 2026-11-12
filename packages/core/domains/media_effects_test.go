@@ -16,66 +16,25 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestMediaHTTPRetainsPresetEditingAndStreamingExecutionHosts(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "data"), 0700); err != nil {
+func TestNativeMediaPresetEditingPrivacyAndStreaming(t *testing.T) {
+	f := nativeSoundFixture(t)
+	h, root := f.h, f.h.root
+	directory := filepath.Join(root, "users", "user-1", "breathing-presets")
+	if err := os.MkdirAll(directory, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "data/runtime.json"), []byte(`{}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	preset := j.New("filename", "calm.wav", "displayName", "Calm.wav", "sizeBytes", 5, "createdAt", 123, "provenance", j.New("tool", "start_breathing", "session_id", "private"))
-	busy, deleted, edits := false, false, 0
-	h := New(root, root, "user-1", func(_ context.Context, action, user string, args any) (any, error) {
-		if user != "user-1" {
-			t.Error("Execution host lost profile")
+	for name, data := range map[string]string{
+		"calm.wav":  "audio",
+		"calm.json": `{"displayName":"Calm.wav","description":"Original prompt","sessionId":"private"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
 		}
-		q := objectValue(args)
-		switch action {
-		case "domainObservations":
-			return nil, nil
-		case "mediaBreathing":
-			switch q.Get("op") {
-			case "list":
-				if deleted {
-					return []any{}, nil
-				}
-				return []any{preset}, nil
-			case "get":
-				if deleted {
-					return nil, nil
-				}
-				return preset, nil
-			case "update":
-				edits++
-				if busy {
-					return j.New("error", "Generation busy", "status", 409), nil
-				}
-				preset.Set("displayName", objectValue(q.Get("value")).Get("filename"))
-				return j.New("result", orderedMedia(media.PresetAsset(plainMedia(preset).(media.Record)))), nil
-			case "delete":
-				if busy {
-					return j.New("error", "Generation busy", "status", 409), nil
-				}
-				deleted = true
-				return j.New("result", true), nil
-			}
-		}
-		t.Errorf("Unexpected execution callback %s", action)
-		return nil, nil
-	})
-	defer h.Close()
-	dir := filepath.Join(root, "users", "user-1", "breathing-presets")
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "calm.wav"), []byte("audio"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	call := func(method, path, body string) *httptest.ResponseRecorder {
+	call := func(method, path, input string) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
-		if !h.Serve(w, httptest.NewRequest(method, path, strings.NewReader(body)), "user-1", false) {
+		if !h.Serve(w, httptest.NewRequest(method, path, strings.NewReader(input)), "user-1", false) {
 			t.Fatal("Unowned media route")
 		}
 		return w
@@ -89,25 +48,22 @@ func TestMediaHTTPRetainsPresetEditingAndStreamingExecutionHosts(t *testing.T) {
 	if w := call("GET", "/api/media/breathing%3Acalm.wav", ""); w.Code != 200 || w.Body.String() != "audio" {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := call("PATCH", "/api/media/breathing%3Acalm.wav", `{"filename":"Relaxed.wav"}`); w.Code != 200 || !strings.Contains(w.Body.String(), "Relaxed.wav") {
+	if w := call("PATCH", "/api/media/breathing%3Acalm.wav", `{"filename":"Relaxed.wav","tags":["quiet"]}`); w.Code != 200 || !strings.Contains(w.Body.String(), "Relaxed.wav") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	busy = true
-	if w := call("PATCH", "/api/media/breathing%3Acalm.wav", `{"filename":"Busy.wav"}`); w.Code != 409 {
-		t.Fatal(w.Code, w.Body.String())
+	if w := call("PATCH", "/api/media/breathing%3A..wav", `{}`); w.Code != 404 {
+		t.Fatal("Invalid preset reached media owner", w.Code)
 	}
-	if w := call("DELETE", "/api/media/breathing%3Acalm.wav", ""); w.Code != 409 || deleted {
-		t.Fatal("Busy preset was removed", w.Code)
-	}
-	if w := call("PATCH", "/api/media/breathing%3A..wav", `{}`); w.Code != 404 || edits != 2 {
-		t.Fatal("Invalid preset reached execution", w.Code, edits)
-	}
-	busy = false
-	if w := call("DELETE", "/api/media/breathing%3Acalm.wav", ""); w.Code != 200 || !deleted {
+	if w := call("DELETE", "/api/media/breathing%3Acalm.wav", ""); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if w := call("GET", "/api/media/breathing%3Acalm.wav", ""); w.Code != 404 {
 		t.Fatal(w.Code)
+	}
+	for _, name := range []string{"calm.wav", "calm.json", "calm.wav.label.json"} {
+		if _, err := os.Stat(filepath.Join(directory, name)); !os.IsNotExist(err) {
+			t.Fatal("Archive cleanup incomplete", name, err)
+		}
 	}
 	if _, err := h.media.Publish(filepath.Join(root, "users", "user-1", "assets"), bytes.NewReader(j.Encode(j.New("text", "Original words", "mode", "custom", "language", "English"))), media.Record{"id": "speech", "filename": "speech.json", "mimeType": "audio/vnd.clara.speech+json", "buffer": true}, 123); err != nil {
 		t.Fatal(err)

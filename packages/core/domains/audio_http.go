@@ -18,6 +18,9 @@ import (
 )
 
 func audioPath(path string) bool {
+	if soundPath(path) {
+		return true
+	}
 	return containsString([]string{"/api/audio/inputs", "/api/audio/outputs", "/api/audio/level", "/api/audio/input-level", "/api/audio/playback", "/api/audio/record", "/api/audio/voice", "/api/audio/voice/focus"}, path) || strings.HasPrefix(path, "/api/audio/speech/")
 }
 
@@ -141,6 +144,9 @@ func (h *Handler) streamAudio(w http.ResponseWriter, r *http.Request, user strin
 }
 
 func (h *Handler) audioHTTP(w http.ResponseWriter, r *http.Request, user string) (int, any, error, bool) {
+	if soundPath(r.URL.Path) {
+		return h.soundHTTP(w, r, user)
+	}
 	path := r.URL.Path
 	methodPath := r.Method + " " + path
 	if _, ok := mediaItemID(path, "/api/audio/speech/"); ok {

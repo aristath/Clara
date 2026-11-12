@@ -85,6 +85,13 @@ func AtomicWriteInRoot(root *os.Root, path string, data []byte, publish func(str
 	return publishBytes(root, path, data, 0600, publish, sync)
 }
 
+// AtomicReplaceInRoot replaces an authorized file entry, including a damaged
+// symlink or special file, without following that entry. Staging and flushing
+// have the same guarantees as AtomicWriteInRoot.
+func AtomicReplaceInRoot(root *os.Root, path string, data []byte, publish func(string, string) error, sync func(*os.File) error) (bool, error) {
+	return publishBytes(root, path, data, 0600, publish, sync)
+}
+
 func regularDestination(path string, stat func(string) (os.FileInfo, error)) error {
 	if info, err := stat(path); err == nil {
 		if !info.Mode().IsRegular() {

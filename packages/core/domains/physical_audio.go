@@ -129,29 +129,18 @@ func (p *ExecutionProvider) playAudio(ctx context.Context, user string, config, 
 			release()
 		}
 		_, _ = p.audioValue(context.Background(), user, config, j.New("op", "breathing-pause"))
-		p.notifyBreathing(user, false)
+		p.soundForeground(user, false)
 		if started {
 			release()
 		}
 	}()
-	p.notifyBreathing(user, true)
+	p.soundForeground(user, true)
 	reply, err = p.audioValue(ctx, user, config, j.New("op", "breathing-pause"))
 	if err != nil || reply.Has("error") {
 		return audioOutcome(reply, err)
 	}
 	started = true
 	return audioOutcome(p.audioValue(ctx, user, config, request))
-}
-
-// M5.6 still owns default/temporary breathing choices. This data-only notice
-// keeps that actual consumer informed; native playback and pause/resume never
-// depend on a working Node application or transfer PCM through it.
-func (p *ExecutionProvider) notifyBreathing(user string, playing bool) {
-	if p.effect != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_, _ = p.effect(ctx, "audioPlaybackChanged", user, j.New("playing", playing))
-	}
 }
 
 func (p *ExecutionProvider) captureAudio(ctx context.Context, effect *j.Object, call *physicalCall) *j.Object {

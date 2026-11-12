@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	media "github.com/aristath/go-media"
-	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"golang.org/x/text/encoding/unicode"
 )
@@ -139,7 +138,7 @@ func (h *Handler) mediaHTTP(w http.ResponseWriter, r *http.Request, user string)
 		}
 		var value any
 		if strings.HasPrefix(id, "breathing:") {
-			value, err = h.mediaEffect(r.Context(), "mediaBreathing", user, j.New("op", "update", "id", id, "value", orderedMedia(patch)))
+			value, err = h.breathingMedia(r.Context(), user, j.New("op", "update", "id", id, "value", orderedMedia(patch)))
 		} else {
 			value, err = h.mediaRun(r.Context(), user, "asset-update", media.Record{"id": id, "value": patch})
 		}
@@ -151,7 +150,7 @@ func (h *Handler) mediaHTTP(w http.ResponseWriter, r *http.Request, user string)
 		var value any
 		var err error
 		if strings.HasPrefix(id, "breathing:") {
-			value, err = h.mediaEffect(r.Context(), "mediaBreathing", user, j.New("op", "delete", "id", id))
+			value, err = h.breathingMedia(r.Context(), user, j.New("op", "delete", "id", id))
 		} else {
 			value, err = h.deleteLibraryMedia(r.Context(), user, id, nil)
 			if errors.Is(err, media.ErrInUse) {
@@ -170,7 +169,7 @@ func (h *Handler) mediaHTTP(w http.ResponseWriter, r *http.Request, user string)
 	var err error
 	if strings.HasPrefix(id, "breathing:") && !assets {
 		var value any
-		value, err = h.callback(r.Context(), "mediaBreathing", user, j.New("op", "get", "id", id))
+		value, err = h.breathingMedia(r.Context(), user, j.New("op", "get", "id", id))
 		if value != nil {
 			preset, _ := plainMedia(value).(media.Record)
 			file = media.Record{"preset": preset, "asset": media.PresetAsset(preset), "path": filepath.Join(h.root, "users", user, "breathing-presets", stringValue(preset["filename"]))}
@@ -187,10 +186,9 @@ func (h *Handler) mediaHTTP(w http.ResponseWriter, r *http.Request, user string)
 		return 0, nil, failure{404, missing}, false
 	}
 	asset, _ := file["asset"].(media.Record)
-	filename := stringValue(file["path"])
 	open := func() (*os.File, func(), error) {
 		if strings.HasPrefix(id, "breathing:") && !assets {
-			f, err := storage.Open(filename)
+			f, err := h.media.OpenArchive(stringValue(h.archiveScope(user)["directory"]), strings.TrimPrefix(id, "breathing:"))
 			return f, func() {
 				if f != nil {
 					f.Close()
@@ -294,7 +292,7 @@ func (h *Handler) mediaLibraryHTTP(r *http.Request, user string) (any, error) {
 	options["limit"], options["offset"] = limit, offset
 	presets := []any{}
 	if (kind == "all" || kind == "audio") && source != "uploaded" {
-		value, err := h.callback(r.Context(), "mediaBreathing", user, j.New("op", "list"))
+		value, err := h.breathingMedia(r.Context(), user, j.New("op", "list"))
 		if err != nil {
 			return nil, err
 		}

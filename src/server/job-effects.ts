@@ -75,7 +75,7 @@ export function cancelPhysicalLeaf(input: Record<string, unknown>) {
 /** Finite M5 application/device work. Native Go owns its handle and receipt. */
 export async function physicalLeafEffect(input: Record<string, unknown>) {
 	const effect = input.effect as Record<string, unknown> | undefined
-	const leaves = ["media-process", "media-preset-update", "url-summarizer", "display-request", "sound"]
+	const leaves = ["media-process", "url-summarizer", "display-request"]
 	if (input.operation !== "tool-effect" || !leaves.includes(String(effect?.kind)))
 		throw new Error("Unknown application physical leaf")
 	const key = leafIdentity(input)
@@ -116,16 +116,6 @@ async function executeEffect({ operation, effect }: ProviderInput, signal: Abort
 					)
 				throw new Error("Unknown media processing operation")
 			}
-			if (effect?.kind === "media-preset-update") {
-				const { editBreathingPresets, getBreathingMediaFile, updateBreathingMedia } =
-					await import("$lib/server/integrations/breathing-presets")
-				return editBreathingPresets(async () => {
-					const id = effect.id as string
-					if (!(await getBreathingMediaFile(id))) return null
-					await updateBreathingMedia(id, effect.patch as Parameters<typeof updateBreathingMedia>[1])
-					return getBreathingMediaFile(id)
-				})
-			}
 			if (effect?.kind === "url-summarizer") {
 				const baseURL = new URL(effect.baseURL as string).toString().replace(/\/$/, "")
 				const response = await fetch(`${baseURL}/v1/articles/read`, {
@@ -139,21 +129,6 @@ async function executeEffect({ operation, effect }: ProviderInput, signal: Abort
 			if (effect?.kind === "display-request") {
 				const { sendDisplayRequest } = await import("$lib/server/display/client")
 				return sendDisplayRequest(effect as unknown as Parameters<typeof sendDisplayRequest>[0], signal)
-			}
-			if (effect?.kind === "sound") {
-				if (effect.method === "catalog")
-					return (await import("$lib/server/integrations/sound-library")).availableSounds()
-				const { playSoundSequence, stopSoundPlayback } = await import("$lib/server/integrations/sound-renderer")
-				if (effect.method === "stop") return stopSoundPlayback()
-				if (effect.method === "play") {
-					const { waitForResponseSoundLoop } = await import("$lib/server/integrations/breathing")
-					await waitForResponseSoundLoop(effect.messageId as number | undefined, signal)
-					return playSoundSequence(effect.sequence as string, signal, {
-						duration: effect.duration as string | undefined,
-						messageId: effect.messageId as number | undefined,
-					})
-				}
-				throw new Error(`Unknown sound operation ${String(effect.method)}`)
 			}
 
 			throw new Error(`Physical tool effect ${String(effect?.kind)} is unavailable`)

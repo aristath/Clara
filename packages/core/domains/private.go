@@ -308,7 +308,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 	source, err := h.sourceRoot(observed)
 	if err != nil {
 		reply := j.New("error", err.Error(), "retryable", true)
-		if containsString([]string{"audio-application", "voice-command", "voice-focus"}, stringValue(input.Get("domain"))) {
+		if containsString([]string{"audio-application", "voice-command", "voice-focus", "sound-catalog", "sound-media"}, stringValue(input.Get("domain"))) {
 			reply.Set("next", input.Copy())
 			reply.Set("delay", 250)
 		}
@@ -351,6 +351,10 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return h.voiceCommand(ctx, input)
 	case "audio-application":
 		return h.audioApplication(ctx, input)
+	case "sound-catalog":
+		return h.soundCatalogWrite(ctx, input)
+	case "sound-media":
+		return h.soundMediaWrite(ctx, input)
 	case "audio-publication":
 		return h.publishCapture(ctx, user, input)
 	case "execution-settings":
@@ -570,7 +574,7 @@ func (h *Handler) privateSettings(user string, input *j.Object) *j.Object {
 	if input.Get("public") == true && q.Get("op") == "publish" && (reply.Get("error") == nil || reply.Get("published") == true) {
 		action, args := "settingsDeviceApplied", reply.Get("result")
 		if input.Get("apply") == "user" {
-			action, args = "settingsUserApplied", j.New("force", input.Get("force"))
+			action, args = "settingsUserApplied", j.New("force", input.Get("force"), "acceptedAt", input.Get("acceptedAt"))
 		}
 		if _, err := h.callback(context.Background(), action, user, args); err != nil {
 			reply.Set("error", err.Error())

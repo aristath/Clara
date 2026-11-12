@@ -90,6 +90,7 @@ type Handler struct {
 	compactor                  *chatCompactor
 	compactionVersion          atomic.Uint64
 	mediaStateMu               sync.Mutex
+	soundWrites                sync.Map
 	videoSubmissionMu          sync.Mutex
 	mediaDeleteMu              sync.Mutex
 	mediaDeletes               map[string]*mediaDeletionCall

@@ -173,13 +173,19 @@ it("retains a sound loop's accepted startup through actual Core loss", async () 
 		}
 		const prepared = await invoke(initial)
 		expect(prepared.error).toBeUndefined()
-		expect(prepared.next?.effect).toEqual({
+		const { config, settings, ...operation } = prepared.next?.effect as Record<string, unknown>
+		expect(operation).toEqual({
 			kind: "sound",
 			method: "play",
 			sequence: "breathing",
 			duration: "20s",
 			messageId: 42,
 		})
+		expect(config).toMatchObject({
+			appRoot: process.cwd(),
+			audioConfigPath: join(process.cwd(), "data/audio.json"),
+		})
+		expect(settings).toMatchObject(await settingsMutation<DeviceSettings>("load-device"))
 		await restartTestCoreOwner()
 		const raw = { looping: true, name: "breathing", durationSeconds: 20 }
 		const accepted = await invoke({ ...initial, context: { outcome: { result: raw } } })

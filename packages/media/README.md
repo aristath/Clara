@@ -39,9 +39,13 @@ inventories prevent destructive decisions.
 Go Core composes one shared `media.Owner` for the application APIs and all
 remaining Node callers. It owns authentication/profile integration, streaming,
 ranges and catalogue application policy. Core also owns generation recipe/provider
-orchestration and publication. Speech and breathing playback keep their existing
-execution hosts until their later handoffs.
-Breathing presets retain their existing files and serialized playback lifecycle.
+orchestration and publication. Native execution owns speech and breathing playback.
+Archived breathing media uses this same media owner for inventory, labels and
+deletion, retaining the existing WAV, generator JSON and label JSON files. Core's
+pending mutation retains the original label publication or file observations;
+recovery confirms applied writes, finishes partial unlinks and preserves newer
+replacements. Playback cancellation and saved preferences stay with the audio and
+settings owners. No archive journal or separate metadata owner is created.
 
 Retained imports and metadata edits use positive record observations from the
 same catalogue cache. Missing metadata or bytes waits for repair; ordinary library

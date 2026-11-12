@@ -13,19 +13,11 @@ const fixture = await vi.hoisted(async () => {
 	return { app }
 })
 vi.mock("../core/app-root", () => ({ appRoot: () => fixture.app }))
-vi.mock("../core/settings", () => ({ loadSettings: vi.fn(), saveUserPreferences: vi.fn() }))
-vi.mock("../integrations/breathing", () => ({ endBreathing: vi.fn(), configureDefaultBreathing: vi.fn() }))
-vi.mock("../integrations/breathing-output", () => ({ breathingSelection: vi.fn() }))
-vi.mock("../integrations/breathing-presets", () => ({
-	breathingPresetDir: vi.fn(),
-	listBreathingMediaFiles: () => Promise.resolve([]),
-	getBreathingMediaFile: vi.fn(),
-	deleteBreathingPreset: vi.fn(),
-	updateBreathingMedia: vi.fn(),
-	editBreathingPresets: vi.fn(),
-}))
 import { runWithUserContext, userDataDir } from "../core/users"
-import { mediaCatalog } from "./media-catalog"
+import { mediaCatalog, mediaScope } from "./media-catalog"
+import { mediaQuery } from "./media-engine"
+import type { MediaLibraryOptions, MediaLibraryPage } from "@clara/shared"
+import { nativeMediaJSON, updateNativeMedia as updateMedia } from "../../../server/media-http-test-support"
 import {
 	deleteAsset,
 	getAsset,
@@ -35,8 +27,14 @@ import {
 	listAssets,
 	saveAssetBuffer,
 } from "./assets"
-import { deleteMedia, getMediaDetails, getMediaLibraryDetails, listMedia, updateMedia } from "./media-library"
-import { stopMediaCleanup } from "./media-deletion"
+const getMediaDetails = (id: string) => mediaQuery({ op: "asset-details", ...mediaScope(), id })
+const getMediaLibraryDetails = (id: string) => nativeMediaJSON("/api/media/" + encodeURIComponent(id) + "?meta=1")
+const deleteMedia = (id: string) => deleteMediaFiles(id, true)
+async function listMedia(options: MediaLibraryOptions): Promise<MediaLibraryPage> {
+	const query = new URLSearchParams(Object.entries(options).map(([key, value]) => [key, String(value)]))
+	return (await nativeMediaJSON<MediaLibraryPage>("/api/media?" + query.toString()))!
+}
+import { deleteMediaFiles, stopMediaCleanup } from "./media-deletion"
 
 const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
