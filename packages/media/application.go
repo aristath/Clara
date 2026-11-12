@@ -186,15 +186,13 @@ func truth(value any) bool {
 func LibraryDetails(record Record, shared bool) Record {
 	asset := AssetFromRecord(record, shared)
 	p := object(record["provenance"])
-	return libraryDetails(asset, p)
+	asset = libraryDetails(asset, p)
+	asset["generationRequest"] = PublicProvenance(p, shared)
+	return asset
 }
 
 func libraryDetails(asset, p Record) Record {
-	asset["requestedPrompt"] = RequestedPrompt(p)
-	asset["generationPrompt"] = nil
-	if value, ok := p["prompt"].(string); ok {
-		asset["generationPrompt"] = value
-	}
+	asset["generationRequest"] = cloneRecord(p)
 	asset["adapters"] = RecordedAdapters(p)
 	return asset
 }

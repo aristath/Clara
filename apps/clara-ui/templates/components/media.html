@@ -180,15 +180,9 @@
 							x-text="asset.adapters?'No adapters were enabled.':'Adapter information was not saved for this image.'"
 						></p>
 					</section>
-					<section x-show="asset.requestedPrompt || asset.generationPrompt">
-						<h3>Clara’s prompt</h3>
-						<pre x-text="asset.requestedPrompt || asset.generationPrompt"></pre>
-						<details
-							x-show="asset.requestedPrompt && asset.generationPrompt && asset.requestedPrompt !== asset.generationPrompt"
-						>
-							<summary>Prompt sent to generator</summary>
-							<pre x-text="asset.generationPrompt"></pre>
-						</details>
+					<section x-show="asset.generationRequest" aria-label="Generation request">
+						<h3>Generation request</h3>
+						<pre x-text="JSON.stringify(asset.generationRequest, null, 2)"></pre>
 					</section>
 					<p role="status" x-show="notice" x-text="notice"></p>
 					<div class="media-actions">

@@ -216,3 +216,23 @@ func TestRetainedPublicationResumesOnlyUncommittedMatchingPrefixes(t *testing.T)
 		})
 	}
 }
+
+func TestLibraryDetailsExposeSavedGenerationWithoutMutatingOrLeakingPrivateInputs(t *testing.T) {
+	provenance := Record{"tool": "generate_image", "prompt": "Submitted prompt", "parameters": Record{"prompt": "Requested prompt", "seed": 42, "private_path": "/private/reference.png"}}
+	record := Record{"id": "image", "filename": "image.png", "mimeType": "image/png", "provenance": provenance}
+	request := object(LibraryDetails(record, false)["generationRequest"])
+	if request["prompt"] != "Submitted prompt" || object(request["parameters"])["seed"] != 42 {
+		t.Fatal("saved generation fields were omitted", request)
+	}
+	object(request["parameters"])["seed"] = 99
+	if object(provenance["parameters"])["seed"] != 42 {
+		t.Fatal("details modified stored generation inputs")
+	}
+	shared := object(LibraryDetails(record, true)["generationRequest"])
+	if object(shared["parameters"])["private_path"] != nil {
+		t.Fatal("shared media exposed private generation inputs")
+	}
+	if object(LibraryDetails(Record{"id": "upload"}, false)["generationRequest"]) != nil {
+		t.Fatal("uploaded media invented a generation request")
+	}
+}

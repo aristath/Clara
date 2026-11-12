@@ -111,8 +111,7 @@ export interface Asset {
 	canRegenerate?: boolean
 }
 export interface MediaLibraryDetails extends Asset {
-	requestedPrompt: string | null
-	generationPrompt: string | null
+	generationRequest: Record<string, unknown> | null
 	adapters: { name: string; id?: string; filename?: string; strength?: number }[] | null
 }
 /** Editable library metadata, independent of generation provenance. */

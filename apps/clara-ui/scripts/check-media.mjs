@@ -340,7 +340,19 @@ try {
 			if (failDetails) return json({ message: "Details unavailable" }, 503)
 			if (url.searchParams.has("preview") && failPreview) return json({ message: "Preview unavailable" }, 503)
 			if (url.searchParams.has("preview")) return json({ text: '{"hello":"media"}', truncated: true })
-			return json({ ...item, requestedPrompt: "Clara prompt", generationPrompt: "Submitted prompt" })
+			return json({
+				...item,
+				generationRequest: {
+					tool: "generate_image",
+					prompt: "Submitted prompt",
+					parameters: {
+						prompt: "Clara prompt",
+						seed: 42,
+						nested: { enabled: false },
+						text: "<script>untrusted</script>",
+					},
+				},
+			})
 		}
 		if (path.startsWith("/api/audio/speech/"))
 			return route.fulfill({
@@ -471,9 +483,18 @@ try {
 	await viewer.getByRole("heading", { name: "changed.png", exact: true }).waitFor()
 	assert.deepEqual(assets.find((asset) => asset.id === "image").tags, ["tag,with,commas", "new"])
 	loseEdit = false
-	await viewer.getByText("Clara prompt", { exact: true }).waitFor()
-	await viewer.getByText("Prompt sent to generator", { exact: true }).click()
-	await viewer.getByText("Submitted prompt", { exact: true }).waitFor()
+	const request = viewer.getByRole("region", { name: "Generation request", exact: true })
+	await request.waitFor()
+	assert.deepEqual(JSON.parse(await request.locator("pre").innerText()), {
+		tool: "generate_image",
+		prompt: "Submitted prompt",
+		parameters: {
+			prompt: "Clara prompt",
+			seed: 42,
+			nested: { enabled: false },
+			text: "<script>untrusted</script>",
+		},
+	})
 	await closeViewer()
 	await page.evaluate(() => sessionStorage.setItem("clara-ui-media-regenerate:user-1:image", "damaged request ID"))
 	loseRegeneration = true
