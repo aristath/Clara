@@ -1,17 +1,18 @@
 # Native application lifecycle
 
-M5.10 is in progress; it is not released or marked complete.
+M5.10 and the M5 exit conditions are complete. Runtime release
+`e923c7d4eda48b785a30db434f9dd2ccefa534ea` is merged, pushed, deployed and verified.
 TS predecessor: `0a099f6d721d214ab79f74bc0721b487dc9f610d`.
 
-## Ownership being completed
+## Completed ownership
 
-| Responsibility          | Existing owner and remaining handoff                                                                                                                                                                                        |
+| Responsibility          | Native owner and completed handoff                                                                                                                                                                                          |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Background startup      | Native queues, compactor, notification sender, cleanup and tool executor already implement their work. Core must start and recover them without Node readiness or supervision.                                              |
+| Background startup      | Core starts and recovers the existing native queues, compactor, notification sender, cleanup and tool executor without Node readiness or supervision.                                                                       |
 | Drain and shutdown      | Native admission freezes new roots while accepted parents finish. Dormant continuation notices remain canonical but do not own execution; retention must still protect them and unreadable inventories must block handover. |
-| Media processing        | Existing Go media owner provides source guards, codecs and publication. Remove Node process/admission/cancellation and callback orchestration without opening a second catalogue.                                           |
-| Identity seeding        | Existing identity owner provides serialized prepare/publication and recovery. Auth must call it directly and preserve deferred initialization.                                                                              |
-| Native worker lifecycle | Go Core and the retained executor keep their separate live resources. Remove Node startup/supervisor dependencies and retain only currently used clients and build/test tooling.                                            |
+| Media processing        | The existing Go media owner provides source guards, codecs, publication, process admission, cancellation and callbacks through the single catalogue.                                                                        |
+| Identity seeding        | Auth calls the existing identity owner directly for serialized preparation, publication, recovery and deferred initialization.                                                                                              |
+| Native worker lifecycle | Go Core and the retained executor keep their separate live resources. Native supervision replaces Node; remaining clients and build/test tooling serve current callers.                                                     |
 
 All filesystem mechanics use `packages/storage`. Existing canonical records,
 retained receipts and original observations remain authoritative. Scope includes
@@ -54,11 +55,12 @@ canonical publication. Dormant tool-result completion notices remain unchanged
 and protected from pruning, while useful execution still prevents handover.
 Unreadable inventories continue to block a claimed successful drain.
 
-## Review and validation in progress
+## Review and validation
 
 The final source review round found no further issues in predecessor parity, isolated correctness,
-whole-application integration or simplification. Integration, push and production
-activation remain outstanding; this milestone is not complete.
+whole-application integration or simplification on unchanged integrated tree
+`8374e117bba293bc5d6b87e439839e6172ded25f`. Normal commit hooks passed formatting,
+lint, type, documentation and production build checks.
 
 The assembled native drain check finishes a controlled accepted codec, retires
 its media continuation and prevents background services from reopening. Targeted
@@ -90,3 +92,18 @@ HTTP and tool callers and removed the retired Node proxy-auth evaluator and its
 direct Hono dependencies. Native transport, authentication and media checks retain
 the meaningful permission coverage; route fixtures exchange trusted context as
 data rather than reimplementing the old Node boundary.
+
+## Release and cleanup
+
+The committed runtime was built and activated after accepted work settled.
+The handoff preserved original filesystem, security/profile and domain
+observations, accepted receipts and pending continuations before Core startup.
+Missing known sources continued to prevent a successful handover. Canonical data,
+configuration, customized workflows and independent services were preserved.
+
+One brief read-only proof verified the running native artifacts, health, restored
+admission, native playbook queue and definitions, inspector authorization and
+served assets. The retired Node application unit and generated entry were removed.
+Verification started no model, tool or notification work, and runtime probing
+stopped after it passed. M6/M7 remain separately tracked; this documentation
+closure requires no runtime restart.

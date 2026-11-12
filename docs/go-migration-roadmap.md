@@ -484,10 +484,20 @@ timers only after their effect endpoints and state owners are ready.
       heartbeat/metrics/tools/diagnostics/asset proof passed. Original observations,
       accepted receipts, settings/workflows and independent services were preserved.
       [Ownership, checks and release proof](go-remaining-domains-handoff.md).
-- [ ] **M5.10** Remove the remaining application timers, reconnect
+- [x] **M5.10** Remove the remaining application timers, reconnect
       loops and Node native-worker supervisors. Preserve directory/security/profile
       guards and provider outcomes identified by the push-delivery work.
-      Implementation and qualification in progress; reference `0a099f6d721d214ab79f74bc0721b487dc9f610d`.
+      Completed 2026-11-12: runtime release
+      `e923c7d4eda48b785a30db434f9dd2ccefa534ea` is merged, pushed, built,
+      deployed and verified. Four reviews clear on unchanged tree `8374e117`;
+      TS reference `0a099f6d721d214ab79f74bc0721b487dc9f610d`.
+      Native race/vet/filesystem, current application and browser checks passed
+      across full/affected runs, with normal type/lint/docs/build hooks and a
+      Node-absent production-launcher drain. Core and the retained executor now
+      own all M5 lifecycle work; the Node host, final routes/proxy and unit are
+      removed. One artifact/health/admission/native queue/authorization/asset proof
+      passed. Original observations, accepted receipts, configuration and
+      independent services were preserved. [Ownership and release evidence](go-lifecycle-handoff.md).
 
 Exit: all recurring and device work is Go-hosted. Node no longer owns a timer,
 provider callback, hardware resource, native-worker supervisor or application stream.
@@ -616,6 +626,7 @@ release record; this document should remain a usable checklist.
 | M5.1–M5.7                   | Complete                                             | `d1b45643f` (M5.7)                                         | Four clean reviews on `c9de5e04`; native race/vet/filesystem, 2,589 application and 166 browser checks across full/affected runs; Node-unavailable Core-loss recovery | One artifact/health/admission/display/gallery/mobile/listener/asset proof; original guards and settled work preserved                        |
 | M5.8                 | Complete: terminal and desktop application hosting                              | `df1475283`                                                | Four clean reviews; native race/vet, 2,579 retained application and 166 browser checks across full/affected runs; normal hooks                                        | Exact artifact/health/admission/availability/asset proof; original observations and receipts preserved; task cleanup complete                                                                 |
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
+| M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
 | M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
 
