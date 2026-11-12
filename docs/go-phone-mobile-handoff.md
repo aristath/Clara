@@ -1,6 +1,7 @@
 # Native phone display and mobile access
 
-M5.7 implementation in progress; integration and production release remain pending.
+M5.7 completed on 2026-11-12. Runtime `d1b45643f6a7d0f7bb21bd0b76c72a318839423f`
+is integrated, pushed, built, deployed and verified on `clara.local`.
 TS reference: `f43c2b97a1cefe4b43eb7f9a69efd5fb97df2c5e`.
 
 ## Ownership and contracts
@@ -35,7 +36,12 @@ mobile listener/proxy/access/device facades and unused audio/TTS adapters are
 removed. Auth fixture adapters remain test-only. Current tool/media tests use a
 controlled local phone endpoint instead of the deleted Node transport mock.
 
-## Current validation
+## Reviews and validation
+
+The final predecessor-functionality, isolation, holistic and simplification
+reviews found no further issues on tree
+`c9de5e0429e0b36d4db060cd0ff075676aad8b6c`. Fast-forward integration and normal
+commit formatting left that tree unchanged.
 
 Focused workstation checks cover dedicated authentication, private-profile media
 exclusion, current gallery membership, range reads, current-link/public-chat
@@ -66,7 +72,23 @@ checks passed. One exposed duplicate cancellation of the same queued/canonical
 playbook reference; cancellation now deduplicates that original work identity.
 The other fixture now exercises an actual remaining Node leaf. The final native
 phone/mobile race checks pass. Vet, types, lint, shared types, documentation and
-the shared-filesystem gate passed.
+the shared-filesystem gate passed. Every other native module also passed its
+race tests and vet. Normal commit hooks passed formatting, lint, documentation,
+types, shared types and the production build without repeating behavioral suites.
 
-Integration, cleanup, push and exact-revision deployment remain pending. Final
-review and release evidence must be recorded before checking off M5.7.
+## Release and cleanup
+
+The committed runtime was built and activated after accepted work settled.
+The handoff preserved original filesystem, authentication, calendar and sound
+observations, terminal registrations and settled playbook receipts before Core
+startup. Canonical user data, service overrides and independent services were
+preserved.
+
+One brief read-only check verified loaded artifacts, authenticated health, chat
+admission, native phone status and gallery, mobile ownership/authentication, and
+served assets. It sent no phone cue, speech, media change or browser launch.
+Runtime probing stopped after successful verification.
+
+The completion documentation is a separate documentation-only commit; it does
+not require another application build or restart. M5.8 terminal/desktop hosting
+is the next unfinished item; refresh ownership before claiming it.
