@@ -4,7 +4,6 @@ import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { recordedMediaAdapters, requestedMediaPrompt, type MediaRecord } from "./media-records"
 import { mediaCatalog, visibleMediaRecords } from "./media-catalog"
-import { writeAtomicFile } from "../files/atomic"
 const state = vi.hoisted(() => ({ root: "" }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
@@ -21,7 +20,10 @@ vi.mock("node:fs", async (original) => {
 
 let directory: string, catalog: ReturnType<typeof mediaCatalog>
 const path = (id: string) => join(directory, `${id}.meta.json`)
-const seed = (record: MediaRecord) => writeAtomicFile(path(record.id), JSON.stringify(record), true)
+const seed = (record: MediaRecord) => {
+	fs.mkdirSync(directory, { recursive: true })
+	fs.writeFileSync(path(record.id), JSON.stringify(record), { flag: "wx" })
+}
 const records = () => visibleMediaRecords().map(({ record }) => record)
 const record = (id = "image"): MediaRecord => ({
 	id,
@@ -147,7 +149,7 @@ it("rejects path traversal, symlinked records and cross-directory storage keys",
 	expect(catalog.get("../private")).toBeNull()
 	seed({ ...record("bad-key"), storageKey: "../private.png" })
 	expect(catalog.get("bad-key")).toBeNull()
-	writeAtomicFile(path("bad-id"), JSON.stringify({ ...record("bad-id"), id: "../other" }), true)
+	fs.writeFileSync(path("bad-id"), JSON.stringify({ ...record("bad-id"), id: "../other" }), { flag: "wx" })
 	expect(catalog.get("bad-id")).toBeNull()
 	fs.writeFileSync(join(directory, "outside.json"), JSON.stringify(record()))
 	fs.symlinkSync(join(directory, "outside.json"), path("image"))

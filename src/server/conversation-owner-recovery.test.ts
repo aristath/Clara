@@ -31,6 +31,7 @@ it.each(["prepared", "saved"])(
 				const pending = (request.args as { pending?: Record<string, unknown> } | undefined)?.pending
 				if (captured || request.action !== "domainObservations" || pending?.domain !== "conversation-write")
 					return
+				if ((pending.request as { command?: string } | undefined)?.command !== "session-update") return
 				if ((pending.saved !== undefined) !== (stage === "saved")) return
 				captured = pending
 				reached()

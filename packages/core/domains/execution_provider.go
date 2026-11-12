@@ -40,6 +40,7 @@ type ExecutionProvider struct {
 	audioLevels    audioLevels
 	voiceFocus     *j.Object
 	voiceSequences *j.Object
+	weather        map[string]*roomWeather
 }
 
 func NewExecutionProvider(root string, effect func(context.Context, string, string, any) (any, error)) *ExecutionProvider {
@@ -83,6 +84,8 @@ func (p *ExecutionProvider) Call(ctx context.Context, action, user string, input
 		return nil, p.configureSoundSettings(ctx, user, q)
 	case "audio":
 		return p.audioRequest(ctx, user, q)
+	case "diagnosticMcp":
+		return p.inspectMCP(ctx, q)
 	case "audioState":
 		active := int(p.sound.active.Load())
 		if objectValue(p.sound.status.Load().Get("loop")) != nil {
@@ -92,15 +95,7 @@ func (p *ExecutionProvider) Call(ctx context.Context, action, user string, input
 	case "voiceFocus":
 		return p.focusVoice(user, q), nil
 	case "subconsciousActivity":
-		if p.subconsciousActive() {
-			return true, nil
-		}
-		// Unmigrated M5 callers still report their own model requests. This is
-		// only a read of their activity; native inference never calls Node.
-		if p.effect != nil {
-			return p.effect(ctx, action, user, nil)
-		}
-		return false, nil
+		return p.subconsciousActive(), nil
 	case "jobProvider":
 		if host := stringValue(q.Get("host")); host != "" && host != p.id {
 			return j.New("status", "replaced", "host", p.id), nil
@@ -180,6 +175,8 @@ func (p *ExecutionProvider) Call(ctx context.Context, action, user string, input
 
 func (p *ExecutionProvider) context(ctx context.Context, user string, q *j.Object) (any, error) {
 	switch q.Get("provider") {
+	case "weather":
+		return p.roomWeather(ctx, objectValue(q.Get("handle"))), nil
 	case "playbook-transport":
 		if q.Get("host") == p.id && objectValue(q.Get("stream")) != nil {
 			p.mu.Lock()
@@ -348,7 +345,9 @@ func (p *ExecutionProvider) execute(ctx context.Context, input *j.Object, call *
 		return p.openDisplayChat(ctx, effect)
 	case "sound":
 		return p.soundEffect(ctx, effect, call)
-	case "media-process", "url-summarizer":
+	case "url-summarizer":
+		return physicalArticle(ctx, effect)
+	case "media-process":
 		// Explicit remaining application/device leaves. The native call retains
 		// their lifetime and structured result; Node must not wrap another registry.
 		if p.effect != nil {

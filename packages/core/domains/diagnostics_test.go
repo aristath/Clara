@@ -59,7 +59,7 @@ func TestDiagnosticsAndHealthUseNativeSettingsAudioAndRetainedExecutionFacts(t *
 	if err := os.WriteFile(filepath.Join(app, "package.json"), []byte(`{"version":"1.2.3"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(app, "data"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(app, "data", "playbooks"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(app, "data/runtime.json"), []byte(`{"audio":{"wakeRoot":"wake"},"media":{"ttsTimeoutMs":5000}}`), 0600); err != nil {
@@ -72,8 +72,6 @@ func TestDiagnosticsAndHealthUseNativeSettingsAudioAndRetainedExecutionFacts(t *
 		switch action {
 		case "domainObservations":
 			return nil, nil
-		case "diagnosticPlaybooks":
-			return j.New("result", []any{}), nil
 		case "audio":
 			if objectValue(args).Get("op") != "recognition-status" || objectValue(objectValue(args).Get("config")).Get("audioConfigPath") != filepath.Join(app, "data/audio.json") {
 				t.Error("Health did not use the current native audio owner/configuration", args)

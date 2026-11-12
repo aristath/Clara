@@ -1,9 +1,9 @@
 import { afterEach, afterAll, beforeAll, expect, it } from "vitest"
 import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { key } from "../files/records"
 import { publishRuntimeOperations } from "../../../server/native-playbook-test-support"
-import { randomUUID } from "node:crypto"
+import { randomUUID, createHash } from "node:crypto"
+const key = (id: string) => createHash("sha256").update(id).digest("hex")
 import { CLARA_DIR, USERS_DIR, PLAYBOOKS_DIR } from "../core/paths"
 import { mediaQuery } from "./media-engine"
 import { serializeAction, serializeMarkdownChat } from "./markdown"

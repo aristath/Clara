@@ -43,6 +43,9 @@ func (h *Handler) publishConversationMutation(ctx context.Context, user string, 
 		return nil, err
 	}
 	id := rand.Text()
+	if q.Get("command") == "recover" && stringValue(q.Get("recoveryId")) != "" {
+		id = stringValue(q.Get("recoveryId"))
+	}
 	pending := j.New("domain", "conversation-write", "op", "publish", "user", user, "callId", id, "request", q)
 	if err := h.rememberPublicWrite(ctx, user, pending); err != nil {
 		return nil, err
@@ -122,6 +125,16 @@ func (h *Handler) conversationWrite(input *j.Object) *j.Object {
 		}
 	}
 	if saved == nil {
+		if q.Get("command") == "recover" {
+			recovered, err := h.liveRuns.RecoverOrphans(user, q)
+			if err != nil {
+				return j.New("error", err.Error(), "next", next, "delay", 250)
+			}
+			saved = chatRecoveryChanges(recovered)
+			saved.Set("value", recovered)
+		}
+	}
+	if saved == nil {
 		request := q
 		if q.Get("command") == "compact-record" {
 			loaded := h.setting(user, "load", nil)
@@ -161,6 +174,9 @@ func (h *Handler) conversationWrite(input *j.Object) *j.Object {
 	next.Set("saved", saved)
 	if err := h.rememberPublicWrite(h.done, user, next); err != nil {
 		return j.New("error", err.Error(), "next", next, "delay", 250)
+	}
+	if q.Get("command") == "recover" {
+		q.Set("recoveryId", input.Get("callId"))
 	}
 	if q.Get("command") == "delete" && saved.Get("value") == true {
 		if _, err := h.conversationAccess(user, j.New("command", "forget", "sessionId", q.Get("sessionId"))); err != nil {

@@ -69,9 +69,6 @@ func TestMemoryHTTPUsesRetainedNativeMCPAndPreservesOriginalWriteIdentity(t *tes
 func TestSessionContextHTTPProtectsSavedAndPreviewedPromptsAndReadOnlyPreparation(t *testing.T) {
 	h, provider := nativeAutomationFixture(t)
 	h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
-		if action == "conversationContext" {
-			return nil, nil
-		}
 		return provider.Call(ctx, action, user, args)
 	}
 	var completions atomic.Int32

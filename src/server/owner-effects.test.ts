@@ -1,11 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
 const effects = vi.hoisted(() => ({
 	seed: vi.fn(),
-	mcp: vi.fn(),
-	heartbeat: vi.fn(),
 }))
-vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: effects.mcp }))
-vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbeat: effects.heartbeat }))
 vi.mock("$lib/server/core/identity", () => ({ seedSoul: effects.seed }))
 import { ownerEffect } from "./owner-effects"
 import { executionEffectAsync } from "$lib/server/core/execution-client"
@@ -80,27 +76,3 @@ it("does not dispatch arbitrary actions", async () => {
 	)
 	expect(response.status).toBe(404)
 })
-
-it("applies Go-published device settings to the remaining live consumers", async () => {
-	vi.clearAllMocks()
-	const servers = [{ name: "selected", command: "fixture" }]
-	const response = await ownerEffect(
-		new Request("http://private/_clara/effects", {
-			method: "POST",
-			body: JSON.stringify({
-				action: "settingsDeviceApplied",
-				userId: "user-1",
-				args: {
-					previous: { breathingVolume: 0.5 },
-					saved: { breathingVolume: 0.8, mcpServers: servers, activityHeartbeatMs: 45000 },
-				},
-			}),
-		}),
-	)
-	expect(response.status).toBe(200)
-	expect(effects.mcp).toHaveBeenCalledWith(servers)
-	expect(effects.heartbeat).toHaveBeenCalledWith(45000)
-})
-
-// Automation and calendar owner contracts are exercised by the native HTTP
-// and recovery suites in packages/core/domains. These callbacks are retired.

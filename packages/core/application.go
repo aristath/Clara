@@ -88,12 +88,12 @@ func NativeExecutionEffect(action string, args any) bool {
 		return true
 	}
 	switch action {
-	case "audio", "audioState", "voiceFocus", "jobProvider", "domainObservations", "playbookReferences", "playbookPrune", "playbookRuntime", "playbookGuard", "playbookCleanupReady", "liveFacts", "subconsciousActivity":
+	case "diagnosticMcp", "audio", "audioState", "voiceFocus", "jobProvider", "domainObservations", "playbookReferences", "playbookPrune", "playbookRuntime", "playbookGuard", "playbookCleanupReady", "liveFacts", "subconsciousActivity":
 		return true
 	case "contextProvider":
 		q, _ := args.(*j.Object)
 		switch q.Get("provider") {
-		case "mcp-pool", "playbook-transport", "playbook-stream", "playbook-stream-expired":
+		case "mcp-pool", "weather", "playbook-transport", "playbook-stream", "playbook-stream-expired":
 			return true
 		}
 	}
@@ -111,6 +111,7 @@ func (a *Application) DetachExecution(ctx context.Context) error {
 
 // The application entry owns these dispatchers independently of legacy startup.
 func (a *Application) StartBackgroundServices() {
+	a.domains.StartObservability()
 	a.domains.StartAudio()
 	a.domains.StartChatRecall()
 	a.domains.StartAutomations()

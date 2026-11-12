@@ -123,7 +123,7 @@ func (h *Handler) advanceWrite(id string, call *pendingWrite, input *j.Object) *
 	}
 	// Orphan recovery uses the latest Go-authored continuation. A live caller
 	// may still be obtaining a lost preparation reply before it can retain it.
-	if input == nil || call.input.Get("domain") == "display-application" || call.input.Get("domain") == "voice-focus" || call.input.Get("domain") == "voice-command" || call.input.Get("domain") == "audio-application" || call.input.Get("domain") == "memory-write" || call.input.Get("domain") == "tool-delivery" || call.input.Get("domain") == "chat-background" || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
+	if input == nil || call.input.Get("domain") == "conversation-write" && objectValue(call.input.Get("request")).Get("command") == "recover" || call.input.Get("domain") == "display-application" || call.input.Get("domain") == "voice-focus" || call.input.Get("domain") == "voice-command" || call.input.Get("domain") == "audio-application" || call.input.Get("domain") == "memory-write" || call.input.Get("domain") == "tool-delivery" || call.input.Get("domain") == "chat-background" || automationToolRequest(call.input) && input.Get("acknowledged") != true && objectValue(input.Get("context")).Get("acknowledged") != true {
 		// These native frames have no caller-authored outcomes or codecs. A
 		// lost preparation reply must resume the retained publication, even
 		// when the still-live caller only knows its earlier request.
@@ -227,6 +227,7 @@ func (h *Handler) finishOrphan(id string, call *pendingWrite) {
 
 // Close stops background recovery when the application owner shuts down.
 func (h *Handler) Close() {
+	h.StopHeartbeat()
 	h.executionAdmission.Lock()
 	h.executionClosing.Store(true)
 	h.executionDraining.Store(true)

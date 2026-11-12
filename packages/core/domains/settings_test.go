@@ -18,6 +18,32 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
+func TestDeviceReconciliationAppliesDefaultsForOmittedFieldsAndPreservesExplicitNull(t *testing.T) {
+	var reconciled atomic.Int32
+	h := settingsApplication(t, func(_ context.Context, action, _ string, args any) (any, error) {
+		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" {
+			reconciled.Add(1)
+		}
+		if action == "settingsDeviceApplied" {
+			t.Error("Device reconciliation delegated to Node")
+		}
+		return nil, nil
+	})
+	h.configureHeartbeat(float64(2500))
+	if _, err := h.callback(t.Context(), "settingsDeviceApplied", "user-1", j.New("saved", j.New())); err != nil {
+		t.Fatal(err)
+	}
+	if h.heartbeatInterval() != float64(1500) || reconciled.Load() != 1 {
+		t.Fatal("Omitted fields retained stale heartbeat or MCP configuration", h.heartbeatInterval(), reconciled.Load())
+	}
+	if _, err := h.callback(t.Context(), "settingsDeviceApplied", "user-1", j.New("saved", j.New("activityHeartbeatMs", nil))); err != nil {
+		t.Fatal(err)
+	}
+	if h.heartbeatInterval() != float64(100) {
+		t.Fatal("Explicit null lost its supported numeric normalization", h.heartbeatInterval())
+	}
+}
+
 func settingsApplication(t *testing.T, effect func(context.Context, string, string, any) (any, error)) *Handler {
 	t.Helper()
 	appRoot, err := filepath.Abs("../../..")
@@ -51,11 +77,11 @@ func TestReplacementSettlesPublicEditorsBeforeAdmittingAnotherSave(t *testing.T)
 	effect := func(_ context.Context, action, _ string, args any) (any, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if action == "settingsDeviceApplied" {
+		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" && objectValue(args).Get("operation") == "reconcile" {
 			if failing {
 				return nil, errors.New("consumer temporarily unavailable")
 			}
-			if args.(*j.Object).Get("saved").(*j.Object).Get("defaultModel") == "second" {
+			if objectValue(values(objectValue(objectValue(args).Get("fields")).Get("configs"))[0]).Get("name") == "second" {
 				close(applying)
 				mu.Unlock()
 				<-release
@@ -93,6 +119,7 @@ func TestReplacementSettlesPublicEditorsBeforeAdmittingAnotherSave(t *testing.T)
 	input := h.setting("user-1", "load-device", nil).Get("result").(*j.Object)
 	for _, model := range []string{"first", "second"} {
 		input.Set("defaultModel", model)
+		input.Set("mcpServers", []any{j.New("name", model, "command", "unused")})
 		if w := settingsEdit(h, input); w.Code != 500 {
 			t.Fatal(w.Code, w.Body.String())
 		}
@@ -116,6 +143,7 @@ func TestReplacementSettlesPublicEditorsBeforeAdmittingAnotherSave(t *testing.T)
 		t.Fatal("replacement lost the pending live settings application")
 	}
 	input.Set("defaultModel", "third")
+	input.Set("mcpServers", []any{j.New("name", "third", "command", "unused")})
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- settingsEdit(replacement, input) }()
 	select {
@@ -147,12 +175,12 @@ func settingsEdit(h *Handler, value any) *httptest.ResponseRecorder {
 func TestDeviceEditorPreservesLiveVoiceDestinationAndReconcilesPublishedSettings(t *testing.T) {
 	var applied atomic.Int32
 	h := settingsApplication(t, func(_ context.Context, action, user string, args any) (any, error) {
-		if action == "settingsDeviceApplied" {
+		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" && objectValue(args).Get("operation") == "reconcile" {
 			if user != "user-1" {
 				t.Error("wrong settings callback profile", user)
 			}
-			change := args.(*j.Object)
-			if change.Get("previous").(*j.Object).Get("defaultModel") != "previous" || change.Get("saved").(*j.Object).Get("defaultModel") != "edited" {
+			change := objectValue(objectValue(args).Get("fields"))
+			if objectValue(values(change.Get("configs"))[0]).Get("name") != "edited" {
 				t.Error(string(j.Encode(change)))
 			}
 			applied.Add(1)
@@ -165,6 +193,7 @@ func TestDeviceEditorPreservesLiveVoiceDestinationAndReconcilesPublishedSettings
 	}
 	input := h.setting("user-1", "load-device", nil).Get("result").(*j.Object)
 	input.Set("defaultModel", "edited")
+	input.Set("mcpServers", []any{j.New("name", "edited", "command", "unused")})
 	input.Set("wakeWord", j.New("enabled", false, "sessionId", "", "phrase", "Hey Clara", "threshold", 0.2))
 	w := settingsEdit(h, input)
 	if w.Code != 200 || applied.Load() != 1 {
@@ -190,8 +219,8 @@ func TestDeviceEditorsStayOrderedThroughCallbacksWithoutBlockingTheirReads(t *te
 	effects := make(chan string, 2)
 	var h *Handler
 	h = settingsApplication(t, func(_ context.Context, action, _ string, args any) (any, error) {
-		if action == "settingsDeviceApplied" {
-			model := args.(*j.Object).Get("saved").(*j.Object).Get("defaultModel").(string)
+		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" && objectValue(args).Get("operation") == "reconcile" {
+			model := objectValue(values(objectValue(objectValue(args).Get("fields")).Get("configs"))[0]).Get("name").(string)
 			if reply := h.setting("user-1", "load-device", nil); reply.Get("error") != nil || reply.Get("result").(*j.Object).Get("defaultModel") != model {
 				t.Error("callback could not read its published settings", string(j.Encode(reply)))
 			}
@@ -206,7 +235,9 @@ func TestDeviceEditorsStayOrderedThroughCallbacksWithoutBlockingTheirReads(t *te
 	first := h.setting("user-1", "load-device", nil).Get("result").(*j.Object)
 	second := first.Copy()
 	first.Set("defaultModel", "first")
+	first.Set("mcpServers", []any{j.New("name", "first", "command", "unused")})
 	second.Set("defaultModel", "second")
+	second.Set("mcpServers", []any{j.New("name", "second", "command", "unused")})
 	done := make(chan *httptest.ResponseRecorder, 2)
 	go func() { done <- settingsEdit(h, first) }()
 	select {
@@ -239,8 +270,8 @@ func TestDeviceEditorsStayOrderedThroughCallbacksWithoutBlockingTheirReads(t *te
 }
 func TestUnpublishedFirstSettingsSaveDoesNotReconcileAndRecoversAfterRepair(t *testing.T) {
 	var applied atomic.Int32
-	h := settingsApplication(t, func(_ context.Context, action, _ string, _ any) (any, error) {
-		if action == "settingsDeviceApplied" {
+	h := settingsApplication(t, func(_ context.Context, action, _ string, args any) (any, error) {
+		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" && objectValue(args).Get("operation") == "reconcile" {
 			applied.Add(1)
 		}
 		return nil, nil
@@ -268,8 +299,8 @@ func TestPublishedSettingsStillReconcileWhenDirectoryFlushNeedsRepair(t *testing
 		t.Skip("permissions cannot prevent root opening the directory")
 	}
 	var applied atomic.Int32
-	h := settingsApplication(t, func(_ context.Context, action, _ string, _ any) (any, error) {
-		if action == "settingsDeviceApplied" {
+	h := settingsApplication(t, func(_ context.Context, action, _ string, args any) (any, error) {
+		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" && objectValue(args).Get("operation") == "reconcile" {
 			applied.Add(1)
 		}
 		return nil, nil

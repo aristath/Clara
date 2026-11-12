@@ -15,9 +15,6 @@ import (
 func TestConversationExportsFullPublicTranscriptAndHonorsAccess(t *testing.T) {
 	root := t.TempDir()
 	h := New(root, root, "user-1", func(_ context.Context, action, _ string, _ any) (any, error) {
-		if action == "conversationContext" {
-			return j.New("executionHost", "export-test", "running", []any{}), nil
-		}
 		return nil, nil
 	})
 	defer h.Close()

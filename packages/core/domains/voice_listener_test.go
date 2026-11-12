@@ -169,7 +169,7 @@ func TestDeviceSettingsContinueReconciliationAfterNativeSpeechVolumeFailure(t *t
 			volume = objectValue(args).Get("volume")
 			return nil, errors.New("controlled device outage")
 		}
-		if action == "settingsDeviceApplied" {
+		if action == "contextProvider" && objectValue(args).Get("provider") == "mcp-pool" {
 			applied = true
 			return nil, nil
 		}
@@ -177,7 +177,7 @@ func TestDeviceSettingsContinueReconciliationAfterNativeSpeechVolumeFailure(t *t
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	if _, err := f.h.callback(ctx, "settingsDeviceApplied", "user-1", j.New("saved", j.New("speechVolume", .4))); err != nil || volume != .4 || !applied || len(f.h.voiceWake) == 0 {
+	if _, err := f.h.callback(ctx, "settingsDeviceApplied", "user-1", j.New("saved", j.New("speechVolume", .4, "mcpServers", []any{}))); err != nil || volume != .4 || !applied || len(f.h.voiceWake) == 0 {
 		t.Fatal("one unavailable audio consumer blocked settings reconciliation", volume, applied, err)
 	}
 }

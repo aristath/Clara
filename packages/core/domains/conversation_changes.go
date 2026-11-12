@@ -13,6 +13,9 @@ func (h *Handler) conversationChanged(ctx context.Context, user string, args *j.
 		return err
 	}
 	fields, result := objectValue(args.Get("fields")), objectValue(args.Get("result"))
+	if fields.Get("command") == "recover" && len(values(result.Get("changed"))) == 0 {
+		return nil
+	}
 	if result.Get("clearCaches") == true || result.Get("invalidateContext") == true {
 		if err := h.forgetSentContext(ctx, stringValue(fields.Get("directory")), stringValue(fields.Get("sessionId"))); err != nil {
 			return err

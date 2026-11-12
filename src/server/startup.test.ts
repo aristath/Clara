@@ -4,7 +4,6 @@ const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
 	drainPlaybooks: vi.fn(),
 	stopCompaction: vi.fn(),
-	stopHeartbeat: vi.fn(),
 	stopRuns: vi.fn(),
 	stopJobs: vi.fn(),
 	stopMedia: vi.fn(),
@@ -17,10 +16,6 @@ vi.mock("$lib/server/chat/message-queue", () => ({
 vi.mock("$lib/server/chat/compaction-service", () => ({
 	startChatCompaction: vi.fn(),
 	stopChatCompaction: mocks.stopCompaction,
-}))
-vi.mock("$lib/server/observability/activity", () => ({
-	startActivityHeartbeat: vi.fn(),
-	stopActivityHeartbeat: mocks.stopHeartbeat,
 }))
 vi.mock("$lib/server/chat/run-state", () => ({ stopChatRuns: mocks.stopRuns }))
 vi.mock("$lib/server/tools/jobs/service", () => ({ startToolJobs: vi.fn(), stopToolJobs: mocks.stopJobs }))
@@ -45,7 +40,7 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 	await vi.waitFor(() => expect(mocks.stopRuns).toHaveBeenCalledOnce())
 	const assertion = expect(close).rejects.toThrow("Core shutdown failed")
 	expect(mocks.stopMcp).not.toHaveBeenCalled()
-	for (const mock of [mocks.stopQueue, mocks.stopHeartbeat]) {
+	for (const mock of [mocks.stopQueue]) {
 		expect(mock.mock.invocationCallOrder[0]).toBeLessThan(mocks.stopRuns.mock.invocationCallOrder[0])
 	}
 	drain()
@@ -59,7 +54,7 @@ it("keeps tool admission and integrations alive until accepted playbooks and the
 	const drained = vi.fn()
 	const closing = stopBackgroundServices(drained)
 	await vi.waitFor(() => expect(mocks.drainPlaybooks).toHaveBeenCalledOnce())
-	for (const mock of [mocks.stopQueue, mocks.stopHeartbeat]) expect(mock).toHaveBeenCalledOnce()
+	for (const mock of [mocks.stopQueue]) expect(mock).toHaveBeenCalledOnce()
 	for (const mock of [mocks.stopRuns, mocks.stopJobs, mocks.stopMcp, drained]) expect(mock).not.toHaveBeenCalled()
 	accepted.resolve()
 	await closing

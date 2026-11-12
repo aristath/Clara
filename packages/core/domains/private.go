@@ -121,6 +121,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		// publication listeners are still available. A Node-only stop does not.
 		switch input.Get("command") {
 		case "quiesce-background":
+			h.StopHeartbeat()
 			if err := h.stopAudio(ctx); err != nil {
 				return fileReply(nil, err)
 			}
@@ -133,6 +134,7 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 			h.stopCalendarSync()
 			return j.New("result", true)
 		case "resume-background":
+			h.StartObservability()
 			h.StartAudio()
 			h.StartChatRecall()
 			h.StartAutomations()
@@ -149,9 +151,6 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 	}
 	if input.Get("domain") == "notification-runtime" {
 		return h.notificationLifecycle(ctx, stringValue(input.Get("command")))
-	}
-	if input.Get("domain") == "telemetry" {
-		return h.telemetryCall(ctx, objectValue(input.Get("request")))
 	}
 	if input.Get("domain") == "tool-delivery" {
 		return h.toolDeliveryWrite(ctx, input)

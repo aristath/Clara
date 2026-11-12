@@ -81,6 +81,7 @@ type Handler struct {
 	mediaActive                atomic.Int64
 	started                    time.Time
 	telemetry                  *telemetry.Server
+	heartbeat                  activityHeartbeat
 	metricsMu                  sync.Mutex
 	metricsSample              any
 	metricsActivity            bool
@@ -332,7 +333,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		}
 		return true
 	}
-	owned := displayPath(path) || audioPath(path) || automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || memoryPath(path) || sessionContextPath(path) || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
+	owned := inspectionPath(path) || displayPath(path) || audioPath(path) || automationPath(path) || playbookApplicationPath(path) || generationPath(path) || postChat || notificationPath(path) || path == "/api/diagnostics" || path == "/api/system/metrics" || memoryPath(path) || sessionContextPath(path) || mediaPath(path) || conversationRoutePath(path) || path == "/_clara/cooking" || path == "/_clara/cooking/tool" || agendaPath(path) || path == "/_clara/domains" || path == "/_clara/domains/file" || path == "/api/agents" || path == "/api/skills" || strings.HasPrefix(path, "/api/skills/") || path == "/api/identity" || path == "/api/identity/versions" || path == "/api/identity/restore" || path == "/api/settings" || strings.HasPrefix(path, "/api/settings/") || path == "/api/files" || strings.HasPrefix(path, "/api/files/")
 
 	if !owned {
 		return false
@@ -431,7 +432,7 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		h.rawFile(w, r, user)
 		return true
 	}
-	if sessionContextPath(path) || path == "/api/system/metrics" || strings.HasPrefix(path, "/api/sessions/") && strings.HasSuffix(path, "/compaction") {
+	if path == "/api/system/gpu-power" || sessionContextPath(path) || path == "/api/system/metrics" || strings.HasPrefix(path, "/api/sessions/") && strings.HasSuffix(path, "/compaction") {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	var status int
@@ -501,6 +502,9 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 }
 
 func (h *Handler) route(r *http.Request, user string) (int, any, error) {
+	if inspectionPath(r.URL.Path) {
+		return h.inspectionHTTP(r, user)
+	}
 	if automationPath(r.URL.Path) {
 		return h.automationHTTP(r, user)
 	}

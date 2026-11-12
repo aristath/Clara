@@ -11,12 +11,11 @@ import {
 	writeFileSync,
 	copyFileSync,
 } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
 import { conversationQuery } from "../chat/conversation-engine"
 import { FileChatStore, chatsDirectory } from "../chat/file-store"
 import { fixtureSession, fixtureSessionChange, fixtureMessage, fixtureRunRecord } from "../chat/file-test-support"
-import { writeChatRecord } from "../chat/file-records"
 import { autonomySessionMetadata } from "../chat/internal-sessions"
 import { autonomySchedules } from "../autonomy/schedule.test-support"
 import { saveContextSnapshot, removeContextSnapshot } from "../chat/context-snapshot"
@@ -53,6 +52,11 @@ vi.mock("../core/users", async (original) => {
 
 const liveRuns: runState.ChatRun[] = []
 let inner: FileChatStore, outer: FileChatStore, jobStore: ToolJobStore
+function writeChatRecord(path: string, value: unknown) {
+	mkdirSync(dirname(path), { recursive: true })
+	writeFileSync(path, JSON.stringify(value) + "\n")
+}
+
 beforeEach(async () => {
 	fixtureNative.root = mkdtempSync(join(tmpdir(), "clara-inspector-fixture-"))
 	for (const user of ["clara", DEFAULT_USER_ID, "other"])

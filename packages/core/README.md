@@ -47,7 +47,9 @@ Identity initialization uses the same Go identity owner
 as editors and tools. Notification HTTP, logout cleanup and delivery supervision
 use the embedded conversation owner and shared authentication owner. Node only
 announces readiness/drain and retains opaque checkpoints. Settings
-reconciliation callbacks remain with the Node resource executor.
+reconciliation configures heartbeat and the retained native MCP/audio/sound owners
+directly. Conversation reads recover startup records through LiveRuns under its
+existing admission lock; no Node conversation-context callback is required.
 
 Public identity, settings and conversation editors hand their prepared write to that same
 opaque checkpoint before publication. A replacement Go owner restores the native
@@ -300,7 +302,11 @@ Go serves media headers, ranges and bytes, including the private reader used by
 native display/audio callers. Telemetry sampling and activity projection share
 one native sampler; the execution host supplies its current activity fact after
 collection. Diagnostics uses native settings/path expansion, LLM metadata and disk
-reads, with narrow actual MCP/audio/playbook facts from their retained owners.
+reads, with MCP/audio facts from retained native execution and playbook facts
+from the embedded owner. Core starts the sampler and heartbeat independently of
+Node. The heartbeat reports actual Go runtime/process measurements. Native
+weather uses the existing MCP pool with one coalesced cache per generation; URL
+summarization HTTP requests and accepted responses belong to retained execution.
 
 ## Automation and calendar services
 

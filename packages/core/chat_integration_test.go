@@ -81,8 +81,6 @@ func TestChatApplicationOwnsPOSTAndIsolatesEphemeralReplay(t *testing.T) {
 				t.Error("public chat delegated execution or trusted a body selector", string(data))
 			}
 			reply = j.New("host", "http-chat-fixture", "calls", []any{})
-		case "conversationContext":
-			reply = j.New("directory", filepath.Join(root, "users", j.String(input.Get("userId")), "chats"), "executionHost", "http-chat-fixture", "notify", false)
 		case "sounds":
 			// This fixture supplies both native execution and legacy callback URLs.
 			if args.Get("op") != "context" {

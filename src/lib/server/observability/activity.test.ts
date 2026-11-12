@@ -1,27 +1,19 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { DEFAULT_ACTIVITY_HEARTBEAT_MS } from "@clara/shared"
 import {
 	activityReplayState,
 	activityVisibleToUser,
-	configureActivityHeartbeat,
 	emitActivity,
 	emitTransientActivity,
-	heartbeatEvent,
 	recentActivity,
-	startActivityHeartbeat,
-	stopActivityHeartbeat,
 	subscribeActivity,
 } from "./activity"
 
 let since = 0
 const subscriptions: (() => Promise<void>)[] = []
 beforeEach(() => {
-	stopActivityHeartbeat()
-	configureActivityHeartbeat(DEFAULT_ACTIVITY_HEARTBEAT_MS)
 	since = activityReplayState().last
 })
 afterEach(async () => {
-	stopActivityHeartbeat()
 	await Promise.all(subscriptions.splice(0).map((stop) => stop()))
 })
 
@@ -64,41 +56,4 @@ it("delivers transient completion notices without retaining replay history", asy
 	const event = await emitTransientActivity({ type: "media.creation.completed", userId: "user-1", assetIds: ["asset"] })
 	expect(listener).toHaveBeenCalledWith(event)
 	expect(recentActivity(since)).toEqual([])
-})
-
-it("builds lightweight heartbeat payloads", () => {
-	expect(heartbeatEvent(1234)).toMatchObject({
-		type: "system.heartbeat",
-		scope: "system",
-		status: "ok",
-		now: 1234,
-		heartbeatMs: 1500,
-	})
-	const memory = heartbeatEvent().memory as Record<string, unknown>
-	expect(typeof memory.rss).toBe("number")
-	expect(typeof memory.heapUsed).toBe("number")
-})
-
-it("starts heartbeat once and emits startup activity", async () => {
-	startActivityHeartbeat()
-	startActivityHeartbeat()
-	await expect
-		.poll(() => recentActivity(since).map((event) => event.type))
-		.toEqual(["system.started", "system.heartbeat"])
-})
-
-it("uses the configured heartbeat interval before startup", async () => {
-	startActivityHeartbeat(1750)
-	await expect.poll(() => recentActivity(since).length).toBe(2)
-	expect(recentActivity(since)[0].event.heartbeatMs).toBe(1750)
-	expect(heartbeatEvent().heartbeatMs).toBe(1750)
-})
-
-it("publishes a heartbeat when the running interval changes", async () => {
-	startActivityHeartbeat()
-	configureActivityHeartbeat(2200)
-	await expect
-		.poll(() => recentActivity(since).map((event) => event.type))
-		.toEqual(["system.started", "system.heartbeat", "system.heartbeat"])
-	expect(recentActivity(since)[2].event.heartbeatMs).toBe(2200)
 })

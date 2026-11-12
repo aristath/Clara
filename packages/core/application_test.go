@@ -24,7 +24,8 @@ func TestApplicationCompositionUsesNativeDomainsAndTrustedProfileContext(t *test
 		}
 		data, _ := io.ReadAll(r.Body)
 		value, _ := j.Decode(data)
-		if obj(value).Get("action") == "settingsDeviceApplied" {
+		args := obj(obj(value).Get("args"))
+		if obj(value).Get("action") == "contextProvider" && args.Get("provider") == "mcp-pool" && args.Get("operation") == "reconcile" {
 			applied.Add(1)
 			if obj(value).Get("userId") != "user-1" {
 				t.Error("settings callback lost its authenticated profile")

@@ -118,9 +118,9 @@ func validateDevice(v any, microphones int) *j.Object {
 	out := j.New("llmBaseUrl", stringValue(r.Get("llmBaseUrl"), "llmBaseUrl"), "llmApiKey", stringValue(r.Get("llmApiKey"), "llmApiKey"), "defaultModel", stringValue(r.Get("defaultModel"), "defaultModel"))
 	hb := r.Get("activityHeartbeatMs")
 	if hb == nil {
-		hb = float64(1500)
+		hb = float64(DefaultActivityHeartbeatMS)
 	}
-	out.Set("activityHeartbeatMs", heartbeat(hb))
+	out.Set("activityHeartbeatMs", ActivityHeartbeatMS(hb))
 	out.Set("mcpServers", list)
 	if r.Has("innerVoiceModel") {
 		s := j.Trim(stringValue(r.Get("innerVoiceModel"), "innerVoiceModel"))

@@ -10,7 +10,6 @@ import { createRunToolExposure } from "./tool-exposure"
 import { prepareSystemContext, projectSystemContext } from "./system-context"
 import type { Settings } from "@clara/shared"
 
-vi.mock("../presence/weather", () => ({ currentRoomWeather: () => Promise.resolve(undefined) }))
 const override = join(CLARA_DIR, "CONTEXT.md")
 const settings: Settings = {
 	llmBaseUrl: "http://unused.invalid",

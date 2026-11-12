@@ -316,6 +316,9 @@ func (a *autonomyRequest) chatRun() (any, error) {
 	return value, nil
 }
 func (a *autonomyRequest) chatRunRecover(directory string, now float64, live []any) (any, error) {
+	if err := a.chatDirectories(directory); err != nil {
+		return nil, stateStorage(err)
+	}
 	files := []any{}
 	if a.q.Has("sessionIds") {
 		for _, id := range arr(a.q.Get("sessionIds")) {

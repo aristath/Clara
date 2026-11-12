@@ -47,11 +47,15 @@ it("keeps real owner callbacks reachable while an accepted native write settles 
 		// Observations now belong to the native execution endpoint. Remaining
 		// legacy callbacks still need their private listener throughout drain.
 		expect(executionEffect("domainObservations")).toHaveProperty("agenda")
-		const conversation = await send("/_clara/effects", { action: "conversationContext", userId: "user-1", args: null })
+		const conversation = await send("/_clara/effects", {
+			action: "contextProvider",
+			userId: "user-1",
+			args: { provider: "legacy-lifecycle" },
+		})
 		expect(conversation.status).toBe(200)
-		const context = JSON.parse(conversation.body) as { value: { executionHost: string; directory: string } }
-		expect(context.value.executionHost).toMatch(/\S+/)
-		expect(context.value.directory).toMatch(/\S+/)
+		const context = JSON.parse(conversation.body) as { value: { host: string; ready: boolean } }
+		expect(context.value.host).toMatch(/\S+/)
+		expect(context.value.ready).toBe(false)
 		expect(events.getItem(1)?.title).toBe("Settled before exit")
 		expect((await send("/api/health", {})).status).toBe(503)
 		release!()

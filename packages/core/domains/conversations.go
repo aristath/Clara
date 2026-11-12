@@ -3,6 +3,7 @@ package domains
 import (
 	"context"
 	"errors"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -50,12 +51,19 @@ func (h *Handler) conversationRead(fields *j.Object, command string) (any, error
 
 func (h *Handler) conversationSnapshot(ctx context.Context, user string) (*j.Object, error) {
 	state := j.New("directory", filepath.Join(h.root, "users", user, "chats"), "userId", user)
-	_, err := h.callback(ctx, "conversationContext", user, nil)
+	if err := h.bindConversationExecution(ctx); err != nil {
+		return nil, err
+	}
+	recovered, err := h.liveRuns.RecoverDirectory(user, stringValue(state.Get("directory")), func(q *j.Object) (*j.Object, error) {
+		value, err := h.publishConversationMutation(ctx, user, q)
+		return objectValue(value), err
+	})
 	if err != nil {
 		return nil, err
 	}
-	if err := h.bindConversationExecution(ctx); err != nil {
-		return nil, err
+	for _, value := range values(recovered.Get("diagnostics")) {
+		row := objectValue(value)
+		log.Printf("Chat %s.md recovery deferred: %s", stringValue(row.Get("id")), stringValue(row.Get("error")))
 	}
 	runs, err := h.liveRuns.Running(user)
 	for err != nil {

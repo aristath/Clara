@@ -78,8 +78,6 @@ func TestConversationHTTPUsesNativeRecordsAndExistingExecutionEffects(t *testing
 		effects = append(effects, action)
 		effectsMu.Unlock()
 		switch action {
-		case "conversationContext":
-			return j.New("executionHost", "test-host", "running", []any{}), nil
 		case "conversationChanges", "conversationReadChanged":
 			t.Fatal("Native conversation publication delegated to Node")
 		}

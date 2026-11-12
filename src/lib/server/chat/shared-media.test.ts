@@ -16,7 +16,7 @@ vi.mock("../core/app-root", () => ({ appRoot: () => fixture.app }))
 import { runWithUserContext, userDataDir } from "../core/users"
 import { mediaCatalog, mediaScope } from "./media-catalog"
 import { mediaQuery } from "./media-engine"
-import type { MediaLibraryOptions, MediaLibraryPage } from "@clara/shared"
+import type { MediaLibraryDetails, MediaLibraryOptions, MediaLibraryPage } from "@clara/shared"
 import { nativeMediaJSON, updateNativeMedia as updateMedia } from "../../../server/media-http-test-support"
 import {
 	deleteAsset,
@@ -28,7 +28,8 @@ import {
 	saveAssetBuffer,
 } from "./assets"
 const getMediaDetails = (id: string) => mediaQuery({ op: "asset-details", ...mediaScope(), id })
-const getMediaLibraryDetails = (id: string) => nativeMediaJSON("/api/media/" + encodeURIComponent(id) + "?meta=1")
+const getMediaLibraryDetails = (id: string) =>
+	nativeMediaJSON<MediaLibraryDetails>("/api/media/" + encodeURIComponent(id) + "?meta=1")
 const deleteMedia = (id: string) => deleteMediaFiles(id, true)
 async function listMedia(options: MediaLibraryOptions): Promise<MediaLibraryPage> {
 	const query = new URLSearchParams(Object.entries(options).map(([key, value]) => [key, String(value)]))
@@ -136,13 +137,10 @@ it("keeps private inputs, documents and other users outside the shared view", as
 	})
 })
 
-it("shares requested and submitted prompts without private session, job or arbitrary provenance", async () => {
+it("shares resolved generator settings without private session, job or arbitrary provenance", async () => {
 	await runWithUserContext("user-1", async () => {
 		const details = await getMediaLibraryDetails(expressionId)
-		expect(details).toMatchObject({
-			requestedPrompt: "A quiet garden.",
-			generationPrompt: "Expanded identity. A quiet garden. Watercolour.",
-		})
+		expect(details?.generationRequest).toEqual({ prompt: "Expanded identity. A quiet garden. Watercolour." })
 		const toolDetails = await getMediaDetails(expressionId)
 		expect(toolDetails).toMatchObject({
 			session_id: null,
@@ -150,7 +148,7 @@ it("shares requested and submitted prompts without private session, job or arbit
 			generation_parameters: { prompt: "A quiet garden." },
 		})
 		expect(JSON.stringify([details, toolDetails])).not.toMatch(/PRIVATE_(SESSION|JOB|THOUGHT)/)
-		expect(await getMediaLibraryDetails(ownId)).toMatchObject({ requestedPrompt: null, generationPrompt: null })
+		expect((await getMediaLibraryDetails(ownId))?.generationRequest).toBeNull()
 	})
 	const original = runWithUserContext("clara", () => mediaCatalog().get(expressionId))
 	expect(original?.provenance?.parameters?.private_thought).toBe("PRIVATE_THOUGHT")

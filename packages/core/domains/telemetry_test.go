@@ -5,7 +5,7 @@ import (
 
 	"testing"
 
-	j "github.com/aristath/go-storage/jsonvalue"
+	telemetry "github.com/aristath/go-system-telemetry"
 )
 
 func TestInitializedTelemetrySamplesCurrentActivityAndSurvivesMissingConfiguration(t *testing.T) {
@@ -17,15 +17,16 @@ func TestInitializedTelemetrySamplesCurrentActivityAndSurvivesMissingConfigurati
 		return true, nil
 	})
 	defer h.Close()
-	// An older caller's pre-fetch observation must not override the current
-	// execution-host fact obtained after collecting the native sample.
-	reply := h.telemetryCall(context.Background(), j.New("op", "metrics", "config", j.New(), "subconsciousActive", false))
-	if reply.Get("error") != nil || objectValue(reply.Get("result")).Get("subconsciousActive") != true {
-		t.Fatalf("Activity sampled before metrics: %s", j.Encode(reply))
+	if _, err := h.telemetry.Call("start", "", telemetry.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	value, err := h.systemMetrics(context.Background(), "user-1")
+	if err != nil || objectValue(value).Get("subconsciousActive") != true {
+		t.Fatal(value, err)
 	}
 	// This app root intentionally has no runtime.json. The configured native
 	// sampler already owns its settings and keeps useful reads working.
-	value, err := h.systemMetrics(context.Background(), "user-1")
+	value, err = h.systemMetrics(context.Background(), "user-1")
 	if err != nil || objectValue(value).Get("sampledAt") == nil {
 		t.Fatalf("Initialized sampler required configuration again: %v %v", value, err)
 	}

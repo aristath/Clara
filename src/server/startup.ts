@@ -2,10 +2,8 @@ import { startMediaCleanup, stopMediaCleanup } from "$lib/server/chat/media-dele
 import { stopChatRuns } from "$lib/server/chat/run-state"
 import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
 import { errorMessage } from "@clara/shared"
-import { loadDeviceSettings } from "$lib/server/core/settings"
-import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
 
-import { reconcileMcpPool, shutdownPool } from "$lib/server/integrations/mcp-pool"
+import { shutdownPool } from "$lib/server/integrations/mcp-pool"
 
 import { startChatMessageQueue, stopChatMessageQueue } from "$lib/server/chat/message-queue"
 import { startToolJobs, stopToolJobs } from "$lib/server/tools/jobs/service"
@@ -24,15 +22,6 @@ export function startBackgroundServices(): void {
 	void startChatCompaction().catch((err: unknown) =>
 		console.error("Chat compaction start deferred:", errorMessage(err)),
 	)
-
-	try {
-		const settings = loadDeviceSettings()
-		startActivityHeartbeat(settings.activityHeartbeatMs)
-		reconcileMcpPool(settings.mcpServers ?? [])
-	} catch (err) {
-		console.error("Failed to load activity heartbeat settings:", errorMessage(err))
-		startActivityHeartbeat()
-	}
 }
 
 /** All process-owned services are stopped here; integrations never exit the process. */
@@ -45,7 +34,7 @@ export async function stopBackgroundServices(playbooksDrained: () => void): Prom
 		}
 	}
 	// Invoke quiescence synchronously before aborting or awaiting active work.
-	const quiescing = [stopPushDelivery, stopChatMessageQueue, stopChatCompaction, stopActivityHeartbeat].map(attempt)
+	const quiescing = [stopPushDelivery, stopChatMessageQueue, stopChatCompaction].map(attempt)
 	const quiesced = await Promise.allSettled(quiescing)
 	// Accepted playbooks may still need tools, models and the private callbacks.
 	// Freeze their public roots and finish them before stopping those facilities.

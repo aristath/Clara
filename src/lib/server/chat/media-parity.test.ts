@@ -30,7 +30,6 @@ import { enableTestCoreEffects } from "../../../server/test-core-owner"
 beforeAll(() => enableTestCoreEffects(CLARA_DIR))
 import { userDataDir, runWithUserContext } from "$lib/server/core/users"
 import { mediaCatalog, visibleMediaRecords } from "$lib/server/chat/media-catalog"
-import { writeAtomicFile } from "../files/atomic"
 import {
 	saveAssetBuffer,
 	saveAssetFile,
@@ -42,8 +41,10 @@ import {
 } from "$lib/server/chat/assets"
 import { stopMediaCleanup } from "$lib/server/chat/media-deletion"
 const as = <T>(user: string, f: () => T) => runWithUserContext(user, f)
-const seed = (id: string, backend?: string) =>
-	writeAtomicFile(join(userDataDir(), "assets", id + ".meta.json"), JSON.stringify(record(id, backend)), true)
+const seed = (id: string, backend?: string) => {
+	mkdirSync(join(userDataDir(), "assets"), { recursive: true })
+	writeFileSync(join(userDataDir(), "assets", id + ".meta.json"), JSON.stringify(record(id, backend)), { flag: "wx" })
+}
 function record(id: string, backend?: string) {
 	return {
 		id,

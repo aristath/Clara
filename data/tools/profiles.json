@@ -1,0 +1,22 @@
+[
+	{
+		"id": "chat",
+		"label": "Chat",
+		"description": "Foreground Clara conversations and normal user-driven tool use."
+	},
+	{
+		"id": "playbooks",
+		"label": "Playbooks",
+		"description": "Playbook prompt, MAGI, condition, and deterministic tool steps."
+	},
+	{
+		"id": "inner_thought",
+		"label": "Inner thoughts",
+		"description": "Private thought sessions originating in a conversation."
+	},
+	{
+		"id": "inner_autonomy",
+		"label": "Self-directed time",
+		"description": "Clara's independent private thinking."
+	}
+]

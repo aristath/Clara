@@ -246,7 +246,7 @@ Agent/skill/identity/file HTTP and model tools call existing native owners. TS s
 
 **Target:** M2.2; M5.9. **Existing owner/boundary:** identity; external weather MCP.
 
-Presence history already uses identity; TS renders context and retrieves weather through configured tools. Rehost auth/context and weather client decisions without replacing the independent weather provider.
+Presence history uses identity. Go assembles room context and the retained native executor retrieves weather through the existing MCP pool, with one coalesced cache per connection generation. The independent weather provider is unchanged; the listed TS weather path is retired by M5.9.
 
 **Directory:** `src/lib/server/presence/`. **Files (4):**
 
@@ -576,7 +576,7 @@ Native MCP owns transports/discovery/leases; native process owns actual shell/di
 
 **Target:** M5.9. **Existing owner/boundary:** system-telemetry; independent Rust URL summarizer.
 
-Core adds application busy flags, authenticated activity/system reads and provider configuration around native telemetry. URL content fetch/summarization lives in the separate service; migrate only the Clara client.
+Go Core owns sampler startup, heartbeat, busy-state projection and authenticated system/diagnostic routes. Retained native execution owns URL-summarizer HTTP requests and accepted responses; the independent service retains content fetching, extraction and summarization. The four historical TS clients below are removed by M5.9.
 
 **Directory:** `src/lib/server/`. **Files (4):**
 
@@ -919,7 +919,7 @@ authentication, profile context and unlocked-session requirements are retained.
 
 **Target:** M3.3; M3.5; M5.9; M1.1. **Existing owner/boundary:** conversations, system-telemetry, native provider owners.
 
-Run views/activity streams and tool discovery combine native records with live host state; health/diagnostics use configured providers. activity/test is an eagerly mounted real HTTP handler, not an excluded test file. Readiness and native hosting must preserve these interfaces.
+Run views/activity streams and tool discovery combine native records with live host state; health/diagnostics use configured providers. activity/test, system/gpu-power and tools now dispatch directly in Go; their legacy handlers are removed by M5.9. Readiness and native hosting preserve these interfaces.
 
 **Directory:** `src/server/routes/api/`. **Files (9):**
 

@@ -150,10 +150,13 @@ func jsNumber(v any) float64 {
 		return math.NaN()
 	}
 }
-func heartbeat(v any) float64 {
+
+const DefaultActivityHeartbeatMS = 1500
+
+func ActivityHeartbeatMS(v any) float64 {
 	n := jsNumber(v)
 	if math.IsInf(n, 0) || math.IsNaN(n) {
-		return 1500
+		return DefaultActivityHeartbeatMS
 	}
 	return math.Max(100, math.Floor(n))
 }
@@ -407,7 +410,7 @@ func deviceFrom(raw *j.Object) *j.Object {
 		}
 	}
 	if in.Has("activityHeartbeatMs") {
-		out.Set("activityHeartbeatMs", heartbeat(in.Get("activityHeartbeatMs")))
+		out.Set("activityHeartbeatMs", ActivityHeartbeatMS(in.Get("activityHeartbeatMs")))
 	}
 	if in.Has("toolPermissions") {
 		out.Set("toolPermissions", normalizedPermissions(in.Get("toolPermissions")))

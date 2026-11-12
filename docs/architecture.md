@@ -44,7 +44,7 @@ services keep their separate process lifecycles.
   and closure of persistent connections. Its private callback listener remains
   available until service cleanup has settled accepted work.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue,
-  activity heartbeat and remaining service/device adapters. It also owns their
+  remaining service/device adapters. It also owns their
   shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
   then the MCP pool closes. Go owns the mobile listener and its shutdown. Integrations do not install
   process exit handlers. An active automation evaluation finishes its durable outcome
@@ -132,8 +132,9 @@ Go starts before legacy and remains available until legacy finishes draining.
   scratchpad owner, linked directly into Go Core. Remaining [Node file consumers](../src/lib/server/files)
   request authorized inspection and byte streams through the private owner socket.
 - [observability](../src/lib/server/observability): native activity/run-view facades and logs.
-  Go Core owns telemetry and diagnostic response assembly; retained execution
-  owners supply actual MCP/audio/playbook/activity facts.
+  Go Core owns heartbeat, telemetry startup, GPU-power routes and diagnostic assembly.
+  The native executor supplies MCP/audio/activity facts and shares one weather
+  cache per MCP generation. Playbook diagnostics read the existing native owner.
 - [cooking](../src/lib/server/cooking): the local Epicure engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
   planning, shared codec publication, reference discovery and HTTP streaming in
@@ -226,7 +227,7 @@ Android uses the existing Cloudflare origin for the actual website and its APIs.
 ## Auxiliary services
 
 The [Rust URL summarizer](../apps/url-summarizer/README.md) owns fetching,
-extraction, summaries, and its `content.sqlite` cache. Core's `read_url` calls it.
+extraction, summaries, and its `content.sqlite` cache. The retained Go executor sends `read_url` requests and retains responses across Core loss.
 The inference service owns chat models; Songya’s configured embedding and retrieval service
 serves semantic memory retrieval. Chat search reads Markdown directly. Images/TTS share a B60 gateway; CPU ASR has
 independent admission. Breathing generation is CPU-only. See [images](images.md),

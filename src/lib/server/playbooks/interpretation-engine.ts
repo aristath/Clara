@@ -1,8 +1,9 @@
-import { RecordStorageError } from "../files/records"
 import { GoTransportError } from "../core/go-engine.ts"
 import { encodeGoValues, decodeGoValues } from "../core/go-values.ts"
 import { playbookFailure, type Failure } from "./definition-engine.ts"
 import { domainObservations, domainTransport, type DomainReply } from "../core/domain-client.ts"
+
+class RecordStorageError extends Error {}
 
 /** Pure calculations use Core's existing playbook engine; retries never replay effects. */
 function interpretationRequest(op: string, args: unknown[]) {

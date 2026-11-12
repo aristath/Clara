@@ -2,7 +2,6 @@ package domains
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -165,28 +164,13 @@ func TestNativeCompletionCancellationStopsOnlyItsOriginalTransport(t *testing.T)
 	}
 }
 
-func TestNativeCompletionActivityIncludesDeclaredLegacyWorkAndPreservesOutages(t *testing.T) {
-	active := true
-	var failure error
-	provider := NewExecutionProvider(filepath.Join(t.TempDir(), ".clara"), func(_ context.Context, action, user string, input any) (any, error) {
-		if action != "subconsciousActivity" || user != "user-1" || input != nil {
-			t.Fatal("unexpected legacy action", action, user)
-		}
-		return active, failure
+func TestNativeCompletionActivityNeverCallsRetiredNodeCounter(t *testing.T) {
+	provider := NewExecutionProvider(filepath.Join(t.TempDir(), ".clara"), func(context.Context, string, string, any) (any, error) {
+		t.Error("native activity delegated to Node")
+		return nil, nil
 	})
-	defer func() {
-		if err := provider.Close(context.Background()); err != nil {
-			t.Error(err)
-		}
-	}()
-	for _, expected := range []bool{true, false} {
-		active = expected
-		if actual, err := provider.Call(t.Context(), "subconsciousActivity", "user-1", nil); err != nil || actual != expected {
-			t.Fatal("legacy activity was lost", actual, err)
-		}
-	}
-	failure = errors.New("Legacy activity is unavailable")
-	if _, err := provider.Call(t.Context(), "subconsciousActivity", "user-1", nil); !errors.Is(err, failure) {
-		t.Fatal("unknown activity became authoritative false", err)
+	defer provider.Close(context.Background())
+	if active, err := provider.Call(t.Context(), "subconsciousActivity", "user-1", nil); err != nil || active != false {
+		t.Fatal(active, err)
 	}
 }

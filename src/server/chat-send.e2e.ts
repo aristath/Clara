@@ -1238,8 +1238,9 @@ it("offers history actions without editing Clara's thoughts or responses", async
 	await page.locator(".chat-message.assistant .chat-message-content").click()
 	const actions = page.getByRole("group", { name: "Message actions", exact: true })
 	expect(await actions.getByRole("button", { name: /Edit/ }).count()).toBe(0)
-	expect(await actions.getByRole("button", { name: "Resend", exact: true }).count()).toBe(1)
-	expect(await actions.getByRole("button", { name: "Revert", exact: true }).count()).toBe(1)
+	expect(await actions.getByRole("button", { name: "Resend", exact: true }).count()).toBe(0)
+	expect(await actions.getByRole("button", { name: "Revert", exact: true }).count()).toBe(0)
+	expect(await actions.getByRole("button", { name: "Redo", exact: true }).count()).toBe(1)
 	const response = await context.request.patch(`/api/sessions/${sessionId}/messages`, {
 		data: {
 			messageId: before[1].id,

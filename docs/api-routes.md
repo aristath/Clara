@@ -11,7 +11,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 ## activity
 
 - **GET** `/api/activity/stream` — [handler](../packages/core/domains/live_http.go)
-- **POST** `/api/activity/test` — [handler](../src/server/routes/api/activity/test/route.ts)
+- **POST** `/api/activity/test` — [handler](../packages/core/domains/inspection_http.go)
 
 ## agents
 
@@ -209,7 +209,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## system
 
-- **POST** `/api/system/gpu-power` — [handler](../src/server/routes/api/system/gpu-power/route.ts)
+- **POST** `/api/system/gpu-power` — [handler](../packages/core/domains/inspection_http.go)
 - **GET** `/api/system/metrics` — [handler](../packages/core/domains/handler.go)
 
 ## todos
@@ -219,7 +219,7 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 
 ## tools
 
-- **GET** `/api/tools` — [handler](../src/server/routes/api/tools/route.ts)
+- **GET** `/api/tools` — [handler](../packages/core/domains/inspection_http.go)
 
 ## users
 

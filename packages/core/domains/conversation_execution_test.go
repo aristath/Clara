@@ -213,9 +213,6 @@ func TestConversationMutationUsesNativeRunningStateAndRejectsUnobservedRuns(t *t
 	var failObservation atomic.Bool
 	h := New(t.TempDir(), t.TempDir(), "user-1", func(_ context.Context, action, _ string, _ any) (any, error) {
 		switch action {
-		case "conversationContext":
-			// Legacy execution facts cannot override the native owner.
-			return j.New("running", []any{"foreign"}), nil
 		case "domainObservations":
 			if failObservation.Load() {
 				return nil, errors.New("observation unavailable")

@@ -23,7 +23,7 @@ func TestCancelledCanonicalRunRetiresOnlyConfirmedActionTrees(t *testing.T) {
 		objectValue(input.Get("job")).Set("direct", true)
 		objectValue(input.Get("effect")).Set("request", j.New("file", "/bin/true", "args", []any{}))
 		if name == "uncertain" {
-			objectValue(input.Get("effect")).Set("kind", "url-summarizer")
+			objectValue(input.Get("effect")).Set("kind", "media-process")
 		}
 		if _, err := provider.Call(t.Context(), "jobProvider", "user-1", j.New("command", "start", "id", name, "input", input)); err != nil {
 			t.Fatal(err)

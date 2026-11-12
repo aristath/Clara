@@ -16,26 +16,38 @@ func (h *Handler) recoverChatQueueSession(user string, fields *j.Object) error {
 	if err != nil {
 		return err
 	}
+	return h.publishChatRecovery(user, fields, recovered)
+}
+
+func (h *Handler) publishChatRecovery(user string, fields, recovered *j.Object) error {
+	if len(values(recovered.Get("changed"))) == 0 {
+		return nil
+	}
+	result := chatRecoveryChanges(recovered)
+	// Canonical recovery is already accepted. Retain its publication under the
+	// application lifetime while an independent listener recovers.
+	for {
+		if _, err := h.callback(h.done, "conversationChanges", user, j.New("fields", fields, "result", result)); err == nil {
+			return nil
+		}
+		if err := executionPause(h.done, 250*time.Millisecond, nil); err != nil {
+			return err
+		}
+	}
+}
+
+func chatRecoveryChanges(recovered *j.Object) *j.Object {
+	result := j.New("changed", []any{}, "finalized", []any{}, "readUpdated", []any{})
 	for _, value := range values(recovered.Get("changed")) {
 		row := objectValue(value)
-		result := j.New("changed", []any{row.Get("id")})
+		result.Set("changed", append(values(result.Get("changed")), row.Get("id")))
 		for _, key := range []string{"finalized", "readUpdated"} {
 			if row.Get(key) == true {
-				result.Set(key, []any{row.Get("id")})
-			}
-		}
-		// The canonical recovery is already accepted. Retain its publication
-		// under the application lifetime while the physical listener recovers.
-		for {
-			if _, err := h.callback(h.done, "conversationChanges", user, j.New("fields", fields, "result", result)); err == nil {
-				break
-			}
-			if err := executionPause(h.done, 250*time.Millisecond, nil); err != nil {
-				return err
+				result.Set(key, append(values(result.Get(key)), row.Get("id")))
 			}
 		}
 	}
-	return nil
+	return result
 }
 
 // Accepted input wakes the existing dispatcher, including profiles introduced

@@ -2,6 +2,7 @@ package domains
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,7 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 		t.Fatal(err)
 	}
 	providers := []string{}
+	weatherUnavailable := false
 	p := NewExecutionProvider(root, nil)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -37,6 +39,9 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 		providers = append(providers, provider)
 		switch provider {
 		case "weather":
+			if weatherUnavailable {
+				return nil, fmt.Errorf("controlled weather outage")
+			}
 			return "14°C, overcast", nil
 		}
 		t.Fatalf("unexpected provider %s", provider)
@@ -71,6 +76,11 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 	}
 	if strings.Join(providers, ",") != "weather" || !strings.Contains(stringValue(values.Get("IMAGE_STYLE_PRESETS")), "watercolor | Soft watercolor style") {
 		t.Fatal(providers, string(j.Encode(snapshot)))
+	}
+	weatherUnavailable = true
+	snapshot, err = h.systemContext(context.Background(), "user-1", input)
+	if err != nil || strings.Contains(stringValue(objectValue(snapshot.Get("values")).Get("ROOM")), "Outside in Corinth") {
+		t.Fatal("Weather outage blocked context or invented weather", snapshot, err)
 	}
 	providers = nil
 	if err := os.WriteFile(filepath.Join(root, "CONTEXT.md"), []byte("Custom context {{CHAT_MESSAGES}}"), 0600); err != nil {

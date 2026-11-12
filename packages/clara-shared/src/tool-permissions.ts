@@ -7,24 +7,9 @@ import type {
 	ToolExposureValue,
 } from "./types.ts"
 
-export const TOOL_PERMISSION_PROFILES: ToolPermissionProfileOption[] = [
-	{
-		id: "chat",
-		label: "Chat",
-		description: "Foreground Clara conversations and normal user-driven tool use.",
-	},
-	{
-		id: "playbooks",
-		label: "Playbooks",
-		description: "Playbook prompt, MAGI, condition, and deterministic tool steps.",
-	},
-	{
-		id: "inner_thought",
-		label: "Inner thoughts",
-		description: "Private thought sessions originating in a conversation.",
-	},
-	{ id: "inner_autonomy", label: "Self-directed time", description: "Clara's independent private thinking." },
-]
+import profiles from "../../../data/tools/profiles.json" with { type: "json" }
+
+export const TOOL_PERMISSION_PROFILES = profiles as ToolPermissionProfileOption[]
 
 export const TOOL_PERMISSION_PROFILE_IDS = TOOL_PERMISSION_PROFILES.map((profile) => profile.id)
 

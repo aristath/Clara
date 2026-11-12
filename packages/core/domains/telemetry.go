@@ -27,18 +27,6 @@ func (h *Handler) telemetryConfig() (telemetry.Config, error) {
 	return config, nil
 }
 
-func (h *Handler) telemetryCall(ctx context.Context, q *j.Object) *j.Object {
-	var config telemetry.Config
-	if err := decode(q.Get("config"), &config); err != nil {
-		return fileReply(nil, err)
-	}
-	value, err := h.telemetry.Call(stringValue(q.Get("op")), stringValue(q.Get("action")), config)
-	if err == nil && q.Get("op") == "metrics" {
-		value, err = h.sampledMetrics(ctx, h.defaultUser, value)
-	}
-	return fileReply(value, err)
-}
-
 // Keep activity aligned with the native sample, as in the TS predecessor.
 func (h *Handler) metricsProjection(metrics *j.Object, activity func() (bool, error)) (*j.Object, error) {
 	h.metricsMu.Lock()

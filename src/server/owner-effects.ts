@@ -1,8 +1,6 @@
-import { conversationEffect } from "./conversation-effects"
 import { seedSoul } from "$lib/server/core/identity"
 import { requireUserId, runWithUserContext } from "$lib/server/core/users"
 import { isRecord } from "$lib/server/records"
-import { domainEffects } from "./domain-effects"
 import { decodeGoValues, encodeGoValues } from "$lib/server/core/go-values"
 
 /** Only the authenticated private runtime entry can dispatch these existing effects. */
@@ -29,29 +27,10 @@ export async function ownerEffect(request: Request): Promise<Response> {
 					const { contextProvider } = await import("./context-providers")
 					return Response.json({ value: await contextProvider(args, request.signal) })
 				}
-				case "diagnosticPlaybooks":
-				case "diagnosticMcp": {
-					const { diagnosticEffect } = await import("./diagnostic-effects")
-					try {
-						return Response.json({ value: { result: await diagnosticEffect(body.action, args) } })
-					} catch (error) {
-						return Response.json({
-							value: { error: error instanceof Error ? error.message : String(error) },
-						})
-					}
-				}
-				case "subconsciousActivity": {
-					const { subconciousActive } = await import("$lib/server/integrations/subconcious-activity")
-					return Response.json({ value: subconciousActive() })
-				}
 				case "mediaProcessing": {
 					const { mediaEffect } = await import("./media-effects")
 					return mediaEffect(args, request)
 				}
-				case "conversationContext":
-					return Response.json({ value: await conversationEffect(body.action, args) })
-				case "settingsDeviceApplied":
-					return Response.json({ value: domainEffects.settingsDeviceApplied(args) })
 				case "seedSoul":
 					if (args.deferredOK === true) {
 						await new Promise<void>((resolve) => {

@@ -75,7 +75,7 @@ export function cancelPhysicalLeaf(input: Record<string, unknown>) {
 /** Finite M5 application/device work. Native Go owns its handle and receipt. */
 export async function physicalLeafEffect(input: Record<string, unknown>) {
 	const effect = input.effect as Record<string, unknown> | undefined
-	const leaves = ["media-process", "url-summarizer"]
+	const leaves = ["media-process"]
 	if (input.operation !== "tool-effect" || !leaves.includes(String(effect?.kind)))
 		throw new Error("Unknown application physical leaf")
 	const key = leafIdentity(input)
@@ -115,16 +115,6 @@ async function executeEffect({ operation, effect }: ProviderInput, signal: Abort
 						signal,
 					)
 				throw new Error("Unknown media processing operation")
-			}
-			if (effect?.kind === "url-summarizer") {
-				const baseURL = new URL(effect.baseURL as string).toString().replace(/\/$/, "")
-				const response = await fetch(`${baseURL}/v1/articles/read`, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(effect.body),
-				})
-				const body: unknown = response.ok ? await response.json() : await response.text().catch(() => "")
-				return { status: response.status, body }
 			}
 
 			throw new Error(`Physical tool effect ${String(effect?.kind)} is unavailable`)

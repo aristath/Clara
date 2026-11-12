@@ -29,11 +29,28 @@ func TestNativeAudioRetainsAcceptedResultThroughCoreLossAndLostReplyWithoutNode(
 		}
 	}
 	accepted, release := make(chan struct{}), make(chan struct{})
+	articleAccepted := make(chan struct{})
+	var articleRequests atomic.Int32
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
 	defer unblock()
 	var requests atomic.Int64
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/articles/read" {
+			if articleRequests.Add(1) != 1 {
+				t.Error("Core loss repeated article request")
+			} else {
+				close(articleAccepted)
+			}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				t.Error("Core loss cancelled accepted article")
+				return
+			}
+			authJSON(w, 200, j.New("ok", true, "summary", "Original accepted article α🐾"))
+			return
+		}
 		if r.URL.Path != "/v1/audio/speech/prepare" {
 			http.NotFound(w, r)
 			return
@@ -61,7 +78,7 @@ func TestNativeAudioRetainsAcceptedResultThroughCoreLossAndLostReplyWithoutNode(
 	for path, value := range map[string]any{
 		filepath.Join(app, "data/runtime.json"):     j.New("server", j.New("hostname", "127.0.0.1", "port", 0, "defaultUserId", "user-1"), "services", j.New("ttsBaseUrl", backend.URL), "media", j.New("ttsTimeoutMs", 10000), "audio", j.New("wakeRoot", programs)),
 		filepath.Join(app, "data/audio.json"):       j.New("baseURL", backend.URL, "model", "fixture/model", "cacheDir", filepath.Join(programs, "cache")),
-		filepath.Join(root, "shared/settings.json"): j.New("llmBaseUrl", backend.URL+"/v1", "defaultModel", "controlled-model", "mcpServers", []any{}, "memoryContext", j.New("enabled", false), "soulUpdate", j.New("enabled", false), "subconsciousEnabled", false),
+		filepath.Join(root, "shared/settings.json"): j.New("activityHeartbeatMs", 100, "llmBaseUrl", backend.URL+"/v1", "defaultModel", "controlled-model", "mcpServers", []any{}, "memoryContext", j.New("enabled", false), "soulUpdate", j.New("enabled", false), "subconsciousEnabled", false),
 	} {
 		if err := os.WriteFile(path, j.Encode(value), 0600); err != nil {
 			t.Fatal(err)
@@ -129,6 +146,40 @@ func TestNativeAudioRetainsAcceptedResultThroughCoreLossAndLostReplyWithoutNode(
 	}
 
 retained:
+	// These application clients share the same real Core-loss boundary. There
+	// is no Node executable or legacy listener available to either native child.
+	heartbeat := func(pid int) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			reply, err := callOwner(t.Context(), root, j.New("domain", "activity", "user", "user-1", "request", j.New("command", "recent")))
+			if err == nil {
+				if rows, ok := reply.Get("result").([]any); ok {
+					for _, value := range rows {
+						event := obj(obj(value).Get("event"))
+						if event.Get("type") == "system.heartbeat" && event.Get("runtime") == "go" && event.Get("pid") == float64(pid) {
+							return
+						}
+					}
+				}
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("Native lifecycle did not recover", pid, reply, err)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	heartbeat(first.Process.Pid)
+	articleOwner := &url.URL{Scheme: "unix", Path: filepath.Join(root, ExecutionSocketName)}
+	articleStart := j.New("command", "start", "id", "original-article", "input", j.New("operation", "tool-effect", "job", j.New("id", "article-job", "callId", "article-call", "owner", j.New("userId", "user-1", "runId", "article-run")), "effect", j.New("kind", "url-summarizer", "baseURL", backend.URL, "body", j.New("url", "https://example.test/article", "includeContent", true))))
+	if _, err := CallLegacyEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", articleStart); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-articleAccepted:
+	case <-time.After(time.Second):
+		t.Fatal("Native article request did not start")
+	}
 	if err := first.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +203,14 @@ retained:
 	}
 	if obj(result.Get("result")).Get("input") != "Original accepted words α🐾" || requests.Load() != 1 {
 		t.Fatal("accepted audio changed across process loss", string(j.Encode(result)), requests.Load())
+	}
+	heartbeat(replacement.Process.Pid)
+	article, err := CallLegacyEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", articleStart)
+	if err != nil || obj(obj(obj(article).Get("value")).Get("body")).Get("summary") != "Original accepted article α🐾" || articleRequests.Load() != 1 {
+		t.Fatal("Article response was not retained through Core loss", article, err)
+	}
+	if _, err := CallLegacyEffect(t.Context(), articleOwner, "", "jobProvider", "user-1", j.New("command", "ack", "id", "original-article", "receipt", obj(article).Get("receipt"))); err != nil {
+		t.Fatal(err)
 	}
 	// Lose the terminal reply too: the earlier request still resolves to the
 	// retained outcome, even if a reconnect sends different request data.

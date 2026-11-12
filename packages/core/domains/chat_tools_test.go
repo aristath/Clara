@@ -96,8 +96,6 @@ func TestNativeChatImmediateToolsKeepTheirReceiptAcrossRetryAndProviderReplaceme
 					return j.New("host", provider, "calls", []any{}), nil
 				case "contextProvider":
 					return j.New("handles", []any{}, "states", []any{}), nil
-				case "conversationContext":
-					return j.New("directory", fields.Get("directory"), "notify", false, "executionHost", provider), nil
 				case "domainObservations":
 					if value := objectValue(q.Get("pending")); value != nil {
 						pending[stringValue(value.Get("callId"))] = objectValue(j.Clone(value))

@@ -474,6 +474,7 @@ timers only after their effect endpoints and state owners are ready.
       projection, weather and URL-summarizer clients, plus any residual file,
       instruction, todo, event or cooking adapters. Keep the independent Rust URL
       summarizer and other external services outside the language rewrite scope.
+      Implementation and qualification in progress; reference `df5f5746302cf02ff3d52fef33b58a3aa7b229db`.
 - [ ] **M5.10** Remove the remaining application timers, reconnect
       loops and Node native-worker supervisors. Preserve directory/security/profile
       guards and provider outcomes identified by the push-delivery work.

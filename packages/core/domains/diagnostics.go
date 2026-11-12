@@ -14,7 +14,6 @@ import (
 	process "github.com/aristath/go-process-runtime"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
-	workspace "github.com/aristath/go-workspace-files"
 )
 
 type diagnosticResult struct {
@@ -23,15 +22,10 @@ type diagnosticResult struct {
 }
 
 func (h *Handler) diagnostics(ctx context.Context, user string) (any, error) {
-	saved := h.setting(user, "load", nil)
-	if saved.Get("error") != nil {
-		return nil, errors.New(stringValue(saved.Get("error")))
+	config, err := h.expandedSettings(user)
+	if err != nil {
+		return nil, err
 	}
-	expanded := workspace.Expand(j.New("op", "expandSettings", "value", saved.Get("result"), "root", h.root, "home", filepath.Dir(h.root), "workspace", filepath.Join(h.root, "users", user), "playbooks", filepath.Join(h.root, "playbooks")))
-	if expanded.Get("error") != nil {
-		return nil, errors.New(stringValue(expanded.Get("error")))
-	}
-	config := objectValue(expanded.Get("result"))
 	metadata, err := storage.ReadFile(filepath.Join(h.appRoot, "package.json"))
 	if err != nil {
 		return nil, err
@@ -49,7 +43,7 @@ func (h *Handler) diagnostics(ctx context.Context, user string) (any, error) {
 			}
 			return value, nil
 		},
-		func() (any, error) { return h.diagnosticFact(ctx, "diagnosticPlaybooks", user, nil) },
+		func() (any, error) { return h.toolPlaybooks(j.New()) },
 		func() (any, error) { return h.diagnosticDisk(ctx) },
 		func() (any, error) {
 			return h.diagnosticFact(ctx, "diagnosticMcp", user, j.New("configs", config.Get("mcpServers")))

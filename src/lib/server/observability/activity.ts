@@ -1,4 +1,3 @@
-import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "@clara/shared"
 import { setTimeout as sleep } from "node:timers/promises"
 import { domainQuery, domainQueryAsync } from "../core/domain-client.ts"
 import { domainStreamValues } from "../core/domain-stream.ts"
@@ -6,10 +5,6 @@ import { currentUserId } from "../core/users.ts"
 export type { ActivityEnvelope } from "@clara/shared"
 import type { ActivityEnvelope } from "@clara/shared"
 export type ActivityListener = (event: ActivityEnvelope) => void
-const initialHeartbeatMs = DEFAULT_ACTIVITY_HEARTBEAT_MS
-const startedAt = Date.now()
-let heartbeatMs = initialHeartbeatMs
-let heartbeatTimer: ReturnType<typeof setInterval> | null = null
 
 function query<T>(command: string, fields: Record<string, unknown> = {}, user = currentUserId()): T {
 	const reply = domainQuery<T>({ domain: "activity", user, request: { command, ...fields } })
@@ -106,63 +101,4 @@ export function subscribeActivity(listener: ActivityListener): () => Promise<voi
 			controller.abort()
 		}
 	}
-}
-export function stopActivityHeartbeat(): void {
-	if (heartbeatTimer) clearInterval(heartbeatTimer)
-	heartbeatTimer = null
-}
-
-export function heartbeatEvent(now = Date.now()): Record<string, unknown> {
-	const memory = process.memoryUsage()
-	return {
-		type: "system.heartbeat",
-		scope: "system",
-		status: "ok",
-		pid: process.pid,
-		uptimeSeconds: Math.round(process.uptime()),
-		startedAt,
-		now,
-		heartbeatMs,
-		memory: {
-			rss: memory.rss,
-			heapUsed: memory.heapUsed,
-			heapTotal: memory.heapTotal,
-			external: memory.external,
-		},
-	}
-}
-
-export function startActivityHeartbeat(intervalMs?: unknown): void {
-	if (intervalMs !== undefined && heartbeatTimer) {
-		configureActivityHeartbeat(intervalMs)
-		return
-	}
-	if (intervalMs !== undefined) heartbeatMs = normalizeActivityHeartbeatMs(intervalMs)
-	if (heartbeatTimer) return
-	void emitActivity({
-		type: "system.started",
-		scope: "system",
-		status: "ok",
-		pid: process.pid,
-		startedAt,
-		heartbeatMs,
-	})
-	void emitActivity(heartbeatEvent())
-	heartbeatTimer = setInterval(() => {
-		void emitActivity(heartbeatEvent())
-	}, heartbeatMs)
-	heartbeatTimer.unref?.()
-}
-
-export function configureActivityHeartbeat(intervalMs: unknown): void {
-	const nextHeartbeatMs = normalizeActivityHeartbeatMs(intervalMs)
-	if (nextHeartbeatMs === heartbeatMs) return
-	heartbeatMs = nextHeartbeatMs
-	if (!heartbeatTimer) return
-	clearInterval(heartbeatTimer)
-	void emitActivity(heartbeatEvent())
-	heartbeatTimer = setInterval(() => {
-		void emitActivity(heartbeatEvent())
-	}, heartbeatMs)
-	heartbeatTimer.unref?.()
 }

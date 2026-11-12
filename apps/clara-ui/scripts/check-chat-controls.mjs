@@ -45,8 +45,7 @@ let asset = {
 	description: "A garden",
 	people: ["John"],
 	tags: ["green"],
-	requestedPrompt: "Original requested prompt",
-	generationPrompt: "Submitted generator prompt",
+	generationRequest: { prompt: "Submitted generator prompt" },
 	canRegenerate: true,
 	source: "tool",
 }
@@ -494,7 +493,7 @@ try {
 	const media = page.locator(".chat-media-dialog")
 	await media.getByRole("img").waitFor()
 	assert.equal(await media.getByRole("img").count(), 1)
-	assert.ok((await media.innerText()).includes("Original requested prompt"))
+	assert.ok((await media.innerText()).includes("Submitted generator prompt"))
 	await media.getByRole("button", { name: "Edit details", exact: true }).click()
 	await media.getByRole("textbox", { name: "Filename", exact: true }).fill("Edited garden.svg")
 	await media.getByRole("textbox", { name: "Tags", exact: true }).fill("one, with comma\ntwo")

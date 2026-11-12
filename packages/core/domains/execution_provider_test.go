@@ -32,7 +32,7 @@ func TestExecutionProviderDoesNotReplayAnUncertainApplicationLeaf(t *testing.T) 
 					t.Error(err)
 				}
 			})
-			input := physicalTestInput("url-summarizer")
+			input := physicalTestInput("media-process")
 			start := j.New("command", "start", "id", "original", "input", input)
 			if _, err := provider.Call(t.Context(), "jobProvider", "user-1", start); err != nil {
 				t.Fatal(err)

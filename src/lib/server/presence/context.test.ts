@@ -12,8 +12,6 @@ const roomContext = (lease?: MCPPoolLease, limit = 5) =>
 		lease ?? ({ handles: () => [{ name: "weather", tools: [{ name: "get_weather_details" }] }] } as MCPPoolLease),
 		limit,
 	)
-import { currentRoomWeather } from "./weather"
-vi.mock("./weather", () => ({ currentRoomWeather: vi.fn(() => Promise.resolve(undefined)) }))
 
 describe("the room", () => {
 	it.each([0, 1, 7])("includes the configured number of entries (%i) without deleting history", async (limit) => {
@@ -45,21 +43,18 @@ describe("the room", () => {
 			clock.mockRestore()
 		}
 	})
-	it("includes only the latest five original states with weather and retains older history", async () => {
+	it("includes only the latest five original states and retains older history", async () => {
 		await runWithUserContext("room-profile", async () => {
 			const now = Date.parse("2026-10-30T06:15:00Z")
 			for (let i = 0; i < 7; i++) presenceStore().write(`state ${i}`, `room-${i}`, now - 60_000 * (7 - i))
-			vi.mocked(currentRoomWeather).mockResolvedValueOnce("14°C, overcast")
 			const room = await roomContext()
 			expect(room).toContain('2026-10-30T06:14:00Z: "state 6"')
 			expect(room).not.toContain('"state 0"')
 			expect(room).not.toContain('"state 1"')
-			expect(room).toContain("Outside in Corinth: 14°C, overcast.")
 			expect(presenceStore().list().entries).toHaveLength(7)
 		})
 	})
-	it("handles an empty profile and optional weather failure naturally", async () => {
-		vi.mocked(currentRoomWeather).mockRejectedValueOnce(new Error("weather failed"))
+	it("handles an empty profile and an unavailable weather handle naturally", async () => {
 		const room = await runWithUserContext("empty-room", () => roomContext())
 		expect(room).toContain("No presence entries saved yet")
 		expect(room).not.toContain("Outside in Corinth")

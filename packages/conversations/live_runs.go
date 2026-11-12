@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,17 +23,26 @@ type LiveRunEffects struct {
 }
 
 type LiveRuns struct {
-	mu        sync.Mutex
-	admission sync.Mutex
-	owner     *Owner
-	effects   LiveRunEffects
-	runs      map[string]*liveRun
-	closed    bool
-	detached  bool
-	order     uint64
-	active    map[string]*liveRun
-	ephemeral map[string]*Object
-	host      string
+	mu         sync.Mutex
+	admission  sync.Mutex
+	owner      *Owner
+	effects    LiveRunEffects
+	runs       map[string]*liveRun
+	closed     bool
+	detached   bool
+	order      uint64
+	active     map[string]*liveRun
+	ephemeral  map[string]*Object
+	host       string
+	recovery   map[string]*directoryRecovery
+	recoveryMu sync.Mutex
+}
+
+type directoryRecovery struct {
+	sync.Mutex
+	id  string
+	now float64
+	ids []any
 }
 
 type liveRun struct {
@@ -226,6 +236,60 @@ func (h *LiveRuns) RecoverSession(user, directory, session string) (*Object, err
 		err = JobStorageUnavailable(str(obj(arr(result.Get("diagnostics"))[0]).Get("error")))
 	}
 	return result, err
+}
+
+// Recover startup records under the same admission lock as new runs. A source
+// outage retains the original recovery time; damaged records alone retry later.
+func (h *LiveRuns) RecoverDirectory(user, directory string, publish func(*Object) (*Object, error)) (*Object, error) {
+	h.recoveryMu.Lock()
+	if h.recovery == nil {
+		h.recovery = map[string]*directoryRecovery{}
+	}
+	plan := h.recovery[directory]
+	if plan == nil {
+		plan = &directoryRecovery{id: rand.Text(), now: float64(time.Now().UnixMilli())}
+		h.recovery[directory] = plan
+	}
+	h.recoveryMu.Unlock()
+	plan.Lock()
+	defer plan.Unlock()
+	if plan.ids != nil && len(plan.ids) == 0 {
+		return New("changed", []any{}, "diagnostics", []any{}), nil
+	}
+	q := New("op", "autonomy", "action", "chatRun", "command", "recover", "userId", user,
+		"directory", directory, "now", plan.now, "recoveryId", plan.id)
+	if plan.ids != nil {
+		q.Set("sessionIds", plan.ids)
+		q.Set("recovering", true)
+	}
+	if publish == nil {
+		publish = func(q *Object) (*Object, error) { return h.RecoverOrphans(user, q) }
+	}
+	result, err := publish(q)
+	if err != nil {
+		return nil, err
+	}
+	plan.ids = []any{}
+	for _, row := range arr(result.Get("diagnostics")) {
+		plan.ids = append(plan.ids, obj(row).Get("id"))
+	}
+	return result, nil
+}
+
+// A retained startup intent must re-read live registrations after replacement.
+// Never reuse an earlier process's empty active list to recover newer work.
+func (h *LiveRuns) RecoverOrphans(user string, q *Object) (*Object, error) {
+	h.admission.Lock()
+	defer h.admission.Unlock()
+	runs, err := h.Running(user)
+	if err != nil {
+		return nil, err
+	}
+	ids := []any{}
+	for _, run := range runs {
+		ids = append(ids, obj(run).Get("id"))
+	}
+	return h.ownerQuery(q.Copy().Merge(New("op", "autonomy", "action", "chatRun", "command", "recover", "liveRunIds", ids)))
 }
 
 // Watch atomically attaches an observer and captures the replay boundary. Wake

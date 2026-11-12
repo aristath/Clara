@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	settings "github.com/aristath/go-settings"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
@@ -74,6 +75,12 @@ func (h *Handler) callback(ctx context.Context, action, user string, args any) (
 		}
 	}
 	if action == "settingsDeviceApplied" {
+		saved := objectValue(objectValue(args).Get("saved"))
+		interval := any(float64(settings.DefaultActivityHeartbeatMS))
+		if saved.Has("activityHeartbeatMs") {
+			interval = saved.Get("activityHeartbeatMs")
+		}
+		h.configureHeartbeat(interval)
 		h.wakeVoiceListener()
 		volume := objectValue(objectValue(args).Get("saved")).Get("speechVolume")
 		if volume == nil {
@@ -82,6 +89,8 @@ func (h *Handler) callback(ctx context.Context, action, user string, args any) (
 		if _, err := h.audioCall(ctx, user, j.New("op", "speech-volume", "volume", volume)); err != nil {
 			log.Printf("Active speech volume needs repair: %v", err)
 		}
+		mcpError := h.reconcileMCP(ctx, user, saved.Get("mcpServers"))
+		return nil, errors.Join(soundError, mcpError)
 	}
 	if action == "conversationChanges" {
 		return nil, h.conversationChanged(ctx, user, objectValue(args))
