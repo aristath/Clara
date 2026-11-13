@@ -576,11 +576,22 @@ feature still starts Node.
       passed. Original observations, accepted receipts, configuration and
       independent services were preserved.
       [Ownership, reviews, checks and release proof](go-api-closure-handoff.md).
-- [ ] **M7.2** Replace operational Node scripts: SOUL update/reactions, chat-memory
+- [x] **M7.2** Replace operational Node scripts: SOUL update/reactions, chat-memory
       review, Songya/calendar configuration, configured-user discovery and development
       startup. Audit all startup hooks and dynamically invoked commands, not just
       package dependencies. Retain build/test-only Node use only if explicitly recorded.
-      Implementation in progress; baseline `eb986f96a69397de8d7ab8eb5e477a1a681b88dd`.
+      Completed 2026-11-13: runtime release
+      `e2f49f23d89880b9ad36042b4517d1a140925ac8` is merged, pushed, deployed
+      and verified. Development supervision uses the existing Go launcher;
+      obsolete Node startup and unused profile discovery are removed. Existing
+      native SOUL/configuration ownership remains authoritative; retired chat-memory
+      review is not restored. Remaining Node tooling roles are explicit.
+      Four reviews clear on unchanged integrated tree `836f6974`; native
+      filesystem/race/vet, 2,473 unit and 168 browser checks plus normal hooks passed.
+      One exact artifact/health/read-only SOUL/admission/served-asset proof passed.
+      Original observations, accepted receipts, configuration and independent
+      services were preserved.
+      [Ownership, reviews, validation and release proof](go-operations-handoff.md).
 - [ ] **M7.3** Remove Node FIFO/stdio supervisors and TS `*-engine` adapters,
       obsolete worker scripts, duplicate projections and dead compatibility paths.
       Retain useful native worker protocols only where a real caller still needs them.
@@ -660,6 +671,6 @@ release record; this document should remain a usable checklist.
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
-| M7                   | Active: M7.1 complete; M7.2–M7.8 pending                                        | `07389569a` (M7.1)                                         | Four reviews on `fc119ef9`; full native gate, 2,473 unit and full/affected browser checks; normal hooks                                                               | One artifact/health/native catalogue/file-read/asset proof; original observations/results/settings/services preserved; task cleanup complete                                                  |
+| M7                   | Active: M7.1–M7.2 complete; M7.3–M7.8 pending                                   | `e2f49f23d` (M7.2)                                         | Four reviews on `836f6974`; full native filesystem/race/vet, 2,473 unit and 168 browser checks; normal hooks                                                          | One artifact/health/read-only SOUL/admission/asset proof; original observations/results/settings/services preserved; task cleanup complete                                                    |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).

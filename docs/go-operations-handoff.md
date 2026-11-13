@@ -1,6 +1,6 @@
 # Native operational entry points
 
-M7.2 is in progress. Implementation baseline:
+M7.2 completed on 2026-11-13. Implementation baseline:
 `eb986f96a69397de8d7ab8eb5e477a1a681b88dd`.
 
 ## Entry points and owners
@@ -61,6 +61,23 @@ M7.3–M7.8 remain separately tracked.
 
 ## Review, validation and release
 
-Final four-review round,
-validation, integration, deployment and cleanup remain pending. Mark M7.2 complete
-only after its whole boundary is pushed, deployed, verified and cleaned up.
+Runtime release `e2f49f23d89880b9ad36042b4517d1a140925ac8` is merged, pushed,
+deployed and verified. All four reviews are clear on unchanged integrated tree
+`836f6974479380c344df7a05d7f77eefb34947a8`. Normal hooks changed no source.
+
+Workstation validation passed the full native filesystem/race/vet gate, 2,473
+unit checks, 168 browser checks, documentation, types, lint and production build.
+The browser suite retained its existing fixture-conditional cookie-clock skip;
+this task added no skips, weakened assertions or extended deadlines. Launcher
+coverage includes Node-unavailable native modes, development binary replacement,
+asset exit-status preservation, missing build tooling and Core recovery during
+drain with the original executor. Existing disposable SOUL/configuration and
+actual Core-loss checks remain intact. No live inference, maintenance updates,
+real notifications or device operations were used for validation.
+
+One brief read-only check verified running binaries, health, native SOUL
+inspection, admission and served browser assets. Runtime probing stopped at
+success. The native lifecycle drained accepted work before handover and preserved
+original observations, accepted receipts, pending outcomes, canonical data,
+configuration, customized workflows and independent services. This documentation
+closure changes no runtime code and needs no further restart.
