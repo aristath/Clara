@@ -522,6 +522,7 @@ handoffs below are separate work; UI integration does not complete them.
       `packages/clara-shared`. Keep Go authoritative for permissions and persisted
       contracts. Use minimal browser JavaScript for interaction and, where needed,
       generated contracts rather than maintaining a second domain implementation.
+      Implementation in progress; reference `195596f93056616a4a953775ac94ea204af0da18`.
 - [ ] **M6.5** Connect every page and browser worker to Go-owned APIs/live streams.
       Preserve browser notifications, Android wrapper behavior, uploads, media,
       editing, accessibility and reconnect. Account explicitly for retained browser
