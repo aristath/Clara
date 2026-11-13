@@ -94,18 +94,43 @@ component() {
 	fi
 }
 
-# Historical builds left some generated Clara web assets owned by root. Normalize
-# generated output ownership before the user-owned build tries to clean it.
-cexec_root 'chown -R aristath:aristath /var/home/aristath/clara/apps/clara-ui/web/generated /var/home/aristath/clara/build 2>/dev/null || true'
-
-# Clara only: land on main before the update so a reboot ends on main and
-# leaves any feature branch untouched. Best-effort: if the checkout can't
-# switch (e.g. uncommitted changes), repo_status' reset --hard still forces
-# the working tree to origin/main.
-cexec "cd /var/home/aristath/clara && (git checkout --quiet main || git checkout --quiet -b main origin/main)" 1>&2 || true
-
-component clara main "Clara" \
-	'export PATH="$HOME/.local/lib/clara-node-v24.22.2/bin:$PATH"; cd ~/clara && npm ci && npm run build && cargo build --release --manifest-path apps/url-summarizer/Cargo.toml && install -m 0755 apps/url-summarizer/target/release/clara-url-summarizer ~/.clara-url-summarizer/bin/clara-url-summarizer'
+# Build committed Clara source before advancing the live checkout. Always retry
+# at boot, including when a previous build/install failed at the same revision.
+# Other components retain their existing update policy below.
+echo "--- [$(date +%T)] rebuild Clara ---"
+if cexec '
+set -euo pipefail
+export PATH="$HOME/.local/lib/clara-node-v24.22.2/bin:$PATH"
+cd ~/clara
+test "$(git branch --show-current)" = main
+git diff --quiet
+git diff --cached --quiet
+git fetch --quiet origin main
+revision=$(git rev-parse origin/main)
+git merge-base --is-ancestor HEAD "$revision"
+live=$PWD
+mkdir -p "$HOME/.cache"
+checkout=$(mktemp -d "$HOME/.cache/clara-update-XXXXXX")
+git worktree add --detach "$checkout" "$revision"
+trap '\''git -C "$live" worktree remove "$checkout"'\'' EXIT
+cd "$checkout"
+npm ci --include=dev
+bash scripts/build.sh all
+cargo build --release --manifest-path apps/url-summarizer/Cargo.toml --target-dir "$live/apps/url-summarizer/target"
+git diff HEAD --quiet
+cd "$live"
+git diff --quiet
+git diff --cached --quiet
+test "$(git branch --show-current)" = main
+git merge --ff-only "$revision"
+bash scripts/build.sh install "$checkout"
+install -m 0755 apps/url-summarizer/target/release/clara-url-summarizer "$HOME/.clara-url-summarizer/bin/.clara-url-summarizer-install"
+mv -f "$HOME/.clara-url-summarizer/bin/.clara-url-summarizer-install" "$HOME/.clara-url-summarizer/bin/clara-url-summarizer"
+'; then
+	echo '[Clara] build/install OK'
+else
+	echo '[Clara] update/build/install FAILED; boot will retry without resetting local work'
+fi
 
 component llama.cpp master "llama.cpp" \
 	'cd ~/llama.cpp && cmake --build build -j --config Release'

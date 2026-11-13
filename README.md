@@ -2,13 +2,17 @@
 
 Clara is a self-hosted personal assistant with streaming chat, tools, semantic memory,
 calendar events, todos, governed automations, voice, images, email, and a thin Android web wrapper.
-The Go application serves the native HTML/Alpine UI and owns public APIs. The private TypeScript runtime retains execution and background services. The web
+The Go application serves the native HTML/Alpine UI and owns public APIs,
+application policy and background services. A retained Go executor owns physical
+processes and accepted results across application restarts. The web
 interface provides chat and administration; the Kotlin Android shell displays the same server-hosted UI through the existing tunnel.
 
 ## Start locally
 
-Use Node.js 24 LTS and npm. Builds and development also require Go 1.27+
-for Clara’s native packages, including command execution and interactive terminals.
+Builds need Go 1.27+, Bash, GNU coreutils with `mv --exchange --no-copy`, and
+`flock`. Node.js 24 LTS and npm build browser assets and run development/test
+tooling. The running application needs its built binaries and assets, not Node,
+npm, node_modules or a Go installation. See [native dependencies](docs/development.md#requirements).
 Run commands from the repository root.
 
 ```sh
@@ -16,17 +20,22 @@ npm ci
 npm run dev
 ```
 
-Development runs Hono on port 3000 and the web UI at
-<http://localhost:5174/app/overview>. To build and start the standalone backend:
+Development runs the Go application at its configured address, normally
+<http://localhost:3000/app/overview>, with the browser asset watcher.
+To build and start the application:
 
 ```sh
-npm run build
-npm start
+bash scripts/build.sh all
+.bin/core --run
 ```
 
 The backend starts the API and serves the built web app at
 <http://localhost:3000/app/overview>. `npm run server:start` is an alias for the
-same entry point. No terminal session or graphical desktop is required.
+same native entry point; `npm run build` is a convenience alias for the complete
+build above. No terminal session or graphical desktop is required.
+
+For native-only rebuilds, use `bash scripts/build.sh native` (or `core`, `songya`,
+`audio`, `calendar`, `playbooks`). These commands need no Node/npm installation.
 
 In Settings, configure an OpenAI-compatible LLM endpoint and select a model.
 Clara defaults to `http://localhost:8080/v1` but does not download or launch a chat
@@ -59,7 +68,6 @@ Ogg Opus and their filenames simplified; the recorded performances are intact.
 
 ```sh
 npm run docs:check
-npm run check
 npm run check
 npm run lint
 npm test

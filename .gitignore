@@ -7,6 +7,7 @@ node_modules
 /build
 apps/*/dist
 /apps/clara-ui/web/generated/
+/apps/clara-ui/web/.build-assets/
 target
 apps/*/target
 

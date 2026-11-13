@@ -121,7 +121,8 @@ launcher supervises the retained Go execution owner. HTML edits appear on refres
 native browser modules rebuild automatically. Run `npm run core:build` after Go
 changes; the development launcher observes the rebuilt binary.
 
-Production uses `npm run build && npm start`. The build ships the native assets
+Production uses `bash scripts/build.sh all && .bin/core --run` (the npm aliases
+remain conveniences). The build ships the native assets
 and templates alongside the native Core and retained execution binaries. Existing
 `/app/*` URLs redirect to native destinations. There is no React application or
 separate frontend development server.

@@ -257,12 +257,14 @@ restart keeps the retained executor alive. Native admission and application
 drain finish accepted parents and publication before either role is replaced.
 The Node host, its proxy and its service unit are removed.
 
-Build with `npm run core:build`; check with `npm run core:check`.
+Build with `bash scripts/build.sh core` from the repository root;
+`npm run core:build` remains an alias. Check with `npm run core:check`.
 
 The production entry holds an exclusive claim on the existing Clara directory.
 The native `.bin/clara-configure` operator command shares the running settings
 owner, or takes the same claim for an offline edit. It never falls back after an
-uncertain request. `npm run core:build` builds both executables.
+uncertain request. The Core build also produces the `.bin/clara-soul` operator
+command; all three executables share the native application owners.
 
 Media queries, streamed publication and codec processing share one `media.Owner`.
 The native media tool callbacks use that owner for validation and result

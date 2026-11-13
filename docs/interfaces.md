@@ -6,7 +6,7 @@ See [architecture](architecture.md), [API](api.md), and the
 
 ## Standalone backend
 
-`npm run build && npm start` starts the API, background services, and built web
+`bash scripts/build.sh all && .bin/core --run` builds and starts the API, background services, and web
 assets without a graphical session or interactive stdin. `npm run server:start`
 uses the same entry point. The [Core service](../systemd/clara.service) runs on the host; the retained native
 executor runs in the `clara` toolbox independently of either client. See [operations](operations.md).

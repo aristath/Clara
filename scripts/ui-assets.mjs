@@ -4,11 +4,16 @@ import { writeFirebaseConfig } from "./firebase-config.ts"
 
 const root = resolve(import.meta.dirname, "..")
 writeFirebaseConfig(root)
+const outputIndex = process.argv.indexOf("--out-dir")
+if (outputIndex !== -1 && !process.argv[outputIndex + 1]) throw new Error("--out-dir requires a directory")
+const watching = process.argv.includes("--watch")
 await build({
 	configFile: false,
 	build: {
-		outDir: resolve(root, "apps/clara-ui/web/generated"),
-		watch: process.argv.includes("--watch") ? {} : undefined,
+		outDir:
+			outputIndex === -1 ? resolve(root, "apps/clara-ui/web/generated") : resolve(process.argv[outputIndex + 1]),
+		emptyOutDir: !watching,
+		watch: watching ? {} : undefined,
 		lib: {
 			entry: {
 				client: resolve(root, "apps/clara-ui/client.js"),

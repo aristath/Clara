@@ -11,6 +11,7 @@ export default defineConfig({
 		},
 	},
 	ssr: {
+		// Vitest's Node environment uses jsdom; this is not a backend bundle.
 		external: ["jsdom"],
 	},
 })

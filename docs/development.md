@@ -8,10 +8,19 @@ Rust have their own build systems.
 
 Use Node.js 24 LTS with npm for browser asset builds and development/test tooling. Install locked dependencies with `npm ci`.
 
+Native builds use `bash scripts/build.sh native` directly, without Node or npm.
+The build entry needs Bash, Go, `flock` and GNU coreutils supporting
+`mv --exchange --no-copy`. The complete build (`bash scripts/build.sh all`) also
+builds browser assets. Its npm aliases delegate to the same entry.
+Install build/test dependencies with `npm ci --include=dev` when the environment
+would otherwise omit development dependencies. Root `jsdom`, `playwright-core`
+and `ws` are test tooling; the UI workspace retains its bundled browser libraries.
+
 No Node engine pin is currently declared in `package.json`.
 
 Go 1.27+ builds Songya from the revision pinned in [tools/go.mod](../tools/go.mod).
-`npm run songya:build` produces `.bin/songya-mcp` and `.bin/songya-query` with CGO
+`bash scripts/build.sh songya` produces `.bin/songya-mcp`, `.bin/songya-query`
+and `.bin/songya-web` with CGO
 disabled. Development, production builds and npm unit/coverage tests build these
 tools first. The deployed runtime needs the binaries alongside the Clara checkout,
 not a Go installation. See [memory integration](markdown-memory-engine.md).
@@ -65,15 +74,25 @@ must not use installed state. Native fixtures compose the real Go application
 with disposable configuration and controlled providers. Node tooling does not host
 application APIs, callbacks or supervisors.
 
-`npm run core:build` builds the Go application and `.bin/clara-configure` operator
+`bash scripts/build.sh core` builds the Go application, `.bin/clara-configure`
+and `.bin/clara-soul` operator
 command. Settings, identity, instructions, workspace files, agenda and cooking
 are linked into Core; their package check commands run native race tests and vet.
 
-`npm run build` builds native packages, Go application binaries and browser
-assets. `npm start` and `npm run server:start` run `.bin/core --run` without
+`bash scripts/build.sh all` builds native packages, Go application binaries and
+browser assets. `npm run build` delegates to it. Run `.bin/core --run` directly;
+`npm start` and `npm run server:start` are convenience aliases without
 watchers. The public address remains in `server.hostname`/`port`; private owner
 clients use `~/.clara/core.sock` and `~/.clara/execution.sock`.
 Go serves native pages and assets directly; there is no backend Node bundle.
+
+Builds finish selected binaries and browser assets in disposable output before
+publication. Failed compilation/bundling preserves the published installation.
+The builder serializes publication and exchanges complete browser directories;
+binary files are individually renamed so a surviving executor retains its
+original executable path. `bash scripts/build.sh install /completed/checkout`
+installs the nine native binaries and complete browser assets without invoking
+build tools. It is used by the boot updater after its committed build succeeds.
 
 ## Verification commands
 

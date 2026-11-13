@@ -29,8 +29,8 @@ are served by Go. Inference and auxiliary services have independent lifecycles.
   shared resource leases, cancellation and canonical settlement. A dormant
   continuation notice remains protected history without blocking an idle drain.
 
-`npm start` and `npm run server:start` invoke the [native launcher](../packages/core/launcher.go)
-with `--run`. It recovers Core and executor independently. During full shutdown,
+`.bin/core --run` invokes the [native launcher](../packages/core/launcher.go).
+The npm start aliases are conveniences. It recovers Core and executor independently. During full shutdown,
 public admission closes, accepted work settles while both owners remain alive,
 then Core stops before the executor. Development `--watch` replaces only Core
 when its binary changes. Development `--dev` also owns the existing browser

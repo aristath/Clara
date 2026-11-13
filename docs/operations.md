@@ -30,7 +30,7 @@ uses the same ordering. Dormant continuation notices remain canonical pending
 history but do not count as active execution; damaged inventories still prevent
 a safe handover.
 
-`npm start` runs `.bin/core --run`, whose native supervisor recovers each role
+`.bin/core --run` uses the native supervisor to recover each role
 independently. Production uses the two units instead. Node24 remains browser
 asset/build/test tooling; it is not an application runtime requirement.
 
@@ -38,11 +38,22 @@ asset/build/test tooling; it is not an application runtime requirement.
 `~/self-update.sh`, whose tracked template is
 [scripts/clarabox-self-update.sh](../scripts/clarabox-self-update.sh). It refreshes
 app repositories and builds them before the dependent stack starts. Its update
-path includes hard resets and best-effort component builds; don't run it as a
+path retains best-effort updates for independent components; don't run it as a
 read-only diagnostic or assume its completion proves every build succeeded.
-The Clara build selects the installed Node24 executable before `npm ci`; the
+Clara alone builds fetched committed main in a disposable worktree before
+fast-forwarding the live checkout and installing complete artifacts. Local
+tracked edits and other branches are preserved. Every boot retries Clara's
+build/install, including after a failure at an unchanged revision. Independent
+component update policies remain unchanged.
+The Clara build selects the installed Node24 executable before `npm ci --include=dev`; the
 toolbox default Node may be older than Clara supports. Toolbox initialization can stop containers, so the unit orders independent
 Search/tunnel services after it.
+
+Core runs on the host and physical execution stays in the existing toolbox.
+Both require ICU 78; media/audio helpers retain FFmpeg and PulseAudio-compatible
+tools. Node/npm belong to asset building and tooling, not application startup.
+Do not recreate the toolbox or remove runtimes used by independent services
+merely to remove Clara's old Node application requirements.
 
 URL summarizer, Firefox MCP, browser search, inference router, CPU ASR, and image/TTS
 have independent services. Some units belong to separately installed repositories;
@@ -147,8 +158,9 @@ Login with the normal client or load the service credential inside a local probe
 do not copy tokens into command arguments or documentation. Router control and
 model loading belong to the inference service, not Core.
 
-For native-module errors, compare Node in the toolbox with the Node that installed
-`node_modules`. For silent host audio, inspect selected input/output and use
+For browser build/tooling errors, use the supported Node24 toolchain and locked
+dependencies. Native application startup needs built artifacts and its native
+runtime libraries. For silent host audio, inspect selected input/output and use
 [voice](voice.md) / [Jabra recovery](breathing.md#jabra-speak-510-output-recovery).
 
 ## Build and activate an authorized release
@@ -158,10 +170,11 @@ same toolbox and runtime environment that will execute the app:
 
 ```sh
 podman exec --user aristath --env HOME=/var/home/aristath \
-  -w /var/home/aristath/clara clara bash -lc 'npm run build'
+  -w /var/home/aristath/clara clara bash -lc \
+  'export PATH="$HOME/.local/lib/clara-node-v24.22.2/bin:$PATH"; bash scripts/build.sh all'
 ```
 
-If dependency manifests changed, install the locked dependencies with `npm ci`
+If dependency manifests changed, install the locked build dependencies with `npm ci --include=dev`
 in that same container before building. Complete the [development gate](development.md)
 before activation. Account for
 active chat/queue/model/audio work before restarting. Include private
