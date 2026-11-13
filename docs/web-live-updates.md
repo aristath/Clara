@@ -14,8 +14,7 @@ Sending, steering, stopping, history edits, and other actions retain their HTTP
 APIs. Finite playbook run receipts require the explicit `X-Clara-Run-Receipt: 1`
 opt-in; a generic JSON Accept header does not change legacy streaming responses.
 Existing HTTP chat streams, activity SSE, and audio SSE remain compatible for
-external consumers. Terminal sockets have their own route through the same
-same-origin, cookie-authenticated upgrade router. Shared Clara playbook execution remains
+external consumers. Terminal sockets have their own route through the same-origin, cookie-authenticated upgrade router. Shared Clara playbook execution remains
 visible to profiles; caller-scoped live output is restricted to its owner/initiator.
 
 ## Protocol reference
@@ -63,7 +62,7 @@ needs reconciliation; `error` reports a subscription failure.
 
 The full frame types are in [the shared live protocol](../apps/clara-ui/src/browser/live.js).
 Server handling is in [live_socket.go](../packages/core/domains/live_socket.go), and the web client owns
-reconnect/acknowledgements in [live-client.ts](../apps/clara-ui/src/live-client.js).
+reconnect/acknowledgements in [live-client.js](../apps/clara-ui/src/live-client.js).
 
 ## Delivery and recovery
 

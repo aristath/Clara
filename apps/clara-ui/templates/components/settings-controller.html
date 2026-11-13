@@ -190,12 +190,7 @@
 					}
 				}
 				window.addEventListener("beforeunload", this.unload)
-				this.authTimer = setInterval(() => {
-					if (this.profile && document.visibilityState === "visible")
-						void access.authorize().catch((error) => {
-							if (!access.scopeError(error)) this.error = error.message
-						})
-				}, 5000)
+
 				this.deviceTimer = setInterval(() => {
 					if (this.profile && document.visibilityState === "visible" && this.tab === "runtime")
 						void this.loadAudio()
@@ -209,7 +204,6 @@
 			destroy() {
 				this.persist()
 				this.version++
-				clearInterval(this.authTimer)
 				clearInterval(this.deviceTimer)
 				clearInterval(this.voiceTimer)
 				for (const event of ["focus", "online", "clara-authenticated"])

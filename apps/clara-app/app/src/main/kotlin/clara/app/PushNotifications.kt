@@ -40,21 +40,23 @@ object PushNotifications {
         check(prefs.edit().putString("id", id).commit())
         return id
     }
-    fun enable(context: Context) {
+    @Synchronized fun resetBinding(context: Context) {
+        val prefs = preferences(context)
+        check(prefs.edit().remove("binding").putLong("generation", prefs.getLong("generation", 0) + 1).commit())
+    }
+    @Synchronized fun enable(context: Context) {
+        resetBinding(context)
         channel(context)
         check(preferences(context).edit().putBoolean("enabled", true).commit())
         FirebaseMessaging.getInstance().isAutoInitEnabled = true
         enqueue(context)
     }
-    fun disable(context: Context) {
+    @Synchronized fun disable(context: Context) {
+        resetBinding(context)
         check(preferences(context).edit().putBoolean("enabled", false).commit())
         FirebaseMessaging.getInstance().isAutoInitEnabled = false
         NotificationManagerCompat.from(context).cancelAll()
         enqueue(context)
-    }
-    fun unpair(context: Context) {
-        disable(context)
-        check(preferences(context).edit().remove("binding").commit())
     }
     fun enqueue(context: Context) {
         val work = OneTimeWorkRequestBuilder<PushRegistrationWorker>()

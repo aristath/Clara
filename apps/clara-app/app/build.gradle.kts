@@ -35,7 +35,7 @@ val hasReleaseSigning =
 android {
     namespace = "clara.app"
     compileSdk = 36
-    defaultConfig { applicationId = "clara.app"; minSdk = 26; targetSdk = 36; versionCode = 26110101; versionName = "2026.11.1.1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "clara.app"; minSdk = 26; targetSdk = 36; versionCode = 26111301; versionName = "2026.11.13.1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     signingConfigs { if (hasReleaseSigning) { create("release") { storeFile = releaseStoreFile; storePassword = releaseStorePassword; keyAlias = releaseKeyAlias; keyPassword = releaseKeyPassword; enableV1Signing = true; enableV2Signing = true; enableV3Signing = true } } }
     buildTypes { release { if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release"); isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

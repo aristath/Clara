@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -35,7 +36,34 @@ if ready.exists():
     parser.error("Fixture directory is already in use; stop the previous fixture first")
 stop.unlink(missing_ok=True)
 log_path = fixture / "server.log"
-with log_path.open("w") as log:
+
+
+@contextmanager
+def wrapper_configuration():
+    path = root / ".test-config.json"
+    original = path.read_bytes() if path.exists() else None
+    config = json.loads(original) if original is not None else {}
+    if config.get("wrapperFixtureDirectory"):
+        raise RuntimeError("Another wrapper fixture is configured in this checkout")
+    configured = (
+        json.dumps({**config, "wrapperFixtureDirectory": str(fixture)}, indent=2) + "\n"
+    ).encode()
+    path.write_bytes(configured)
+    try:
+        yield
+    finally:
+        if path.read_bytes() != configured:
+            raise RuntimeError(
+                "Test configuration changed concurrently; preserve it and reconcile "
+                "the wrapper fixture field"
+            )
+        if original is None:
+            path.unlink()
+        else:
+            path.write_bytes(original)
+
+
+with wrapper_configuration(), log_path.open("w") as log:
     server = subprocess.Popen(
         [
             "npx",
@@ -46,7 +74,6 @@ with log_path.open("w") as log:
             "src/server/mobile-web.e2e.ts",
         ],
         cwd=root,
-        env={**os.environ, "CLARA_WRAPPER_FIXTURE_DIRECTORY": str(fixture)},
         stdout=log,
         stderr=subprocess.STDOUT,
     )
@@ -74,12 +101,11 @@ with log_path.open("w") as log:
             "clara.app.WrapperAcceptanceTest#d_serverRevocationAndExplicitNativeUnpair",
             "clara.app.WrapperAcceptanceTest#e_nativeTlsHandoffWithoutCameraFixture",
             "clara.app.WrapperAcceptanceTest#f_webHistoryAndRotationKeepThePairedOrigin",
+            "clara.app.WrapperAcceptanceTest#g_coldNotificationIntentOpensTheSavedNativeConversation",
+            "clara.app.WrapperAcceptanceTest#h_oldRegistrationReplyCannotRestoreThePreviousPairingBinding",
         ]:
             if "#b_" in method:
                 subprocess.run([*adb, "shell", "am", "force-stop", "clara.app"], check=True)
-                subprocess.run(
-                    [*adb, "shell", "am", "start", "-n", "clara.app/.MainActivity"], check=True
-                )
             result = subprocess.run(
                 [
                     *adb,

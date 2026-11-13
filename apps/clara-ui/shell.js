@@ -62,7 +62,7 @@ export function installNativeShell(Alpine) {
 				[...this.primary, ...this.more]
 					.map((item) => item.to)
 					.concat(settingsSections.map((section) => section.href))
-					.concat(["/more", "/sessions", "/archive", "/artifacts", "/settings"]),
+					.concat(["/more", "/runs", "/sessions", "/archive", "/artifacts", "/settings"]),
 				{
 					loading: (value) => {
 						this.navigating = value

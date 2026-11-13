@@ -355,6 +355,7 @@
 			}
 		},
 		setSection(section) {
+			clearTimeout(this.searchTimer)
 			this.section = section
 			this.cancelDrag()
 			if (section === "archived") void this.loadArchive()

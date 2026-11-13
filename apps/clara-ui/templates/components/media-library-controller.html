@@ -66,7 +66,6 @@
 			unsub: [],
 			timer: null,
 			jobsTimer: null,
-			authTimer: null,
 			mediaKind,
 			downloadUrl,
 			mediaOriginLabel,
@@ -356,21 +355,14 @@
 				this.jobsTimer = setInterval(() => {
 					if (document.visibilityState === "visible" && this.activeCount) void this.loadJobs()
 				}, 1500)
-				this.authTimer = setInterval(async () => {
-					if (this.profile && document.visibilityState === "visible")
-						try {
-							await this.authorized()
-						} catch (error) {
-							if (!this.scopeError(error)) this.error = error.message
-						}
-				}, 5000)
+
 				void this.load()
 			},
 			destroy() {
 				clearTimeout(this.searchTimer)
 				this.bulkController?.abort()
 				this.version++
-				for (const timer of [this.timer, this.jobsTimer, this.authTimer]) clearInterval(timer)
+				for (const timer of [this.timer, this.jobsTimer]) clearInterval(timer)
 				for (const off of this.unsub) off()
 				for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
 				document.removeEventListener("visibilitychange", this.wake)

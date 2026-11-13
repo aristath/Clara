@@ -85,7 +85,12 @@ export function syncBrowserPush(userId) {
 				{ credentials: "same-origin", cache: "no-store" },
 			)
 				.then(async (response) => {
-					if (response.ok && (await response.json()).active)
+					if (
+						response.ok &&
+						(await response.json()).active &&
+						browserPushEnabled(userId) &&
+						Notification.permission === "granted"
+					)
 						await serviceWorkerRegistration.showNotification("Clara", {
 							body: "You have a new notification in Clara.",
 							tag: data.tag,

@@ -52,16 +52,16 @@ opaque observations; see [operations](operations.md) and the
   for sessions, messages, queues, read state, privacy, search and durable recovery.
   [Native live runs](../packages/conversations/live_runs.go) owns registration,
   batching, steering and run subscriptions through the same conversation writer.
-  [Chat execution](../src/lib/server/chat) retains orchestration and physical model
-  handles; its state and storage callers use the Go owners.
+  [Native chat execution](../packages/core/domains/chat_execution.go) owns orchestration;
+  the retained Go executor preserves physical model handles and outcomes.
 - [subconscious inspection](../src/lib/server/subconscious): authenticated read-only views
   of private sessions. Go conversations selects stored data and owns unlock grants; the execution host
   supplies transient request metadata; Go Core composes stored and live projections.
-- [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
+- [Native tools](../packages/core/domains/tool_registry.go): model schemas and wrappers around domain services.
 - [instructions](../src/lib/server/instructions): Node callers of the Go application.
   [Go instructions](../packages/instructions) owns agents, skills, frontmatter,
   editing, overlays and discovery caching; Go Core renders application prompts.
-- [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
+- [Go responses](../packages/llm-response): model-facing strings, provider tool loops, repeat/rate-limit guards.
 - [integrations](../src/lib/server/integrations): remaining LLM/MCP, shell and image adapters.
   [Go MCP client](../packages/mcp-client) owns MCP sessions, transport I/O,
   discovery, connection leases and reconnection. Core supplies configuration,
@@ -220,8 +220,8 @@ are indexed separately as history, not current runtime specifications.
 checkpoints and run records. Its `javascript` package evaluates editable scripts
 and helper modules. Go Core owns the callbacks; the existing physical-call host
 retains each VM process across Core replacement so script-local state and raw
-filesystem effects are not replayed. `src/lib/server/playbooks/` retains the queue
-supervisor and data/transport adapters.
+filesystem effects are not replayed. The [native queue](../packages/core/domains/playbook_queue.go)
+supervises execution; remaining TS callers are test/operator facades.
 Playbooks and their run history use server-owned `playbook-runtime/` files and the
 Playbooks permission profile. They are distinct
 from user-owned automation rules and the tool-job/worker runtime; playbooks have

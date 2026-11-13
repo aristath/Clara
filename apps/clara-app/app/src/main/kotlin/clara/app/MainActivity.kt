@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var credentials: Credentials? = null
     @Volatile private var web: WebView? = null
     private var scanner: CameraScanner? = null
+    private var credentialsUnavailable = false
     private var connecting = false
     @Volatile private var loggingOut = false
     private var lastConnectedAt = 0L
@@ -79,7 +80,7 @@ class MainActivity : ComponentActivity() {
         authentication = Authentication(vault)
         downloads = Downloads(this)
         returnPath = savedInstanceState?.getString("returnPath")
-        if (intent.getBooleanExtra("clara.notification", false)) returnPath = "/app/chat?session=system_notifications"
+        if (intent.getBooleanExtra("clara.notification", false)) returnPath = "/chat?session=system_notifications"
         root = FrameLayout(this)
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -96,19 +97,17 @@ class MainActivity : ComponentActivity() {
                 if (current != null && current.canGoBack()) current.goBack() else finish()
             }
         })
-        val stored = runCatching { vault.load() }
-        credentials = stored.getOrNull()
-        if (stored.isFailure) { vault.clear(); showConnection("Stored credentials are unavailable. Scan a fresh pairing code."); return }
         val incoming = intent?.dataString
         intent?.data = null
+        val restored = restoreCredentials()
         if (incoming != null) acceptPairing(incoming)
-        else if (credentials != null) connect() else showConnection()
+        else if (restored) { if (credentials != null) connect() else showConnection() }
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("clara.notification", false)) {
-            returnPath = "/app/chat?session=system_notifications"
+            returnPath = "/chat?session=system_notifications"
             val target = credentials
             if (target != null && web?.url?.let { target.owns(it) } == true) {
                 web?.loadUrl(target.url(returnPath!!)); returnPath = null
@@ -117,6 +116,15 @@ class MainActivity : ComponentActivity() {
         val incoming = intent.dataString
         intent.data = null
         incoming?.let(::acceptPairing)
+    }
+    private fun restoreCredentials(): Boolean = try {
+        credentials = vault.load()
+        credentialsUnavailable = false
+        true
+    } catch (_: Exception) {
+        credentialsUnavailable = true
+        showConnection("Stored credentials could not be opened. Unlock this device and retry; the pairing is retained.")
+        false
     }
     private fun showConnection(message: String = "Scan the QR code from Clara’s Connect page.") {
         scanner?.close(); scanner = null
@@ -131,8 +139,16 @@ class MainActivity : ComponentActivity() {
         layout.addView(TextView(this).apply { text = message; textSize = 16f; setPadding(0, 24, 0, 24) })
         layout.addView(Button(this).apply {
             setAllCaps(false)
-            text = if (credentials == null) "Scan pairing code" else "Retry connection"
-            setOnClickListener { if (credentials == null) scan() else connect() }
+            text = if (credentials == null && !credentialsUnavailable) "Scan pairing code" else "Retry connection"
+            setOnClickListener {
+                if (credentialsUnavailable) {
+                    if (restoreCredentials()) { if (credentials == null) showConnection() else connect() }
+                } else if (credentials == null) scan() else connect()
+            }
+        })
+        if (credentialsUnavailable) layout.addView(Button(this).apply {
+            text = "Scan a new pairing code"
+            setOnClickListener { scan() }
         })
         if (credentials != null) layout.addView(Button(this).apply {
             setAllCaps(false)
@@ -174,8 +190,12 @@ class MainActivity : ComponentActivity() {
             try {
                 val handoff = withContext(Dispatchers.IO) { authentication.connect(target, pairing) }
                 if (pairing != null) { clearWebSession(); if (credentials != null && credentials?.origin != target.origin) vault.clear(); returnPath = null }
-                vault.save(target)
+                synchronized(PushNotifications) {
+                    if (pairing != null) PushNotifications.resetBinding(this@MainActivity)
+                    vault.save(target)
+                }
                 credentials = target
+                credentialsUnavailable = false
                 if (PushNotifications.preferences(this@MainActivity).getBoolean("enabled", false)) PushNotifications.enqueue(this@MainActivity)
                 val browser = browser()
                 root.removeAllViews()
@@ -228,9 +248,10 @@ class MainActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (web !== view) return
                     CookieManager.getInstance().flush()
-                    if (credentials?.owns(url) == true && Uri.parse(url).path == "/app/chat") {
+                    if (credentials?.owns(url) == true && Uri.parse(url).path in listOf("/chat", "/app/chat")) {
                         val path = returnPath; returnPath = null
-                        if (path != null && path.startsWith("/app/") && path != "/app/chat") view.loadUrl(requireNotNull(credentials).url(path))
+                        if (path != null && path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/api/") && requireNotNull(credentials).url(path) != url)
+                            view.loadUrl(requireNotNull(credentials).url(path))
                     }
                 }
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
@@ -346,8 +367,9 @@ class MainActivity : ComponentActivity() {
         web?.clearHistory()
     }
     private suspend fun clearPairing() {
-        PushNotifications.unpair(this)
+        PushNotifications.disable(this)
         credentials = null
+        credentialsUnavailable = false
         vault.clear()
         web?.stopLoading()
         clearWebSession()

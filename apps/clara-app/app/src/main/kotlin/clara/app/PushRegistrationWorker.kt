@@ -13,16 +13,30 @@ class PushRegistrationWorker(context: Context, parameters: WorkerParameters) : W
         val context = applicationContext
         val prefs = PushNotifications.preferences(context)
         val vault = DeviceVault(context)
-        val credentials = runCatching { vault.load() }.getOrNull() ?: return Result.success()
+        val (generation, stored) = synchronized(PushNotifications) {
+            prefs.getLong("generation", 0) to runCatching { vault.load() }
+        }
+        if (stored.isFailure) return Result.retry()
+        val credentials = stored.getOrNull() ?: return Result.success()
         return try {
             val enabled = prefs.getBoolean("enabled", false) && PushNotifications.allowed(context)
             val messaging = FirebaseMessaging.getInstance()
             if (!enabled) {
-                check(prefs.edit().putBoolean("enabled", false).commit())
-                messaging.isAutoInitEnabled = false
+                synchronized(PushNotifications) {
+                    if (prefs.getLong("generation", 0) != generation) return Result.success()
+                    check(prefs.edit().putBoolean("enabled", false).commit())
+                    messaging.isAutoInitEnabled = false
+                }
                 Authentication(vault).updatePush(credentials, PushNotifications.id(context), null)
-                Tasks.await(messaging.unregister(), 30, TimeUnit.SECONDS)
-                check(prefs.edit().remove("binding").remove("fid").commit())
+                val unregister = synchronized(PushNotifications) {
+                    if (prefs.getLong("generation", 0) != generation) return Result.success()
+                    messaging.unregister()
+                }
+                Tasks.await(unregister, 30, TimeUnit.SECONDS)
+                synchronized(PushNotifications) {
+                    if (prefs.getLong("generation", 0) == generation)
+                        check(prefs.edit().remove("binding").remove("fid").commit())
+                }
             } else {
                 var fid = prefs.getString("fid", null)
                 if (fid == null) {
@@ -30,13 +44,19 @@ class PushRegistrationWorker(context: Context, parameters: WorkerParameters) : W
                     fid = prefs.getString("fid", null) ?: return Result.retry()
                 }
                 val binding = Authentication(vault).updatePush(credentials, PushNotifications.id(context), fid)
-                if (prefs.getBoolean("enabled", false)) check(prefs.edit().putString("binding", binding).commit())
+                synchronized(PushNotifications) {
+                    if (prefs.getLong("generation", 0) == generation && prefs.getBoolean("enabled", false))
+                        check(prefs.edit().putString("binding", binding).commit())
+                }
             }
             Result.success()
         } catch (_: DeviceRevoked) {
-            FirebaseMessaging.getInstance().isAutoInitEnabled = false
-            androidx.core.app.NotificationManagerCompat.from(context).cancelAll()
-            check(prefs.edit().putBoolean("enabled", false).remove("binding").remove("fid").commit())
+            synchronized(PushNotifications) {
+                if (prefs.getLong("generation", 0) != generation) return Result.success()
+                FirebaseMessaging.getInstance().isAutoInitEnabled = false
+                androidx.core.app.NotificationManagerCompat.from(context).cancelAll()
+                check(prefs.edit().putBoolean("enabled", false).remove("binding").remove("fid").commit())
+            }
             Result.success()
         } catch (_: Exception) { Result.retry() }
     }

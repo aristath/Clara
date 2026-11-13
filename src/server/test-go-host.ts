@@ -24,6 +24,7 @@ export async function startTestGoHost(
 	const home = dirname(claraDirectory)
 	mkdirSync(join(directory, "data"))
 	mkdirSync(join(directory, "apps"))
+	cpSync(join(appRoot(), "package.json"), join(directory, "package.json"))
 	symlinkSync(join(appRoot(), "apps/clara-ui"), join(directory, "apps/clara-ui"), "dir")
 	for (const name of [
 		"agents",
@@ -31,6 +32,7 @@ export async function startTestGoHost(
 		"tools",
 		"playbooks",
 		"audio.json",
+		"female-sounds",
 		"calendar.json",
 		"cooking.json",
 		"llm-strings.json",

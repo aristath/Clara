@@ -63,7 +63,6 @@
 			uploads: [],
 			uploadJournal: [],
 			uploadJournalBlocked: false,
-			authPoll: null,
 			formatFileDate,
 			formatFileSize,
 			editorLanguageForPath,
@@ -116,14 +115,7 @@
 				}
 				for (const event of ["focus", "online"]) window.addEventListener(event, this.wake)
 				document.addEventListener("visibilitychange", this.wake)
-				this.authPoll = setInterval(async () => {
-					if (this.profile && document.visibilityState === "visible")
-						try {
-							await this.authorized()
-						} catch (error) {
-							if (!this.scopeError(error)) this.error = error.message
-						}
-				}, 5000)
+
 				this.recover = live.subscribeReset(this.wake)
 				void this.load("")
 			},
@@ -132,7 +124,6 @@
 				this.recover?.()
 				this.version++
 				this.selectionVersion++
-				clearInterval(this.authPoll)
 				for (const event of ["focus", "online"]) window.removeEventListener(event, this.wake)
 				document.removeEventListener("visibilitychange", this.wake)
 			},

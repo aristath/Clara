@@ -53,7 +53,10 @@ optical pairing, profile isolation, process persistence, expiry renewal, recover
 selected uploads, HTTP/blob exports, logout, revocation, unpairing, browser history
 and activity recreation. Local browser tests also exercise the actual website,
 chat streaming and authenticated WebSocket revocation. No production server or
-tunnel is used. Debug fixture trust is absent from the release APK.
+tunnel is used. The runner temporarily selects its fixture through the existing
+`.test-config.json` and restores the original bytes afterwards; run it separately
+from other browser checks in that checkout. Debug fixture trust is absent from
+the release APK.
 
 If the emulator crashes before ADB starts, use an isolated compatible Linux
 userspace with `/dev/kvm`, host networking, a read-only SDK, and only the disposable

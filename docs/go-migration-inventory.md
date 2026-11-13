@@ -8,6 +8,11 @@ normalization, permission/exposure decisions, model rules and canonical sound
 save confirmation. Passive declarations and TypeScript test/operator/native
 clients retain only their current tooling roles; M7 tracks their remaining work.
 
+Current M6.5 integration work is recorded in the
+[native UI boundary and verification map](go-ui-integration-handoff.md), including
+browser workers, third-party browser libraries and Android platform handoffs.
+Its release status remains tracked in the roadmap.
+
 ## M5.10 runtime ownership update
 
 The native lifecycle work removes the Node application entry, startup/shutdown

@@ -123,3 +123,29 @@ it("checks the current session before displaying a foreground push and stops aft
 	expect(browserPushEnabled("one")).toBe(false)
 	expect(mocks.unregister).toHaveBeenCalledOnce()
 })
+
+it("does not display a delayed foreground alert after notifications were disabled", async () => {
+	await enableBrowserPush("one")
+	let release: (value: Response) => void
+	fetcher.mockImplementation((path) =>
+		path.includes("?id=")
+			? new Promise<Response>((resolve) => (release = resolve))
+			: Promise.resolve(new Response(JSON.stringify({ ok: true }))),
+	)
+	mocks.message?.({ data: { id: "id", binding: "current", tag: "delayed" } })
+	await disableBrowserPush("one")
+	release!(new Response(JSON.stringify({ active: true })))
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	expect(mocks.show).not.toHaveBeenCalled()
+})
+
+it("does not display a delayed foreground alert after browser permission was revoked", async () => {
+	await enableBrowserPush("one")
+	let release: (value: Response) => void
+	fetcher.mockImplementation(() => new Promise<Response>((resolve) => (release = resolve)))
+	mocks.message?.({ data: { id: "id", binding: "current", tag: "revoked" } })
+	vi.stubGlobal("Notification", { permission: "denied" })
+	release!(new Response(JSON.stringify({ active: true })))
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	expect(mocks.show).not.toHaveBeenCalled()
+})

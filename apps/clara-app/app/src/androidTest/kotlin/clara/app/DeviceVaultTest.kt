@@ -46,4 +46,20 @@ class DeviceVaultTest {
                 (it.name == "com.google.firebase.iid.FirebaseInstanceIdReceiver" && it.permission == "com.google.android.c2dm.permission.SEND")
         })
     }
+    @Test fun unavailableKeyRetainsPairingMetadataAndOffersRetry() {
+        val preferences=context.getSharedPreferences("wrapper",0)
+        val origin="https://temporarily-unavailable-fixture.invalid"
+        assertTrue(preferences.edit().putString("origin",origin).commit())
+        androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val device=androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Retry connection")),10000))
+            assertEquals(origin,preferences.getString("origin",null))
+            device.findObject(androidx.test.uiautomator.By.text("Retry connection")).click()
+            assertEquals(origin,preferences.getString("origin",null))
+            scenario.recreate()
+            assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Retry connection")),10000))
+            assertEquals(origin,preferences.getString("origin",null))
+        }
+        assertTrue(preferences.edit().clear().commit())
+    }
 }

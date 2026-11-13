@@ -54,6 +54,7 @@ current feature guide and inspect the actual operation's result.
 - [Remaining domain clients handoff](go-remaining-domains-handoff.md) — M5.9 ownership, recovery and validation status.
 - [Native application lifecycle](go-lifecycle-handoff.md): service startup, codecs, safe drain and two-role supervision.
 - [Browser policy and shared-code retirement](go-browser-policy-handoff.md)
+- [Native UI integration](go-ui-integration-handoff.md)
 - [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
 - [Current test policy](development.md#test-isolation) — behavioral tests, controlled providers, and verification.
 - [Development](development.md) — builds, checks, tests, and Android workflow.

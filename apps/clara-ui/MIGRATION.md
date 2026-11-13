@@ -5,8 +5,9 @@
 The completed native UI replaces the React application. The Go Core serves the
 native templates and assets through `apps/clara-ui/handler.go` inside its existing
 authenticated application. `/app/*` links redirect to the corresponding native
-pages. There is one public application listener; Node retains the execution and
-API capabilities that have not yet moved to Go.
+pages. There is one public application listener; native Core and the retained
+Go executor own application APIs and execution. See the
+[current integration handoff](../../docs/go-ui-integration-handoff.md).
 
 The React workspace, dependencies, entry points, static server and component-only
 tests have been removed. Retained browser helpers and their tests now live in
@@ -17,7 +18,7 @@ terminal, desktop, mobile and Go-host checks.
 The sections below record the feature migration and its predecessor reviews.
 References to React components, the former UI branch or the standalone preview
 are historical. They do not indicate a second shipped UI or completion of the
-remaining backend Go/WASM migration.
+remaining integration and operational cleanup milestones.
 
 | Item            | State                 | Parity and review evidence                                                                                                                                                 |
 | --------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

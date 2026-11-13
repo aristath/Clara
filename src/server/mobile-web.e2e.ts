@@ -20,6 +20,8 @@ let directory: string, origin: string, core: ServerType, tls: HttpsServer, brows
 let gateway: { port: number }
 let successfulProofs = 0
 let unavailable = false
+let holdPush = false
+const pushReplies: { binding: string; release: () => void }[] = []
 let clock = 0
 const fixtureDirectory = testConfig.wrapperFixtureDirectory
 const contexts: BrowserContext[] = []
@@ -51,7 +53,7 @@ beforeAll(async () => {
 	const { serve, advanceTestClock } = await import("./test-server")
 
 	const wrapperFileFixture = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wrapper file fixture</title>
- <h1>Selected file handoffs</h1><input id="file" type="file" accept="text/plain"><button id="upload">Upload selected file</button><p id="result"></p>
+ <h1>Selected file handoffs</h1><label for="file">Choose fixture file</label><input id="file" type="file" accept="text/plain" aria-label="Choose fixture file"><button id="upload">Upload selected file</button><p id="result"></p>
  <a href="/wrapper-file-test/download" download>Save HTTP file</a><button id="blob">Save JSON export</button><button id="logout">Log out of Clara</button>
  <script>
  document.querySelector('#upload').onclick=async()=>{const data=new FormData();data.set('file',document.querySelector('#file').files[0]);const response=await fetch('/api/assets',{method:'POST',body:data});const saved=await response.json();document.querySelector('#result').textContent=response.ok?'Uploaded '+saved.filename:'Upload failed';};
@@ -113,15 +115,12 @@ beforeAll(async () => {
 					}
 					if (url.pathname === "/__fixture/revoke") {
 						const user = url.searchParams.get("user") ?? "user-1"
-						const owned = (await (
-							await fetch(coreUrl + "/api/mobile/devices", { headers: service(user) })
-						).json()) as { id: number }[]
-						for (const device of owned)
-							await fetch(coreUrl + `/api/mobile/devices/${device.id}/revoke`, {
-								method: "POST",
-								headers: service(user),
-							})
-						res.end(JSON.stringify({ revoked: owned.length }))
+						const revoked = await fetch(coreUrl + "/api/mobile/devices", {
+							method: "POST",
+							headers: service(user),
+						})
+						if (!revoked.ok) throw new Error("Native device revocation failed")
+						res.end(await revoked.text())
 						return
 					}
 					if (url.pathname === "/__fixture/auth-count") {
@@ -138,6 +137,17 @@ beforeAll(async () => {
 					if (url.pathname === "/__fixture/availability") {
 						unavailable = url.searchParams.get("online") === "false"
 						res.end("ok")
+						return
+					}
+					if (url.pathname === "/__fixture/push") {
+						const command = url.searchParams.get("command")
+						if (command === "hold") holdPush = true
+						if (command === "release") pushReplies[Number(url.searchParams.get("index"))]?.release()
+						if (command === "stop") {
+							holdPush = false
+							for (const reply of pushReplies) reply.release()
+						}
+						res.end(JSON.stringify({ bindings: pushReplies.map((reply) => reply.binding) }))
 						return
 					}
 					res.writeHead(404)
@@ -160,6 +170,23 @@ beforeAll(async () => {
 					(incoming) => {
 						if (url.pathname === "/api/mobile/authenticate" && incoming.statusCode === 200)
 							successfulProofs++
+						if (holdPush && req.method === "POST" && url.pathname === "/api/push/subscriptions") {
+							// Hold only the reply after the real native owner accepted registration.
+							const chunks: Buffer[] = []
+							incoming.on("data", (chunk: Buffer) => chunks.push(chunk))
+							incoming.on("end", () => {
+								const body = Buffer.concat(chunks)
+								pushReplies.push({
+									binding: (JSON.parse(body.toString()) as { binding: string }).binding,
+									release: () => {
+										if (res.writableEnded) return
+										res.writeHead(incoming.statusCode ?? 502, incoming.headers)
+										res.end(body)
+									},
+								})
+							})
+							return
+						}
 						res.writeHead(incoming.statusCode ?? 502, incoming.headers)
 						incoming.pipe(res)
 					},

@@ -70,7 +70,7 @@ of the configured limit and the model's reported capacity when both are availabl
 Message presentation reuses the existing UI's framework-independent helpers:
 reasoning/activity grouping, Markdown, native tool receipts, tool status, canonical
 snapshot merging, steer splits, stream reconnection, visible read receipts, and
-the speech PCM decoder. Retained helpers have one implementation under `src/` and the shared package. The message component owns its DOM and preserves open disclosures,
+the speech PCM decoder. Retained helpers have one implementation under `src/`, including `src/browser`. The message component owns its DOM and preserves open disclosures,
 inline controls, and media while streaming updates arrive. Media previews include
 metadata, generation prompts, download/regeneration/display actions,
 editing, and deletion. Audio supports browser playback and Play/Stop on Clara.
@@ -117,19 +117,19 @@ recurring completion, without modifying the user's todos.
 
 Run `npm run dev` from the repository root. The Go application serves the UI at
 its configured `server.hostname`/`server.port` (normally port 3000), and the same
-launcher supervises the private Node execution host. HTML edits appear on refresh;
+launcher supervises the retained Go execution owner. HTML edits appear on refresh;
 native browser modules rebuild automatically. Run `npm run core:build` after Go
 changes; the development launcher observes the rebuilt binary.
 
 Production uses `npm run build && npm start`. The build ships the native assets
-and templates, the Go public host, and the remaining Node execution code. Existing
+and templates alongside the native Core and retained execution binaries. Existing
 `/app/*` URLs redirect to native destinations. There is no React application or
 separate frontend development server.
 
 `npm run ui:check` runs all native checks against disposable UI hosts and isolated
-API fixtures. The same 28 checks run in the normal browser commit gate. Real API,
+API fixtures. These checks are included in the explicit end-to-end gate. Real API,
 chat execution, private-session, paired-phone and terminal/desktop transport tests
-also run through the public Go host and its private Node execution owner. These
+also run through the public Go host and its retained native execution owner. These
 fixtures do not use production data or request real model inference.
 
 Memory administration opens Songya on the browser hostname, port 8664, in a new

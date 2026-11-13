@@ -37,7 +37,9 @@ class WrapperAcceptanceTest {
     }
     private fun launch(): ActivityScenario<MainActivity> = ActivityScenario.launch(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
     private fun waitText(value: String, timeout: Long = 30000) {
-        assertTrue("Missing UI text: $value",device.wait(Until.hasObject(By.textContains(value)),timeout))
+        val present=device.wait(Until.hasObject(By.textContains(value)),timeout)
+        val visible=if(present) "" else device.findObjects(By.text(java.util.regex.Pattern.compile(".+"))).joinToString(" | ") { it.text }
+        assertTrue("Missing UI text: $value. Visible: $visible",present)
     }
     private fun view(root: View): WebView? {
         if(root is WebView)return root
@@ -66,7 +68,7 @@ class WrapperAcceptanceTest {
         waitText("Connect to Clara")
         requireNotNull(device.findObject(By.res("android:id/button1"))).click()
         waitText("Private fixture message for $user")
-        scenario.onActivity { assertTrue(requireNotNull(view(it.findViewById(android.R.id.content))).url!!.startsWith(origin + "/app/")) }
+        scenario.onActivity { assertTrue(requireNotNull(view(it.findViewById(android.R.id.content))).url!!.startsWith(origin + "/chat")) }
     }
     private fun pairViaLink(scenario: ActivityScenario<MainActivity>, user: String) {
         val qr = JSONObject(control("qr?user=$user")).getString("payload")
@@ -102,7 +104,7 @@ class WrapperAcceptanceTest {
             Thread.sleep(1800)
             val before=JSONObject(control("auth-count")).getInt("count")
             control("advance")
-            navigate(scenario,"/app/chat")
+            navigate(scenario,"/chat")
             val deadline=android.os.SystemClock.elapsedRealtime()+30000
             while(JSONObject(control("auth-count")).getInt("count")<=before && android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(100)
             assertTrue("Expired session did not renew its device proof",JSONObject(control("auth-count")).getInt("count")>before)
@@ -110,7 +112,7 @@ class WrapperAcceptanceTest {
             device.waitForIdle()
             assertEquals(Credentials(origin),DeviceVault(context).load())
             control("availability?online=false")
-            navigate(scenario,"/app/chat")
+            navigate(scenario,"/chat")
             waitText("Retry connection")
             control("availability?online=true")
             device.findObject(By.text("Retry connection")).click()
@@ -150,7 +152,7 @@ class WrapperAcceptanceTest {
             waitText("Private fixture message for user-1")
             navigate(scenario,"/wrapper-file-test")
             waitText("Selected file handoffs")
-            requireNotNull(device.wait(Until.findObject(By.res("file")),10000)).click()
+            requireNotNull(device.wait(Until.findObject(By.text("Choose fixture file")),10000)).click()
             assertTrue(device.wait(Until.hasObject(By.pkg("com.google.android.documentsui")),10000))
             downloadsRoot()
             requireNotNull(device.wait(Until.findObject(By.text("wrapper-upload.txt")),10000)).click()
@@ -181,12 +183,12 @@ class WrapperAcceptanceTest {
             pairViaLink(scenario,"user-2")
             Thread.sleep(1800)
             control("revoke?user=user-2")
-            navigate(scenario,"/app/chat")
+            navigate(scenario,"/chat")
             waitText("Scan pairing code")
             assertNull(DeviceVault(context).load())
             pairViaLink(scenario,"user-1")
             control("availability?online=false")
-            navigate(scenario,"/app/chat")
+            navigate(scenario,"/chat")
             waitText("Unpair this device")
             control("availability?online=true")
             device.findObject(By.text("Unpair this device")).click()
@@ -212,10 +214,63 @@ class WrapperAcceptanceTest {
             waitText("Selected file handoffs")
             device.pressBack()
             waitText("Private fixture message for user-1")
+            navigate(scenario,"/files")
+            waitText("Files")
             scenario.recreate()
-            waitText("Private fixture message for user-1")
+            waitText("Files")
             scenario.onActivity {
-                assertTrue(requireNotNull(view(it.findViewById(android.R.id.content))).url!!.startsWith(origin+"/app/"))
+                assertTrue(requireNotNull(view(it.findViewById(android.R.id.content))).url!!.startsWith(origin+"/files"))
+            }
+        }
+    }
+
+    @Test fun g_coldNotificationIntentOpensTheSavedNativeConversation() {
+        origin
+        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)
+            .putExtra("clara.notification",true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)).use { scenario ->
+            val deadline=android.os.SystemClock.elapsedRealtime()+30000
+            var destination: String?=null
+            while(destination != origin+"/chat?session=system_notifications" && android.os.SystemClock.elapsedRealtime()<deadline) {
+                scenario.onActivity { destination=view(it.findViewById(android.R.id.content))?.url }
+                Thread.sleep(100)
+            }
+            assertEquals(origin+"/chat?session=system_notifications",destination)
+        }
+    }
+
+    @Test fun h_oldRegistrationReplyCannotRestoreThePreviousPairingBinding() {
+        origin
+        val prefs=PushNotifications.preferences(context)
+        device.executeShellCommand("pm grant clara.app android.permission.POST_NOTIFICATIONS")
+        launch().use { scenario ->
+            waitText("Private fixture message for user-1")
+            // Use a controlled FID: this exercises real WorkManager/native HTTP
+            // without asking Firebase to register or sending a notification.
+            assertTrue(prefs.edit().putBoolean("enabled",true).putString("fid","wrapper_fixture_installation").remove("binding").commit())
+            control("push?command=hold")
+            fun bindings()=JSONObject(control("push?command=status")).getJSONArray("bindings")
+            fun waitBindings(count: Int) {
+                val deadline=android.os.SystemClock.elapsedRealtime()+30000
+                while(bindings().length()<count && android.os.SystemClock.elapsedRealtime()<deadline) Thread.sleep(100)
+                assertEquals(count,bindings().length())
+            }
+            try {
+                PushNotifications.enqueue(context)
+                waitBindings(1)
+                pairViaLink(scenario,"user-2")
+                assertFalse(prefs.contains("binding"))
+                control("push?command=release&index=0")
+                waitBindings(2)
+                assertFalse("The old accepted response crossed the pairing boundary",prefs.contains("binding"))
+                control("push?command=release&index=1")
+                val expected=bindings().getString(1)
+                val deadline=android.os.SystemClock.elapsedRealtime()+30000
+                while(prefs.getString("binding",null)!=expected && android.os.SystemClock.elapsedRealtime()<deadline) Thread.sleep(100)
+                assertEquals(expected,prefs.getString("binding",null))
+            } finally {
+                control("push?command=stop")
+                assertTrue(prefs.edit().putBoolean("enabled",false).remove("binding").commit())
             }
         }
     }

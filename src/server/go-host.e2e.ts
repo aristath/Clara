@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
-import { chromium, type Browser, type BrowserContext } from "playwright-core"
+import { chromium, type Browser, type BrowserContext, type Response } from "playwright-core"
 import type OpenAI from "openai"
 import { startTestGoHost } from "./test-go-host"
 
@@ -26,44 +26,48 @@ beforeAll(async () => {
 		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	const nativeFixture = await modelTestClient((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
-		requests.push(request)
-		const afterReconnect = request.messages.some((message) =>
-			JSON.stringify(message.content).includes("After reconnect"),
-		)
-		return Promise.resolve({
-			*[Symbol.asyncIterator]() {
-				if (afterReconnect) yield { choices: [{ delta: { content: "Reply after reconnect" } }] }
-				else if (
-					request.messages.some((message) =>
-						JSON.stringify(message.content).includes("Go front-door fixture note"),
+	const nativeFixture = await modelTestClient(
+		(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			requests.push(request)
+			const afterReconnect = request.messages.some((message) =>
+				JSON.stringify(message.content).includes("After reconnect"),
+			)
+			return Promise.resolve({
+				*[Symbol.asyncIterator]() {
+					if (afterReconnect) yield { choices: [{ delta: { content: "Reply after reconnect" } }] }
+					else if (
+						request.messages.some((message) =>
+							JSON.stringify(message.content).includes("Go front-door fixture note"),
+						)
 					)
-				)
-					yield { choices: [{ delta: { content: "Read successfully: Go front-door fixture note" } }] }
-				else
-					yield {
-						choices: [
-							{
-								delta: {
-									tool_calls: [
-										{
-											index: 0,
-											id: "fixture-read",
-											type: "function",
-											function: {
-												name: "read_file",
-												arguments: JSON.stringify({ path: join(directory, "note.txt") }),
+						yield { choices: [{ delta: { content: "Read successfully: Go front-door fixture note" } }] }
+					else
+						yield {
+							choices: [
+								{
+									delta: {
+										tool_calls: [
+											{
+												index: 0,
+												id: "fixture-read",
+												type: "function",
+												function: {
+													name: "read_file",
+													arguments: JSON.stringify({ path: join(directory, "note.txt") }),
+												},
 											},
-										},
-									],
+										],
+									},
+									finish_reason: "tool_calls",
 								},
-								finish_reason: "tool_calls",
-							},
-						],
-					}
-			},
-		})
-	}, "file")
+							],
+						}
+				},
+			})
+		},
+		"file",
+		[{ id: "e2e-model", context: 262144 }],
+	)
 	front = await startTestGoHost(directory)
 	const { saveDeviceSettings, loadDeviceSettings, saveUserPreferences, loadUserPreferences } =
 		await import("$lib/server/core/settings-test-support")
@@ -189,5 +193,114 @@ it("recovers a public combined identity save after killing Go before publication
 		})
 	} finally {
 		checkpoint.mockRestore()
+	}
+})
+
+it("connects every native destination and settings section to the real Go APIs through one tab socket", async () => {
+	const page = await context.newPage(),
+		errors: string[] = [],
+		reads = new Map<string, Response>()
+	let sockets = 0
+	page.on("pageerror", (error) => errors.push(error.message))
+	page.on("response", (reply) => {
+		if (reply.request().method() === "GET") reads.set(new URL(reply.url()).pathname, reply)
+	})
+	page.on("websocket", (socket) => {
+		if (socket.url().includes("/api/live/ws")) sockets++
+	})
+	await page.addInitScript(() => {
+		Object.assign(window, { nativeDocument: crypto.randomUUID() })
+	})
+	try {
+		await page.goto("/overview")
+		await page.locator(".overview-page .metric-value").filter({ hasText: "user-1" }).waitFor()
+		const documentId = await page.evaluate(() => Reflect.get(window, "nativeDocument") as string)
+		const destinations = [
+			["/profile", "/api/auth/status"],
+			["/calendar", "/api/calendar"],
+			["/todos", "/api/todos"],
+			["/playbooks", "/api/playbooks"],
+			["/runs", "/api/runs"],
+			["/files", "/api/files"],
+			["/media", "/api/media"],
+			["/skills", "/api/skills"],
+			["/settings/runtime", "/api/settings"],
+			["/settings/sound-library", "/api/audio/sounds"],
+			["/settings/model-templates", "/api/settings/model-templates"],
+			["/settings/identity", "/api/identity"],
+			["/settings/automation", "/api/automations"],
+			["/settings/memory", null],
+			["/settings/compaction", "/api/settings/compaction/models"],
+			["/settings/tools", "/api/tools"],
+			["/settings/raw", null],
+			["/connect", "/api/mobile/status"],
+			["/diagnostics", "/api/diagnostics"],
+			["/desktop", null],
+			["/memory", null],
+			["/more", null],
+			["/chat", "/api/sessions"],
+		] as const
+		for (const [path, api] of destinations) {
+			const response = api
+				? reads.has(api)
+					? Promise.resolve(reads.get(api)!)
+					: page.waitForResponse((reply) => new URL(reply.url()).pathname === api)
+				: null
+			await page.evaluate(
+				(url) => window.dispatchEvent(new CustomEvent("clara-navigate", { detail: { url } })),
+				path,
+			)
+			await page.waitForURL((url) => url.pathname === path)
+			if (path === "/chat") await page.getByLabel("Message", { exact: true }).waitFor()
+			else await page.locator("#clara-page main").first().waitFor()
+			if (response) {
+				const reply = await response
+				expect(reply.ok(), path + " → " + api + ": " + (await reply.text())).toBe(true)
+			}
+			expect(await page.evaluate(() => Reflect.get(window, "nativeDocument") as string)).toBe(documentId)
+		}
+		expect(sockets).toBe(1)
+		expect(errors).toEqual([])
+	} finally {
+		await page.close()
+	}
+}, 60000)
+
+it("saves native editor and Settings changes, reconciling an accepted file write after its reply is lost", async () => {
+	const page = await context.newPage()
+	let writes = 0
+	await page.route("**/api/files/content*", async (route) => {
+		if (route.request().method() !== "PUT") return route.continue()
+		writes++
+		const accepted = await route.fetch()
+		expect(accepted.ok()).toBe(true)
+		await route.abort("failed")
+	})
+	try {
+		await page.goto("/files")
+		await page
+			.getByRole("table", { name: "Workspace files", exact: true })
+			.getByRole("row")
+			.filter({ hasText: "note.txt" })
+			.click()
+		const editor = page.getByRole("textbox", { name: "File content for note.txt", exact: true })
+		await editor.fill("Saved through the native editor")
+		const preview = page.getByRole("region", { name: "File preview", exact: true })
+		await preview.getByRole("button", { name: "Save", exact: true }).click()
+		await preview.getByRole("button", { name: "Saved", exact: true }).waitFor()
+		expect(writes).toBe(1)
+		const canonical = await context.request.get("/api/files/content?path=note.txt")
+		expect(await canonical.json()).toMatchObject({ content: "Saved through the native editor" })
+		await page.goto("/settings/runtime")
+		await page.getByLabel("Trusted context limit override (tokens)", { exact: true }).fill("4096")
+		await page.locator(".settings-actions").getByRole("button", { name: "Save", exact: true }).click()
+		await expect
+			.poll(async () => {
+				const reply = await context.request.get("/api/settings")
+				return ((await reply.json()) as { contextSize: number }).contextSize
+			})
+			.toBe(4096)
+	} finally {
+		await page.close()
 	}
 })

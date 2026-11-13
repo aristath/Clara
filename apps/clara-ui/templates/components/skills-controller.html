@@ -80,12 +80,7 @@
 				}
 				for (const event of ["focus", "online", "clara-authenticated"])
 					window.addEventListener(event, this.wake)
-				this.authTimer = setInterval(() => {
-					if (this.profile && document.visibilityState === "visible")
-						void this.authorized().catch((error) => {
-							if (!this.scopeError(error)) this.error = error.message
-						})
-				}, 5000)
+
 				this.unload = (event) => {
 					if (this.dirty) {
 						this.persist()
@@ -98,7 +93,6 @@
 			destroy() {
 				this.persist()
 				this.version++
-				clearInterval(this.authTimer)
 				for (const event of ["focus", "online", "clara-authenticated"])
 					window.removeEventListener(event, this.wake)
 				window.removeEventListener("beforeunload", this.unload)
