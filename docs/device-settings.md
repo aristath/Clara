@@ -60,8 +60,8 @@ After building at its installed path, use `.bin/clara-configure songya [store]`
 or `.bin/clara-configure calendar-sync /absolute/path/to/python`. The commands
 edit the latest raw settings through the running Go owner, or claim Clara's data
 directory for an offline edit. Other fields and server options are preserved.
-An uncertain online response is reported without a fallback writer. If the Node
-execution host is still alive while Go recovers, wait for its owner connection.
+An uncertain online response is reported without a fallback writer. If the retained Go
+execution host is still alive while Core recovers, wait for its owner connection.
 Restart Clara after changing integration configuration.
 
 Songya owns retrieval counts, similarity thresholds, searched/returned record types and connection traversal. Clara’s `songyaBaseUrl` selects the HTTP service; `memoryContext` retains only `enabled`.

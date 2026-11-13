@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -20,6 +21,11 @@ import (
 func main() {
 	if handled, err := core.ProcessUtility(); handled {
 		if err != nil {
+			var child *exec.ExitError
+			if len(os.Args) > 1 && os.Args[1] == "--run" && errors.As(err, &child) && child.ExitCode() > 0 {
+				log.Print(err)
+				os.Exit(child.ExitCode())
+			}
 			log.Fatal(err)
 		}
 		return

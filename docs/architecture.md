@@ -33,7 +33,9 @@ are served by Go. Inference and auxiliary services have independent lifecycles.
 with `--run`. It recovers Core and executor independently. During full shutdown,
 public admission closes, accepted work settles while both owners remain alive,
 then Core stops before the executor. Development `--watch` replaces only Core
-when its binary changes. Node is used for browser asset build/test tooling.
+when its binary changes. Development `--dev` also owns the existing browser
+asset watcher and drains on its exit. Node is used for browser asset build/test
+tooling.
 
 Production uses [clara.service](../systemd/clara.service) for Core and
 [clara-execution.service](../systemd/clara-execution.service) for retained execution

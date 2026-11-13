@@ -50,12 +50,15 @@ npm ci
 npm run dev
 ```
 
-[scripts/run.mjs](../scripts/run.mjs) starts browser asset build watching and
-`.bin/core --run --watch`. Go supervises the public application and retained
-executor. Rebuilding `.bin/core` replaces only Core; the executor retains accepted
-handles. Unexpected role exits recover independently, including while shutdown
-waits for accepted work. Full shutdown drains application work before stopping
-Core and then the executor.
+The [native launcher](../packages/core/launcher.go) starts `.bin/core --run --dev`.
+Go supervises the public application, retained executor and the existing Node/Vite
+browser asset watcher. Rebuilding `.bin/core` replaces only Core; the executor
+and asset watcher remain alive. An asset-watcher exit drains the application and
+returns its failure status. Ctrl-C/SIGTERM stops the watcher and drains accepted
+application work before stopping Core, then its executor.
+
+`.bin/core --run --watch` watches only the Go binary and needs no Node runtime.
+`--dev` adds browser build tooling; it introduces no Node application host.
 
 Use a disposable home/configuration and controlled providers when development
 must not use installed state. Native fixtures compose the real Go application

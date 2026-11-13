@@ -2,8 +2,10 @@ package core
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -26,7 +28,7 @@ func TestNativeLauncherPreservesAnExistingApplicationOrRetainedExecutor(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runApplication(false); err == nil {
+	if err := runApplication(false, false); err == nil {
 		t.Fatal("Launcher entered an already owned application")
 	}
 	claim.Close()
@@ -35,34 +37,45 @@ func TestNativeLauncherPreservesAnExistingApplicationOrRetainedExecutor(t *testi
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	if err := runApplication(false); err == nil {
+	if err := runApplication(false, false); err == nil {
 		t.Fatal("Launcher tried to replace an existing retained executor")
 	}
 }
 
 func TestNativeLauncherRecoversCoreDuringDrainAndPreservesExecutor(t *testing.T) {
-	for _, watch := range []bool{false, true} {
-		t.Run(strconv.FormatBool(watch), func(t *testing.T) {
+	for _, mode := range []struct{ watch, development, assetFailure, assetUnavailable bool }{
+		{}, {watch: true}, {watch: true, development: true}, {watch: true, development: true, assetFailure: true}, {watch: true, development: true, assetUnavailable: true},
+	} {
+		t.Run(strconv.FormatBool(mode.watch)+"/dev="+strconv.FormatBool(mode.development)+"/asset-failure="+strconv.FormatBool(mode.assetFailure)+"/asset-unavailable="+strconv.FormatBool(mode.assetUnavailable), func(t *testing.T) {
 			directory := t.TempDir()
 			executable := filepath.Join(directory, "controlled-application")
 			// The role children have no dependency on Node or any application service.
 			script := `#!/bin/sh
-cd "$(dirname "$0")"
+cd "${0%/*}"
 role=core
 if [ "$1" = --execution-provider ]; then role=execution; fi
+case "$0" in */node) role=assets; printf '%s\n' "$@" > assets.args;; esac
 printf '%s\n' "$$" >> "$role.starts"
 trap 'printf "%s\n" "$role" >> stops; exit 0' TERM INT
-while :; do /usr/bin/sleep 0.01; done
+while :; do if [ "$role" = assets ] && [ -f fail-assets ]; then exit 7; fi; /usr/bin/sleep 0.01; done
 `
 			if err := os.WriteFile(executable, []byte(script), 0700); err != nil {
 				t.Fatal(err)
+			}
+			// No installed Node executable is available. Development gets only
+			// a controlled build-tool double; application roles remain native.
+			t.Setenv("PATH", directory)
+			if mode.development && !mode.assetUnavailable {
+				if err := os.WriteFile(filepath.Join(directory, "node"), []byte(script), 0700); err != nil {
+					t.Fatal(err)
+				}
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			draining, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 			var enter, finish sync.Once
 			releaseDrain := func() { finish.Do(func() { close(release) }) }
 			go func() {
-				done <- superviseApplication(ctx, executable, watch, func() error {
+				done <- superviseApplication(ctx, executable, mode.watch, mode.development, func() error {
 					enter.Do(func() { close(draining) })
 					<-release
 					return nil
@@ -73,7 +86,16 @@ while :; do /usr/bin/sleep 0.01; done
 				releaseDrain()
 				select {
 				case err := <-done:
-					if err != nil {
+					if mode.assetUnavailable {
+						if !errors.Is(err, exec.ErrNotFound) {
+							t.Error("Missing build tool lost its actionable failure", err)
+						}
+					} else if mode.assetFailure {
+						var child *exec.ExitError
+						if !errors.As(err, &child) || child.ExitCode() != 7 {
+							t.Error("Asset failure lost its original exit status", err)
+						}
+					} else if err != nil {
 						t.Error(err)
 					}
 				case <-time.After(5 * time.Second):
@@ -96,7 +118,14 @@ while :; do /usr/bin/sleep 0.01; done
 			}
 			wait("Native roles did not start", func() bool { return len(starts("core")) == 1 && len(starts("execution")) == 1 })
 			executor := starts("execution")[0]
-			if watch {
+			if mode.development && !mode.assetUnavailable {
+				wait("Asset watcher did not start", func() bool { return len(starts("assets")) == 1 })
+				args, _ := os.ReadFile(filepath.Join(directory, "assets.args"))
+				if !strings.HasSuffix(string(args), "ui-assets.mjs\n--watch\n") {
+					t.Fatal("Development did not invoke the existing asset builder", string(args))
+				}
+			}
+			if mode.watch && !mode.assetUnavailable {
 				stamp := time.Now().Add(time.Second)
 				if err := os.Chtimes(executable, stamp, stamp); err != nil {
 					t.Fatal(err)
@@ -106,7 +135,13 @@ while :; do /usr/bin/sleep 0.01; done
 					t.Fatal("Core update replaced the retained executor", got)
 				}
 			}
-			cancel()
+			if mode.assetFailure {
+				if err := os.WriteFile(filepath.Join(directory, "fail-assets"), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				cancel()
+			}
 			select {
 			case <-draining:
 			case <-time.After(time.Second):
@@ -126,6 +161,9 @@ while :; do /usr/bin/sleep 0.01; done
 			}
 			if data, _ := os.ReadFile(filepath.Join(directory, "stops")); strings.Contains(string(data), "execution") {
 				t.Fatal("Executor stopped before accepted work drained")
+			}
+			if mode.development && !mode.assetUnavailable && len(starts("assets")) != 1 {
+				t.Fatal("Core replacement or drain restarted the asset watcher")
 			}
 			releaseDrain()
 			wait("Native roles did not stop", func() bool {

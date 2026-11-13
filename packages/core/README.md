@@ -9,6 +9,12 @@ native domain owners, reuses shared storage, and
 reads the existing `data/runtime.json`. `server.hostname` and `server.port` remain
 the public address.
 
+`core --run` supervises both native roles; `--watch` replaces Core after a binary
+rebuild. `--dev` also supervises the existing browser asset watcher, draining the
+application on watcher exit or signal. Node remains a browser build tool;
+production and Go-only watching do not start it. See the
+[operational handoff](../../docs/go-operations-handoff.md).
+
 Songya memory browsing, configuration/statistics, writes and session context
 inspection are native HTTP handlers. Catalogue reads reuse Songya's independent
 query executable through process-runtime; accepted writes reuse the retained

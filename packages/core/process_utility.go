@@ -17,12 +17,15 @@ import (
 func ProcessUtility() (bool, error) {
 	if len(os.Args) >= 2 && os.Args[1] == "--run" {
 		if len(os.Args) == 2 {
-			return true, runApplication(false)
+			return true, runApplication(false, false)
 		}
 		if len(os.Args) == 3 && os.Args[2] == "--watch" {
-			return true, runApplication(true)
+			return true, runApplication(true, false)
 		}
-		return true, fmt.Errorf("Usage: core --run [--watch]")
+		if len(os.Args) == 3 && os.Args[2] == "--dev" {
+			return true, runApplication(true, true)
+		}
+		return true, fmt.Errorf("Usage: core --run [--watch|--dev]")
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--terminal-worker" {
 		return true, process.Serve(context.Background(), os.Stdin, os.Stdout)

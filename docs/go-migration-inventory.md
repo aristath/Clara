@@ -17,6 +17,10 @@ The completed M7.1 [API ownership and caller map](go-api-closure-handoff.md) aud
 current native boundary, including authenticated live/terminal/desktop upgrades.
 Its verified release and cleanup are recorded in the roadmap.
 
+The M7.2 [operational entry-point map](go-operations-handoff.md) records native
+maintenance/configuration commands, development supervision and the remaining
+build/test-only Node roles. Release status stays in the roadmap.
+
 ## M5.10 runtime ownership update
 
 The native lifecycle work removes the Node application entry, startup/shutdown

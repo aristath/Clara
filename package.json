@@ -8,7 +8,7 @@
 	],
 	"scripts": {
 		"firebase:configure": "node scripts/configure-firebase.mjs",
-		"dev": "npm run tools:build && npm run ui:assets && node scripts/run.mjs --dev",
+		"dev": "npm run tools:build && npm run ui:assets && .bin/core --run --dev",
 		"build": "npm run tools:build && npm run ui:assets",
 		"start": ".bin/core --run",
 		"server:start": ".bin/core --run",
