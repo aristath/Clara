@@ -609,6 +609,7 @@ feature still starts Node.
 - [ ] **M7.4** Replace production build/start/systemd commands and container runtime
       requirements. Remove obsolete Node production dependencies, backend bundling
       and TS entry points. Keep browser asset tooling only for its actual build role.
+      Implementation in progress; baseline `0fd65b860ecf373a579f7f34fd2ba793ace7799a`.
 - [ ] **M7.5** Transfer meaningful predecessor/recovery/integration coverage to the
       final implementation before removing TS tests. Exercise startup, auth/profile
       isolation, chat/tools/agents, playbooks, background work, notifications, devices
