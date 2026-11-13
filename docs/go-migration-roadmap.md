@@ -518,11 +518,19 @@ handoffs below are separate work; UI integration does not complete them.
 - [x] **M6.3** Remove old-tree imports. Browser helpers and their tests now live in
       `apps/clara-ui/src`; editor, desktop and notification entries retain only
       their actual native browser dependencies. The prototype Node Core is retired.
-- [ ] **M6.4** Retire remaining application TS/TSX and duplicated shared policy in
+- [x] **M6.4** Retire remaining application TS/TSX and duplicated shared policy in
       `packages/clara-shared`. Keep Go authoritative for permissions and persisted
       contracts. Use minimal browser JavaScript for interaction and, where needed,
       generated contracts rather than maintaining a second domain implementation.
-      Implementation in progress; reference `195596f93056616a4a953775ac94ea204af0da18`.
+      Runtime release `4bf156d52531ac0617737fa4b8e0eec38f29d567` is merged,
+      pushed, deployed and verified. All four reviews clear on unchanged integrated
+      tree `c5fcff20`; TS reference `195596f93056616a4a953775ac94ea204af0da18`.
+      Application TS/TSX and the shared workspace are retired; Go owns domain
+      normalization, permissions/exposure, model rules and canonical publication.
+      Local native/browser checks and normal commit gates passed. One brief
+      artifact/health/native-capability/served-asset proof passed. Original
+      observations, accepted receipts, configuration and independent services were preserved.
+      [Ownership, review and release evidence](go-browser-policy-handoff.md).
 - [ ] **M6.5** Connect every page and browser worker to Go-owned APIs/live streams.
       Preserve browser notifications, Android wrapper behavior, uploads, media,
       editing, accessibility and reconnect. Account explicitly for retained browser

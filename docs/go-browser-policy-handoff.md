@@ -1,6 +1,7 @@
 # Browser policy and shared-code retirement
 
-M6.4 is in progress.
+M6.4 is complete. Runtime release
+`4bf156d52531ac0617737fa4b8e0eec38f29d567` is merged, pushed, deployed and verified.
 TS predecessor: `195596f93056616a4a953775ac94ea204af0da18`.
 
 ## Ownership and consumers
@@ -36,8 +37,17 @@ editor, desktop, uploads, notifications and the retained browser interactions.
 Affected native race checks and package vet passed for settings, sounds, model
 responses and Core routes. Type, lint, filesystem, documentation and browser
 asset checks passed. No check used live inference or sent real notifications.
-Normal commit gates still apply.
+Normal format, lint, Go format,
+documentation, type and production-build commit gates passed without changing
+the reviewed tree `c5fcff20a8de2972be1db135fbcda7aed4c7fee5`. All four reviews
+were clear on that same unchanged integrated candidate.
 
-Release is pending. M6.4 remains incomplete until integration, push, deployment,
-one brief revision/health/capability/served-asset verification and task cleanup.
-M6.5 and M7 remain separately tracked.
+The committed runtime was built and activated after accepted work settled.
+Original storage/authentication guards, accepted receipts and unresolved outcomes
+were preserved without replaying actions. The handoff retained configuration,
+customized workflows, service overrides and independent services.
+
+One brief read-only proof verified loaded artifacts, health, native settings
+normalization, tool exposure, sound feedback, restored admission and served browser
+assets. It started no inference, notification, playback or publication work.
+Runtime probing stopped after it passed. M6.5 and M7 remain separately tracked.
