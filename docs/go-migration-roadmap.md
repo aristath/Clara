@@ -592,10 +592,20 @@ feature still starts Node.
       Original observations, accepted receipts, configuration and independent
       services were preserved.
       [Ownership, reviews, validation and release proof](go-operations-handoff.md).
-- [ ] **M7.3** Remove Node FIFO/stdio supervisors and TS `*-engine` adapters,
+- [x] **M7.3** Remove Node FIFO/stdio supervisors and TS `*-engine` adapters,
       obsolete worker scripts, duplicate projections and dead compatibility paths.
       Retain useful native worker protocols only where a real caller still needs them.
-      Implementation in progress; predecessor baseline `938f8a3a8ae186e9b039732395dc30919614aa83`.
+      Completed 2026-11-13. Runtime release
+      `d25a626bb641a33abfa829e970aefeb1c33b73d1` is integrated, pushed,
+      deployed and verified. Four reviews clear on unchanged integrated tree
+      `ef1aae26`; predecessor `938f8a3a8`. All 268 retired TS suites map to
+      native/retained browser checks. Full and affected native race/vet/filesystem,
+      313 unit and 84 browser checks, rebuilt browser tool/reconnect proof and
+      normal hooks passed. One exact artifact/health/read-only owner/media and
+      seven-entry-asset verification passed. Original observations, accepted outcomes and settings/workflow files
+      were preserved. Task worktree/branch and production build/
+      operators removed; service overrides, independent services and unrelated
+      work preserved. [Ownership, reviews, validation and release proof](go-bridge-retirement-handoff.md).
 - [ ] **M7.4** Replace production build/start/systemd commands and container runtime
       requirements. Remove obsolete Node production dependencies, backend bundling
       and TS entry points. Keep browser asset tooling only for its actual build role.
@@ -672,6 +682,6 @@ release record; this document should remain a usable checklist.
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
-| M7                   | Active: M7.1–M7.2 complete; M7.3–M7.8 pending                                   | `e2f49f23d` (M7.2)                                         | Four reviews on `836f6974`; full native filesystem/race/vet, 2,473 unit and 168 browser checks; normal hooks                                                          | One artifact/health/read-only SOUL/admission/asset proof; original observations/results/settings/services preserved; task cleanup complete                                                    |
+| M7                   | Active: M7.1–M7.3 complete; M7.4–M7.8 pending                                   | `d25a626bb` (M7.3)                                         | Four reviews on `ef1aae26`; native filesystem/race/vet, 313 unit and 84 browser checks plus affected rebuilt tool/reconnect proof; normal hooks                       | One exact artifact/health/read-only owner/media/seven-asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete               |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).

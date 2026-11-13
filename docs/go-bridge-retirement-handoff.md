@@ -1,9 +1,11 @@
 # Native bridge retirement
 
-M7.3 is in progress.
+M7.3 completed on 2026-11-13.
 Pinned TS predecessor: `938f8a3a8ae186e9b039732395dc30919614aa83`.
-All four source reviews are clear on the unchanged candidate recorded in the
-workstation review evidence. Integration and release are not yet complete.
+Runtime release `d25a626bb641a33abfa829e970aefeb1c33b73d1` is integrated,
+pushed, deployed and verified. All four source reviews are clear on unchanged
+integrated tree `ef1aae26b52bf65c329dad7859c017990ad6c2d7`. Normal hooks left that
+tree unchanged.
 
 ## Ownership and removal
 
@@ -88,21 +90,29 @@ were repaired without removing assertions or enlarging deadlines: concurrent
 delivery observation before detach, and terminal startup before output
 saturation. Temporary timeout diagnostics were removed after isolating the
 cache bug. The predecessor, isolation, holistic and simplification reviews are
-clear on the same source candidate. Runtime release remains pending.
+clear on the same source candidate. Normal format/lint/docs/type/build hooks pass.
+The full formatter also reports four unchanged baseline files; their unrelated
+prompt/document formatting was preserved.
 
-## Remaining release work
+## Release and cleanup
 
-Run the normal commit hooks and integrate current main while preserving
-unrelated work. Any implementation/integration change requires the warranted
-checks and another complete clean review round before release. Push the exact
-committed revision and coordinate the release slot.
+The release fast-forwarded current main without implementation changes.
 
-Preserve original opaque observations, accepted results, pending publication,
-settings, customized workflows, service overrides and independent services.
-Historical unresolved outcomes remain unresolved without replay or invented ACKs.
-Let useful work settle through the existing native drain. Build and activate the
-exact committed revision, perform one brief combined revision/artifact, health,
-read-only capability and served-asset verification, and stop probing.
+Production built the exact pushed revision in an isolated release worktree,
+without tests or qualification workloads. The native lifecycle drained useful
+work while both original owners remained alive, then handed over original
+filesystem/auth/calendar/media observations and accepted outcomes. The installer
+wrote no canonical application data and created no deployment backups.
 
-Mark M7.3 complete only after release proof and cleanup of this task's clean,
-merged worktree/branch. M7.4–M7.8 retain their separate scope.
+The handover preserved original observations, accepted outcomes and settings.
+Unresolved outcomes were preserved without repair, replay or invented
+acknowledgements. Service overrides and independent services were preserved.
+
+One brief verification passed for the running revision and exact artifacts,
+health, native owner/media inspection, restored admission, absence of the five
+retired command hosts, and all seven served entry assets. It started no effects
+or publications. Runtime probing stopped after that proof.
+
+The clean, merged task worktree/branch and production build/operator artifacts
+were removed after ownership, ancestry, manifest and active-use checks. Other
+worktrees and unrelated production files were preserved. M7.4–M7.8 retain their separate scope.

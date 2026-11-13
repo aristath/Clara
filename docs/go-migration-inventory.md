@@ -21,9 +21,9 @@ The completed M7.2 [operational entry-point map](go-operations-handoff.md) recor
 maintenance/configuration commands, development supervision and the remaining
 build/test-only Node roles. Release status stays in the roadmap.
 
-The M7.3 [bridge retirement map](go-bridge-retirement-handoff.md) tracks current
-test/operator consumers and the removal of legacy transport and policy. Its
-implementation and release remain in progress.
+The completed M7.3 [bridge retirement map](go-bridge-retirement-handoff.md) records
+current test/operator consumers, removal of legacy transport and policy, and the
+verified release and cleanup. M7.4–M7.8 retain their separate scope.
 
 ## M5.10 runtime ownership update
 
