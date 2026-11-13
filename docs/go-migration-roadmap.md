@@ -535,6 +535,8 @@ handoffs below are separate work; UI integration does not complete them.
       Preserve browser notifications, Android wrapper behavior, uploads, media,
       editing, accessibility and reconnect. Account explicitly for retained browser
       libraries such as the editor and Guacamole client.
+      Implementation in progress; baseline `f1472420da70c17bb301c1eefef1351ae75fa7f1`,
+      TS reference `195596f93056616a4a953775ac94ea204af0da18`.
 - [x] **M6.6** Remove the React application, its entry points and the separate
       native UI prototype proxy. The Go application serves pages/assets and
       redirects old conversation links. Normal Go and browser gates verify these
