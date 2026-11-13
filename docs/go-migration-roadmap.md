@@ -595,6 +595,7 @@ feature still starts Node.
 - [ ] **M7.3** Remove Node FIFO/stdio supervisors and TS `*-engine` adapters,
       obsolete worker scripts, duplicate projections and dead compatibility paths.
       Retain useful native worker protocols only where a real caller still needs them.
+      Implementation in progress; predecessor baseline `938f8a3a8ae186e9b039732395dc30919614aa83`.
 - [ ] **M7.4** Replace production build/start/systemd commands and container runtime
       requirements. Remove obsolete Node production dependencies, backend bundling
       and TS entry points. Keep browser asset tooling only for its actual build role.
