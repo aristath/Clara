@@ -11,7 +11,7 @@ import type {
 	SongyaMemoryStats,
 	SongyaMemoryConfiguration,
 	MemoryRecallPreview,
-} from "@clara/shared"
+} from "../../../../apps/clara-ui/src/browser/index.js"
 import { songyaQuery, songyaWrite, songyaRecall, type SongyaPage } from "./songya-test-support"
 import { startSongyaWeb } from "./songya-test-support"
 import { loadRecollections } from "./recall-test-support"

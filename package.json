@@ -4,8 +4,7 @@
 	"version": "0.0.1",
 	"type": "module",
 	"workspaces": [
-		"apps/*",
-		"packages/*"
+		"apps/clara-ui"
 	],
 	"scripts": {
 		"firebase:configure": "node scripts/configure-firebase.mjs",
@@ -22,7 +21,6 @@
 		"docs:generate": "node scripts/docs.mjs --write",
 		"docs:check": "node scripts/docs.mjs",
 		"eval:playbook": "node scripts/eval-playbook.mjs",
-		"shared:check": "npm run check -w @clara/shared",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
 		"test:watch": "vitest",
@@ -72,7 +70,7 @@
 		"ui:assets": "node scripts/ui-assets.mjs",
 		"ui:dev": "npm run dev",
 		"ui:check": "node apps/clara-ui/scripts/check-suite.mjs",
-		"verify": "npm run docs:check && npm run check && npm run shared:check && npm run go:check && npm test && npm run test:e2e"
+		"verify": "npm run docs:check && npm run check && npm run go:check && npm test && npm run test:e2e"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from "vitest"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { coreSoul, type Settings } from "@clara/shared"
+import { coreSoul, type Settings } from "../../../../apps/clara-ui/src/browser/index.js"
 import { CLARA_DIR } from "../core/paths"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"

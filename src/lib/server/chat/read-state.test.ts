@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { normalizeContent, textContent } from "@clara/shared"
+import { normalizeContent, textContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { FileChatStore } from "./file-store"
 import { serializeMarkdownChat, type FileChatMessage, type FileChatMetadata } from "./markdown"
 import { acknowledgeReplies, pendingReadTokens, publicReplyToken } from "./read-state"

@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { closeJobFiles } from "../tools/jobs/files"
 import { join, dirname } from "node:path"
-import { normalizeContent, type MessageRole } from "@clara/shared"
+import { normalizeContent, type MessageRole } from "../../../../apps/clara-ui/src/browser/index.js"
 import { FileChatStore, fileSessionRecord } from "./file-store"
 import { isInternalSessionMetadata } from "./internal-sessions"
 

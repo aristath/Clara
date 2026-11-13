@@ -16,7 +16,11 @@ vi.mock("../core/app-root", () => ({ appRoot: () => fixture.app }))
 import { runWithUserContext, userDataDir } from "../core/users"
 import { mediaCatalog, mediaScope } from "./media-catalog"
 import { mediaQuery } from "./media-engine"
-import type { MediaLibraryDetails, MediaLibraryOptions, MediaLibraryPage } from "@clara/shared"
+import type {
+	MediaLibraryDetails,
+	MediaLibraryOptions,
+	MediaLibraryPage,
+} from "../../../../apps/clara-ui/src/browser/index.js"
 import { nativeMediaJSON, updateNativeMedia as updateMedia } from "../../../server/media-http-test-support"
 import {
 	deleteAsset,

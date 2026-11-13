@@ -1,13 +1,13 @@
 import { expect, it } from "vitest"
-import { coreSoul } from "@clara/shared"
-import { draftFromSettings } from "./view"
-import { newEditor } from "../automations/view"
+import { coreSoul } from "../../browser/index.js"
+import { draftFromSettings } from "./view.js"
+import { newEditor } from "../automations/view.js"
 import {
 	settingsDraftFromJournal,
 	templateDraftFromJournal,
 	soundDraftFromJournal,
 	automationJournal,
-} from "./journals"
+} from "./journals.js"
 const defaults = draftFromSettings(
 	{ llmBaseUrl: "", llmApiKey: "fresh-key", defaultModel: "fixture", workspace: "", mcpServers: [] },
 	{ soul: "", user: "", soulDefinition: coreSoul("") },

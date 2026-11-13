@@ -26,7 +26,7 @@ import { ToolJobStore } from "../tools/jobs/store"
 import { closeJobFiles } from "../tools/jobs/files"
 import * as runState from "../chat/run-state"
 import { emitActivity } from "../observability/activity"
-import { normalizeContent } from "@clara/shared"
+import { normalizeContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { createRequestCookies } from "../../../server/cookies"
 import type { RequestEvent } from "../http-kit"
 import {

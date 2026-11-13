@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import type { SystemMetrics } from "@clara/shared"
+import type { SystemMetrics } from "../../../../apps/clara-ui/src/browser/index.js"
 import { restartTestCoreOwner, enableTestCoreEffects } from "../../../server/test-core-owner"
 import { domainTransport, type DomainReply } from "../core/domain-client"
 import { CLARA_DIR } from "../core/paths"

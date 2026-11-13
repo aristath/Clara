@@ -1,5 +1,5 @@
 import { domainQuery } from "../core/domain-client.ts"
-import { normalizeContent, type ChatCompactionSettings } from "@clara/shared"
+import { normalizeContent, type ChatCompactionSettings } from "../../../../apps/clara-ui/src/browser/index.js"
 import { contextCall } from "./context-engine.ts"
 import { conversationQuery } from "./conversation-engine.ts"
 import { documentSnapshot, updateDocument } from "./document.ts"

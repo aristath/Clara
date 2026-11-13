@@ -60,7 +60,6 @@ Ogg Opus and their filenames simplified; the recorded performances are intact.
 ```sh
 npm run docs:check
 npm run check
-npm run shared:check
 npm run check
 npm run lint
 npm test

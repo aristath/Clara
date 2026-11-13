@@ -1,4 +1,4 @@
-import type { AutonomyKind } from "@clara/shared"
+import type { AutonomyKind } from "../../../../apps/clara-ui/src/browser/index.js"
 import { chatStore } from "../chat/file-store"
 import { sanitizeUserId } from "../core/users"
 import runtime from "../core/runtime-config"

@@ -2,8 +2,8 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { domainQuery, domainQueryAsync } from "../core/domain-client.ts"
 import { domainStreamValues } from "../core/domain-stream.ts"
 import { currentUserId } from "../core/users.ts"
-export type { ActivityEnvelope } from "@clara/shared"
-import type { ActivityEnvelope } from "@clara/shared"
+export type { ActivityEnvelope } from "../../../../apps/clara-ui/src/browser/index.js"
+import type { ActivityEnvelope } from "../../../../apps/clara-ui/src/browser/index.js"
 export type ActivityListener = (event: ActivityEnvelope) => void
 
 function query<T>(command: string, fields: Record<string, unknown> = {}, user = currentUserId()): T {

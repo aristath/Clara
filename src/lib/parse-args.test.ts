@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { parseArgs } from "@clara/shared"
+import { parseArgs } from "../../apps/clara-ui/src/browser/index.js"
 
 describe("parseArgs", () => {
 	it("returns empty array for empty input", () => {

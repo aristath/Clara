@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { adjacentTerminal, terminalAfterClose, terminalInputChunks, terminalSize } from "./terminal-view"
+import { adjacentTerminal, terminalAfterClose, terminalInputChunks, terminalSize } from "./terminal-view.js"
 
 it("retains every Unicode character when a large paste crosses the wire chunk boundary", () => {
 	const input = "a".repeat(8191) + "🐶z" + "字".repeat(20000)

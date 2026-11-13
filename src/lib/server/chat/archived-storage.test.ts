@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
-import { textContent } from "@clara/shared"
+import { textContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { testChatFiles, fixtureSession } from "./file-test-support"
 import { FileChatStore } from "./file-store"
 import { readDocument, updateDocument, documentFiles, documentIndex } from "./document"

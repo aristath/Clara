@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import type OpenAI from "openai"
-import { normalizeContent } from "@clara/shared"
+import { normalizeContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { toPlanningWireMessages, toWireMessages } from "./messages"
 import { TOOL_RESULT_LIMIT_CHARS } from "../tools/output-limit"
 

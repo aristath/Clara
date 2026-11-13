@@ -4,7 +4,7 @@ import { queueQuery, type QueueRow } from "./queue-store"
 import { domainQueryAsync } from "../core/domain-client"
 import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
 import { getChatRunAsync, steerChatRun, type ChatRun } from "./run-state"
-import type { ChatRunPhase } from "@clara/shared"
+import type { ChatRunPhase } from "../../../../apps/clara-ui/src/browser/index.js"
 import { JobStorageError } from "../tools/jobs/records.ts"
 
 export interface QueuedChatMessage {

@@ -18,7 +18,7 @@ export default mergeConfig(
 			coverage: {
 				provider: "v8",
 				reporter: ["text", "lcov"],
-				include: ["src/**/*.ts", "apps/clara-ui/src/**/*.ts", "packages/*/src/**/*.ts", "scripts/**/*.ts"],
+				include: ["src/**/*.ts", "apps/clara-ui/src/**/*.{ts,js}", "scripts/**/*.ts"],
 				exclude: ["**/*.{test,spec}.ts", "**/*.d.ts"],
 			},
 		},

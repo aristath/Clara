@@ -22,8 +22,6 @@
 		parseMcpArgs,
 		humanMcpTitle,
 		TOOL_PERMISSION_PROFILES,
-		normalizeToolPermissions,
-		defaultToolPermissionProfile,
 		toolPermissionFor,
 		toolExposureFor,
 		SOUL_CORE,
@@ -424,6 +422,12 @@
 					if (version !== this.version) return
 					const current = payloadFromDraft(input),
 						before = payloadFromDraft(baseline)
+					;[current.device, before.device] = await Promise.all([
+						clara.settings.normalizeDevice(current.device),
+						clara.settings.normalizeDevice(before.device),
+					])
+					await access.authorize()
+					if (version !== this.version) return
 					const changed = (value, base) =>
 						Object.fromEntries(Object.entries(value).filter(([key, item]) => !equal(item, base[key])))
 					const device = changed(current.device, before.device),
@@ -734,31 +738,33 @@
 				return toolPermissionFor({ toolPermissions: this.draft.toolPermissions }, profile, name) === "allow"
 			},
 			permission(profile, name, allowed) {
-				const values = normalizeToolPermissions(this.draft.toolPermissions),
-					current = values.profiles[profile] ?? defaultToolPermissionProfile(profile)
+				const values = clone(this.draft.toolPermissions),
+					current = values.profiles[profile]
 				current.tools = { ...current.tools, [name]: allowed ? "allow" : "deny" }
 				values.profiles[profile] = current
 				this.draft.toolPermissions = values
 			},
 			exposed(name) {
-				return toolExposureFor({ toolPermissions: this.draft.toolPermissions }, name) === "exposed"
+				return (
+					toolExposureFor(
+						{ toolPermissions: this.draft.toolPermissions },
+						this.tools.find((tool) => tool.name === name),
+					) === "exposed"
+				)
 			},
 			exposure(name, exposed) {
-				const values = normalizeToolPermissions(this.draft.toolPermissions)
+				const values = clone(this.draft.toolPermissions)
 				values.exposure = { ...values.exposure, [name]: exposed ? "exposed" : "discoverable" }
 				this.draft.toolPermissions = values
 			},
 			permissionDefault(profile) {
-				return (
-					normalizeToolPermissions(this.draft.toolPermissions).profiles[profile]?.default ??
-					defaultToolPermissionProfile(profile).default
-				)
+				return this.draft.toolPermissions.profiles[profile].default
 			},
 			setDefault(profile, value) {
 				if (!["allow", "deny"].includes(value)) return
-				const values = normalizeToolPermissions(this.draft.toolPermissions)
+				const values = clone(this.draft.toolPermissions)
 				values.profiles[profile] = {
-					...(values.profiles[profile] ?? defaultToolPermissionProfile(profile)),
+					...values.profiles[profile],
 					default: value,
 				}
 				this.draft.toolPermissions = values

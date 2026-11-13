@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
-import type { ActivityEnvelope, DiagnosticsResponse } from "@clara/shared"
-import { activityDetail, capacityPercent, diagnosticMetrics, mergeActivityEvents } from "./view"
+import type { ActivityEnvelope, DiagnosticsResponse } from "../../browser/index.js"
+import { activityDetail, capacityPercent, diagnosticMetrics, mergeActivityEvents } from "./view.js"
 const event = (seq: number, type = "chat.updated", payload: Record<string, unknown> = {}): ActivityEnvelope => ({
 	seq,
 	type,

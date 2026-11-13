@@ -53,7 +53,7 @@ beforeAll(async () => {
 		resolve: {
 			alias: [
 				{ find: "$lib", replacement: resolve("src/lib") },
-				{ find: /^@clara\/shared$/, replacement: resolve("packages/clara-shared/src/index.ts") },
+				{ find: /^@clara\/shared$/, replacement: resolve("apps/clara-ui/src/browser/index.js") },
 			],
 		},
 		build: {

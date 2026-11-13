@@ -2,7 +2,7 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { toolResultQuery } from "./tool-results-engine.ts"
 import { domainQueryAsync } from "../core/domain-client"
 import type { ToolResult } from "../tools/types"
-import type { AudioPart, ImagePart, VideoPart } from "@clara/shared"
+import type { AudioPart, ImagePart, VideoPart } from "../../../../apps/clara-ui/src/browser/index.js"
 
 /** Native media visibility/projection; transport loss never changes an accepted action. */
 export async function toolResultAttachments(refs: NonNullable<ToolResult["attachments"]>) {

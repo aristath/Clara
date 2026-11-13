@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import type { ToolPermissionProfileId } from "@clara/shared"
+import type { ToolPermissionProfileId } from "../../../../apps/clara-ui/src/browser/index.js"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
 import { createRunToolExposure } from "../chat/tool-exposure"

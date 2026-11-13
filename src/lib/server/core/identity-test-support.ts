@@ -1,4 +1,9 @@
-import type { Identity, IdentityTarget, IdentityVersion, SoulDefinition } from "@clara/shared"
+import type {
+	Identity,
+	IdentityTarget,
+	IdentityVersion,
+	SoulDefinition,
+} from "../../../../apps/clara-ui/src/browser/index.js"
 import { domainAPI } from "../../../server/test-domain-api.ts"
 import { currentUserId } from "./users.ts"
 import { identityCall, identityMutation } from "./identity-engine.ts"

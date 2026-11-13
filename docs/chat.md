@@ -220,8 +220,8 @@ The HTTP streaming endpoints remain available for other clients.
 
 Structured events include text, context usage, notices, paired tool calls/results,
 image/audio parts, steering, and errors. `eventIndex`
-provides a replay cursor. [The shared stream parser](../packages/clara-shared/src/streams.ts)
-and [event types](../packages/clara-shared/src/types.ts) define the full shapes.
+provides a replay cursor. [The shared stream parser](../apps/clara-ui/src/browser/streams.js)
+and [event types](../apps/clara-ui/src/browser/types.js) define the full shapes.
 The parser accumulates one ordered `MessageContent`; prose previews are derived
 when needed rather than building a second transcript containing tool payloads.
 Core exposes typed committed-event subscriptions. Pipe uses those subscriptions
@@ -298,7 +298,7 @@ Video playback controls live inside the viewer.
 
 `MessageContent` has a version and an ordered `parts` array. Versions 1–3 support
 text, owned image/audio assets, tool calls/results, and explicitly untrusted
-external context. The concrete union is in [types.ts](../packages/clara-shared/src/types.ts).
+external context. The concrete union is in [types.ts](../apps/clara-ui/src/browser/types.js).
 Malformed legacy stored content remains visible as text rather than disappearing.
 
 Assets live in `~/.clara/users/<user-id>/assets/` with authoritative per-asset

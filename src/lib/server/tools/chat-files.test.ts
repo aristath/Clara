@@ -9,7 +9,7 @@ import { fixtureMessage, fixtureSession, testChatFiles } from "../chat/file-test
 import { readChatFile, writeChatFile } from "./chat-files"
 import { parseMarkdownChat, serializeMarkdownChat } from "../chat/markdown"
 import { readContextSnapshot, saveContextSnapshot } from "../chat/context-snapshot"
-import type { ChatContextSnapshot } from "@clara/shared"
+import type { ChatContextSnapshot } from "../../../../apps/clara-ui/src/browser/index.js"
 import { conversationTool } from "../chat/tool-application"
 
 it("lists and searches canonical IDs in locale order", () => {

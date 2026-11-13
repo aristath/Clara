@@ -753,5 +753,5 @@ Implementation:
   [manual admission](../packages/core/domains/playbook_application.go), and
   [canonical runtime writer](../packages/playbook-runtime/operations.go).
 - [Model-facing tools](../packages/core/domains/tool_playbook_runs.go),
-  [shared client](../packages/clara-shared/src/client.ts), and
+  [shared client](../apps/clara-ui/src/browser/client.js), and
   [Playbooks UI](../apps/clara-ui/templates/components/playbooks.html).

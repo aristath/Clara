@@ -1,7 +1,7 @@
 import { testTodoStore } from "$lib/server/todos/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { __setTodoHandleForTests, type TodoHandle } from "$lib/server/todos/store"
-import type { TodoItem } from "@clara/shared"
+import type { TodoItem } from "../../../../../apps/clara-ui/src/browser/index.js"
 import { todoGET as GET, todoPOST as POST, todoPATCH as PATCH } from "../../../test-agenda-api"
 
 let todos: TodoHandle

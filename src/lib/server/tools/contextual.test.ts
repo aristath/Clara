@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest"
-import { validateSoulDefinition, soulView, isSubconsciousModule, type SoulDefinition } from "@clara/shared"
+import { isSubconsciousModule, type SoulDefinition } from "../../../../apps/clara-ui/src/browser/index.js"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -214,7 +214,7 @@ const modules = (): SoulDefinition => ({
 
 describe("voice-scoped SOUL proposals", { timeout: 15000 }, () => {
 	const split = () => {
-		const d = validateSoulDefinition(modules())
+		const d = modules()
 		d.modules["SOUL-CORE-SUBCONSCIOUS.md"] = "Private core"
 		d.modules["SOUL-INNER-SUBCONSCIOUS.md"] = "My private preference"
 		return d
@@ -250,8 +250,14 @@ describe("voice-scoped SOUL proposals", { timeout: 15000 }, () => {
 				ok: true,
 				data: {
 					key: "soul",
-					modules: Object.keys(soulView(definition, voice).modules),
-					compositions: soulView(definition, voice).compositions,
+					modules: ["SOUL-CORE.md", "SOUL-INNER.md", "SOUL-UNUSED.md"],
+					compositions:
+						voice === "front"
+							? { chat: ["SOUL-CORE.md"] }
+							: {
+									subconscious: ["SOUL-CORE.md", "SOUL-INNER.md"],
+									autonomy: ["SOUL-CORE.md", "SOUL-INNER.md"],
+								},
 				},
 			})
 			expect(JSON.stringify(result)).not.toContain("Private core")

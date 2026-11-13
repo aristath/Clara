@@ -1,4 +1,4 @@
-import type { AutonomyKind } from "@clara/shared"
+import type { AutonomyKind } from "../../../../apps/clara-ui/src/browser/index.js"
 import { userDataDir, sanitizeUserId } from "../core/users"
 import { conversationStateQuery } from "../chat/state-engine.ts"
 

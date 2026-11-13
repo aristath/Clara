@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
-import { normalizeContent } from "@clara/shared"
+import { normalizeContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { chatStore } from "../chat/file-store"
 import { currentUserId } from "../core/users"
 import { callTestTool } from "./native-tool-test-support"

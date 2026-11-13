@@ -554,7 +554,7 @@ func (h *Handler) route(r *http.Request, user string) (int, any, error) {
 		return h.instructionRoute(r)
 	case "GET /api/identity", "PUT /api/identity", "GET /api/identity/versions", "POST /api/identity/restore":
 		return h.identityRoute(r, user)
-	case "GET /api/settings", "POST /api/settings/device", "POST /api/settings/user-preferences", "GET /api/settings/model-templates", "POST /api/settings/model-templates", "GET /api/settings/compaction/models":
+	case "GET /api/settings", "POST /api/settings/device", "POST /api/settings/device/normalize", "POST /api/settings/user-preferences", "GET /api/settings/model-templates", "POST /api/settings/model-templates", "GET /api/settings/compaction/models":
 		return h.settingsRoute(r, user)
 	case "GET /api/files", "POST /api/files", "GET /api/files/content", "PUT /api/files/content", "POST /api/files/upload":
 		return h.fileRoute(r, user)

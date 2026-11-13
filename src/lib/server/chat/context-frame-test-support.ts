@@ -3,7 +3,7 @@ import type OpenAI from "openai"
 import { chatStore } from "./file-store"
 import { contextOwner } from "./context-owner"
 import type { MessageReference } from "./message-projection"
-import type { ContextTemplateSource } from "@clara/shared"
+import type { ContextTemplateSource } from "../../../../apps/clara-ui/src/browser/index.js"
 import { createSystemContextFrame } from "./system-context"
 
 /** Controlled provider text still traverses the actual native frame renderer. */

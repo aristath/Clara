@@ -6,7 +6,12 @@ import { chatStore } from "./file-store"
 import { emitActivity } from "../observability/activity"
 import { runWithUserContext } from "../core/users"
 import { domainQueryAsync } from "../core/domain-client"
-import type { ChatRunPhase, MessageContent, ToolCallPart, ToolResultPart } from "@clara/shared"
+import type {
+	ChatRunPhase,
+	MessageContent,
+	ToolCallPart,
+	ToolResultPart,
+} from "../../../../apps/clara-ui/src/browser/index.js"
 import type { ChatContextUsage, ChatStreamEvent } from "$lib/chat-stream"
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled" | "interrupted"

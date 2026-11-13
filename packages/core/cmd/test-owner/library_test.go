@@ -11,6 +11,7 @@ func TestBrowserLibrariesRejectInstalledStoresAndSettingsWrites(t *testing.T) {
 		{"workspace", `{"root":"/home/aristath/.clara","userId":"user-1","op":"list"}`},
 		{"instructions", `{"coreRoot":"/home/aristath/clara/data","overlayRoot":"/home/aristath/.clara","op":"prepare-write"}`},
 		{"settings", `{"op":"write-device","devicePath":"/home/aristath/.clara/shared/settings.json","value":{}}`},
+		{"sounds", `{"op":"load","libraryRoot":"/home/aristath/.clara/users/user-1"}`},
 	} {
 		var output bytes.Buffer
 		if err := runLibrary(test.domain, strings.NewReader(`{"id":1,"request":`+test.request+`}`), &output); err == nil {

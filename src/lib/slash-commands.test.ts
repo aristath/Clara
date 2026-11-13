@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isSlashCommandName, parseSlashCommand } from "@clara/shared"
+import { isSlashCommandName, parseSlashCommand } from "../../apps/clara-ui/src/browser/index.js"
 
 describe("slash commands", () => {
 	it("ignores normal chat input", () => {

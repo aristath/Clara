@@ -15,7 +15,7 @@ vi.mock("firebase/messaging/sw", () => ({
 		mocks.background = handler
 	},
 }))
-import { startNotificationWorker } from "./worker-runtime"
+import { startNotificationWorker } from "./worker-runtime.js"
 let click:
 	| ((event: {
 			stopImmediatePropagation: () => void

@@ -2,7 +2,7 @@ import { conversationApplication } from "./application-engine.ts"
 import { conversationQuery } from "./conversation-engine.ts"
 import type { Settings } from "$lib/types/settings"
 import { chatStore, type FileChatStore } from "./file-store"
-import type { MessageContent } from "@clara/shared"
+import type { MessageContent } from "../../../../apps/clara-ui/src/browser/index.js"
 
 export interface PreviousChatSearchResult {
 	messageId: number

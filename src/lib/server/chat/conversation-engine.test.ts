@@ -2,7 +2,7 @@ import { expect, it } from "vitest"
 import { conversationQuery } from "./conversation-engine"
 import { searchPreviousChats } from "./search"
 import type { FileChatStore } from "./file-store"
-import type { Settings } from "@clara/shared"
+import type { Settings } from "../../../../apps/clara-ui/src/browser/index.js"
 
 it("returns empty searches without inspecting conversation storage", async () => {
 	const files = {

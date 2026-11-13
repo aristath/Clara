@@ -41,6 +41,13 @@ export default tseslint.config(
 		},
 	},
 
+	{
+		files: ["apps/clara-ui/**/*.js"],
+		ignores: ["apps/clara-ui/scripts/**", "apps/clara-ui/src/vendor/**"],
+		languageOptions: { globals: { ...globals.browser } },
+	},
+	{ files: ["src/**/*.js"], languageOptions: { globals: { ...globals.node } } },
+
 	// Browser JS — the kiosk page renderer runs in Firefox.
 	{
 		files: ["apps/avatar-kiosk/renderer.js"],

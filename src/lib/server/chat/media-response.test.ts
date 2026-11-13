@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { Asset } from "@clara/shared"
+import type { Asset } from "../../../../apps/clara-ui/src/browser/index.js"
 import { mediaResponse } from "./media-response"
 
 let dir: string, path: string

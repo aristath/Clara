@@ -25,7 +25,7 @@ vi.mock("firebase/messaging", () => ({
 	register: mocks.register,
 	unregister: mocks.unregister,
 }))
-import { browserPushEnabled, enableBrowserPush, disableBrowserPush, syncBrowserPush } from "./browser"
+import { browserPushEnabled, enableBrowserPush, disableBrowserPush, syncBrowserPush } from "./browser.js"
 
 let requestPermission: ReturnType<typeof vi.fn>
 let fetcher: ReturnType<typeof vi.fn<(path: string, init?: RequestInit) => Promise<Response>>>

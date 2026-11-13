@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { deleteMediaSelection, mediaDeleteTargets, type MediaDeleteTarget } from "./bulk-delete"
+import { deleteMediaSelection, mediaDeleteTargets, type MediaDeleteTarget } from "./bulk-delete.js"
 
 it("retains healthy unique targets and reports damage without mutating the source", () => {
 	const source = [["one", "First"], null, ["", "Invalid"], ["one", "Duplicate"], ["two", ""]]

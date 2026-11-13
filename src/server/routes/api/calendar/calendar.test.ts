@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { __setEventHandleForTests, createEventStore, type EventHandle } from "$lib/server/events/store"
 import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "$lib/server/todos/store"
-import type { CalendarEntry } from "@clara/shared"
+import type { CalendarEntry } from "../../../../../apps/clara-ui/src/browser/index.js"
 import { calendarGET as GET } from "../../../test-agenda-api"
 
 interface CalendarPage {

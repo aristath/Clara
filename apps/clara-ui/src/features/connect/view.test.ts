@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
-import type { MobileDevice } from "@clara/shared"
-import { pendingRevocationIds, unrevokedDevices } from "./view"
+import type { MobileDevice } from "../../browser/index.js"
+import { pendingRevocationIds, unrevokedDevices } from "./view.js"
 
 it("recovers equivalent saved device IDs without accepting an ambiguous partial target list", () => {
 	expect(pendingRevocationIds([3, "3", " 4 ", 5])).toEqual([3, 4, 5])

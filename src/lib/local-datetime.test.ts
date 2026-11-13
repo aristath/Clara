@@ -5,7 +5,7 @@ import {
 	formatLocalDateTimeWithWeekday,
 	formatLocalWeekday,
 	parseLocalDateTime,
-} from "@clara/shared"
+} from "../../apps/clara-ui/src/browser/index.js"
 
 describe("local datetime format", () => {
 	it("formats a local timestamp as YYYY-MM-DD HH:mm:ss", () => {

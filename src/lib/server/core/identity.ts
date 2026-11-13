@@ -1,4 +1,10 @@
-import type { Identity, IdentityTarget, IdentityVersion, SoulMode, ToolPermissionProfileId } from "@clara/shared"
+import type {
+	Identity,
+	IdentityTarget,
+	IdentityVersion,
+	SoulMode,
+	ToolPermissionProfileId,
+} from "../../../../apps/clara-ui/src/browser/index.js"
 import { currentUserId } from "./users.ts"
 import { identityCall, identityMutation, IdentityConflictError } from "./identity-engine.ts"
 

@@ -19,4 +19,4 @@ export type {
 	PlaybookStep,
 	PlaybookStepBase,
 	PlaybookUntilStep,
-} from "@clara/shared"
+} from "../../../apps/clara-ui/src/browser/index.js"

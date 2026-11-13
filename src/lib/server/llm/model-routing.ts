@@ -1,4 +1,4 @@
-import type { Settings, ToolPermissionProfileId } from "@clara/shared"
+import type { Settings, ToolPermissionProfileId } from "../../../../apps/clara-ui/src/browser/index.js"
 import type { ModelClient } from "./native-request"
 import { responseCall } from "./response-engine"
 import { subconciousConnection } from "../integrations/subconcious"

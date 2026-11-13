@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +11,7 @@ import (
 
 	instructions "github.com/aristath/go-instructions"
 	settings "github.com/aristath/go-settings"
+	sounds "github.com/aristath/go-sounds"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	workspace "github.com/aristath/go-workspace-files"
@@ -39,10 +41,15 @@ func runLibrary(domain string, input io.Reader, output io.Writer) error {
 		var reply map[string]any
 		switch domain {
 		case "settings":
-			if q.Get("op") != "validate-device" && q.Get("op") != "validate-user" {
+			if q.Get("op") != "validate-device" && q.Get("op") != "validate-user" && q.Get("op") != "normalize-device" {
 				return errors.New("Browser fixture allows only settings validation")
 			}
 			reply = map[string]any{"value": settings.Run(q)}
+		case "sounds":
+			if q.Get("op") != "validate-sequence" {
+				return errors.New("Browser fixture allows only sound validation")
+			}
+			reply = map[string]any{"value": sounds.Run(context.Background(), j.New("op", "validate-sequence", "sequence", q.Get("sequence"), "catalog", q.Get("catalog"), "includeDisabled", true))}
 		case "instructions":
 			var request instructions.Request
 			if err := json.Unmarshal(j.Encode(q), &request); err != nil {

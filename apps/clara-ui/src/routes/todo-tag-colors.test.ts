@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { contrastRatio, todoTagColors, type TodoTagFlavor } from "./todo-tag-colors"
+import { contrastRatio, todoTagColors, type TodoTagFlavor } from "./todo-tag-colors.js"
 
 describe("todo tag colors", () => {
 	it("uses the same stable case-insensitive main-tag mapping", () => {

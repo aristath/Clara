@@ -1,4 +1,4 @@
-import type { SubconsciousDetail, InspectedJobDetail } from "@clara/shared"
+import type { SubconsciousDetail, InspectedJobDetail } from "../../../../apps/clara-ui/src/browser/index.js"
 import { authenticatedUserIdFromCookies } from "../core/auth"
 import { DEFAULT_USER_ID, userDataDir } from "../core/users"
 import { CLARA_SCOPE_ID } from "../core/paths"
@@ -45,7 +45,10 @@ function query<T>(command: string, id?: string, key?: string): T {
 	return result
 }
 export function inspectorSessions() {
-	return query<{ sessions: import("@clara/shared").InspectedSession[]; warnings: string[] }>("sessions")
+	return query<{
+		sessions: import("../../../../apps/clara-ui/src/browser/index.js").InspectedSession[]
+		warnings: string[]
+	}>("sessions")
 }
 export function inspectorDetail(id: string): SubconsciousDetail {
 	return query("detail", id)

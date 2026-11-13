@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { errorStatus } from "@clara/shared"
+import { errorStatus } from "../../../apps/clara-ui/src/browser/index.js"
 import { readJsonObjectBody, readOptionalJsonObjectBody } from "./http"
 
 function jsonRequest(body: string): Request {

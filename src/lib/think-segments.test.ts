@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { parseSegments } from "@clara/shared"
+import { parseSegments } from "../../apps/clara-ui/src/browser/index.js"
 
 describe("parseSegments", () => {
 	it("text-only content returns a single text segment", () => {

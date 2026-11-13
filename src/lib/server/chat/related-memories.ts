@@ -1,5 +1,5 @@
 import { contextCall } from "./context-engine.ts"
-import { normalizeContent } from "@clara/shared"
+import { normalizeContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import type { FileChatMessage } from "./markdown"
 import type OpenAI from "openai"
 

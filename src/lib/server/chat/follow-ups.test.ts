@@ -1,6 +1,6 @@
 import { createRunToolExposure } from "./tool-exposure"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { normalizeContent, type ToolPermissionProfileId } from "@clara/shared"
+import { normalizeContent, type ToolPermissionProfileId } from "../../../../apps/clara-ui/src/browser/index.js"
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { getToolJobStore } from "../tools/jobs/runtime-store"

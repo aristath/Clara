@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	settings "github.com/aristath/go-settings"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	workspace "github.com/aristath/go-workspace-files"
@@ -124,6 +125,11 @@ func (h *Handler) toolsCatalog(r *http.Request, user string) (any, error) {
 	tools := append([]any{}, values(builtin.Get("result"))...)
 	for _, binding := range bindings {
 		tools = append(tools, objectValue(binding).Get("catalog"))
+	}
+	for index, value := range tools {
+		tool := objectValue(value).Copy()
+		tool.Set("defaultExposure", settings.ToolExposureFor(nil, stringValue(tool.Get("name"))))
+		tools[index] = tool
 	}
 	order, err := workspace.NewLocaleOrder()
 	if err != nil {

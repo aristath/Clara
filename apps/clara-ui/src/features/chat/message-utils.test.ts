@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { textContent, type LocalChatMessage } from "@clara/shared"
+import { textContent, type LocalChatMessage } from "../../browser/index.js"
 import {
 	hasMessageBody,
 	isMessageStreaming,
@@ -7,7 +7,7 @@ import {
 	mergeTranscript,
 	messageFromRow,
 	steerSplitRows,
-} from "./message-utils"
+} from "./message-utils.js"
 
 function user(id: number, text: string): LocalChatMessage {
 	return { id, role: "user", content: textContent(text) }

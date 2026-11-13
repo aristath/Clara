@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Server as ServerType } from "node:http"
 import type OpenAI from "openai"
-import type { MessageContent } from "@clara/shared"
+import type { MessageContent } from "../../apps/clara-ui/src/browser/index.js"
 
 let directory: string
 let server: ServerType

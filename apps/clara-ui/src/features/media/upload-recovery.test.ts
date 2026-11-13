@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest"
-import type { Asset } from "@clara/shared"
-import { findUploadedMedia } from "./upload-recovery"
+import type { Asset } from "../../browser/index.js"
+import { findUploadedMedia } from "./upload-recovery.js"
 const file = new File(["hello"], "saved.png", { type: "image/png" })
 const asset = (id: string, extra: Partial<Asset> = {}) =>
 	({ id, filename: file.name, sizeBytes: file.size, source: "upload", url: `/api/assets/${id}`, ...extra }) as Asset

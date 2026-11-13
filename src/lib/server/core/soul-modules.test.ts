@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { composeSoul, coreSoul, validateSoulDefinition, SOUL_CORE, type SoulDefinition } from "@clara/shared"
+import { composeSoul, coreSoul, SOUL_CORE, type SoulDefinition } from "../../../../apps/clara-ui/src/browser/index.js"
 
 let home: string
 vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), homedir: () => home }))
@@ -42,24 +42,22 @@ describe("modular SOUL", () => {
 		await id.saveSoulDefinition(next, first.version)
 		const restored = await id.restoreIdentity("soul", 1, 2)
 		expect(restored.version).toBe(3)
-		expect(restored.soulDefinition).toEqual(validateSoulDefinition(definition()))
+		expect(restored.soulDefinition).toEqual(definition())
 		expect(id.identitySnapshot().soulDefinition).toEqual(restored.soulDefinition)
 	})
 	it("rejects stale saves and monolithic overwrites without flattening modules, but supports a CORE-only edit", async () => {
 		const id = await import("./identity-test-support")
 		await id.saveSoulDefinition(coreSoul("Original"), 0)
 		await id.saveIdentity("soul", "New CORE", 1)
-		expect(id.readIdentity("soul")?.soulDefinition).toEqual(
-			validateSoulDefinition({
-				...coreSoul("New CORE"),
-				modules: { "SOUL-CORE.md": "New CORE", "SOUL-CORE-SUBCONSCIOUS.md": "Original" },
-				compositions: {
-					chat: ["SOUL-CORE.md"],
-					subconscious: ["SOUL-CORE-SUBCONSCIOUS.md"],
-					autonomy: ["SOUL-CORE-SUBCONSCIOUS.md"],
-				},
-			}),
-		)
+		expect(id.readIdentity("soul")?.soulDefinition).toEqual({
+			...coreSoul("New CORE"),
+			modules: { "SOUL-CORE.md": "New CORE", "SOUL-CORE-SUBCONSCIOUS.md": "Original" },
+			compositions: {
+				chat: ["SOUL-CORE.md"],
+				subconscious: ["SOUL-CORE-SUBCONSCIOUS.md"],
+				autonomy: ["SOUL-CORE-SUBCONSCIOUS.md"],
+			},
+		})
 		await id.saveSoulDefinition(definition(), 2)
 		await expect(id.saveSoulDefinition(coreSoul("Stale"), 1)).rejects.toThrow("changed since")
 		await expect(id.saveIdentity("soul", "Flattened", 3)).rejects.toThrow("multiple modules")

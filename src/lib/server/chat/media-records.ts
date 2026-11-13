@@ -1,6 +1,6 @@
 import { watch, type FSWatcher } from "node:fs"
 import { mediaQuery } from "./media-engine"
-import type { MediaLibraryDetails } from "@clara/shared"
+import type { MediaLibraryDetails } from "../../../../apps/clara-ui/src/browser/index.js"
 
 export interface MediaProvenance {
 	tool: string

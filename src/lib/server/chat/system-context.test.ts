@@ -8,7 +8,7 @@ import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { createRunToolExposure } from "./tool-exposure"
 import { prepareSystemContext, projectSystemContext } from "./system-context"
-import type { Settings } from "@clara/shared"
+import type { Settings } from "../../../../apps/clara-ui/src/browser/index.js"
 
 const override = join(CLARA_DIR, "CONTEXT.md")
 const settings: Settings = {

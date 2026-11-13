@@ -2,7 +2,7 @@ import { afterEach, expect, it } from "vitest"
 import { cpSync, mkdtempSync, rmSync, appendFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { defaultToolPermissions } from "@clara/shared"
+import defaults from "../../../../packages/settings/defaults.json" with { type: "json" }
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { toolPolicy } from "../chat/tool-policy"
 import { getPlaybook } from "../playbooks/definitions"
@@ -27,7 +27,15 @@ function scope(profile: "inner_thought" | "inner_autonomy"): ToolPermissionScope
 				? autonomySessionMetadata("generic", currentUserId()).system
 				: { kind: "inner_thought", ownerUserId: "clara" }
 	})
-	return { profile, sessionId, settings: { toolPermissions: defaultToolPermissions() } }
+	return {
+		profile,
+		sessionId,
+		settings: {
+			toolPermissions: structuredClone(
+				defaults.toolPermissions,
+			) as import("../../../../apps/clara-ui/src/browser/index.js").ToolPermissionsSettings,
+		},
+	}
 }
 function exposure(permissionScope: ToolPermissionScope) {
 	return createRunToolExposure({

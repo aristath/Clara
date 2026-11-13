@@ -17,9 +17,9 @@ or second physical-effect bridge inside sounds.
 
 One request inventories the recordings once. Label edits, preset validation,
 preview, path authorization, sequence expansion and loop manifests share that
-snapshot. Browser editing retains types, syntax parsing and graph validation in
-`clara-shared`, without expanding sequences or choosing recordings; server callers
-use the native owner. Private preset components remain usable through published
+snapshot. Browser editing retains token presentation and obtains graph feedback
+from the native validation endpoint, without expanding sequences or choosing
+recordings. Server callers use the same native owner. Private preset components remain usable through published
 presets without becoming directly callable.
 
 A catalog save prepares fixed JSON and its original revision before publication.

@@ -6,24 +6,18 @@ const root = resolve(import.meta.dirname, "..")
 writeFirebaseConfig(root)
 await build({
 	configFile: false,
-	resolve: {
-		alias: {
-			"@": resolve(root, "apps/clara-ui/src"),
-			"@clara/shared": resolve(root, "packages/clara-shared/src"),
-		},
-	},
 	build: {
 		outDir: resolve(root, "apps/clara-ui/web/generated"),
 		watch: process.argv.includes("--watch") ? {} : undefined,
 		lib: {
 			entry: {
-				client: resolve(root, "apps/clara-ui/client.ts"),
-				editor: resolve(root, "apps/clara-ui/editor.ts"),
-				terminal: resolve(root, "apps/clara-ui/terminal.ts"),
-				shell: resolve(root, "apps/clara-ui/shell.ts"),
-				desktop: resolve(root, "apps/clara-ui/desktop.ts"),
-				notifications: resolve(root, "apps/clara-ui/notifications.ts"),
-				"firebase-messaging-sw": resolve(root, "apps/clara-ui/notification-worker.ts"),
+				client: resolve(root, "apps/clara-ui/client.js"),
+				editor: resolve(root, "apps/clara-ui/editor.js"),
+				terminal: resolve(root, "apps/clara-ui/terminal.js"),
+				shell: resolve(root, "apps/clara-ui/shell.js"),
+				desktop: resolve(root, "apps/clara-ui/desktop.js"),
+				notifications: resolve(root, "apps/clara-ui/notifications.js"),
+				"firebase-messaging-sw": resolve(root, "apps/clara-ui/notification-worker.js"),
 			},
 			formats: ["es"],
 			fileName: (_format, name) => name + ".min.js",

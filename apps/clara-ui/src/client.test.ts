@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({ openPlaybook: vi.fn(), openChat: vi.fn() }))
-vi.mock("./live-client", () => ({
+vi.mock("./live-client.js", () => ({
 	live: { openPlaybook: mocks.openPlaybook, openChat: mocks.openChat },
 }))
-import { clara, setExpectedRequestUser } from "./client"
+import { clara, setExpectedRequestUser } from "./client.js"
 afterEach(() => {
 	setExpectedRequestUser(null)
 	vi.unstubAllGlobals()

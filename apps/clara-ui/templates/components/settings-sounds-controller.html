@@ -10,10 +10,8 @@
 		filterSoundRecordings,
 		soundSequenceOptions,
 		soundPreviewInput,
-		soundCatalogMatchesInput,
 		newSoundPreset,
 		parseSoundSequence,
-		validateSoundSequence,
 		clientUuid,
 	} from "/generated/client.min.js"
 	const clone = (value) => JSON.parse(JSON.stringify(value))
@@ -88,13 +86,31 @@
 			get sequence() {
 				return this.tab === "library" ? (this.selected?.name ?? "") : (this.preset?.sequence ?? "")
 			},
-			get sequenceError() {
-				if (!this.sequence || !this.draft) return ""
+			sequenceError: "",
+			sequenceSnapshot: "",
+			sequenceRequest: null,
+			async validateSequence() {
+				const sequence = this.sequence,
+					catalog = this.draft,
+					snapshot = JSON.stringify([sequence, catalog])
+				if (snapshot === this.sequenceSnapshot) return
+				this.sequenceSnapshot = snapshot
+				this.sequenceRequest?.abort()
+				this.sequenceRequest = null
+				this.sequenceError = ""
+				if (!sequence || !catalog) return
+				const request = new AbortController(),
+					version = this.version
+				this.sequenceRequest = request
 				try {
-					validateSoundSequence(this.sequence, this.draft, { includeDisabled: true })
-					return ""
+					await clara.audio.validateSounds(sequence, clone(catalog), request.signal)
 				} catch (error) {
-					return error.message
+					if (!request.signal.aborted && version === this.version && !access.scopeError(error)) {
+						if (Number(error?.status) === 400) this.sequenceError = error.message
+						else this.sequenceSnapshot = ""
+					}
+				} finally {
+					if (this.sequenceRequest === request) this.sequenceRequest = null
 				}
 			},
 			get tokens() {
@@ -145,7 +161,13 @@
 				return "clara-ui-sound-library:" + this.profile
 			},
 			init() {
-				this.$watch("draft", () => this.persist())
+				this.$watch("draft", () => {
+					this.persist()
+					void this.validateSequence()
+				})
+				this.$watch("sequence", () => {
+					void this.validateSequence()
+				})
 				this.unload = (event) => {
 					if (this.dirty) {
 						this.persist()
@@ -162,6 +184,8 @@
 			destroy() {
 				this.persist()
 				this.version++
+				this.sequenceRequest?.abort()
+				this.sequenceSnapshot = ""
 				this.clearPreview()
 				window.removeEventListener("beforeunload", this.unload)
 				document.removeEventListener("visibilitychange", this.hide)
@@ -169,6 +193,8 @@
 			revoke() {
 				this.persist()
 				this.version++
+				this.sequenceRequest?.abort()
+				this.sequenceSnapshot = ""
 				this.clearPreview()
 				this.profile = null
 				this.draft = this.source = null
@@ -278,14 +304,14 @@
 						saved = await clara.audio.saveSounds(input)
 					} catch (error) {
 						if (access.scopeError(error)) return
-						let canonical
+						let confirmation
 						try {
-							canonical = await clara.audio.sounds()
+							confirmation = await clara.audio.confirmSounds(input)
 						} catch (readError) {
 							if (access.scopeError(readError)) return
 						}
-						if (!canonical || !soundCatalogMatchesInput(canonical, input)) throw error
-						saved = canonical
+						if (!confirmation?.matched) throw error
+						saved = confirmation.catalog
 					}
 					await access.authorize()
 					if (version !== this.version) return

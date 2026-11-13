@@ -1,5 +1,13 @@
 # Remaining TypeScript and Node inventory
 
+Current M6.4 handoff: [browser policy and shared-code retirement](go-browser-policy-handoff.md).
+The historical browser/shared file list below is superseded by JavaScript in
+`apps/clara-ui` and its `src/browser` directory. The former shared npm workspace
+and shipped first-party application TS/TSX are retired. Go owns domain defaults,
+normalization, permission/exposure decisions, model rules and canonical sound
+save confirmation. Passive declarations and TypeScript test/operator/native
+clients retain only their current tooling roles; M7 tracks their remaining work.
+
 ## M5.10 runtime ownership update
 
 The native lifecycle work removes the Node application entry, startup/shutdown
@@ -17,7 +25,7 @@ provider callback, timer, stream or native-worker supervisor. The
 
 Remaining TS facades and worker bridges serve current local tests and operator
 scripts. They do not start in the shipped application. Their final retirement
-remains M6/M7 work, alongside browser policy and operational scripts. Node asset
+remains M7 work, alongside operational scripts. Node asset
 building and automated tests remain deliberate tooling roles. The dated source
 inventories below describe their named baselines, not a second current runtime.
 
@@ -35,8 +43,8 @@ retired. Existing conversation links redirect to native pages.
 
 The census and old paths below are the historical M0.2 baseline, not retained
 application code or instructions to restore a second UI. Framework-independent
-browser helpers now belong to the native UI. Remaining application TypeScript
-and backend handoffs are still tracked by M6.4–M6.5 and the domain milestones.
+browser helpers now belong to the native UI as ordinary JavaScript. Remaining
+browser integration and operational handoffs are tracked by M6.5 and M7.
 
 ## Tool registry migration update
 

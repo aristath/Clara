@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync, rmSync } from "node:fs
 import { join } from "node:path"
 import { userDataDir, runWithUserContext } from "../core/users"
 import { mediaUpload } from "./media-engine"
-import type { Asset } from "@clara/shared"
+import type { Asset } from "../../../../apps/clara-ui/src/browser/index.js"
 import { restartTestCoreOwner } from "../../../server/test-core-owner"
 import { domainObservations } from "../core/domain-client"
 

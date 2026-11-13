@@ -1,4 +1,4 @@
-import { errorMessage, type ModelCapabilities } from "@clara/shared"
+import { errorMessage, type ModelCapabilities } from "../../../../apps/clara-ui/src/browser/index.js"
 import { responseMetadata, responseCall } from "../llm/response-engine"
 import type { ModelClient } from "../llm/native-request"
 export { createChatCompletion, streamChatCompletion } from "../llm/native-request"

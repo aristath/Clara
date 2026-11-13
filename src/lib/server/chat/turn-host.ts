@@ -10,7 +10,7 @@ import {
 } from "./run-state"
 import { saveContextSnapshot } from "./context-snapshot"
 import { chatsDirectory } from "./file-store"
-import type { ChatModelRequest, ContextTemplateSource } from "@clara/shared"
+import type { ChatModelRequest, ContextTemplateSource } from "../../../../apps/clara-ui/src/browser/index.js"
 import { trackSubconciousInference } from "../integrations/subconcious-activity"
 import type { MemoryOmission } from "./related-memories"
 

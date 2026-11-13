@@ -1,3 +1,4 @@
+import defaults from "../../../../packages/settings/defaults.json" with { type: "json" }
 import { compactViewFixture } from "./compact-view-test-support"
 import * as nativeOwner from "../core/domain-client"
 import { existsSync, readFileSync, statSync } from "node:fs"
@@ -10,7 +11,7 @@ import {
 	compactionFingerprint,
 	CONTEXT_SEGMENTS,
 } from "./compact-view"
-import { normalizeContent, resolveChatCompaction } from "@clara/shared"
+import { normalizeContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { compactRecordFixture } from "./compact-record-test-support"
 import { FileChatStore } from "./file-store"
 import { testChatFiles, fixtureSession, fixtureMessage } from "./file-test-support"
@@ -68,7 +69,7 @@ describe("derived context view", () => {
 			prepare(files, id)
 		}
 		const rows = files.messages("chat")
-		const settings = resolveChatCompaction()
+		const settings = structuredClone(defaults.chatCompaction)
 		const recipe = compactionFingerprint(settings)
 		expect(compactViewFixture(rows, files.directory, "chat", 1, recipe).map((m) => m.content)).toEqual([
 			"Short.",

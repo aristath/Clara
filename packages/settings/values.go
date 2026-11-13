@@ -339,6 +339,48 @@ func ReasoningOptions(in *j.Object) ([]any, string) {
 	return levels, ""
 }
 
+// The settings form sends editable numbers, not a second implementation of
+// device policy. Normalize its supported numeric representations before the
+// existing parser resolves canonical defaults and permission/phrase rules.
+func normalizeEditorDevice(input *j.Object) *j.Object {
+	if input == nil {
+		fail("Device settings must contain a JSON object")
+	}
+	raw := cloneObject(input)
+	for _, field := range []string{"contextSize", "activityHeartbeatMs"} {
+		if raw.Has(field) {
+			minimum := float64(0)
+			if field == "activityHeartbeatMs" {
+				minimum = 100
+			}
+			raw.Set(field, math.Max(minimum, math.Floor(jsNumber(raw.Get(field)))))
+		}
+	}
+	if raw.Has("recentHistoryPercent") {
+		raw.Set("recentHistoryPercent", math.Min(100, math.Max(0, jsNumber(raw.Get("recentHistoryPercent")))))
+	}
+	if autonomy := object(raw.Get("autonomy")); autonomy != nil {
+		for _, kind := range []string{"generic", "user"} {
+			if value := object(autonomy.Get(kind)); value != nil {
+				for _, field := range []string{"intervalMs", "minIdleMs"} {
+					if value.Has(field) {
+						value.Set(field, jsNumber(value.Get(field)))
+					}
+				}
+			}
+		}
+	}
+	result := deviceFrom(parseDevice(j.Encode(raw)))
+	// Keep invalid editable values visible to the save validator. Dropping one
+	// here would silently discard the user's draft and falsely report success.
+	for _, key := range raw.Keys() {
+		if fields.Has(key) && !result.Has(key) {
+			result.Set(key, raw.Get(key))
+		}
+	}
+	return result
+}
+
 func deviceFrom(raw *j.Object) *j.Object {
 	in := merge(defaults, raw)
 	out := j.New()

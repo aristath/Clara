@@ -6,4 +6,4 @@ export {
 	type ChatContextUsage,
 	type ChatStreamEvent,
 	type ChatStreamResult,
-} from "@clara/shared"
+} from "../../apps/clara-ui/src/browser/index.js"

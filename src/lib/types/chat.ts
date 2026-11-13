@@ -17,4 +17,4 @@ export {
 	type MessageRole,
 	type ReactionType,
 	type TextPart,
-} from "@clara/shared"
+} from "../../../apps/clara-ui/src/browser/index.js"

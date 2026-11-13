@@ -92,6 +92,20 @@ func (h *Handler) soundHTTP(w http.ResponseWriter, r *http.Request, user string)
 	case "GET /api/audio/sounds":
 		value, err := h.soundQuery(r.Context(), user, j.New("op", "load"))
 		return 200, value, err, false
+	case "POST /api/audio/sounds/validate":
+		input, err := body(r)
+		if err != nil {
+			return 0, nil, err, false
+		}
+		value, err := h.soundQuery(r.Context(), user, j.New("op", "validate-sequence", "sequence", input.Get("sequence"), "catalog", input.Get("catalog"), "includeDisabled", true))
+		return 200, value, err, false
+	case "POST /api/audio/sounds/confirm":
+		input, err := body(r)
+		if err != nil {
+			return 0, nil, err, false
+		}
+		value, err := h.soundQuery(r.Context(), user, j.New("op", "confirm-catalog", "value", input))
+		return 200, value, err, false
 	case "PUT /api/audio/sounds":
 		if h.executionDraining.Load() {
 			return 0, nil, failure{503, "Sound catalog admissions are paused while accepted work drains"}, false

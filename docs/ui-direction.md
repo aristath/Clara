@@ -97,7 +97,7 @@ mock implementation and later connect to Go. Exact API contracts remain to be
 designed.
 
 Go serves the frontend assets. A separate production Node server is not part
-of this direction. The shared TypeScript client and composer helpers are bundled
+of this direction. The browser JavaScript client and composer helpers are bundled
 with `npm run ui:assets`; HTML components are served directly from disk. Further
 build tooling remains open;
 self-contained source and a single component entry point do not depend on that

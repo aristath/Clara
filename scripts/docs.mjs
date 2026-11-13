@@ -111,7 +111,7 @@ const otherDocs = [
 	"apps/clara-app/README.md",
 	"apps/clara-app/PRODUCT.md",
 	"apps/url-summarizer/README.md",
-	"packages/clara-shared/README.md",
+	"apps/clara-ui/src/browser/README.md",
 ]
 const texts = new Map(await Promise.all([...docs, ...otherDocs].map(async (path) => [path, await read(path)])))
 const index = texts.get("docs/README.md")

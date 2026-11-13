@@ -1,5 +1,5 @@
 import { getSystemErrorName } from "node:util"
-import { SoulValidationError } from "@clara/shared"
+import { SoulValidationError } from "../../../../apps/clara-ui/src/browser/index.js"
 import { domainQuery, domainQueryAsync, type DomainReply } from "./domain-client.ts"
 import { currentUserId } from "./users.ts"
 

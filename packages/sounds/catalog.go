@@ -261,6 +261,59 @@ func label(v *j.Object) *j.Object {
 	}
 	return j.New("name", n, "description", text("description", "Description"), "performer", text("performer", "Performer"), "enabled", enabled)
 }
+func normalizedPreset(p *j.Object) *j.Object {
+	if p == nil {
+		fail(400, "Invalid preset")
+	}
+	if p.Has("loop") {
+		if _, ok := p.Get("loop").(bool); !ok {
+			fail(400, "Preset loop must be true or false")
+		}
+	}
+	info := label(p.Copy().Merge(j.New("performer", "")))
+	sequence, ok := p.Get("sequence").(string)
+	if !ok {
+		fail(400, "Sequence must be text")
+	}
+	return j.New("name", info.Get("name"), "description", info.Get("description"), "enabled", info.Get("enabled"), "loop", p.Get("loop") == true, "sequence", j.Trim(sequence))
+}
+
+// Only the native publisher's editable values establish a lost save's outcome.
+// Read the guarded original catalog; unavailable storage cannot confirm a save.
+func (s *store) confirmCatalog(input *j.Object) *j.Object {
+	canonical := s.load()
+	editable := func(catalog *j.Object) *j.Object {
+		recordings, ok := catalog.Get("recordings").([]any)
+		if !ok {
+			fail(400, "Invalid sound catalog")
+		}
+		records := make([]any, 0, len(recordings))
+		for _, value := range recordings {
+			item := obj(value)
+			id, ok := item.Get("id").(string)
+			if !ok {
+				fail(400, "Invalid recording")
+			}
+			records = append(records, label(item).Copy().Merge(j.New("id", id)))
+		}
+		sort.Slice(records, func(i, k int) bool { return str(obj(records[i]).Get("id")) < str(obj(records[k]).Get("id")) })
+		presets, ok := catalog.Get("presets").([]any)
+		if !ok {
+			fail(400, "Invalid sound catalog")
+		}
+		normalized := make([]any, 0, len(presets))
+		for _, value := range presets {
+			normalized = append(normalized, normalizedPreset(obj(value)))
+		}
+		return j.New("recordings", records, "presets", normalized)
+	}
+	matched := s.before != nil && j.DeepEqual(editable(input), editable(canonical))
+	if matched {
+		must(storage.ConfirmPublication(s.State.Target))
+	}
+	return j.New("matched", matched, "catalog", canonical)
+}
+
 func (s *store) prepare(input any, preview any) *j.Object {
 	in := obj(input)
 	if in == nil {
@@ -304,26 +357,13 @@ func (s *store) prepare(input any, preview any) *j.Object {
 	}
 	normalized := []any{}
 	for _, v := range presets {
-		p := obj(v)
-		if p == nil {
-			fail(400, "Invalid preset")
-		}
-		if p.Has("loop") {
-			if _, ok := p.Get("loop").(bool); !ok {
-				fail(400, "Preset loop must be true or false")
-			}
-		}
-		info := label(p.Copy().Merge(j.New("performer", "")))
-		n := str(info.Get("name"))
+		p := normalizedPreset(obj(v))
+		n := str(p.Get("name"))
 		if names[n] {
 			fail(400, "Name already used: %s", n)
 		}
 		names[n] = true
-		seq, ok := p.Get("sequence").(string)
-		if !ok {
-			fail(400, "Sequence must be text")
-		}
-		normalized = append(normalized, j.New("name", n, "description", info.Get("description"), "enabled", info.Get("enabled"), "loop", p.Get("loop") == true, "sequence", j.Trim(seq)))
+		normalized = append(normalized, p)
 	}
 	value := j.New("version", 1, "labels", labels, "presets", normalized)
 	catalog := withLabels(files, value, revision)

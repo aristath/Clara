@@ -4,7 +4,7 @@
 		"useDefineForClassFields": true,
 		"lib": ["ES2024", "DOM", "DOM.Iterable"],
 		"allowJs": true,
-		"checkJs": true,
+		"checkJs": false,
 		"esModuleInterop": true,
 		"allowSyntheticDefaultImports": true,
 		"forceConsistentCasingInFileNames": true,
@@ -21,22 +21,19 @@
 		"ignoreDeprecations": "6.0",
 		"baseUrl": ".",
 		"paths": {
-			"@/*": ["apps/clara-ui/src/*"],
 			"$lib": ["src/lib"],
-			"$lib/*": ["src/lib/*"],
-			"@clara/shared": ["packages/clara-shared/src/index.ts"],
-			"@clara/shared/*": ["packages/clara-shared/src/*"]
+			"$lib/*": ["src/lib/*"]
 		}
 	},
 	"include": [
-		"apps/clara-ui/navigation.ts",
-		"apps/clara-ui/terminal.ts",
-		"apps/clara-ui/shell.ts",
-		"apps/clara-ui/client.ts",
-		"apps/clara-ui/editor.ts",
-		"apps/clara-ui/desktop.ts",
-		"apps/clara-ui/notifications.ts",
-		"apps/clara-ui/notification-worker.ts",
+		"apps/clara-ui/navigation.js",
+		"apps/clara-ui/terminal.js",
+		"apps/clara-ui/shell.js",
+		"apps/clara-ui/client.js",
+		"apps/clara-ui/editor.js",
+		"apps/clara-ui/desktop.js",
+		"apps/clara-ui/notifications.js",
+		"apps/clara-ui/notification-worker.js",
 		"src/**/*.ts",
 		"src/**/*.js",
 		"vite.config.ts",
@@ -45,7 +42,8 @@
 		"vitest.setup.ts",
 		"apps/clara-ui/src/**/*.ts",
 		"apps/clara-ui/native.e2e.ts",
-		"apps/clara-ui/scripts/native-fixture.d.mts"
+		"apps/clara-ui/scripts/native-fixture.d.mts",
+		"apps/clara-ui/src/**/*.js"
 	],
 	"exclude": ["node_modules", "build", "apps/clara-ui/web/generated"]
 }

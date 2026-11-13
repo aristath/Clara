@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { toPlanningWireMessages, toWireMessages } from "./messages"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
-import type { ToolCallPart, ToolResultPart } from "@clara/shared"
+import type { ToolCallPart, ToolResultPart } from "../../../../apps/clara-ui/src/browser/index.js"
 
 vi.mock("./assets", () => ({ getAsset: vi.fn() }))
 

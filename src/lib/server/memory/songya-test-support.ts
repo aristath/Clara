@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { resolve } from "node:path"
-import type { Settings, SongyaSummary } from "@clara/shared"
+import type { Settings, SongyaSummary } from "../../../../apps/clara-ui/src/browser/index.js"
 import type { Recollection } from "../chat/related-memories"
 import { domainAPI } from "../../../server/test-domain-api"
 import { settingsMutation } from "../core/settings-engine"

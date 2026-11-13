@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { LiveClient } from "./live-client"
-import { readChatStream, type LiveFrame } from "@clara/shared"
+import { LiveClient } from "./live-client.js"
+import { readChatStream, type LiveFrame } from "./browser/index.js"
 class Socket {
 	static OPEN = 1
 	static CONNECTING = 0
@@ -142,7 +142,8 @@ it("turns unavailable run replay into snapshot reconciliation and releases the s
 })
 
 it("resets playbook replay after reconnect without repeating its execution request", async () => {
-	const { readPlaybookRunStream, applyPlaybookRunEvent, initialPlaybookRunViewState } = await import("@clara/shared")
+	const { readPlaybookRunStream, applyPlaybookRunEvent, initialPlaybookRunViewState } =
+		await import("./browser/index.js")
 	const keep = client.subscribeActivity(vi.fn()),
 		promise = client.openPlaybook("p", "p-run")
 	const first = Socket.sockets[0]

@@ -1,4 +1,4 @@
-import type { CalendarEntry } from "@clara/shared"
+import type { CalendarEntry } from "../../../../apps/clara-ui/src/browser/index.js"
 import type { OccurrenceQuery } from "../events/store"
 import { agendaCalendarQuery } from "../core/agenda-engine"
 import { getEventHandle } from "../events/store"

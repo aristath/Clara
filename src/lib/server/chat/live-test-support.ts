@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { openDomainStream } from "../core/domain-stream"
 import { getChatRun, type ChatRun } from "./run-state"
 import { runWithUserContext } from "../core/users"
-import type { ChatStreamEvent } from "@clara/shared"
+import type { ChatStreamEvent } from "../../../../apps/clara-ui/src/browser/index.js"
 
 const observers = new Set<() => Promise<void>>()
 afterEach(async () => {

@@ -1,6 +1,6 @@
 import { compactViewFixture } from "./compact-view-test-support"
 import { expect, it } from "vitest"
-import type { MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
+import type { MessagePart, ToolCallPart, ToolResultPart } from "../../../../apps/clara-ui/src/browser/index.js"
 import { compactSegments, CONTEXT_SEGMENTS, writeCompactRecord, compactSource, readCompactRecord } from "./compact-view"
 import { fixtureMessage, fixtureSession, testChatFiles } from "./file-test-support"
 import { readFileSync } from "node:fs"

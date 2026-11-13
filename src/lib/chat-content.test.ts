@@ -9,7 +9,7 @@ import {
 	messageContentFromTextAndImages,
 	normalizeContent,
 	setTextPart,
-} from "@clara/shared"
+} from "../../apps/clara-ui/src/browser/index.js"
 import { textContent, type Asset } from "./types/chat"
 
 describe("isTemporalVisualMimeType", () => {

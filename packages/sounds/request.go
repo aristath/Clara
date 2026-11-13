@@ -42,6 +42,10 @@ func Run(ctx context.Context, q *j.Object) (reply *j.Object) {
 	case "validate-playback":
 		duration(q)
 		newResolver(obj(q.Get("catalog")), true).validate(str(q.Get("sequence")))
+	case "validate-sequence":
+		sequence := str(q.Get("sequence"))
+		newResolver(obj(q.Get("catalog")), q.Get("includeDisabled") == true).validate(sequence)
+		result = parse(sequence)
 	case "name":
 		result = name(str(q.Get("value")))
 	case "parse":
@@ -97,6 +101,8 @@ func Run(ctx context.Context, q *j.Object) (reply *j.Object) {
 	case "recording-path":
 		s.load()
 		result = s.recordingPath(str(q.Get("id")))
+	case "confirm-catalog":
+		result = s.confirmCatalog(obj(q.Get("value")))
 	case "prepare-save":
 		result = s.prepare(q.Get("value"), nil)
 	case "preview":

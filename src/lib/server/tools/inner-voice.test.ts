@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest"
-import { normalizeContent } from "@clara/shared"
+import { normalizeContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { runWithUserContext } from "../core/users"
 import { chatStore, FileChatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { coreSoul, type ChatContextSnapshot } from "@clara/shared"
+import { coreSoul, type ChatContextSnapshot } from "../../../../apps/clara-ui/src/browser/index.js"
 import { nativeChatModel } from "../chat/native-model-test-support"
 import { stopChatMessageQueue } from "../chat/message-queue"
 import { domainQueryAsync } from "../core/domain-client"
@@ -42,7 +42,7 @@ import { startThought, returnThought, innerObservations } from "./store.test-sup
 import { runWithUserContext } from "../core/users"
 import { rollingContext } from "../chat/rolling-context"
 import { tagMessageReference } from "../chat/message-projection"
-import { normalizeContent, isRuntimeObservation } from "@clara/shared"
+import { normalizeContent, isRuntimeObservation } from "../../../../apps/clara-ui/src/browser/index.js"
 
 it.each(["inner_thought", "inner_autonomy"] as const)(
 	"projects %s worker input as private runtime data while preserving the stored input",

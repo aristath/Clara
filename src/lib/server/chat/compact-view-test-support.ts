@@ -1,4 +1,4 @@
-import { DEFAULT_CHAT_COMPACTION } from "@clara/shared"
+import defaults from "../../../../packages/settings/defaults.json" with { type: "json" }
 import { domainQuery } from "../core/domain-client"
 import { contextCall } from "./context-engine"
 import { documentSnapshot } from "./document"
@@ -11,7 +11,7 @@ export function compactViewFixture(
 	messages: IncomingChatMessage[],
 	directory: string,
 	sessionId: string,
-	recent = DEFAULT_CHAT_COMPACTION.recentMessages,
+	recent = defaults.chatCompaction.recentMessages,
 	recipe?: string,
 ): IncomingChatMessage[] {
 	const sources = messages.map(contextSource)

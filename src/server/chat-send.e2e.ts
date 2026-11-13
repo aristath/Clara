@@ -13,7 +13,7 @@ import {
 	type QueuedChatMessage,
 	type ChatHistoryReplacement,
 	type Message,
-} from "@clara/shared"
+} from "../../apps/clara-ui/src/browser/index.js"
 import type { ChatRun } from "$lib/server/chat/run-state"
 
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
@@ -1012,7 +1012,7 @@ it("reloads authoritative history when the activity replay window expires", asyn
 
 it("rejects unauthenticated and cross-origin live subscriptions and isolates private chat history", async () => {
 	const { WebSocket } = await import("ws"),
-		{ LIVE_PROTOCOL } = await import("@clara/shared")
+		{ LIVE_PROTOCOL } = await import("../../apps/clara-ui/src/browser/index.js")
 	const cookie = (await context.cookies()).map((item) => `${item.name}=${item.value}`).join("; ")
 	async function rejected(origin: string, withCookie = false) {
 		return new Promise<number>((resolve, reject) => {
@@ -1049,7 +1049,7 @@ it("rejects unauthenticated and cross-origin live subscriptions and isolates pri
 			headers: { Cookie: otherCookie },
 		})
 		try {
-			const frames: import("@clara/shared").LiveFrame[] = []
+			const frames: import("../../apps/clara-ui/src/browser/index.js").LiveFrame[] = []
 			socket.on("message", (data) =>
 				frames.push(
 					JSON.parse(
@@ -1059,7 +1059,7 @@ it("rejects unauthenticated and cross-origin live subscriptions and isolates pri
 								? Buffer.from(data)
 								: data
 						).toString("utf8"),
-					) as import("@clara/shared").LiveFrame,
+					) as import("../../apps/clara-ui/src/browser/index.js").LiveFrame,
 				),
 			)
 			await new Promise<void>((resolve) => socket.once("open", () => resolve()))

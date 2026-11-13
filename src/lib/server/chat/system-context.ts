@@ -1,4 +1,4 @@
-import type { ContextTemplateSource, ResolvedAgent, Settings } from "@clara/shared"
+import type { ContextTemplateSource, ResolvedAgent, Settings } from "../../../../apps/clara-ui/src/browser/index.js"
 import type { Skill } from "../instructions/skills"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import type { ToolExposure } from "./tool-exposure"

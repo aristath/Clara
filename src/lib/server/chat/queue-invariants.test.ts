@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { textContent } from "@clara/shared"
+import { textContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { runWithUserContext } from "../core/users"

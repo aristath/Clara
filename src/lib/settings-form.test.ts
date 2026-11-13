@@ -1,11 +1,11 @@
+import defaults from "../../packages/settings/defaults.json" with { type: "json" }
 import { describe, expect, it } from "vitest"
 import type { Settings } from "$lib/types/settings"
 import {
 	deviceSettingsFromSettings,
-	defaultToolIntentGuard,
 	memoryContextFromForm,
 	memoryContextFromSettings,
-} from "@clara/shared"
+} from "../../apps/clara-ui/src/browser/index.js"
 
 const baseSettings: Settings = {
 	llmBaseUrl: "",
@@ -23,7 +23,7 @@ describe("deviceSettingsFromSettings", () => {
 			defaultModel: "old-model",
 			urlSummarizerBaseUrl: "http://summarizer.local",
 			activityHeartbeatMs: 2500,
-			toolIntentGuard: defaultToolIntentGuard(),
+			toolIntentGuard: structuredClone(defaults.toolIntentGuard),
 			toolPermissions: {
 				profiles: {
 					chat: {

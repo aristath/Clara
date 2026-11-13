@@ -1,5 +1,5 @@
 import { conversationQuery } from "./conversation-engine.ts"
-import type { MessageContent, MessageRole } from "@clara/shared"
+import type { MessageContent, MessageRole } from "../../../../apps/clara-ui/src/browser/index.js"
 
 export interface FileChatMessage {
 	compact?: import("./compact-view.ts").CompactRecord

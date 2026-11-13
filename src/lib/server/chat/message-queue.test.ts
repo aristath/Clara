@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { textContent } from "@clara/shared"
+import { textContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { loadDeviceSettings, saveDeviceSettings } from "../core/settings-unit.test-support"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { domainQueryAsync } from "../core/domain-client"

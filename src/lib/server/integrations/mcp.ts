@@ -1,5 +1,5 @@
 import { mcpQueryAsync } from "./mcp-engine"
-import { firstNonEmpty } from "@clara/shared"
+import { firstNonEmpty } from "../../../../apps/clara-ui/src/browser/index.js"
 import { DEFAULT_BROWSER_SEARCH_BASE_URL } from "$lib/types/settings"
 import type OpenAI from "openai"
 import type { ToolCatalogItem } from "$lib/types/tools"

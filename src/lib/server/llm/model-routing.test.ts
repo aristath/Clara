@@ -1,22 +1,44 @@
 import { describe, expect, it } from "vitest"
 import { reasoningOptions, resolveReasoningEffort } from "./model-routing"
-import { reasoningOptions as browserOptions, resolveReasoningEffort as browserEffort } from "@clara/shared"
 
 describe("native reasoning policy for retained execution hosts", () => {
 	it.each([
-		{},
-		{ reasoningLevels: [] },
-		{ reasoningLevels: ["custom-quick", "custom-deep"], defaultReasoningEffort: "custom-deep" },
-		{ reasoningLevels: ["off", "deep"], defaultReasoningEffort: "off" },
-		{ reasoningLevels: ["deep"], defaultReasoningEffort: "removed" },
-		{ defaultReasoningEffort: " medium " },
-		{ defaultReasoningEffort: "" },
-	])("keeps configured labels and selection results for %j", (settings) => {
-		const expected = browserOptions(settings)
-		const actual = reasoningOptions(settings)
-		expect(actual.levels).toEqual(expected.levels)
-		expect(actual.defaultEffort).toEqual(expected.defaultEffort)
-		for (const selected of [undefined, null, false, 3, "off", "low", "custom-deep", "removed"])
-			expect(resolveReasoningEffort(settings, selected)).toEqual(browserEffort(settings, selected))
+		{ settings: {}, levels: ["low", "medium", "xhigh"], defaultEffort: "xhigh" },
+		{ settings: { reasoningLevels: [] }, levels: [], defaultEffort: undefined },
+		{
+			settings: { reasoningLevels: ["custom-quick", "custom-deep"], defaultReasoningEffort: "custom-deep" },
+			levels: ["custom-quick", "custom-deep"],
+			defaultEffort: "custom-deep",
+		},
+		{
+			settings: { reasoningLevels: ["off", "deep"], defaultReasoningEffort: "off" },
+			levels: ["off", "deep"],
+			defaultEffort: "off",
+		},
+		{
+			settings: { reasoningLevels: ["deep"], defaultReasoningEffort: "removed" },
+			levels: ["deep"],
+			defaultEffort: "deep",
+		},
+		{
+			settings: { defaultReasoningEffort: " medium " },
+			levels: ["low", "medium", "xhigh"],
+			defaultEffort: "medium",
+		},
+		{ settings: { defaultReasoningEffort: "" }, levels: ["low", "medium", "xhigh"], defaultEffort: "xhigh" },
+	])(
+		"keeps native configured labels and recovers an unavailable selection: $settings",
+		({ settings, levels, defaultEffort }) => {
+			const actual = reasoningOptions(settings)
+			expect(actual.levels).toEqual(levels)
+			expect(actual.defaultEffort).toBe(defaultEffort)
+			for (const selected of [undefined, null, false, 3, "removed"])
+				expect(resolveReasoningEffort(settings, selected)).toBe(defaultEffort)
+		},
+	)
+	it("uses a selected configured label without changing the default", () => {
+		const settings = { reasoningLevels: ["quick", "deep"], defaultReasoningEffort: "deep" }
+		expect(resolveReasoningEffort(settings, "quick")).toBe("quick")
+		expect(reasoningOptions(settings).defaultEffort).toBe("deep")
 	})
 })

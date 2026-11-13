@@ -3,7 +3,7 @@ import { currentUserId } from "$lib/server/core/users"
 import { CLARA_DIR } from "$lib/server/core/paths"
 import runtime from "$lib/server/core/runtime-config"
 import { configureTestCoreMedia, enableTestCoreEffects } from "./test-core-owner"
-import type { Asset } from "@clara/shared"
+import type { Asset } from "../../apps/clara-ui/src/browser/index.js"
 
 /** Invoke the actual native route in the shared disposable owner. */
 export async function nativeMediaHTTP(request: Request, binary = false, localMedia = false): Promise<Response> {

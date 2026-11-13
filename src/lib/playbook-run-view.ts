@@ -7,4 +7,4 @@ export {
 	type PlaybookRunStatus,
 	type PlaybookRunViewEffect,
 	type PlaybookRunViewState,
-} from "@clara/shared"
+} from "../../apps/clara-ui/src/browser/index.js"

@@ -1,4 +1,4 @@
-import type { ChatContextSnapshot } from "@clara/shared"
+import type { ChatContextSnapshot } from "../../../../apps/clara-ui/src/browser/index.js"
 import { contextOwnerSync } from "./context-owner.ts"
 import type { FileChatMessage } from "./markdown"
 

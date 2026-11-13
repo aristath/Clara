@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
-import type { SkillRecord } from "@clara/shared"
-import { groupSkills, newSkillInput, skillDraft, skillInput, skillMatchesInput } from "./view"
+import type { SkillRecord } from "../../browser/index.js"
+import { groupSkills, newSkillInput, skillDraft, skillInput, skillMatchesInput } from "./view.js"
 const record: SkillRecord = {
 	id: "example",
 	name: "Example",

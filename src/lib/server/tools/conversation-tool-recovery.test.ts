@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it, vi } from "vitest"
-import { formatLocalDateTime } from "@clara/shared"
+import { formatLocalDateTime } from "../../../../apps/clara-ui/src/browser/index.js"
 import { enableTestCoreEffects, restartTestCoreOwner } from "../../../server/test-core-owner"
 import { CLARA_DIR } from "../core/paths"
 import { conversationTool, conversationToolWrite } from "../chat/tool-application"

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it } from "vitest"
-import { CHAT_STREAM_END_LINE, CHAT_STREAM_LIVENESS_HEADER, readChatStream, textContent } from "@clara/shared"
+import {
+	CHAT_STREAM_END_LINE,
+	CHAT_STREAM_LIVENESS_HEADER,
+	readChatStream,
+	textContent,
+} from "../../../../apps/clara-ui/src/browser/index.js"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { createPersistentChatRun, emitRunText, finishRun, type ChatRun } from "./run-state"

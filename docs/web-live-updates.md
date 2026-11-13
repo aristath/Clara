@@ -61,9 +61,9 @@ chunks need not end on an event boundary. Parse the reconstructed stream, not
 each socket chunk as a complete event. `reset` describes why an activity cursor
 needs reconciliation; `error` reports a subscription failure.
 
-The full frame types are in [the shared live protocol](../packages/clara-shared/src/live.ts).
+The full frame types are in [the shared live protocol](../apps/clara-ui/src/browser/live.js).
 Server handling is in [live_socket.go](../packages/core/domains/live_socket.go), and the web client owns
-reconnect/acknowledgements in [live-client.ts](../apps/clara-ui/src/live-client.ts).
+reconnect/acknowledgements in [live-client.ts](../apps/clara-ui/src/live-client.js).
 
 ## Delivery and recovery
 

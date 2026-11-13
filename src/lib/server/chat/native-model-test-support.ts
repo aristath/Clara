@@ -1,6 +1,6 @@
 import { testTokenCount } from "../../../server/test-tokenizer"
 import type { ModelClient } from "../llm/native-request"
-import { errorMessage } from "@clara/shared"
+import { errorMessage } from "../../../../apps/clara-ui/src/browser/index.js"
 import { domainQueryAsync } from "../core/domain-client"
 import type { FileChatStore } from "./file-store"
 import { createServer, type ServerResponse } from "node:http"

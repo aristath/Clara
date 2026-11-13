@@ -1,4 +1,4 @@
-import { DEFAULT_PRESENCE_CONTEXT_MESSAGES } from "@clara/shared"
+import { DEFAULT_PRESENCE_CONTEXT_MESSAGES } from "../../../../apps/clara-ui/src/browser/index.js"
 import { prepareSystemContext } from "../chat/system-context"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 

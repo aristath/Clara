@@ -384,3 +384,16 @@ func TestPreparedRandomDrawsSurviveWorkerReplacement(t *testing.T) {
 		t.Fatal("replacement worker changed the prepared audio or timeline")
 	}
 }
+
+func TestSoundConfirmationDoesNotMistakeUnsavedDefaultsForPublication(t *testing.T) {
+	q := scope(t)
+	catalog := call(t, q, "load").Get("result")
+	reply := call(t, q, "confirm-catalog", "value", catalog)
+	result := obj(reply.Get("result"))
+	if result.Get("matched") != false {
+		t.Fatal("unpublished defaults became a saved outcome", string(j.Encode(result)))
+	}
+	if _, err := os.Stat(filepath.Join(str(q.Get("userDir")), "sound-library.json")); !os.IsNotExist(err) {
+		t.Fatal("confirmation initialized a missing catalog", err)
+	}
+}

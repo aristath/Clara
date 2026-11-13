@@ -8,7 +8,7 @@ import type {
 	MediaGenerationChoice,
 	MediaGenerationValue,
 	MediaGenerationSelection,
-} from "@clara/shared"
+} from "../../../../apps/clara-ui/src/browser/index.js"
 
 interface PipelineDefinition {
 	describe?: string

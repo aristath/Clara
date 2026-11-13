@@ -1,5 +1,6 @@
+import defaults from "../../../../packages/settings/defaults.json" with { type: "json" }
 import type { Settings } from "$lib/types/settings"
-import { coreSoul, resolveChatCompaction } from "@clara/shared"
+import { coreSoul } from "../../../../apps/clara-ui/src/browser/index.js"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -117,7 +118,10 @@ describe("chat context", () => {
 		"explains whole-message recent context and exact original retrieval regardless of legacy compaction window (%i)",
 		async (recentMessages) => {
 			const prompt = await buildSystemPrompt({
-				settings: { ...settings, chatCompaction: { ...resolveChatCompaction(), recentMessages } },
+				settings: {
+					...settings,
+					chatCompaction: { ...structuredClone(defaults.chatCompaction), recentMessages },
+				},
 				cleanMessages: [],
 				agent: null,
 				workspace: settings.workspace,

@@ -1,7 +1,7 @@
 import { modelTestClient } from "./http-test-support"
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
-import { isRuntimeObservation } from "@clara/shared"
+import { isRuntimeObservation } from "../../../../apps/clara-ui/src/browser/index.js"
 import { streamLoopProtectedChatCompletion } from "./loop-protected-chat"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam

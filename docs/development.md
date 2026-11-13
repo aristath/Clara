@@ -1,7 +1,7 @@
 # Development and verification
 
 Run root npm commands from the Clara checkout. The project uses npm workspaces:
-`apps/clara-ui`, `packages/clara-shared`. Android and
+`apps/clara-ui`. Android and
 Rust have their own build systems.
 
 ## Requirements
@@ -34,7 +34,7 @@ runtime. The build does not require
 ICU headers or CGO. Their system ICU versions may differ, but both execution
 environments must provide ICU 78.
 
-The TypeScript build does not install inference models or provision services.
+The browser asset build does not install inference models or provision services.
 Host audio additionally needs PulseAudio-compatible `pactl`/`parec`/`paplay`;
 recorded-media conversion needs `ffmpeg`/`ffprobe`. Read the relevant feature guide
 before running a provisioner.
@@ -77,13 +77,12 @@ Go serves native pages and assets directly; there is no backend Node bundle.
 Run development checks and tests on the workstation in `/home/aristath/clara`. `clara.local` is the deployment target; do not run test suites or test-only builds there.
 
 - `npm run docs:check`: local links/anchors, fences, navigation, generated API/tool inventories.
-- `npm run check` / `check:strict`: Core TypeScript; strict also rejects unused locals/parameters.
-- `npm run shared:check`: shared workspace types; `npm run check` includes native browser sources.
+- `npm run check` / `check:strict`: current TypeScript test/operator tooling and browser API declarations; strict also rejects unused locals/parameters.
 - `npm run lint`: ESLint. `npm run format:check`: repository Prettier check.
 - `npm test`: TypeScript/web/workspace Vitest unit tests.
 - `npm run verify`: run the current behavioral suites once, without live inference.
 - Commits format, lint, type-check, check documentation and build; they do not repeat the behavioral suites.
-- `npm run build`: production build and web type check.
+- `npm run build`: native production binaries and browser assets.
 - `npm run test:e2e`: disposable native fixture/asset builds followed by real-browser tests using
   [vitest.e2e.config.ts](../vitest.e2e.config.ts).
 - `npm run core:check`: Go host race tests and vet, including provenance, lost replies, streams and upgrade shutdown.

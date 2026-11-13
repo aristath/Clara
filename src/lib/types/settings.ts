@@ -9,4 +9,4 @@ export {
 	type ToolPermissionValue,
 	type ToolPermissionsSettings,
 	type UserPreferences,
-} from "@clara/shared"
+} from "../../../apps/clara-ui/src/browser/index.js"

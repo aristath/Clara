@@ -27,6 +27,8 @@ func (s *store) operation(q *j.Object) any {
 	switch text(q.Get("op")) {
 	case "parse-device":
 		return parseDevice([]byte(text(q.Get("text"))))
+	case "normalize-device":
+		return normalizeEditorDevice(object(q.Get("value")))
 	case "validate-device":
 		return validateDevice(q.Get("value"), s.Microphones)
 	case "validate-user":

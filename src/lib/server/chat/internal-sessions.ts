@@ -1,5 +1,5 @@
 import { conversationStateQuery } from "./state-engine.ts"
-import { TOOL_PERMISSION_PROFILE_IDS } from "@clara/shared"
+import { TOOL_PERMISSION_PROFILE_IDS } from "../../../../apps/clara-ui/src/browser/index.js"
 import type { ToolPermissionProfileId } from "$lib/types/settings"
 
 export const AUTONOMY_SESSION_META_PATH = "$.system.kind"

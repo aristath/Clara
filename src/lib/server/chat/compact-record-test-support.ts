@@ -1,4 +1,4 @@
-import { resolveChatCompaction } from "@clara/shared"
+import defaults from "../../../../packages/settings/defaults.json" with { type: "json" }
 import { compactSegments, contextSource, hasCompactableText, type CompactRecord } from "./compact-view"
 import { contextCall } from "./context-engine"
 import type { IncomingChatMessage } from "./messages"
@@ -11,7 +11,7 @@ export function compactRecordFixture(message: IncomingChatMessage, output: strin
 		: []
 	return contextCall("compact-finish", [
 		contextSource(message),
-		resolveChatCompaction(),
+		defaults.chatCompaction,
 		Date.now(),
 		outcomes,
 		segments,

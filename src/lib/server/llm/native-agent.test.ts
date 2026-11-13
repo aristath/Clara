@@ -4,7 +4,7 @@ import { nativeAgent, type AgentEvent, type AgentResult } from "./native-request
 import { toolCallIds, type ToolCall } from "./tool-calls"
 import { modelTestClient } from "./http-test-support"
 import { llmString } from "./strings"
-import { errorMessage } from "@clara/shared"
+import { errorMessage } from "../../../../apps/clara-ui/src/browser/index.js"
 type AgentStream = (
 	messages: OpenAI.Chat.ChatCompletionMessageParam[],
 	tools: OpenAI.Chat.ChatCompletionTool[] | undefined,

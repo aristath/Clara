@@ -1,10 +1,10 @@
 import { conversationApplication } from "./application-engine.ts"
-import { type ChatBrain } from "@clara/shared"
+import { type ChatBrain } from "../../../../apps/clara-ui/src/browser/index.js"
 import { chatStore } from "./file-store"
 import type { MessageContent, MessageRole } from "$lib/types/chat"
 import { repairPendingChatTitles } from "./titles"
 import { sessionIsLocked, SessionLockedError } from "./privacy"
-import type { VoiceListeningMode } from "@clara/shared"
+import type { VoiceListeningMode } from "../../../../apps/clara-ui/src/browser/index.js"
 import { mutateConversation } from "./mutation-engine.ts"
 export interface SessionRow {
 	id: string

@@ -53,7 +53,7 @@ an active run on the same session yields 409.
 `POST /api/chat/steer` delivers an additional message to an active persistent run;
 it is distinct from queueing a future turn. Session creation, messages, reactions,
 archive/privacy, and unlock endpoints are listed in [the inventory](api-routes.md).
-The HTTP messages GET returns the transcript array. The [shared client](../packages/clara-shared/src/client.ts) defines the web request and response shapes.
+The HTTP messages GET returns the transcript array. The [shared client](../apps/clara-ui/src/browser/client.js) defines the web request and response shapes.
 
 ## Web live delivery
 
@@ -75,8 +75,8 @@ The GET receipt contains `playbookRunId: null` when no visible active run exists
 
 Both POST and reconnect GET return `application/x-ndjson` chat events.
 
-Structured events are defined by [ChatStreamEvent](../packages/clara-shared/src/types.ts)
-and encoded/parsed in [streams.ts](../packages/clara-shared/src/streams.ts). They include
+Structured events are defined by [ChatStreamEvent](../apps/clara-ui/src/browser/types.js)
+and encoded/parsed in [streams.ts](../apps/clara-ui/src/browser/streams.js). They include
 `text`, `notice`, `context`, `tool_call`, `tool_result`, `image`, `audio`, `video`, `steer`,
 and `error`. Each event can include `eventIndex`.
 

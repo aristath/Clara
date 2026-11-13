@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
-import { coreSoul, deviceSettingsFromSettings } from "@clara/shared"
-import { payloadFromDraft, draftFromSettings, settingsEqual } from "./view"
+import { coreSoul, deviceSettingsFromSettings } from "../../browser/index.js"
+import { payloadFromDraft, draftFromSettings, settingsEqual } from "./view.js"
 it("recognizes published JSON field-order changes while retaining ordered compositions and edits", () => {
 	expect(
 		settingsEqual(

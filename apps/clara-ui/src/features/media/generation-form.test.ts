@@ -1,12 +1,12 @@
 import { expect, it } from "vitest"
-import type { MediaGenerationCatalog, MediaGenerationModel } from "@clara/shared"
+import type { MediaGenerationCatalog, MediaGenerationModel } from "../../browser/index.js"
 import {
 	defaultGenerationModel,
 	generationParameters,
 	generationReferenceError,
 	generationPayload,
 	updateGenerationParameter,
-} from "./generation-form"
+} from "./generation-form.js"
 const image: MediaGenerationModel = {
 	id: "image",
 	name: "Image",

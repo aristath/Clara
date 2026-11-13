@@ -2,7 +2,6 @@ import type OpenAI from "openai"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { homedir } from "node:os"
-import { isInnerProfile } from "@clara/shared"
 import { loadSettings } from "../core/settings"
 import { assertToolAllowed } from "./permissions"
 import { toolContextData, toolRegistry } from "./native-registry"
@@ -52,7 +51,7 @@ export async function callTool(
 
 async function authorize(name: string, ctx?: ToolContext) {
 	if (ctx?.permissionScope) assertToolAllowed(ctx.permissionScope, name)
-	if (ctx?.profile && isInnerProfile(ctx.profile))
+	if (ctx?.profile && (ctx.profile === "inner_thought" || ctx.profile === "inner_autonomy"))
 		assertToolAllowed({ profile: ctx.profile, sessionId: ctx.sessionId, settings: await loadSettings() }, name)
 }
 

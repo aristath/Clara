@@ -15,7 +15,7 @@ import { fixtureAllRows } from "../../chat/file-test-support"
 import { chatStore } from "../../chat/file-store"
 import { fixtureSession, fixtureMessage } from "../../chat/file-test-support"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
-import { normalizeContent, serializeContent } from "@clara/shared"
+import { normalizeContent, serializeContent } from "../../../../../apps/clara-ui/src/browser/index.js"
 import { currentUserId } from "../../core/users"
 import type { ToolResult } from "../types"
 import {

@@ -1,6 +1,6 @@
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
-import type { ContextTemplateSource } from "@clara/shared"
+import type { ContextTemplateSource } from "../../../../apps/clara-ui/src/browser/index.js"
 import registry from "../../../../packages/chat-context/context-templates.json" with { type: "json" }
 import { contextCall } from "./context-engine"
 

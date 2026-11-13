@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSy
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
-import { textContent } from "@clara/shared"
+import { textContent } from "../../../../apps/clara-ui/src/browser/index.js"
 import { FileChatStore, chatStore } from "./file-store"
 import { readDocument, updateDocument, writeDocument } from "./document"
 import { fixtureSession } from "./file-test-support"

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { sameBytes } from "./stream-compare"
+import { sameBytes } from "./stream-compare.js"
 const stream = (chunks: string[]) =>
 	new ReadableStream<Uint8Array>({
 		start(controller) {

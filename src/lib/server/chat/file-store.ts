@@ -15,7 +15,7 @@ import {
 	documentSnapshot,
 } from "./document.ts"
 import { invalidateContextSnapshot, removeContextSnapshot } from "./context-snapshot.ts"
-import type { MessageRole } from "@clara/shared"
+import type { MessageRole } from "../../../../apps/clara-ui/src/browser/index.js"
 import { currentUserId, userDataDir } from "../core/users.ts"
 import { type FileChatMessage, type FileChatMetadata, type MarkdownChat } from "./markdown.ts"
 

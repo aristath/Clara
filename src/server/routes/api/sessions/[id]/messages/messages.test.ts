@@ -7,7 +7,7 @@ import {
 } from "../../../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
 import { describe, it, expect, beforeAll, beforeEach } from "vitest"
-import { errorStatus, type ChatHistoryReplacement } from "@clara/shared"
+import { errorStatus, type ChatHistoryReplacement } from "../../../../../../../apps/clara-ui/src/browser/index.js"
 let files: ReturnType<typeof chatStore>
 beforeAll(() => {
 	files = chatStore()

@@ -40,12 +40,12 @@ Complete historical traces only reuse canonical parts with equivalent payloads;
 distinct results remain visible. Tool markers inside reasoning stay in the complete
 or unfinished reasoning block rather than splitting it into public prose.
 
-[Shared slash commands](../packages/clara-shared/src/slash-commands.ts) are
+[Shared slash commands](../apps/clara-ui/src/browser/slash-commands.js) are
 `/new`, `/sessions`, `/model [model-id]`, `/clear`, and `/help`.
 Clear removes user content. Context rollover changes only the model request;
 the saved conversation remains intact.
 
-The [native shell](../apps/clara-ui/shell.ts) owns document navigation, theme,
+The [native shell](../apps/clara-ui/shell.js) owns document navigation, theme,
 account transitions and the terminal. Locally built browser modules reuse
 framework-independent client and formatting helpers. Core owns authentication
 and domain API admission. Host microphone listening uses an authenticated
@@ -53,8 +53,9 @@ foreground lease; browser/Android audio playback is independent of host output.
 
 ## Shared packages
 
-[@clara/shared](../packages/clara-shared/README.md) owns TypeScript transport/client,
-content parts, NDJSON parsing, formatting, settings, and tool permission contracts.
+[Browser helpers](../apps/clara-ui/src/browser/README.md) provide JavaScript transport,
+content presentation, NDJSON parsing, formatting and editable browser state. Go
+owns persisted contracts, settings normalization, permissions and model policy.
 The Android shell loads the same web build at runtime and keeps only pairing, authentication, lifecycle and file handoffs natively.
 
 Updating a shared contract requires checking all consumers, including direct

@@ -1,10 +1,12 @@
-import { modelCapabilitiesFor } from "@clara/shared"
+import { responseCall } from "../llm/response-engine"
 import type OpenAI from "openai"
 import { tagMessageReference, type MessageReference } from "./message-projection"
 import { contextOwner, contextOwnerSync } from "./context-owner"
 import { COMPACTED_CONTEXT, CONTEXT_SEGMENTS, type CompactSegment } from "./compact-view"
 
-export { modelSupportsMultimodalInput } from "@clara/shared"
+export function modelSupportsMultimodalInput(model?: string | null): boolean {
+	return responseCall<{ multimodal: boolean }>("model-capabilities", [model]).multimodal
+}
 export interface IncomingChatMessage {
 	[COMPACTED_CONTEXT]?: true
 	[CONTEXT_SEGMENTS]?: CompactSegment[]
@@ -36,7 +38,7 @@ function request(message: IncomingChatMessage, options: ToOpenAIMessageOptions, 
 		message,
 		segments: message[CONTEXT_SEGMENTS],
 		compacted: message[COMPACTED_CONTEXT] === true,
-		supportsTools: modelCapabilitiesFor(options.model).tools,
+		supportsTools: responseCall<{ tools: boolean }>("model-capabilities", [options.model]).tools,
 	}
 }
 function messages(projection: Projection): Message[] {

@@ -1,4 +1,4 @@
-import type { VoiceListeningMode } from "@clara/shared"
+import type { VoiceListeningMode } from "../../../../apps/clara-ui/src/browser/index.js"
 import { parseSessionMetadata, sessionIsLocked } from "./privacy"
 
 export interface VoiceSession {

@@ -167,8 +167,10 @@ in the conversation file. See [chat](chat.md).
 
 - [apps/clara-ui](../apps/clara-ui): native Go pages, Alpine controllers and shared browser modules.
 - [apps/clara-app](../apps/clara-app): a Kotlin shell for the server-hosted web UI.
-- [packages/clara-shared](../packages/clara-shared): TypeScript content, client,
-  stream, settings, formatting, and permission contracts.
+- [Browser helpers](../apps/clara-ui/src/browser): JavaScript transport,
+  stream, content presentation and editable browser state. Go domain owners
+  resolve permissions and normalize persisted settings. Passive declarations
+  support current TypeScript test/operator callers.
 
 The web shell's bottom bar samples `/api/system/metrics` every two seconds. It shows
 compact coloured text for each discrete GPU's VRAM/load, integrated GPU

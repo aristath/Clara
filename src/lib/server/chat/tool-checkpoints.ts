@@ -1,7 +1,7 @@
 import { toolResultQuery } from "./tool-results-engine.ts"
 import type { ToolJobStore } from "../tools/jobs/store.ts"
 import type { ToolResult } from "../tools/types.ts"
-import type { ToolResultPart } from "@clara/shared"
+import type { ToolResultPart } from "../../../../apps/clara-ui/src/browser/index.js"
 import type OpenAI from "openai"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam

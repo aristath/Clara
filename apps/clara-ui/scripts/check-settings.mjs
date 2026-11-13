@@ -1,5 +1,6 @@
 /* global document,window,innerWidth */
 import assert from "node:assert/strict"
+import { isDeepStrictEqual } from "node:util"
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
 import { nativeFixture } from "./native-fixture.mjs"
@@ -22,6 +23,7 @@ try {
 	let profile = "user-1",
 		loseSave = false,
 		failSettings = false,
+		failSoundValidation = false,
 		failWrite = false,
 		loseSound = false,
 		loseTemplate = false,
@@ -158,14 +160,39 @@ try {
 				activeUserId: profile,
 				users: profile ? [{ id: profile, label: profile }] : [],
 			})
-		if (method !== "GET" && switchOnWrite) {
+		const readOnly = [
+			"/api/settings/device/normalize",
+			"/api/audio/sounds/validate",
+			"/api/audio/sounds/confirm",
+		].includes(path)
+		if (method !== "GET" && !readOnly && switchOnWrite) {
 			profile = "user-2"
 			switchOnWrite = false
 		}
 		if (request.headers()["x-clara-expected-user"] && request.headers()["x-clara-expected-user"] !== profile)
 			return json({ message: "Profile changed. Refresh settings before continuing." }, 409)
 		if (!profile) return json({ message: "Sign in" }, 401)
-		if (method !== "GET") writes.push({ path, method, body: request.postDataJSON() })
+		if (method !== "GET" && !readOnly) writes.push({ path, method, body: request.postDataJSON() })
+		if (path === "/api/settings/device/normalize") return json(validate("normalize-device", request.postDataJSON()))
+		if (path === "/api/audio/sounds/confirm") {
+			const { revision: inputRevision, ...input } = request.postDataJSON(),
+				{ revision: savedRevision, ...saved } = catalog
+			void inputRevision
+			void savedRevision
+			return json({ matched: isDeepStrictEqual(input, saved), catalog })
+		}
+		if (path === "/api/audio/sounds/validate") {
+			if (failSoundValidation) return json({ message: "Sound validation temporarily unavailable" }, 503)
+			const result = JSON.parse(
+				execFileSync(resolve(import.meta.dirname, "../../../.bin/core-test-owner"), ["--library", "sounds"], {
+					input:
+						JSON.stringify({ id: 1, request: { op: "validate-sequence", ...request.postDataJSON() } }) +
+						"\n",
+					encoding: "utf8",
+				}),
+			).reply.value
+			return result.error ? json({ message: result.error }, result.status ?? 400) : json(result.result)
+		}
 		if (path === "/api/settings")
 			return failSettings
 				? json({ message: "Settings unavailable" }, 503)
@@ -711,6 +738,18 @@ try {
 		.waitFor()
 	loseSound = false
 	assert.equal(catalog.recordings[0].description, "Edited chuckle")
+	failSoundValidation = true
+	assert.equal(
+		await page.evaluate(async () => {
+			const state = document.querySelector('[x-data="settingsSounds"]')._x_dataStack[0]
+			state.sequenceSnapshot = ""
+			await state.validateSequence()
+			return state.sequenceError
+		}),
+		"",
+		"an unavailable advisory check must leave native preview available",
+	)
+	failSoundValidation = false
 	await page.getByRole("button", { name: "Play preview", exact: true }).click()
 	await page.waitForFunction(
 		() => document.querySelector('[x-data="settingsSounds"]')._x_dataStack[0].preview?.steps.length === 1,

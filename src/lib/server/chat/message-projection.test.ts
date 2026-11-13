@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import { beforeAll, describe, expect, it, vi } from "vitest"
-import { isRuntimeObservation } from "@clara/shared"
+import { isRuntimeObservation } from "../../../../apps/clara-ui/src/browser/index.js"
 import { withMessageReference, messageReference, sourceObservation } from "./message-projection"
 import { COMPACTED_CONTEXT } from "./compact-view"
 import { rollingContext } from "./rolling-context"
@@ -177,10 +177,11 @@ describe("model-facing source observations", () => {
 		}
 		const native = await toWireMessages(source, { sessionId: "x" })
 		expect(native[1]).toMatchObject({ role: "assistant", content: null, tool_calls: [{ id: "call" }] })
-		const capabilities = await import("@clara/shared")
+		const capabilities = await import("../llm/response-engine")
+		const calculate = capabilities.responseCall
 		const mode = vi
-			.spyOn(capabilities, "modelCapabilitiesFor")
-			.mockReturnValue({ ...capabilities.modelCapabilitiesFor(), tools: false })
+			.spyOn(capabilities, "responseCall")
+			.mockImplementation((op, args) => (op === "model-capabilities" ? { tools: false } : calculate(op, args)))
 		try {
 			const wire = await toWireMessages(source, { sessionId: "x" })
 			expect(wire.every(isRuntimeObservation)).toBe(true)

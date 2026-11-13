@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { errorMessage } from "@clara/shared"
+import { errorMessage } from "../../../../apps/clara-ui/src/browser/index.js"
 import { contextCall } from "./context-engine.ts"
 
 export const UNKNOWN_MODEL_PLANNING_CONTEXT = 16_384

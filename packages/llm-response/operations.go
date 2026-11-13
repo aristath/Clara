@@ -27,6 +27,8 @@ func RunContext(ctx context.Context, q *Object) (any, error) {
 		return ModelConnection(arg(0), arg(1), arg(2)), nil
 	case "model-reasoning":
 		return ModelReasoning(obj(arg(0))), nil
+	case "model-capabilities":
+		return ModelCapabilities(text(arg(0))), nil
 	case "model-route":
 		return ModelRoute(obj(arg(0)))
 	case "model-temperature":

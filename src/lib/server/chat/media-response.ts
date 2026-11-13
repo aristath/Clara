@@ -1,6 +1,6 @@
 import { request as httpRequest, type IncomingMessage } from "node:http"
 import { Readable } from "node:stream"
-import type { Asset } from "@clara/shared"
+import type { Asset } from "../../../../apps/clara-ui/src/browser/index.js"
 import { domainOwnerAddress } from "../core/domain-client"
 import { error } from "../http-kit"
 

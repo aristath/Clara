@@ -141,6 +141,17 @@ func (h *Handler) settingsRoute(r *http.Request, user string) (int, any, error) 
 		}
 		return 200, reply.Get("result"), nil
 	}
+	if path == "/api/settings/device/normalize" && r.Method == "POST" {
+		input, err := body(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		reply := h.setting(user, "normalize-device", input)
+		if reply.Get("error") != nil {
+			return 0, nil, failure{400, stringValue(reply.Get("error"))}
+		}
+		return 200, reply.Get("result"), nil
+	}
 	if path != "/api/settings/device" && path != "/api/settings/user-preferences" {
 		return 404, nil, failure{404, "Not found"}
 	}

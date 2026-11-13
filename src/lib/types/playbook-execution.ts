@@ -10,4 +10,4 @@ export type {
 	ShellStepConfig,
 	ToolStepConfig,
 	UntilStepConfig,
-} from "@clara/shared"
+} from "../../../apps/clara-ui/src/browser/index.js"

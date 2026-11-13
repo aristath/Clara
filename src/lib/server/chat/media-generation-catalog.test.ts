@@ -9,7 +9,11 @@ import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { startToolJobs, stopToolJobs, waitForToolJob } from "../tools/jobs/service"
 import { readPlaybookQueueRuntimeState } from "../playbooks/queue-worker"
 import { settingsMutation } from "../core/settings-engine"
-import type { MediaGenerationJob, MediaGenerationCatalog, MediaGenerationRequest } from "@clara/shared"
+import type {
+	MediaGenerationJob,
+	MediaGenerationCatalog,
+	MediaGenerationRequest,
+} from "../../../../apps/clara-ui/src/browser/index.js"
 import { userDataDir } from "../core/users"
 import { loadDeviceSettings } from "../core/settings"
 import { nativeRuntime } from "../../../server/native-playbook-test-support"

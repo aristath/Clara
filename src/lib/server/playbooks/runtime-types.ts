@@ -1,4 +1,4 @@
-import type { PlaybookInputs } from "@clara/shared"
+import type { PlaybookInputs } from "../../../../apps/clara-ui/src/browser/index.js"
 export type WorkQueueStatus = "queued" | "claimed" | "running" | "done" | "error" | "cancelled"
 export type PlaybookRunMode = "manual" | "scheduled" | "queued"
 export type PlaybookRunStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted"
