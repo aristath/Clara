@@ -606,10 +606,23 @@ feature still starts Node.
       were preserved. Task worktree/branch and production build/
       operators removed; service overrides, independent services and unrelated
       work preserved. [Ownership, reviews, validation and release proof](go-bridge-retirement-handoff.md).
-- [ ] **M7.4** Replace production build/start/systemd commands and container runtime
+- [x] **M7.4** Replace production build/start/systemd commands and container runtime
       requirements. Remove obsolete Node production dependencies, backend bundling
       and TS entry points. Keep browser asset tooling only for its actual build role.
-      Implementation in progress; baseline `0fd65b860ecf373a579f7f34fd2ba793ace7799a`.
+      Completed.
+      Runtime release `70557ee8ad2ab708999a18a8a923d9f4b2a5aea5` is merged,
+      pushed, deployed and verified. Four reviews clear on unchanged integrated
+      tree `945b25b1`; implementation baseline `0fd65b860`. One native build/install
+      entry replaces duplicate build commands; browser tooling is separate.
+      Installed updater/order templates are reconciled without running upgrades.
+      Eight focused build/update checks, full native race/vet/filesystem,
+      313 unit and 84 browser tests plus normal hooks pass. One exact artifact,
+      health, non-mutating capability and seven-entry-asset verification passes.
+      Original observations, accepted receipts and settings/workflow files
+      are preserved.
+      Task worktree/branch, production build/operators and temporary inventory
+      are removed; independent services, overrides and unrelated work preserved.
+      [Ownership, reviews, validation and release proof](go-production-build-handoff.md).
 - [ ] **M7.5** Transfer meaningful predecessor/recovery/integration coverage to the
       final implementation before removing TS tests. Exercise startup, auth/profile
       isolation, chat/tools/agents, playbooks, background work, notifications, devices
@@ -683,6 +696,6 @@ release record; this document should remain a usable checklist.
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
-| M7                   | Active: M7.1–M7.3 complete; M7.4–M7.8 pending                                   | `d25a626bb` (M7.3)                                         | Four reviews on `ef1aae26`; native filesystem/race/vet, 313 unit and 84 browser checks plus affected rebuilt tool/reconnect proof; normal hooks                       | One exact artifact/health/read-only owner/media/seven-asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete               |
+| M7                   | Active: M7.1–M7.4 complete; M7.5–M7.8 pending                                   | `70557ee8a` (M7.4)                                         | Four reviews on `945b25b1`; eight build/update checks, full native filesystem/race/vet, 313 unit and 84 browser checks; normal hooks                                  | One exact artifact/health/read-only capability/seven-asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).

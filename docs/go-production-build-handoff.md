@@ -1,6 +1,6 @@
 # Native production build and startup
 
-M7.4 is in progress.
+M7.4 is complete.
 Implementation baseline: `0fd65b860ecf373a579f7f34fd2ba793ace7799a`.
 TS/Node predecessor source: pre-native lifecycle `e923c7d4e^` and the development
 wrapper removed in `e2f49f23d`. These are source-review references only.
@@ -51,7 +51,7 @@ path during deployment. Normal releases use the coordinated native drain and
 original observation handoff documented in operations. No new application
 store, policy owner, supervisor, recovery ledger or deployment backup is added.
 
-## Coordination and remaining proof
+## Coordination, validation and release
 
 This milestone changes build/dependency/startup/updater wiring and its
 documentation; it does not alter image/media APIs or domain execution.
@@ -69,5 +69,21 @@ and actual Core process-loss recovery with Node unavailable.
 
 Locked package versions, sources and integrity values are unchanged.
 
-Final integration, exact release verification and task cleanup remain pending.
-Mark M7.4 complete only after those are proved.
+All four reviews are clear on unchanged integrated tree `945b25b1`.
+Normal hooks preserved that tree. Runtime release
+`70557ee8ad2ab708999a18a8a923d9f4b2a5aea5` is merged, pushed, built from
+committed source on Clara and deployed. The installed updater and explicit
+executor ordering match their reviewed templates; existing service overrides
+and toolbox requirements remain intact. The updater itself was not executed.
+
+The native lifecycle drained accepted work before full replacement. Original
+authentication and storage observations were restored before Core startup;
+Accepted outcomes were preserved without replay or invented acknowledgement.
+Settings/workflow files and independent services were preserved. The installer
+wrote no canonical application data and created no deployment backups.
+
+One brief final verification passed exact running artifacts, health,
+non-mutating native owner/media inspection and all seven served browser entries.
+Runtime probing stopped at that point. Only this task's clean merged worktree,
+branch, production build, operators and temporary inventory were removed after
+ownership/use checks. Other worktrees and unrelated source artifacts remain preserved.

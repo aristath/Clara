@@ -23,13 +23,15 @@ build/test-only Node roles. Release status stays in the roadmap.
 
 The completed M7.3 [bridge retirement map](go-bridge-retirement-handoff.md) records
 current test/operator consumers, removal of legacy transport and policy, and the
-verified release and cleanup. M7.4–M7.8 retain their separate scope.
+verified release and cleanup. M7.5–M7.8 retain their separate scope.
 
-The in-progress M7.4 [production build/startup handoff](go-production-build-handoff.md)
+The completed M7.4 [production build/startup handoff](go-production-build-handoff.md)
 separates native artifact building from browser tooling, classifies dependencies,
 and updates committed boot builds without changing native application ownership.
 Native race/vet/filesystem, current unit/browser and focused build/update checks
-pass; its release remains pending.
+pass. Release `70557ee8a` is merged, pushed, deployed and verified; owned task
+artifacts are removed. Node remains browser/build/test tooling, with independent
+services retaining their own runtimes.
 
 ## M5.10 runtime ownership update
 
