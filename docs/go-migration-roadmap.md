@@ -628,6 +628,7 @@ feature still starts Node.
       isolation, chat/tools/agents, playbooks, background work, notifications, devices
       and UI reconnect with Node unavailable to the Clara application in a controlled
       deployment environment. Do not disable unrelated external MCP services.
+      Implementation in progress; baseline `a9309f203e896dfe2fcb4d9883b18fd85bb09c78`.
 - [ ] **M7.6** Review restart, damaged/unavailable storage, lost publication,
       cancellation, deletion and rollback behavior across the complete application.
       Confirm there is no second writer, dispatcher or resource-lease authority.
