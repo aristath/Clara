@@ -580,6 +580,7 @@ feature still starts Node.
       review, Songya/calendar configuration, configured-user discovery and development
       startup. Audit all startup hooks and dynamically invoked commands, not just
       package dependencies. Retain build/test-only Node use only if explicitly recorded.
+      Implementation in progress; baseline `eb986f96a69397de8d7ab8eb5e477a1a681b88dd`.
 - [ ] **M7.3** Remove Node FIFO/stdio supervisors and TS `*-engine` adapters,
       obsolete worker scripts, duplicate projections and dead compatibility paths.
       Retain useful native worker protocols only where a real caller still needs them.
