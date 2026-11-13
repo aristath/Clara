@@ -557,13 +557,25 @@ application helper or old React import is hidden behind the native pages.
 Depends on M1–M6. Do not call this done while a required script or background
 feature still starts Node.
 
-- [ ] **M7.1** Close every current API inventory group: activity, agents, assets,
+- [x] **M7.1** Close every current API inventory group: activity, agents, assets,
       audio, auth, automations, calendar, chat, chat-embeddings, desktop, diagnostics,
       display, events, files, health, identity, media, media-generations, memory,
       messages, mobile, playbook-queue, playbooks, push, runs, sessions, settings,
       skills, subconscious, system, todos, tools and users. Refresh the inventory and
       include additions. Remove the final legacy route and listener.
-      Implementation in progress; baseline `59794afd6f1014bf64dbd37bb7f4acbb76679104`.
+      Completed 2026-11-13: runtime release
+      `07389569a3109fe2522bc2f3921cb1d438895b44` is merged, pushed, deployed
+      and verified. All 35 current groups map to native owners/callers/checks;
+      generated inventory includes 125 paths and 183 method/path pairs with all
+      three WebSocket upgrades. Encoded folder-playbook routing is repaired;
+      obsolete forwarding context is removed. Four reviews clear on unchanged
+      integrated tree `fc119ef9`; full Go filesystem/race/vet and 2,473 unit
+      checks passed. Browser validation passed across the full and affected
+      runs; one unreproduced scroll-anchor failure is retained in the evidence.
+      Normal hooks and one runtime/health/native file-read/served-asset proof
+      passed. Original observations, accepted receipts, configuration and
+      independent services were preserved.
+      [Ownership, reviews, checks and release proof](go-api-closure-handoff.md).
 - [ ] **M7.2** Replace operational Node scripts: SOUL update/reactions, chat-memory
       review, Songya/calendar configuration, configured-user discovery and development
       startup. Audit all startup hooks and dynamically invoked commands, not just
@@ -647,6 +659,6 @@ release record; this document should remain a usable checklist.
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
-| M7                   | Pending; preceding milestones complete                                          | —                                                          | —                                                                                                                                                                     | —                                                                                                                                                                                             |
+| M7                   | Active: M7.1 complete; M7.2–M7.8 pending                                        | `07389569a` (M7.1)                                         | Four reviews on `fc119ef9`; full native gate, 2,473 unit and full/affected browser checks; normal hooks                                                               | One artifact/health/native catalogue/file-read/asset proof; original observations/results/settings/services preserved; task cleanup complete                                                  |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).

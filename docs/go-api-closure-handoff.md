@@ -1,6 +1,6 @@
 # Native API closure
 
-M7.1 is in progress. Implementation baseline:
+M7.1 completed on 2026-11-13. Implementation baseline:
 `59794afd6f1014bf64dbd37bb7f4acbb76679104`.
 
 ## Ownership and callers
@@ -125,7 +125,19 @@ groups, with 125 distinct paths and 183 method/path pairs. Native and browser
 fixtures use disposable data and controlled providers; no live inference,
 notification or real-device operation was used.
 
-The predecessor, isolation, holistic and simplification review evidence is
-recorded against the final candidate tree. Integration,
-release and task cleanup remain pending. Mark M7.1 complete only after the full
-boundary is integrated, pushed, deployed, verified and cleaned up.
+All four reviews found no further issues on unchanged integrated tree
+`fc119ef95d9f0a57061af5858ce9e0a85533381a`. Normal format/lint/Go format,
+documentation, type and production-build commit hooks passed without changing
+that tree. Runtime release `07389569a3109fe2522bc2f3921cb1d438895b44` is committed,
+merged, pushed, built, deployed and verified on `clara.local`.
+
+The native lifecycle drained accepted work before replacing either owner.
+Original opaque/authentication observations and accepted receipts were restored
+before Core startup. Unavailable outcomes remained retained without acknowledgement
+or replay. Canonical data, configuration, customized workflows, service overrides
+and independent services were preserved.
+
+One brief read-only check verified loaded artifacts, health, restored admission,
+native playbook catalogue and encoded-folder file reads, and served browser
+assets. It started no effect or publication; runtime probing stopped at success.
+M7.2–M7.8 remain separately tracked. This documentation closure requires no restart.
