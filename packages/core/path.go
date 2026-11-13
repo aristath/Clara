@@ -1,7 +1,6 @@
 package core
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -10,13 +9,10 @@ import (
 	"unicode/utf8"
 )
 
-type originalURLKey struct{}
-
 var uriEscapes = regexp.MustCompile(`(?:%[0-9a-fA-F]{2})+`)
 
 // Node's URL parser removes dot segments before Hono decodes URI characters.
 // Reserved separators stay escaped; in particular %2F is not a route separator.
-// Keep the original URL for legacy forwarding so path/query bytes are preserved.
 func applicationPath(raw string) string {
 	segments := strings.Split(strings.ReplaceAll(raw, `\`, "/"), "/")
 	stack := []string{}
@@ -61,15 +57,8 @@ func applicationRequest(r *http.Request) *http.Request {
 	if path == r.URL.Path {
 		return r
 	}
-	original := *r.URL
-	r = r.Clone(context.WithValue(r.Context(), originalURLKey{}, &original))
+	r = r.Clone(r.Context())
 	r.URL.Path = path
 	r.URL.RawPath = ""
 	return r
-}
-func originalURL(r *http.Request) *url.URL {
-	if original, ok := r.Context().Value(originalURLKey{}).(*url.URL); ok {
-		return original
-	}
-	return r.URL
 }

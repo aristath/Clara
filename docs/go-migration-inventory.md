@@ -13,6 +13,10 @@ Completed M6.5 integration is recorded in the
 browser workers, third-party browser libraries and Android platform handoffs.
 Its verified release is recorded in the roadmap.
 
+The M7.1 [API ownership and caller map](go-api-closure-handoff.md) audits the
+current native boundary, including authenticated live/terminal/desktop upgrades.
+Its implementation and release status remains tracked in the roadmap.
+
 ## M5.10 runtime ownership update
 
 The native lifecycle work removes the Node application entry, startup/shutdown

@@ -32,7 +32,12 @@ const routes = []
 // Read those declarations, rather than keeping a second routing registry.
 for (const path of await filesUnder("packages/core")) {
 	if (!path.endsWith(".go") || path.endsWith("_test.go")) continue
-	for (const [, method, route] of (await read(path)).matchAll(/"(GET|POST|PUT|PATCH|DELETE) (\/api\/[^"\n]+)"/g)) {
+	const source = await read(path)
+	const declarations = [...source.matchAll(/"(GET|POST|PUT|PATCH|DELETE) (\/api\/[^"\n]+)"/g)]
+	// WebSocket upgrades are GETs dispatched by path in these two entry points.
+	if (path === "packages/core/application.go" || path === "packages/core/domains/handler.go")
+		for (const [, route] of source.matchAll(/"(\/api\/[^"\n]+\/ws)"/g)) declarations.push(["", "GET", route])
+	for (const [, method, route] of declarations) {
 		const conflict = routes.find(
 			(item) => item.route === route && item.handlers.includes(method) && item.path !== path,
 		)

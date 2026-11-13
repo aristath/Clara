@@ -11,10 +11,11 @@ the complete tool workflows.
 
 ## Authentication
 
-Browser clients log in with a local user ID and four-digit PIN. Only
-`/api/auth/status`, `/api/auth/login`, `/api/auth/logout`, and `/api/users/active`
-are public API routes. Other routes require signed login cookies or a trusted
-service credential. Trusted requests may send `X-Clara-Service-Token` or
+Browser clients log in with a local user ID and four-digit PIN. `/api/auth/status`, `/api/auth/login`, `/api/auth/logout`, and `/api/users/active`
+are public browser-auth routes. Mobile challenge, authentication and one-use
+session handoff endpoints admit device proof without a browser login. Display
+open/gallery endpoints require their separate phone bearer credential. Other
+routes require signed login cookies or a trusted service credential. Trusted requests may send `X-Clara-Service-Token` or
 `Authorization: Bearer ...`, using the token in `~/.clara/shared/service-auth.json`.
 `X-Clara-Service-User` selects the service user only for an authenticated service
 request; authenticated browser identity takes precedence.
@@ -76,7 +77,7 @@ The GET receipt contains `playbookRunId: null` when no visible active run exists
 Both POST and reconnect GET return `application/x-ndjson` chat events.
 
 Structured events are defined by [ChatStreamEvent](../apps/clara-ui/src/browser/types.js)
-and encoded/parsed in [streams.ts](../apps/clara-ui/src/browser/streams.js). They include
+and encoded/parsed in [streams.js](../apps/clara-ui/src/browser/streams.js). They include
 `text`, `notice`, `context`, `tool_call`, `tool_result`, `image`, `audio`, `video`, `steer`,
 and `error`. Each event can include `eventIndex`.
 
@@ -154,8 +155,10 @@ ordering carries across folder navigation and refreshes.
   Revision checks protect concurrent edits. See [automations](automations.md).
 - `/api/memory/configuration` reports resolved collection locations and inherited non-secret settings defaults without initializing storage.
 - `/api/memory/memories` supports list/create; `/api/memory/memories/:id` supports
-  read/update/delete. Dedup-store, reinforcement, and stats have their own routes
-  under `/api/memory/`. See [memory](memory.md).
+  read/update. These routes use the Songya catalogue and retained MCP writer;
+  stats and recall preview remain available under `/api/memory/`. Administration,
+  including deletion, opens Songya. The retired memory-store/dedup/reinforcement
+  endpoints are not application APIs. See [memory](memory.md).
 - `/api/activity/stream` emits SSE envelopes and keepalives; `/api/health` reports
   dependency readiness and `/api/diagnostics` returns a richer diagnostic view.
   Neither is a public unauthenticated liveness endpoint. See [run logging](run-logging.md).

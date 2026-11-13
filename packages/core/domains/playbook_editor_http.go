@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -88,6 +89,11 @@ func (h *Handler) playbookEditorHTTP(r *http.Request, user string) (int, any, er
 		return notFound()
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/playbooks/"), "/")
+	for i, part := range parts {
+		if decoded, err := url.PathUnescape(part); err == nil {
+			parts[i] = decoded
+		}
+	}
 	id := parts[0]
 	var entry *j.Object
 	for _, raw := range rows {

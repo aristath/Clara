@@ -151,7 +151,7 @@ func (a *AuthApplication) Handler(next http.Handler) http.Handler {
 			}
 			r.Body = io.NopCloser(bytes.NewReader(data))
 		}
-		// A surviving Node execution host carries opaque observations across a Go
+		// The retained execution host carries opaque observations across a Core
 		// restart. Restore them before any public request can initialize records.
 		if err := a.restore(r.Context()); err != nil {
 			authError(w, 503, "Authentication is waiting for its execution host")

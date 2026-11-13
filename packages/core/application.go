@@ -14,8 +14,8 @@ import (
 	"github.com/aristath/Clara/packages/core/domains"
 )
 
-// Application composes the authoritative native owners with the remaining
-// execution host. An attempted native operation never falls through to Node.
+// Application composes the authoritative native owners with the retained Go
+// execution host.
 type Application struct {
 	http.Handler
 	authentication *AuthApplication
@@ -118,7 +118,7 @@ func (a *Application) DetachExecution(ctx context.Context) error {
 	return a.domains.DetachExecution(ctx)
 }
 
-// The application entry owns these dispatchers independently of legacy startup.
+// The application entry owns startup for these dispatchers.
 func (a *Application) StartBackgroundServices() {
 	a.domains.StartObservability()
 	a.domains.StartAudio()
