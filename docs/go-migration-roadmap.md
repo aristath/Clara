@@ -531,12 +531,19 @@ handoffs below are separate work; UI integration does not complete them.
       artifact/health/native-capability/served-asset proof passed. Original
       observations, accepted receipts, configuration and independent services were preserved.
       [Ownership, review and release evidence](go-browser-policy-handoff.md).
-- [ ] **M6.5** Connect every page and browser worker to Go-owned APIs/live streams.
+- [x] **M6.5** Connect every page and browser worker to Go-owned APIs/live streams.
       Preserve browser notifications, Android wrapper behavior, uploads, media,
       editing, accessibility and reconnect. Account explicitly for retained browser
       libraries such as the editor and Guacamole client.
-      Implementation in progress; baseline `f1472420da70c17bb301c1eefef1351ae75fa7f1`,
+      Completed 2026-11-13: runtime release
+      `58623c02be29ad2ebd0a9ed65a8660fca93379a0` is merged, pushed, deployed
+      and verified. Four reviews clear on unchanged integrated tree `c4d4bd86`;
       TS reference `195596f93056616a4a953775ac94ea204af0da18`.
+      Native race/vet/filesystem, 2,473 unit checks, full/affected browser checks,
+      real native page/save boundaries and disposable Android acceptance passed.
+      Normal hooks and signed Android packaging passed. One brief runtime,
+      health/native-capability/served-asset verification passed. Original
+      observations, accepted receipts, configuration and independent services were preserved. [Boundary, checks and release proof](go-ui-integration-handoff.md).
 - [x] **M6.6** Remove the React application, its entry points and the separate
       native UI prototype proxy. The Go application serves pages/assets and
       redirects old conversation links. Normal Go and browser gates verify these
@@ -638,7 +645,7 @@ release record; this document should remain a usable checklist.
 | M5.8                 | Complete: terminal and desktop application hosting                              | `df1475283`                                                | Four clean reviews; native race/vet, 2,579 retained application and 166 browser checks across full/affected runs; normal hooks                                        | Exact artifact/health/admission/availability/asset proof; original observations and receipts preserved; task cleanup complete                                                                 |
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
-| M6                   | Active UI branch; integration pending                                      | —                                                          | —                                                                                                        | —                                                                                           |
-| M7                   | Blocked on completing preceding scope                                      | —                                                          | —                                                                                                        | —                                                                                           |
+| M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
+| M7                   | Pending; preceding milestones complete                                          | —                                                          | —                                                                                                                                                                     | —                                                                                                                                                                                             |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).

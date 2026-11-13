@@ -1,6 +1,6 @@
 # Native UI integration
 
-M6.5 is in progress.
+M6.5 completed on 2026-11-13.
 Implementation baseline: `f1472420da70c17bb301c1eefef1351ae75fa7f1`.
 TS predecessor: `195596f93056616a4a953775ac94ea204af0da18`.
 Earlier React predecessors are identified in [the UI migration record](../apps/clara-ui/MIGRATION.md).
@@ -18,7 +18,7 @@ The `check-*.mjs` checks below serve real Go-rendered templates but generally mo
 HTTP APIs and live frames in the browser. They prove interactions and browser
 recovery, not the native API integration by themselves. Native HTTP/domain tests
 and `src/server/*.e2e.ts` exercise the real Go owners with disposable storage and
-controlled external effects. Validation evidence is recorded below; release is still pending.
+controlled external effects. Validation and completed release evidence are recorded below.
 
 | Shipped surface                                                  | API/live boundary and native owner                                                                    | Browser interaction checks                                       | Native integration coverage                                                           |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -105,6 +105,20 @@ The signed Android release is version `2026.11.13.1` (`26111301`). Its build and
 signature are checked locally; installation on a physical phone is not part of
 this release. Fixture corrections and affected reruns retain their original observations.
 
-All four source review modes are recorded against the final candidate tree.
-Runtime release remains pending. Mark M6.5 complete only
-after integration, push, deployment, verification and task cleanup.
+All four reviews found no further issues on unchanged integrated tree
+`c4d4bd86f75192629ab5d5c4ed36bc02696b29b3`. Normal commit hooks passed formatting,
+lint, documentation, types and the production build. Runtime release
+`58623c02be29ad2ebd0a9ed65a8660fca93379a0` is committed, merged, pushed, built,
+deployed and verified on `clara.local`.
+
+The native lifecycle drained accepted work before replacing Core and retained
+execution. Original opaque and authentication observations and accepted receipts
+were restored before Core startup. Unavailable outcomes were retained without
+acknowledgement or replay. Canonical data, configuration, customized workflows,
+service overrides and independent services were preserved.
+
+One brief read-only check verified loaded artifacts, health, restored admission,
+native Runs/TODO pages, mobile status, notification configuration and served
+browser assets. Runtime probing stopped at success. The signed Android package
+and its v2/v3 signature were verified locally; no physical phone was modified.
+This documentation closure requires no runtime restart.

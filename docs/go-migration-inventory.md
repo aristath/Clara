@@ -8,10 +8,10 @@ normalization, permission/exposure decisions, model rules and canonical sound
 save confirmation. Passive declarations and TypeScript test/operator/native
 clients retain only their current tooling roles; M7 tracks their remaining work.
 
-Current M6.5 integration work is recorded in the
+Completed M6.5 integration is recorded in the
 [native UI boundary and verification map](go-ui-integration-handoff.md), including
 browser workers, third-party browser libraries and Android platform handoffs.
-Its release status remains tracked in the roadmap.
+Its verified release is recorded in the roadmap.
 
 ## M5.10 runtime ownership update
 
@@ -48,8 +48,8 @@ retired. Existing conversation links redirect to native pages.
 
 The census and old paths below are the historical M0.2 baseline, not retained
 application code or instructions to restore a second UI. Framework-independent
-browser helpers now belong to the native UI as ordinary JavaScript. Remaining
-browser integration and operational handoffs are tracked by M6.5 and M7.
+browser helpers now belong to the native UI as ordinary JavaScript. The browser integration is complete; remaining operational handoffs are tracked
+by M7.
 
 ## Tool registry migration update
 
