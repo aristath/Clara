@@ -563,6 +563,7 @@ feature still starts Node.
       messages, mobile, playbook-queue, playbooks, push, runs, sessions, settings,
       skills, subconscious, system, todos, tools and users. Refresh the inventory and
       include additions. Remove the final legacy route and listener.
+      Implementation in progress; baseline `59794afd6f1014bf64dbd37bb7f4acbb76679104`.
 - [ ] **M7.2** Replace operational Node scripts: SOUL update/reactions, chat-memory
       review, Songya/calendar configuration, configured-user discovery and development
       startup. Audit all startup hooks and dynamically invoked commands, not just
