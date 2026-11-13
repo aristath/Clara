@@ -38,11 +38,7 @@ func (h *Handler) videoRecipe() (*j.Object, error) {
 		return nil, err
 	}
 	recipe := objectValue(value)
-	value, err = h.media.Run(media.Record{"op": "video-config"})
-	if err != nil {
-		return nil, err
-	}
-	configuration := wireObject(value)
+	configuration := wireObject(media.VideoConfig())
 	id := j.String(recipe.Get("default_model"))
 	if !objectValue(configuration.Get("models")).Has(id) || !truthy(objectValue(recipe.Get("models")).Get(id)) {
 		return nil, errors.New("Video recipe requires a supported default_model and its generation defaults")

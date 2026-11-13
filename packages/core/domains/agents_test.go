@@ -43,3 +43,35 @@ func TestAgentTemperatureAndPromptTemplateRemainApplicationValues(t *testing.T) 
 		t.Fatalf("disabled skill loading still required its template: %s", j.Encode(withoutSkills))
 	}
 }
+
+func TestBundledInstructionsKeepConsultationAndSharedOverlayGuidance(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	// Native application roots are explicit; another cwd must not redirect them.
+	t.Chdir(t.TempDir())
+	skill, err := h.chatInstruction("load-skill", "consult-magi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded := objectValue(skill.Get("result"))
+	if loaded.Get("id") != "consult-magi" || !strings.Contains(stringValue(loaded.Get("description")), "MAGI") || !strings.Contains(stringValue(loaded.Get("content")), "spawn_agent") || !strings.Contains(stringValue(loaded.Get("content")), "Use `consult_magi`") {
+		t.Fatal("Bundled consultation skill lost its supported workflow", string(j.Encode(skill)))
+	}
+	agent, err := h.chatInstruction("resolve-agent", "magi")
+	if err != nil || objectValue(agent.Get("result")).Get("id") != "magi" {
+		t.Fatal("Native agent discovery depended on the process cwd", err, string(j.Encode(agent)))
+	}
+	list, err := h.chatInstruction("list-skills", "")
+	if err != nil || len(values(list.Get("result"))) == 0 {
+		t.Fatal("Native bundled skill list was empty", err)
+	}
+	for _, row := range values(list.Get("result")) {
+		if objectValue(row).Has("version") {
+			t.Fatal("Skill metadata exposed an implementation hash", string(j.Encode(row)))
+		}
+	}
+	content, err := os.ReadFile(filepath.Join(h.appRoot, "data/skills/create-skill/SKILL.md"))
+	if err != nil || !strings.Contains(string(content), "@/skills/<skill-name>/SKILL.md") {
+		t.Fatal("Skill creation no longer targets the shared overlay", err)
+	}
+}

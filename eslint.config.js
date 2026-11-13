@@ -10,9 +10,7 @@ export default tseslint.config(
 			"**/dist/**",
 			"**/build/**",
 			"apps/clara-ui/web/generated/**",
-			".svelte-kit/**",
 			"**/coverage/**",
-			"apps/avatar-kiosk/vendor/**",
 			"apps/*/target/**",
 			"**/*.min.js",
 		],
@@ -46,21 +44,10 @@ export default tseslint.config(
 		ignores: ["apps/clara-ui/scripts/**", "apps/clara-ui/src/vendor/**"],
 		languageOptions: { globals: { ...globals.browser } },
 	},
-	{ files: ["src/**/*.js"], languageOptions: { globals: { ...globals.node } } },
-
-	// Browser JS — the kiosk page renderer runs in Firefox.
-	{
-		files: ["apps/avatar-kiosk/renderer.js"],
-		languageOptions: { sourceType: "module", globals: { ...globals.browser } },
-	},
-
-	// Node JS — the kiosk server, build scripts, root config files, and playbook
-	// scripts. Helper files (.mjs) run as real Node subprocesses via the runner;
-	// the orchestrator `playbook.js` runs in the VM (it declares its
-	// injected globals inline instead).
+	// Node tooling uses Node globals. Editable playbooks and helper modules
+	// expose their supported globals through the native JavaScript runtime.
 	{
 		files: [
-			"apps/avatar-kiosk/server.mjs",
 			"apps/*/scripts/**/*.{js,mjs}",
 			"scripts/**/*.{js,mjs}",
 			"packages/**/*.{js,mjs,cjs}",

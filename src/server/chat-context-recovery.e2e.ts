@@ -2,7 +2,7 @@ import { modelTestClient } from "$lib/server/llm/http-test-support"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import type { Server as ServerType } from "node:http"
 import type OpenAI from "openai"
 import type { MessageContent } from "../../apps/clara-ui/src/browser/index.js"
@@ -32,16 +32,6 @@ beforeAll(async () => {
 	directory = join(mkdtempSync(join(tmpdir(), "clara-context-e2e-")), ".clara")
 	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "tasks"), { recursive: true })
-	vi.resetModules()
-	vi.doMock("$lib/server/core/paths", () => ({
-		CLARA_DIR: directory,
-		SHARED_DIR: join(directory, "shared"),
-		USERS_DIR: join(directory, "users"),
-		CLARA_SCOPE_ID: "clara",
-		GLOBAL_PLAYBOOK_USER_ID: "clara",
-		SHARED_MEMORY_USER_ID: "clara",
-		PLAYBOOKS_DIR: directory + "/playbooks",
-	}))
 	const model = await modelTestClient(
 		(params: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
 			modelRequests.push(structuredClone(params))
@@ -89,15 +79,11 @@ beforeAll(async () => {
 		"file",
 		[{ id: "e2e-model", context: 262144 }],
 	)
-	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
-		createLoopProtectedChatCompletion: () =>
-			Promise.resolve({ choices: [{ message: { content: "Semantic summary of the earlier conversation." } }] }),
-	}))
 
 	const { serve } = await import("./test-server")
 
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve(directory, { port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
 	const login = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ userId: "user-1", pin: "0000" }) })
@@ -134,8 +120,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
-	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/llm/loop-protected-chat")
 })
 
 async function session(messages: { role: string; content: MessageContent }[]) {

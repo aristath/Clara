@@ -31,26 +31,3 @@ export function decodeGoValues<T>(value: T & { numbers?: SpecialNumber[] }): T {
 	}
 	return result as T
 }
-
-// JSON omits undefined fields. Reattach those unchanged values after the native
-// string transformation; the execution host never evaluates the path policy.
-export function restoreUndefined(before: unknown, after: unknown): unknown {
-	if (typeof before === "function" || typeof before === "symbol") return before
-	if (before === undefined && after == null) return undefined
-	if (
-		before &&
-		typeof before === "object" &&
-		!Array.isArray(before) &&
-		Object.getPrototypeOf(before) !== Object.prototype &&
-		Object.getPrototypeOf(before) !== null
-	)
-		return before
-	if (Array.isArray(before) && Array.isArray(after))
-		return before.map((entry, index) => restoreUndefined(entry, after[index]))
-	if (before && after && typeof before === "object" && typeof after === "object") {
-		const output = { ...after } as Record<string, unknown>
-		for (const [key, value] of Object.entries(before)) output[key] = restoreUndefined(value, output[key])
-		return output
-	}
-	return after
-}

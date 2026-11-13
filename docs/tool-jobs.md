@@ -2,8 +2,8 @@
 
 Durable tool execution is shared by chat, contextual agent execution, and
 tool-loop paths. This guide describes the committed implementation; deployment
-state requires separate verification. [execution-policy.ts](../src/lib/server/tools/execution-policy.ts),
-[policy data](../data/tools/execution.json), and [job service](../src/lib/server/tools/jobs/service.ts)
+state requires separate verification. [native tool policy](../packages/conversations/tool_policy.go),
+[policy data](../data/tools/execution.json), and [native execution owner](../packages/core/domains/execution.go)
 own the contract.
 
 The [Go execution host](../packages/conversations/job_executor.go) owns admission,

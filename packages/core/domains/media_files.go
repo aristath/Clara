@@ -183,11 +183,7 @@ func (h *Handler) uploadedAsset(ctx context.Context, user string, data []byte, f
 		q[key] = value
 	}
 	options := media.UploadOptions(data, j.UTF8(filename), declared, source, uuid())
-	convert, err := h.media.Run(media.Record{"op": "model-image-conversion", "mimeType": options["mimeType"]})
-	if err != nil {
-		return nil, err
-	}
-	if convert == true {
+	if media.RequiresImageConversion(stringValue(options["mimeType"])) {
 		q["op"], q["data"], q["options"] = "upload-image", base64.StdEncoding.EncodeToString(data), options
 		value, err := h.processMedia(ctx, user, q)
 		if err != nil {

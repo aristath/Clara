@@ -16,16 +16,6 @@ beforeAll(async () => {
 	mkdirSync(join(directory, "shared"), { recursive: true })
 	writeFileSync(join(directory, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
 	writeFileSync(join(directory, "note.txt"), "Go front-door fixture note")
-	vi.resetModules()
-	vi.doMock("$lib/server/core/paths", () => ({
-		CLARA_DIR: directory,
-		SHARED_DIR: join(directory, "shared"),
-		USERS_DIR: join(directory, "users"),
-		PLAYBOOKS_DIR: join(directory, "playbooks"),
-		CLARA_SCOPE_ID: "clara",
-		GLOBAL_PLAYBOOK_USER_ID: "clara",
-		SHARED_MEMORY_USER_ID: "clara",
-	}))
 	const nativeFixture = await modelTestClient(
 		(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
 			requests.push(request)
@@ -69,30 +59,32 @@ beforeAll(async () => {
 		[{ id: "e2e-model", context: 262144 }],
 	)
 	front = await startTestGoHost(directory)
-	const { saveDeviceSettings, loadDeviceSettings, saveUserPreferences, loadUserPreferences } =
-		await import("$lib/server/core/settings-test-support")
-	await saveDeviceSettings({
-		...loadDeviceSettings(),
-		llmBaseUrl: nativeFixture.baseURL,
-		llmApiKey: "fixture",
-		defaultModel: "e2e-model",
-		contextSize: 262144,
-		memoryContext: { enabled: false },
-		mcpServers: [],
-	})
-	await saveUserPreferences({ ...(await loadUserPreferences()), workspace: directory })
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL: front.url, viewport: { width: 390, height: 844 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
+	expect(
+		(
+			await context.request.post("/api/settings/device", {
+				data: {
+					llmBaseUrl: nativeFixture.baseURL,
+					llmApiKey: "fixture",
+					defaultModel: "e2e-model",
+					contextSize: 262144,
+					memoryContext: { enabled: false },
+					mcpServers: [],
+				},
+			})
+		).ok(),
+	).toBe(true)
+	expect(
+		(await context.request.post("/api/settings/user-preferences", { data: { workspace: directory } })).ok(),
+	).toBe(true)
 }, 30000)
 
 afterAll(async () => {
 	await context?.close()
 	await browser?.close()
-	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
-	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	await front?.close()
-	vi.doUnmock("$lib/server/core/paths")
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
 })
 
@@ -145,7 +137,6 @@ it("recovers a public combined identity save after killing Go before publication
 		versions: { soul: number; user: number }
 	}
 	const native = await import("./native-observation-test-support")
-	const { domainObservations } = await import("$lib/server/core/domain-client")
 	const original = native.nativeObservation
 	let restarting: Promise<void> | undefined
 	const checkpoint = vi.spyOn(native, "nativeObservation").mockImplementation(async (args) => {
@@ -177,8 +168,8 @@ it("recovers a public combined identity save after killing Go before publication
 				user: "Recovered editor USER.",
 				versions: { soul: initial.versions.soul + 1, user: initial.versions.user + 1 },
 			})
-		await vi.waitFor(() => {
-			const active = domainObservations().active
+		await vi.waitFor(async () => {
+			const { active } = await front.effects<{ active: Record<string, unknown>[] }>("domainObservations")
 			const supervisors = active.filter((call) => call.domain === "playbook-queue")
 			expect(supervisors).toHaveLength(1)
 			expect(supervisors[0]).toMatchObject({ phase: "claim", user: "user-1" })

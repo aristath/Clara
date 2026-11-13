@@ -57,3 +57,31 @@ func TestModelRoutesUseConfiguredLabelsConnectionsAndProfiles(t *testing.T) {
 		t.Fatal("temperature lost equivalent input or configured fallback")
 	}
 }
+
+func TestReasoningConfigurationKeepsDefaultsAndExplicitEmptyLevels(t *testing.T) {
+	for _, row := range []struct {
+		settings *Object
+		levels   string
+		effort   any
+	}{
+		{New(), `["low","medium","xhigh"]`, "xhigh"},
+		{New("reasoningLevels", []any{}), `[]`, nil},
+		{New("reasoningLevels", []any{"custom-quick", "custom-deep"}, "defaultReasoningEffort", "custom-deep"), `["custom-quick","custom-deep"]`, "custom-deep"},
+		{New("reasoningLevels", []any{"off", "deep"}, "defaultReasoningEffort", "off"), `["off","deep"]`, "off"},
+		{New("reasoningLevels", []any{"deep"}, "defaultReasoningEffort", "removed"), `["deep"]`, "deep"},
+		{New("defaultReasoningEffort", " medium "), `["low","medium","xhigh"]`, "medium"},
+		{New("defaultReasoningEffort", ""), `["low","medium","xhigh"]`, "xhigh"},
+	} {
+		before := js(row.settings)
+		for _, selected := range []any{nil, false, 3, "removed"} {
+			actual := ModelReasoning(New("settings", row.settings, "selectedEffort", selected))
+			if js(actual.Get("levels")) != row.levels || actual.Get("effort") != row.effort || actual.Get("defaultEffort") != row.effort || before != js(row.settings) {
+				t.Fatal("Configured reasoning defaults changed", js(row.settings), selected, js(actual))
+			}
+		}
+	}
+	actual := ModelReasoning(New("settings", New("reasoningLevels", []any{"quick", "deep"}, "defaultReasoningEffort", "deep"), "selectedEffort", "quick"))
+	if actual.Get("effort") != "quick" || actual.Get("defaultEffort") != "deep" {
+		t.Fatal("Selected label changed its configured default", js(actual))
+	}
+}

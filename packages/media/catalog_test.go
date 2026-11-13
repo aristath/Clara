@@ -248,3 +248,72 @@ func TestDamagedRecordIsIsolatedAndRepairIsVisible(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestExternalCatalogRefreshPreservesUnknownMetadataMissingBytesAndExplicitRepairs(t *testing.T) {
+	directory := t.TempDir()
+	c := NewCatalog(directory)
+	seed := func(id, description string) {
+		t.Helper()
+		r := fixtureRecord(id)
+		r["description"] = description
+		data, err := encode(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(directory, id+".meta.json"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("image", "Seated")
+	row, err := c.Get("image")
+	if err != nil || row["futureField"] != false || text(row["source"]) != "tool" {
+		t.Fatal("record lost unknown fields", row, err)
+	}
+	c = NewCatalog(directory)
+	if rows, err := c.List(0); err != nil || len(rows) != 1 {
+		t.Fatal("reopen lost missing-byte metadata", rows, err)
+	}
+	seed("image", "External edit")
+	seed("other", "Other")
+	rows, err := c.List(1001)
+	if err != nil || len(rows) != 2 || rows[0]["description"] != "External edit" {
+		t.Fatal("external edit/create not refreshed", rows, err)
+	}
+	if err := os.Remove(filepath.Join(directory, "other.meta.json")); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = c.List(2002)
+	if err != nil || len(rows) != 1 || rows[0]["id"] != "image" {
+		t.Fatal("external removal not reflected", rows, err)
+	}
+	for _, item := range []Record{func() Record { r := fixtureRecord("bad-key"); r["storageKey"] = "../private.png"; return r }(), func() Record { r := fixtureRecord("bad-id"); r["id"] = "../outside"; return r }()} {
+		id := "bad-key"
+		if item["id"] == "../outside" {
+			id = "bad-id"
+		}
+		data, err := encode(item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, id+".meta.json"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := c.Get(id); err != nil || got != nil {
+			t.Fatal("unsafe external metadata accepted", id, got, err)
+		}
+	}
+	external := filepath.Join(t.TempDir(), "outside.json")
+	data, err := encode(fixtureRecord("linked"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(external, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(external, filepath.Join(directory, "linked.meta.json")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Get("linked"); err != nil || got != nil {
+		t.Fatal("symlinked metadata accepted", got, err)
+	}
+}

@@ -22,11 +22,14 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// The test application can be killed independently of its real retained native
-// providers. Both processes accept only roots inside the disposable tree.
-func runNativeFixture(socket, leaves, fixedRoot string) error {
-	if fixedRoot != "" {
-		if _, err := disposableRoot(fixedRoot); err != nil {
+// Each browser fixture has one disposable executor, independent of Core loss.
+// The finite observation relay allows faults below the real application owner.
+func runNativeFixture(socket, leaves, root string) error {
+	for _, path := range []string{socket, leaves, root} {
+		if path == "" {
+			return errors.New("An explicit disposable root and sockets are required")
+		}
+		if _, err := disposableRoot(path); err != nil {
 			return err
 		}
 	}
@@ -36,25 +39,27 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 	}
 	defer listener.Close()
 	var mu sync.Mutex
-	providers := map[string]*domains.ExecutionProvider{}
-	rootServers := []*core.Server{}
-	effects := map[string]string{}
-	observers := map[string]string{}
+	var provider *domains.ExecutionProvider
+	observer := ""
 	closing := false
 	server := core.NewServer("", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if core.IsOwnerRequest(r, "") && r.Method == "GET" && r.URL.Path == "/_clara/terminal" && fixedRoot != "" {
+		if !core.IsOwnerRequest(r, "") {
+			http.Error(w, "Private fixture request required", 403)
+			return
+		}
+		if r.Method == "GET" && r.URL.Path == "/_clara/terminal" {
 			mu.Lock()
-			provider := providers[fixedRoot]
+			active := provider
 			mu.Unlock()
-			if provider == nil {
+			if active == nil {
 				http.Error(w, "Native fixture is not ready", 503)
 				return
 			}
-			core.ExecutionHandler(provider).ServeHTTP(w, r)
+			core.ExecutionHandler(active).ServeHTTP(w, r)
 			return
 		}
-		if !core.IsOwnerRequest(r, "") || r.Method != "POST" {
-			http.Error(w, "Private fixture request required", 403)
+		if r.Method != "POST" || r.URL.Path != "/_clara/effects" {
+			http.Error(w, "Private fixture effect required", 403)
 			return
 		}
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 50*1024*1024))
@@ -68,33 +73,8 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 			http.Error(w, "Invalid fixture request", 400)
 			return
 		}
-		rootValue := q.Get("_testRoot")
-		observe := false
-		if rootValue == nil && fixedRoot != "" {
-			rootValue = fixedRoot
-		} else if rootValue == nil {
-			// Unwrap only after decoding transport metadata: moving request to
-			// args otherwise leaves its special-number paths at the old depth.
-			if numbers, ok := q.Get("numbers").([]any); ok {
-				if _, err := j.DecodeSpecialNumbers(q, numbers); err != nil {
-					http.Error(w, err.Error(), 400)
-					return
-				}
-				q.Del("numbers")
-			}
-			forwarded := object(q.Get("args"))
-			rootValue = forwarded.Get("_testRoot")
-			observe = forwarded.Get("_testObserve") == true
-			q.Set("args", forwarded.Get("request"))
-			safe, numbers := j.EncodeSpecialNumbers(q)
-			if len(numbers) > 0 {
-				object(safe).Set("numbers", numbers)
-			}
-			data = j.Encode(safe)
-		}
-		root, err := disposableRoot(j.String(rootValue))
-		if err != nil || q == nil {
-			http.Error(w, "Only disposable roots are allowed", 403)
+		if _, err := j.DecodeSpecialNumbers(q, values(q.Get("numbers"))); err != nil {
+			http.Error(w, err.Error(), 400)
 			return
 		}
 		mu.Lock()
@@ -105,24 +85,11 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 				http.Error(w, "A live fixture process is required", 400)
 				return
 			}
-			observers[root] = storage.WriterIdentity(int(pid))
+			observer = storage.WriterIdentity(int(pid))
 			mu.Unlock()
 			_, _ = w.Write([]byte(`{"value":{"result":null}}`))
 			return
 		}
-		if q.Get("op") == "_test_enable_effects" {
-			socket := j.String(q.Get("effectSocket"))
-			if _, err := disposableRoot(socket); err != nil {
-				mu.Unlock()
-				http.Error(w, err.Error(), 403)
-				return
-			}
-			effects[root] = socket
-			mu.Unlock()
-			_, _ = w.Write([]byte(`{"value":{"result":null}}`))
-			return
-		}
-		provider := providers[root]
 		if provider == nil {
 			if closing {
 				mu.Unlock()
@@ -137,32 +104,16 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 				http.Error(w, err.Error(), 500)
 				return
 			}
-			if fixedRoot == "" {
-				// Standalone CLI and bundled child fixtures use production socket
-				// paths, reaching this same provider without module-loader mocks.
-				listener, err := core.ListenOwnerSocket(filepath.Join(root, core.ExecutionSocketName))
-				if err != nil {
-					mu.Unlock()
-					http.Error(w, err.Error(), 500)
-					return
-				}
-				application := core.NewServer("", core.ExecutionHandler(provider))
-				rootServers = append(rootServers, application)
-				go application.Serve(listener)
-			}
-			providers[root] = provider
 		}
-		callback := effects[root]
-		observe = observe || observers[root] != "" && observers[root] == core.OwnerProcess(r)
+		active := provider
+		observe := observer != "" && observer == core.OwnerProcess(r)
 		mu.Unlock()
-		// Fault injection stays in the disposable harness. Node-origin queries
-		// bypass it, so synchronous clients cannot wait on their own event loop.
 		stream := q.Get("action") == "contextProvider" && object(q.Get("args")).Get("provider") == "playbook-transport"
 		ack := q.Get("action") == "jobProvider" && object(q.Get("args")).Get("command") == "ack"
 		args := object(q.Get("args"))
 		inventory := q.Get("action") == "domainObservations" && (args == nil || len(args.Keys()) == 0 || args.Has("playbookRuntimeInventory") || args.Has("contextSnapshot"))
-		if observe && callback != "" && !inventory && (q.Get("action") == "domainObservations" || stream || ack) {
-			value, err := core.CallOwnerEffect(r.Context(), &url.URL{Scheme: "unix", Path: callback}, "", j.String(q.Get("action")), j.String(q.Get("userId")), q.Get("args"))
+		if observe && !inventory && (q.Get("action") == "domainObservations" || stream || ack) {
+			value, err := core.CallOwnerEffect(r.Context(), &url.URL{Scheme: "unix", Path: leaves}, "", j.String(q.Get("action")), j.String(q.Get("userId")), q.Get("args"))
 			if err != nil {
 				http.Error(w, err.Error(), 500)
 				return
@@ -175,7 +126,7 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(data))
-		core.ExecutionHandler(provider).ServeHTTP(w, r)
+		core.ExecutionHandler(active).ServeHTTP(w, r)
 	}))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -189,30 +140,17 @@ func runNativeFixture(socket, leaves, fixedRoot string) error {
 	}
 	mu.Lock()
 	closing = true
-	active := []*domains.ExecutionProvider{}
-	for _, provider := range providers {
-		active = append(active, provider)
-	}
+	active := provider
 	mu.Unlock()
-	for _, provider := range active {
-		deadline, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		failure := provider.Close(deadline)
-		cancel()
-		err = errors.Join(err, failure)
-	}
 	deadline, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	err = errors.Join(err, server.Shutdown(deadline))
-	for _, application := range rootServers {
-		err = errors.Join(err, application.Shutdown(deadline))
+	if active != nil {
+		err = errors.Join(err, active.Close(deadline))
 	}
-	return err
+	return errors.Join(err, server.Shutdown(deadline))
 }
 
-func callFixtureNative(ctx context.Context, socket, root, action, user string, args any) (any, error) {
-	return core.CallOwnerEffect(ctx, &url.URL{Scheme: "unix", Path: socket}, "", action, user,
-		j.New("_testRoot", root, "_testObserve", true, "request", args))
-}
+func values(v any) []any { rows, _ := v.([]any); return rows }
 
 func disposableRoot(raw string) (string, error) {
 	base, err := storage.CanonicalWritePath(os.TempDir())

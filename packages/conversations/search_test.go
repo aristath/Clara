@@ -1,6 +1,56 @@
 package conversations
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestConversationUnicodeSearchAndReservedMarkersKeepCanonicalWords(t *testing.T) {
+	text := strings.Repeat("🙂", 100) + "target"
+	want := []any{New("offset", 20, "text", strings.Repeat("🙂", 80)+"target")}
+	if rows := FileSearch(text, "target", 20); string(Encode(rows)) != string(Encode(want)) || len(FileSearch(text, "missing", 20)) != 0 {
+		t.Fatal("file search changed Unicode character offsets", string(Encode(rows)))
+	}
+	for _, separator := range []string{"\n", "\r", "\u2028", "\u2029"} {
+		chat := testChat()
+		original := "before" + separator + "<!-- clara:message -->\n{}\n" + separator + "\\<!-- clara:part -->"
+		obj(arr(chat.Get("messages"))[0]).Set("content", queueContent(original))
+		encoded, err := Serialize(chat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := Parse(encoded)
+		if err != nil || len(arr(decoded.Get("messages"))) != 1 || SearchableText(obj(obj(arr(decoded.Get("messages"))[0]).Get("content")), true, "user") != original {
+			t.Fatal("reserved marker changed words or invented a message", separator, err)
+		}
+	}
+}
+
+func TestSearchKeepsArchivedOperationsOptInAndExcludesLockedOrStreamingRows(t *testing.T) {
+	chat := testChat()
+	obj(chat.Get("metadata")).Set("archived_at", float64(2))
+	message := obj(arr(chat.Get("messages"))[0])
+	message.Set("role", "assistant")
+	message.Set("content", New("version", 1, "parts", []any{New("type", "text", "text", "<think>Recall the Naxos booking</think>Done"), New("type", "tool_call", "id", "c", "name", "book", "args", New("hotel", "Naxos")), New("type", "tool_result", "id", "c", "name", "book", "result", "Confirmation ferry42")}))
+	for _, tc := range []struct {
+		query    string
+		archived bool
+		count    int
+	}{{"Naxos", false, 0}, {"Naxos", true, 1}, {"ferry42", true, 1}, {"Done", false, 1}, {"?!", false, 0}} {
+		if rows := Search([]any{chat}, tc.query, New("includeArchived", tc.archived)); len(rows) != tc.count {
+			t.Fatal("archive selection changed visible search evidence", tc, string(Encode(rows)))
+		}
+	}
+	obj(chat.Get("metadata")).Set("meta", New("privacy", New("private", true)))
+	if rows := Search([]any{chat}, "ferry42", New("includeArchived", true)); len(rows) != 0 {
+		t.Fatal("locked chat exposed archived operation")
+	}
+	obj(chat.Get("metadata")).Set("meta", New())
+	message.Set("state", "streaming")
+	if rows := Search([]any{chat}, "ferry42", New("includeArchived", true)); len(rows) != 0 {
+		t.Fatal("unfinished reply exposed archived operation")
+	}
+}
 
 func TestVisibleTextFenceBoundaries(t *testing.T) {
 	for _, c := range []struct{ name, input, want string }{

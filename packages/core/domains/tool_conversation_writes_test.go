@@ -57,3 +57,41 @@ func TestAcceptedNoteResultSurvivesStringRepairAndOwnerLossWithoutRestoringOldCo
 		t.Fatal("render repair restored an obsolete note", err)
 	}
 }
+
+func TestConversationNotesUseActiveSessionAndKeepAcceptedTextOnInvalidInput(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	directory := filepath.Join(h.root, "users/user-1/chats")
+	for _, id := range []string{"chat", "other"} {
+		if _, err := h.conversationState("mutation", j.New("command", "create", "directory", directory, "sessionId", id, "userId", "user-1", "name", id, "now", float64(1000))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call := func(op string, args, ctx *j.Object) *j.Object {
+		t.Helper()
+		return finishDomain(h, j.New("domain", "conversation-tool", "op", op, "directory", directory, "args", args, "context", ctx))
+	}
+	active := j.New("sessionId", "chat")
+	if reply := call("conversation_memory_write", j.New("content", "remember"), j.New()); reply.Get("error") == nil {
+		t.Fatal("note accepted without active conversation")
+	}
+	for _, content := range []string{"Old note", "Next: reuse asset-1", ""} {
+		if reply := call("conversation_memory_write", j.New("content", content, "session_id", "other"), active); reply.Has("error") {
+			t.Fatal(string(j.Encode(reply)))
+		}
+		if reply := call("conversation_memory_write", j.New("content", j.New()), active); reply.Get("error") == nil {
+			t.Fatal("invalid note replaced accepted text")
+		}
+		read := call("conversation_memory_read", j.New("offset", "0", "session_id", "other"), active)
+		if read.Has("error") || objectValue(read.Get("result")).Get("text") != content {
+			t.Fatal("active note changed", string(j.Encode(read)))
+		}
+		other := call("conversation_memory_read", j.New(), j.New("sessionId", "other"))
+		if other.Has("error") || objectValue(other.Get("result")).Get("text") != "" {
+			t.Fatal("argument selected another conversation", string(j.Encode(other)))
+		}
+	}
+	if reply := call("conversation_memory_read", j.New("offset", float64(-1)), active); reply.Get("error") == nil {
+		t.Fatal("negative paging offset accepted")
+	}
+}

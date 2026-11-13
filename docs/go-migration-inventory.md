@@ -21,6 +21,10 @@ The completed M7.2 [operational entry-point map](go-operations-handoff.md) recor
 maintenance/configuration commands, development supervision and the remaining
 build/test-only Node roles. Release status stays in the roadmap.
 
+The M7.3 [bridge retirement map](go-bridge-retirement-handoff.md) tracks current
+test/operator consumers and the removal of legacy transport and policy. Its
+implementation and release remain in progress.
+
 ## M5.10 runtime ownership update
 
 The native lifecycle work removes the Node application entry, startup/shutdown
@@ -36,10 +40,7 @@ production uses two corresponding units. There is no Node application listener,
 provider callback, timer, stream or native-worker supervisor. The
 [lifecycle handoff](go-lifecycle-handoff.md) records review and release status.
 
-Remaining TS facades and worker bridges serve current local tests and operator
-scripts. They do not start in the shipped application. Their final retirement
-remains M7 work, alongside operational scripts. Node asset
-building and automated tests remain deliberate tooling roles. The dated source
+M7.3 removes the remaining TS domain/execution facades, worker bridges and their obsolete callers. Retained TS sources are controlled provider/native CLI fixtures, browser checks, independent Songya integration and passive tooling codecs. Node asset building and automated tests remain deliberate tooling roles. M7.3 validation and release status is tracked in its handoff and the roadmap. The dated source
 inventories below describe their named baselines, not a second current runtime.
 
 This is the M0.2 source inventory for [the Go migration roadmap](go-migration-roadmap.md).
@@ -997,3 +998,8 @@ exact-revision deployment are complete; the [handoff](go-host-handoff.md#m23-age
 records their evidence and the remaining M3/M5 execution boundary.
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).
+
+M7.3 implementation update: the unused, broken `eval-cooking.mjs` QA entry is retired.
+`eval-playbook.mjs` retains its validation-only HTTP role and reads runtime JSON
+directly. Native/browser fixture coverage transfers and the remaining adapter
+audit are tracked in [the bridge handoff](go-bridge-retirement-handoff.md).

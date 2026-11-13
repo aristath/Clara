@@ -17,6 +17,7 @@ func runJobRequest(request *Object) (any, error) {
 
 	if method == "available" {
 		restoreRoots := []any{}
+		files := []*jobFiles{}
 		for _, root := range arr(request.Get("roots")) {
 			f, err := openJobFiles(str(root))
 			if err != nil {
@@ -25,20 +26,17 @@ func runJobRequest(request *Object) (any, error) {
 			if !f.restored {
 				restoreRoots = append(restoreRoots, root)
 			}
+			files = append(files, f)
 		}
 		if len(restoreRoots) > 0 {
 			return New("value", false, "restoreRoots", restoreRoots), nil
 		}
-		for _, root := range arr(request.Get("roots")) {
-			f, err := openJobFiles(str(root))
-			if err != nil {
-				return New("value", false), nil
-			}
-			if err = f.load(); err != nil {
+		for _, f := range files {
+			if err := f.load(); err != nil {
 				return New("value", false), nil
 			}
 		}
-		for _, f := range jobEngines {
+		for _, f := range files {
 			f.reconcileRetained()
 			if f.unsafe {
 				return New("value", false), nil

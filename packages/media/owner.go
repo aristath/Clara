@@ -34,11 +34,6 @@ func (o *Owner) RunAdmitted(q Record, admitted func()) (any, error) {
 	if admitted != nil {
 		admitted()
 	}
-	if text(q["op"]) == "close" {
-		// Closing a caller's facade cannot discard the shared owner's guards.
-		o.engine.Catalog(text(q["directory"])).dirty = true
-		return nil, nil
-	}
 	return o.engine.Run(q)
 }
 

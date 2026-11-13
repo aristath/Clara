@@ -742,10 +742,10 @@ inspect its partial result and start a fresh run deliberately.
 Implementation:
 
 - [Native validation and interpretation](../packages/playbook-runtime/README.md#validation-and-interpretation),
-  [interpreter adapter](../src/lib/server/playbooks/interpretation-engine.ts).
+  [Core interpretation](../packages/core/domains/playbook_script.go).
 - [Native definitions and files](../packages/playbook-runtime/definitions.go),
-  [definitions adapter](../src/lib/server/playbooks/definitions.ts),
-  [folder file editing](../src/lib/server/playbooks/folder-files.ts).
+  [definition owner](../packages/playbook-runtime/definitions.go),
+  [folder file editing](../packages/core/domains/playbook_editor_http.go).
 - [JavaScript runtime](../packages/playbook-runtime/javascript/runtime.go),
   [native helper callbacks](../packages/core/domains/playbook_script.go), and
   [registered execution](../packages/core/domains/playbook_execution.go).

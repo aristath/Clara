@@ -2,6 +2,8 @@ package conversations
 
 import (
 	"fmt"
+	j "github.com/aristath/go-storage/jsonvalue"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -221,5 +223,151 @@ func TestAutonomyDirectoryAliasesRetainTheSameSessionGuard(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("missing conversation replaced")
+	}
+}
+
+func TestAutonomyRestAcceptsEquivalentInputsAndKeepsDefaults(t *testing.T) {
+	for _, row := range []struct {
+		input any
+		want  float64
+	}{
+		{nil, 5}, {"", 5}, {"nonsense", 5}, {math.Inf(1), 5}, {math.NaN(), 5}, {"30", 30}, {float64(0), 0}, {float64(480), 480}, {float64(-3), 0}, {float64(900), 480}, {0.5, 0.5},
+	} {
+		if got := autonomyRest(row.input); got != row.want {
+			t.Fatalf("Rest input %v produced %v, want %v", row.input, got, row.want)
+		}
+	}
+}
+
+func TestAutonomyRotationKeepsHistoryAndOnlyRotatesTheDueScope(t *testing.T) {
+	for _, row := range []struct {
+		name, kind, topic string
+		elapsed           float64
+		rotates           bool
+	}{
+		{"short generic", "generic", "", 5 * 60 * 60 * 1000, false},
+		{"long generic", "generic", "", 5*60*60*1000 + 1, true},
+		{"user reminder", "user", "", 7 * 24 * 60 * 60 * 1000, false},
+		{"topic before age", "generic", "garden.md", 7*24*60*60*1000 - 1, false},
+		{"topic at age", "generic", "garden.md", 7 * 24 * 60 * 60 * 1000, true},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			c := &autonomyClient{t: t}
+			root := t.TempDir()
+			fields := New("command", "ensure", "directory", root, "kind", row.kind, "userId", "clara", "topicArchiveDays", 7, "now", 1000)
+			if row.topic != "" {
+				fields.Set("topic", row.topic)
+			}
+			first := str(c.ok("session", fields))
+			inspectionEdit(t, root, first, func(chat *Object) {
+				message := obj(clone(arr(testChat().Get("messages"))[0]))
+				message.Set("session_id", first)
+				chat.Set("messages", []any{message})
+			})
+			before, err := Read(root, first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			messages := obj(before.Get("chat")).Get("messages")
+			fields.Merge(New("lastCompletedAt", 1000, "now", 1000+row.elapsed))
+			next := str(c.ok("session", fields))
+			if (next != first) != row.rotates {
+				t.Fatal("Wrong scope rotation", first, next)
+			}
+			previous, err := Read(root, first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !j.DeepEqual(obj(previous.Get("chat")).Get("messages"), messages) {
+				t.Fatal("Rotation rewrote retained history")
+			}
+			if row.rotates {
+				fresh, err := Read(root, next)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if obj(obj(previous.Get("chat")).Get("metadata")).Get("archived_at") == nil || len(arr(obj(fresh.Get("chat")).Get("messages"))) != 0 {
+					t.Fatal("Rotation lost archival history or invented a handover")
+				}
+				fields.Set("now", 1001+row.elapsed)
+				if c.ok("session", fields) != next {
+					t.Fatal("Reopening rotated the fresh conversation again")
+				}
+			}
+		})
+	}
+}
+
+func TestAutonomyTopicsKeepPrivateExactFilesAndRejectTraversalAndSymlinks(t *testing.T) {
+	c := &autonomyClient{t: t}
+	root := t.TempDir()
+	write := func(name, content string, create bool) {
+		t.Helper()
+		fields := New("directory", root, "name", name, "content", content, "create", create)
+		before := c.ok("topic", fields.Copy().Merge(New("command", "prepare", "mutation", "write")))
+		c.ok("topic", fields.Copy().Merge(New("command", "write", "before", before)))
+	}
+	body := "# Garden\n\nMy questions.\n\nSources I want to follow.\n"
+	write("garden.md", body, true)
+	if c.ok("topic", New("directory", root, "name", "garden.md", "command", "read")) != body {
+		t.Fatal("Topic content changed")
+	}
+	info, err := os.Stat(filepath.Join(root, "garden.md"))
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("Topic lost private permissions", err)
+	}
+	if reply := c.call("topic", New("directory", root, "name", "garden.md", "command", "prepare", "mutation", "write", "create", true)); !reply.Has("error") {
+		t.Fatal("Create overwrote a topic")
+	}
+	if reply := c.call("topic", New("directory", root, "name", "missing.md", "command", "prepare", "mutation", "write", "create", false)); !reply.Has("error") {
+		t.Fatal("Edit created a missing topic")
+	}
+	write("garden.md", "", false)
+	if c.ok("topic", New("directory", root, "name", "garden.md", "command", "read")) != "" {
+		t.Fatal("Empty topic was lost")
+	}
+	write("κήπος.md", "Garden", true)
+	outside := filepath.Join(t.TempDir(), "outside.md")
+	if err := os.WriteFile(outside, []byte("private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "folder.md"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "notes.txt"), []byte("not a topic"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if listing := c.ok("topic", New("directory", root, "command", "list")); !j.DeepEqual(listing, []any{"garden.md", "κήπος.md"}) {
+		t.Fatal("Topic listing exposed nonregular files", listing)
+	}
+	for _, name := range []string{"../outside.md", "a/b.md", "a\\b.md", ".hidden.md", "garden.txt", "link.md", "folder.md"} {
+		if reply := c.call("topic", New("directory", root, "name", name, "command", "read")); !reply.Has("error") {
+			t.Fatal("Unsafe topic read accepted", name)
+		}
+	}
+	for _, command := range []string{"read", "write", "delete"} {
+		if reply := c.call("topic", New("directory", root, "name", "link.md", "command", command, "content", "changed")); !reply.Has("error") {
+			t.Fatal("Symlink topic operation accepted", command)
+		}
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(root, linked); err != nil {
+		t.Fatal(err)
+	}
+	if reply := c.call("topic", New("directory", linked, "command", "list")); !reply.Has("error") {
+		t.Fatal("Symlinked topic directory accepted")
+	}
+	if data, err := os.ReadFile(outside); err != nil || string(data) != "private" {
+		t.Fatal("Unrelated file changed", err)
+	}
+	for index, want := range []bool{true, false} {
+		fields := New("directory", root, "name", "garden.md", "mutation", "delete")
+		before := c.ok("topic", fields.Copy().Merge(New("command", "prepare")))
+		if got := c.ok("topic", fields.Copy().Merge(New("command", "delete", "before", before))); got != want {
+			t.Fatal("Topic deletion changed", index, got)
+		}
 	}
 }

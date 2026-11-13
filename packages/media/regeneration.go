@@ -13,6 +13,11 @@ var videoModels = Record{
 
 var wanOptions = []string{"fps", "frames", "switch_step", "guidance_high", "guidance_low", "shift_high", "shift_low", "tile_size", "tile_overlap", "temporal_size", "temporal_overlap", "sampler_high", "sampler_low", "scheduler_high", "scheduler_low", "tiled_vae"}
 
+// VideoConfig supplies the supported native models and saved option names.
+func VideoConfig() Record {
+	return Record{"models": cloneRecord(videoModels), "options": append([]string{}, wanOptions...)}
+}
+
 // RegenerationInput resolves saved inputs only. The execution host retains the
 // actual generation job, providers, cancellation and accepted outcomes.
 func RegenerationInput(mime string, provenance Record) (Record, error) {

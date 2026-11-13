@@ -332,6 +332,14 @@ func TestJobIsolationAndRepairAfterCacheLoss(t *testing.T) {
 	if err != nil || !truth(reply.Get("storage")) {
 		t.Fatal("missing work did not retain its recovery error")
 	}
+	available, err = runJobRequest(New("method", "available", "roots", []any{other}))
+	if err != nil || !truth(obj(available).Get("value")) {
+		t.Fatal("an unrelated cached inventory blocked the healthy execution owner", available, err)
+	}
+	available, err = runJobRequest(New("method", "available", "roots", []any{root, other}))
+	if err != nil || truth(obj(available).Get("value")) {
+		t.Fatal("an unavailable profile allowed resource admission in its own host", available, err)
+	}
 	if err = os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}

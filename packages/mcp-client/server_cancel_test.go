@@ -2,7 +2,6 @@ package mcpclient
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -25,23 +24,17 @@ func TestEarlyCancellationStopsOnlyItsReadinessWait(t *testing.T) {
 	server := NewServer(ctx)
 	defer func() { close(gate); server.Pool.Shutdown(); backend.Close() }()
 	server.Pool.Acquire("lease", []Config{{Name: "fixture", Transport: "http-adapter", URL: backend.URL}})
-	accepted := func(op string) func() []byte {
-		data, _ := json.Marshal(map[string]any{"request": Request{Op: op, ID: "lease", Name: "fixture", RequestID: "same-waiter"}})
-		return server.Accept(data)
+	accepted := func(op string) func() Reply {
+		return server.Accept(Request{Op: op, ID: "lease", Name: "fixture", RequestID: "same-waiter", Wait: true})
 	}
 	accepted("cancel")() // Arrives before the readiness request on the other channel.
 	wait := accepted("ensure")
-	done := make(chan []byte, 1)
+	done := make(chan Reply, 1)
 	go func() { done <- wait() }()
 	select {
-	case data := <-done:
-		var reply struct {
-			Reply struct {
-				Value Reply `json:"value"`
-			} `json:"reply"`
-		}
-		if err := json.Unmarshal(data, &reply); err != nil || reply.Reply.Value.Value != nil {
-			t.Fatal("Cancelled wait returned a handle", string(data), err)
+	case reply := <-done:
+		if reply.Value != nil {
+			t.Fatal("Cancelled wait returned a handle", reply)
 		}
 	case <-ctx.Done():
 		t.Fatal("Pre-admission cancellation was lost")
@@ -66,12 +59,8 @@ func TestEarlyCancellationStopsOnlyItsReadinessWait(t *testing.T) {
 func TestCancelControlDoesNotDeleteTheAdmittedRequest(t *testing.T) {
 	server := NewServer(context.Background())
 	defer server.Pool.Shutdown()
-	data := func(op string) []byte {
-		b, _ := json.Marshal(map[string]any{"request": Request{Op: op, RequestID: "selected", ID: "lease", Name: "fixture"}})
-		return b
-	}
-	original := server.Accept(data("ensure"))
-	server.Accept(data("cancel"))()
+	original := server.Accept(Request{Op: "ensure", RequestID: "selected", ID: "lease", Name: "fixture"})
+	server.Accept(Request{Op: "cancel", RequestID: "selected", ID: "lease", Name: "fixture"})()
 	server.mu.Lock()
 	stop, exists := server.requests["selected"]
 	server.mu.Unlock()

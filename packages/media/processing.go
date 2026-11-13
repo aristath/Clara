@@ -97,7 +97,7 @@ func (p *processor) operation() (any, error) {
 		if mime == "" {
 			mime = text(source["mimeType"])
 		}
-		if convertible(mime) {
+		if RequiresImageConversion(mime) {
 			path, mime, err = p.normalize(data, mime)
 			if err != nil {
 				return nil, err
@@ -467,7 +467,8 @@ func (p *processor) stitch() (any, error) {
 	return result, nil
 }
 
-func convertible(mime string) bool {
+// RequiresImageConversion identifies image containers normalized for model input.
+func RequiresImageConversion(mime string) bool {
 	return mime == "image/avif" || mime == "image/heic" || mime == "image/heif"
 }
 func replaceExtension(filename, ext string) string {
@@ -500,7 +501,7 @@ func (p *processor) normalize(data []byte, mime string) (string, string, error) 
 	if err := storage.WriteBytes(input, data, 0600); err != nil {
 		return "", "", err
 	}
-	if !convertible(mime) {
+	if !RequiresImageConversion(mime) {
 		return input, mime, nil
 	}
 	output := filepath.Join(p.workspace, "output.png")

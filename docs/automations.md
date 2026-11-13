@@ -138,7 +138,7 @@ invoke tools. Use fields actually present in the selected event payload.
 
 ## Verification
 
-Core coverage lives in [native automation tests](../packages/automations), [native tool tests](../src/lib/server/tools/automation-native.test.ts), and [HTTP tests](../packages/core/domains/automation_http_test.go). See [development](development.md) for the normal gates.
+Core coverage lives in [native automation tests](../packages/automations), [native tool tests](../packages/core/domains/tool_automation_invocation_test.go), and [HTTP tests](../packages/core/domains/automation_http_test.go). See [development](development.md) for the normal gates.
 
 Time triggers use the shared [Go calendar engine](calendar-engine.md), including
 its DST and recurrence-ending semantics. The UI exposes structured recurrence

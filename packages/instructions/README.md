@@ -2,8 +2,8 @@
 
 The Go application owns agent and skill discovery, frontmatter, core/overlay
 selection, skill editing, disabling/reset, IDs, discovery caching and application
-prompt rendering. The remaining [Node adapters](../../src/lib/server/instructions)
-request native results for chat, tools and playbooks.
+prompt rendering. Native chat, tool and playbook owners call this package
+directly; no Node instruction adapter remains.
 
 `coreRoot` is the application's `data` directory; `overlayRoot` is Clara's shared
 configuration directory. Existing `agents/*.md` and `skills/<id>/SKILL.md` files

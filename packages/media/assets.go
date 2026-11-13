@@ -383,10 +383,12 @@ func (c *Catalog) Reuse(data []byte, opts Record, sourcePath string, now float64
 // Choosing an existing identity before acknowledgement lets recovery read that
 // same record without reopening a source which was already imported.
 func (c *Catalog) FindReusable(hash string, size int64, mime, sourcePath string, now float64) (Record, error) {
-	rows, e := c.List(now)
-	if e != nil {
-		return nil, e
+	// Identity selection precedes publication and must see authored metadata
+	// changes even within the ordinary library scan cache window.
+	if err := c.refresh(now, false); err != nil {
+		return nil, err
 	}
+	rows := c.visibleRecords()
 	if sourcePath != "" {
 		path, e := realPath(sourcePath)
 		if e != nil {

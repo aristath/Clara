@@ -23,11 +23,7 @@ func ExecuteChat(ctx context.Context, input *Object, emit Emit, callback Callbac
 // ExecuteChatWithRequest composes the ordinary chat interpreter with the
 // application's retained physical request lifetime, as ExecuteAgent does.
 func ExecuteChatWithRequest(ctx context.Context, input *Object, emit Emit, callback Callback, request func(context.Context, *Object, Emit, Callback) error) error {
-	window, err := contextValue("planning-window", input.Get("configuredWindow"), input.Get("modelWindow"))
-	if err != nil {
-		return err
-	}
-	activeWindow := num(window)
+	activeWindow := chatcontext.PlanningWindow(input.Get("configuredWindow"), input.Get("modelWindow"))
 	newThought, recovery := truth(input.Get("newThought")), false
 	hasVisible, executed := false, false
 	iterations, corrections, tokenSeq := 0, 0, float64(0)
@@ -137,7 +133,7 @@ func ExecuteChatWithRequest(ctx context.Context, input *Object, emit Emit, callb
 			return err
 		}
 		var turn *Object
-		err = ExecuteTurnWithRequest(ctx, New("client", input.Get("client"), "request", params, "requestIndex", iterations, "tokenSeq", tokenSeq, "templateDirectory", input.Get("templateDirectory")), func(event *Object) error {
+		err := ExecuteTurnWithRequest(ctx, New("client", input.Get("client"), "request", params, "requestIndex", iterations, "tokenSeq", tokenSeq, "templateDirectory", input.Get("templateDirectory")), func(event *Object) error {
 			if event.Get("type") == "turn-result" {
 				turn = obj(event.Get("result"))
 				return nil
@@ -152,11 +148,7 @@ func ExecuteChatWithRequest(ctx context.Context, input *Object, emit Emit, callb
 			if failure != nil {
 				return failure
 			}
-			isContext, failure := contextValue("context-size-error", err.Error())
-			if failure != nil {
-				return failure
-			}
-			if !truth(status.Get("emittedText")) && truth(isContext) {
+			if !truth(status.Get("emittedText")) && chatcontext.ContextSizeError(err.Error()) {
 				smaller := math.Max(512, math.Floor(activeWindow/2))
 				if smaller < activeWindow {
 					activeWindow = smaller

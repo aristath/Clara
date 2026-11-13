@@ -3,6 +3,7 @@ package domains
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	conversations "github.com/aristath/go-conversations"
@@ -20,6 +21,7 @@ func TestSentContextUsesRetainedNativeLifetimeWithoutChangingHistory(t *testing.
 	}
 	fields := j.New("directory", directory, "sessionId", "chat")
 	snapshot := j.New("source", "sent", "capturedAt", float64(100), "runId", "original", "requestIndex", float64(1), "request", j.New("model", "configured", "messages", []any{j.New("role", "user", "content", "Original α🐾")}))
+	objectValue(snapshot.Get("request")).Set("messages", []any{j.New("role", "system", "content", "SOUL\n<fixture>\nPresence"), j.New("role", "tool", "content", strings.Repeat("detail ", 100000))})
 	if _, err := h.contextSnapshot(t.Context(), fields.Copy().Merge(j.New("command", "save", "snapshot", snapshot))); err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +60,24 @@ func TestSentContextUsesRetainedNativeLifetimeWithoutChangingHistory(t *testing.
 	invalidate([]any{message}, []any{message.Copy().Merge(j.New("content", conversations.NormalizeContent("Edited")))})
 	if read() != nil {
 		t.Fatal("An edited final source kept its obsolete request")
+	}
+	for _, current := range [][]any{nil, {}, {streaming}} {
+		if _, err := replacement.contextSnapshot(t.Context(), fields.Copy().Merge(j.New("command", "save", "snapshot", snapshot))); err != nil {
+			t.Fatal(err)
+		}
+		invalidate([]any{message, streaming}, current)
+		if read() != nil {
+			t.Fatal("removed finalized source retained historical request", current)
+		}
+	}
+	if _, err := replacement.contextSnapshot(t.Context(), fields.Copy().Merge(j.New("command", "save", "snapshot", snapshot.Copy().Merge(j.New("requestIndex", float64(2)))))); err != nil || objectValue(read()).Get("requestIndex") != float64(2) {
+		t.Fatal("latest inspection request was not replaced", err)
+	}
+	if _, err := replacement.contextSnapshot(t.Context(), fields.Copy().Merge(j.New("command", "remove"))); err != nil || read() != nil {
+		t.Fatal("explicit removal retained obsolete request", err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, ".context")); !os.IsNotExist(err) {
+		t.Fatal("inspection created another persisted store", err)
 	}
 	after, err := os.ReadFile(path)
 	if err != nil || string(before) != string(after) {

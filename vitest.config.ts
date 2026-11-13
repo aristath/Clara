@@ -9,11 +9,7 @@ export default mergeConfig(
 			// Each integration fixture also launches native owners and nested workers.
 			maxWorkers: Math.min(4, availableParallelism()),
 			setupFiles: ["./vitest.setup.ts"],
-			include: [
-				"src/**/*.{test,spec}.ts",
-				"apps/clara-ui/src/**/*.{test,spec}.ts",
-				"packages/*/src/**/*.{test,spec}.ts",
-			],
+			include: ["src/**/*.{test,spec}.ts", "apps/clara-ui/src/**/*.{test,spec}.ts"],
 			environment: "node",
 			coverage: {
 				provider: "v8",

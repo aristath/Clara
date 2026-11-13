@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import runtime from "../src/lib/server/core/runtime-config.ts"
+import runtime from "../data/runtime.json" with { type: "json" }
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"

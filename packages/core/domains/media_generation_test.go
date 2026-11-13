@@ -78,3 +78,22 @@ func TestNativeGenerationDeduplicationReusesPublishedOutputWithoutEnqueue(t *tes
 		t.Fatal(err)
 	}
 }
+
+func TestGenerationFingerprintIgnoresObjectOrderButKeepsExactPromptsAndReferenceOrder(t *testing.T) {
+	hash := func(value *j.Object) string {
+		t.Helper()
+		result, err := mediaFingerprint(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	first := j.New("model", "krea", "parameters", j.New("seed", -1, "steps", 8), "references", []any{"a", "b"})
+	reordered := j.New("references", []any{"a", "b"}, "parameters", j.New("steps", 8, "seed", -1), "model", "krea")
+	if hash(first) != hash(reordered) {
+		t.Fatal("Equivalent object order created another generation identity")
+	}
+	if hash(j.New("prompt", "a")) == hash(j.New("prompt", "b")) || hash(j.New("references", []any{"a", "b"})) == hash(j.New("references", []any{"b", "a"})) {
+		t.Fatal("Meaningful prompt or reference order lost its generation identity")
+	}
+}

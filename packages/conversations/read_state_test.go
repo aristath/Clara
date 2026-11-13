@@ -190,3 +190,36 @@ func TestReadStateDamageAndUnavailableStorageNeverBecomeEmpty(t *testing.T) {
 		t.Fatal("damaged cursor was overwritten")
 	}
 }
+
+func TestReadTokensFollowPublicOutputAndPreserveUnchangedReasoning(t *testing.T) {
+	message := New("id", 1, "session_id", "chat", "role", "assistant", "state", "final", "content", queueContent("<think>old</think>Public answer"))
+	original := chatRunReplyToken(message)
+	message.Set("content", queueContent("<think>corrected reasoning</think>Public answer"))
+	if original == nil || chatRunReplyToken(message) != original {
+		t.Fatal("private reasoning changed public receipt")
+	}
+	obj(message.Get("content")).Set("parts", append(arr(obj(message.Get("content")).Get("parts")), New("type", "image", "assetId", "image", "filename", "image.png", "mimeType", "image/png")))
+	if chatRunReplyToken(message) == original {
+		t.Fatal("delayed media did not change public receipt")
+	}
+	for _, parts := range [][]any{
+		{New("type", "text", "text", "<think>Still "), New("type", "text", "text", "thinking</think>")},
+		{New("type", "tool_call", "id", "call", "name", "read_file", "args", New()), New("type", "tool_result", "id", "call", "name", "read_file", "result", "Done")},
+	} {
+		message.Set("content", New("version", 2, "parts", parts))
+		if chatRunReplyToken(message) != nil {
+			t.Fatal("internal activity marked as public output")
+		}
+	}
+	for _, literal := range []string{"[calling tools: read_file]", "```html\n<think>literal code</think>\n```"} {
+		message.Set("content", queueContent(literal))
+		if chatRunReplyToken(message) == nil {
+			t.Fatal("literal user-visible text ignored")
+		}
+	}
+	for _, changes := range []*Object{New("role", "user"), New("state", "streaming")} {
+		if chatRunReplyToken(message.Copy().Merge(changes)) != nil {
+			t.Fatal("non-final assistant output flagged")
+		}
+	}
+}

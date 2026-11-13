@@ -109,8 +109,7 @@ history-cleared/abort state and persists existing job cancellation intents befor
 acknowledgement. The existing execution owner settles those jobs asynchronously,
 retaining accepted outputs and resources until physical completion.
 Conversation change/read-state publication, recall warming and scheduler wakeups
-are native. Remaining editor initialization and physical voice reconciliation use
-existing Node adapters; private work does not wait for Node change subscribers. Deletion
+are native, as are editor initialization and physical voice reconciliation. Deletion
 reserves native admission and waits for every accepted job and Go invocation's
 cleanup, including terminal runs whose reconnect replay has expired. Native
 facts and cancellation bind the existing Go lifetime without waiting for a
@@ -153,8 +152,8 @@ agents compose the native response loop and tool/context owners directly. Their
 existing invocation retains the returned answer, immediate child receipts and
 selected MCP generation leases until canonical publication and acknowledgement.
 Preparation can recover before marking inference dispatched. Each physical model
-request runs in the existing Go response worker, retained by the same provider
-owner that holds physical commands. Core resumes its Go tool loop from the latest
+request runs in the retained native execution process, through the existing
+Go response library and the same provider owner that holds physical commands. Core resumes its Go tool loop from the latest
 prepared round, replaying received response frames and reusing accepted tool IDs.
 The original request, returned answer and connection leases remain available
 until canonical acknowledgement. A missing accepted request retains its uncertain

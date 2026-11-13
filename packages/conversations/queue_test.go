@@ -1,6 +1,8 @@
 package conversations
 
 import (
+	"fmt"
+	j "github.com/aristath/go-storage/jsonvalue"
 	"os"
 	"path/filepath"
 	"strings"
@@ -361,5 +363,63 @@ func TestQueueHistoryCutoffAcceptsNumericStringsAndDefersUnknownState(t *testing
 				t.Fatal("unknown cutoff changed accepted work")
 			}
 		})
+	}
+}
+
+func TestQueueRecoveryKeepsContinuationAndEveryAcceptedJobAcrossRetries(t *testing.T) {
+	root := jobTestRoot(t)
+	chats := filepath.Join(filepath.Dir(root), "chats")
+	c := autonomyClient{t: t}
+	row := queueTestAccept(t, &c, root, "accepted-input")
+	plan := func() *Object {
+		return obj(jobTestValue(t, root, "queuePlan", New("sessionId", "chat", "privateEnabled", true)))
+	}
+	run := obj(plan().Get("run"))
+	ids := []any{}
+	for attempt := range 3 {
+		input := jobTestInput().Merge(New("callId", fmt.Sprint("action-", attempt)))
+		obj(input.Get("owner")).Merge(New("runId", run.Get("runId"), "continuation", New("agentId", "mail-agent", "skillId", "mail-skill", "temperature", 0.4)))
+		job := obj(jobTestValue(t, root, "create", input))
+		ids = append(ids, job.Get("id"))
+		jobTestValue(t, root, "claim", job.Get("id"))
+		jobTestValue(t, root, "pending", job.Get("id"), []any{New("kind", "sentinel_run", "id", "remote-process")}, New("ok", true, "text", "Already accepted"))
+		document, err := Read(chats, "chat")
+		if err != nil {
+			t.Fatal(err)
+		}
+		chat := obj(document.Get("chat"))
+		chat.Ensure("state").Ensure("runs").Set(str(run.Get("runId")), New("id", run.Get("runId"), "refId", "chat", "status", "interrupted"))
+		if _, err := Write(chats, chat, false, "", str(document.Get("fingerprint"))); err != nil {
+			t.Fatal(err)
+		}
+		jobTestValue(t, root, "close")
+		if value := plan(); value.Has("run") {
+			t.Fatal("pending accepted effect authorized another model turn", string(Encode(value)))
+		}
+		jobTestValue(t, root, "finish", job.Get("id"), "unknown", New("ok", false, "text", "Inspect original target before another action"))
+		run = obj(plan().Get("run"))
+		body := obj(run.Get("body"))
+		if !j.DeepEqual(body.Get("resumeJobIds"), ids) || body.Get("agentId") != "mail-agent" || body.Get("skillId") != "mail-skill" || body.Get("temperature") != 0.4 || len(arr(body.Get("messages"))) != 0 {
+			t.Fatal("resumption lost accepted jobs or original continuation", string(Encode(run)))
+		}
+		c.ok("queue", New("command", "finish", "directory", chats, "id", row.Get("id"), "runId", run.Get("runId"), "status", "error", "error", "Temporary model failure"))
+		jobTestValue(t, root, "queueRetry", New("id", row.Get("id"), "sessionId", "chat"))
+		run = obj(plan().Get("run"))
+		if !j.DeepEqual(obj(run.Get("body")).Get("resumeJobIds"), ids) {
+			t.Fatal("retry dropped accepted checkpoint", string(Encode(run)))
+		}
+	}
+	document, err := Read(chats, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := 0
+	for _, value := range arr(obj(document.Get("chat")).Get("messages")) {
+		if obj(value).Get("request_id") == "accepted-input" {
+			accepted++
+		}
+	}
+	if accepted != 1 {
+		t.Fatal("recovery repeated the original user input", accepted)
 	}
 }

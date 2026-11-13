@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, expect, it } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { Server as ServerType } from "node:http"
 import { WebSocket } from "ws"
@@ -13,21 +13,12 @@ beforeAll(async () => {
 	mkdirSync(root, { recursive: true })
 	mkdirSync(join(root, "shared"))
 	writeFileSync(join(root, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
-	vi.resetModules()
-	vi.doMock("$lib/server/core/paths", () => ({
-		CLARA_DIR: root,
-		SHARED_DIR: join(root, "shared"),
-		USERS_DIR: join(root, "users"),
-		CLARA_SCOPE_ID: "clara",
-		GLOBAL_PLAYBOOK_USER_ID: "clara",
-		SHARED_MEMORY_USER_ID: "clara",
-		PLAYBOOKS_DIR: root + "/playbooks",
-	}))
 
 	const { serve } = await import("./test-server")
 
 	const port = await new Promise<number>((resolve) => {
 		server = serve(
+			root,
 			{
 				port: 0,
 				hostname: "127.0.0.1",
@@ -48,7 +39,6 @@ afterAll(async () => {
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	rmSync(join(root, ".."), { recursive: true, force: true })
-	vi.doUnmock("$lib/server/core/paths")
 })
 
 it("rejects unauthenticated, cross-origin and mismatched-profile shell connections", async () => {

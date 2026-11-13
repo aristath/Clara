@@ -16,7 +16,11 @@ func (h *Handler) expandedSettings(user string) (*j.Object, error) {
 	if loaded.Has("error") {
 		return nil, errors.New(stringValue(loaded.Get("error")))
 	}
-	reply := workspace.Expand(j.New("op", "expandSettings", "value", loaded.Get("result"), "root", h.root, "home", filepath.Dir(h.root), "workspace", filepath.Join(h.root, "users", user), "playbooks", filepath.Join(h.root, "playbooks")))
+	return h.expandSettings(user, loaded.Get("result"))
+}
+
+func (h *Handler) expandSettings(user string, value any) (*j.Object, error) {
+	reply := workspace.Expand(j.New("op", "expandSettings", "value", value, "root", h.root, "home", filepath.Dir(h.root), "workspace", filepath.Join(h.root, "users", user), "playbooks", filepath.Join(h.root, "playbooks")))
 	if reply.Has("error") {
 		return nil, errors.New(stringValue(reply.Get("error")))
 	}
@@ -46,7 +50,11 @@ func (p *ExecutionProvider) inspectMCP(ctx context.Context, q *j.Object) (any, e
 }
 
 func (h *Handler) reconcileMCP(ctx context.Context, user string, configs any) error {
-	_, err := h.chatMCP(ctx, user, "reconcile", j.New("configs", configs))
+	expanded, err := h.expandSettings(user, j.New("mcpServers", configs))
+	if err != nil {
+		return err
+	}
+	_, err = h.chatMCP(ctx, user, "reconcile", j.New("configs", expanded.Get("mcpServers")))
 	return err
 }
 

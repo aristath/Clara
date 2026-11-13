@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -375,5 +376,34 @@ func TestFollowUpDoesNotCancelForTheInputThatStartedItsSourceTurn(t *testing.T) 
 	}
 	if result = obj(jobTestValue(t, root, "followUpPlan", New("sessionId", "chat"))); !result.Has("run") {
 		t.Fatal("completed source input suppressed its follow-up")
+	}
+}
+
+func TestFollowUpRequestKeepsEquivalentDelaysDefaultsAndInvocationReceipts(t *testing.T) {
+	for _, row := range []struct {
+		input   any
+		seconds float64
+	}{{nil, 30}, {-1, 30}, {math.NaN(), 30}, {math.Inf(1), 30}, {"bad", 30}, {true, 30}, {0, 0}, {0.25, 0.25}, {"2.5", 2.5}, {math.MaxFloat64, math.MaxFloat64}} {
+		root := t.TempDir()
+		if _, err := Write(root, followUpTestChat(), true, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		c := autonomyClient{t: t}
+		request := New("command", "request", "directory", root, "id", "chat", "messageId", 2, "invocationId", "choice", "seconds", row.input, "run", New("id", "source", "status", "running", "assistantMessageId", 2, "createdAt", 1000))
+		if value := c.ok("follow-up", request); value != row.seconds {
+			t.Fatal("delay changed", row.input, value)
+		}
+		request.Set("seconds", 99)
+		if value := c.ok("follow-up", request); value != row.seconds {
+			t.Fatal("replayed invocation changed accepted delay", value)
+		}
+		document, err := Read(root, "chat")
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved, err := followUpValue(obj(document.Get("chat")))
+		if err != nil || saved.Get("dueAt") != nil || len(arr(saved.Get("requests"))) != 1 {
+			t.Fatal("choice armed before whole turn or replayed", saved, err)
+		}
 	}
 }

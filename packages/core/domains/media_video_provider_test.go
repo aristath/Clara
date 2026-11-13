@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -20,10 +21,7 @@ func videoProviderFixture(t *testing.T, serve func(http.ResponseWriter, *http.Re
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(serve))
 	t.Cleanup(server.Close)
-	configuration, err := media.NewOwner().Run(media.Record{"op": "video-config"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	configuration := media.VideoConfig()
 	return &videoProvider{baseURL: server.URL, models: objectValue(wireObject(configuration).Get("models"))}
 }
 
@@ -184,5 +182,31 @@ func TestNativeVideoProviderObservesAndCancelsOnlyNamedJob(t *testing.T) {
 	}
 	if _, err := client.status(t.Context(), "../other"); err == nil || requests != 4 {
 		t.Fatal(err, requests)
+	}
+}
+
+func TestNativeVideoReleasesOnlyConfiguredIdleGPUAndReportsFailure(t *testing.T) {
+	var requests atomic.Int32
+	var status atomic.Int32
+	status.Store(200)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Method != "POST" || r.URL.Path != "/release-idle" {
+			t.Error("Release changed its configured endpoint", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(int(status.Load()))
+	}))
+	defer server.Close()
+	provider := &videoProvider{baseURL: server.URL}
+	if err := provider.releaseGPU(t.Context()); err != nil || requests.Load() != 0 {
+		t.Fatal("Unset release endpoint made a request", err)
+	}
+	provider.releaseURL = server.URL + "/release-idle"
+	if err := provider.releaseGPU(t.Context()); err != nil || requests.Load() != 1 {
+		t.Fatal("Configured GPU release failed", err)
+	}
+	status.Store(409)
+	if err := provider.releaseGPU(t.Context()); err == nil || !strings.Contains(err.Error(), "409") || requests.Load() != 2 {
+		t.Fatal("Release failure was hidden or retried", err)
 	}
 }

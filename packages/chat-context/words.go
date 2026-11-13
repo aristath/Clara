@@ -82,14 +82,14 @@ func CompactWordCount(segments []any) (int, error) {
 			for f.next(iterator) != -1 {
 				if f.status(iterator) >= 100 {
 					count++
-					if count >= compactWordThreshold {
+					if count >= CompactWordThreshold {
 						break
 					}
 				}
 			}
 			return nil
 		}()
-		if err != nil || count >= compactWordThreshold {
+		if err != nil || count >= CompactWordThreshold {
 			return count, err
 		}
 	}

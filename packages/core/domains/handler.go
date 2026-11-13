@@ -295,21 +295,9 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, user string, own
 		h.liveHTTP(w, r, user, ownerRequest)
 		return true
 	}
-	if generationPath(path) || mediaPath(path) || strings.HasPrefix(path, "/_clara/media/") {
+	if generationPath(path) || mediaPath(path) {
 		h.mediaActive.Add(1)
 		defer h.mediaActive.Add(-1)
-	}
-	if path == "/_clara/media/upload" || path == "/_clara/media/file" {
-		if !ownerRequest {
-			jsonResponse(w, 401, j.New("message", "Login required"))
-			return true
-		}
-		if path == "/_clara/media/file" {
-			h.mediaFileHTTP(w, r)
-		} else {
-			h.mediaUploadHTTP(w, r)
-		}
-		return true
 	}
 	postChat := r.Method+" "+path == "POST /api/chat"
 	if path == "/api/health" {

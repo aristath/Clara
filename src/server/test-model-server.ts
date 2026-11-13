@@ -16,7 +16,7 @@ export async function startTestModelServer(
 				let body = ""
 				for await (const chunk of request) body += String(chunk)
 				response.setHeader("Content-Type", "application/json")
-				response.end(JSON.stringify(testTokenCount(JSON.parse(body), 262144)))
+				response.end(JSON.stringify(await testTokenCount(JSON.parse(body), 262144)))
 				return
 			}
 			if (request.url === "/v1/models" || request.url === "/api/models" || request.url === "/api/aliases") {

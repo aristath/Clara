@@ -44,16 +44,11 @@ type Server struct {
 func NewServer(ctx context.Context) *Server {
 	return &Server{Pool: NewPool(ctx), ctx: ctx, requests: map[string]context.CancelFunc{}}
 }
-func (s *Server) Accept(data []byte) func() []byte {
-	var envelope struct {
-		ID      any     `json:"id"`
-		Request Request `json:"request"`
-	}
-	err := json.Unmarshal(data, &envelope)
-	q := envelope.Request
-	if err == nil {
-		s.Pool.Restore(q.State)
-	}
+
+// Accept registers cancellation before returning the native invocation. Callers
+// can begin observing it without a separate JSON/stdio command host.
+func (s *Server) Accept(q Request) func() Reply {
+	s.Pool.Restore(q.State)
 	ctx, cancel := context.WithCancel(s.ctx)
 	if q.TimeoutMs != nil {
 		cancel()
@@ -77,46 +72,47 @@ func (s *Server) Accept(data []byte) func() []byte {
 		s.requests[q.RequestID] = cancel
 	}
 	s.mu.Unlock()
-	return func() []byte {
+	return func() Reply {
 		defer cancel()
 		if q.Op != "cancel" && q.RequestID != "" {
 			defer func() { s.mu.Lock(); delete(s.requests, q.RequestID); s.mu.Unlock() }()
 		}
 		var value any
-		if err == nil {
-			switch q.Op {
-			case "reconcile":
-				s.Pool.Reconcile(q.Configs)
-			case "acquire":
-				s.Pool.Acquire(q.ID, q.Configs)
+		var err error
+		switch q.Op {
+		case "reconcile":
+			s.Pool.Reconcile(q.Configs)
+		case "acquire":
+			s.Pool.Acquire(q.ID, q.Configs)
+			value = s.Pool.Snapshot(q.ID)
+		case "retain-generation":
+			err = s.Pool.RetainGeneration(q.ID, q.Generation)
+			if err == nil {
 				value = s.Pool.Snapshot(q.ID)
-			case "retain-generation":
-				err = s.Pool.RetainGeneration(q.ID, q.Generation)
-				if err == nil {
-					value = s.Pool.Snapshot(q.ID)
-				}
-			case "snapshot":
-				s.Pool.Supervise()
-				value = s.Pool.Snapshot(q.ID)
-			case "initial":
-				s.Pool.Initial(ctx, q.ID)
-				value = s.Pool.Snapshot(q.ID)
-			case "ensure":
-				value = s.Pool.Ensure(ctx, q.ID, q.Name, q.Wait)
-			case "release":
-				s.Pool.Release(q.ID)
-			case "shutdown":
-				s.Pool.Shutdown()
-			case "call":
-				callCtx, stop := context.WithTimeout(ctx, time.Minute)
-				value, err = s.Pool.Call(context.WithValue(callCtx, invocationKey{}, q.CallKey), q.Generation, q.Name, q.Args)
-				stop()
-			case "search":
-				value, err = Search(ctx, q.BaseURL, q.Cause, q.Args)
-			case "cancel":
-			default:
-				err = fmt.Errorf("Unknown MCP operation %q", q.Op)
 			}
+		case "snapshot":
+			s.Pool.Supervise()
+			value = s.Pool.Snapshot(q.ID)
+		case "initial":
+			s.Pool.Initial(ctx, q.ID)
+			value = s.Pool.Snapshot(q.ID)
+		case "ensure":
+			if handle := s.Pool.Ensure(ctx, q.ID, q.Name, q.Wait); handle != nil {
+				value = handle
+			}
+		case "release":
+			s.Pool.Release(q.ID)
+		case "shutdown":
+			s.Pool.Shutdown()
+		case "call":
+			callCtx, stop := context.WithTimeout(ctx, time.Minute)
+			value, err = s.Pool.Call(context.WithValue(callCtx, invocationKey{}, q.CallKey), q.Generation, q.Name, q.Args)
+			stop()
+		case "search":
+			value, err = Search(ctx, q.BaseURL, q.Cause, q.Args)
+		case "cancel":
+		default:
+			err = fmt.Errorf("Unknown MCP operation %q", q.Op)
 		}
 		reply := Reply{Value: value, State: s.Pool.State()}
 		if err != nil {
@@ -128,7 +124,6 @@ func (s *Server) Accept(data []byte) func() []byte {
 				reply.OutcomeUnknown = failure.uncertain
 			}
 		}
-		result, _ := json.Marshal(map[string]any{"id": envelope.ID, "reply": map[string]any{"value": reply}})
-		return result
+		return reply
 	}
 }

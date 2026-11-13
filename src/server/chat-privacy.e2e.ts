@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { beforeAll, afterAll, expect, it, vi } from "vitest"
+import { beforeAll, afterAll, expect, it } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
 import type { Server as ServerType } from "node:http"
 let directory: string, server: ServerType, browser: Browser, context: BrowserContext, baseURL: string, sessionId: string
@@ -11,33 +11,29 @@ const title = "Privacy browser fixture",
 beforeAll(async () => {
 	directory = join(mkdtempSync(join(tmpdir(), "clara-privacy-e2e-")), ".clara")
 	mkdirSync(directory, { recursive: true })
-	vi.doMock("$lib/server/core/paths", () => ({
-		CLARA_DIR: directory,
-		SHARED_DIR: join(directory, "shared"),
-		USERS_DIR: join(directory, "users"),
-		PLAYBOOKS_DIR: join(directory, "playbooks"),
-		CLARA_SCOPE_ID: "clara",
-		GLOBAL_PLAYBOOK_USER_ID: "clara",
-		SHARED_MEMORY_USER_ID: "clara",
-	}))
 	const { seedProfiles } = await import("./test-profiles")
-	await seedProfiles([
+	seedProfiles(directory, [
 		{ id: "user-1", label: "John" },
 		{ id: "other", label: "Other" },
 	])
 	const { serve } = await import("./test-server")
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve(directory, { port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
-	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings-test-support")
-	await saveDeviceSettings({ ...loadDeviceSettings(), llmBaseUrl: "http://127.0.0.1:1/v1", mcpServers: [] })
-	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
-	sessionId = createChatSession(title).id
-	appendChatMessage(sessionId, "user", message)
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
+	const created = await context.request.post("/api/sessions", { data: { name: title } })
+	expect(created.status()).toBe(201)
+	sessionId = ((await created.json()) as { id: string }).id
+	expect(
+		(
+			await context.request.post(`/api/sessions/${sessionId}/messages`, {
+				data: { role: "user", content: message },
+			})
+		).ok(),
+	).toBe(true)
 	await context.addInitScript((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
 })
 afterAll(async () => {
@@ -48,7 +44,6 @@ afterAll(async () => {
 		await new Promise<void>((resolve) => server.close(() => resolve()))
 	}
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
-	vi.doUnmock("$lib/server/core/paths")
 })
 for (const viewport of [
 	{ width: 1280, height: 900 },

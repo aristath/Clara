@@ -57,6 +57,66 @@ func TestNativeChatQueueDispatchesWorkflowPromptsWithoutLegacyWakeScheduling(t *
 	}
 }
 
+func TestNativeWorkflowIterationsKeepReasoningAndWorkerResultScope(t *testing.T) {
+	for _, name := range []string{"foreach", "repeat"} {
+		t.Run(name, func(t *testing.T) {
+			var requests atomic.Int32
+			h := nativeQueueFixture(t, func(w http.ResponseWriter, _ *http.Request, input *j.Object) {
+				requests.Add(1)
+				if input.Get("reasoning_effort") != "medium" {
+					t.Error("iteration lost explicit reasoning", string(j.Encode(input)))
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"done\\\":true}\"}}]}\n\ndata: [DONE]\n\n")
+			})
+			thinkingWakeFixture(h)
+			configured := objectValue(h.setting("user-1", "load-device", nil).Get("result"))
+			if reply := h.setting("user-1", "save-device", configured.Copy().Merge(j.New("reasoningLevels", []any{"low", "medium", "high"}, "defaultReasoningEffort", "high"))); reply.Has("error") {
+				t.Fatal(string(j.Encode(reply)))
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			x, err := h.chatExecutionOwner(ctx, "user-1", j.New("executionHost", "queue-provider"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			profile, err := x.profile("user-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := j.New("body", j.New("prompt", "Iteration {{index}}", "reasoning_effort", "medium"))
+			if name == "foreach" {
+				args.Set("items", []any{"first", "second"})
+			} else {
+				args.Set("count", 2)
+			}
+			job, err := profile.Dispatch(ctx, j.New("name", name, "callId", "worker-scope", "owner", j.New("userId", "user-1", "runId", "parent", "profile", "chat", "workspace", filepath.Join(h.root, "users/user-1")), "args", args, "resources", []any{}, "dependencies", []any{}))
+			result := objectValue(job.Get("result"))
+			rows := values(objectValue(result.Get("data")).Get("results"))
+			if err != nil || result.Get("ok") != true || requests.Load() != 2 || len(rows) != 2 {
+				t.Fatal("workflow did not collect both real native iterations", err, string(j.Encode(job)), requests.Load())
+			}
+			sessions := []string{}
+			for _, row := range rows {
+				data := objectValue(objectValue(objectValue(row).Get("result")).Get("data"))
+				if !j.DeepEqual(data.Get("json"), j.New("done", true)) || len(values(data.Get("child_job_ids"))) != 0 {
+					t.Fatal("iteration result leaked neighboring work", string(j.Encode(row)))
+				}
+				session := stringValue(data.Get("session_id"))
+				sessions = append(sessions, session)
+				chat, err := h.contextDocument(j.New("directory", filepath.Join(h.root, "users/user-1/chats"), "sessionId", session))
+				meta := objectValue(objectValue(chat.Get("metadata")).Get("meta"))
+				if err != nil || meta.Get("reasoning_effort") != "medium" || objectValue(meta.Get("system")).Get("ownerUserId") != "user-1" {
+					t.Fatal("canonical worker lost reasoning or scope", err, string(j.Encode(chat)))
+				}
+			}
+			if (sessions[0] == sessions[1]) != (name == "repeat") {
+				t.Fatal("worker conversation reuse changed", name, sessions)
+			}
+		})
+	}
+}
+
 func TestNativeQueueRunsWithoutLegacyObservers(t *testing.T) {
 	var models atomic.Int32
 	h := nativeQueueFixture(t, func(w http.ResponseWriter, _ *http.Request, _ *j.Object) {

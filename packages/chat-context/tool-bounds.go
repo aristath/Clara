@@ -72,14 +72,9 @@ func BoundTools(messages []any, jobs *Object, budget float64) *Object {
 	return New("messages", out, "changed", changed)
 }
 func exceedsResultBudget(s string, budget float64) bool { return !(float64(len(j.UTF8(s))) <= budget) }
-func CompletionAvailable(input *Object) float64 {
-	window := number(input.Get("contextWindow"))
-	if !finite(window) || window <= 0 {
-		return math.Inf(1)
-	}
-	return math.Floor(window) - Margin(window) - Estimate(array(input.Get("messages")), array(input.Get("tools")), "safety")
-}
-func normalizedMaxTokens(v any) float64 {
+
+// OutputLimit normalizes the provider output cap without requiring a context window.
+func OutputLimit(v any) float64 {
 	n := number(v)
 	if !finite(n) {
 		return maxOutputTokens

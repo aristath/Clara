@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -393,5 +394,141 @@ func TestToolCheckpointStalePublicationPreservesNewAcknowledgements(t *testing.T
 		if string(before) != string(after) {
 			t.Fatal("New acknowledgement was overwritten")
 		}
+	}
+}
+
+func TestResultReferencesKeepRawUnicodeAndRejectMalformedEscapes(t *testing.T) {
+	part := j.FromUnits([]uint16{0xd800})
+	for _, row := range []struct{ encoded, decoded string }{{part, part}, {"%F0%9F%98%80" + part + "%2F", "😀" + part + "/"}, {"with%3Aspaces%20%F0%9F%8C%BF", "with:spaces 🌿"}} {
+		value, err := parseMessageResult("message:1:result:" + row.encoded)
+		if err != nil || value.Get("messageId") != float64(1) || value.Get("partId") != row.decoded {
+			t.Fatal("existing reference changed", value, err)
+		}
+	}
+	for _, suffix := range []string{"%ED%A0%80", "%F0", "%F0😀", "%ZZ", "%80"} {
+		if _, err := parseMessageResult("message:1:result:" + suffix); err == nil {
+			t.Fatal("malformed reference accepted", suffix)
+		}
+	}
+	if MessageToolResultID(nil, part) != "" {
+		t.Fatal("unsaved message invented a result identity")
+	}
+}
+
+func TestAcceptedToolReuseKeepsEquivalentArgumentsAndUnknownOutcomes(t *testing.T) {
+	root := jobTestRoot(t)
+	args := New("é", "one", "e\u0301", "two")
+	input := jobTestInput().Merge(New("args", args))
+	job := obj(jobTestValue(t, root, "create", input))
+	result := New("ok", true, "text", "Already accepted", "data", New("receipt", "original"))
+	jobTestValue(t, root, "finish", job.Get("id"), "succeeded", result)
+	query := toolResultFrame(root, "reuse").Merge(New("ids", []any{job.Get("id")}, "name", input.Get("name"), "args", New("e\u0301", "two", "é", "one")))
+	jobTestValue(t, root, "close")
+	if value := jobTestValue(t, root, "toolContext", query); !j.DeepEqual(value, result) {
+		t.Fatal("equivalent JSON keys failed accepted reuse", string(Encode(value)))
+	}
+	query.Set("userId", "other")
+	if value, err := jobTestRequest(root, "toolContext", query); err == nil && !value.Has("error") {
+		t.Fatal("foreign account read accepted result")
+	}
+	query.Set("userId", "user-1")
+	unknown := obj(jobTestValue(t, root, "create", input.Copy().Merge(New("callId", "unknown"))))
+	jobTestValue(t, root, "finish", unknown.Get("id"), "unknown", New("ok", false, "text", "Disconnected after dispatch"))
+	query.Set("ids", []any{unknown.Get("id")})
+	if value := obj(jobTestValue(t, root, "toolContext", query)); value.Get("ok") != false || !strings.Contains(str(value.Get("text")), "not resubmitted") {
+		t.Fatal("unknown accepted outcome permitted another action", string(Encode(value)))
+	}
+}
+
+func TestCheckpointRecoveryKeepsCompleteManifestAndRejectsMissingAcceptedJobs(t *testing.T) {
+	root := jobTestRoot(t)
+	q := toolResultFrame(root, "checkpoint-create")
+	ids := []any{}
+	for index := range 6 {
+		input := jobTestInput().Merge(New("callId", fmt.Sprint("call-", index)))
+		obj(input.Get("owner")).Set("messageId", 1)
+		job := obj(jobTestValue(t, root, "create", input))
+		status := "succeeded"
+		if index == 5 {
+			status = "unknown"
+		}
+		jobTestValue(t, root, "finish", job.Get("id"), status, New("ok", index != 5, "text", "Accepted result"))
+		jobTestValue(t, root, "markDelivered", job.Get("id"))
+		ids = append(ids, job.Get("id"))
+	}
+	q.Set("ids", ids)
+	checkpoint := jobTestValue(t, root, "toolContext", q)
+	q.Set("id", checkpoint)
+	observation := str(jobTestValue(t, root, "toolContext", q.Copy().Merge(New("command", "checkpoint-message", "budget", 1200))))
+	if len(j.UTF8(observation)) > 1200 {
+		t.Fatal("checkpoint exceeded model observation budget")
+	}
+	seen := map[string]bool{}
+	for offset := float64(0); ; {
+		page := obj(jobTestValue(t, root, "toolContext", q.Copy().Merge(New("command", "checkpoint-page", "offset", offset, "budget", 1200))))
+		rows := arr(page.Get("jobs"))
+		if offset == 0 && obj(rows[0]).Get("status") != "unknown" {
+			t.Fatal("uncertain action did not lead manifest")
+		}
+		for _, value := range rows {
+			seen[str(obj(value).Get("job_id"))] = true
+		}
+		if page.Get("next_offset") == nil {
+			break
+		}
+		next := num(page.Get("next_offset"))
+		if next <= offset {
+			t.Fatal("manifest pagination stalled", string(Encode(page)))
+		}
+		offset = next
+	}
+	if len(seen) != len(ids) {
+		t.Fatal("manifest dropped accepted actions", len(seen))
+	}
+	directory := str(q.Get("directory"))
+	row, err := Read(directory, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := obj(row.Get("chat"))
+	messages := arr(chat.Get("messages"))
+	chat.Set("messages", append(messages, New("id", 2, "session_id", "chat", "role", "assistant", "state", "final", "created_at", 2000, "content", queueContent(New("parts", []any{New("type", "tool_result", "id", checkpoint, "name", "runtime_checkpoint", "result", observation)})))))
+	// A paged observation alone cannot invent the complete accepted manifest.
+	chat.Ensure("state").Ensure("checkpoints").Del(str(checkpoint))
+	chat.Ensure("state").Set("queue", New("1", New("id", 1, "request_id", "recovery", "session_id", "chat", "status", "failed", "created_at", 1000, "content", queueContent("Continue"), "options", New("resumeJobIds", ids))))
+	if _, err := Write(directory, chat, false, "", str(row.Get("fingerprint"))); err != nil {
+		t.Fatal(err)
+	}
+	jobTestValue(t, root, "close")
+	page := obj(jobTestValue(t, root, "toolContext", q.Copy().Merge(New("command", "checkpoint-page", "budget", 4000))))
+	if num(page.Get("total")) != float64(len(ids)) {
+		t.Fatal("canonical recovery lost full accepted manifest", string(Encode(page)))
+	}
+	jobTestValue(t, root, "toolContext", q.Copy().Merge(New("command", "checkpoint-ack", "contents", []any{observation})))
+	if page := obj(jobTestValue(t, root, "toolContext", q.Copy().Merge(New("command", "checkpoint-page", "budget", 4000)))); page.Get("previously_presented") != true {
+		t.Fatal("recovered observation acknowledgement lost", string(Encode(page)))
+	}
+	row, err = Read(directory, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat = obj(row.Get("chat"))
+	chat.Ensure("actions").Del(str(ids[0]))
+	for _, value := range arr(chat.Get("messages")) {
+		obj(value).Ensure("actions").Del(str(ids[0]))
+	}
+	if _, err := Write(directory, chat, false, "", str(row.Get("fingerprint"))); err != nil {
+		t.Fatal(err)
+	}
+	jobTestValue(t, root, "close")
+	before := chatRunTestBytes(t, directory)
+	for _, command := range []string{"checkpoint-page", "checkpoint-prune", "reuse"} {
+		reply, err := jobTestRequest(root, "toolContext", q.Copy().Merge(New("command", command, "name", "write_file", "args", New())))
+		if err != nil || !reply.Has("error") || !truth(reply.Get("storage")) {
+			t.Fatal("missing accepted action became empty/reexecution permission", command, string(Encode(reply)), err)
+		}
+	}
+	if string(before) != string(chatRunTestBytes(t, directory)) {
+		t.Fatal("missing accepted action query rewrote retained work")
 	}
 }

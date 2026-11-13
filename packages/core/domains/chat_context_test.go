@@ -3,6 +3,7 @@ package domains
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -340,5 +342,145 @@ func TestNativeChatContinuationBudgetsRefreshedNoteBeforeRecallingSelectedSource
 	}
 	if len(queries) < 2 || len(queries[len(queries)-1]) != 1 || queries[len(queries)-1][0] != "Current question" {
 		t.Fatal("recall queried history already evicted by the refreshed note", string(j.Encode(queries)))
+	}
+}
+
+func preparedContextMessages(t *testing.T, h *Handler, user, id string) (*chatExecutionContext, []any) {
+	t.Helper()
+	c, err := h.prepareChatContext(t.Context(), user, j.New("sessionId", id, "messages", []any{}), "inspection-"+uuid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := c.exposure.close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	selected, err := newChatMessages(c).prepare(200000, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, values(selected.Get("messages"))
+}
+
+func TestNativePrivateWorkersKeepInputInRuntimeAndSelectTheirOwnTemplateAndModel(t *testing.T) {
+	for _, profile := range []string{"inner_thought", "inner_autonomy"} {
+		t.Run(profile, func(t *testing.T) {
+			h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("Context inspection generated inference") })
+			thinkingDevice(t, h, j.New("innerVoiceModel", "chosen-inner", "recentHistoryPercent", 100))
+			identity := finishDomain(h, j.New("domain", "identity", "op", "mutate", "action", "save", "target", "user", "content", "USER_CONTEXT_MARKER", "expected", 0, "user", "clara", "callId", "private-context-user"))
+			if identity.Has("error") {
+				t.Fatal(identity)
+			}
+			seedThinkingChat(t, h, "clara", "worker", j.New("system", j.New("kind", "worker", "jobId", "branch", "ownerUserId", "clara", "profile", profile)), 1000)
+			fields := j.New("directory", filepath.Join(h.root, "users/clara/chats"), "sessionId", "worker", "userId", "clara")
+			if _, err := h.conversationState("mutation", fields.Copy().Merge(j.New("command", "append", "role", "user", "content", "PRIVATE_BRANCH_INPUT", "requestId", "private-input", "now", 2000))); err != nil {
+				t.Fatal(err)
+			}
+			path, err := conversations.Path(filepath.Join(h.root, "users/clara/chats"), "worker")
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, messages := preparedContextMessages(t, h, "clara", "worker")
+			wanted := "CONTEXT_SUBCONSCIOUS.md"
+			if profile == "inner_autonomy" {
+				wanted = "CONTEXT_SUBCONSCIOUS_AUTONOMY.md"
+			}
+			if c.route.Get("model") != "chosen-inner" || !strings.Contains(string(j.Encode(c.frame)), wanted) {
+				t.Fatal("Private worker lost its configured route/template", c.route)
+			}
+			branch := false
+			for _, entry := range messages {
+				m := objectValue(entry)
+				if m.Get("role") == "user" {
+					t.Fatal("Private worker input became an external user instruction", string(j.Encode(messages)))
+				}
+				content := stringValue(m.Get("content"))
+				if strings.Contains(content, `"kind":"private_branch"`) && strings.Contains(content, "PRIVATE_BRANCH_INPUT") {
+					branch = true
+				}
+			}
+			if !branch || strings.Contains(string(j.Encode(messages)), "USER_CONTEXT_MARKER") {
+				t.Fatal("Private branch lost runtime provenance or loaded user context", string(j.Encode(messages)))
+			}
+			if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+				t.Fatal("Private projection rewrote stored input", err)
+			}
+		})
+	}
+}
+
+func TestNativeReturnedThoughtStaysSourceBoundAfterUserOrToolOnlyHistory(t *testing.T) {
+	for _, toolOnly := range []bool{false, true} {
+		t.Run(fmt.Sprint(toolOnly), func(t *testing.T) {
+			h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) {
+				t.Error("Read-only reflection preparation generated inference")
+			})
+			thinkingWakeFixture(h)
+			thinkingDevice(t, h, j.New("innerVoiceModel", "chosen-inner", "recentHistoryPercent", 100))
+			fields := seedThoughtSource(t, h.root, "Selected thought")
+			start := invokeUntilCompleted(t, h, t.Context(), "user-1", "inner_thought_start", j.New("content", "Selected thought"), fields)
+			id := stringValue(objectValue(objectValue(start.Get("result")).Get("data")).Get("session_id"))
+			if start.Has("error") || id == "" {
+				t.Fatal(start)
+			}
+			returned := invokeUntilCompleted(t, h, t.Context(), "clara", "inner_thought_return", j.New("content", "SELECTED_REFLECTION_MARKER"), j.New("profile", "inner_thought", "sessionId", id, "callId", "selected-return", "now", 3000))
+			if returned.Has("error") {
+				t.Fatal(returned)
+			}
+			role, content := "user", any("LATEST_HISTORY_MARKER")
+			if toolOnly {
+				role = "assistant"
+				content = j.New("version", 1, "parts", []any{j.New("type", "tool_call", "id", "later_private", "name", "inner_thought_start", "args", j.New("content", "LATEST_HISTORY_MARKER")), j.New("type", "tool_result", "id", "later_private", "name", "inner_thought_start", "result", "Saved")})
+			}
+			directory := filepath.Join(h.root, "users/user-1/chats")
+			if _, err := h.conversationState("mutation", j.New("directory", directory, "sessionId", "origin", "userId", "user-1", "command", "append", "role", role, "content", content, "requestId", "later", "now", 4000)); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(directory, "origin.md")
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, messages := preparedContextMessages(t, h, "user-1", "origin")
+			needle := "LATEST_HISTORY_MARKER"
+			if toolOnly {
+				needle = "later_private"
+			}
+			position, latest, count := -1, -1, 0
+			for index, entry := range messages {
+				m := objectValue(entry)
+				text := string(j.Encode(m.Get("content")))
+				if strings.Contains(text, needle) {
+					latest = index
+				}
+				if m.Get("name") == "clara_inner_reflection" {
+					position = index
+					count++
+					if !strings.Contains(text, "SELECTED_REFLECTION_MARKER") || !strings.Contains(text, id) {
+						t.Fatal("Returned reflection identity changed", text)
+					}
+				}
+			}
+			if count != 1 || latest < 0 || position <= latest || c.route.Get("model") != "queue-model" {
+				t.Fatal("Returned thought changed placement or foreground selection", position, latest, count, string(j.Encode(messages)))
+			}
+			if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+				t.Fatal("Reflection projection changed the source transcript", err)
+			}
+			seedThinkingChat(t, h, "user-1", "unrelated", j.New(), 1000)
+			_, unrelated := preparedContextMessages(t, h, "user-1", "unrelated")
+			if strings.Contains(string(j.Encode(unrelated)), "SELECTED_REFLECTION_MARKER") {
+				t.Fatal("Thought leaked into an unrelated source")
+			}
+			private, own := preparedContextMessages(t, h, "clara", id)
+			if private.route.Get("model") != "chosen-inner" || !strings.Contains(string(j.Encode(own)), "inner_thought") || strings.Contains(string(j.Encode(own)), "autonomy_cycle") {
+				t.Fatal("Private thought lost its own context/model", string(j.Encode(own)))
+			}
+		})
 	}
 }

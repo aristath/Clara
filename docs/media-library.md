@@ -352,8 +352,8 @@ Core retains generation jobs, playback and HTTP/UI integration.
 
 Implementation: [library API](../packages/core/domains/media_http.go),
 [archived audio](../packages/core/domains/sound_media.go),
-[asset storage](../src/lib/server/chat/assets.ts),
-[streaming](../src/lib/server/chat/media-response.ts),
+[asset storage](../packages/media/README.md),
+[streaming](../packages/core/domains/media_response.go),
 [web view](../apps/clara-ui/templates/components/media-library.html), and
 [media tools](../packages/core/domains/tool_media.go).
 

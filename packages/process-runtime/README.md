@@ -3,8 +3,10 @@
 Owns direct argument-vector commands, shell commands and interactive Linux PTYs. Core supplies trusted command
 context and retains authentication, tool presentation, and WebSocket delivery.
 
-`npm run process:build` builds `.bin/process-runtime`; `npm run process:check`
-runs native race tests and vet. Normal application builds include the executable.
+`npm run process:check` runs native race tests and vet. Core embeds direct
+command execution and exposes its existing `--terminal-worker`, child-admission
+and cleanup roles from the same executable. No separate process-runtime
+command host is needed.
 
 Each invocation receives one JSON request over a private pipe. Core acknowledges
 the child’s identity before its command can execute; losing the admission pipe

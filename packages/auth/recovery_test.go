@@ -336,14 +336,8 @@ func TestInitializationRetainsFlushConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-func TestMalformedRequestsDoNotInitializeRecords(t *testing.T) {
+func TestUnknownOperationDoesNotInitializeRecords(t *testing.T) {
 	s := newTestStore(t)
-	for _, input := range []string{"null", "[]", "{}", "{bad"} {
-		v, err := j.Decode(Handle([]byte(input)))
-		if err != nil || object(object(object(v).Get("reply")).Get("value")).Get("error") == nil {
-			t.Fatal("missing protocol error", string(Handle([]byte(input))), err)
-		}
-	}
 	reply := Run(j.New("root", s.Root, "defaultUser", "user-1", "op", "unknown"))
 	if reply.Get("error") == nil {
 		t.Fatal("unknown operation accepted")

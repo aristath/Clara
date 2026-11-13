@@ -8,14 +8,15 @@ import (
 func TestOutputReserveCapsAt32KAndRetainsSmallerBudgets(t *testing.T) {
 	for _, test := range []struct {
 		name      string
-		window    float64
+		window    any
 		requested any
 		want      float64
 	}{
 		{"default at 262K", 262144, nil, 32768},
 		{"larger requested output", 262144, 64000, 32768},
 		{"exact output cap", 262144, 32768, 32768},
-		{"numeric string", 262144, "32000", 32000},
+		{"numeric string", "262144", "32000", 32000},
+		{"integer window", int64(262144), "32000", 32000},
 		{"invalid number recovers", 262144, math.NaN(), 32768},
 		{"smaller explicit budget", 262144, 2048, 2048},
 		{"small context remains bounded", 4096, nil, 1024},
@@ -29,18 +30,17 @@ func TestOutputReserveCapsAt32KAndRetainsSmallerBudgets(t *testing.T) {
 	}
 }
 
-func TestWireOutputBudgetCapsAndRecoversEquivalentValues(t *testing.T) {
-	for _, requested := range []any{nil, 64000, "64000", math.NaN()} {
-		input := New("contextWindow", 262144, "maxTokens", requested, "messages", []any{}, "tools", []any{})
-		for _, op := range []string{"completion-budget", "budget-model-request"} {
-			args := []any{input}
-			if op == "budget-model-request" {
-				args = []any{New("messages", []any{}, "tools", []any{}), input}
-			}
-			reply := Run(New("op", op, "args", args))
-			if got := reply.Get("result"); got != float64(32768) {
-				t.Fatalf("%s with %v = %v, want 32768", op, requested, got)
-			}
+func TestOutputLimitAcceptsEquivalentValuesAndBoundsProviderOutput(t *testing.T) {
+	for _, test := range []struct {
+		input any
+		want  float64
+	}{
+		{nil, 32768}, {64000, 32768}, {"64000", 32768}, {math.NaN(), 32768},
+		{math.Inf(1), 32768}, {"unavailable", 32768}, {"2048.9", 2048},
+		{int64(2048), 2048}, {uint64(2048), 2048}, {0, 1}, {-3, 1},
+	} {
+		if got := OutputLimit(test.input); got != test.want {
+			t.Fatalf("output limit for %v = %v, want %v", test.input, got, test.want)
 		}
 	}
 }

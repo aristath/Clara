@@ -6,7 +6,8 @@ import (
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-const compactWordThreshold = 50
+// CompactWordThreshold is the minimum source length eligible for summarization.
+const CompactWordThreshold = 50
 
 var compactPrefix = pattern(`(?i)^(?:here(?:'s| is) (?:an? |the )?(?:even )?(?:shorter|shortened|compressed|compacted|concise|revised)(?: version| message| text)?|(?:shorter|shortened|compressed|compacted|revised)(?: version| message| text))\s*:\s*`)
 var fencedOutput = pattern("(?s)^```(?:text|markdown)?\\s*\\n.*\\n```$")

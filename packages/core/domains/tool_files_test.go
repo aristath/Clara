@@ -104,6 +104,100 @@ func TestFileToolsKeepExecutionCwdAndNodeFilenameEncoding(t *testing.T) {
 	}
 }
 
+func TestFileToolsProtectIdentityThroughExistingAndDanglingAliases(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	for _, user := range []string{"user-1", "other"} {
+		reply := finishDomain(h, j.New("domain", "identity", "op", "mutate", "action", "save", "target", "soul", "user", user, "content", "Approved "+user+" identity", "expected", 0, "callId", user))
+		if reply.Has("error") {
+			t.Fatal(string(j.Encode(reply)))
+		}
+	}
+	directory := t.TempDir()
+	own := filepath.Join(h.root, "users/user-1/identity/soul/000001/SOUL-CORE.md")
+	foreign := filepath.Join(h.root, "users/other/identity/soul/000001/SOUL-CORE.md")
+	before, err := os.ReadFile(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for alias, target := range map[string]string{"own": filepath.Dir(filepath.Dir(own)), "own.md": own, "foreign": filepath.Dir(filepath.Dir(foreign)), "foreign.md": foreign, "dangling.md": filepath.Join(filepath.Dir(filepath.Dir(own)), "000003.md")} {
+		if err := os.Symlink(target, filepath.Join(directory, alias)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{own, filepath.Join(directory, "own/000001/SOUL-CORE.md"), filepath.Join(directory, "own.md"), filepath.Join(directory, "own/000002.md"), filepath.Join(directory, "dangling.md")} {
+		reply := invokeUntilCompleted(t, h, t.Context(), "user-1", "write_file", j.New("path", path, "content", "Unreviewed bypass"), j.New("callId", uuid()))
+		if !reply.Has("error") {
+			t.Fatal("unreviewed write reached managed identity", path, string(j.Encode(reply)))
+		}
+	}
+	for _, path := range []string{filepath.Join(directory, "foreign/000001/SOUL-CORE.md"), filepath.Join(directory, "foreign.md")} {
+		reply := h.InvokeTool(t.Context(), "user-1", "read_file", j.New("path", path), j.New("callId", uuid()))
+		if !strings.Contains(stringValue(reply.Get("error")), "another profile") {
+			t.Fatal("file alias disclosed foreign identity", string(j.Encode(reply)))
+		}
+	}
+	if after, err := os.ReadFile(own); err != nil || string(before) != string(after) {
+		t.Fatal("denied alias write changed original", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(own)), "000003.md")); !os.IsNotExist(err) {
+		t.Fatal("dangling alias created identity revision", err)
+	}
+	read := invokeUntilCompleted(t, h, t.Context(), "user-1", "read_file", j.New("path", filepath.Join(directory, "own.md")), j.New("callId", "own-read"))
+	if read.Has("error") || !strings.Contains(stringValue(objectValue(read.Get("result")).Get("text")), "Approved user-1 identity") {
+		t.Fatal("own identity alias read rejected", string(j.Encode(read)))
+	}
+	ordinary := filepath.Join(directory, "ordinary.md")
+	if err := os.WriteFile(ordinary, []byte("Original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(ordinary, ordinary+".alias"); err != nil {
+		t.Fatal(err)
+	}
+	written := invokeUntilCompleted(t, h, t.Context(), "user-1", "write_file", j.New("path", ordinary+".alias", "content", "Allowed"), j.New("callId", "ordinary-write"))
+	if data, err := os.ReadFile(ordinary); written.Has("error") || err != nil || string(data) != "Allowed" {
+		t.Fatal("ordinary alias write rejected", string(j.Encode(written)), err)
+	}
+}
+
+func TestFileToolRawTaskReadsAndModelPagesKeepDistinctCurrentContracts(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	path := filepath.Join(t.TempDir(), "result.json")
+	content := string(j.Encode(j.New("text", strings.Repeat("x", 30000))))
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw := invokeUntilCompleted(t, h, t.Context(), "user-1", "read_file", j.New("path", path), j.New("callId", "raw-task", "playbookId", "research"))
+	if raw.Has("error") || raw.Get("result") != content {
+		t.Fatal("deterministic task read was truncated", string(j.Encode(raw)))
+	}
+	for _, fields := range []*j.Object{j.New("playbookId", "research", "modelFacing", true), j.New()} {
+		first := invokeUntilCompleted(t, h, t.Context(), "user-1", "read_file", j.New("path", path), fields.Copy().Merge(j.New("callId", uuid())))
+		result := objectValue(first.Get("result"))
+		text := stringValue(result.Get("text"))
+		if first.Has("error") || len(text) > 12000 || text != content[:len(text)] || contextNumber(objectValue(result.Get("data")).Get("nextOffset")) != float64(len(text)) {
+			t.Fatal("model read lost bounded original content/cursor", string(j.Encode(first)))
+		}
+	}
+	eof := invokeUntilCompleted(t, h, t.Context(), "user-1", "read_file", j.New("path", path, "offset", len(content)), j.New("callId", "eof"))
+	if result := objectValue(eof.Get("result")); eof.Has("error") || result.Get("text") != "" || objectValue(result.Get("data")).Get("nextOffset") != nil {
+		t.Fatal("EOF repeated file content", string(j.Encode(eof)))
+	}
+	if err := os.WriteFile(path, []byte("a😀bcd"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	page := invokeUntilCompleted(t, h, t.Context(), "user-1", "read_file", j.New("path", path, "offset", "1", "max_chars", "3"), j.New("callId", "unicode-page"))
+	if result := objectValue(page.Get("result")); page.Has("error") || result.Get("text") != "😀bc" || !j.DeepEqual(result.Get("data"), j.New("path", path, "offset", float64(1), "endOffset", float64(4), "totalCharacters", float64(5), "nextOffset", float64(4))) {
+		t.Fatal("Unicode tool page changed", string(j.Encode(page)))
+	}
+	for _, args := range []*j.Object{j.New("offset", -1), j.New("max_chars", 1.5)} {
+		if reply := h.InvokeTool(t.Context(), "user-1", "read_file", args.Copy().Merge(j.New("path", path)), j.New("callId", uuid())); !reply.Has("error") {
+			t.Fatal("invalid page admitted", string(j.Encode(reply)))
+		}
+	}
+}
+
 func TestIndependentFileToolsSurviveUnrelatedProfileStorageOutage(t *testing.T) {
 	app, _ := filepath.Abs("../../..")
 	root := filepath.Join(t.TempDir(), "profile-storage")

@@ -8,13 +8,13 @@ import (
 )
 
 func TestCalculationsPreserveInputAcrossConcurrentCalls(t *testing.T) {
-	q := New("op", "model-route", "args", []any{New("kind", "chat", "profile", "inner_thought", "background", true, "settings", New("defaultModel", "configured"), "connection", New("baseUrl", "http://configured/v1", "apiKey", "fixture"))})
+	q := New("kind", "chat", "profile", "inner_thought", "background", true, "settings", New("defaultModel", "configured"), "connection", New("baseUrl", "http://configured/v1", "apiKey", "fixture"))
 	before := js(q)
 	var group sync.WaitGroup
 	for range 16 {
 		group.Go(func() {
 			for range 20 {
-				if _, err := Run(q); err != nil {
+				if _, err := ModelRoute(q); err != nil {
 					t.Error(err)
 				}
 			}
@@ -88,6 +88,31 @@ func TestMalformedHistoryKeepsOpaqueNumericIdentitiesDistinct(t *testing.T) {
 		expected := runtime(New("kind", "tool_result", "name", name, "call_id", i+1, "result", []string{"First", "Second"}[i]))
 		if content != expected {
 			t.Fatalf("tool result identifier changed: %v", content)
+		}
+	}
+}
+
+func TestNormalizedProviderHistoryPreservesNeighborCallsAndAcceptedResults(t *testing.T) {
+	call := func(id, arguments string) any {
+		return New("id", id, "type", "function", "function", New("name", "fixture", "arguments", arguments))
+	}
+	messages := []any{
+		New("role", "system", "content", []any{New("type", "text", "text", "Base instructions")}), New("role", "user", "content", "Do the work"),
+		New("role", "assistant", "content", nil, "tool_calls", []any{call("before", `{}`)}), New("role", "tool", "tool_call_id", "before", "content", "Read successfully"),
+		New("role", "assistant", "content", []any{New("type", "text", "text", "Attempt")}, "tool_calls", []any{call("bad", `{"command":"unterminated`), call("paired", `{}`)}),
+		New("role", "tool", "tool_call_id", "bad", "content", "Error: Invalid JSON; not executed"), New("role", "tool", "tool_call_id", "paired", "content", "Saved successfully; do not repeat"),
+		New("role", "assistant", "content", nil, "tool_calls", []any{call("after", `{}`)}), New("role", "tool", "tool_call_id", "after", "content", "Status updated"),
+	}
+	input := New("messages", messages)
+	before := js(input)
+	output := arr(NormalizeRequest(input).Get("messages"))
+	if before != js(input) || len(output) != 11 || !j.DeepEqual(output[:4], messages[:4]) || !j.DeepEqual(output[9:], messages[7:]) || obj(output[4]).Has("tool_calls") || !j.DeepEqual(obj(output[4]).Get("content"), obj(messages[4]).Get("content")) {
+		t.Fatal("Normalization changed valid history or source content", js(output))
+	}
+	for index, fragment := range []string{"unterminated", "paired", "not executed", "Saved successfully; do not repeat"} {
+		message := obj(output[index+5])
+		if message.Get("role") != "system" || message.Get("name") != "clara_runtime" || !strings.Contains(text(message.Get("content")), fragment) {
+			t.Fatal("Runtime observation lost its provenance or accepted result", js(message))
 		}
 	}
 }

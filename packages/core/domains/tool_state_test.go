@@ -8,8 +8,42 @@ import (
 	"strings"
 	"testing"
 
+	conversations "github.com/aristath/go-conversations"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestNotificationToolPublishesOneTrimmedCanonicalMessage(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	first := invokeUntilCompleted(t, h, t.Context(), "user-1", "notify_user", j.New("message", "  Bring an umbrella.  "), j.New("callId", "notification-original"))
+	result := objectValue(first.Get("result"))
+	if first.Has("error") || result.Get("ok") != true || !strings.Contains(stringValue(result.Get("text")), "Notifications") {
+		t.Fatal(string(j.Encode(first)))
+	}
+	directory := filepath.Join(h.root, "users/user-1/chats")
+	document, err := conversations.Read(directory, "system_notifications")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := objectValue(document.Get("chat"))
+	messages := values(chat.Get("messages"))
+	if len(messages) != 1 || objectValue(messages[0]).Get("id") != objectValue(result.Get("data")).Get("messageId") || conversations.DisplayText(conversations.NormalizeContent(objectValue(messages[0]).Get("content"))) != "Bring an umbrella." {
+		t.Fatal("notification lost original content/identity", string(j.Encode(document)))
+	}
+	path, err := conversations.Path(directory, "system_notifications")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay := h.InvokeTool(t.Context(), "user-1", "notify_user", j.New("message", "Do not publish again"), j.New("next", first.Get("next")))
+	after, err := os.ReadFile(path)
+	if err != nil || !j.DeepEqual(replay.Get("result"), first.Get("result")) || string(after) != string(before) {
+		t.Fatal("accepted notification was republished", string(j.Encode(replay)), err)
+	}
+}
 
 func TestTopicAcceptedWriteWaitsForTimerRepairWithoutResaving(t *testing.T) {
 	root := t.TempDir()

@@ -46,8 +46,8 @@ opaque observations; see [operations](operations.md) and the
 
 ## Modules and ownership
 
-- [legacy core adapters](../src/lib/server/core): paths, file facades, settings, authentication, profiles,
-  profile-owned file identities, and agent busy state.
+- [Go Core](../packages/core): authentication, profiles, settings, authorized
+  file operations, lifecycle and application orchestration.
   [Go identity](../packages/identity) owns SOUL/USER revision rules and delegates
   filesystem operations to the shared [storage package](../packages/storage).
 - [Go conversations](../packages/conversations): one embedded storage and policy owner
@@ -56,16 +56,14 @@ opaque observations; see [operations](operations.md) and the
   batching, steering and run subscriptions through the same conversation writer.
   [Native chat execution](../packages/core/domains/chat_execution.go) owns orchestration;
   the retained Go executor preserves physical model handles and outcomes.
-- [subconscious inspection](../src/lib/server/subconscious): authenticated read-only views
+- [subconscious inspection](../packages/core/domains/inspector_http.go): authenticated read-only views
   of private sessions. Go conversations selects stored data and owns unlock grants; the execution host
   supplies transient request metadata; Go Core composes stored and live projections.
 - [Native tools](../packages/core/domains/tool_registry.go): model schemas and wrappers around domain services.
-- [instructions](../src/lib/server/instructions): Node callers of the Go application.
-  [Go instructions](../packages/instructions) owns agents, skills, frontmatter,
+- [Go instructions](../packages/instructions) owns agents, skills, frontmatter,
   editing, overlays and discovery caching; Go Core renders application prompts.
 - [Go responses](../packages/llm-response): model-facing strings, provider tool loops, repeat/rate-limit guards.
-- [integrations](../src/lib/server/integrations): remaining LLM/MCP, shell and image adapters.
-  [Go MCP client](../packages/mcp-client) owns MCP sessions, transport I/O,
+- [Go MCP client](../packages/mcp-client) owns MCP sessions, transport I/O,
   discovery, connection leases and reconnection. Core supplies configuration,
   localized tool presentation, caller cancellation and media publication.
 - [Go audio application](../packages/core/domains/audio_http.go) owns authenticated
@@ -82,7 +80,7 @@ opaque observations; see [operations](operations.md) and the
   sample caching and GPU-power socket requests inside Go Core. Go owns the
   authenticated metrics response and activity sampling boundary; the retained
   execution host supplies the current activity fact.
-- [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
+- [Go calendar records](../packages/calendar/store) and [todos](../packages/todos): shared
   stores, recurrence, dependencies, and ordering. The [Go todos package](../packages/todos)
   owns task rules, file persistence, queries and automation outbox receipts.
 - [automations](../packages/automations): user-store rules, triggers, durable
@@ -107,13 +105,13 @@ opaque observations; see [operations](operations.md) and the
   retained native executor sends media/cues and direct PCM speech, preserving
   accepted results across Core replacement. See [the handoff](go-phone-mobile-handoff.md).
 - [Go workspace files](../packages/workspace-files): the shared Files workspace and
-  scratchpad owner, linked directly into Go Core. Remaining [Node file consumers](../src/lib/server/files)
-  request authorized inspection and byte streams through the private owner socket.
-- [observability](../src/lib/server/observability): native activity/run-view facades and logs.
+  scratchpad owner, linked directly into Go Core. Native HTTP and tool handlers
+  reuse authorized inspection and byte streams from that owner.
+- [Native observability](../packages/core/domains/live_activity.go): activity, run views and logs.
   Go Core owns heartbeat, telemetry startup, GPU-power routes and diagnostic assembly.
   The native executor supplies MCP/audio/activity facts and shares one weather
   cache per MCP generation. Playbook diagnostics read the existing native owner.
-- [cooking](../src/lib/server/cooking): the local Epicure engine.
+- [Epicure](../packages/epicure): the local cooking engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
   planning, shared codec publication, reference discovery and HTTP streaming in
   Go Core. Generation recipes, provider orchestration, output publication,
@@ -133,12 +131,12 @@ The [native queue](../packages/core/domains/chat_queue.go) persists receipts per
 and runs messages serially within a session. Direct `/api/chat` also supports
 persistent and ephemeral runs. See [chat queue](chat-queue.md).
 
-[runner.ts](../src/lib/server/chat/runner.ts) is the facade;
+[Native chat execution](../packages/core/domains/chat_execution.go) composes these owners;
 [The native response package](../packages/llm-response/README.md) owns model
 routing, request construction, streaming chat/agent loops, steering, cancellation
 and recovery. [Native chat execution](../packages/core/domains/chat_execution.go)
 owns foreground model lifetimes, tool continuations, busy state and publication.
-The TS execution facade only awaits that owner. [Native context preparation](../packages/core/domains/chat_context.go)
+[Native context preparation](../packages/core/domains/chat_context.go)
 connects scoped model/tool facts and the existing MCP lease to Go Core's context owner. Core gathers dynamic
 values, renders [editable context templates](context.md), reads canonical history
 and working memory, selects source-bound Songya recollections and materializes
@@ -149,13 +147,12 @@ structured conversation projection and tool schemas remain outside Markdown.
 and opens operational schema groups. Execution uses its exact selected binding.
 Native playbook model loops reuse the Go response, context and tool owners.
 Go owns [saved results, attachments, checkpoints and result recovery](go-result-recovery-handoff.md).
-Remaining TS callers pass data to those owners; failure continuations and queued
-input share the native admission and execution owner. Go also owns title requests,
+Failure continuations and queued input share the native admission and execution owner. Go also owns title requests,
 compaction and recall preparation, including their scheduling and guarded publication.
 
 The Go conversation package owns durable chat-run transitions, assistant
-content publication and live run state. [run-state.ts](../src/lib/server/chat/run-state.ts)
-carries native observations for remaining application listeners.
+content publication and live run state. The retained native executor preserves
+opaque observations across Core replacement.
 [Go live transports](../packages/core/domains/live_http.go) produce HTTP NDJSON
 and activity SSE; [the native WebSocket](../packages/core/domains/live_socket.go)
 multiplexes chat, activity, playbook and audio-meter observations.
@@ -223,7 +220,7 @@ checkpoints and run records. Its `javascript` package evaluates editable scripts
 and helper modules. Go Core owns the callbacks; the existing physical-call host
 retains each VM process across Core replacement so script-local state and raw
 filesystem effects are not replayed. The [native queue](../packages/core/domains/playbook_queue.go)
-supervises execution; remaining TS callers are test/operator facades.
+supervises execution; remaining TypeScript clients have explicit test/tooling roles.
 Playbooks and their run history use server-owned `playbook-runtime/` files and the
 Playbooks permission profile. They are distinct
 from user-owned automation rules and the tool-job/worker runtime; playbooks have

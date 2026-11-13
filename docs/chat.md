@@ -265,7 +265,7 @@ For persistent conversations the system context explicitly names the current
 
 The following group contains the participant's words and any associated tool or media projections. These are stored record IDs, not positions or run IDs. Clara can use them with chat-reading tools without searching for already visible identities. Literal lookalikes in authored text do not acquire provenance.
 
-[message-projection.ts](../src/lib/server/chat/message-projection.ts) tags source groups after excluding archived reasoning. Planning and materialization use the same observations, and window selection budgets and evicts them with their owner. No observation is inserted between a native call and its result. Ephemeral prompts receive no fabricated source identity. Persisted steers and assistant continuations use the same convention.
+[Native message projection](../packages/core/domains/context_messages.go) tags source groups after excluding archived reasoning. Planning and materialization use the same observations, and window selection budgets and evicts them with their owner. No observation is inserted between a native call and its result. Ephemeral prompts receive no fabricated source identity. Persisted steers and assistant continuations use the same convention.
 
 Runtime observations never enter canonical message bodies, UI bubbles or saved original memory accounts. Automatic memory searches use the original visible text of each triggering message,
 not its compacted or runtime-annotated projection. Recorded associations materialize
@@ -317,7 +317,7 @@ Zero discovers the model limit. When both are unavailable, Core plans against
 16,384 tokens. The existing safety estimate and margin remain unchanged. Response
 headroom is at most 64,000 tokens and a quarter of the effective window.
 
-[rolling-context.ts](../src/lib/server/chat/rolling-context.ts) drops the oldest
+[The Go context package](../packages/chat-context) drops the oldest
 optional exchanges until the complete request fits. System instructions, the latest
 user request, delivered steers and required recovery references remain protected;
 tool calls/results stay paired. Reasoning remains archived and is excluded from

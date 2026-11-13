@@ -33,19 +33,8 @@ beforeAll(async () => {
 	mkdirSync(directory, { recursive: true })
 	mkdirSync(join(directory, "shared"), { recursive: true })
 	writeFileSync(join(directory, "shared/service-auth.json"), JSON.stringify({ token: "frontdoor-fixture" }))
-	vi.resetModules()
-	vi.doMock("$lib/server/core/paths", () => ({
-		CLARA_DIR: directory,
-		SHARED_DIR: join(directory, "shared"),
-		USERS_DIR: join(directory, "users"),
-		PLAYBOOKS_DIR: join(directory, "playbooks"),
-		CLARA_SCOPE_ID: "clara",
-		GLOBAL_PLAYBOOK_USER_ID: "clara",
-		SHARED_MEMORY_USER_ID: "clara",
-	}))
-	const users = await import("$lib/server/core/users")
 	const { seedProfiles } = await import("./test-profiles")
-	await seedProfiles([
+	seedProfiles(directory, [
 		{ id: "user-1", label: "John" },
 		{ id: "user-2", label: "Mary" },
 	])
@@ -220,6 +209,7 @@ beforeAll(async () => {
 	)
 	const corePort = await new Promise<number>((resolve) => {
 		core = serve(
+			directory,
 			{
 				port: 0,
 				hostname: "127.0.0.1",
@@ -229,14 +219,27 @@ beforeAll(async () => {
 			true,
 		)
 	})
-	// Seed conversations only after their authoritative Core socket is ready.
-	const { createChatSession, appendChatMessage } = await import("$lib/server/chat/sessions")
-	for (const user of ["user-1", "user-2"])
-		users.runWithUserContext(user, () => {
-			const chat = createChatSession(`Fixture ${user} chat`)
-			appendChatMessage(chat.id, "assistant", `Private fixture message for ${user}`)
-		})
 	coreUrl = `http://127.0.0.1:${corePort}`
+	// Seed through the running mutation owner, with explicit profile headers.
+	for (const user of ["user-1", "user-2"]) {
+		const headers = { ...service(user), "content-type": "application/json" }
+		const created = await fetch(coreUrl + "/api/sessions", {
+			method: "POST",
+			headers,
+			body: JSON.stringify({ name: `Fixture ${user} chat` }),
+		})
+		expect(created.status).toBe(201)
+		const { id } = (await created.json()) as { id: string }
+		expect(
+			(
+				await fetch(coreUrl + `/api/sessions/${id}/messages`, {
+					method: "POST",
+					headers,
+					body: JSON.stringify({ role: "assistant", content: `Private fixture message for ${user}` }),
+				})
+			).ok,
+		).toBe(true)
+	}
 	gateway = { port: proxyPort }
 	await vi.waitFor(async () => {
 		const state = await fetch(coreUrl + "/api/mobile/status", { headers: service("user-1") })
@@ -264,14 +267,21 @@ beforeAll(async () => {
 		await new Promise((resolve) => setTimeout(resolve, 100))
 		response.end('data: {"choices":[{"index":0,"delta":{"content":"Local fixture reply"}}]}\n\ndata: [DONE]\n\n')
 	})
-	const { saveDeviceSettings, loadDeviceSettings } = await import("$lib/server/core/settings-test-support")
-	await saveDeviceSettings({
-		...loadDeviceSettings(),
-		llmBaseUrl: modelServer.baseUrl,
-		defaultModel: "e2e-model",
-		memoryContext: { enabled: false },
-		mcpServers: [],
-	})
+	expect(
+		(
+			await fetch(coreUrl + "/api/settings/device", {
+				method: "POST",
+				headers: { ...service("user-1"), "content-type": "application/json" },
+				body: JSON.stringify({
+					llmBaseUrl: modelServer.baseUrl,
+					llmApiKey: "fixture",
+					defaultModel: "e2e-model",
+					memoryContext: { enabled: false },
+					mcpServers: [],
+				}),
+			})
+		).ok,
+	).toBe(true)
 	browser = await chromium.launch({ headless: true })
 	if (fixtureDirectory) {
 		mkdirSync(fixtureDirectory, { recursive: true })
@@ -292,7 +302,6 @@ afterAll(async () => {
 	}
 	await modelServer?.close()
 	if (directory) rmSync(join(directory, ".."), { recursive: true, force: true })
-	vi.doUnmock("$lib/server/core/paths")
 })
 async function paired(user: string) {
 	const context = await browser.newContext({ ignoreHTTPSErrors: true })

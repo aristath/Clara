@@ -262,6 +262,7 @@ func TestTerminalNativeAcknowledgementsBoundOutputAndResumeTheOriginalSession(t 
 				t.Fatal(err)
 			}
 			var output strings.Builder
+			deadline := time.After(3 * time.Second)
 			for {
 				select {
 				case frame := <-frames:
@@ -274,7 +275,12 @@ func TestTerminalNativeAcknowledgementsBoundOutputAndResumeTheOriginalSession(t 
 						t.Fatal("Output passed its unacknowledged window")
 					}
 				case <-time.After(200 * time.Millisecond):
-					goto stalled
+					// A quiet shell startup is not a saturated output window.
+					if output.Len() >= 128*1024 {
+						goto stalled
+					}
+				case <-deadline:
+					t.Fatal("Native terminal did not fill its output window")
 				}
 			}
 		stalled:
@@ -294,7 +300,6 @@ func TestTerminalNativeAcknowledgementsBoundOutputAndResumeTheOriginalSession(t 
 			if err := ws.WriteJSON(map[string]any{"type": "ack", "bytes": count}); err != nil {
 				t.Fatal(err)
 			}
-			deadline := time.After(3 * time.Second)
 			for {
 				select {
 				case frame := <-frames:

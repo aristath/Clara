@@ -31,7 +31,9 @@ export async function modelTestEndpoint(
 				outgoing.writeHead(200, { "Content-Type": "application/json" })
 				const input = JSON.parse(body) as { model?: string }
 				outgoing.end(
-					JSON.stringify(testTokenCount(input, models?.find((model) => model.id === input.model)?.context)),
+					JSON.stringify(
+						await testTokenCount(input, models?.find((model) => model.id === input.model)?.context),
+					),
 				)
 				return
 			}

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createServer, type Server, type Socket } from "node:net"
-import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, expect, it } from "vitest"
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
 import type { Server as ServerType } from "node:http"
 import { WebSocket } from "ws"
@@ -64,21 +64,12 @@ beforeAll(async () => {
 			guacdPort: port,
 		}),
 	)
-	vi.resetModules()
-	vi.doMock("$lib/server/core/paths", () => ({
-		CLARA_DIR: directory,
-		SHARED_DIR: join(directory, "shared"),
-		USERS_DIR: join(directory, "users"),
-		PLAYBOOKS_DIR: join(directory, "playbooks"),
-		CLARA_SCOPE_ID: "clara",
-		GLOBAL_PLAYBOOK_USER_ID: "clara",
-		SHARED_MEMORY_USER_ID: "clara",
-	}))
 
 	const { serve } = await import("./test-server")
 
 	const httpPort = await new Promise<number>((resolve) => {
 		server = serve(
+			directory,
 			{
 				port: 0,
 				hostname: "127.0.0.1",
@@ -100,7 +91,6 @@ afterAll(async () => {
 		new Promise<void>((resolve) => (gateway ? gateway.close(() => resolve()) : resolve())),
 	])
 	rmSync(join(directory, ".."), { recursive: true, force: true })
-	vi.doUnmock("$lib/server/core/paths")
 })
 
 it("rejects anonymous and foreign-origin desktop sockets", async () => {

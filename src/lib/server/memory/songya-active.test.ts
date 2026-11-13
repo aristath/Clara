@@ -1,83 +1,117 @@
-import { testTokenCount } from "../../../server/test-tokenizer"
-import { contextFrameFixture } from "../chat/context-frame-test-support"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it } from "vitest"
 import { createServer, type Server } from "node:http"
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir, homedir } from "node:os"
-import { join, resolve, relative } from "node:path"
-import type {
-	Settings,
-	SongyaRecord,
-	SongyaMemoryStats,
-	SongyaMemoryConfiguration,
-	MemoryRecallPreview,
-} from "../../../../apps/clara-ui/src/browser/index.js"
-import { songyaQuery, songyaWrite, songyaRecall, type SongyaPage } from "./songya-test-support"
-import { startSongyaWeb } from "./songya-test-support"
-import { loadRecollections } from "./recall-test-support"
-import * as settingsModule from "../core/settings"
-import { shutdownPool } from "../integrations/mcp-pool"
-import { runWithUserContext } from "../core/users"
-import { FileChatStore } from "../chat/file-store"
-import { fixtureMessage, fixtureSession } from "../chat/file-test-support"
-import { getBuiltinToolCatalog, callBuiltinTool } from "../tools/registry"
-import { projectSystemContext } from "../chat/system-context"
-import { withMessageReference } from "../chat/message-projection"
-import { domainAPI } from "../../../server/test-domain-api"
-import { settingsMutation } from "../core/settings-engine"
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { Client } from "@modelcontextprotocol/sdk/client/index.js"
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
+import type { MemoryRecallPreview, SongyaRecord } from "../../../../apps/clara-ui/src/browser/index.js"
+import { startTestGoHost } from "../../../server/test-go-host"
+import { startSongyaWeb } from "../../../server/test-songya"
+import { testTokenCount } from "../../../server/test-tokenizer"
 
-async function configuration() {
-	await settingsMutation("save-device", { value: settings })
-	return Response.json(await domainAPI("GET", "/api/memory/configuration", null))
-}
-async function stats() {
-	await settingsMutation("save-device", { value: settings })
-	return Response.json(await domainAPI("GET", "/api/memory/stats", null))
-}
-async function list({ url }: { url: URL }) {
-	await settingsMutation("save-device", { value: settings })
-	return Response.json(await domainAPI("GET", url.pathname + url.search, null))
-}
-async function get({ params }: { params: { id: string } }) {
-	await settingsMutation("save-device", { value: settings })
-	return Response.json(await domainAPI("GET", `/api/memory/memories/${encodeURIComponent(params.id)}`, null))
-}
-
-async function json<T>(response: Response): Promise<T> {
-	return (await response.json()) as T
-}
-async function read(id: string) {
-	return json<SongyaRecord>(await get({ params: { id } }))
-}
-let songyaWeb: Awaited<ReturnType<typeof startSongyaWeb>>
 let root: string,
-	settings: Settings,
+	store: string,
+	cookie: string,
+	base: string,
 	server: Server,
-	inputs: { input: string; model: string }[],
-	files: FileChatStore,
-	embeddingsUnavailable: boolean
+	front: Awaited<ReturnType<typeof startTestGoHost>>,
+	songya: Awaited<ReturnType<typeof startSongyaWeb>>
+let inputs: { input: string; model: string }[], embeddingsUnavailable: boolean, completions: number
+
+async function request(path: string, method = "GET", body?: unknown, key?: string) {
+	return fetch(front.url + path, {
+		method,
+		headers: { cookie, connection: "close", ...(key ? { "Idempotency-Key": key } : {}) },
+		...(body === undefined ? {} : { body: JSON.stringify(body) }),
+	})
+}
+async function json<T>(path: string, method = "GET", body?: unknown, key?: string): Promise<T> {
+	const response = await request(path, method, body, key)
+	const value: unknown = await response.json()
+	expect(response.ok, JSON.stringify(value)).toBe(true)
+	return value as T
+}
+async function save(text: string, user?: string, key = text) {
+	const { data } = await json<{ data: { id: string } }>(
+		"/api/memory/memories",
+		"POST",
+		{
+			text,
+			...(user ? { user } : {}),
+			relations: [
+				{ type: "related_to", target: { kind: "entities", name: "Alex", description: "A cello player" } },
+			],
+		},
+		key,
+	)
+	expect(data.id).toMatch(/^m_/)
+	return data.id
+}
+const read = (id: string) => json<SongyaRecord>(`/api/memory/memories/${id}`)
+const listing = (query = "") => json<{ items: SongyaRecord[] }>("/api/memory/memories" + query)
+const recall = (text = "orchestra") => json<MemoryRecallPreview>("/api/memory/recall-preview", "POST", { text })
+function configure(value: Record<string, unknown>) {
+	const path = join(store, "config.json")
+	writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), ...value }))
+}
+async function contextFixture() {
+	const { id } = await json<{ id: string }>("/api/sessions", "POST", { name: "Songya integration" })
+	for (const content of ["orchestra", "How did she feel?"])
+		await json(`/api/sessions/${id}/messages`, "POST", { role: "user", content })
+	const path = join(root, "users/user-1/chats", id + ".md")
+	const transcript = readFileSync(path)
+	return {
+		async preview() {
+			const value = await json(`/api/sessions/${id}/context?source=preview`)
+			expect(readFileSync(path)).toEqual(transcript)
+			expect(completions).toBe(0)
+			return JSON.stringify(value)
+		},
+	}
+}
+
 beforeEach(async () => {
-	root = mkdtempSync(join(tmpdir(), "clara-active-songya-"))
+	root = join(mkdtempSync(join(tmpdir(), "clara-active-songya-")), ".clara")
+	store = join(root, "memory")
+	mkdirSync(store, { recursive: true })
 	inputs = []
 	embeddingsUnavailable = false
+	completions = 0
+	cookie = ""
 	server = createServer((req, res) => {
-		let raw = ""
-		req.on("data", (b: Buffer) => (raw += b.toString()))
-		req.on("end", () => {
+		void (async () => {
+			res.setHeader("content-type", "application/json")
+			if (req.url?.includes("chat/completions")) {
+				completions++
+				res.writeHead(500).end()
+				return
+			}
+			if (req.method === "GET") {
+				res.end(
+					JSON.stringify(
+						req.url === "/v1/models"
+							? { data: [{ id: "fixture", context_window: 262144 }] }
+							: req.url === "/api/models"
+								? [{ id: "fixture", context: 262144 }]
+								: [],
+					),
+				)
+				return
+			}
+			let raw = ""
+			for await (const chunk of req) raw += String(chunk)
 			if (req.url === "/api/token-count") {
-				res.setHeader("content-type", "application/json")
-				res.end(JSON.stringify(testTokenCount(JSON.parse(raw))))
+				res.end(JSON.stringify(await testTokenCount(JSON.parse(raw), 262144)))
 				return
 			}
 			const body = JSON.parse(raw) as { input: string; model: string }
 			inputs.push(body)
 			if (embeddingsUnavailable) {
-				res.writeHead(503)
-				res.end()
+				res.writeHead(503).end()
 				return
 			}
 			const musical = /cello|orchestra/.test(body.input)
-			res.setHeader("content-type", "application/json")
 			res.end(
 				JSON.stringify({
 					data: [
@@ -88,304 +122,124 @@ beforeEach(async () => {
 					],
 				}),
 			)
-		})
+		})().catch((error: unknown) => res.destroy(error instanceof Error ? error : undefined))
 	})
-	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r))
-	const store = join(root, "memory")
-	mkdirSync(store)
-	writeFileSync(
-		join(store, "config.json"),
-		JSON.stringify({
-			embeddings: {
-				model: "fixture",
-				base_url: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
-			},
-		}),
-	)
-	settings = {
-		mcpServers: [{ name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", store] }],
-		llmBaseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
-		llmApiKey: "",
+	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
+	base = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`
+	writeFileSync(join(store, "config.json"), JSON.stringify({ embeddings: { model: "fixture", base_url: base } }))
+	songya = await startSongyaWeb(store)
+	front = await startTestGoHost(root)
+	const login = await request("/api/auth/login", "POST", { userId: "user-1", pin: "0000" })
+	expect(login.ok).toBe(true)
+	cookie = login.headers
+		.getSetCookie()
+		.map((value) => value.split(";")[0])
+		.join("; ")
+	await json("/api/settings/device", "POST", {
+		llmBaseUrl: base,
+		llmApiKey: "fixture",
 		defaultModel: "fixture",
-		workspace: root,
+		contextSize: 262144,
+		mcpServers: [{ name: "songya", command: resolve(".bin/songya-mcp"), args: ["--store", "~/.clara/memory"] }],
 		memoryContext: { enabled: true },
-	}
-	songyaWeb = await startSongyaWeb(store)
-	settings.songyaBaseUrl = songyaWeb.url
-	vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)
-	vi.spyOn(settingsModule, "loadDeviceSettings").mockImplementation(() => settings)
-	files = new FileChatStore(join(root, "chats"), "user-1")
-	fixtureSession(files, "chat")
+		songyaBaseUrl: songya.url,
+	})
 })
 afterEach(async () => {
-	await shutdownPool()
-	await songyaWeb?.close()
-	server.closeAllConnections()
-	await new Promise<void>((r) => server.close(() => r()))
-	vi.restoreAllMocks()
-	rmSync(root, { recursive: true, force: true })
+	await front?.close()
+	await songya?.close()
+	server?.closeAllConnections()
+	if (server) await new Promise<void>((done) => server.close(() => done()))
+	if (root) rmSync(join(root, ".."), { recursive: true, force: true })
 })
 
-async function save(text: string, user?: string, key = text) {
-	const result = (await runWithUserContext("user-1", () =>
-		songyaWrite(
-			settings,
-			"save_memory",
-			{
-				text,
-				...(user ? { user } : {}),
-				relations: [
-					{ type: "related_to", target: { kind: "entities", name: "Alex", description: "A cello player" } },
-				],
-			},
-			key,
-		),
-	)) as { data: { id: string; status?: string } }
-	expect(result.data.id).toMatch(/^m_/)
-	return result.data.id
-}
-
-it("uses the same shorthand registration paths for MCP writes and application queries", async () => {
-	await save("A cello rehearsal.")
-	await shutdownPool()
-	settings.mcpServers[0].args = ["--store", `~/${relative(homedir(), join(root, "memory"))}`]
-	const listing = await songyaQuery<SongyaPage>(settings, "list", { owners: ["user-1"], kind: "memories" })
-	expect(listing.items).toHaveLength(1)
-	await save("Another cello rehearsal.")
-	expect((await songyaQuery<SongyaPage>(settings, "list", { owners: ["user-1"], kind: "memories" })).items).toHaveLength(
-		2,
-	)
-})
-
-it("uses Songya for memory tools, browsing, stats and semantic recall", async () => {
-	expect(getBuiltinToolCatalog().filter((t) => t.name.startsWith("memory_"))).toEqual([])
-	await expect(callBuiltinTool("memory_create", { content: "Do not write" })).resolves.toBeNull()
-	const id = await save("Alex played cello.")
-	expect(await save("Alex played cello.")).toBe(id)
-	await runWithUserContext("user-1", async () => {
-		expect((await json<SongyaMemoryConfiguration>(await configuration())).engine).toBe("songya")
-		expect((await json<SongyaMemoryStats>(await stats())).totalMemories).toBe(1)
-		const page = await list({ url: new URL("http://test/api/memory/memories") })
-		expect((await json<SongyaPage>(page)).items[0].id).toBe(id)
-		expect((await read(id)).body).toContain("cello")
-		fixtureMessage(files, "chat", "user", "orchestra")
-		expect((await loadRecollections("chat", settings, files)).size).toBe(1)
-		const device = await settingsMutation<Settings>("load-device")
-		await settingsMutation("save-device", { value: { ...device, songyaBaseUrl: settings.songyaBaseUrl } })
-		try {
-			const trial = await domainAPI<MemoryRecallPreview>("POST", "/api/memory/recall-preview", {
-				text: "orchestra",
-			})
-			expect(trial.candidates.find((r) => r.id === id)?.id).toBe(id)
-		} finally {
-			await settingsMutation("save-device", { value: device })
-		}
-	})
-})
-
-it("recovers a lost acknowledgement without duplicating a native MCP append", async () => {
+it("shares shorthand paths across real MCP/query consumers and replays original write keys without duplication after Core loss", async () => {
 	const id = await save("A cello rehearsal.")
-	await runWithUserContext("user-1", async () => {
-		const input = { id, append: "I felt joyful afterwards." }
-		await songyaWrite(settings, "save_memory", input, "original-run:original-call")
-		await shutdownPool()
-		await songyaWrite(settings, "save_memory", input, "original-run:original-call")
-		const result = await songyaQuery<{ record: { body: string } }>(settings, "read", { id })
-		expect(result.record.body.split("I felt joyful afterwards.")).toHaveLength(2)
-	})
+	expect(await save("A cello rehearsal.")).toBe(id)
+	const input = { append: "I felt joyful afterwards." }
+	await json(`/api/memory/memories/${id}`, "PATCH", input, "original-run:original-call")
+	await front.restart("SIGKILL")
+	await json(`/api/memory/memories/${id}`, "PATCH", input, "original-run:original-call")
+	expect((await read(id)).body.split("I felt joyful afterwards.")).toHaveLength(2)
+	expect((await listing()).items.map((record) => record.id)).toEqual([id])
+	expect((await json<{ engine: string }>("/api/memory/configuration")).engine).toBe("songya")
+	expect(existsSync(resolve("~")), "Reconciliation started a second Songya store with an unexpanded path").toBe(false)
 })
 
-it("injects current-user plus Clara memories, retains follow-up context, reuses queries and leaves the transcript untouched", async () => {
+it("browses current-user plus Clara records and stats while retaining explicit all-user queries and native tools", async () => {
 	const userOne = await save("Our cello rehearsal.")
-	const clara = await save("I loved the cello performance.", "clara")
-	await save("Mary played cello.", "user-2")
-	const first = fixtureMessage(files, "chat", "user", "orchestra")
-	const followup = fixtureMessage(files, "chat", "user", "How did she feel?")
-	const transcript = readFileSync(files.path("chat"))
-	await runWithUserContext("user-1", async () => {
-		const recalled = await loadRecollections("chat", settings, files)
-		expect(
-			recalled
-				.get(first)
-				?.filter((m) => m.id.startsWith("m_"))
-				.map((m) => m.id)
-				.sort(),
-		).toEqual([userOne, clara].sort())
-		expect(recalled.get(followup)).toEqual([])
-		const count = inputs.length
-		await loadRecollections("chat", settings, files)
-		expect(inputs.length).toBe(count)
-		expect(inputs.map((r) => r.input)).toContain("How did she feel?")
-		expect(inputs.every((r) => r.model === "fixture")).toBe(true)
-		const projected = projectSystemContext(
-			contextFrameFixture("Context"),
-			[
-				{ role: "system", content: "Context" },
-				withMessageReference({ role: "user", content: "orchestra" }, { sessionId: "chat", messageId: first })!,
-				withMessageReference(
-					{ role: "user", content: "How did she feel?" },
-					{ sessionId: "chat", messageId: followup },
-				)!,
-			],
-			{ recollections: recalled, tokenLimit: 10000 },
-		)
-		expect(JSON.stringify(projected.messages)).toContain(userOne)
-		expect(JSON.stringify(projected.messages)).toContain(clara)
-		expect(readFileSync(files.path("chat"))).toEqual(transcript)
-	})
+	const clara = await save("Clara loved the cello performance.", "clara")
+	const userTwo = await save("MARY_ONLY cello account.", "user-2")
+	expect((await listing()).items.map((r) => r.id).sort()).toEqual([userOne, clara].sort())
+	expect((await json<{ totalMemories: number }>("/api/memory/stats")).totalMemories).toBe(2)
+	expect((await listing("?user=all")).items.map((r) => r.id)).toContain(userTwo)
+	expect((await listing("?kind=entities&user=user-2")).items).toHaveLength(1)
+	const { tools } = await json<{ tools: { name: string }[] }>("/api/tools")
+	expect(tools.some((t) => t.name.startsWith("mcp__songya__"))).toBe(true)
+	expect(
+		tools.filter((t) => /^memory_(create|read|update|delete|list|search|graph|vocabulary)$/.test(t.name)),
+	).toEqual([])
+	const context = await contextFixture()
+	const text = await context.preview()
+	expect(text).toContain(userOne)
+	expect(text).toContain(clara)
+	expect(text).not.toContain("MARY_ONLY")
+	expect(inputs.map((r) => r.input)).toContain("How did she feel?")
 })
 
-it("continues with previous usable context during an outage and recovers edits without legacy fallback", async () => {
+it("uses changed embedding models and vector dimensions without losing historical recall or repeating cached embeddings", async () => {
 	const id = await save("A cello rehearsal.")
-	const source = fixtureMessage(files, "chat", "user", "orchestra")
-	await runWithUserContext("user-1", async () => {
-		const original = (await loadRecollections("chat", settings, files)).get(source)
-		expect(original?.find((m) => m.id === id)?.id).toBe(id)
-		await songyaWrite(settings, "save_memory", { id, append: "I felt joyful." }, "enrich")
-		const updated = (await loadRecollections("chat", settings, files)).get(source)
-		expect(updated?.slice(0, original?.length)).toEqual(original)
-		expect(updated?.filter((m) => m.id === id).at(-1)?.content).toContain("joyful")
-		const bad = { ...settings, songyaBaseUrl: "http://127.0.0.1:1" }
-		expect(await loadRecollections("chat", bad, files)).toEqual(new Map([[source, []]]))
-		// Same store temporarily unavailable: preserve known context, not authoritative emptiness.
-		const renamed = join(root, "offline")
-		const { renameSync } = await import("node:fs")
-		renameSync(join(root, "memory"), renamed)
-		try {
-			expect((await loadRecollections("chat", settings, files)).get(source)?.find((m) => m.id === id)?.id).toBe(
-				id,
-			)
-		} finally {
-			rmSync(join(root, "memory"), { recursive: true, force: true })
-			renameSync(renamed, join(root, "memory"))
-		}
-		expect(
-			(await loadRecollections("chat", settings, files))
-				.get(source)
-				?.filter((m) => m.id === id)
-				.at(-1)?.content,
-		).toContain("joyful")
-		const result = await songyaRecall(settings, ["orchestra"])
-		expect(result[0].mode).toBe("semantic")
-		expect(
-			(await songyaQuery<{ items: unknown[] }>(settings, "list", { owners: ["all"], kind: "memories" })).items,
-		).toHaveLength(1)
-	})
+	expect((await recall()).candidates.some((r) => r.id === id)).toBe(true)
+	configure({ embeddings: { model: "wide", base_url: base } })
+	expect((await recall()).candidates.some((r) => r.id === id)).toBe(true)
+	expect(inputs.filter((r) => r.model === "wide").map((r) => r.input)).toContain("orchestra")
+	const count = inputs.filter((r) => r.model === "wide" && r.input === "orchestra").length
+	await recall()
+	expect(inputs.filter((r) => r.model === "wide" && r.input === "orchestra")).toHaveLength(count)
 })
 
-it("uses the store's changed model for historical queries and records, including different vector dimensions", async () => {
-	const id = await save("A cello rehearsal.")
-	const source = fixtureMessage(files, "chat", "user", "orchestra")
-	await runWithUserContext("user-1", async () => {
-		await loadRecollections("chat", settings, files)
-		const configPath = join(root, "memory", "config.json")
-		const config = JSON.parse(readFileSync(configPath, "utf8")) as { embeddings: { model: string } }
-		config.embeddings.model = "wide"
-		writeFileSync(configPath, JSON.stringify(config))
-		const result = await loadRecollections("chat", settings, files)
-		expect(result.get(source)?.some((m) => m.id === id)).toBe(true)
-		expect(inputs.filter((r) => r.model === "wide").map((r) => r.input)).toContain("orchestra")
-		const count = inputs.length
-		await loadRecollections("chat", settings, files)
-		expect(inputs).toHaveLength(count)
-	})
-})
-
-it("keeps an explicit all-user query available while ordinary browsing and stats select current user plus Clara", async () => {
-	const userOne = await save("A cello rehearsal.")
-	const clara = await save("Clara at the cello rehearsal.", "clara")
-	const userTwo = await save("Mary at the cello rehearsal.", "user-2")
-	await runWithUserContext("user-1", async () => {
-		const request = (query: string) => list({ url: new URL(`http://test/api/memory/memories?${query}`) })
-		const own = await json<SongyaPage>(await request(""))
-		expect(own.items.map((r: { id: string }) => r.id).sort()).toEqual([userOne, clara].sort())
-		expect((await json<SongyaMemoryStats>(await stats())).totalMemories).toBe(2)
-		expect((await json<SongyaPage>(await request("user=all"))).items.map((r: { id: string }) => r.id)).toContain(
-			userTwo,
-		)
-		expect((await json<SongyaPage>(await request("kind=entities&user=user-2"))).items).toHaveLength(1)
-	})
-})
-
-it("reports incomplete reads as unavailable, preserves healthy identities and does not claim missing memories were deleted", async () => {
-	const id = await save("A cello rehearsal.")
-	const { renameSync } = await import("node:fs")
-	const path = join(root, "memory", "memories"),
-		held = join(root, "held-memories")
-	renameSync(path, held)
-	writeFileSync(path, "temporarily blocked")
-	try {
-		await expect(get({ params: { id } })).rejects.toMatchObject({
-			status: 503,
-		})
-		const identities = await list({ url: new URL("http://test/api/memory/memories?kind=entities") })
-		expect((await json<SongyaPage>(identities)).items).toHaveLength(1)
-	} finally {
-		rmSync(path)
-		renameSync(held, path)
-	}
-	expect((await read(id)).body).toContain("cello")
-})
-
-it("reports an embedding outage honestly while reads and durable writes continue, then recovers", async () => {
+it("reports embedding outages honestly while durable writes and reads continue, then recovers", async () => {
 	const id = await save("A cello rehearsal.")
 	embeddingsUnavailable = true
-	const device = await settingsMutation<Settings>("load-device")
-	await settingsMutation("save-device", { value: { ...device, songyaBaseUrl: settings.songyaBaseUrl } })
-	const trial = () =>
-		domainAPI<MemoryRecallPreview>("POST", "/api/memory/recall-preview", {
-			text: "orchestra after an outage",
-		})
-	try {
-		await runWithUserContext("user-1", async () => {
-			const result = await trial()
-			expect(result.status).toBe("unavailable")
-			expect(result.candidates).toEqual([])
-			expect(result.diagnostics?.length).toBeGreaterThan(0)
-			expect((await read(id)).body).toContain("cello")
-			await save("A memory saved while embedding service is offline.")
-			embeddingsUnavailable = false
-			expect((await trial()).candidates.some((r: { id: string }) => r.id === id)).toBe(true)
-		})
-	} finally {
-		await settingsMutation("save-device", { value: device })
-	}
+	const failed = await recall("orchestra after an outage")
+	expect(failed.status).toBe("unavailable")
+	expect(failed.candidates).toEqual([])
+	expect(failed.diagnostics?.length).toBeGreaterThan(0)
+	expect((await read(id)).body).toContain("cello")
+	await save("A memory saved while embedding service is offline.")
+	embeddingsUnavailable = false
+	expect((await recall("orchestra after an outage")).candidates.some((r) => r.id === id)).toBe(true)
 })
 
-it("retains prior memories when one record directory is temporarily unavailable instead of treating it as deletion", async () => {
+it("preserves injected context through unavailable directories and recovers edits without changing the transcript", async () => {
 	const id = await save("A cello rehearsal.")
-	const source = fixtureMessage(files, "chat", "user", "orchestra")
-	const { renameSync } = await import("node:fs")
-	const path = join(root, "memory", "memories"),
+	const context = await contextFixture()
+	expect(await context.preview()).toContain(id)
+	await json(`/api/memory/memories/${id}`, "PATCH", { append: "I felt joyful." }, "enrich")
+	expect(await context.preview()).toContain("joyful")
+	const path = join(store, "memories"),
 		held = join(root, "held-memories")
-	await runWithUserContext("user-1", async () => {
-		await loadRecollections("chat", settings, files)
+	for (const blocked of [true, false]) {
 		renameSync(path, held)
+		if (blocked) writeFileSync(path, "temporarily blocked")
 		try {
-			const result = await loadRecollections("chat", settings, files)
-			expect(result.get(source)?.some((r) => r.id === id)).toBe(true)
+			if (blocked) expect((await request(`/api/memory/memories/${id}`)).status).toBe(503)
+			expect((await listing("?kind=entities")).items).toHaveLength(1)
+			const retained = await context.preview()
+			expect(retained).toContain(id)
+			expect(retained).toContain("joyful")
 		} finally {
 			rmSync(path, { recursive: true, force: true })
 			renameSync(held, path)
 		}
-	})
+	}
+	expect((await read(id)).body).toContain("joyful")
+	expect((await recall()).status).toBe("ready")
 })
 
-it("accepts Songya's connected records without a score and uses changed server policy without local filters", async () => {
+it("accepts connected records without a score and follows changed Songya policy without local filtering", async () => {
 	const id = await save("A quiet garden afternoon.")
-	const configPath = join(root, "memory", "config.json")
-	const config = JSON.parse(readFileSync(configPath, "utf8")) as {
-		recall: {
-			direct_limit: number
-			min_score: number
-			search_kinds: string[]
-			return_kinds: string[]
-			connection_depth: number
-			connected_limit: number
-			relation_types: string[]
-		}
-	}
-	config.recall = {
+	const policy = {
 		direct_limit: 1,
 		min_score: 0.9,
 		search_kinds: ["entities"],
@@ -394,49 +248,50 @@ it("accepts Songya's connected records without a score and uses changed server p
 		connected_limit: 3,
 		relation_types: ["related_to"],
 	}
-	writeFileSync(configPath, JSON.stringify(config))
-	const source = fixtureMessage(files, "chat", "user", "orchestra")
-	await runWithUserContext("user-1", async () => {
-		const recalled = (await loadRecollections("chat", settings, files)).get(source)
-		expect(recalled).toHaveLength(1)
-		expect(recalled?.[0]).toMatchObject({ id, score: null, reason: "connection", depth: 1 })
-		expect(recalled?.[0].path?.[0].to).toBe(id)
-		config.recall.connection_depth = 0
-		writeFileSync(configPath, JSON.stringify(config))
-		const policyRecall = await songyaRecall(settings, ["orchestra"])
-		expect(policyRecall[0].items).toEqual([])
-		expect((await loadRecollections("chat", settings, files)).get(source)).toEqual(recalled)
-	})
+	configure({ recall: policy })
+	const result = await recall()
+	expect(result.candidates).toHaveLength(1)
+	expect(result.candidates[0]).toMatchObject({ id, score: null, reason: "connection", depth: 1 })
+	expect(result.candidates[0].path?.[0].to).toBe(id)
+	const context = await contextFixture()
+	expect(await context.preview()).toContain(id)
+	configure({ recall: { ...policy, connection_depth: 0 } })
+	expect((await recall()).candidates).toEqual([])
+	expect(await context.preview()).toContain(id)
 })
 
-it("shares folder records and durable files between Songya HTTP and Clara's MCP/query consumers", async () => {
+it("shares durable folder attachments between real Songya HTTP/MCP and Clara query reads", async () => {
 	const id = await save("John kept a written note.")
 	const bytes = "Mary's original letter.\nNo generated summary."
-	const uploadResponse = await fetch(
-		`${songyaWeb.url}/api/uploads/clara-file-receipt?scope=chat:user-1&filename=letter.txt`,
-		{
-			method: "PUT",
-			headers: { "Content-Type": "application/octet-stream" },
-			body: bytes,
-		},
-	)
-	expect(uploadResponse.ok).toBe(true)
-	const upload = (await uploadResponse.json()) as { upload: string }
-	const tool = <T>(name: string, args: Record<string, unknown>, key: string) =>
-		runWithUserContext("user-1", async () => {
-			const result = (await songyaWrite(settings, name, args, key)) as { data: T }
-			return result.data
-		})
-	const listing = await tool<{ revision: string }>("list_files", { id }, "clara-file-list")
-	const args = { id, revision: listing.revision, upload: upload.upload }
-	const attached = await tool<{ status: string; filename: string }>("attach_file", args, "clara-file-attach")
-	expect(attached).toMatchObject({ status: "committed", filename: "letter.txt" })
-	expect(await tool("attach_file", args, "clara-file-attach")).toEqual(attached)
-	const text = await tool<{ text: string }>("read_file", { id, filename: "letter.txt" }, "clara-file-read")
-	expect(text.text).toBe(bytes)
-	expect(await (await fetch(`${songyaWeb.url}/api/records/${id}/files/letter.txt`)).text()).toBe(bytes)
-	const result = await songyaQuery<{ record: { source: string; body: string } }>(settings, "read", { id })
-	expect(result.record.source).toBe(`memories/${id}/record.md`)
-	expect(result.record.body).toBe("John kept a written note.")
-	expect(readFileSync(join(root, "memory", "memories", id, "letter.txt"), "utf8")).toBe(bytes)
+	const response = await fetch(`${songya.url}/api/uploads/clara-file-receipt?scope=chat:user-1&filename=letter.txt`, {
+		method: "PUT",
+		headers: { "Content-Type": "application/octet-stream" },
+		body: bytes,
+	})
+	expect(response.ok).toBe(true)
+	const upload = (await response.json()) as { upload: string }
+	const client = new Client({ name: "clara-file-fixture", version: "1" })
+	try {
+		await client.connect(
+			new StdioClientTransport({ command: resolve(".bin/songya-mcp"), args: ["--store", store] }),
+		)
+		async function tool<T>(name: string, args: Record<string, unknown>, key: string): Promise<T> {
+			const result = await client.callTool({ name, arguments: args, _meta: { "songya/request-key": key } })
+			expect(result.isError, JSON.stringify(result)).not.toBe(true)
+			return (result.structuredContent as { data: T }).data
+		}
+		const { revision } = await tool<{ revision: string }>("list_files", { id }, "clara-file-list")
+		const args = { id, revision, upload: upload.upload }
+		const attached = await tool("attach_file", args, "clara-file-attach")
+		expect(attached).toMatchObject({ status: "committed", filename: "letter.txt" })
+		expect(await tool("attach_file", args, "clara-file-attach")).toEqual(attached)
+		expect(
+			(await tool<{ text: string }>("read_file", { id, filename: "letter.txt" }, "clara-file-read")).text,
+		).toBe(bytes)
+	} finally {
+		await client.close()
+	}
+	expect(await (await fetch(`${songya.url}/api/records/${id}/files/letter.txt`)).text()).toBe(bytes)
+	expect(await read(id)).toMatchObject({ source: `memories/${id}/record.md`, body: "John kept a written note." })
+	expect(readFileSync(join(store, "memories", id, "letter.txt"), "utf8")).toBe(bytes)
 })

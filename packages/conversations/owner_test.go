@@ -143,6 +143,23 @@ func TestOwnerGrantsFollowExecutionHostAndIgnoreDelayedUnlocks(t *testing.T) {
 	if len(arr(call("list", nil))) != 0 {
 		t.Fatal("delayed unlock defeated explicit lock")
 	}
+	for _, completion := range []*Object{New("failed", true), New("background", true)} {
+		pending := obj(call("begin", New("change", "unlock")))
+		call("finish", New("slot", pending.Get("slot"), "result", New("grant", true)).Merge(completion))
+		if len(arr(call("list", nil))) != 0 {
+			t.Fatal("failed/background unlock granted foreground access")
+		}
+	}
+	older := obj(call("begin", New("change", "private")))
+	newer = obj(call("begin", New("change", "unlock")))
+	call("finish", New("slot", newer.Get("slot"), "result", New("grant", true)))
+	call("finish", New("slot", older.Get("slot"), "result", New("grant", false), "background", true))
+	if len(arr(call("list", nil))) != 1 {
+		t.Fatal("older privacy confirmation revoked newer foreground grant")
+	}
+	if grants := owner.Call(New("op", "access", "command", "list", "userId", "another-user", "executionHost", "live-host"), nil); len(arr(grants.Get("value"))) != 0 {
+		t.Fatal("unlock grant crossed profiles")
+	}
 	first = obj(call("begin", New("change", "unlock")))
 	call("finish", New("slot", first.Get("slot"), "result", New("grant", true)))
 	previousHost := owner.Checkpoint()

@@ -2,6 +2,7 @@ package domains
 
 import (
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -53,5 +54,38 @@ func TestNativeInspectorRequiresPrimaryBrowserIdentityAndUsesNativeSettings(t *t
 	}
 	if w := request("GET", "/api/subconscious/sessions/missing/context?source=live", "", "user-1", "user-1"); w.Code != 400 {
 		t.Fatal("Read-only inspector admitted live reconstruction", w.Code, w.Body.String())
+	}
+}
+
+func TestNativeInspectorReturnsOnlyTheExactSavedPrivateRequest(t *testing.T) {
+	h, _ := nativeAutomationFixture(t)
+	seedThinkingChat(t, h, "clara", "thought", j.New("system", j.New("kind", "inner_thought", "ownerUserId", "clara"), "innerThought", j.New("status", "active", "source", j.New("userId", "user-1", "sessionId", "source"))), 1000)
+	request := func(suffix string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/subconscious/sessions/thought/context"+suffix, nil)
+		r = r.WithContext(WithBrowserUser(r.Context(), "user-1"))
+		w := httptest.NewRecorder()
+		if !h.Serve(w, r, "user-1", false) {
+			t.Fatal("Inspector context lost its native route")
+		}
+		return w
+	}
+	if w := request(""); w.Code != 200 || w.Body.String() != `{"snapshot":null}` {
+		t.Fatal("Missing context was reconstructed", w.Code, w.Body.String())
+	}
+	snapshot := j.New("source", "sent", "runId", "original-run", "requestIndex", 3, "request", j.New("model", "private-model", "messages", []any{j.New("role", "system", "content", "Exact private instructions α🐾")}))
+	fields := j.New("directory", filepath.Join(h.root, "users/clara/chats"), "sessionId", "thought", "command", "save", "snapshot", snapshot)
+	if _, err := h.contextSnapshot(t.Context(), fields); err != nil {
+		t.Fatal(err)
+	}
+	w := request("")
+	value, err := j.Decode(w.Body.Bytes())
+	if w.Code != 200 || err != nil || !j.DeepEqual(objectValue(value).Get("snapshot"), snapshot) {
+		t.Fatal("Saved request identity or body changed", w.Code, w.Body.String(), err)
+	}
+	for _, suffix := range []string{"?source=preview", "?source=live"} {
+		if w := request(suffix); w.Code != 400 {
+			t.Fatal("Read-only inspection generated a new request", w.Code, w.Body.String())
+		}
 	}
 }

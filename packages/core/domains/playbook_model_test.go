@@ -464,3 +464,43 @@ func TestNativePlaybookPromptStreamsAndRetainsDataOnlyOutcome(t *testing.T) {
 		t.Fatal("accepted prompt replay repeated headers or inference", err)
 	}
 }
+
+func TestNativePlaybookMissingToolIDsKeepDistinctAcceptedWrites(t *testing.T) {
+	var requests atomic.Int32
+	var path string
+	h := nativeQueueFixture(t, func(w http.ResponseWriter, _ *http.Request, input *j.Object) {
+		index := requests.Add(1)
+		delta := j.New("content", "Original missing-ID answer")
+		if index < 3 {
+			text := "x"
+			if index == 2 {
+				text = "y"
+			}
+			delta = j.New("tool_calls", []any{j.New("index", 0, "function", j.New("name", "write_file", "arguments", string(j.Encode(j.New("path", path, "content", text, "append", true)))))})
+		} else {
+			ids := []any{}
+			for _, value := range values(input.Get("messages")) {
+				message := objectValue(value)
+				if message.Get("role") == "tool" {
+					ids = append(ids, message.Get("tool_call_id"))
+				}
+			}
+			if len(ids) != 2 || ids[0] == ids[1] || ids[0] == "" || ids[1] == "" {
+				t.Error("fallback tool identities collided", ids)
+			}
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(j.New("choices", []any{j.New("index", 0, "delta", delta)})))
+	})
+	path = filepath.Join(h.root, "counter")
+	x, job, frame, effect := playbookModelFixture(t, h)
+	reply, err := x.nativePlaybookAgent(t.Context(), job, frame, effect, "missing-tool-ids")
+	value, failure := providerOutcome(reply)
+	data, readErr := os.ReadFile(path)
+	if err != nil || failure != nil || objectValue(value).Get("result") != "Original missing-ID answer" || readErr != nil || string(data) != "xy" || requests.Load() != 3 {
+		t.Fatal("missing IDs lost or repeated an accepted write", err, failure, string(j.Encode(reply)), string(data), readErr, requests.Load())
+	}
+	if err := x.releasePlaybookAgent(t.Context(), "user-1", frame); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
@@ -50,7 +51,7 @@ func TestModelReadNeedsNoTemporaryFilesAndRetainsMissingAssetCode(t *testing.T) 
 	}
 	q["id"] = "missing"
 	_, err = e.Process(context.Background(), q, nil, func(process.Event) bool { return true })
-	if !errors.Is(err, syscall.ENOENT) || !bytes.Contains(Reply(nil, err), []byte(`"errno":-2`)) {
+	if !errors.Is(err, syscall.ENOENT) || number(ErrorReply(err)["errno"]) != -2 {
 		t.Fatal("Missing asset no longer follows the model's unavailable-media path", err)
 	}
 }
@@ -141,7 +142,7 @@ func TestImageConverterFallbacks(t *testing.T) {
 			path, mime, err := p.normalize([]byte("input fixture"), "image/heif")
 			var unsupported *UnsupportedImageFormatError
 			if tc.fails {
-				if !errors.As(err, &unsupported) || !bytes.Contains(Reply(nil, err), []byte("UNSUPPORTED_IMAGE_FORMAT")) {
+				if !errors.As(err, &unsupported) || ErrorReply(err)["code"] != "UNSUPPORTED_IMAGE_FORMAT" {
 					t.Fatal(err)
 				}
 			} else {
@@ -308,5 +309,137 @@ func TestProducedFrameWaitsForOriginalSourceWithoutRepeatingCodec(t *testing.T) 
 	}
 	if data, err = os.ReadFile(count); err != nil || string(data) != "x" {
 		t.Fatalf("Accepted codec repeated: %q %v", data, err)
+	}
+}
+
+func processContractMedia(ctx context.Context, owner *Owner, q Record) (any, error) {
+	controls := make(chan process.Control, 1)
+	return owner.Process(ctx, q, controls, func(event process.Event) bool {
+		if event.Type == "started" {
+			controls <- process.Control{Type: "admit"}
+		}
+		return true
+	})
+}
+
+func TestProcessingSettlesOutputWhenSourceMetadataDisappears(t *testing.T) {
+	for _, kind := range []string{"extract-frame", "stitch-videos"} {
+		t.Run(kind, func(t *testing.T) {
+			ffmpeg, err := exec.LookPath("ffmpeg")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ffprobe, err := exec.LookPath("ffprobe")
+			if err != nil {
+				t.Fatal(err)
+			}
+			root, owner := t.TempDir(), NewOwner()
+			directory := filepath.Join(root, "assets")
+			for _, id := range []string{"clip-a", "clip-b"} {
+				data, err := os.ReadFile("testdata/processing/" + id + ".mp4")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := owner.Publish(directory, bytes.NewReader(data), Record{"id": id, "filename": id + ".mp4", "mimeType": "video/mp4"}, 1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ready, gate, codec, count := filepath.Join(root, "ready"), filepath.Join(root, "release"), filepath.Join(root, "codec"), filepath.Join(root, "count")
+			script := "#!/bin/sh\nprintf x >> '" + count + "'\nprintf ready > '" + ready + "'\nwhile [ ! -f '" + gate + "' ]; do sleep 0.01; done\nexec '" + ffmpeg + "' \"$@\"\n"
+			if err := os.WriteFile(codec, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			t.Cleanup(func() { _ = os.WriteFile(gate, []byte("continue"), 0600) })
+			q := Record{"op": kind, "id": "clip-a", "frame": "middle", "ids": []any{"clip-a", "clip-b"}, "includeAudio": false, "filename": "movie.mp4", "directory": directory, "owner": "user-1", "ffmpeg": codec, "ffprobe": ffprobe, "workspace": filepath.Join(os.TempDir(), "clara-media-"+filepath.Base(root))}
+			type outcome struct {
+				value any
+				err   error
+			}
+			finished := make(chan outcome, 1)
+			go func() { value, err := processContractMedia(ctx, owner, q); finished <- outcome{value, err} }()
+			for {
+				if _, err := os.Stat(ready); err == nil {
+					break
+				}
+				select {
+				case result := <-finished:
+					t.Fatal("codec ended before controlled publication", result)
+				case <-ctx.Done():
+					t.Fatal("codec did not start")
+				case <-time.After(time.Millisecond):
+				}
+			}
+			if err := os.Remove(filepath.Join(directory, "clip-a.meta.json")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(gate, []byte("continue"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case result := <-finished:
+				if result.err != nil {
+					t.Fatal(result.err)
+				}
+				id := text(result.value)
+				if kind == "stitch-videos" {
+					id = text(object(result.value)["asset_id"])
+				}
+				row, err := owner.Run(Record{"op": "get", "directory": directory, "id": id})
+				if err != nil || object(row) == nil {
+					t.Fatal("produced output unavailable", row, err)
+				}
+			case <-ctx.Done():
+				t.Fatal("produced output did not settle")
+			}
+			if _, err := os.Stat(filepath.Join(directory, "clip-a.mp4")); err != nil {
+				t.Fatal("original bytes removed", err)
+			}
+			if value, err := owner.Run(Record{"op": "get", "directory": directory, "id": "clip-a"}); err != nil || object(value) != nil {
+				t.Fatal("missing source metadata invented", value, err)
+			}
+			if raw, err := os.ReadFile(count); err != nil || string(raw) != "x" {
+				t.Fatal("codec repeated", string(raw), err)
+			}
+		})
+	}
+}
+
+func TestReusedSharedMovieKeepsItsActualOwnerWithoutEncoding(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, owner := t.TempDir(), NewOwner()
+	shared, own := filepath.Join(root, "clara/assets"), filepath.Join(root, "user-1/assets")
+	data, err := os.ReadFile("testdata/processing/clip-a.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Publish(shared, bytes.NewReader(data), Record{"id": "shared-clip", "filename": "shared.mp4", "mimeType": "video/mp4", "source": "tool", "provenance": Record{"tool": "generate_video"}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	q := Record{"op": "stitch-videos", "ids": []any{"shared-clip", "shared-clip"}, "includeAudio": false, "filename": "shared-movie.mp4", "directory": shared, "owner": "clara", "ffmpeg": ffmpeg, "ffprobe": ffprobe, "workspace": filepath.Join(os.TempDir(), "clara-media-"+filepath.Base(root))}
+	result, err := processContractMedia(t.Context(), owner, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := object(result)["asset_id"]
+	q["directory"], q["owner"], q["sharedDirectory"], q["sharedOwner"], q["ffmpeg"] = own, "user-1", shared, "clara", filepath.Join(root, "must-not-encode")
+	cached, err := processContractMedia(t.Context(), owner, q)
+	if err != nil || !reflect.DeepEqual(cached, result) {
+		t.Fatal("shared movie re-encoded or changed identity", cached, err)
+	}
+	row, err := owner.Run(Record{"op": "get", "directory": shared, "id": id})
+	if err != nil || object(row) == nil {
+		t.Fatal("shared result unavailable", row, err)
+	}
+	if row, err := owner.Run(Record{"op": "get", "directory": own, "id": id}); err != nil || object(row) != nil {
+		t.Fatal("shared result copied to requester", row, err)
 	}
 }

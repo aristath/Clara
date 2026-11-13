@@ -72,10 +72,7 @@ func (h *Handler) beginIsolatedTool(ctx context.Context, q *j.Object) *j.Object 
 	if route.Has("effectiveTemperature") {
 		input.Set("temperature", route.Get("effectiveTemperature"))
 	}
-	params, err := response.RunContext(ctx, j.New("op", "isolated-request", "args", []any{input}))
-	if err != nil {
-		return h.retainToolReply(ctx, q, fileReply(nil, err))
-	}
+	params := response.IsolatedRequest(input)
 	q.Set("isolatedRequest", j.New("kind", "model-completion", "client", route.Get("client"), "params", params, "options", j.New("maxRetries", 0)))
 	q.Set("stage", "isolated-ready")
 	return h.readyIsolatedTool(ctx, q)

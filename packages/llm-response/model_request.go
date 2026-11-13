@@ -1,18 +1,6 @@
 package response
 
-import (
-	"errors"
-
-	chatcontext "github.com/aristath/go-chat-context"
-)
-
-func contextValue(op string, args ...any) (any, error) {
-	reply := chatcontext.Run(New("op", op, "args", args))
-	if reply.Has("error") {
-		return nil, errors.New(text(reply.Get("error")))
-	}
-	return reply.Get("result"), nil
-}
+import chatcontext "github.com/aristath/go-chat-context"
 
 // BuildModelRequest is shared by the model invocation and context preview.
 // Capacity policy remains with the existing context package.
@@ -30,10 +18,9 @@ func BuildModelRequest(input *Object, tool bool, templates string) (*Object, err
 	} else if truth(effort) {
 		params.Set("reasoning_effort", effort)
 	}
-	budgetOp := "output-limit"
-	budgetArgs := []any{input.Get("maxTokens")}
+	reserved := chatcontext.OutputLimit(input.Get("maxTokens"))
 	if tool {
-		budgetOp, budgetArgs = "reserve", []any{input.Get("contextWindow"), input.Get("maxTokens")}
+		reserved = chatcontext.Reserve(input.Get("contextWindow"), input.Get("maxTokens"))
 	} else {
 		params.Set("stream_options", New("include_usage", true))
 		if truth(input.Get("newThought")) {
@@ -41,10 +28,6 @@ func BuildModelRequest(input *Object, tool bool, templates string) (*Object, err
 			params.Set("add_generation_prompt", true)
 			params.Set("chat_template_kwargs", New("enable_thinking", true, "preserve_thinking", true))
 		}
-	}
-	reserved, err := contextValue(budgetOp, budgetArgs...)
-	if err != nil {
-		return nil, err
 	}
 	params.Set("max_tokens", reserved)
 	// Tool requests apply templates at the HTTP boundary, as they always have.
@@ -80,13 +63,8 @@ func CompletionRequest(input *Object) *Object {
 	return params
 }
 
-func IsolatedRequest(input *Object) (*Object, error) {
-	params := CompletionRequest(input)
-	budget, err := contextValue("output-limit", input.Get("maxTokens"))
-	if err != nil {
-		return nil, err
-	}
-	return params.Merge(New("max_tokens", budget)), nil
+func IsolatedRequest(input *Object) *Object {
+	return CompletionRequest(input).Merge(New("max_tokens", chatcontext.OutputLimit(input.Get("maxTokens"))))
 }
 
 func SubconsciousRequest(input *Object) *Object {

@@ -180,9 +180,6 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return h.executionCall(ctx, input)
 	}
 
-	if input.Get("domain") == "chat-context" && input.Get("op") == "word-counts" {
-		return contextWordCounts(input)
-	}
 	if input.Get("domain") == "notification-runtime" {
 		return h.notificationLifecycle(ctx, stringValue(input.Get("command")))
 	}
@@ -364,11 +361,6 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 				reply.Set("conversation", h.conversations.Checkpoint())
 			}
 		}
-		if input.Get("domain") == "chat-context" {
-			reply.Set("conversation", h.conversations.Checkpoint())
-			reply.Set("agenda", h.agendaCheckpoint())
-			reply.Set("media", h.mediaCheckpoint())
-		}
 		if next, ok := reply.Get("next").(*j.Object); ok {
 			next.Set("source", identity)
 		}
@@ -401,16 +393,6 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 			q.Set("value", objectValue(loaded.Get("result")).Get("workspace"))
 		}
 		return workspace.Expand(q)
-	case "chat-context":
-		if err := h.observeMedia(input.Get("media")); err != nil {
-			return fileReply(nil, err)
-		}
-		if err := h.observeAgenda(input.Get("agenda")); err != nil {
-			return fileReply(nil, err)
-		}
-		h.conversations.Observe(objectValue(input.Get("conversation")))
-		h.conversations.BindHost(stringValue(input.Get("executionHost")))
-		return h.contextCall(ctx, user, input)
 	case "automation-tool":
 		return h.automationToolStep(ctx, user, input)
 	case "media":

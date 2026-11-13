@@ -163,7 +163,7 @@ func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *
 	objectValue(fields.Get("settings")).Set("songyaBaseUrl", server.URL)
 	path := filepath.Join(stringValue(fields.Get("directory")), "chat.md")
 	before, _ := os.ReadFile(path)
-	value, _, err := h.contextRecollections(context.Background(), "user-1", fields)
+	value, state, err := h.contextRecollections(context.Background(), "user-1", fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,6 +175,13 @@ func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *
 		t.Fatal(string(j.Encode(memory)))
 	}
 	originalValue := string(j.Encode(value))
+	checkpoint := h.conversations.Checkpoint()
+	h.Close()
+	replacement := New(h.root, h.appRoot, "user-1", nil)
+	t.Cleanup(replacement.Close)
+	replacement.conversations.Observe(checkpoint)
+	h = replacement
+	fields.Set("recallState", state)
 	for _, failure := range []int32{1, 2} {
 		mode.Store(failure)
 		value, state, recallErr := h.contextRecollections(context.Background(), "user-1", fields)
@@ -191,6 +198,21 @@ func TestContextRecallUsesCurrentSourcesAndRecoversWithoutChangingTranscript(t *
 	if err != nil || !strings.Contains(string(j.Encode(value)), "Fresh Second source") {
 		t.Fatal("retained memory disappeared when its source left recent history", value, err)
 	}
+	chat, err := h.contextDocument(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloned, _ := j.Decode(j.Encode(chat))
+	chat = objectValue(cloned)
+	objectValue(values(chat.Get("messages"))[1]).Set("content", j.New("version", float64(3), "parts", []any{j.New("type", "text", "text", "A different subject")}))
+	if reply := h.conversations.Call(j.New("op", "write", "directory", fields.Get("directory"), "chat", chat), nil); reply.Get("error") != nil {
+		t.Fatal(string(j.Encode(reply)))
+	}
+	value, _, err = h.contextRecollections(t.Context(), "user-1", fields)
+	if err != nil || strings.Contains(string(j.Encode(value)), "Fresh Second source") {
+		t.Fatal("provider outage retained evidence for an edited source", value, err)
+	}
+
 }
 
 func TestContextRecallDiscardsEditedSourcesAfterProviderReturns(t *testing.T) {

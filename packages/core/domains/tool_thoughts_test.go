@@ -3,6 +3,7 @@ package domains
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -210,5 +211,53 @@ func TestThoughtCreationReconcilesLostReceiptWithoutRereadingRemovedSource(t *te
 	}
 	if _, err := os.Stat(origin); !os.IsNotExist(err) {
 		t.Fatal("Source absence was overwritten", err)
+	}
+}
+
+func TestThoughtAdmissionValidatesCanonicalArgumentsBeforeCreatingPrivateWork(t *testing.T) {
+	for _, row := range []struct {
+		name, user string
+		args       any
+		valid      bool
+	}{
+		{"decoded", "user-1", j.New("content", "Exact thought"), true},
+		{"encoded", "user-1", `{"content":"Exact thought"}`, true},
+		{"broken", "user-1", "{broken", false}, {"null", "user-1", "null", false}, {"array", "user-1", "[]", false}, {"text", "user-1", `"text"`, false},
+		{"changed", "user-1", `{"content":"changed thought"}`, false}, {"foreign", "other", j.New("content", "Exact thought"), false},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("Thought admission generated inference") })
+			thinkingWakeFixture(h)
+			fields := seedThoughtSource(t, h.root, "Exact thought")
+			if row.user != "user-1" {
+				seedThinkingChat(t, h, row.user, "origin", j.New(), 1000)
+			}
+			directory := filepath.Join(h.root, "users/user-1/chats")
+			stored, err := conversations.Read(directory, "origin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			chat := objectValue(stored.Get("chat"))
+			message := objectValue(values(chat.Get("messages"))[0])
+			content := conversations.NormalizeContent(message.Get("content"))
+			objectValue(values(content.Get("parts"))[0]).Set("args", row.args)
+			message.Set("content", content)
+			if _, err := conversations.Write(directory, chat, false, "", stringValue(stored.Get("fingerprint"))); err != nil {
+				t.Fatal(err)
+			}
+			reply := invokeUntilCompleted(t, h, t.Context(), row.user, "inner_thought_start", j.New("content", "Exact thought"), fields)
+			private := filepath.Join(h.root, "users/clara/chats")
+			files, err := conversations.Files(private)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if row.valid {
+				if reply.Has("error") || len(files) != 1 {
+					t.Fatal("Equivalent canonical arguments lost accepted intent", reply, len(files))
+				}
+			} else if !reply.Has("error") || len(files) != 0 {
+				t.Fatal("Changed/damaged/foreign source created private work", reply, len(files))
+			}
+		})
 	}
 }

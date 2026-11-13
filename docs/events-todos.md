@@ -5,7 +5,7 @@ semantic memories, automation rules, or Android-only provider records.
 
 ## Events
 
-[events/store.ts](../src/lib/server/events/store.ts) owns per-event JSON files
+[The Go event store](../packages/calendar/store/store.go) owns per-event JSON files
 under `~/.clara/shared/events/`, grouped by stable numeric ID range.
 See [event storage](event-storage.md) for the layout, recovery.
 An event has canonical local date/time parts in Clara’s application timezone,
@@ -139,8 +139,7 @@ semantics, paging, configuration, and the independent Go package.
 
 ## Todos
 
-[todos/store.ts](../src/lib/server/todos/store.ts) delegates to the
-[Go todos package](../packages/todos/README.md), which owns shared per-task JSON files
+[The Go todos package](../packages/todos/README.md) owns shared per-task JSON files
 under `~/.clara/shared/todos/`. Unarchived tasks live in `active/<id>.json`;
 archived tasks live in `archived/<UTC-archive-year>/<id>.json`. Completion does
 not archive a task. IDs remain stable when moving between directories.

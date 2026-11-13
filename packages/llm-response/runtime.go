@@ -1,12 +1,10 @@
 package response
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	j "github.com/aristath/go-storage/jsonvalue"
-	"io"
 	"math"
 	"net/http"
 	"regexp"
@@ -349,80 +347,4 @@ func (g *requestGuard) watch(ctx context.Context, cancel context.CancelCauseFunc
 		}
 	}()
 	return func() { close(stop); <-ended }
-}
-
-// ServeRequest is a private request/ack pipe, not a restartable work queue.
-func ServeRequest(ctx context.Context, input io.Reader, output io.Writer) error {
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	lines := make(chan *Object)
-	go func() {
-		defer close(lines)
-		reader := bufio.NewReader(input)
-		for {
-			line, err := reader.ReadBytes('\n')
-			if len(line) > 0 {
-				value, failure := j.Decode(line)
-				if failure != nil {
-					cancel(failure)
-					return
-				}
-				select {
-				case lines <- obj(value):
-				case <-ctx.Done():
-					return
-				}
-			}
-			if err != nil {
-				cancel(io.ErrUnexpectedEOF)
-				return
-			}
-		}
-	}()
-	var initial *Object
-	select {
-	case initial = <-lines:
-		if initial == nil {
-			return errors.New("Native model request is missing")
-		}
-	case <-ctx.Done():
-		return context.Cause(ctx)
-	}
-	emit := func(event *Object) error {
-		_, err := output.Write(append(j.Encode(event), '\n'))
-		if err != nil {
-			cancel(err)
-		}
-		return err
-	}
-	callback := func(event *Object) (*Object, error) {
-		if err := emit(event); err != nil {
-			return nil, err
-		}
-		select {
-		case ack, ok := <-lines:
-			if !ok {
-				return nil, io.ErrUnexpectedEOF
-			}
-			if ack.Get("type") != "ack" {
-				return nil, errors.New("Expected model callback acknowledgement")
-			}
-			return ack, nil
-		case <-ctx.Done():
-			return nil, context.Cause(ctx)
-		}
-	}
-	run := Execute
-	switch initial.Get("mode") {
-	case "completion":
-		run = ExecuteCompletion
-	case "agent":
-		run = ExecuteAgent
-	case "chat":
-		run = ExecuteChat
-	}
-	if err := run(ctx, initial, emit, callback); err != nil {
-		return emit(New("type", "error", "error", errorValue(err)))
-	}
-	return emit(New("type", "done"))
 }

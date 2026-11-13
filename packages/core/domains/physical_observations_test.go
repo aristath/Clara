@@ -115,3 +115,79 @@ func TestPhysicalAuthenticationObservationsKeepPositiveGuards(t *testing.T) {
 		t.Fatal("authentication contexts shared a source guard")
 	}
 }
+
+func TestPhysicalObservationsKeepPositiveChildrenAndCanonicalDefinitionDeletions(t *testing.T) {
+	observations := newPhysicalObservations()
+	root := j.New("path", "/retained", "id", "original-root")
+	shared := j.New("path", "/retained/shared", "id", "original-shared")
+	observations.observe(j.New("source", root))
+	observations.observe(j.New("source", root.Copy().Merge(j.New("shared", shared, "phoneLink", true))))
+	observations.observe(j.New("source", root))
+	observations.observe(j.New("source", root.Copy().Merge(j.New("shared", shared.Copy().Merge(j.New("id", "replacement"))))))
+	if actual := observations.observe(nil).Get("source"); !j.DeepEqual(actual, root.Copy().Merge(j.New("shared", shared, "phoneLink", true))) {
+		t.Fatal("Delayed root observations replaced positive children", string(j.Encode(actual)))
+	}
+	before := j.New("owner", "definitions:100:original", "version", float64(3), "roots", j.New("copied", j.New("files", []any{"tools.json"})))
+	deleted := before.Copy().Merge(j.New("version", float64(4), "roots", j.New("copied", j.New("files", []any{}))))
+	for _, incoming := range []*j.Object{before, deleted, before} {
+		observations.observe(j.New("definitionSources", incoming))
+	}
+	if actual := observations.observe(nil).Get("definitionSources"); !j.DeepEqual(actual, deleted) {
+		t.Fatal("Delayed observations resurrected a deleted definition file", string(j.Encode(actual)))
+	}
+	restored := deleted.Copy().Merge(j.New("owner", "definitions:200:replacement", "version", float64(1)))
+	observations.observe(j.New("definitionSources", restored))
+	observations.observe(j.New("definitionSources", before.Copy().Merge(j.New("version", float64(99)))))
+	if actual := observations.observe(nil).Get("definitionSources"); !j.DeepEqual(actual, restored) {
+		t.Fatal("An older owner replaced the restored definition inventory", string(j.Encode(actual)))
+	}
+}
+
+func TestPhysicalObservationsRetainReturnedModelRepliesUntilTheNextOperation(t *testing.T) {
+	observations := newPhysicalObservations()
+	registration := j.New("domain", "tool-invoke", "callId", "run:model", "nativeModel", j.New("operation", "model:1"))
+	returned := registration.Copy().Merge(j.New("nativeModel", j.New("operation", "model:1", "reply", j.New("status", "done", "value", j.New("content", "Accepted answer")))))
+	observations.observe(j.New("pending", returned))
+	for _, pending := range []*j.Object{registration, j.New("domain", "tool-invoke", "callId", "run:model")} {
+		observations.observe(j.New("pending", pending))
+		if actual := values(observations.observe(j.New("lookupCall", "run:model")).Get("active")); len(actual) != 1 || !j.DeepEqual(actual[0], returned) {
+			t.Fatal("Delayed registration discarded a returned model reply", string(j.Encode(actual)))
+		}
+	}
+	next := registration.Copy().Merge(j.New("nativeModel", j.New("operation", "model:2")))
+	observations.observe(j.New("pending", next))
+	if actual := values(observations.observe(j.New("lookupCall", "run:model")).Get("active")); len(actual) != 1 || !j.DeepEqual(actual[0], next) {
+		t.Fatal("A returned reply blocked the next model operation", string(j.Encode(actual)))
+	}
+	completed := next.Copy().Merge(j.New("completed", j.New("error", "Original uncertain exchange", "outcomeUnknown", true)))
+	observations.observe(j.New("pending", completed))
+	observations.observe(j.New("pending", returned))
+	if actual := values(observations.observe(j.New("lookupCall", "run:model")).Get("active")); len(actual) != 1 || !j.DeepEqual(actual[0], completed) {
+		t.Fatal("A stale reply replaced the final uncertain outcome", string(j.Encode(actual)))
+	}
+	terminal := completed.Copy().Merge(j.New("stage", "workflow-result", "completed", j.New("result", "Retained final output")))
+	observations.observe(j.New("pending", terminal))
+	if actual := values(observations.observe(j.New("lookupCall", "run:model")).Get("active")); len(actual) != 1 || !j.DeepEqual(actual[0], terminal) {
+		t.Fatal("Final workflow publication could not advance its accepted reply", string(j.Encode(actual)))
+	}
+	observations.observe(j.New("settled", "run:model"))
+	if actual := values(observations.observe(nil).Get("active")); len(actual) != 0 {
+		t.Fatal("Settled invocation was retained", string(j.Encode(actual)))
+	}
+}
+
+func TestPhysicalLiveRunObservationsAreOrderedAndScopedToTheirProfile(t *testing.T) {
+	observations := newPhysicalObservations()
+	earlier := j.New("id", "same-run", "userId", "user-1", "version", float64(3), "pendingMessageEvents", []any{j.New("type", "text", "text", "saved")})
+	completed := earlier.Copy().Merge(j.New("version", float64(4), "status", "done", "pendingMessageEvents", []any{}))
+	other := earlier.Copy().Merge(j.New("userId", "other", "version", float64(1)))
+	for _, live := range []*j.Object{earlier, completed, other, earlier} {
+		observations.observe(j.New("liveRun", live))
+	}
+	if actual := observations.observe(nil).Get("liveRuns"); !j.DeepEqual(actual, []any{completed, other}) {
+		t.Fatal("Live run observations lost profile isolation or terminal ordering", string(j.Encode(actual)))
+	}
+	if observations.observe(j.New("lookupCall", "unrelated")).Has("liveRuns") {
+		t.Fatal("An invocation lookup copied unrelated live runs")
+	}
+}

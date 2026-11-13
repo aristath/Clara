@@ -19,7 +19,7 @@ import (
 
 const modelIdleTimeout = 30 * time.Minute
 
-// Each request pipe owns its connections. Closing it cannot replay a request.
+// Each native request owns its connections. Cancellation cannot replay it.
 type ModelClient struct {
 	BaseURL, APIKey, Priority string
 	HTTP                      *http.Client

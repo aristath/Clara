@@ -189,9 +189,10 @@ func TestNativeImageRenderPublishesOriginalInvocationAndFrozenMetadata(t *testin
 	}
 	// Re-read canonical JSON rather than relying on the publication cache's
 	// in-memory Go map type. Recovery must also work after Core replacement.
-	if _, err := f.x.handler.media.Run(media.Record{"op": "close", "directory": filepath.Join(f.x.handler.root, "users", "user-1", "assets")}); err != nil {
-		t.Fatal(err)
-	}
+	checkpoint, records := f.x.handler.media.Checkpoint(), f.x.handler.media.RecordObservations()
+	f.x.handler.media = media.NewOwner()
+	f.x.handler.media.Observe(checkpoint)
+	f.x.handler.media.ObserveRecords(records)
 	second := f.render(t)
 	if second.Get("ok") != true || objectValue(second.Get("data")).Get("asset_id") != objectValue(result.Get("data")).Get("asset_id") || f.processes != 1 || f.displays != 1 {
 		t.Fatal("Saved publication was not reused", string(j.Encode(second)), f.processes, f.displays)

@@ -11,59 +11,12 @@ import (
 	"strings"
 
 	media "github.com/aristath/go-media"
-	storage "github.com/aristath/go-storage"
-	j "github.com/aristath/go-storage/jsonvalue"
 )
-
-// Retained display/audio execution hosts authorize their files before using
-// this owner-only reader. Streaming policy is shared with public media routes.
-func (h *Handler) mediaFileHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		jsonResponse(w, 405, j.New("message", "Method not allowed"))
-		return
-	}
-	input, err := body(r)
-	if err == nil {
-		asset, _ := plainMedia(input.Get("asset")).(media.Record)
-		if scope, ok := plainMedia(input.Get("scope")).(media.Record); ok && stringValue(asset["id"]) != "" {
-			var source *media.Source
-			source, err = h.media.OpenSource(scope, stringValue(asset["id"]))
-			if err == nil && source == nil {
-				err = failure{404, "Asset file not found"}
-			}
-			if err == nil {
-				defer source.Close()
-				err = streamMediaFile(w, r, asset, source.File, input.Get("download") == true)
-			}
-		} else {
-			err = streamMedia(w, r, asset, stringValue(input.Get("path")), input.Get("download") == true)
-		}
-	}
-	if err != nil {
-		status, message := 500, "Internal Server Error"
-		if failure, ok := err.(failure); ok {
-			status, message = failure.status, failure.message
-		}
-		jsonResponse(w, status, j.New("message", message))
-	}
-}
 
 var mediaRange = regexp.MustCompile(`^bytes=(\d*)-(\d*)$`)
 
 // Keep the existing single-range contract; ServeContent also accepts multipart
 // ranges and conditional requests that this API has never supported.
-func streamMedia(w http.ResponseWriter, r *http.Request, asset media.Record, path string, download bool) error {
-	file, err := storage.Open(path)
-	if os.IsNotExist(err) {
-		return failure{404, "Asset file not found"}
-	}
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	return streamMediaFile(w, r, asset, file, download)
-}
-
 func streamMediaFile(w http.ResponseWriter, r *http.Request, asset media.Record, file *os.File, download bool) error {
 	info, err := file.Stat()
 	if err != nil {

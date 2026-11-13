@@ -202,14 +202,3 @@ func Run(q *j.Object) *j.Object {
 	}
 	return reply
 }
-func Handle(input []byte) []byte {
-	envelope, err := j.Decode(input)
-	if err != nil {
-		return j.Encode(j.New("id", nil, "reply", j.New("value", j.New("error", "Invalid authentication request"))))
-	}
-	e := object(envelope)
-	if e == nil || object(e.Get("request")) == nil {
-		return j.Encode(j.New("id", e.Get("id"), "reply", j.New("value", j.New("error", "Invalid authentication request"))))
-	}
-	return j.Encode(j.New("id", e.Get("id"), "reply", j.New("value", Run(object(e.Get("request"))))))
-}

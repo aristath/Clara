@@ -20,7 +20,9 @@ for (const directory of modules) {
 	if (!existsSync(join(cwd, "go.mod"))) continue
 	console.log(`Checking Go module: ${directory}`)
 	for (const args of [
-		["test", "-race", "./..."],
+		// Native Core fixtures launch nested processes; bound fixture parents,
+		// while preserving concurrency exercised inside each application.
+		["test", "-race", ...(directory === "packages/core" ? ["-parallel=4"] : []), "./..."],
 		["vet", "./..."],
 	]) {
 		const result = spawnSync("go", args, { cwd, stdio: "inherit" })

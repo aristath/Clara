@@ -3,7 +3,6 @@ package media
 import (
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"syscall"
 )
@@ -25,54 +24,12 @@ func (e *Engine) Run(q Record) (any, error) {
 	switch op {
 	case "archive-list", "archive-get", "archive-prepare-update", "archive-publish-update", "archive-prepare-delete", "archive-delete":
 		return e.archive(q)
-	case "upload-options":
-		data, err := base64.StdEncoding.DecodeString(text(q["data"]))
-		if err != nil {
-			return nil, err
-		}
-		options := UploadOptions(data, text(q["filename"]), text(q["mimeType"]), text(q["source"]), text(q["id"]))
-		return Record{"options": options, "convert": convertible(text(options["mimeType"]))}, nil
-	case "preset-asset":
-		return PresetAsset(object(q["preset"])), nil
-	case "preset-details":
-		return PresetDetails(object(q["preset"]), text(q["path"]))
-	case "preset-library-details":
-		return PresetLibraryDetails(object(q["preset"])), nil
 	case "asset", "asset-path", "asset-file", "asset-provenance", "asset-sha", "asset-details", "library-details", "asset-update":
 		return e.Asset(q)
 	case "asset-list":
 		return e.Assets(q)
 	case "library-page":
 		return e.LibraryPage(q)
-	case "asset-projection":
-		return AssetFromRecord(object(q["record"]), boolean(q["shared"])), nil
-	case "requested-prompt":
-		return RequestedPrompt(object(q["provenance"])), nil
-	case "recorded-adapters":
-		return RecordedAdapters(object(q["provenance"])), nil
-	case "validate-update":
-		return ValidateUpdate(q["value"])
-	case "regeneration-input":
-		return RegenerationInput(text(q["mimeType"]), object(q["provenance"]))
-	case "can-regenerate":
-		_, err := RegenerationInput(text(q["mimeType"]), object(q["provenance"]))
-		return err == nil, nil
-	case "video-config":
-		return Record{"models": cloneRecord(videoModels), "options": append([]string{}, wanOptions...)}, nil
-	case "model-image-conversion":
-		return convertible(text(q["mimeType"])), nil
-	case "safe-name":
-		return SafeName(text(q["value"])), nil
-	case "filename":
-		return Filename(q["value"])
-	case "labels":
-		return Labels(q["value"], text(q["field"]))
-	case "facts":
-		data, err := base64.StdEncoding.DecodeString(text(q["data"]))
-		if err != nil {
-			return nil, err
-		}
-		return Record{"mimeType": Sniff(data), "dimensions": Dimensions(data, text(q["mimeType"]))}, nil
 	case "visible":
 		if value, exists := q["id"]; exists && !SafeName(text(value)) {
 			return []VisibleRecord{}, nil
@@ -99,71 +56,43 @@ func (e *Engine) Run(q Record) (any, error) {
 		return c.Get(id)
 	case "update":
 		return c.Update(id, object(q["patch"]))
-	case "invalidate":
-		c.dirty = true
-		return nil, nil
-	case "close":
-		delete(e.catalogs, c.Directory)
-		return nil, nil
-	case "reuse", "reuse-asset":
-		opts := object(q["options"])
+	case "reuse-asset":
 		data, err := base64.StdEncoding.DecodeString(text(q["data"]))
 		if err != nil {
 			return nil, err
 		}
-		value, err := c.Reuse(data, opts, text(q["sourcePath"]), now)
-		if op == "reuse-asset" && err == nil {
-			return AssetFromRecord(value, false), nil
+		value, err := c.Reuse(data, object(q["options"]), text(q["sourcePath"]), now)
+		if err != nil {
+			return nil, err
 		}
-		return value, err
+		return AssetFromRecord(value, false), nil
 	default:
 		return e.deletionRequest(q)
 	}
 }
-func Reply(value any, err error) []byte {
-	reply := Record{"value": value}
-	if err != nil {
-		reply = Record{"error": err.Error()}
-		var published *PublishedError
-		if errors.As(err, &published) {
-			reply["published"] = true
-			reply["error"] = published.Cause.Error()
-		}
-		var errno syscall.Errno
-		if errors.As(err, &errno) {
-			reply["errno"] = -int(errno)
-		}
-		if errors.Is(err, ErrInUse) {
-			reply["code"] = "MEDIA_IN_USE"
-		}
-		var unsupported *UnsupportedImageFormatError
-		if errors.As(err, &unsupported) {
-			reply["code"] = "UNSUPPORTED_IMAGE_FORMAT"
-		}
-		var missing *AssetNotFoundError
-		if errors.As(err, &missing) {
-			reply["code"] = "ASSET_NOT_FOUND"
-		}
+
+// ErrorReply preserves native media failure facts for the application's replies.
+func ErrorReply(err error) Record {
+	reply := Record{"error": err.Error()}
+	var published *PublishedError
+	if errors.As(err, &published) {
+		reply["published"] = true
+		reply["error"] = published.Cause.Error()
 	}
-	data, e := encode(reply)
-	if e != nil {
-		return []byte(fmt.Sprintf(`{"error":%q}`, e.Error()))
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		reply["errno"] = -int(errno)
 	}
-	return data
-}
-func (e *Engine) Request(input []byte) (output []byte) {
-	defer func() {
-		if p := recover(); p != nil {
-			output = Reply(nil, fmt.Errorf("%v", p))
-		}
-	}()
-	var q Record
-	if err := decode(input, &q); err != nil {
-		return Reply(nil, err)
+	if errors.Is(err, ErrInUse) {
+		reply["code"] = "MEDIA_IN_USE"
 	}
-	if q == nil {
-		return Reply(nil, errors.New("Expected media request"))
+	var unsupported *UnsupportedImageFormatError
+	if errors.As(err, &unsupported) {
+		reply["code"] = "UNSUPPORTED_IMAGE_FORMAT"
 	}
-	value, err := e.Run(q)
-	return Reply(value, err)
+	var missing *AssetNotFoundError
+	if errors.As(err, &missing) {
+		reply["code"] = "ASSET_NOT_FOUND"
+	}
+	return reply
 }

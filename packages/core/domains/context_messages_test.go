@@ -24,6 +24,21 @@ func contextApp(t *testing.T) string {
 	return path
 }
 
+// Editable fixture data must never share the checkout's runtime configuration.
+func editableContextApp(t *testing.T) string {
+	t.Helper()
+	root, source := t.TempDir(), contextApp(t)
+	if err := os.CopyFS(filepath.Join(root, "data"), os.DirFS(filepath.Join(source, "data"))); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"scripts", ".bin"} {
+		if err := os.Symlink(filepath.Join(source, name), filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
 func TestContextMaterializationUsesSingleMediaOwnerAndKeepsPlanningIOFree(t *testing.T) {
 	root := t.TempDir()
 	h := New(root, contextApp(t), "user-1", nil)
@@ -127,4 +142,69 @@ func fixtureContextTemplate(t *testing.T, header string) string {
 		text += "{{#" + key + "}}" + stringValue(formats.Get(key)) + "{{/" + key + "}}"
 	}
 	return text
+}
+
+func TestVisualToolAttachmentsAndHistoryKeepTemporalMIMEPlanningAndProfileIsolation(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	directory := filepath.Join(h.root, "users/user-1/assets")
+	for _, row := range []struct{ id, mime, wire string }{{"movie", "video/mp4", "video_url"}, {"animation", "image/gif", "video_url"}, {"picture", "image/png", "image_url"}, {"sound", "audio/wav", ""}} {
+		if _, err := h.media.Publish(directory, strings.NewReader("media bytes"), media.Record{"id": row.id, "filename": row.id, "mimeType": row.mime, "source": "tool"}, 1); err != nil {
+			t.Fatal(err)
+		}
+		projected, err := h.projectContextMessage(t.Context(), "user-1", j.New("toolMedia", true, "parts", []any{j.New("assetId", row.id)}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		messages := values(projected.Get("messages"))
+		wire := string(j.Encode(messages))
+		if row.wire == "" {
+			if len(messages) != 0 {
+				t.Fatal("audio entered visual observations", wire)
+			}
+			continue
+		}
+		if len(messages) != 1 || !strings.Contains(wire, `"type":"`+row.wire+`"`) || !strings.Contains(wire, "data:"+row.mime+";base64,"+base64.StdEncoding.EncodeToString([]byte("media bytes"))) {
+			t.Fatal("visual MIME or pixels changed", wire)
+		}
+		if row.wire == "video_url" {
+			if chatcontext.Estimate(messages, nil, "messages") < 32768 {
+				t.Fatal("temporal input lost its budget")
+			}
+			result := mediaToolResult(t, h, "user-1", "view_video", j.New("asset_id", row.id))
+			if result.Get("ok") != true || objectValue(values(result.Get("attachments"))[0]).Get("assetId") != row.id {
+				t.Fatal("saved animation lost attachment", string(j.Encode(result)))
+			}
+		}
+	}
+	for _, sample := range []struct{ user, id string }{{"user-1", "picture"}, {"user-2", "movie"}} {
+		if reply := invokeUntilCompleted(t, h, t.Context(), sample.user, "view_video", j.New("asset_id", sample.id), j.New("callId", uuid())); !reply.Has("error") {
+			t.Fatal("still or foreign image accepted as owned animation", string(j.Encode(reply)))
+		}
+	}
+	message := j.New("role", "assistant", "content", j.New("version", 2, "parts", []any{j.New("type", "tool_call", "id", "generate", "name", "generate_video", "args", j.New("prompt", "An animation")), j.New("type", "tool_result", "id", "generate", "name", "generate_video", "result", "Saved"), j.New("type", "video", "assetId", "movie", "filename", "movie.mp4", "mimeType", "video/mp4", "source", "tool")}))
+	for _, planning := range []bool{true, false} {
+		projected, err := h.projectContextMessage(t.Context(), "user-1", j.New("message", message, "planning", planning, "supportsTools", true))
+		wire := string(j.Encode(projected))
+		if err != nil || !strings.Contains(wire, `"video_url"`) || !strings.Contains(wire, "generate") {
+			t.Fatal("saved video or accepted tool history lost", wire, err)
+		}
+		if planning && strings.Contains(wire, "data:video") {
+			t.Fatal("planning read video bytes", wire)
+		}
+	}
+	path, err := h.mediaRun(t.Context(), "user-1", "asset-path", media.Record{"id": "movie"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{stringValue(path), filepath.Join(directory, "movie.meta.json")} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	projected, err := h.projectContextMessage(t.Context(), "user-1", j.New("message", message, "supportsTools", true))
+	wire := string(j.Encode(projected))
+	if err != nil || !strings.Contains(wire, "no longer available") || strings.Contains(wire, `"video_url"`) {
+		t.Fatal("deleted video stayed in visual history", wire, err)
+	}
 }

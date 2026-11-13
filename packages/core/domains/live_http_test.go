@@ -73,6 +73,12 @@ func TestNativeLiveHTTPReplaysCanonicalEventsAndDisconnectDoesNotCancel(t *testi
 	if line, err := reader.ReadString('\n'); err != nil || line != "\n" {
 		t.Fatal("initial liveness missing", line, err)
 	}
+	if line, err := reader.ReadString('\n'); err != nil || line != "\n" {
+		t.Fatal("quiet transport heartbeat missing", line, err)
+	}
+	if state, err := h.liveRuns.Snapshot("user-1", "run"); err != nil || len(values(state.Get("streamEvents"))) != 0 {
+		t.Fatal("transport heartbeat entered retained model output", state, err)
+	}
 	response.Body.Close()
 	state, err := h.liveRuns.Snapshot("user-1", "run")
 	if err != nil || state.Get("aborted") == true || state.Get("status") != "running" {

@@ -1,7 +1,7 @@
 # Storage and data ownership
 
 The data root is `~/.clara`, derived from the process owner's home in
-[paths.ts](../src/lib/server/core/paths.ts). `@/` always expands to it.
+[native root resolution](../packages/core/cmd/core/main.go). `@/` always expands to it.
 The user's `workspace` preference does not redirect databases or Clara Files.
 The checkout/resource root is resolved from the running application.
 

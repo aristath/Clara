@@ -1,133 +1,133 @@
-import { createServer, request as httpRequest } from "node:http"
+import { createServer, request } from "node:http"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import {
-	constants,
-	cpSync,
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { isAbsolute, join, relative, resolve } from "node:path"
+import { join, resolve } from "node:path"
+import { encodeGoValues, decodeGoValues, type SpecialNumber } from "../lib/server/core/go-values"
 
-export async function startCoreTestOwner(createProcess: typeof spawn = spawn, nativeRoot?: string) {
+// Ordinary async fixture HTTP. No worker, synchronous bridge, continuation
+// evaluator, retry or application state lives in this client.
+export function fixtureRequest<T>(socketPath: string, path: string, value: Record<string, unknown>): Promise<T> {
+	return new Promise((resolve, reject) => {
+		const body = JSON.stringify(encodeGoValues(value))
+		const call = request(
+			{
+				socketPath,
+				path,
+				method: "POST",
+				headers: { "content-type": "application/json", "x-clara-proxy-owner": "1" },
+			},
+			(response) => {
+				const chunks: Uint8Array[] = []
+				response.on("data", (chunk: Uint8Array) => chunks.push(Buffer.from(chunk)))
+				response.on("error", reject)
+				response.on("end", () => {
+					try {
+						const reply = decodeGoValues(JSON.parse(Buffer.concat(chunks).toString())) as {
+							value: T & { numbers?: SpecialNumber[] }
+							error?: string
+						}
+						if (response.statusCode !== 200 || reply.error !== undefined || !Object.hasOwn(reply, "value"))
+							throw new Error(
+								reply.error ??
+									`Fixture owner unavailable (${response.statusCode}); request was not replayed`,
+							)
+						resolve(
+							reply.value && typeof reply.value === "object" ? decodeGoValues(reply.value) : reply.value,
+						)
+					} catch (error) {
+						reject(error instanceof Error ? error : new Error(String(error)))
+					}
+				})
+			},
+		)
+		call.on("error", reject)
+		call.end(body)
+	})
+}
+
+let current: { effects<T>(action: string, args?: unknown, user?: string): Promise<T> } | undefined
+export function fixtureEffect<T>(action: string, args?: unknown, user = "user-1"): Promise<T> {
+	if (!current) throw new Error("Start the disposable native fixture first")
+	return current.effects<T>(action, args, user)
+}
+
+/** The retained native process survives actual Core loss in browser tests. */
+export async function startCoreTestOwner(nativeRoot: string) {
 	const directory = mkdtempSync(join(tmpdir(), "clara-core-owner-fixture-"))
-	const socketPath = join(directory, "owner.sock")
-	const effectSocket = join(directory, "effects.sock")
-	const nativeSocketPath = nativeRoot ? join(nativeRoot, "execution.sock") : join(directory, "native.sock")
-	const roots = new Map<string, { appRoot: string; effectSocket?: string }>()
+	const socketPath = join(nativeRoot, "execution.sock"),
+		effectSocket = join(directory, "effects.sock")
 	const effects = createServer((incoming, outgoing) => {
 		void (async () => {
-			try {
-				const chunks: Buffer[] = []
-				for await (const chunk of incoming as AsyncIterable<Buffer | string>)
-					chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk)
-				const input = JSON.parse(Buffer.concat(chunks).toString()) as {
-					action: string
-					userId: string
-					args?: Record<string, unknown>
-				}
-				let response: Response
-				if (
-					input.action === "domainObservations" ||
-					input.action === "jobProvider" ||
-					(input.action === "contextProvider" && input.args?.provider === "playbook-transport")
-				) {
-					const { nativeObservation } = await import("./native-observation-test-support")
-					const { nativePlaybookTransport } = await import("./native-playbook-test-support")
-					const { executionEffectAsync } = await import("../lib/server/core/execution-client")
-					const { runWithUserContext } = await import("../lib/server/core/users")
-					const { decodeGoValues, encodeGoValues } = await import("../lib/server/core/go-values")
-					decodeGoValues(input)
-					response = Response.json(
-						encodeGoValues({
-							value: await runWithUserContext(input.userId, () =>
-								input.action === "domainObservations"
-									? nativeObservation(input.args)
-									: input.action === "jobProvider"
-										? executionEffectAsync("jobProvider", input.args)
-										: nativePlaybookTransport(input.args!),
-							),
-						}),
-					)
-				} else response = Response.json({ error: "Unknown fixture effect" }, { status: 404 })
-				await effectReply?.(JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>)
-				outgoing.writeHead(response.status, Object.fromEntries(response.headers))
-				outgoing.end(Buffer.from(await response.arrayBuffer()))
-			} catch (error) {
-				outgoing.writeHead(500, { "Content-Type": "application/json" })
-				outgoing.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }))
+			const chunks: Uint8Array[] = []
+			for await (const chunk of incoming) chunks.push(Buffer.from(chunk as Uint8Array))
+			const input = decodeGoValues(JSON.parse(Buffer.concat(chunks).toString())) as {
+				action: string
+				userId: string
+				args?: Record<string, unknown>
 			}
-		})()
+			let value: unknown
+			if (input.action === "domainObservations") {
+				const { nativeObservation } = await import("./native-observation-test-support")
+				value = await nativeObservation(input.args, input.userId)
+			} else if (
+				input.action === "jobProvider" ||
+				(input.action === "contextProvider" && input.args?.provider === "playbook-transport")
+			) {
+				value = await fixture.effects(input.action, input.args, input.userId)
+			} else throw new Error("Unknown fixture observation")
+			outgoing.setHeader("content-type", "application/json")
+			outgoing.end(JSON.stringify(encodeGoValues({ value })))
+		})().catch((error) => {
+			outgoing.writeHead(500, { "content-type": "application/json" })
+			outgoing.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }))
+		})
 	})
-	let servingEffects: Promise<void> | undefined
-	async function send(input: Record<string, unknown>, native = false): Promise<void> {
-		await new Promise<void>((resolve, reject) => {
-			const call = httpRequest(
-				{
-					socketPath: native ? nativeSocketPath : socketPath,
-					path: native ? "/_clara/effects" : "/_clara/domains",
-					method: "POST",
-					headers: { "content-type": "application/json", "x-clara-proxy-owner": "1" },
-				},
-				(response) => {
-					let text = ""
-					response.setEncoding("utf8")
-					response.on("data", (chunk) => {
-						text += chunk
-					})
-					response.on("error", reject)
-					response.on("end", () =>
-						response.statusCode === 200
-							? resolve()
-							: reject(new Error(`Fixture owner: ${response.statusCode} ${text}`)),
-					)
-				},
-			)
-			call.on("error", reject)
-			call.end(JSON.stringify(input))
-		})
-	}
-	const create = (native: boolean) =>
-		createProcess(
-			resolve(".bin/core-test-owner"),
-			[
-				"--socket",
-				native ? nativeSocketPath : socketPath,
-				...(native
-					? ["--native", "--leaves", effectSocket, ...(nativeRoot ? ["--root", nativeRoot] : [])]
-					: ["--native-socket", nativeSocketPath]),
-			],
-			{ stdio: ["pipe", "pipe", "pipe"] },
-		)
-	let child: ReturnType<typeof create> | undefined
-	let nativeChild: ReturnType<typeof create> | undefined
 	let diagnostic = ""
-	async function launch(native = false) {
-		const current = create(native)
-		if (native) nativeChild = current
-		else child = current
-		diagnostic = ""
-		let output = ""
-		current.stderr.on("data", (data: Buffer) => {
-			diagnostic = (diagnostic + data.toString()).slice(-20000)
-		})
+	const child = spawn(
+		resolve(".bin/core-test-owner"),
+		["--socket", socketPath, "--leaves", effectSocket, "--root", nativeRoot],
+		{ stdio: ["pipe", "pipe", "pipe"] },
+	)
+	const fixture = {
+		effects<T>(this: void, action: string, args?: unknown, user = "user-1") {
+			return fixtureRequest<T>(socketPath, "/_clara/effects", { action, userId: user, args })
+		},
+		async observeCore(pid: number) {
+			await fixtureRequest(socketPath, "/_clara/effects", { op: "_test_observer", pid })
+		},
+		async close() {
+			if (child.exitCode === null && child.signalCode === null) {
+				const exited = once(child, "exit")
+				child.kill("SIGTERM")
+				await exited
+			}
+			await new Promise<void>((resolve, reject) => {
+				effects.close((error) => (error ? reject(error) : resolve()))
+				effects.closeAllConnections()
+			})
+			if (current === fixture) current = undefined
+			rmSync(directory, { recursive: true, force: true })
+			if (child.exitCode !== 0) throw new Error(`Native fixture did not drain cleanly: ${diagnostic}`)
+		},
+	}
+	try {
 		await new Promise<void>((resolve, reject) => {
-			const timer = setTimeout(() => reject(new Error(`Core test owner did not listen: ${diagnostic}`)), 10000)
-			current.once("error", (error) => {
+			let output = ""
+			const timer = setTimeout(() => reject(new Error(`Native fixture did not listen: ${diagnostic}`)), 10000)
+			child.once("error", (error) => {
 				clearTimeout(timer)
 				reject(error)
 			})
-			current.once("exit", () => {
+			child.once("exit", () => {
 				clearTimeout(timer)
-				reject(new Error(`Core test owner exited: ${diagnostic}`))
+				reject(new Error(`Native fixture exited: ${diagnostic}`))
 			})
-			current.stdout.on("data", (data: Buffer) => {
+			child.stderr.on("data", (data: Buffer) => {
+				diagnostic = (diagnostic + data.toString()).slice(-20000)
+			})
+			child.stdout.on("data", (data: Buffer) => {
 				output = (output + data.toString()).slice(-2000)
 				if (/CORE_TEST_OWNER (.+)/.test(output)) {
 					clearTimeout(timer)
@@ -135,209 +135,20 @@ export async function startCoreTestOwner(createProcess: typeof spawn = spawn, na
 				}
 			})
 		})
-	}
-	async function stop(signal: NodeJS.Signals, current = child) {
-		if (!current?.pid || current.exitCode !== null || current.signalCode !== null) return
-		const closed = once(current, "exit")
-		current.kill(signal)
-		await closed
-	}
-	try {
-		await launch(true)
-		if (!nativeRoot) await launch()
+		await new Promise<void>((resolve, reject) => {
+			effects.once("error", reject)
+			effects.listen(effectSocket, resolve)
+		})
+		current = fixture
+		return fixture
 	} catch (error) {
-		await stop("SIGKILL")
-		if (nativeChild) await stop("SIGKILL", nativeChild)
+		if (child.exitCode === null && child.signalCode === null) {
+			const exited = once(child, "exit")
+			child.kill("SIGKILL")
+			await exited
+		}
+		if (effects.listening) await new Promise<void>((resolve) => effects.close(() => resolve()))
 		rmSync(directory, { recursive: true, force: true })
 		throw error
 	}
-	const fixture = {
-		socketPath,
-		nativeSocketPath,
-		rememberRoot(root: string, appRoot: string) {
-			const known = roots.get(root)
-			if (known) return known.appRoot
-			// An explicitly disposable app already owns its mutable configuration.
-			// Keep its live edits visible instead of making another configuration copy.
-			const temporary = relative(tmpdir(), appRoot)
-			if (temporary && temporary !== ".." && !temporary.startsWith("../") && !isAbsolute(temporary)) {
-				roots.set(root, { appRoot })
-				return appRoot
-			}
-			// Native owners read actual configuration files. Each disposable root gets
-			// its own copy, so codec doubles cannot modify checkout/runtime settings.
-			const local = mkdtempSync(join(directory, "application-"))
-			cpSync(join(appRoot, "data"), join(local, "data"), { recursive: true, mode: constants.COPYFILE_FICLONE })
-			for (const name of ["scripts", "docs"])
-				cpSync(join(appRoot, name), join(local, name), { recursive: true, mode: constants.COPYFILE_FICLONE })
-			mkdirSync(join(local, ".bin"))
-			for (const name of ["calendar", "songya-query"]) {
-				const source = join(appRoot, ".bin", name)
-				if (existsSync(source)) cpSync(source, join(local, ".bin", name), { mode: constants.COPYFILE_FICLONE })
-			}
-			roots.set(root, { appRoot: local })
-			return local
-		},
-		appRoot(root: string) {
-			const known = roots.get(root)
-			if (!known) throw new Error("Disposable application is not open")
-			return known.appRoot
-		},
-		configureMedia(root: string, media: unknown) {
-			const known = roots.get(root)
-			if (!known) return
-			const path = join(known.appRoot, "data/runtime.json")
-			const data = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
-			const next = JSON.stringify({ ...data, media })
-			if (next === JSON.stringify(data)) return
-			writeFileSync(path + ".next", next)
-			renameSync(path + ".next", path)
-		},
-		forgetRoot(root: string) {
-			roots.delete(root)
-		},
-		async openRoot(root: string, appRoot: string) {
-			roots.set(root, { ...roots.get(root), appRoot })
-			if (!nativeRoot) await send({ op: "_test_open_root", _testRoot: root, appRoot })
-		},
-		async enableEffects(root: string, callbackSocket = effectSocket) {
-			if (callbackSocket === effectSocket) {
-				servingEffects ??= new Promise<void>((resolve, reject) => {
-					effects.once("error", reject)
-					effects.listen(effectSocket, () => {
-						effects.off("error", reject)
-						resolve()
-					})
-				})
-					.then(() => {
-						effects.unref()
-					})
-					.catch((error: unknown) => {
-						servingEffects = undefined
-						throw error
-					})
-				await servingEffects
-			}
-			if (!nativeRoot) await send({ op: "_test_enable_effects", _testRoot: root, effectSocket: callbackSocket })
-			await send({ op: "_test_enable_effects", _testRoot: root, effectSocket: callbackSocket }, true)
-			const known = roots.get(root)
-			if (known) known.effectSocket = callbackSocket
-		},
-		async observeCore(pid: number) {
-			if (!nativeRoot) throw new Error("A native browser fixture needs its disposable root")
-			await send({ op: "_test_observer", _testRoot: nativeRoot, pid }, true)
-		},
-		get diagnostic() {
-			return diagnostic
-		},
-		get pid() {
-			return child?.pid
-		},
-		async restartNative(this: void, signal: NodeJS.Signals = "SIGTERM") {
-			await stop(signal, nativeChild)
-			await launch(true)
-			for (const [root, known] of roots) {
-				if (!existsSync(root)) continue
-				if (known.effectSocket)
-					await send({ op: "_test_enable_effects", _testRoot: root, effectSocket: known.effectSocket }, true)
-				await send({ action: "jobProvider", userId: "user-1", args: { command: "list" }, _testRoot: root }, true)
-			}
-		},
-		async restart(this: void, signal: NodeJS.Signals = "SIGTERM") {
-			if (nativeRoot) throw new Error("Restart the actual Go front door independently of its retained owner")
-			await stop(signal)
-			rmSync(socketPath, { force: true })
-			try {
-				await launch()
-				for (const [root, known] of roots) {
-					await send({ op: "_test_open_root", _testRoot: root, appRoot: known.appRoot })
-					if (known.effectSocket)
-						await send({ op: "_test_enable_effects", _testRoot: root, effectSocket: known.effectSocket })
-				}
-			} catch (error) {
-				await stop("SIGKILL")
-				throw error
-			}
-		},
-		async close(this: void) {
-			await stop("SIGTERM")
-			if (nativeChild) await stop("SIGTERM", nativeChild)
-			if (servingEffects) {
-				await servingEffects
-				await new Promise<void>((resolve, reject) => {
-					effects.close((error) => (error ? reject(error) : resolve()))
-					effects.closeAllConnections()
-				})
-			}
-			rmSync(directory, { recursive: true, force: true })
-			if (nativeChild && nativeChild.exitCode !== 0)
-				throw new Error(`Native fixture did not drain cleanly: ${diagnostic}`)
-		},
-	}
-	;(globalThis as typeof globalThis & { [fixtureKey]?: ActiveFixture })[fixtureKey] = fixture
-	if (nativeRoot) await fixture.enableEffects(nativeRoot)
-	return fixture
-}
-
-let effectReply: ((request: Record<string, unknown>) => Promise<void>) | undefined
-export function interceptTestCoreEffect(reply?: (request: Record<string, unknown>) => Promise<void>): void {
-	effectReply = reply
-}
-
-export function configureTestCoreMedia(root: string, media: unknown) {
-	currentFixture().configureMedia(root, media)
-}
-
-export function testCoreAppRoot(root: string) {
-	return currentFixture().appRoot(root)
-}
-
-interface ActiveFixture {
-	appRoot(root: string): string
-	configureMedia(root: string, media: unknown): void
-	readonly diagnostic: string
-	restart(signal?: NodeJS.Signals): Promise<void>
-	enableEffects(root: string, callbackSocket?: string): Promise<void>
-	forgetRoot(root: string): void
-	restartNative(signal?: NodeJS.Signals): Promise<void>
-	openRoot(root: string, appRoot: string): Promise<void>
-	readonly pid: number | undefined
-}
-const fixtureKey = Symbol.for("clara.test-core-owner")
-function currentFixture(): ActiveFixture {
-	const owner = (globalThis as typeof globalThis & { [fixtureKey]?: ActiveFixture })[fixtureKey]
-	if (!owner) throw new Error("Core fixture is not running")
-	return owner
-}
-export async function restartTestCoreOwner(signal: NodeJS.Signals = "SIGKILL") {
-	const owner = currentFixture()
-	const before = owner.pid
-	await owner.restart(signal)
-	return { before, after: owner.pid }
-}
-
-export async function restartTestNativeOwner(signal: NodeJS.Signals = "SIGKILL") {
-	await currentFixture().restartNative(signal)
-}
-export async function enableTestCoreEffects(root: string, callbackSocket?: string): Promise<void> {
-	const { registerExecutionHost } = await import("../lib/server/core/domain-client")
-	registerExecutionHost()
-	await currentFixture().enableEffects(root, callbackSocket)
-}
-
-export async function openTestCoreRoot(root: string): Promise<void> {
-	await currentFixture().openRoot(root, resolve("."))
-}
-export function testCoreOwnerPID(): number {
-	const pid = currentFixture().pid
-	if (!pid) throw new Error("Core fixture is not running")
-	return pid
-}
-
-export function forgetTestCoreRoot(root: string): void {
-	currentFixture().forgetRoot(root)
-}
-
-export function testCoreOwnerDiagnostic(): string {
-	return currentFixture().diagnostic
 }

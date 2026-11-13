@@ -1,7 +1,6 @@
 package response
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	j "github.com/aristath/go-storage/jsonvalue"
@@ -190,69 +189,6 @@ func TestModelDiscoveryCacheAndAliases(t *testing.T) {
 	}
 }
 
-func TestDiscardedPipeCancelsWithoutReplay(t *testing.T) {
-	var calls atomic.Int32
-	stopped := make(chan struct{})
-	server := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		io.Copy(io.Discard, r.Body)
-		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"incremental\"}}]}\n\n")
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
-		close(stopped)
-	})))
-	defer server.Close()
-	input, send := io.Pipe()
-	receive, output := io.Pipe()
-	finished := make(chan error, 1)
-	go func() { finished <- ServeRequest(context.Background(), input, output); output.Close() }()
-	events := make(chan string, 4)
-	go func() {
-		reader := bufio.NewReader(receive)
-		for {
-			line, err := reader.ReadBytes('\n')
-			if len(line) > 0 {
-				value, _ := j.Decode(line)
-				events <- text(obj(value).Get("type"))
-			}
-			if err != nil {
-				close(events)
-				return
-			}
-		}
-	}()
-	if _, err := send.Write(append(j.Encode(inputRequest(server.URL, true)), '\n')); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case event := <-events:
-		if event != "chunk" {
-			t.Fatal(event)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("No incremental output")
-	}
-	send.Close()
-	select {
-	case <-stopped:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Lost owner left inference running")
-	}
-	select {
-	case err := <-finished:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Pipe did not finish")
-	}
-	if calls.Load() != 1 {
-		t.Fatal("Pipe loss replayed inference")
-	}
-	for range events {
-	}
-}
 func TestRetryDelaysAndDefaultTimeouts(t *testing.T) {
 	for _, c := range []struct {
 		header   http.Header
@@ -446,5 +382,91 @@ func TestIdleSafeguardAlsoCoversAStalledUpload(t *testing.T) {
 	conn := idleConnection{Conn: sender, timeout: 20 * time.Millisecond}
 	if _, err := conn.Write([]byte("stalled request")); !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatal("Stalled upload has no idle safeguard", err)
+	}
+}
+
+func TestCompatibleModelDescriptorsAndCancelledDiscovery(t *testing.T) {
+	for _, field := range []string{"context_length", "max_model_len", "max_context_length", "context_window", "unknown"} {
+		t.Run(field, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/models/generic-model" {
+					http.NotFound(w, r)
+					return
+				}
+				if r.Header.Get("Authorization") != "Bearer fixture" {
+					t.Error("Model descriptor lost authentication")
+				}
+				_, _ = w.Write(j.Encode(New("id", "generic-model", field, "49152")))
+			}))
+			defer server.Close()
+			client := Client(New("baseURL", server.URL+"/v1", "apiKey", "fixture"))
+			defer client.HTTP.CloseIdleConnections()
+			value := client.ContextWindow(t.Context(), "generic-model")
+			if field == "unknown" && value != nil || field != "unknown" && value != float64(49152) {
+				t.Fatal("Compatible model capacity changed", field, value)
+			}
+		})
+	}
+	started, stopped := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+		close(stopped)
+	}))
+	defer server.Close()
+	client := Client(New("baseURL", server.URL+"/v1"))
+	defer client.HTTP.CloseIdleConnections()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan any, 1)
+	go func() { done <- client.ContextWindow(ctx, "hung-model") }()
+	<-started
+	cancel()
+	select {
+	case value := <-done:
+		if value != nil {
+			t.Fatal("Unavailable metadata invented capacity", value)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Discovery ignored cancellation")
+	}
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("Discovery left its request running")
+	}
+}
+
+func TestRequestPriorityOverridePreservesModelInput(t *testing.T) {
+	params := New("model", "test", "messages", []any{New("role", "user", "content", "Same prompt")}, "stream", false, "max_tokens", 128)
+	var priorities []string
+	var priorityMu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil || string(data) != string(j.Encode(params)) {
+			t.Error("Priority changed model input", string(data), err)
+		}
+		priorityMu.Lock()
+		priorities = append(priorities, r.Header.Get("X-Inference-Priority"))
+		priorityMu.Unlock()
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ready"}}]}`)
+	}))
+	defer server.Close()
+	client := Client(New("baseURL", server.URL+"/v1", "priority", "interactive"))
+	defer client.HTTP.CloseIdleConnections()
+	for _, headers := range []*Object{New(), New("x-inference-priority", "background")} {
+		reply, err := client.request(t.Context(), "POST", "/chat/completions", params, headers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = readJSON(reply)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	priorityMu.Lock()
+	defer priorityMu.Unlock()
+	if strings.Join(priorities, ",") != "interactive,background" {
+		t.Fatal("Priority override was lost", priorities)
 	}
 }

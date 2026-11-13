@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -194,5 +195,85 @@ func TestJobHostRestoredCancellationDefersAFailedObservation(t *testing.T) {
 	host.mu.Unlock()
 	if result := awaitExecution(t, profile, id); result.Get("status") != "cancelled" || polls.Load() != 2 {
 		t.Fatal("cancelled observation did not recover", string(Encode(result)), polls.Load())
+	}
+}
+
+func TestJobHostExternalCancellationRetriesAndSharesInFlightStop(t *testing.T) {
+	started, held := make(chan struct{}, 1), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	var cancellations, executions atomic.Int32
+	_, profile := executionFixture(t, JobEffects{
+		Execute: func(context.Context, *Object) (any, error) {
+			executions.Add(1)
+			return nil, errors.New("must not execute accepted work")
+		},
+		Cancel: func(_ context.Context, job *Object) error {
+			if !j.DeepEqual(job.Get("external"), []any{New("kind", "video", "id", "accepted-handle")}) {
+				return errors.New("wrong cancellation target")
+			}
+			if cancellations.Add(1) == 1 {
+				return errors.New("Provider unavailable")
+			}
+			started <- struct{}{}
+			<-held
+			return nil
+		},
+		Poll: func(context.Context, *Object) (*Object, error) {
+			return New("ok", false, "text", "Original cancellation result", "data", New("command", New("status", "cancelled"))), nil
+		},
+	}, 1)
+	t.Cleanup(release)
+	job := enqueueExecution(t, profile, executionInput("external-stop"))
+	id := str(job.Get("id"))
+	if _, err := profile.call("claim", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := profile.call("pending", id, []any{New("kind", "video", "id", "accepted-handle")}, New("ok", true, "text", "Accepted")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := profile.Cancel(t.Context(), id); err == nil || err.Error() != "Provider unavailable" {
+		t.Fatal("failed cancellation claimed settlement", err)
+	}
+	current, err := profile.call("get", id)
+	if err != nil || obj(current).Get("status") != "pending" || obj(current).Get("cancelRequested") != true {
+		t.Fatal("failed stop lost accepted work or intent", current, err)
+	}
+	completed := make(chan error, 1)
+	stop := func() {
+		result, err := profile.Cancel(t.Context(), id)
+		if err == nil && result.Get("status") != "cancelled" {
+			err = errors.New("original action did not settle")
+		}
+		completed <- err
+	}
+	go stop()
+	executionStarted(t, started)
+	observer, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel()
+	if _, err := profile.Cancel(observer, id); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("another observer completed before the accepted cancellation", err)
+	}
+	if cancellations.Load() != 2 {
+		t.Fatal("second observer started another provider cancellation", cancellations.Load())
+	}
+	current, err = profile.call("get", id)
+	if err != nil || obj(current).Get("status") != "pending" {
+		t.Fatal("observer timeout discarded accepted cancellation", current, err)
+	}
+	release()
+	select {
+	case err := <-completed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("shared cancellation did not finish")
+	}
+	if cancellations.Load() != 2 || executions.Load() != 0 {
+		t.Fatal("in-flight cancellation or accepted work repeated", cancellations.Load(), executions.Load())
+	}
+	result, err := profile.call("getResult", id)
+	if err != nil || obj(result).Get("text") != "Original cancellation result" {
+		t.Fatal("original terminal outcome lost", result, err)
 	}
 }

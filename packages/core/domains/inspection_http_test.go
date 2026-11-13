@@ -164,3 +164,23 @@ func TestNativeDebugActivityKeepsAuthoritativeFieldsLimitsAndPowerValidation(t *
 		t.Fatal("Optional body lost its default event")
 	}
 }
+
+func TestMCPReconciliationUsesTheSameExpandedConfigurationAsNativeCallers(t *testing.T) {
+	var reconciled any
+	h := settingsApplication(t, func(_ context.Context, action, _ string, args any) (any, error) {
+		q := objectValue(args)
+		if action == "contextProvider" && q.Get("provider") == "mcp-pool" && q.Get("operation") == "reconcile" {
+			reconciled = objectValue(q.Get("fields")).Get("configs")
+		}
+		return nil, nil
+	})
+	configs := []any{j.New("name", "songya", "command", "~/.local/bin/songya-mcp", "args", []any{"--store", "~/.clara/memory"})}
+	before := string(j.Encode(configs))
+	if err := h.reconcileMCP(t.Context(), "user-1", configs); err != nil {
+		t.Fatal(err)
+	}
+	expanded, err := h.expandSettings("user-1", j.New("mcpServers", configs))
+	if err != nil || !j.DeepEqual(reconciled, expanded.Get("mcpServers")) || strings.Contains(string(j.Encode(reconciled)), "~") || string(j.Encode(configs)) != before {
+		t.Fatal("Reconciliation bypassed path ownership or mutated persisted inputs", reconciled, err)
+	}
+}

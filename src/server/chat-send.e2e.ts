@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http"
 import { startTestModelServer, type TestModelInput } from "./test-model-server"
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -14,62 +14,77 @@ import {
 	type ChatHistoryReplacement,
 	type Message,
 } from "../../apps/clara-ui/src/browser/index.js"
-import type { ChatRun } from "$lib/server/chat/run-state"
+import { fixtureEffect, fixtureRequest } from "./test-core-owner"
+
+interface FixtureRun {
+	id: string
+	userId: string
+	sessionId: string
+	assistantMessageId: number
+	status: string
+	aborted?: boolean
+}
+async function control<T>(domain: string, fields: Record<string, unknown>): Promise<T> {
+	const reply = await fixtureRequest<{ result: T; error?: string; next?: unknown; restoreLiveRuns?: boolean }>(
+		join(claraDir, "core.sock"),
+		"/_clara/domains",
+		{ domain, user: "user-1", callId: crypto.randomUUID(), ...fields },
+	)
+	if (reply.error !== undefined || reply.next || reply.restoreLiveRuns)
+		throw new Error(reply.error ?? "Fixture control needs its native owner; request was not replayed")
+	return reply.result
+}
+async function live<T>(command: string, fields: Record<string, unknown> = {}): Promise<T> {
+	const { host } = await fixtureEffect<{ host: string }>("jobProvider", { command: "list" })
+	return control<T>("live-runs", { executionHost: host, request: { command, ...fields } })
+}
+const emitRunText = (run: FixtureRun, text: string) => live("text", { id: run.id, text })
+const emitRunParts = (run: FixtureRun, parts: unknown[]) => live("parts", { id: run.id, parts })
+const setRunPhase = (run: FixtureRun, phase: string) => live("phase", { id: run.id, phase })
+const emitActivity = (event: Record<string, unknown>) =>
+	control("activity", { request: { command: "emit", event, retain: true } })
 
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
-const runs: { text: string; sessionId: string; run: ChatRun; finish: (status?: "done" | "error") => Promise<void> }[] =
-	[]
+const runs: {
+	text: string
+	sessionId: string
+	run: FixtureRun
+	requestMessages: TestModelInput["messages"]
+	finish: (status?: "done" | "error") => Promise<void>
+}[] = []
 let modelServer: Awaited<ReturnType<typeof startTestModelServer>>
 let stopping = false
 const steerableSessions = new Set<string>()
 async function holdNativeModel(input: TestModelInput, response: ServerResponse) {
-	const state = await import("$lib/server/chat/run-state")
-	const { currentUserId, runWithUserContext } = await import("$lib/server/core/users")
-	const { domainObservations } = await import("$lib/server/core/domain-client")
 	const wire = input.messages
 		.map((message) => (typeof message.content === "string" ? message.content : ""))
 		.join("\n")
 	const sessionId = /"session_id":"([^"]+)"/.exec(wire)?.[1]
-	const native = domainObservations().liveRuns?.find((run) => run.sessionId === sessionId && run.status === "running")
-	if (!sessionId || !native) throw new Error("Native fixture model has no registered conversation")
-	const userId = String(native.userId ?? currentUserId())
-	const run = runWithUserContext(userId, () => state.getChatRun(String(native.id), null))!
-	// Keep queued-send coverage distinct from the separate steering fixtures.
-	if (!steerableSessions.has(sessionId)) await state.stopRunSteering(run)
-	const { chatStore } = await import("$lib/server/chat/file-store")
-	const text = runWithUserContext(userId, () =>
-		displayText(
-			normalizeContent(
-				chatStore()
-					.read(sessionId)
-					?.messages.findLast((message) => message.role === "user")?.content,
-			),
-		),
-	)
+	const observed = await fixtureEffect<{ liveRuns?: FixtureRun[] }>("domainObservations")
+	const run = observed.liveRuns?.find((run) => run.sessionId === sessionId && run.status === "running")
+	if (!sessionId || !run) throw new Error("Native fixture model has no registered conversation")
+	if (!steerableSessions.has(sessionId)) await live("stop-steering", { id: run.id })
+	const historyResponse = await context.request.get(`/api/sessions/${sessionId}/messages`)
+	expect(historyResponse.ok()).toBe(true)
+	const history = (await historyResponse.json()) as Message[]
+	const text = displayText(normalizeContent(history.findLast((message) => message.role === "user")?.content))
 	let finished = false
 	runs.push({
 		text,
 		sessionId,
 		run,
+		requestMessages: structuredClone(input.messages),
 		finish: async (status = "done") => {
 			if (finished) return
 			finished = true
-			const currentState = await import("$lib/server/chat/run-state")
-			const { domainQueryAsync } = await import("$lib/server/core/domain-client")
-			if (stopping) await currentState.abortChatRun(run)
+			if (stopping) await live("abort", { id: run.id })
 			else
 				response.end(
 					status === "error"
 						? 'data: {"error":{"message":"Temporary failure"}}\n\n'
 						: `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: `Reply to ${text}` } }] })}\n\ndata: [DONE]\n\n`,
 				)
-			const reply = await domainQueryAsync({
-				domain: "chat-execution",
-				command: "wait",
-				user: userId,
-				id: run.id,
-			})
-			if (reply.error) throw new Error(reply.error)
+			await control("chat-execution", { command: "wait", user: run.userId, id: run.id })
 		},
 	})
 }
@@ -78,26 +93,10 @@ beforeAll(async () => {
 	claraDir = join(mkdtempSync(join(tmpdir(), "clara-durable-chat-")), ".clara")
 	mkdirSync(claraDir, { recursive: true })
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
-	vi.resetModules()
-	vi.doMock("$lib/server/core/paths", () => ({
-		CLARA_DIR: claraDir,
-		SHARED_DIR: join(claraDir, "shared"),
-		USERS_DIR: join(claraDir, "users"),
-		PLAYBOOKS_DIR: join(claraDir, "playbooks"),
-		CLARA_SCOPE_ID: "clara",
-		GLOBAL_PLAYBOOK_USER_ID: "clara",
-		SHARED_MEMORY_USER_ID: "clara",
-	}))
-	vi.doMock("$lib/server/chat/search", async () => ({
-		...(await vi.importActual<typeof import("$lib/server/chat/search")>("$lib/server/chat/search")),
-		queueChatEmbeddingIndex: () => {
-			/* Queue tests use controlled local inference. */
-		},
-	}))
 	const { serve } = await import("./test-server")
 
 	const port = await new Promise<number>((resolve) => {
-		server = serve({ port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve(claraDir, { port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
 	browser = await chromium.launch({ headless: true })
@@ -122,15 +121,13 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(async () => {
 	stopping = true
-	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
+	await control("chat-queue", { command: "stop" })
 	for (const run of runs) await run.finish()
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	await modelServer?.close()
 	if (claraDir) rmSync(join(claraDir, ".."), { recursive: true, force: true })
-	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/chat/search")
 })
 async function freshSession() {
 	const loaded = page.waitForResponse(
@@ -312,17 +309,12 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 		await send("stalled transport")
 		await expect.poll(() => runs.length).toBe(before + 1)
 		const entry = runs[before]
-		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
-		const { runWithUserContext } = await import("$lib/server/core/users")
-		await runWithUserContext("user-1", async () => {
-			await emitRunText(entry.run, "Partial ")
-			await emitRunParts(entry.run, [])
-		})
+
+		await emitRunText(entry.run, "Partial ")
+		await emitRunParts(entry.run, [])
 		await page.locator(".chat-message.assistant").filter({ hasText: "Partial" }).waitFor()
-		await runWithUserContext("user-1", async () => {
-			await emitRunText(entry.run, "hidden ")
-			await emitRunParts(entry.run, [])
-		})
+		await emitRunText(entry.run, "hidden ")
+		await emitRunParts(entry.run, [])
 		await expect
 			.poll(() => page.evaluate(() => (window as unknown as { droppedLiveFrames: number }).droppedLiveFrames))
 			.toBeGreaterThan(0)
@@ -333,8 +325,8 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 		await page.clock.fastForward(35_001)
 		await page.clock.runFor(400)
 		await resumed
-		expect(entry.run.abort.signal.aborted).toBe(false)
-		expect(entry.run.status).toBe("running")
+		expect((await live<FixtureRun>("lookup", { id: entry.run.id }))?.aborted === true).toBe(false)
+		expect((await live<FixtureRun>("lookup", { id: entry.run.id })).status).toBe("running")
 		await entry.finish()
 		await page
 			.locator(".chat-message.assistant")
@@ -401,7 +393,7 @@ it("shows preparation through queue state while live transport is unavailable", 
 			before = runs.length
 		await send("prepare without transport")
 		await expect.poll(() => runs.length).toBe(before + 1)
-		const { setRunPhase } = await import("$lib/server/chat/run-state")
+
 		await setRunPhase(runs[before].run, "preparing")
 		await page.getByText("Preparing response…", { exact: true }).waitFor()
 		await page.reload()
@@ -574,17 +566,12 @@ it("waits for the first retained run observation without losing retries or steer
 		await Promise.allSettled(pending)
 		steerableSessions.delete(sessionId)
 		await other.close()
-		const { runWithUserContext } = await import("$lib/server/core/users")
-		await runWithUserContext("user-1", async () => {
-			const { abortChatRun, getChatRunAsync } = await import("$lib/server/chat/run-state")
-			const run = await getChatRunAsync(null, sessionId)
-			if (run) {
-				await abortChatRun(run)
-				const { domainQueryAsync } = await import("$lib/server/core/domain-client")
-				const reply = await domainQueryAsync({ domain: "chat-execution", command: "wait", id: run.id })
-				if (reply.error) throw new Error(reply.error)
-			}
-		})
+
+		const run = await live<FixtureRun | null>("lookup", { sessionId })
+		if (run) {
+			await live("abort", { id: run.id })
+			await control("chat-execution", { command: "wait", id: run.id })
+		}
 	}
 })
 
@@ -826,12 +813,9 @@ it("keeps sends and incremental replies available with chat, media, settings and
 		await page.bringToFront()
 		await send("many tabs work")
 		await expect.poll(() => runs.length).toBe(before + 1)
-		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
-		const { runWithUserContext } = await import("$lib/server/core/users")
-		await runWithUserContext("user-1", async () => {
-			await emitRunText(runs[before].run, "Incremental many-tab output ")
-			await emitRunParts(runs[before].run, [])
-		})
+
+		await emitRunText(runs[before].run, "Incremental many-tab output ")
+		await emitRunParts(runs[before].run, [])
 		await page.locator(".chat-message.assistant").filter({ hasText: "Incremental many-tab output" }).waitFor()
 		expect((await context.request.get(`/api/chat/queue?sessionId=${sessionId}`)).ok()).toBe(true)
 		await runs[before].finish()
@@ -870,12 +854,9 @@ it("discovers a new reply while an idle history reconciliation is stalled", asyn
 		const before = runs.length
 		await send("history must not block discovery")
 		await expect.poll(() => runs.length).toBe(before + 1)
-		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
-		const { runWithUserContext } = await import("$lib/server/core/users")
-		await runWithUserContext("user-1", async () => {
-			await emitRunText(runs[before].run, "Visible despite stalled history")
-			await emitRunParts(runs[before].run, [])
-		})
+
+		await emitRunText(runs[before].run, "Visible despite stalled history")
+		await emitRunParts(runs[before].run, [])
 		await page.locator(".chat-message.assistant").filter({ hasText: "Visible despite stalled history" }).waitFor()
 		release()
 		await runs[before].finish()
@@ -895,20 +876,14 @@ it("recovers browser connectivity and replays saved run events without restartin
 		await page.clock.install()
 		await send("network interruption")
 		await expect.poll(() => runs.length).toBe(before + 1)
-		const entry = runs[before],
-			{ emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
-			{ runWithUserContext } = await import("$lib/server/core/users")
-		await runWithUserContext("user-1", async () => {
-			await emitRunText(entry.run, "Before interruption ")
-			await emitRunParts(entry.run, [])
-		})
+		const entry = runs[before]
+		await emitRunText(entry.run, "Before interruption ")
+		await emitRunParts(entry.run, [])
 		await page.locator(".chat-message.assistant").filter({ hasText: "Before interruption" }).waitFor()
 		await context.setOffline(true)
 		await page.clock.fastForward(35_001)
-		await runWithUserContext("user-1", async () => {
-			await emitRunText(entry.run, "after interruption ")
-			await emitRunParts(entry.run, [])
-		})
+		await emitRunText(entry.run, "after interruption ")
+		await emitRunParts(entry.run, [])
 		await context.setOffline(false)
 		await page.evaluate(() => window.dispatchEvent(new Event("online")))
 		await page.clock.runFor(1000)
@@ -916,7 +891,7 @@ it("recovers browser connectivity and replays saved run events without restartin
 			.locator(".chat-message.assistant")
 			.filter({ hasText: "Before interruption after interruption" })
 			.waitFor()
-		expect(entry.run.abort.signal.aborted).toBe(false)
+		expect((await live<FixtureRun>("lookup", { id: entry.run.id }))?.aborted === true).toBe(false)
 		expect(runs.length).toBe(before + 1)
 		await entry.finish()
 		await page.clock.resume()
@@ -934,29 +909,23 @@ it("recovers accepted input and published partial text after a restart, then acc
 	await send("restart interruption")
 	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(1)
 	const entry = runs.find((entry) => entry.sessionId === sessionId)!
-	const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
-		{ runWithUserContext } = await import("$lib/server/core/users")
-	await runWithUserContext("user-1", async () => {
-		await emitRunText(entry.run, "Published before restart")
-		await emitRunParts(entry.run, [])
-	})
+	await emitRunText(entry.run, "Published before restart")
+	await emitRunParts(entry.run, [])
 	await page.locator(".chat-message.assistant").filter({ hasText: "Published before restart" }).waitFor()
 	const originalMessageId = entry.run.assistantMessageId,
 		originalRunId = entry.run.id
-	await (await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
+	await control("chat-queue", { command: "stop" })
 	const port = Number(new URL(baseURL).port)
 	await (await import("./test-server")).closeTestSockets(server)
 	if ("closeAllConnections" in server) server.closeAllConnections()
 	await new Promise<void>((resolve) => server.close(() => resolve()))
-	// This fixture restarts Go as well as Node; the old model connection is gone.
+	// Full fixture restart replaces both native roles; the old model connection is gone.
 	for (const entry of runs) entry.finish = () => Promise.resolve()
-	vi.resetModules()
 	const { serve } = await import("./test-server")
 
 	await new Promise<void>((resolve) => {
-		server = serve({ port, hostname: "127.0.0.1" }, () => resolve())
+		server = serve(claraDir, { port, hostname: "127.0.0.1" }, () => resolve())
 	})
-	;(await import("$lib/server/chat/message-queue")).startChatMessageQueue()
 	await expect
 		.poll(() => page.getByLabel("Live connection", { exact: true }).locator("visible=true").count(), {
 			timeout: 10_000,
@@ -989,14 +958,13 @@ it("recovers accepted input and published partial text after a restart, then acc
 	const partial = saved.filter((row) => displayText(normalizeContent(row.content)) === "Published before restart")
 	expect(partial).toHaveLength(1)
 	expect(partial[0].id).toBe(originalMessageId)
-	const { getChatRunRecord } = await import("$lib/server/observability/chat-run-history")
-	const { runWithUserContext: withUser } = await import("$lib/server/core/users")
-	expect(withUser("user-1", () => getChatRunRecord(originalRunId, true))).toMatchObject({ status: "interrupted" })
+	const record = await context.request.get(`/api/runs/${originalRunId}`)
+	expect(record.ok()).toBe(true)
+	expect(await record.json()).toMatchObject({ run: { status: "interrupted" } })
 })
 
 it("reloads authoritative history when the activity replay window expires", async () => {
 	const sessionId = await freshSession()
-	const { emitActivity } = await import("$lib/server/observability/activity")
 	await emitActivity({ type: "marker", userId: "user-1" })
 	await page.waitForTimeout(100)
 	await (await import("./test-server")).closeTestSockets(server)
@@ -1177,11 +1145,19 @@ it("clears a temporary queue-read error after recovery without changing history 
 
 it("discovers an externally edited idle chat through its file revision", async () => {
 	const sessionId = await freshSession()
-	const { chatStore } = await import("$lib/server/chat/file-store"),
-		{ runWithUserContext } = await import("$lib/server/core/users")
-	runWithUserContext("user-1", () =>
-		chatStore().appendMessage(sessionId, "assistant", textContent("Externally updated history")),
-	)
+	expect(
+		(
+			await context.request.post(`/api/sessions/${sessionId}/messages`, {
+				data: { role: "assistant", content: "Original idle message" },
+			})
+		).ok(),
+	).toBe(true)
+	await page.getByText("Original idle message", { exact: true }).waitFor()
+	// Simulate an actual external editor, without a native notification.
+	const path = join(claraDir, "users", "user-1", "chats", sessionId + ".md")
+	const original = readFileSync(path, "utf8")
+	expect(original).toContain("Original idle message")
+	writeFileSync(path, original.replace("Original idle message", "Externally updated history"))
 	await page.getByText("Externally updated history", { exact: true }).waitFor()
 	expect(await page.getByText("Externally updated history", { exact: true }).count()).toBe(1)
 })
@@ -1252,84 +1228,92 @@ it("offers history actions without editing Clara's thoughts or responses", async
 })
 
 it("pages the web transcript in tens, preserves reading position, and keeps full history available to model context", async () => {
-	const sessionId = await freshSession()
-	for (let number = 1; number <= 25; number++) {
-		const response = await context.request.post(`/api/sessions/${sessionId}/messages`, {
-			data: {
-				role: number % 2 ? "user" : "assistant",
-				content: textContent(
-					`Window message ${number}.\n\n${"A paragraph with a variable height. ".repeat((number % 4) + 5)}`,
-				),
-			},
-		})
-		expect(response.ok(), await response.text()).toBe(true)
-	}
-	const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
-	await page.reload()
-	const rows = page.locator(".chat-message")
-	const viewport = page.locator("html")
-	const scrollToTop = async () => {
-		await viewport.evaluate((element) => {
-			element.scrollTop = 0
-			document.dispatchEvent(new Event("scroll"))
-		})
-	}
-	await expect.poll(() => rows.count()).toBe(10)
-	expect(
-		await page.locator(".chat-history").evaluate((element) => element.scrollHeight <= element.clientHeight + 1),
-	).toBe(true)
-	expect(await viewport.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
-	expect(await rows.first().innerText()).toContain("Window message 16.")
-	expect(await page.getByText("Window message 1.", { exact: true }).count()).toBe(0)
-	await page.getByLabel("Message", { exact: true }).fill("Draft while reading older messages")
-	for (const [first, count] of [
-		[16, 20],
-		[6, 25],
-	]) {
-		await scrollToTop()
-		const anchor = rows.filter({ hasText: `Window message ${first}.` })
-		const before = (await anchor.boundingBox())!.y
-		await page.getByRole("button", { name: "Load more", exact: true }).click()
-		await expect.poll(() => rows.count()).toBe(count)
-		await expect.poll(async () => Math.abs((await anchor.boundingBox())!.y - before)).toBeLessThan(2)
-		expect(await page.getByLabel("Message", { exact: true }).inputValue()).toBe(
-			"Draft while reading older messages",
-		)
-	}
-	await expect
-		.poll(() => page.getByRole("button", { name: "Load more", exact: true }).locator("visible=true").count())
-		.toBe(0)
-	// Viewing replies changes read metadata, never the canonical transcript.
-	const after = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
-	const canonical = (messages: Message[]) => messages.map(({ read_token: _token, ...message }) => message)
-	expect(canonical(after)).toEqual(canonical(history))
-	await page.screenshot({ path: "/tmp/clara-chat-window-desktop.png" })
-	await page.reload()
-	await expect.poll(() => rows.count()).toBe(10)
-	await page.setViewportSize({ width: 390, height: 844 })
-	await scrollToTop()
-	await page.screenshot({ path: "/tmp/clara-chat-window-mobile.png" })
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-	await page.setViewportSize({ width: 1280, height: 900 })
-	const before = runs.length
-	await send("Keep all earlier context")
-	await expect.poll(() => runs.length).toBe(before + 1)
-	const run = runs[before]
-	const { assembledContextFixture } = await import("$lib/server/chat/context-frame-test-support")
-	const { runWithUserContext } = await import("$lib/server/core/users")
-	const modelHistory = await runWithUserContext("user-1", () => assembledContextFixture(sessionId))
-	expect(
-		modelHistory.cleanMessages
-			.filter(
-				(message, index) =>
-					message.role !== "system" &&
-					modelHistory.references[index]?.messageId !== run.run.assistantMessageId,
+	const settingsResponse = await context.request.get("/api/settings")
+	expect(settingsResponse.ok()).toBe(true)
+	const previous = (await settingsResponse.json()) as Record<string, unknown>
+	// This case checks browser paging independently of native history eviction.
+	const configured = await context.request.post("/api/settings/device", {
+		data: { ...previous, recentHistoryPercent: 100 },
+	})
+	expect(configured.ok(), await configured.text()).toBe(true)
+	try {
+		const sessionId = await freshSession()
+		for (let number = 1; number <= 25; number++) {
+			const response = await context.request.post(`/api/sessions/${sessionId}/messages`, {
+				data: {
+					role: number % 2 ? "user" : "assistant",
+					content: textContent(
+						`Window message ${number}.\n\n${"A paragraph with a variable height. ".repeat((number % 4) + 5)}`,
+					),
+				},
+			})
+			expect(response.ok(), await response.text()).toBe(true)
+		}
+		const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
+		await page.reload()
+		const rows = page.locator(".chat-message")
+		const viewport = page.locator("html")
+		const scrollToTop = async () => {
+			await viewport.evaluate((element) => {
+				element.scrollTop = 0
+				document.dispatchEvent(new Event("scroll"))
+			})
+		}
+		await expect.poll(() => rows.count()).toBe(10)
+		expect(
+			await page.locator(".chat-history").evaluate((element) => element.scrollHeight <= element.clientHeight + 1),
+		).toBe(true)
+		expect(await viewport.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+		expect(await rows.first().innerText()).toContain("Window message 16.")
+		expect(await page.getByText("Window message 1.", { exact: true }).count()).toBe(0)
+		await page.getByLabel("Message", { exact: true }).fill("Draft while reading older messages")
+		for (const [first, count] of [
+			[16, 20],
+			[6, 25],
+		]) {
+			await scrollToTop()
+			const anchor = rows.filter({ hasText: `Window message ${first}.` })
+			const before = (await anchor.boundingBox())!.y
+			await page.getByRole("button", { name: "Load more", exact: true }).click()
+			await expect.poll(() => rows.count()).toBe(count)
+			await expect.poll(async () => Math.abs((await anchor.boundingBox())!.y - before)).toBeLessThan(2)
+			expect(await page.getByLabel("Message", { exact: true }).inputValue()).toBe(
+				"Draft while reading older messages",
 			)
-			.map((message) => displayText(normalizeContent(message.content))),
-	).toEqual([...history.map((message) => displayText(message.content)), "Keep all earlier context"])
-	await expect.poll(() => rows.count()).toBe(10)
-	await run.finish()
-	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
+		}
+		await expect
+			.poll(() => page.getByRole("button", { name: "Load more", exact: true }).locator("visible=true").count())
+			.toBe(0)
+		// Viewing replies changes read metadata, never the canonical transcript.
+		const after = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
+		const canonical = (messages: Message[]) => messages.map(({ read_token: _token, ...message }) => message)
+		expect(canonical(after)).toEqual(canonical(history))
+		await page.screenshot({ path: "/tmp/clara-chat-window-desktop.png" })
+		await page.reload()
+		await expect.poll(() => rows.count()).toBe(10)
+		await page.setViewportSize({ width: 390, height: 844 })
+		await scrollToTop()
+		await page.screenshot({ path: "/tmp/clara-chat-window-mobile.png" })
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+		await page.setViewportSize({ width: 1280, height: 900 })
+		const before = runs.length
+		await send("Keep all earlier context")
+		await expect.poll(() => runs.length).toBe(before + 1)
+		const run = runs[before]
+		// Assert the actual request delivered to the controlled model, including
+		// earlier history outside the browser's visible window.
+		expect(
+			run.requestMessages
+				.filter((message) => message.role !== "system")
+				.map((message) => displayText(normalizeContent(message.content))),
+		).toEqual([...history.map((message) => displayText(message.content)), "Keep all earlier context"])
+		await expect.poll(() => rows.count()).toBe(10)
+		await run.finish()
+		await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
+	} finally {
+		const restored = await context.request.post("/api/settings/device", { data: previous })
+		expect(restored.ok(), await restored.text()).toBe(true)
+	}
 })
 
 it("archives and unarchives through mobile chat options without starting inference", async () => {

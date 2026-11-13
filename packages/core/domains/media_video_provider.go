@@ -34,12 +34,8 @@ func (h *Handler) videoProvider() (*videoProvider, error) {
 	if err != nil {
 		return nil, err
 	}
-	value, err := h.media.Run(media.Record{"op": "video-config"})
-	if err != nil {
-		return nil, err
-	}
 	services := objectValue(config.Get("services"))
-	return &videoProvider{baseURL: strings.TrimSuffix(stringValue(services.Get("videoBaseUrl")), "/"), releaseURL: stringValue(services.Get("inferenceGpuReleaseUrl")), models: objectValue(wireObject(value).Get("models"))}, nil
+	return &videoProvider{baseURL: strings.TrimSuffix(stringValue(services.Get("videoBaseUrl")), "/"), releaseURL: stringValue(services.Get("inferenceGpuReleaseUrl")), models: objectValue(wireObject(media.VideoConfig()).Get("models"))}, nil
 }
 
 func (p *videoProvider) request(ctx context.Context, path string, input *j.Object) (int, []byte, error) {

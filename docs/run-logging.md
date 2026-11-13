@@ -36,7 +36,7 @@ with chat run records.
 `GET /api/activity/stream` emits SSE envelopes with sequence, ISO timestamp, type,
 and payload. It filters user-owned activity and uses a 15-second keepalive.
 The bounded in-memory activity buffer resets on restart; it is not an audit database.
-[activity.ts](../src/lib/server/observability/activity.ts) owns it and the process
+[Native activity](../packages/core/domains/live_activity.go) owns it and the process
 [heartbeat](heartbeat.md). Chat response streams use NDJSON separately.
 
 ## Other inspection data

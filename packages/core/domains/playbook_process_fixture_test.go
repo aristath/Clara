@@ -12,7 +12,7 @@ import (
 )
 
 // Real disposable processes behind the existing physical receipt boundary.
-// The fixture retains results until canonical acknowledgement, as Node does.
+// The fixture retains results until the canonical owner acknowledges them.
 func nativePlaybookProcessTransport(t *testing.T, h *Handler, accepted func(*j.Object, *j.Object) error) {
 	t.Helper()
 	original := h.effect

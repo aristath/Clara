@@ -375,3 +375,28 @@ func TestOwnerDeletionRetriesFinalFlush(t *testing.T) {
 		t.Fatalf("Legitimate deletion became unavailable storage: %v %v", rows, err)
 	}
 }
+
+func TestConcurrentPatchesKeepIndependentMetadataOnTheSameAsset(t *testing.T) {
+	owner, directory := NewOwner(), t.TempDir()
+	if _, err := owner.Publish(directory, strings.NewReader("original"), Record{"id": "image", "filename": "image.png", "mimeType": "image/png", "provenance": Record{"futureField": false}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	var work sync.WaitGroup
+	for _, patch := range []Record{{"filename": "renamed.png"}, {"description": "Standing", "people": []any{}}, {"tags": []any{"calm"}}} {
+		work.Go(func() {
+			if _, err := owner.Run(Record{"op": "update", "directory": directory, "id": "image", "patch": patch}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	work.Wait()
+	value, err := owner.Run(Record{"op": "get", "directory": directory, "id": "image"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := value.(Record)
+	bytes, err := os.ReadFile(filepath.Join(directory, "image.png"))
+	if err != nil || row["filename"] != "renamed.png" || row["description"] != "Standing" || len(list(row["people"])) != 0 || text(list(row["tags"])[0]) != "calm" || object(row["provenance"])["futureField"] != false || string(bytes) != "original" {
+		t.Fatal("concurrent patch lost metadata or changed bytes", row, err)
+	}
+}

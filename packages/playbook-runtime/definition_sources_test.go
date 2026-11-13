@@ -210,3 +210,18 @@ func TestCopiedDefinitionMetadataReadFailureIsNotDefaultMetadata(t *testing.T) {
 		t.Fatalf("healthy metadata was blocked: %s", j.Encode(value))
 	}
 }
+
+func TestDefinitionHashRejectsDamagedDefinitionWithoutPanickingOrBlockingHealthyWork(t *testing.T) {
+	e := NewEngine()
+	t.Cleanup(e.Close)
+	for _, id := range []any{"native-image-toolResult", nil, true} {
+		reply := e.Execute(j.New("domain", "interpretation", "op", "hash", "args", []any{j.New("id", id, "name", "Fixture", "steps", []any{})}))
+		if reply.Get("error") == nil {
+			t.Fatal("Damaged definition was accepted", string(j.Encode(reply)))
+		}
+	}
+	reply := e.Execute(j.New("domain", "interpretation", "op", "hash", "args", []any{j.New("id", "healthy", "name", "Fixture", "steps", []any{})}))
+	if reply.Get("error") != nil || reply.Get("value") == nil {
+		t.Fatal("Damaged definition blocked healthy hashing", string(j.Encode(reply)))
+	}
+}

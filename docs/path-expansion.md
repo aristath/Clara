@@ -59,6 +59,6 @@ in arbitrary JavaScript. For a folder orchestrator's direct `tool()` or
 For shell commands, `$CLARA_DATA_DIR`, `$CLARA_APP_ROOT`, and `$CLARA_USER_ID` are
 real exported environment variables. `PLAYBOOK_CWD` is not automatically exported.
 
-Sources: [workspace expansion](../src/lib/server/core/workspace.ts),
-[literal tool arguments](../src/lib/server/tools/argument-paths.ts), and
-[file access](../src/lib/server/files/workspace.ts).
+Sources: [workspace expansion](../packages/workspace-files/expand.go),
+[literal tool arguments](../packages/core/domains/tool_arguments.go), and
+[file access](../packages/core/domains/files.go).

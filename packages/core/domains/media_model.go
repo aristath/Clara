@@ -50,12 +50,8 @@ func (h *Handler) assetDataURL(ctx context.Context, user string, scope media.Rec
 	if mime == "" {
 		mime = stringValue(source.Record["mimeType"])
 	}
-	convert, err := h.media.Run(media.Record{"op": "model-image-conversion", "mimeType": mime})
-	if err != nil {
-		return "", err
-	}
 	url := ""
-	if convert == true {
+	if media.RequiresImageConversion(mime) {
 		q := media.Record{}
 		for name, value := range scope {
 			q[name] = value

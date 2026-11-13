@@ -250,7 +250,11 @@ func compatibleValue(value any, path []any, missing *[]any) any {
 }
 
 func definitionContentHash(value any) (string, []any, error) {
-	normalized := validateDefinition(value)
+	validated, err := interpretationRequest(j.New("op", "validate", "args", []any{value}))
+	if err != nil {
+		return "", nil, err
+	}
+	normalized := object(validated)
 	content := j.New("id", normalized.Get("id"))
 	if normalized.Has("cwd") {
 		content.Set("cwd", normalized.Get("cwd"))

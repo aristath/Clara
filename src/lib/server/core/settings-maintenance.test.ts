@@ -1,13 +1,12 @@
 import { expect, it } from "vitest"
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, statSync, rmSync } from "node:fs"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { spawnSync } from "node:child_process"
-import { appRoot } from "./app-root"
 it.each([false, true])("configures calendar MCP through native settings (host bridge: %s)", (hostBridge) => {
 	const home = mkdtempSync(join(tmpdir(), "clara-calendar-settings-"))
 	try {
-		const root = appRoot()
+		const root = resolve(import.meta.dirname, "../../../..")
 		const calendar = JSON.parse(readFileSync(join(root, "data/calendar.json"), "utf8")) as {
 			sync: { server: string }
 		}

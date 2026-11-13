@@ -1,6 +1,8 @@
 package conversations
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -245,5 +247,82 @@ func TestCounterNumberSyntaxMatchesJavaScript(t *testing.T) {
 		if e != nil || v != float64(11) {
 			t.Fatalf("counter %q: %v, %v", text, v, e)
 		}
+	}
+}
+
+func TestCanonicalDocumentCacheMatchesPublishedUTF8AndExplicitRepair(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Write(root, testChat(), true, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	path, err := Path(root, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func() *Object {
+		t.Helper()
+		row, err := Read(root, "chat")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := Parse(string(data))
+		if err != nil || string(Encode(parsed)) != string(Encode(obj(row.Get("chat")))) {
+			t.Fatal("Cached document differs from its published source", err, string(Encode(row)))
+		}
+		return row
+	}
+	row := check()
+	chat := obj(clone(row.Get("chat")))
+	chat.Set("note", "Unpaired surrogate: "+fromUnits([]uint16{0xdfff}))
+	chat.Set("messages", append(arr(chat.Get("messages")), New("id", 99, "session_id", "chat", "role", "assistant", "created_at", 2000, "state", "final", "content", New("version", 1, "parts", []any{New("type", "text", "text", "Reply", "source", "speech")}))))
+	if _, err := Write(root, chat, false, "", str(row.Get("fingerprint"))); err != nil {
+		t.Fatal(err)
+	}
+	row = check()
+	if obj(row.Get("chat")).Get("note") != "Unpaired surrogate: �" {
+		t.Fatal("Cache retained bytes that were not published", str(obj(row.Get("chat")).Get("note")))
+	}
+	chat = obj(clone(row.Get("chat")))
+	chat.Set("messages", arr(chat.Get("messages"))[:1])
+	if _, err := Write(root, chat, false, "", str(row.Get("fingerprint"))); err != nil {
+		t.Fatal(err)
+	}
+	row = check()
+	stale := obj(clone(row.Get("chat")))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(data), `"name":"Original"`, `"name":"External"`, 1)
+	if err := os.WriteFile(path, []byte(edited), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stale.Set("note", "Stale update")
+	if _, err := Write(root, stale, false, "", str(row.Get("fingerprint"))); err == nil {
+		t.Fatal("Cached snapshot overwrote a newer external edit")
+	}
+	row = check()
+	repaired := obj(clone(row.Get("chat")))
+	damaged := strings.Replace(edited, `"role":"user"`, `"role":`, 1)
+	if err := os.WriteFile(path, []byte(damaged), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(root, "chat"); err == nil {
+		t.Fatal("Malformed source silently became cached healthy data")
+	}
+	observation, err := Fingerprint(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha := fmt.Sprintf("%x", sha256.Sum256([]byte(damaged)))
+	if _, err := Write(root, repaired, false, sha, observation); err != nil {
+		t.Fatal("Explicit repair of the exact observed source failed", err)
+	}
+	if row := check(); obj(obj(row.Get("chat")).Get("metadata")).Get("name") != "External" {
+		t.Fatal("Repair lost the external edit")
 	}
 }

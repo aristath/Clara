@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -123,6 +124,31 @@ func TestIncompleteBlockMetadataReturnsErrorWithoutPanicking(t *testing.T) {
 	for _, text := range []string{"<!-- clara:chat -->\n{}\n", "<!-- clara:queued -->\n{\"id\":1}\n"} {
 		if _, err := Blocks(text); err == nil {
 			t.Fatal("incomplete block was accepted")
+		}
+	}
+}
+
+func TestArchivePreservesLiteralMarkersSpeechAlternativesAndRepairLocations(t *testing.T) {
+	for _, literal := range []string{"", "\n", "\r\n", "<think></think>", "before<think>unfinished", " text \n\n", "<!-- clara:message -->", "\\<!-- clara:end-message -->", "\\\\<!-- clara:part -->", "```json\n<!-- clara:message -->\n{}\n```\nΕλληνικά 🌿"} {
+		chat := testChat()
+		part := New("type", "text", "source", "speech", "text", literal, "transcriptions", []any{New("deviceId", "a", "label", "Jabra", "text", "Meet Mary."), New("deviceId", "b", "label", "Plantronics", "text", "Meet Marie.")})
+		obj(arr(chat.Get("messages"))[0]).Set("content", New("version", 2, "parts", []any{part}))
+		encoded, err := Serialize(chat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		restored, err := Parse(encoded)
+		if err != nil || !reflect.DeepEqual(comparable(chat), comparable(restored)) {
+			t.Fatal("archive changed literal text or microphone alternatives", encoded, err)
+		}
+		for _, broken := range []string{strings.Replace(encoded, "clara:chat", "clara:unknown", 1), strings.Replace(encoded, "<!-- clara:end-message -->\n", "", 1), strings.Replace(encoded, `"id":1`, `"id":`, 1)} {
+			if _, err := Parse(broken); err == nil {
+				t.Fatal("damaged archive accepted", broken)
+			}
+		}
+		obj(arr(chat.Get("messages"))[0]).Set("session_id", "other")
+		if _, err := Serialize(chat); err == nil {
+			t.Fatal("cross-session message serialized")
 		}
 	}
 }

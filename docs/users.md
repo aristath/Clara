@@ -2,7 +2,7 @@
 
 Profiles are local users of one Clara runtime. The default ID comes from
 `server.defaultUserId` in [runtime settings](../data/runtime.json).
-[users.ts](../src/lib/server/core/users.ts) normalizes IDs to lowercase letters,
+[Go profile policy](../packages/auth/user_id.go) normalizes IDs to lowercase letters,
 digits, underscores, and hyphens. The reserved `clara` scope owns internal global
 history and cannot be a login profile.
 
@@ -25,7 +25,7 @@ scope. See [storage](storage.md).
 ## Login
 
 [The Go authentication package](../packages/auth/README.md) implements four-digit
-PIN verification and lockouts; [auth.ts](../src/lib/server/core/auth.ts) handles
+PIN verification and lockouts; [Go Core authentication](../packages/core/auth.go) handles
 HTTP cookie integration and identity initialization.
 Profiles without a configured PIN use `0000`. Three failed attempts lock login
 for three hours. Successful login issues an HMAC-signed `clara_auth` cookie and

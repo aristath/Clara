@@ -131,7 +131,8 @@ func PlanningWindow(configured, discovered any) float64 {
 	return 16384
 }
 
-func Reserve(window float64, requested any) float64 {
+func Reserve(windowValue any, requested any) float64 {
+	window := number(windowValue)
 	value := number(requested)
 	if !finite(value) {
 		value = maxOutputTokens

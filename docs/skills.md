@@ -5,7 +5,7 @@ Skills are specialized Markdown instructions. Core definitions live at
 An overlay replaces the same core ID. They are shared across profiles, not stored
 under individual user directories. The [Go instructions package](../packages/instructions)
 owns resolution, editing, disabling, reset and discovery caching through the
-[Core adapter](../src/lib/server/instructions/skills.ts).
+[Core instruction handlers](../packages/core/domains/handler.go).
 
 ## Format
 

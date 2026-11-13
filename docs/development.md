@@ -40,8 +40,8 @@ recorded-media conversion needs `ffmpeg`/`ffprobe`. Read the relevant feature gu
 before running a provisioner.
 
 Shell commands and interactive terminals use the [native process runtime](../packages/process-runtime/README.md).
-`npm run tools:build` includes its binary; the deployed runtime needs `.bin/process-runtime`
-alongside the checkout.
+Core embeds command execution and its terminal/admission/cleanup process roles;
+the deployed application needs no separate process-runtime command host.
 
 ## Development loop
 
@@ -88,7 +88,7 @@ Run development checks and tests on the workstation in `/home/aristath/clara`. `
 - `npm run build`: native production binaries and browser assets.
 - `npm run test:e2e`: disposable native fixture/asset builds followed by real-browser tests using
   [vitest.e2e.config.ts](../vitest.e2e.config.ts).
-- `npm run core:check`: Go host race tests and vet, including provenance, lost replies, streams and upgrade shutdown.
+- `npm run core:check`: Go host race tests and vet, including provenance, lost replies, streams and upgrade shutdown. Core bounds parallel test fixtures to four because each may launch nested native processes; application concurrency assertions and deadlines are unchanged.
 - `npm run url-summarizer:check`: Rust tests for the summarizer.
 - `python3 -m unittest discover -s scripts/tests`: Python adapter tests.
 

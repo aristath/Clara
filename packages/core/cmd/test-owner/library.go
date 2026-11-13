@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	chatcontext "github.com/aristath/go-chat-context"
 	instructions "github.com/aristath/go-instructions"
 	settings "github.com/aristath/go-settings"
 	sounds "github.com/aristath/go-sounds"
@@ -40,6 +41,8 @@ func runLibrary(domain string, input io.Reader, output io.Writer) error {
 		}
 		var reply map[string]any
 		switch domain {
+		case "tokenizer":
+			reply = map[string]any{"value": chatcontext.Estimate(values(q.Get("messages")), values(q.Get("tools")), "safety")}
 		case "settings":
 			if q.Get("op") != "validate-device" && q.Get("op") != "validate-user" && q.Get("op") != "normalize-device" {
 				return errors.New("Browser fixture allows only settings validation")
@@ -84,9 +87,6 @@ func runLibrary(domain string, input io.Reader, output io.Writer) error {
 		}
 		if _, err := output.Write(append(encoded, '\n')); err != nil {
 			return err
-		}
-		if err == io.EOF {
-			return nil
 		}
 	}
 }

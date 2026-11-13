@@ -28,23 +28,19 @@ func physicalMCPQuery(ctx context.Context, server *mcp.Server, fields *j.Object)
 	if stringValue(request.Get("requestId")) == "" {
 		request.Set("requestId", uuid())
 	}
-	accepted := server.Accept(j.Encode(j.New("id", uuid(), "request", request)))
+	var native mcp.Request
+	if err := decode(request, &native); err != nil {
+		return nil, err
+	}
+	accepted := server.Accept(native)
 	var stop func() bool
 	if request.Get("op") != "cancel" {
 		stop = context.AfterFunc(ctx, func() {
-			server.Accept(j.Encode(j.New("id", uuid(), "request", j.New("op", "cancel", "requestId", request.Get("requestId")))))()
+			server.Accept(mcp.Request{Op: "cancel", RequestID: native.RequestID})()
 		})
 		defer stop()
 	}
-	value, err := j.Decode(accepted())
-	if err != nil {
-		return nil, err
-	}
-	reply := objectValue(objectValue(objectValue(value).Get("reply")).Get("value"))
-	if reply == nil {
-		return nil, errors.New("MCP owner observation is unavailable")
-	}
-	return reply, nil
+	return wireObject(accepted()), nil
 }
 
 func (p *ExecutionProvider) clientMCP(ctx context.Context, fields *j.Object) (*j.Object, error) {

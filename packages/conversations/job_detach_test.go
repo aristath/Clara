@@ -211,14 +211,16 @@ func TestJobHostDetachStopsAnInFlightDeliveryObserver(t *testing.T) {
 		},
 	}, 1)
 	job := enqueueExecution(t, profile, executionInput("delivery observer"))
-	if err := profile.Tick(); err != nil {
-		t.Fatal(err)
-	}
+	ticked := make(chan error, 1)
+	go func() { ticked <- profile.Tick() }()
 	executionStarted(t, observing)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := host.Detach(ctx); err != nil {
 		t.Fatal("delivery observation prevented execution-owner handoff", err)
+	}
+	if err := <-ticked; err != nil {
+		t.Fatal(err)
 	}
 	executionStatus(t, profile, str(job.Get("id")), "succeeded")
 }

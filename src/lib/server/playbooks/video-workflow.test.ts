@@ -4,9 +4,8 @@ import { join, resolve } from "node:path"
 import { expect, it } from "vitest"
 import { runNativeHelper } from "./javascript-test-helper"
 
-// Preparation assertions retained from video-render.test.ts at 67874fb5.
-// Provider effects/publication are exercised by native media_video tests and
-// the assembled identity-seeds/execution-media-recovery fixtures.
+// Native helper preparation stays local; Core pipeline and media-owner checks
+// cover provider effects, publication and recovery.
 function compose(inputs: Record<string, unknown>) {
 	const cwd = mkdtempSync(join(tmpdir(), "video-workflow-"))
 	try {

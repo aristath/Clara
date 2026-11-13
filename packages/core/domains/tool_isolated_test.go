@@ -23,6 +23,48 @@ func TestIsolatedResultDoesNotTrimSuccessfulModelOutput(t *testing.T) {
 	if invalid := isolatedToolResult(j.New("result", j.New("choices", []any{j.New("finish_reason", "stop", "message", j.New("content", strings.Repeat("\uFEFF", 3)))}))); invalid.Get("error") == nil {
 		t.Fatal("Empty model output became a complete response")
 	}
+	for _, reason := range []string{"length", "tool_calls", "content_filter", ""} {
+		if reply := isolatedToolResult(j.New("result", j.New("choices", []any{j.New("finish_reason", reason, "message", j.New("content", "Useful incomplete output"))}))); reply.Get("error") == nil || reply.Get("result") != nil {
+			t.Fatal("Incomplete isolated output became a completed result", reason, string(j.Encode(reply)))
+		}
+	}
+}
+
+func TestIsolatedRequestKeepsOnlyNamedInstructionsAndFullLiteralPrompt(t *testing.T) {
+	for _, named := range []bool{false, true} {
+		t.Run(fmt.Sprint(named), func(t *testing.T) {
+			h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) {
+				t.Error("preparation must not start inference")
+			})
+			configured := objectValue(h.setting("user-1", "load-device", nil).Get("result"))
+			if reply := h.setting("user-1", "save-device", configured.Copy().Merge(j.New("contextSize", 4096, "reasoningLevels", []any{"quick", "deep"}, "defaultReasoningEffort", "deep"))); reply.Has("error") {
+				t.Fatal(string(j.Encode(reply)))
+			}
+			if err := os.MkdirAll(filepath.Join(h.root, "agents"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(h.root, "agents/isolated-fixture.md"), []byte("---\nname: Isolated fixture\n---\nONLY_NAMED_INSTRUCTIONS"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			prompt := "Source {{item}} " + strings.Repeat("original words ", 4000)
+			args := j.New("prompt", prompt, "system_prompt", "MUST_NOT_APPEAR")
+			messages := []any{}
+			if named {
+				args.Set("agent", "isolated-fixture")
+				messages = append(messages, j.New("role", "system", "content", "ONLY_NAMED_INSTRUCTIONS"))
+			}
+			messages = append(messages, j.New("role", "user", "content", prompt))
+			reply := h.InvokeTool(t.Context(), "user-1", "spawn_agent", args, j.New("callId", "isolated-literal", "permissionScope", j.New("profile", "chat", "settings", j.New())))
+			effect := objectValue(objectValue(reply.Get("next")).Get("effect"))
+			params := objectValue(effect.Get("params"))
+			if reply.Has("error") || effect.Get("kind") != "model-completion" || params.Get("model") != "queue-model" || !j.DeepEqual(params.Get("messages"), messages) || params.Get("tools") != nil || params.Get("chat_template_overrides") != nil || params.Get("stream") != false || params.Get("max_tokens") != float64(32768) || params.Get("reasoning_effort") != "quick" {
+				t.Fatal("isolated preparation added context or changed literal input/defaults", string(j.Encode(reply)))
+			}
+			if h.execution != nil {
+				t.Fatal("isolated preparation created an execution owner")
+			}
+		})
+	}
 }
 
 func TestIsolatedPreparationRetainsKnownSettingsSourcesForOwnerReplacement(t *testing.T) {

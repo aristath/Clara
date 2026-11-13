@@ -30,6 +30,67 @@ func invokeUntilCompleted(t *testing.T, h *Handler, ctx context.Context, user, n
 	return nil
 }
 
+func TestNativeInvocationKeepsPreparedLiteralPathsAndInvalidJSONOutcomes(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	for _, marker := range []string{"{{playbook-id}}", "PLAYBOOK_CWD"} {
+		path := filepath.Join(h.root, marker+".txt")
+		if err := os.WriteFile(path, []byte("Literal prepared path"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		reply := invokeUntilCompleted(t, h, t.Context(), "user-1", "read_file", j.New("path", path), j.New("callId", marker, "pathsPrepared", true, "playbookId", "must-not-replace-the-literal"))
+		if reply.Has("error") || reply.Get("result") != "Literal prepared path" {
+			t.Fatal("prepared file path expanded again", string(j.Encode(reply)))
+		}
+	}
+	invalid := h.InvokeTool(t.Context(), "user-1", "scratchpad_read", j.New("path", j.New("bad", true)), j.New("callId", "invalid-scratchpad-path"))
+	if invalid.Get("error") == nil {
+		t.Fatal("object path reached scratchpad storage")
+	}
+	written := invokeUntilCompleted(t, h, t.Context(), "user-1", "scratchpad_json_write", j.New("path", "omitted.json"), j.New("callId", "write-omitted"))
+	if written.Has("error") {
+		t.Fatal(string(j.Encode(written)))
+	}
+	first := invokeUntilCompleted(t, h, t.Context(), "user-1", "scratchpad_json_read", j.New("path", "omitted.json"), j.New("callId", "read-invalid"))
+	if first.Get("name") != "SyntaxError" || first.Get("error") == nil {
+		t.Fatal("invalid stored JSON lost original syntax failure", string(j.Encode(first)))
+	}
+	path := filepath.Join(h.root, "scratchpad/user-1/omitted.json")
+	if err := os.WriteFile(path, []byte(`{"later":"repair"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	replacement := New(h.root, h.appRoot, "user-1", nil)
+	t.Cleanup(replacement.Close)
+	replay := replacement.InvokeTool(t.Context(), "user-1", "scratchpad_json_read", j.New("path", "different.json"), j.New("next", first.Get("next")))
+	if replay.Get("error") != first.Get("error") || replay.Get("name") != "SyntaxError" {
+		t.Fatal("accepted JSON failure changed after repair", string(j.Encode(replay)))
+	}
+}
+
+func TestNativeAgendaToolCallersUseSharedStoresWithoutCreatingChatStorage(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	for _, test := range []struct {
+		name, domain string
+		args         *j.Object
+	}{
+		{"todo_add", "todos", j.New("title", "Canonical shared todo")},
+		{"event_item_add", "events", j.New("title", "Canonical shared event", "at", j.New("year", 2026, "month", 11, "day", 8, "hour", 9, "timeZone", "Europe/Athens"))},
+	} {
+		reply := invokeUntilCompleted(t, h, t.Context(), "user-1", test.name, test.args, j.New("callId", test.name, "profile", "chat"))
+		if reply.Has("error") || objectValue(objectValue(objectValue(reply.Get("result")).Get("data")).Get("item")).Get("id") != float64(1) {
+			t.Fatal("native agenda tool did not publish shared item", string(j.Encode(reply)))
+		}
+		item, err := h.agendaRunContext(t.Context(), test.domain, "get", j.New("directory", filepath.Join(h.root, "shared", test.domain), "id", 1))
+		if err != nil || objectValue(item).Get("title") != test.args.Get("title") {
+			t.Fatal("tool used authorization chat directory as its store", test.domain, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(h.root, "users/user-1/chats")); !os.IsNotExist(err) {
+		t.Fatal("agenda caller created an authorization chat store", err)
+	}
+}
+
 func TestNativeInvocationRetainsAcceptedFileResultUntilCanonicalJobAcknowledgement(t *testing.T) {
 	root := t.TempDir()
 	app, _ := filepath.Abs("../../..")
@@ -140,6 +201,11 @@ func TestNativeInvocationAcceptsOneTypedReviewOutcomeAndRetainsItsResult(t *test
 	recovered := h2.InvokeTool(cancelled, "user-1", "propose_identity_edit", nil, fields)
 	if recovered.Get("error") != nil || !j.DeepEqual(recovered.Get("result"), accepted.Get("result")) || objectValue(recovered.Get("next")).Get("effect") != nil {
 		t.Fatal(string(j.Encode(recovered)))
+	}
+	stored := h2.privateCall(j.New("domain", "identity", "op", "read", "target", "user", "user", "user-1"))
+	revision := objectValue(stored.Get("result"))
+	if stored.Has("error") || revision.Get("content") != "Accepted profile content" || contextNumber(revision.Get("version")) != 1 {
+		t.Fatal("replayed review lost content or published another revision", string(j.Encode(stored)))
 	}
 }
 

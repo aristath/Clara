@@ -86,19 +86,5 @@ No Python dependency is needed to build, run or test the Go package. The Go test
 also cover corrupt artifacts, raw metadata, input matching, concurrent callers,
 cancellation, paging, byte limits and requests above the initial read buffer.
 
-For a manual conversation check against a live configured LLM, first start the
-matching local Go Core. The QA client uses its private cooking endpoint:
-
-```sh
-node scripts/eval-cooking.mjs /private/path/settings.json /tmp/cooking-report.json
-```
-
-The settings file supplies `llmBaseUrl`, `llmApiKey`, `defaultModel`, and optional
-`defaultReasoningEffort`. This runs Clara's actual agent loop, cooking schemas and
-tools with an isolated cooking context. It exercises pantry cooking, spelling
-variations, synonyms/preparation, and substitutions, recording calls and answers.
-It is not a deployed chat-UI test; review the answers against the recorded model
-evidence as well as checking that tool execution succeeded.
-
 See [Clara's cooking documentation](../../docs/cooking.md) for the full tool
 surface. Artifact licenses and notices remain in `data/models/epicure`.

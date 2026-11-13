@@ -3,6 +3,10 @@
 M7.2 completed on 2026-11-13. Implementation baseline:
 `eb986f96a69397de8d7ab8eb5e477a1a681b88dd`.
 
+The entry inventory below records the M7.2 release. The subsequent
+[M7.3 handoff](go-bridge-retirement-handoff.md) updates the current tooling
+inventory after retiring its worker bridges, adapters and unused cooking QA client.
+
 ## Entry points and owners
 
 | Responsibility                | Current entry and owner                                                                                                          | Contract and coverage                                                                                                                                                                                                                                                                                                                                                      |

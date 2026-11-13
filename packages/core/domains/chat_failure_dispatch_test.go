@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -31,6 +32,21 @@ func TestNativeFailureDispatchRechecksAdmissionAndContinuesHealthyPlans(t *testi
 			// This fixture drives the admission window itself; the independent
 			// supervisor must not consume its staged failures concurrently.
 			h.ConfigureExecution(nil)
+			if mode == "continuation" {
+				for name, content := range map[string]string{
+					"CONTEXT.md":                   "{{AGENT_INSTRUCTIONS}} {{SKILL}}" + fixtureContextTemplate(t, "Native continuation "),
+					"agents/chosen-agent.md":       "---\nname: chosen-agent\n---\nORIGIN_AGENT_MARKER",
+					"skills/chosen-skill/SKILL.md": "---\nname: Chosen skill\n---\nORIGIN_SKILL_MARKER",
+				} {
+					path := filepath.Join(h.root, name)
+					if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			if _, err := h.chatExecutionOwner(ctx, "user-1", j.New()); err != nil {
@@ -57,7 +73,7 @@ func TestNativeFailureDispatchRechecksAdmissionAndContinuesHealthyPlans(t *testi
 				t.Helper()
 				owner := j.New("userId", "user-1", "sessionId", session, "messageId", messages[session], "runId", run, "workspace", h.root)
 				if mode == "continuation" {
-					owner.Set("continuation", j.New("maxTokens", float64(256), "temperature", 0.37))
+					owner.Set("continuation", j.New("agentId", "chosen-agent", "skillId", "chosen-skill", "maxTokens", float64(256), "temperature", 0.37))
 				}
 				value, err := h.jobCall("user-1", "create", j.New("name", "fixture", "callId", call, "args", j.New(), "owner", owner, "resources", []any{}, "dependencies", []any{}))
 				if err != nil {
@@ -162,6 +178,9 @@ func TestNativeFailureDispatchRechecksAdmissionAndContinuesHealthyPlans(t *testi
 				wire := string(j.Encode(requests))
 				if len(requests) != 1 || !strings.Contains(wire, "accepted failure") || mode == "sibling" && strings.Contains(wire, "Original accepted failure") || mode == "continuation" && (objectValue(requests[0]).Get("max_tokens") != float64(256) || objectValue(requests[0]).Get("temperature") != 0.37) {
 					t.Fatal("native continuation lost grouping, source eligibility or request controls", wire)
+				}
+				if mode == "continuation" && (!strings.Contains(wire, "ORIGIN_AGENT_MARKER") || !strings.Contains(wire, "ORIGIN_SKILL_MARKER")) {
+					t.Fatal("Continuation lost its originating agent or skill", wire)
 				}
 			}
 			result, err := h.jobCall("user-1", "getResult", job.Get("id"))

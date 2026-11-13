@@ -276,7 +276,7 @@ The [Playbooks UI](playbooks.md) edits Markdown definitions and folder orchestra
 
 ## Contextual tools
 
-[ToolContext](../src/lib/server/tools/types.ts) can carry cancellation `signal`,
+[ToolContext](../packages/core/domains/tool_invoke.go) can carry cancellation `signal`,
 `skills`, `sessionId`, and `agentRunner`.
 
 - `spawn_agent` sends only the literal prompt and optional named Markdown

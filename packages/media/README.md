@@ -10,9 +10,9 @@ An ordinary asset consists of its immutable bytes and one authoritative
 unknown fields and full provider provenance. The package owns publication,
 metadata parsing and edits, hashing and image facts, image reuse, read visibility,
 library filtering/ranking/paging, and deletion planning and local cleanup.
-Filesystem signatures cache unchanged records in memory. Core forwards filesystem
-watch hints; query-time reconciliation still detects missed events. Damaged
-records are isolated and reads never replace them.
+Filesystem signatures cache unchanged records in memory. Library queries
+reconcile sources, and image reuse refreshes authored metadata before choosing
+an identity. Damaged records are isolated and reads never replace them.
 
 Publication flushes bytes before publishing metadata atomically. Failures after
 metadata publication are reported distinctly so callers retain the published
@@ -36,8 +36,8 @@ until canonical acknowledgement. Lost replies and Core replacement reuse those
 outcomes. A damaged intent cannot block independent cleanup; unavailable reference
 inventories prevent destructive decisions.
 
-Go Core composes one shared `media.Owner` for the application APIs and all
-remaining Node callers. It owns authentication/profile integration, streaming,
+Go Core composes one shared `media.Owner` for the application APIs and native
+tool/playbook callers. It owns authentication/profile integration, streaming,
 ranges and catalogue application policy. Core also owns generation recipe/provider
 orchestration and publication. Native execution owns speech and breathing playback.
 Archived breathing media uses this same media owner for inventory, labels and
@@ -87,10 +87,15 @@ introduced by this package.
 synthetic private profiles, records and presets. It includes 477 full library
 results, 8 tag-query results, 1,520 MIME/dimension cases, and filename/ID cases.
 Go tests cover file publication failures, cache behavior, caller isolation,
-exclusive IDs, reuse and interrupted uploads/deletions. The existing TypeScript
-integration and browser tests exercise the unchanged APIs and UI against Go.
+exclusive IDs, reuse and interrupted uploads/deletions. Native integration and retained browser tests exercise the public APIs and UI.
 
 `testdata/processing` contains disposable media and captured TypeScript processing
 results. Tests compare frame bytes, stitched output and metadata, mixed audio,
 and normalized model images. Real-process tests cover cancellation, owner loss,
 converter fallbacks, user isolation and publication recovery.
+
+Pure image-conversion policy and video configuration are direct Go calls. The
+retired Node calculation selectors, catalogue-close/invalidation commands and
+JSON request/reply framing are removed. Native failure fields still retain
+publication state, filesystem causes and actionable media error codes through
+the same media owner.

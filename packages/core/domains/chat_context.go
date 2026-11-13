@@ -12,7 +12,6 @@ import (
 	instructions "github.com/aristath/go-instructions"
 	response "github.com/aristath/go-llm-response"
 	j "github.com/aristath/go-storage/jsonvalue"
-	workspace "github.com/aristath/go-workspace-files"
 )
 
 type chatExecutionContext struct {
@@ -50,15 +49,11 @@ func (h *Handler) prepareChatContext(ctx context.Context, user string, body *j.O
 	if _, err = h.sourceRoot(nil); err != nil {
 		return nil, err
 	}
-	loaded := h.setting(user, "load", nil)
-	if loaded.Has("error") {
-		return nil, errors.New(stringValue(loaded.Get("error")))
+	expanded, err := h.expandedSettings(user)
+	if err != nil {
+		return nil, err
 	}
-	expanded := workspace.Expand(j.New("op", "expandSettings", "value", loaded.Get("result"), "root", h.root, "home", filepath.Dir(h.root), "workspace", filepath.Join(h.root, "users", user), "playbooks", filepath.Join(h.root, "playbooks")))
-	if expanded.Has("error") {
-		return nil, errors.New(stringValue(expanded.Get("error")))
-	}
-	c := &chatExecutionContext{h: h, ctx: ctx, user: user, session: stringValue(body.Get("sessionId")), directory: filepath.Join(h.root, "users", user, "chats"), body: body, settings: objectValue(expanded.Get("result"))}
+	c := &chatExecutionContext{h: h, ctx: ctx, user: user, session: stringValue(body.Get("sessionId")), directory: filepath.Join(h.root, "users", user, "chats"), body: body, settings: expanded}
 	var session *j.Object
 	if c.session != "" {
 		value, err := h.conversationRead(j.New("directory", c.directory, "sessionId", c.session, "userId", user), "store-session")

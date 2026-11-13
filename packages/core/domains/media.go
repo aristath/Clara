@@ -123,11 +123,7 @@ func mediaReply(value any, err error) *j.Object {
 	if err == nil {
 		return j.New("result", orderedMedia(value))
 	}
-	reply, decodeError := j.Decode(media.Reply(nil, err))
-	if decodeError != nil {
-		return fileReply(nil, err)
-	}
-	result := objectValue(reply)
+	result := objectValue(orderedMedia(media.ErrorReply(err)))
 	var observation mediaObservationError
 	if errors.As(err, &observation) {
 		result.Set("retryable", true)

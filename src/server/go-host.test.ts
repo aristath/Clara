@@ -1,23 +1,17 @@
-import { startTestPhoneDisplay } from "./native-display-test-support"
-import { nativeImageRenderArgs } from "./native-image-test-support"
-import { executionEffect } from "$lib/server/core/execution-client"
 import { WebSocket } from "ws"
 import { LIVE_PROTOCOL } from "../../apps/clara-ui/src/browser/index.js"
-import { beforeAll, afterAll, expect, it, vi } from "vitest"
-import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync } from "node:fs"
+import { beforeAll, afterAll, expect, it } from "vitest"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, renameSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { CLARA_DIR, SHARED_DIR } from "$lib/server/core/paths"
 import { startTestGoHost } from "./test-go-host"
 import { fixtureServiceToken, type ProfileRequest } from "./test-auth-profile"
-import { enqueueToolJob, waitForToolJob, stopToolJobs } from "$lib/server/tools/jobs/service"
-import { getToolJobStore } from "$lib/server/tools/jobs/runtime-store"
-import { chatStore } from "$lib/server/chat/file-store"
-import { fixtureSession } from "$lib/server/chat/file-test-support"
 
-vi.unmock("$lib/server/core/go-engine")
+const home = mkdtempSync(join(tmpdir(), "clara-native-auth-"))
+const CLARA_DIR = join(home, ".clara"),
+	SHARED_DIR = join(CLARA_DIR, "shared")
 let front: Awaited<ReturnType<typeof startTestGoHost>>
 beforeAll(async () => {
-	expect(CLARA_DIR).toContain("clara-unit-home-")
 	mkdirSync(SHARED_DIR, { recursive: true })
 	writeFileSync(
 		join(SHARED_DIR, "users.json"),
@@ -37,70 +31,18 @@ beforeAll(async () => {
 })
 afterAll(async () => {
 	await front?.close()
+	rmSync(home, { recursive: true, force: true })
 })
 
 const request: ProfileRequest = (path, headers = {}, body, peer = "192.0.2.10") => {
 	const local = peer.startsWith("127.") || peer === "::1"
 	return fetch((local ? front.url : front.remoteUrl!) + path, {
 		method: body === undefined ? "GET" : "POST",
-		headers,
+		// Each assertion uses a fresh connection across deliberate process kills.
+		headers: { connection: "close", ...headers },
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 	})
 }
-
-it("keeps the real execution owner and resource lease alive across a Go crash and restart", async () => {
-	const store = getToolJobStore()
-	fixtureSession(chatStore(), "execution-fixture")
-	const source = chatStore().appendMessage("execution-fixture", "assistant", "Accepted fixture work")!
-	const marker = join(CLARA_DIR, "native-generation-effects")
-	const gate = join(CLARA_DIR, "native-generation-continue")
-	const args = nativeImageRenderArgs(marker, gate)
-	const release = () => writeFileSync(gate, "continue")
-	const effects = () => (existsSync(marker) ? readFileSync(marker, "utf8").length : 0)
-	const makeJob = (callId: string) =>
-		enqueueToolJob({
-			name: "image_render",
-			args,
-			callId,
-			owner: {
-				userId: "user-1",
-				sessionId: "execution-fixture",
-				runId: "run",
-				messageId: source.id,
-				workspace: "/tmp",
-			},
-			resources: ["test:m1-device"],
-			dependencies: [],
-		})
-	try {
-		const accepted = await makeJob("accepted")
-		await vi.waitFor(() => expect(effects()).toBe(1), { timeout: 5000 })
-		const waiting = await makeJob("waiting-for-same-resource")
-		expect(store.get(waiting.id)?.status).toBe("queued")
-		const nativeOwner = executionEffect<{ host: string }>("jobProvider", { command: "list" }).host
-		const owner = process.pid,
-			oldFront = front.pid,
-			originalURL = front.url
-		await front.restart("SIGKILL")
-		expect(front.pid).not.toBe(oldFront)
-		expect(front.url).toBe(originalURL)
-		expect(process.pid).toBe(owner)
-		expect(executionEffect<{ host: string }>("jobProvider", { command: "list" }).host).toBe(nativeOwner)
-		expect(store.get(accepted.id)?.status).toBe("running")
-		expect(store.get(waiting.id)?.status).toBe("queued")
-		expect(effects()).toBe(1)
-		const response = await request("/api/sessions", { "x-clara-service-token": fixtureServiceToken })
-		expect(response.status).toBe(200)
-		await response.json()
-		release()
-		expect((await waitForToolJob(accepted.id, undefined, 5000)).data?.asset_id).toBe(accepted.id)
-		expect((await waitForToolJob(waiting.id, undefined, 5000)).ok).toBe(true)
-		expect(effects()).toBe(2)
-	} finally {
-		release()
-		await stopToolJobs()
-	}
-}, 15000)
 
 it("does not authenticate any WebSocket with a service or proxy token alone", async () => {
 	for (const path of ["/api/live/ws", "/api/terminal/ws", "/api/desktop/ws"]) {
@@ -197,12 +139,4 @@ it("keeps signed browser access and private IPC working when the supplied servic
 	} finally {
 		renameSync(path + ".fixture-removed", path)
 	}
-})
-
-let phone: Awaited<ReturnType<typeof startTestPhoneDisplay>>
-beforeAll(async () => {
-	phone = await startTestPhoneDisplay({ online: true, mode: "media" })
-})
-afterAll(async () => {
-	await phone?.close()
 })

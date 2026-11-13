@@ -12,6 +12,16 @@ import (
 	"testing"
 )
 
+func TestAttachImageRejectsAnObjectPathBeforeReadingFiles(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	reply := h.InvokeTool(t.Context(), "user-1", "attach_image", j.New("path", j.New("local", "/tmp/a.png")), j.New("callId", "invalid-image-path"))
+	problem := stringValue(reply.Get("error"))
+	if !strings.Contains(problem, "path") || !strings.Contains(problem, "string") || reply.Get("result") != nil {
+		t.Fatal("invalid path reached image storage", string(j.Encode(reply)))
+	}
+}
+
 func TestViewImageUsesOriginalBytesWithoutCreatingAnAsset(t *testing.T) {
 	root := t.TempDir()
 	app, _ := filepath.Abs("../../..")
@@ -71,6 +81,14 @@ func TestViewingAnExistingAssetDoesNotPublishAnotherAsset(t *testing.T) {
 	result := objectValue(reply.Get("result"))
 	if reply.Get("error") != nil || len(values(result.Get("observations"))) != 1 || result.Get("attachments") != nil {
 		t.Fatal(reply)
+	}
+	path, err := h.mediaRun(t.Context(), "user-1", "asset-path", media.Record{"id": "existing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attached := invokeUntilCompleted(t, h, t.Context(), "user-1", "attach_image", j.New("path", j.String(path), "alt", "Picture"), j.New("callId", "attach-existing"))
+	if attached.Has("error") || !j.DeepEqual(objectValue(attached.Get("result")).Get("attachments"), []any{j.New("assetId", "existing", "alt", "Picture")}) {
+		t.Fatal("attaching an existing image copied or lost its identity", string(j.Encode(attached)))
 	}
 	after, err := os.ReadDir(directory)
 	if err != nil || len(before) != len(after) {
@@ -144,5 +162,75 @@ func TestInspectionPixelsReachModelWithoutSavedChatAttachments(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join(h.root, "users/user-1/assets"))
 	if err != nil && !os.IsNotExist(err) || len(entries) > 0 {
 		t.Fatal("image files published", entries, err)
+	}
+}
+
+func TestImageInspectionAndAttachmentReuseKeepMetadataAndProfileOwnership(t *testing.T) {
+	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	t.Cleanup(h.Close)
+	data, err := os.ReadFile("../../media/testdata/processing/source.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join(h.root, "users/user-1/assets")
+	row, err := h.media.Publish(directory, strings.NewReader(string(data)), media.Record{"id": "original", "filename": "original.png", "mimeType": "image/png", "source": "upload", "provenance": media.Record{"tool": "upload", "parameters": media.Record{"original": true}}}, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.media.Run(media.Record{"op": "update", "directory": directory, "id": "original", "patch": media.Record{"description": "Original description", "tags": []any{"identity-seed"}}}); err != nil {
+		t.Fatal(err)
+	}
+	metadata, err := os.ReadFile(filepath.Join(directory, "original.meta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, stringValue(row["storageKey"]))
+	alias, external := filepath.Join(t.TempDir(), "alias.png"), filepath.Join(t.TempDir(), "external.png")
+	if err := os.Symlink(path, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(external, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []string{path, alias, external} {
+		result := mediaToolResult(t, h, "user-1", "view_image", j.New("path", source))
+		if result.Get("ok") != true || result.Has("attachments") || !strings.Contains(string(j.Encode(result.Get("observations"))), "data:image/png;base64,"+base64.StdEncoding.EncodeToString(data)) {
+			t.Fatal("inspection copied or changed image", string(j.Encode(result)))
+		}
+	}
+	metadata = []byte(strings.Replace(string(metadata), "Original description", "External description", 1))
+	if err := os.WriteFile(filepath.Join(directory, "original.meta.json"), metadata, 0600); err != nil {
+		t.Fatal(err)
+	}
+	dataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+	for _, args := range []*j.Object{j.New("path", external), j.New("data_url", dataURL)} {
+		result := mediaToolResult(t, h, "user-1", "attach_image", args.Merge(j.New("filename", "message-label.png", "alt", "A different caption")))
+		if !j.DeepEqual(result.Get("attachments"), []any{j.New("assetId", "original", "filename", "message-label.png", "alt", "A different caption")}) {
+			t.Fatal("attachment changed saved identity or label", string(j.Encode(result)))
+		}
+	}
+	after, err := os.ReadFile(filepath.Join(directory, "original.meta.json"))
+	if err != nil || string(after) != string(metadata) {
+		t.Fatal("inspection/reuse changed original metadata", err)
+	}
+	entries, err := os.ReadDir(directory)
+	if err != nil || len(entries) != 2 {
+		t.Fatal("inspection/reuse created duplicate files", entries, err)
+	}
+	second, err := h.media.Publish(directory, strings.NewReader(string(data)), media.Record{"id": "second", "filename": "second-event.png", "mimeType": "image/png", "source": "tool"}, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := mediaToolResult(t, h, "user-1", "attach_image", j.New("path", filepath.Join(directory, stringValue(second["storageKey"]))))
+	if objectValue(values(selected.Get("attachments"))[0]).Get("assetId") != "second" {
+		t.Fatal("direct path lost identity to older matching hash", string(j.Encode(selected)))
+	}
+	other := mediaToolResult(t, h, "user-2", "attach_image", j.New("data_url", dataURL, "filename", "user-2.png"))
+	attachment := objectValue(values(other.Get("attachments"))[0])
+	if other.Get("ok") != true || attachment.Get("assetId") == "original" {
+		t.Fatal("hash match crossed profile", string(j.Encode(other)))
+	}
+	if bytes, err := os.ReadFile(path); err != nil || string(bytes) != string(data) {
+		t.Fatal("inspection altered original bytes", err)
 	}
 }

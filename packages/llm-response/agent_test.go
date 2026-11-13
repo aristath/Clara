@@ -26,7 +26,7 @@ func TestAgentOwnsRequestsAndPairedToolContinuation(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		chunk := New("choices", []any{New("delta", New("content", "A red square"))})
 		if len(requests) == 1 {
-			chunk = New("choices", []any{New("delta", New("reasoning_content", "Inspect first", "tool_calls", []any{New("index", 0, "id", "call-one", "function", New("name", "view_image", "arguments", `{"path":"image.png"}`))}))})
+			chunk = New("choices", []any{New("delta", New("reasoning_content", "Inspect first", "tool_calls", []any{New("index", 0, "id", "call-one", "function", New("name", "view_image", "arguments", `{"path":"image.png"}`)), New("index", 1, "id", "ignored-batch", "function", New("name", "second", "arguments", `{}`))}))})
 		}
 		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", j.Encode(chunk))
 	})))
@@ -40,7 +40,15 @@ func TestAgentOwnsRequestsAndPairedToolContinuation(t *testing.T) {
 		callbacks = append(callbacks, kind)
 		switch kind {
 		case "prepare":
-			return New("request", New("messages", event.Get("messages"))), nil
+			tools := []any{New("type", "function", "function", New("name", "view_image"))}
+			if len(requests) > 0 {
+				tools = append(tools, New("type", "function", "function", New("name", "revealed_tool")))
+			}
+			return New("request", New("messages", event.Get("messages"), "tools", tools)), nil
+		case "turn":
+			if len(requests) == 1 && len(arr(event.Get("calls"))) != 1 {
+				t.Error("A provider batch escaped single tool admission")
+			}
 		case "call-ids":
 			return New("calls", event.Get("calls")), nil
 		case "tool":
@@ -57,8 +65,8 @@ func TestAgentOwnsRequestsAndPairedToolContinuation(t *testing.T) {
 	if len(requests) != 2 {
 		t.Fatalf("requests %d", len(requests))
 	}
-	for _, request := range requests {
-		if request.Get("model") != "selected-in-config" || request.Get("parallel_tool_calls") != false {
+	for index, request := range requests {
+		if request.Get("model") != "selected-in-config" || request.Get("parallel_tool_calls") != false || len(arr(request.Get("tools"))) != index+1 {
 			t.Fatal("request contract changed", string(j.Encode(request)))
 		}
 	}

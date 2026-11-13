@@ -52,6 +52,23 @@ func TestNativeAutomationToolRetainsOnePreparedMutationAcrossOwnerReplacement(t 
 	if err != nil || len(values(value)) != 1 {
 		t.Fatal("Prepared rule did not publish exactly once", value, err)
 	}
+	// A lost publication reply must return its original result while leaving
+	// a later independent rule edit intact.
+	if _, err := replacement.automationApplicationValue("user-1", j.New("op", "change", "scope", scope,
+		"args", j.New("id", originalID, "expected_revision", 1, "name", "Newer accepted edit"))); err != nil {
+		t.Fatal(err)
+	}
+	replacement.Close()
+	reopened := New(root, app, "user-1", effect)
+	t.Cleanup(reopened.Close)
+	replayed := reopened.InvokeTool(t.Context(), "user-1", "automation_add", nil, j.New("next", completed.Get("next")))
+	if replayed.Has("error") || !j.DeepEqual(replayed.Get("result"), completed.Get("result")) {
+		t.Fatal("original accepted rule result lost", string(j.Encode(replayed)))
+	}
+	rows, err := reopened.automationNative(scope.Copy().Merge(j.New("op", "ruleList")))
+	if err != nil || len(values(rows)) != 1 || objectValue(values(rows)[0]).Get("name") != "Newer accepted edit" {
+		t.Fatal("stale receipt replaced newer rule", rows, err)
+	}
 }
 
 func TestAutomationRetryUsesPreparedResultWhenBothReplyAndMirrorWereLost(t *testing.T) {

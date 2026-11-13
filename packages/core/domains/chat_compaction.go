@@ -193,7 +193,7 @@ func (c *chatCompactor) prepare(entry *compactEntry, now int64) (int64, bool, er
 		if err != nil {
 			return 0, false, err
 		}
-		if chatcontext.Run(j.New("op", "compactable", "args", []any{count})).Get("result") != true {
+		if count < chatcontext.CompactWordThreshold {
 			continue
 		}
 		record := chatcontext.ReadCompactRecord(objectValue(candidate.Get("compact")), candidate, chatcontext.Fingerprint(recipe))
@@ -239,7 +239,7 @@ func (h *Handler) compactMessage(ctx context.Context, message, configuration, re
 	if err != nil {
 		return nil, err
 	}
-	if chatcontext.Run(j.New("op", "compactable", "args", []any{count})).Get("result") != true {
+	if count < chatcontext.CompactWordThreshold {
 		return chatcontext.FinishCompaction(message, recipe, now, outcomes, segments), nil
 	}
 	connection := response.SubconsciousConnection(configuration)

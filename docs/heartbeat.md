@@ -7,7 +7,7 @@ do, own event context behavior, or bound autonomous work.
 
 ## Runtime Signal
 
-`src/lib/server/observability/activity.ts` emits `system.heartbeat` on the
+[The native heartbeat owner](../packages/core/domains/heartbeat.go) emits `system.heartbeat` on the
 configured activity heartbeat interval while the app process is alive. The
 default interval is `1500ms`; it can be edited from Settings -> Device Runtime.
 The event carries process metadata such as pid, uptime, memory usage, and the

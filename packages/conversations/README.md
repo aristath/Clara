@@ -1,8 +1,7 @@
 # Conversations
 
 Go Core embeds one serialized `Owner` for conversation storage and application
-policy. HTTP handlers and remaining TypeScript callers use that same owner;
-TypeScript calls enter through Core's private Unix socket. Raw file operations,
+policy. Native HTTP handlers, tools and background services use that same owner. Raw file operations,
 job transitions and background notification settlement share the native writer
 lock. Filesystem operations use `packages/storage`.
 
@@ -25,8 +24,7 @@ byte budgets. Search creates no persistent index or historical embeddings.
 
 The same owner supplies exact-message and Markdown-file read/list/search tool
 callbacks. Privacy checks, message selection and result projection share one
-native request; remaining Node callers carry its directory, observations and
-unlock grants as opaque data. Core renders editable argument diagnostics.
+native request. Core retains source observations and unlock grants through its existing native ownership boundary and renders editable argument diagnostics.
 
 Conversation-note writes, Markdown-file edits and assistant-first `create_chat`
 calls also use this owner. Native preparations and saved outcomes travel through
@@ -148,11 +146,9 @@ Build with `npm run core:build`. Run `npm run conversations:check` and
 `npm run core:check` for native race tests and vet. Application and browser tests
 exercise the same public APIs and execution callbacks used by Clara.
 
-The `testdata/*predecessor.json` fixtures retain captured results and canonical
-bytes for storage, search, mutations, jobs, workflows, queues, autonomy,
-notifications, private thoughts, privacy, inspection and tool policy. Comparisons
-keep the original fixtures and assert named durability corrections separately.
-`application-predecessor.json` covers session/message projections and search.
+Current native checks exercise canonical storage, queue and action recovery,
+profile permissions, tool discovery, exact result paging and checkpoint repair.
+They use disposable data and controlled effects through the current owners.
 
 Recovery tests exercise the actual Core owner and disposable execution hosts:
 process loss around publication, retained public preparations and saved results,

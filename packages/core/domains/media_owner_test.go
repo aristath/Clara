@@ -106,7 +106,7 @@ func TestPublicMediaUpdateWaitsForOriginalDirectoryHandoff(t *testing.T) {
 	}
 }
 
-func TestDisplayByteReaderUsesTheSharedOwnerInsteadOfAStalePath(t *testing.T) {
+func TestPublicMediaByteReaderUsesTheSharedOwnerAcrossSourceReplacement(t *testing.T) {
 	root := t.TempDir()
 	h := New(root, root, "user-1", nil)
 	defer h.Close()
@@ -114,16 +114,11 @@ func TestDisplayByteReaderUsesTheSharedOwnerInsteadOfAStalePath(t *testing.T) {
 	if _, err := h.media.Publish(directory, strings.NewReader("original"), media.Record{"id": "saved", "filename": "saved.txt", "mimeType": "text/plain"}, 1); err != nil {
 		t.Fatal(err)
 	}
-	foreign := filepath.Join(root, "foreign")
-	if err := os.WriteFile(foreign, []byte("foreign"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	read := func() *httptest.ResponseRecorder {
-		body := j.New("asset", j.New("id", "saved", "filename", "display-image", "mimeType", "text/plain"), "path", foreign, "scope", orderedMedia(h.mediaScope("user-1")))
-		r := httptest.NewRequest("POST", "/_clara/media/file", strings.NewReader(string(j.Encode(body))))
+		r := httptest.NewRequest("GET", "/api/assets/saved", nil)
 		r.Header.Set("Range", "bytes=1-3")
 		w := httptest.NewRecorder()
-		h.mediaFileHTTP(w, r)
+		h.Serve(w, r, "user-1", false)
 		return w
 	}
 	if w := read(); w.Code != 206 || w.Body.String() != "rig" {
@@ -136,7 +131,7 @@ func TestDisplayByteReaderUsesTheSharedOwnerInsteadOfAStalePath(t *testing.T) {
 	if err := os.Mkdir(directory, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if w := read(); w.Code != 500 || strings.Contains(w.Body.String(), "foreign") {
+	if w := read(); w.Code != 500 {
 		t.Fatalf("Replacement tree served: %d %q", w.Code, w.Body.String())
 	}
 	if err := os.Remove(directory); err != nil {

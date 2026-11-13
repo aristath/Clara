@@ -2,14 +2,52 @@ package media
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestPhoneContainerSignaturesAndWebPHeadersKeepDimensionsAndDamageBoundaries(t *testing.T) {
+	for _, kind := range []string{"avif", "heic"} {
+		data := make([]byte, 32)
+		binary.BigEndian.PutUint32(data, 24)
+		copy(data[4:], "ftyp"+kind)
+		if got := Sniff(data); got != "image/"+kind {
+			t.Fatal("phone container was identified by declared extension", kind, got)
+		}
+	}
+	for _, kind := range []string{"VP8X", "VP8L", "VP8 "} {
+		data := make([]byte, 30)
+		copy(data, "RIFF")
+		binary.LittleEndian.PutUint32(data[4:], 22)
+		copy(data[8:], "WEBP"+kind)
+		binary.LittleEndian.PutUint32(data[16:], 10)
+		switch kind {
+		case "VP8X":
+			data[24], data[25], data[27], data[28] = 127, 2, 223, 1
+		case "VP8L":
+			data[20] = 0x2f
+			binary.LittleEndian.PutUint32(data[21:], 639|(479<<14))
+		case "VP8 ":
+			copy(data[23:], []byte{0x9d, 1, 0x2a})
+			binary.LittleEndian.PutUint16(data[26:], 640)
+			binary.LittleEndian.PutUint16(data[28:], 480)
+		}
+		got := Dimensions(data, "image/webp")
+		if number(got["width"]) != 640 || number(got["height"]) != 480 {
+			t.Fatal("WebP dimensions lost", kind, got)
+		}
+		if damaged := Dimensions(data[:25], "image/webp"); damaged["width"] != nil || damaged["height"] != nil {
+			t.Fatal("truncated header invented dimensions", kind, damaged)
+		}
+	}
+}
 
 type boundedRead struct {
 	io.Reader
@@ -64,7 +102,7 @@ func TestBufferedDimensionsCanFollowLargeMetadata(t *testing.T) {
 	}{
 		{"buffered", "", true, float64(9)},
 		{"streamed", "", false, nil},
-		{"JSON reuse buffered", "reuse", true, float64(9)},
+		{"retained attachment reuse", "reuse-asset", true, float64(9)},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			engine := NewEngine()
@@ -244,5 +282,129 @@ func TestLibraryDetailsExposeResolvedSettingsWithoutSnapshotsOrPrivateInputs(t *
 	video := generationSettings(Record{"prompt": "Video prompt", "parameters": Record{"seed": 8, "fps": 24, "duration_seconds": 5, "width": 1024, "image_recipe": Record{}}})
 	if len(video) != 5 || video["fps"] != 24 || video["prompt"] != "Video prompt" {
 		t.Fatal("video settings were omitted or mixed with recipe snapshots", video)
+	}
+}
+
+type assetSource func([]byte) (int, error)
+
+func (read assetSource) Read(p []byte) (int, error) { return read(p) }
+
+func TestPublicationOpensDestinationBeforeReadingAndPreservesSourceFailure(t *testing.T) {
+	for _, mode := range []string{"complete", "invalid", "source-failure"} {
+		t.Run(mode, func(t *testing.T) {
+			owner, directory := NewOwner(), t.TempDir()
+			id := "ready"
+			if mode == "invalid" {
+				id = "../bad"
+			}
+			reads := 0
+			failure := errors.New("original source failure")
+			input := assetSource(func(p []byte) (int, error) {
+				reads++
+				if _, err := os.Stat(filepath.Join(directory, "ready.txt")); err != nil {
+					t.Fatal("destination was not admitted before reading source", err)
+				}
+				if reads == 1 {
+					return copy(p, "streamed"), nil
+				}
+				if mode == "source-failure" {
+					return 0, failure
+				}
+				return 0, io.EOF
+			})
+			row, err := owner.Publish(directory, input, Record{"id": id, "filename": "ready.txt", "mimeType": "text/plain", "stream": true}, 123)
+			switch mode {
+			case "complete":
+				if err != nil || row["id"] != "ready" || number(row["sizeBytes"]) != 8 {
+					t.Fatal("streamed publication lost identity", row, err)
+				}
+			case "invalid":
+				if err == nil || reads != 0 {
+					t.Fatal("rejected destination consumed source", reads, err)
+				}
+			case "source-failure":
+				if !errors.Is(err, failure) {
+					t.Fatal("source failure was replaced", err)
+				}
+				entries, readErr := os.ReadDir(directory)
+				if readErr != nil || len(entries) != 0 {
+					t.Fatal("incomplete publication remained", entries, readErr)
+				}
+			}
+		})
+	}
+}
+
+func TestRecordedMediaPromptAndAdaptersKeepOnlySelectedPublicSettings(t *testing.T) {
+	if RequestedPrompt(Record{"tool": "edit_image", "prompt": "Make the sky blue\n\nArt Deco watercolor style", "parameters": Record{"instruction": "Make the sky blue"}}) != "Make the sky blue" {
+		t.Fatal("expanded prompt replaced requested edit")
+	}
+	style := Record{"id": "ink", "name": "Ink wash", "filename": "ink.safetensors", "strength": 0.8, "source": Record{"secret": "PRIVATE"}}
+	want := []any{Record{"id": "ink", "name": "Ink wash", "filename": "ink.safetensors", "strength": 0.8}, Record{"name": "identity.safetensors", "filename": "identity.safetensors", "strength": 0.7}}
+	got := RecordedAdapters(Record{"tool": "generate_image", "parameters": Record{"adapters": []any{style, Record{"id": "disabled", "strength": 0}, nil}, "style": style, "reid": Record{"filename": "identity.safetensors", "strength": 0.7, "private_context": "PRIVATE"}}})
+	left, err := encode(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := encode(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(left) != string(right) {
+		t.Fatal("adapter selection or private projection changed", string(left))
+	}
+	if got := RecordedAdapters(Record{"tool": "generate_image", "parameters": Record{"style": style}}); len(list(got)) != 1 {
+		t.Fatal("style-only settings lost", got)
+	}
+	if got := RecordedAdapters(Record{"tool": "generate_image", "parameters": Record{"adapters": []any{}}}); got == nil || len(list(got)) != 0 {
+		t.Fatal("explicit empty adapters lost", got)
+	}
+	if got := RecordedAdapters(Record{"tool": "generate_image"}); got != nil {
+		t.Fatal("missing settings invented adapters", got)
+	}
+}
+
+func TestReuseRefreshesAuthoredMetadataBeforeSelectingAnIdentity(t *testing.T) {
+	for _, change := range []string{"added", "edited"} {
+		t.Run(change, func(t *testing.T) {
+			c := NewCatalog(t.TempDir())
+			pixels := []byte("same image bytes")
+			initial, mime := pixels, "image/png"
+			if change == "added" {
+				initial, mime = []byte("seed"), "text/plain"
+			}
+			seed, err := c.Publish(bytes.NewReader(initial), Record{"id": "seed", "filename": "seed.png", "mimeType": mime, "buffer": true}, 1000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.List(1000); err != nil {
+				t.Fatal(err)
+			}
+			id, key := "seed", text(seed["storageKey"])
+			if change == "added" {
+				id, key = "external", "external.png"
+			}
+			row := cloneRecord(seed)
+			sum := sha256.Sum256(pixels)
+			row["id"], row["storageKey"], row["mimeType"], row["sizeBytes"], row["sha256"] = id, key, "image/png", float64(len(pixels)), hex.EncodeToString(sum[:])
+			row["filename"], row["description"], row["tags"] = "External name.png", "External description", []any{"external-tag"}
+			metadata, err := encode(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(c.Directory, key), pixels, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(c.Directory, id+".meta.json"), metadata, 0600); err != nil {
+				t.Fatal(err)
+			}
+			reused, err := c.Reuse(pixels, Record{"id": "must-not-import", "filename": "imported.png", "mimeType": "image/png", "buffer": true}, filepath.Join(c.Directory, key), 1000)
+			if err != nil || reused["id"] != id || reused["description"] != "External description" || text(reused["filename"]) != "External name.png" {
+				t.Fatal("authored metadata lost at identity selection", reused, err)
+			}
+			if _, err := os.Stat(filepath.Join(c.Directory, "must-not-import.meta.json")); !os.IsNotExist(err) {
+				t.Fatal("authored identity duplicated", err)
+			}
+		})
 	}
 }
