@@ -30,7 +30,7 @@ func encode(v any) []byte { data, _ := j.Marshal(v, false); return data }
 type Engine struct {
 	Automations  *automations.Engine
 	Events       *events.Engine
-	Todos        *todos.Engine
+	Todos        *todos.Client
 	CalendarSync *calendarsync.Engine
 	Calculator   string
 	mu           sync.Mutex
@@ -38,7 +38,7 @@ type Engine struct {
 }
 
 func NewEngine(calculator string) *Engine {
-	e := &Engine{Events: events.NewEngine(), Todos: todos.NewEngine(), Calculator: calculator, pending: map[string]context.CancelFunc{}}
+	e := &Engine{Events: events.NewEngine(), Todos: todos.NewClient(), Calculator: calculator, pending: map[string]context.CancelFunc{}}
 	e.CalendarSync = calendarsync.NewEngine(e.Events.Run)
 	e.Automations = automations.NewEngine()
 	e.Automations.Outbox = func(source *j.Object, op string, args *j.Object) (any, error) {
@@ -195,8 +195,8 @@ func (e *Engine) query(ctx context.Context, q Object, eventItems, todoItems, war
 			return nil, err
 		}
 		filtered := []any{}
-		for i, match := range matches.([]bool) {
-			if match {
+		for i, match := range arr(matches) {
+			if match == true {
 				filtered = append(filtered, dated[i])
 			}
 		}

@@ -143,7 +143,7 @@ not replace the calculation dependency.
   calculation while reads and edits continue. Projection is tested directly in Go.
   `npm run calendar:check` checks calendar, agenda and shared storage.
 - [Event integration](../packages/calendar/store/query_test.go),
-  [todo successors](../packages/todos/files_test.go), and
+  [todo successors](https://github.com/aristath/todo-app/blob/main/tasks/files_test.go), and
   automation scheduling verify
   their respective consumers. [Context](../packages/core/domains/context_system.go)
   requests bounded previous/next pages from the same engine.

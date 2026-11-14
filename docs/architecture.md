@@ -80,9 +80,10 @@ opaque observations; see [operations](operations.md) and the
   sample caching and GPU-power socket requests inside Go Core. Go owns the
   authenticated metrics response and activity sampling boundary; the retained
   execution host supplies the current activity fact.
-- [Go calendar records](../packages/calendar/store) and [todos](../packages/todos): shared
-  stores, recurrence, dependencies, and ordering. The [Go todos package](../packages/todos)
-  owns task rules, file persistence, queries and automation outbox receipts.
+- [Go calendar records](../packages/calendar/store) own calendar event persistence.
+  The standalone [Tasks app](https://github.com/aristath/todo-app) owns task rules,
+  storage, recurrence, dependencies, ordering and automation outbox receipts.
+  Clara's [task client](../packages/todos) connects agenda and automation to its API.
 - [automations](../packages/automations): user-store rules, triggers, durable
   runs, decisions, scheduling, and event dispatch.
 - [autonomy runtime](../packages/core/domains/thinking_runtime.go): native scheduling into durable internal chat sessions.

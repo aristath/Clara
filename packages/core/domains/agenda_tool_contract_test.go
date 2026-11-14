@@ -92,7 +92,7 @@ func TestEventToolsKeepOccurrenceEditsPagesAndCalendarInputRepresentations(t *te
 }
 
 func TestTodoToolsKeepNormalizationDependenciesResetAndPublicProjection(t *testing.T) {
-	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	h := taskApplication(t, t.TempDir(), contextApp(t), "user-1", nil)
 	t.Cleanup(h.Close)
 	agendaToolResult(t, h, "todo_add", j.New("title", "Prerequisite", "tags", []any{"match", "match"}))
 	added := agendaToolResult(t, h, "todo_add", j.New("title", "Follow up", "priority", " HIGH ", "dependency_ids", `["1"]`, "due_at", `{"year":"2026","month":"10","day":"6"}`, "metadata", j.New("id", "007", "done", "False"), "tags", []any{"match"}))
@@ -152,7 +152,7 @@ func TestTodoToolsKeepNormalizationDependenciesResetAndPublicProjection(t *testi
 }
 
 func TestTodoToolRecurrenceAndCancellationKeepAcceptedIdentity(t *testing.T) {
-	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	h := taskApplication(t, t.TempDir(), contextApp(t), "user-1", nil)
 	t.Cleanup(h.Close)
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -165,7 +165,7 @@ func TestTodoToolRecurrenceAndCancellationKeepAcceptedIdentity(t *testing.T) {
 		t.Fatal("cancelled mutation consumed identity or recurrence failed", string(j.Encode(accepted)))
 	}
 	h.Close()
-	replacement := New(h.root, h.appRoot, "user-1", nil)
+	replacement := taskApplication(t, h.root, h.appRoot, "user-1", nil)
 	t.Cleanup(replacement.Close)
 	replayed := replacement.InvokeTool(cancelled, "user-1", "todo_add", j.New("title", "Must not repeat"), j.New("next", accepted.Get("next")))
 	if replayed.Has("error") || !j.DeepEqual(replayed.Get("result"), accepted.Get("result")) {

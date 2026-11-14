@@ -73,6 +73,7 @@ require (
 	github.com/aristath/go-storage v0.0.0
 	github.com/aristath/go-system-telemetry v0.0.0
 	github.com/aristath/go-workspace-files v0.0.0
+	github.com/aristath/todo-app v0.0.0
 	github.com/dop251/goja v0.0.0-20261107161106-d6eaa50db8bc
 	github.com/gorilla/websocket v1.5.3
 	github.com/modelcontextprotocol/go-sdk v1.8.0
@@ -111,3 +112,5 @@ replace github.com/aristath/go-lighting => ../lighting
 replace github.com/aristath/go-audio-transcription => ../audio-transcription
 
 replace github.com/aristath/go-sounds => ../sounds
+
+replace github.com/aristath/todo-app => ../../../todo-app

@@ -68,7 +68,7 @@ func TestNativeInvocationKeepsPreparedLiteralPathsAndInvalidJSONOutcomes(t *test
 }
 
 func TestNativeAgendaToolCallersUseSharedStoresWithoutCreatingChatStorage(t *testing.T) {
-	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	h := taskApplication(t, t.TempDir(), contextApp(t), "user-1", nil)
 	t.Cleanup(h.Close)
 	for _, test := range []struct {
 		name, domain string

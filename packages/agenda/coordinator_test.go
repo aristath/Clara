@@ -85,7 +85,9 @@ func newCoordinator(t *testing.T) *coordinator {
 	if err = os.WriteFile(config, []byte(`{"timeZone":"Europe/Athens","maxRequestBytes":268435456,"maxResponseBytes":134217728,"pageSize":1000}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	return &coordinator{t: t, engine: NewEngine(script), events: filepath.Join(root, "events"), todos: filepath.Join(root, "todos"), config: config}
+	engine := NewEngine(script)
+	attachTaskService(t, engine)
+	return &coordinator{t: t, engine: engine, events: filepath.Join(root, "events"), todos: filepath.Join(root, "todos"), config: config}
 }
 func (c *coordinator) request(domain, op string, fields Object) Object {
 	c.sequence++

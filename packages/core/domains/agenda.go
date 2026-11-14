@@ -22,9 +22,7 @@ type agendaObservation struct {
 	Owner             string                                 `json:"owner"`
 	Version           uint64                                 `json:"version"`
 	EventRecords      map[string][]float64                   `json:"eventRecords"`
-	TodoRecords       map[string]map[string]bool             `json:"todoRecords"`
 	Events            map[string][]storage.DirectoryIdentity `json:"events"`
-	Todos             map[string][]storage.DirectoryIdentity `json:"todos"`
 }
 
 func (h *Handler) agendaCheckpoint() *j.Object {
@@ -41,7 +39,7 @@ func (h *Handler) agendaCheckpoint() *j.Object {
 	if calendarState != nil {
 		calendarData = j.Encode(calendarState)
 	}
-	state := wireObject(agendaObservation{CalendarSync: calendarData, Automations: h.agenda.Automations.Checkpoint(), AutomationRecords: h.agenda.Automations.KnownRecords(), Events: h.agenda.Events.Checkpoint(), Todos: h.agenda.Todos.Checkpoint(), EventRecords: h.agenda.Events.KnownRecords(), TodoRecords: h.agenda.Todos.KnownRecords()})
+	state := wireObject(agendaObservation{CalendarSync: calendarData, Automations: h.agenda.Automations.Checkpoint(), AutomationRecords: h.agenda.Automations.KnownRecords(), Events: h.agenda.Events.Checkpoint(), EventRecords: h.agenda.Events.KnownRecords()})
 	encoded := string(j.Encode(state))
 	if encoded != h.agendaStateJSON {
 		h.agendaVersion++
@@ -62,9 +60,7 @@ func (h *Handler) observeAgenda(value any) error {
 	h.agenda.Automations.Observe(observation.Automations)
 	h.agenda.Automations.ObserveRecords(observation.AutomationRecords)
 	h.agenda.Events.Observe(observation.Events)
-	h.agenda.Todos.Observe(observation.Todos)
 	h.agenda.Events.ObserveRecords(observation.EventRecords)
-	h.agenda.Todos.ObserveRecords(observation.TodoRecords)
 	if len(observation.CalendarSync) > 0 {
 		calendarState, err := j.Decode(observation.CalendarSync)
 		if err != nil {
@@ -247,10 +243,10 @@ func (h *Handler) prepareAgenda(input, q *j.Object, mutation bool) *j.Object {
 	if domain == "calendar-sync" {
 		roots["events"] = stringValue(q.Get("directory"))
 	}
-	if domain == "events" || domain == "todos" {
+	if domain == "events" {
 		roots[domain] = stringValue(q.Get("directory"))
 	}
-	for _, domain := range []string{"events", "todos"} {
+	for _, domain := range []string{"events"} {
 		if root := stringValue(q.Get(domain + "Directory")); root != "" {
 			roots[domain] = root
 		}

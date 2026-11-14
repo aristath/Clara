@@ -13,7 +13,7 @@ import (
 )
 
 func TestNativeContextModesKeepIdentityPermissionsAndEditableSources(t *testing.T) {
-	h := New(t.TempDir(), contextApp(t), "user-1", nil)
+	h := taskApplication(t, t.TempDir(), contextApp(t), "user-1", nil)
 	defer h.Close()
 	seedIdentityToolDefinition(t, h, j.New("modules", j.New("SOUL-CORE.md", "SOUL_MARKER", "SOUL-CORE-SUBCONSCIOUS.md", "SOUL_MARKER"), "compositions", j.New("chat", []any{"SOUL-CORE.md"}, "subconscious", []any{"SOUL-CORE-SUBCONSCIOUS.md"}, "autonomy", []any{"SOUL-CORE-SUBCONSCIOUS.md"})), 0)
 	if reply := finishDomain(h, j.New("domain", "identity", "op", "mutate", "action", "save", "target", "user", "user", "user-1", "content", "USER_MARKER", "expected", 0, "callId", "context-user")); reply.Has("error") {

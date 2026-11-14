@@ -54,12 +54,12 @@ func agendaApplication(t *testing.T, root string) *Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(root, app, "user-1", nil)
+	h := taskApplication(t, root, app, "user-1", nil)
 	t.Cleanup(h.Close)
 	return h
 }
 func TestAgendaGuardsSurviveOwnerReplacementAndLegitimateDeletion(t *testing.T) {
-	for _, domain := range []string{"events", "todos"} {
+	for _, domain := range []string{"events"} {
 		t.Run(domain, func(t *testing.T) {
 			root := t.TempDir()
 			h := agendaApplication(t, root)
@@ -168,7 +168,7 @@ func TestPublicAgendaMirrorsOriginalStorageBeforeMutation(t *testing.T) {
 	}
 	var state any
 	guardBeforeMutation := false
-	h := New(root, app, "user-1", func(_ context.Context, action, _ string, value any) (any, error) {
+	h := taskApplication(t, root, app, "user-1", func(_ context.Context, action, _ string, value any) (any, error) {
 		if action != "domainObservations" {
 			return nil, nil
 		}

@@ -23,6 +23,9 @@ require (
 	github.com/aristath/go-calendar v0.0.0
 	github.com/aristath/go-storage v0.0.0
 	github.com/aristath/go-todos v0.0.0
+	github.com/aristath/todo-app v0.0.0
 )
 
 replace github.com/aristath/go-automation-events => ../automation-events
+
+replace github.com/aristath/todo-app => ../../../todo-app

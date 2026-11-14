@@ -37,7 +37,7 @@ func nativeAutomationFixture(t *testing.T) (*Handler, *ExecutionProvider) {
 			t.Error(err)
 		}
 	})
-	h := New(root, app, "user-1", provider.Call)
+	h := taskApplication(t, root, app, "user-1", provider.Call)
 	t.Cleanup(h.Close)
 	return h, provider
 }
@@ -110,7 +110,7 @@ func TestNativeAutomationTodoFindsItsOriginalCreationAfterLostReplyAndIncomplete
 		t.Fatal(err)
 	}
 	h.Close()
-	replacement := New(h.root, h.appRoot, "user-1", provider.Call)
+	replacement := taskApplication(t, h.root, h.appRoot, "user-1", provider.Call)
 	t.Cleanup(replacement.Close)
 	if err := replacement.restoreObservations(t.Context()); err != nil {
 		t.Fatal(err)

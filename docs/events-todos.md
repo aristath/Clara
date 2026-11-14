@@ -139,8 +139,9 @@ semantics, paging, configuration, and the independent Go package.
 
 ## Todos
 
-[The Go todos package](../packages/todos/README.md) owns shared per-task JSON files
-under `~/.clara/shared/todos/`. Unarchived tasks live in `active/<id>.json`;
+The standalone [Tasks app](https://github.com/aristath/todo-app) owns task records.
+Clara uses its [HTTP client](../packages/todos/README.md); storage is selected by
+the app’s `storeDirectory` configuration. Unarchived tasks live in `active/<id>.json`;
 archived tasks live in `archived/<UTC-archive-year>/<id>.json`. Completion does
 not archive a task. IDs remain stable when moving between directories.
 Todos retain completion, description, priority, ordered tags, manual order,

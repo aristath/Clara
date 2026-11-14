@@ -1,5 +1,5 @@
 // Disposable native store used only by bridge and browser regression fixtures.
-// Clara's application imports the engine directly; it never starts this command.
+// Clara's application uses the HTTP client; this command uses only temporary task stores.
 package main
 
 import (
@@ -14,7 +14,7 @@ import (
 	"sync"
 
 	storage "github.com/aristath/go-storage"
-	todos "github.com/aristath/go-todos"
+	todos "github.com/aristath/todo-app/tasks"
 )
 
 func run(input io.Reader, output io.Writer) (err error) {

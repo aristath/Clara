@@ -13,6 +13,7 @@ func TestOutboxDuplicateChecksUseNormalizedEventIDs(t *testing.T) {
 	for _, domain := range []string{"events", "todos"} {
 		t.Run(domain, func(t *testing.T) {
 			engine := NewEngine("")
+			attachTaskService(t, engine)
 			run := engine.Events.Run
 			if domain == "todos" {
 				run = engine.Todos.Run
@@ -57,7 +58,8 @@ func TestOutboxDuplicateChecksUseNormalizedEventIDs(t *testing.T) {
 func TestOutboxStringIDsSurviveDeliveryAndRestart(t *testing.T) {
 	for _, domain := range []string{"events", "todos"} {
 		t.Run(domain, func(t *testing.T) {
-			engine := NewEngine("") // Outbox operations require no calculator process.
+			engine := NewEngine("")
+			attachTaskService(t, engine) // Outbox operations require no calculator process.
 			root := t.TempDir()
 			call := func(op string, fields Object) any {
 				t.Helper()
@@ -83,7 +85,9 @@ func TestOutboxStringIDsSurviveDeliveryAndRestart(t *testing.T) {
 					t.Fatalf("retry %q: %v", id, next)
 				}
 			}
+			connection := engine.Todos.ConfigPath
 			engine = NewEngine("")
+			engine.Todos.ConfigPath = connection
 			if pending := call("pending", Object{"at": 1999}).([]any); len(pending) != 0 {
 				t.Fatalf("retry backoff lost across restart: %v", pending)
 			}
@@ -111,7 +115,9 @@ func TestOutboxStringIDsSurviveDeliveryAndRestart(t *testing.T) {
 					t.Fatalf("duplicate delivery %q: %v", id, delivered)
 				}
 			}
+			connection = engine.Todos.ConfigPath
 			engine = NewEngine("")
+			engine.Todos.ConfigPath = connection
 			if pending := call("pending", Object{"at": 3000}).([]any); len(pending) != 0 {
 				t.Fatalf("delivered events became pending after restart: %v", pending)
 			}
@@ -135,6 +141,7 @@ func TestNumericRecordIDsStillAcceptStrings(t *testing.T) {
 	for _, domain := range []string{"events", "todos"} {
 		t.Run(domain, func(t *testing.T) {
 			engine := NewEngine("")
+			attachTaskService(t, engine)
 			root := t.TempDir()
 			call := func(op string, fields Object) any {
 				t.Helper()

@@ -1,230 +1,114 @@
+// Package todos connects Clara's agenda and automation consumers to the task app.
+// The standalone application is the only task-store writer.
 package todos
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
-	storage "github.com/aristath/go-storage"
-	j "github.com/aristath/go-storage/jsonvalue"
-
+	"io"
+	"net"
+	"net/http"
+	"os"
 	"path/filepath"
-	"strconv"
-	"sync"
-	"syscall"
+	"strings"
 	"time"
 )
 
-// Engine serializes access to each process-owned store, as Core did before the port.
-// Request timestamps retain the caller's clock, including tests using a controlled clock.
-type Engine struct {
-	mu     sync.Mutex
-	known  map[string]map[float64]bool
-	guards storage.DirectoryObservations
-	stores map[string]*store
+type Object = map[string]any
+
+// ConfigPath selects Clara's private JSON service connection, not task storage.
+type Client struct {
+	ConfigPath string
+	HTTP       *http.Client
+}
+type Config struct {
+	URL   string `json:"url"`
+	Token string `json:"token"`
 }
 
-func NewEngine() *Engine {
-	return &Engine{known: map[string]map[float64]bool{}, guards: storage.DirectoryObservations{}, stores: map[string]*store{}}
+func NewClient() *Client {
+	return &Client{HTTP: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, ResponseHeaderTimeout: time.Minute}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
-
-func (e *Engine) Run(q Object) (any, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.run(q)
-}
-func (e *Engine) run(q Object) (any, error) {
-
-	q = j.NumberFields(q, "now", "at", "createdAt", "limit")
-	// Record IDs are numeric; outbox IDs are opaque strings, even when they look numeric.
-	switch text(q["op"]) {
-	case "get", "successor", "update", "delete":
-		q["id"] = j.Number(q["id"])
-	}
-	for _, key := range []string{"context", "options", "input", "patch"} {
-		if source := object(q[key]); source != nil {
-			fields := j.NumberFields(source, "expectedRevision", "limit", "sortOrder")
-			for _, field := range []string{"dependencyIds", "dependentIds"} {
-				if ids, ok := fields[field].([]any); ok {
-					fields[field] = j.Numbers(ids)
-				}
-			}
-			for _, field := range []string{"done", "archived"} {
-				if value, ok := fields[field]; ok {
-					fields[field] = j.Bool(value)
-				}
-			}
-			q[key] = fields
+func (c *Client) Run(q Object) (any, error) {
+	path := c.ConfigPath
+	if path == "" {
+		directory, _ := q["directory"].(string)
+		if directory == "" {
+			return nil, errors.New("Task app connection is not configured")
 		}
+		path = filepath.Join(filepath.Dir(filepath.Dir(directory)), "todo-app.json")
 	}
-	op := text(q["op"])
-	if op == "matchesMany" {
-		items := array(q["items"])
-		result := make([]bool, len(items))
-		matches := keywordMatcher(text(q["query"]))
-		for i, item := range items {
-			result[i] = matches(object(item))
-		}
-		return result, nil
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("Task app connection unavailable (%s): %w", path, err)
 	}
-	root := text(q["directory"])
-	if root == "" {
-		return nil, errors.New("Todo directory is required")
+	var config Config
+	if err = json.Unmarshal(data, &config); err != nil {
+		return nil, fmt.Errorf("Task app connection configuration: %w", err)
 	}
-	root, err := filepath.Abs(root)
+	if config.URL == "" || config.Token == "" {
+		return nil, errors.New("Task app connection requires url and token")
+	}
+	data, err = json.Marshal(q)
 	if err != nil {
 		return nil, err
 	}
-	s := e.stores[root]
-	if s == nil {
-		s = &store{files: &fileStore{root: root, now: func() float64 { return float64(time.Now().UnixMilli()) }}}
-		e.stores[root] = s
+	request, err := http.NewRequest("POST", strings.TrimRight(config.URL, "/")+"/api/engine", bytes.NewReader(data))
+	if err != nil {
+		return nil, err
 	}
-	if e.known[root] == nil {
-		e.known[root] = map[float64]bool{}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+config.Token)
+	// No automatic retry: a lost response can follow a durably accepted write.
+	response, err := c.HTTP.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("Task app request could not be confirmed; inspect the task before retrying: %w", err)
 	}
-	s.files.known = e.known[root]
-	s.files.guard = func(establish bool) error { return e.guard(root, establish) }
-	s.files.now = func() float64 { return float64(time.Now().UnixMilli()) }
-	if now, ok := q["now"].(float64); ok {
-		s.files.now = func() float64 { return now }
+	defer response.Body.Close()
+	data, err = io.ReadAll(io.LimitReader(response.Body, 128<<20))
+	if err != nil {
+		return nil, fmt.Errorf("Task app response could not be confirmed: %w", err)
 	}
-	s.configPath = text(q["calendarConfig"])
-	// Each request keeps its config while date arithmetic yields. Storage uses
-	// the latest caller clock, just as Core's Date.now did between awaits.
-	requestStore := *s
-	s = &requestStore
-	s.suspend = func() func() {
-		e.mu.Unlock()
-		return e.mu.Lock
-	}
-	context := object(q["context"])
-	switch op {
-	case "ensure":
-		return nil, s.files.ensure()
-	case "create":
-		return s.create(object(q["input"]), context)
-	case "update":
-		return s.update(q["id"], object(q["patch"]), context)
-	case "delete":
-		return s.delete(q["id"], context)
-	case "get", "successor":
-		r, err := s.get(q["id"])
-		if err != nil || r == nil {
-			return nil, err
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		var failure struct {
+			Error string `json:"error"`
 		}
-		if op == "successor" {
-			if !truthy(r["successorId"]) {
-				return nil, nil
-			}
-			r, err = s.get(r["successorId"])
-			if err != nil || r == nil {
-				return nil, err
-			}
+		_ = json.Unmarshal(data, &failure)
+		if failure.Error == "" {
+			failure.Error = fmt.Sprintf("Task app returned HTTP %d", response.StatusCode)
 		}
-		return publicItem(r), nil
-	case "query", "queryResult":
-		options := object(q["options"])
-		if options == nil {
-			options = Object{}
-		}
-		result, err := s.query(options, op == "queryResult")
+		return nil, errors.New(failure.Error)
+	}
+	var value any
+	if err = json.Unmarshal(data, &value); err != nil {
+		return nil, fmt.Errorf("Task app response could not be read; inspect the existing result before retrying: %w", err)
+	}
+	return value, nil
+}
+func (c *Client) Dispatch(input []byte) <-chan []byte {
+	out := make(chan []byte, 1)
+	go func() {
+		var q Object
+		err := json.Unmarshal(input, &q)
 		if err != nil {
-			return nil, err
+			out <- Reply(nil, err)
+			return
 		}
-		if op == "queryResult" {
-			return result, nil
-		}
-		return result["items"], nil
-	case "page":
-		return s.page(object(q["options"]))
-	default:
-		return s.outbox(op, q)
-	}
+		value, err := c.Run(q)
+		out <- Reply(value, err)
+	}()
+	return out
 }
-
-// Dispatch admits requests in input order, then allows calendar work to yield
-// to later reads/edits. Replies can complete in a different order.
-func (e *Engine) Dispatch(input []byte) <-chan []byte {
-	started := make(chan struct{})
-	result := make(chan []byte, 1)
-	go func() { result <- e.request(input, started) }()
-	<-started
-	return result
-}
-func (e *Engine) request(input []byte, started chan<- struct{}) []byte {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	close(started)
-	var q Object
-	if err := decode(input, &q); err != nil {
-		return Reply(nil, err)
-	}
-	if q == nil {
-		return Reply(nil, errors.New("Expected todo request"))
-	}
-	value, err := e.run(q)
-	return Reply(value, err)
-}
-
 func Reply(value any, err error) []byte {
 	reply := Object{"value": value}
 	if err != nil {
 		reply = Object{"error": err.Error()}
-		var errno syscall.Errno
-		if errors.As(err, &errno) {
-			reply["errno"] = -int(errno)
-		}
 	}
-	b, err := jsonBytes(reply, false)
-	if err != nil {
-		return []byte(fmt.Sprintf(`{"error":%q}`, err.Error()))
+	data, e := json.Marshal(reply)
+	if e != nil {
+		return []byte(`{"error":"Task app response encoding failed"}`)
 	}
-	return b
-}
-
-// Checkpoint binds initialized stores to their original directories across owner replacement.
-func (e *Engine) Checkpoint() map[string][]storage.DirectoryIdentity {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.guards.Snapshot()
-}
-func (e *Engine) Observe(guards map[string][]storage.DirectoryIdentity) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.guards.Restore(guards)
-}
-func (e *Engine) guard(root string, establish bool) error {
-	if establish {
-		return e.guards.Remember(root, "active", "archived", "operations", "outbox")
-	}
-	return e.guards.Check(root)
-}
-
-func (e *Engine) KnownRecords() map[string]map[string]bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	result := map[string]map[string]bool{}
-	for root, known := range e.known {
-		records := map[string]bool{}
-		for id, archived := range known {
-			records[strconv.FormatFloat(id, 'f', -1, 64)] = archived
-		}
-		result[root] = records
-	}
-	return result
-}
-func (e *Engine) ObserveRecords(records map[string]map[string]bool) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for root, ids := range records {
-		if e.known[root] == nil {
-			known := map[float64]bool{}
-			for key, archived := range ids {
-				id, err := strconv.ParseFloat(key, 64)
-				if err == nil && positive(id) {
-					known[id] = archived
-				}
-			}
-			e.known[root] = known
-		}
-	}
+	return data
 }
