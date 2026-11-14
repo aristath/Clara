@@ -6,11 +6,11 @@ Device-wide settings live in `~/.clara/shared/settings.json`: model endpoints an
 credentials, reasoning levels, audio settings, MCP servers, tool permissions,
 autonomy, automatic recall invocation, and SOUL-update preferences. The root is
 derived from Core's home, not its workspace. The existing settings editor, tools,
-background services, manual SOUL-update script, and phone bridge all use the same
-settings loader. Device settings use the shared JSON record, owned by the
+background services and native SOUL operator command all use the same
+settings owner. Device settings use the shared JSON record, owned by the
 [Go settings package](../packages/settings/README.md). Go Core owns HTTP and
-request context; callbacks to the remaining Node service hosts apply published settings
-to live services.
+request context and reconciles published settings with native live services.
+The retained executor preserves accepted work while connection generations change.
 
 User preferences remain in `users/<user-id>/settings.json`. Authentication and pairing use their [security files](authentication-storage.md);
 No source database record or table is removed or updated.

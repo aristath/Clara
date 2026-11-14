@@ -11,7 +11,7 @@ Go owns receipt operations, deduplication, FIFO admission, dispatch claims, retr
 and completion/recovery decisions through the embedded conversations owner. The
 canonical writer applies history cutoffs and queue invalidation atomically.
 Go also owns the dispatch timer, steering delivery and persistent model lifetime.
-Remaining TypeScript callers carry live observations for application listeners.
+Native live subscriptions carry queue and run observations to browser clients.
 The existing files, identifiers, API shapes and job recovery remain authoritative;
 no additional queue service or execution ledger exists.
 

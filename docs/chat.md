@@ -6,9 +6,10 @@ Model settings and chat interfaces use their existing configuration owners.
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
 The Go conversation package owns durable chat-run lifecycle and restart recovery.
-Node retains live chat-run objects, stream replay and event delivery. The Go
-execution host owns tool registrations, dispatch, resource leases, cancellation
-and result settlement; chat publication uses that same owner.
+Go Core composes native live-run objects, stream replay and event delivery.
+The native conversation/job owner coordinates tool admission, resource leases,
+cancellation and settlement; retained execution keeps physical handles and
+accepted outcomes across Core replacement.
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.
@@ -221,11 +222,12 @@ The HTTP streaming endpoints remain available for other clients.
 Structured events include text, context usage, notices, paired tool calls/results,
 image/audio parts, steering, and errors. `eventIndex`
 provides a replay cursor. [The shared stream parser](../apps/clara-ui/src/browser/streams.js)
-and [event types](../apps/clara-ui/src/browser/types.js) define the full shapes.
+and [event types](../apps/clara-ui/src/browser/types.d.ts) define the full shapes.
 The parser accumulates one ordered `MessageContent`; prose previews are derived
 when needed rather than building a second transcript containing tool payloads.
-Core exposes typed committed-event subscriptions. Pipe uses those subscriptions
-directly, and the HTTP adapter owns NDJSON serialization.
+Core exposes typed committed-event subscriptions to its native HTTP and live
+WebSocket transports. HTTP serializes NDJSON; the Android wrapper uses the same
+web client and authenticated streams.
 See [API](api.md#chat-streams) for examples and headers.
 
 Reconnect through `GET /api/chat` by run/session ID and `afterEventIndex`.
@@ -384,8 +386,8 @@ allowed. Each choice runs once, and Clara may deliberately schedule another.
 
 Pending schedules survive restart in `state.followUp` inside each account's
 canonical conversation Markdown. Go owns validation, completion checks, deadlines,
-claims, and cancellation through the embedded conversations owner. TypeScript
-supplies live observations, manages the timer, and starts the normal chat runner.
+claims, cancellation, the timer and normal chat-run admission through the
+embedded conversations owner and native Core runtime.
 All canonical writes apply source invalidation, including native mutations.
 Durable run IDs and assistant request receipts prevent a claimed run from being
 submitted twice; existing chat/job recovery owns work already started. Failed or

@@ -76,7 +76,7 @@ The GET receipt contains `playbookRunId: null` when no visible active run exists
 
 Both POST and reconnect GET return `application/x-ndjson` chat events.
 
-Structured events are defined by [ChatStreamEvent](../apps/clara-ui/src/browser/types.js)
+Structured events are defined by [ChatStreamEvent](../apps/clara-ui/src/browser/types.d.ts)
 and encoded/parsed in [streams.js](../apps/clara-ui/src/browser/streams.js). They include
 `text`, `notice`, `context`, `tool_call`, `tool_result`, `image`, `audio`, `video`, `steer`,
 and `error`. Each event can include `eventIndex`.

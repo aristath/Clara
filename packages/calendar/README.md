@@ -45,9 +45,8 @@ for time-zone policies, duration semantics, cursor identities and safeguards.
 revisions, ID allocation, deletion timestamps and the durable automation outbox.
 Its `Engine` accepts JSON-shaped requests through `Run` or `Dispatch`. Clara's
 [`agenda` package](../agenda/agenda.go) composes this engine with the todo owner
-and combined calendar queries inside the Go Core application. Remaining Node
-store consumers use the private Core socket with `domain: "events"`, `"todos"`
-or `"calendar"`; no second store worker is started. `npm run calendar:build`
+and combined calendar queries inside the Go Core application. HTTP, tools and
+automation share those embedded owners. `npm run calendar:build`
 builds the separate `.bin/calendar` calculation executable. Go supervises each
 calculation so cancellation cannot terminate the store owner.
 
@@ -65,11 +64,9 @@ file, environment setting, service, storage format or migration is required.
 Event-only and combined occurrence queries share the agenda coordinator and
 use the separate cancellable calculation process.
 
-`store/testdata/predecessor.json` records 69 results from the TypeScript
-implementation at `45fe1348`; native tests compare those results with generated
-UUIDs normalized. Native fault and concurrency tests cover recovery, atomic
-publication, secure file access, strict snapshots and revision checks across
-normalization. Clara integration tests cover routes, tools, sync and occurrences.
+Native fault and concurrency tests cover recovery, atomic publication, secure
+file access, strict snapshots and revision checks across normalization. Core
+integration tests cover routes, tools, sync and occurrences.
 
 ## Calendar synchronization
 

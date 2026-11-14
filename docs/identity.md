@@ -26,10 +26,10 @@ needs recovery, authentication continues while initialization remains queued and
 retries automatically.
 
 The [Go identity package](../packages/identity) owns these rules, using the shared
-[Go storage package](../packages/storage) for filesystem operations. The TypeScript
-facade preserves HTTP/tool results and error classes; its mutation functions are
-awaited so retries leave Core responsive. Prepared publications retain the intended
-revision and original directory identity in Core memory. A lost worker reply or
+[Go storage package](../packages/storage) for filesystem operations. Native Core
+HTTP handlers and tools call the same identity owner; mutations wait for recovery
+without blocking unrelated Core work. Prepared publications retain the intended
+revision and original directory identity in Core memory. A lost publication reply or
 post-publication flush error is reconciled against the completed revision without
 creating another one. Temporary storage errors and unreadable publication receipts
 keep the edit pending. If storage is replaced or missing, the write waits for the
@@ -88,14 +88,14 @@ profile, plus `soulDefinition` with all modules and context compositions. PUT
 accepts a complete SOUL definition or USER text and their starting
 versions in `expectedVersions`. Unchanged saves do nothing. A changed starting
 version returns HTTP 409 and leaves the draft and stored identity intact.
-Phone whole-document SOUL editing applies to CORE-only identities. Once modules
-have been added, use the web module editor; a flat phone edit is rejected rather
-than discarding the module structure. The phone still reads the assembled SOUL.
+Whole-document SOUL text is accepted only for CORE-only identities. Once modules
+exist, use a complete definition or the web module editor; a flat edit is rejected
+rather than discarding the module structure. Android loads that same editor.
 A successful PUT returns the exact saved `versions` so edits typed while a save is
 pending retain their text and use the acknowledged version on the next save.
 `/api/identity/versions?target=soul|user` lists that profile's readable revisions and `nextVersion`.
 The server supplies the next revision number because damaged revisions still occupy
-their numbers. Android uses it for queued edits and restores, including saved drafts.
+their numbers. Editors use it for subsequent edits/restores while preserving drafts.
 POST `/api/identity/restore` accepts `target`, `version`, and `expectedVersion`, then
 appends the old content as a new revision instead of replacing history.
 

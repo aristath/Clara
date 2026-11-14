@@ -23,7 +23,7 @@ port 8664, in a separate tab.
 Guacamole browser connection, reached under More.
 The [media library](media-library.md) manages saved images, audio, video, breathing
 presets, and other published files; the old artifacts route redirects there.
-The [Playbooks interface](playbooks.md) edits Markdown and folder definitions;
+The [Playbooks interface](playbooks.md) edits folder definitions and their Markdown prompts;
 Runs combines durable chat and playbook history, supports cancellation, and
 offers retry for playbook runs.
 

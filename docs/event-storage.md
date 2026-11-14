@@ -26,16 +26,16 @@ persistent master catalog is used.
 
 ## Behavior and recovery
 
-The existing date/recurrence implementation lives in `events/model.ts` and
-remains shared with todos and the scheduler. Queries expand occurrences on demand
+The [Go calendar package](../packages/calendar/README.md) owns date/recurrence
+calculations shared by events, todos and native automation scheduling. Queries expand occurrences on demand
 and preserve their ordering and limits. All series and detached exceptions
 participate, even if their anchor or moved date is outside the query window.
 This preserves birthdays without a year, additional/excluded dates, cancellations,
 DST wall times and cross-year durations. Calendar entries derived from todos
 remain projections of the todo files, never duplicate event records.
 
-Core is the single writer. Mutations are synchronous, so overlapping API/tool/
-phone requests apply sequentially against current records. Do not run a second
+Core embeds the single agenda writer. Mutations are serialized, so overlapping
+API/tool requests apply against current records with revision checks. Do not run a second
 Core or manual writers against the same tree. ID reservations precede
 logical publication and may leave gaps. Publishing a complete redo record commits
 the logical mutation. Until materialization finishes, reads overlay that record,
@@ -55,9 +55,6 @@ warnings remain; tools return warnings too. Reads leave malformed files untouche
 Missing or incomplete initialization is never accepted as an empty authoritative
 calendar. Creation requires a valid `state.json` allocation record.
 
-Phone synchronization takes a freshly checked complete event snapshot. If it
-cannot, both events and calendar-link projections are omitted from that sync
-response, preserving the phone's last good state while other entities continue.
-Existing phone ownership, provider IDs, conflict handling and offline command
-queues remain unchanged. Phone calendar registrations and link metadata remain
-in the existing user-state database; this migration does not move those tables.
+The Android wrapper uses the same authenticated event/calendar APIs and web UI.
+It has no native calendar mirror or offline phone command queue. Calendar provider
+synchronization belongs to the existing [Evolution integration](calendar-sync.md).

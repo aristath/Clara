@@ -25,17 +25,9 @@ storage reports a repair error; healthy unrelated links continue. A fresh missin
 sync directory is valid. Each existing calendar directory is flushed once while
 loading a pass, confirming visible publications after interruption. Per-event
 requests read only their own link rather than rescanning the full inventory.
-The bridge carries scoped file guards and one outbound payload, with no record
-cache, additional journal, database, service, executable, or configuration path.
+The existing agenda checkpoint carries scoped file guards and one outbound
+payload, without another record cache, journal or service.
 
-`testdata/predecessor.json` captures ten TypeScript scenarios at `f7c316bf`, with
-exact local records, sync bytes, remote versions, and ordered remote calls.
-The lost-receipt case records the predecessor's redundant confirmed write; the
-native test explicitly checks the correction while comparing local results and
-remote calendar meaning. Other fixtures compare exact outputs.
-
-Tests exercise the real event owner, temporary files, file/directory-flush faults,
-concurrent local edits during import, missing local records, configuration, real
-native-worker interruption, lost replies, malformed acknowledgements, damaged and
-replaced storage, recurring-series recovery, cancellation, and the native MCP/lifecycle
-service. Build and check through the existing calendar and agenda commands.
+Current native checks cover lost replies, publication repair, local revision
+conflicts, incomplete snapshots and confirmed remote writes. Controlled Core
+integration checks exercise native MCP calls, cancellation and owner replacement.

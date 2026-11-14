@@ -2,8 +2,9 @@
 
 Clara Core is a local personal assistant runtime: persistent chat, tools,
 identity, semantic memory, events/todos, governed automations, remote web access,
-and local audio/image services. A standalone server owns the runtime; React
-and the Android web wrapper expose the same Core contracts.
+and local audio/image services. Go Core serves the native HTML/Alpine/Web Components interface and API;
+the Android web wrapper loads that same interface. A retained Go executor
+keeps physical work and accepted results alive across Core replacement.
 
 Current guides follow the implementation. Product contracts describe requirements;
 [historical records](history/README.md) preserve dated evidence and proposals.
@@ -34,43 +35,16 @@ current feature guide and inspect the actual operation's result.
 - [Repository setup](../README.md).
 - [Architecture](architecture.md) — runtime boundaries and source owners.
 - [Go migration roadmap](go-migration-roadmap.md) — ordered TODOs, ownership handoffs, and release gates for the full application migration.
-- [Thinking runtime handoff](go-thinking-runtime-handoff.md) — M5.2 native autonomy, follow-ups and private thoughts; qualification in progress.
-- [SOUL runtime handoff](go-soul-runtime-handoff.md) — M5.3 daily/manual reviews, retained model/MAGI execution and publication recovery.
-- [Songya integration handoff](go-songya-integration-handoff.md) — M5.4 native memory APIs, recall lifecycle, accepted-write recovery and verified release.
-- [Speech and voice handoff](go-speech-voice-handoff.md) — M5.5 native audio application, retained transcripts and speech recovery; release pending.
-- [Sounds and breathing handoff](go-sounds-breathing-handoff.md) — M5.6 native orchestration, catalog/archive recovery and current validation; release pending.
-- [Phone and mobile handoff](go-phone-mobile-handoff.md) — M5.7 native display requests, safe gallery and authenticated tunnel lifecycle; release pending.
-- [Terminal and desktop handoff](go-terminal-desktop-handoff.md) — M5.8 native PTY sessions, desktop handshake and connection ownership; release pending.
-- [JavaScript execution handoff](go-javascript-handoff.md) — script inventory, native engine boundary and qualification status.
-- [Playbook execution handoff](go-playbook-execution-handoff.md) — M4.1 ownership, callback migration and qualification status.
-- [Bundled helper handoff](go-playbook-helpers-handoff.md) — M4.3 native preparation, customized copies and qualification status.
-- [Generation orchestration handoff](go-generation-handoff.md) — M4.4 native providers, publication, reference cleanup and qualification status.
-- [Playbook supervisor handoff](go-playbook-supervisor-handoff.md) — M4.5 queue, storage and retained physical execution ownership; work in progress.
-- [Live run ownership handoff](go-live-runs-handoff.md) — native run state, activity, transports and qualification status.
-- [Native tool registry handoff](go-tool-registry-handoff.md) — M3.3 ownership, caller integration and remaining physical adapters.
-- [Saved tool results, checkpoints and recovery](go-result-recovery-handoff.md)
-- [Coordinated chat cutover preparation](go-chat-cutover-handoff.md) — M3.8 native execution preparation and remaining integration/release work.
-- [First Go host handoff](go-host-handoff.md) — current owners, proxy trust, process lifetimes, and the M1 cutover.
-- [Remaining domain clients handoff](go-remaining-domains-handoff.md) — M5.9 ownership, recovery and validation status.
-- [Native application lifecycle](go-lifecycle-handoff.md): service startup, codecs, safe drain and two-role supervision.
-- [Browser policy and shared-code retirement](go-browser-policy-handoff.md)
-- [Native UI integration](go-ui-integration-handoff.md)
-- [Native API closure](go-api-closure-handoff.md)
-- [Native operational entry points](go-operations-handoff.md)
-- [Native bridge retirement](go-bridge-retirement-handoff.md)
-- [Native production build and startup](go-production-build-handoff.md)
-- [Native application coverage](go-native-coverage-handoff.md)
-- [Application recovery and ownership audit](go-recovery-audit-handoff.md)
-- [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
+- [Go migration inventory](go-migration-inventory.md) — current language/runtime exceptions and dated migration inventories.
 - [Current test policy](development.md#test-isolation) — behavioral tests, controlled providers, and verification.
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
 - [Device settings](device-settings.md) — file storage, recovery.
-- [Storage](storage.md) — shared/user databases, assets, memory, and backups.
+- [Storage](storage.md) — shared/user records, assets, memory, and recovery.
 - [Phone display](phone-display.md) — chosen outward expression, media, speech and attention on the dedicated Linux phone.
 - [Desktop access](desktop.md) — browser access to the existing GNOME desktop through RDP.
 - [Interfaces](interfaces.md) — web navigation, Android, and shared clients.
-- [Future UI direction](ui-direction.md) — self-contained HTML, inline styles, Alpine, and custom Web Components; design guidance for the future rewrite.
+- [UI direction](ui-direction.md) — self-contained HTML, inline styles, Alpine, and custom Web Components.
 - [Users and authentication](users.md).
 - [Authentication storage](authentication-storage.md).
 - [Operations](operations.md) — systemd/toolbox layout and dated service verification.
@@ -87,7 +61,7 @@ current feature guide and inspect the actual operation's result.
 - [Markdown chats](markdown-chats.md) — authoritative conversation files and recovery.
 - [Clara reliability](clara-reliability.md) — simple actions, memory, continuity, tool audit and context measurements.
 - [Recent context](recent-context.md) — whole-message token window, stable recalled memory and conversation notes.
-- [Chat compaction](chat-compaction.md) — the previous message-summary policy and retained summary records.
+- [Chat compaction](chat-compaction.md) — derived per-message context with original history preserved.
 - [Web live updates](web-live-updates.md) — shared transport, recovery, and connection ownership.
 - [Chat queue](chat-queue.md) — durable composer ordering and recovery.
 - [Agents](agents.md) — instruction overlays and delegated runs.
@@ -102,7 +76,7 @@ current feature guide and inspect the actual operation's result.
 
 ## Personal data and background work
 
-- [Playbooks](playbooks.md) — authoring, editing, validating, and running Markdown and folder pipelines.
+- [Playbooks](playbooks.md) — authoring, editing, validating, and running folder pipelines with Markdown prompts.
 - [Generation playbooks](generation-playbooks.md) — image/video inputs, household entities, identity seeds, home references, and styles.
 - [Playbook runtime storage](playbook-runtime-storage.md) — files, recovery.
 - [Playbook queue](playbook-queue.md) — explicit playbook execution, durable queue, and checkpoint recovery.
@@ -148,7 +122,40 @@ current feature guide and inspect the actual operation's result.
 - [Product contract](../apps/clara-app/PRODUCT.md).
 - [Replacement and authentication](android-replacement.md).
 
-- [Automation and calendar runtime handoff](go-automation-runtime-handoff.md) — M5.1 ownership and qualification in progress.
+## Go migration evidence
+
+These handoffs record completed migration slices and their dated checks/releases.
+Use the current architecture, development and feature guides for instructions;
+the roadmap tracks the remaining work.
+
+- [Thinking runtime handoff](go-thinking-runtime-handoff.md)
+- [SOUL runtime handoff](go-soul-runtime-handoff.md)
+- [Songya integration handoff](go-songya-integration-handoff.md)
+- [Speech and voice handoff](go-speech-voice-handoff.md)
+- [Sounds and breathing handoff](go-sounds-breathing-handoff.md)
+- [Phone and mobile handoff](go-phone-mobile-handoff.md)
+- [Terminal and desktop handoff](go-terminal-desktop-handoff.md)
+- [JavaScript execution handoff](go-javascript-handoff.md)
+- [Playbook execution handoff](go-playbook-execution-handoff.md)
+- [Bundled helper handoff](go-playbook-helpers-handoff.md)
+- [Generation orchestration handoff](go-generation-handoff.md)
+- [Playbook supervisor handoff](go-playbook-supervisor-handoff.md)
+- [Live run ownership handoff](go-live-runs-handoff.md)
+- [Native tool registry handoff](go-tool-registry-handoff.md)
+- [Saved tool results, checkpoints and recovery](go-result-recovery-handoff.md)
+- [Coordinated chat cutover preparation](go-chat-cutover-handoff.md)
+- [First Go host handoff](go-host-handoff.md)
+- [Remaining domain clients handoff](go-remaining-domains-handoff.md)
+- [Native application lifecycle](go-lifecycle-handoff.md): service startup, codecs, safe drain and two-role supervision.
+- [Browser policy and shared-code retirement](go-browser-policy-handoff.md)
+- [Native UI integration](go-ui-integration-handoff.md)
+- [Native API closure](go-api-closure-handoff.md)
+- [Native operational entry points](go-operations-handoff.md)
+- [Native bridge retirement](go-bridge-retirement-handoff.md)
+- [Native production build and startup](go-production-build-handoff.md)
+- [Native application coverage](go-native-coverage-handoff.md)
+- [Application recovery and ownership audit](go-recovery-audit-handoff.md)
+- [Automation and calendar runtime handoff](go-automation-runtime-handoff.md)
 
 ## Historical evidence and proposals
 
@@ -159,5 +166,3 @@ current feature guide and inspect the actual operation's result.
 
 The generated inventories track code changes. Human guides still need review
 when behavior, ownership, defaults, authority, or recovery changes.
-
-- [Android web wrapper replacement](android-replacement.md)

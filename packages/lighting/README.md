@@ -29,8 +29,8 @@ controller/header identity and 24-LED mapping remain unchanged. Readback verifie
 commanded SDK state, not optical output.
 
 Build through `npm run core:build`; check with `npm run lighting:check`.
-`testdata/predecessor.json` retains 981 TypeScript expectations and exact library
-bytes at `9ec65215`; protocol descriptors were captured separately. Native tests
+Current animation and protocol fixtures cover the saved programs and SDK wire
+format. Native tests
 cover fragmented SDK packets, publication faults, positive storage guards,
 command ordering, cancellation, overlapping writers and tools. Core tests use the
 actual customized LED playbook with Node unavailable and preserve both a single

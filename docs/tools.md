@@ -8,8 +8,8 @@ Configured MCP children depend on live server discovery and are not a fixed repo
 The Go [registry](../packages/core/domains/tool_registry.go) reads canonical
 [tool schemas and categories](../data/tools/registry.json), applies descriptions
 from [data/llm-strings.json](../data/llm-strings.json), and prepares contextual
-and editable media definitions. Remaining TypeScript callers use that owner;
-there is no separate UI registry. The [Go execution host](tool-jobs.md) owns
+and editable media definitions. Native chat, tools and playbooks use that owner;
+the browser reads its metadata. The [Go execution host](tool-jobs.md) owns
 dispatch, cancellation, resource leases and result settlement. `GET /api/tools`
 exposes catalog metadata and MCP status to
 administration clients.
@@ -22,7 +22,7 @@ available during unrelated profile-storage outages.
 
 Conversation message/file reads, listings, literal file searches and working-memory
 read paging use the existing conversation owner. Its source observations and
-unlock grants survive Go replacement; missing known storage is not an empty result.
+unlock grants survive Core replacement; missing known storage is not an empty result.
 Conversation-note writes, chat-file edits and assistant-first chat creation use
 that same writer and the existing retained-write receipts. Reply loss and result
 repair preserve accepted outcomes without overwriting newer edits or duplicating
@@ -37,7 +37,7 @@ edits. Archived breathing-preset inventory remains with its current M5 owner.
 Automation tool validation, rule staging, publication and result formatting use
 the existing native automation owner. Prepared results survive lost replies and
 Core replacement without allocating another rule or overwriting newer edits.
-The execution host supplies its existing runtime scope and scheduler refresh;
+Core supplies its existing runtime scope and scheduler refresh;
 source observations prevent a missing or replaced store becoming empty rules.
 
 Original-message reader selection, privacy, paging and bookmark publication now
@@ -48,13 +48,13 @@ MCP presentation uses the native registry for names, descriptions and schemas.
 Its native invocation path retains the connected generation and raw result before
 permission rechecks and local media publication, respectively. The Go driver
 dispatches physical calls through retained provider handles; existing internal
-MCP consumers retain their current adapter until those callers move.
+MCP consumers use that same native connection owner.
 
 Native invocation also prepares identity-reference selection with the existing
 model request builder and shared response parser. Its physical completion remains
-a retained M3.4 callback; background callers use that same parser. Topic, follow-up
+a retained native provider call; background callers use that same parser. Topic, follow-up
 and notification callbacks use the conversation owner. Accepted topic mutations
-are retained before the M5 autonomy timer refresh; notification publication is
+are retained before the native autonomy timer refresh; notification publication is
 retained before live subscriptions and result formatting. Missing known records
 wait for repair, while canonical deletion remains authoritative.
 
@@ -101,7 +101,7 @@ with `{"path":"playbooks.md"}` using its revealed schema. Listing tools grants n
 
 Go evaluates profile permissions, advanced-tool inheritance, delegated-worker restrictions,
 grouping, discovery responses, visible schemas, and tool-family retention through the
-existing conversations bridge. Permission defaults reuse the settings package. Each
+existing native conversation/tool owners. Permission defaults reuse the settings package. Each
 calculation shares a normalized profile and its conversation reads; no policy cache
 survives between requests.
 

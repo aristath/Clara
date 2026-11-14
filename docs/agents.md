@@ -61,8 +61,8 @@ by the durable tool-job ledger; these workers do not create chat sessions.
 current identity and runtime context, inherited user scope, workspace and tool
 permissions, capability discovery, MCP tools, nested agents and loops. It also
 accepts `system_prompt` as additional instructions. The parent's transcript is
-not copied automatically. Worker sessions remain hidden from ordinary chat lists,
-phone sync and completion notifications, with microphone and automatic speech
+not copied automatically. Worker sessions remain hidden from ordinary chat lists
+and completion notifications, with microphone and automatic speech
 playback disabled. The call waits for its worker and child jobs to settle.
 
 `consult_magi` sends the identical complete proposal to `magi-melchior`,

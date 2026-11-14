@@ -186,7 +186,7 @@ support all recognition languages, including Greek.
 partials, including `phase`, `sessionId`, `clientId`, `mode`, `utteranceId` and
 `wakeDetected`. Optional `sessionId` and `clientId` query parameters scope the
 response to the foreground composer; another chat/client receives empty state.
-Android reads the same snapshot through `audio.voiceStatus` pipe RPC.
+The Android wrapper reads this same authenticated HTTP API through the web UI.
 `DELETE /api/audio/voice` disables the current owner's listener.
 Internal PCM uses `WS /v1/asr/stream` on the resident CPU service at 8894.
 Do not expose inference ports publicly. The old GPU ASR unit is disabled after

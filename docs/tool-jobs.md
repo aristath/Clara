@@ -138,8 +138,8 @@ Immediate conversation/job-control tools reject unsupported dependency options. 
 
 Pending jobs retain their complete typed arguments, progress and external handles.
 Completed results belong to their caller, the conversation and saved assets. Model-facing output is a bounded projection; workflow execution
-still receives full typed data. The legacy `streamWithTools` adapter also uses
-the shared materializer, bounded wire projection, and final request preflight.
+still receives full typed data. Native model/tool callers share the materializer,
+bounded wire projection and final request preflight.
 Large iteration pages use one total byte budget,
 return the actual `next_offset`, and reference exact stored iteration output.
 

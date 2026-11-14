@@ -5,7 +5,8 @@ Operator reference for todo file storage and recovery. Clara should use the docu
 
 Todos are device-wide shared records, independent of the signed-in user.
 The [Go todos package](../packages/todos/README.md) owns
-`~/.clara/shared/todos/`. Core delegates through its TypeScript adapter:
+`~/.clara/shared/todos/`. The native agenda coordinator embeds one todo engine
+for Core HTTP, tools and automation:
 
 - `active/<id>.json`: unarchived tasks, including completed ones.
 - `archived/<year>/<id>.json`: archived tasks grouped by `archivedAt`'s UTC
@@ -42,7 +43,6 @@ do not deserialize unrelated archived tasks. Archive listings/searches stream
 task bodies and retain only a page of matching results, with continuation in
 the tools/API. Filename discovery uses an in-memory ID set. The web editor
 loads the active set for dependency ordering; historical pages stay lazy.
-Phone synchronization retains its existing complete-snapshot wire contract.
 Deleting a referenced task reads only its own dependency, dependent, and
 recurrence neighbors, including archived neighbors where necessary.
 
@@ -71,6 +71,6 @@ cold restart, `state.json` must be valid before creating tasks.
 Malformed canonical records are left untouched by reads.
 Listings isolate unreadable individual tasks and report warnings. Unavailable
 directories or ambiguous recovery state never become an authoritative empty
-collection. An incomplete todo snapshot is omitted from phone sync, preserving
-the phone's last good todos while other entities continue syncing. Storage
-recovery does not start models or stop unrelated Core features.
+collection. The Android wrapper reads the same authenticated Core API rather
+than maintaining a native task mirror. Storage recovery does not start models
+or stop unrelated Core features.

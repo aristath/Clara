@@ -26,7 +26,6 @@ quoted ambiguous scalars round-trip. Core renders selected skill blocks from the
 configured application prompt templates and preserves optional agent fields.
 
 Run `npm run instructions:check` for native race tests and vet. Core links this
-package directly. `testdata/predecessor.json` captures 48 calls and final file
-bytes/modes; `testdata/frontmatter.json` captures parser behavior. Native and
+package directly. `testdata/frontmatter.json` covers parser behavior. Native and
 application checks cover discovery/cache behavior, snapshots, selection order,
 links, permissions, original-root repair and prompt rendering.

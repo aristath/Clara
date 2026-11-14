@@ -1,85 +1,49 @@
-# Android web wrapper replacement
+# Android web access and authentication
 
-This branch replaces the native companion with a QR-paired shell for Core's
-server-hosted web UI. Production services, tunnel configuration, personal phones,
-and persisted personal data are outside the activation scope of this branch.
+Clara's Android app is a QR-paired wrapper for the Go-served web interface.
+Native authentication and tunnel forwarding are composed by
+[Core mobile access](../packages/core/mobile.go); application screens and policy
+stay with the same Core APIs used by desktop browsers. See the
+[Android product contract](../apps/clara-app/PRODUCT.md) and
+[build/acceptance guide](../apps/clara-app/README.md).
 
-## Keep and simplify
+## Pairing and sessions
 
-- Keep Core's native web UI, HTTP APIs, authenticated WebSockets, chat streams, files,
-  events, todos, general automation engine, and server-side inference.
-- Keep QR scanning, expiring single-use pairing authorization, proof of possession,
-  secure native device credentials, profile binding, and device revocation.
-- Keep the existing Cloudflare tunnel and its loopback proxy port. Replace the
-  proxy's custom binary Pipe bridge with authenticated HTTP/WebSocket forwarding.
-- Keep native file chooser/download and lifecycle handling required by the web UI.
-- Keep desktop web login independently of paired-device browser sessions.
-
-## Remove by ownership
-
-- `apps/clara-app`: native feature screens, provider integrations, local mirrors,
-  queues, services, background workers, fixtures, old acceptance scripts, and
-  dependencies. Replace the five-module companion with the wrapper.
-- `src/lib/server/phone-*`: phone providers, commands, imported observations,
-  contact/calendar linkage, Health Connect, and their storage/recovery logic.
-- Model-facing phone tools, groups, permission exceptions, execution/job adapters,
-  context claims, settings, shared schemas, and generated references.
-- `src/lib/server/edge`: binary Pipe listener, RPC/write dispatch, file transport,
-  certificate generation, and protocol compatibility. Retain minimal pairing,
-  device registry, and the tunnel proxy under the new web-access contract.
-- `packages/clara-pipe`, `src/lib/server/sync`, and chat cursor indexes: remove
-  after eliminating consumers; preserve any independently used utility by moving
-  it to its actual owner rather than keeping a transport package for that utility.
-- Phone automation triggers/actions, local execution grants, phone notification
-  delivery/mirroring, and phone-only user-state database schemas. Preserve Core
-  time/todo/calendar/Clara-event automation and independently useful notifications.
-- Old Android and Pipe documentation, fixtures, scripts, gates, and generated
-  inventories. Replace them with implementation and local verification guidance.
-
-## Authentication contract
-
-Native pairing proves possession of a device key and redeems a short-lived
-single-use QR authorization bound to a profile. Returning devices sign fresh
-challenges. Authentication yields a short-lived single-use browser handoff, not
-credentials exposed to page JavaScript. The browser session is tied to the device
-registry so revocation and re-pairing invalidate it. Explicit logout revokes that
-wrapper's identity; ordinary expiry can renew through the native key.
-
-The remote proxy permits only authenticated wrapper requests or the narrowly
-scoped authentication bootstrap. No shared tunnel credential is given to the wrapper. The QR carries only the origin
-and an expiring single-use authorization. Long-lived device keys never enter page
+Open Connect in an authenticated desktop browser and generate a QR for the desired
+profile. The QR carries the public HTTPS origin and an expiring, single-use pairing
+authorization. The wrapper proves possession of its device key; returning devices
+sign fresh challenges. A short-lived, single-use handoff creates the device-bound
+HttpOnly browser session. Signing keys remain in Android Keystore, never page
 JavaScript or navigation URLs.
 
-## Local completion evidence
+The paired profile is fixed. To change it, unpair and scan a QR for the new profile.
+A one-hour cookie renews through the native key. Explicit logout revokes the device;
+Connect can revoke it remotely. Revocation invalidates HTTP requests and closes
+active proxy streams/WebSockets. Desktop PIN sessions remain independent.
 
-Prove the new auth state machine, profile isolation, expiry/replay/revocation,
-HTTP/WebSocket forwarding, UI navigation, streaming, attachments, lifecycle and
-recovery on isolated servers and a selected disposable emulator. Verify the APK
-manifest/dependencies and absence of old phone capabilities. Run normal repository
-commit gates and the Android build/tests/lint; report production activation as
-unperformed. No push, deployment, live inference, or personal-phone installation.
+## Existing tunnel and browser capabilities
 
-## Future activation
+Core reads `edge/cloudflare-proxy.json` under its data directory. The existing
+Cloudflare tunnel targets the configured loopback proxy port (default `44444`),
+which forwards the website, APIs, streams and WebSockets. The proxy admits paired
+wrapper requests or the narrow authentication bootstrap. It does not distribute
+a shared tunnel credential or provision another tunnel.
 
-After a separately authorized deployment, Core reads the existing
-`edge/cloudflare-proxy.json` under its data directory. The existing tunnel must
-continue targeting its loopback HTTP port (default `44444`); the proxy forwards
-the actual website, APIs, streamed responses and WebSockets. No Cloudflare
-provisioning or shared app secret is needed. Generate the new QR in the
-web UI's Connect page and install the new APK when authorized. Old companion
-clients and their QR protocol are unsupported.
+The wrapper keeps native lifecycle, file chooser/download and optional Firebase
+notification handoffs. Application chat, files, events, todos and automations use
+the server-hosted interface. Core notifications are ordinary messages in the
+Notifications conversation; optional FCM alerts open that saved conversation.
 
-The paired profile is fixed for that device session. To change profiles, unpair
-and scan a QR generated for the desired profile. Desktop PIN login remains
-available independently. A one-hour cookie renews with the Keystore key;
-logout revokes the device, while Connect can revoke it remotely. Revocation
-closes open proxy streams and WebSockets within one second.
+There are no native phone data mirrors, contact/calendar/health providers, offline
+phone command queues or binary Pipe protocol. Old companion clients and their
+QR protocol are unsupported. Retired personal records are not erased by code
+updates. The dedicated Linux [phone display](phone-display.md) remains independent.
 
-Core notifications now appear as ordinary messages in the visible Notifications
-conversation. General Core automation remains available without phone triggers,
-phone actions or phone delivery queues. Personal records and uploaded media are
-not erased by this source cleanup.
+## Verification boundaries
 
-See [Android build and local acceptance](../apps/clara-app/README.md#local-acceptance)
-for the disposable-emulator procedure. Production acceptance and personal-phone
-verification remain unperformed until separately authorized.
+The [native mobile handoff](go-phone-mobile-handoff.md) records the integrated
+server boundary and its dated release proof. Local browser and disposable-emulator
+checks establish the assertions they actually exercise; they do not establish
+personal-phone installation or current physical-device acceptance.
+Use the Android guide for the isolated emulator procedure. Do not change a live
+tunnel, install on a personal phone or run live inference during repository checks.

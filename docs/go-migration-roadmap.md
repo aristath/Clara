@@ -71,23 +71,20 @@ platform, new durable ledger, migration database, or speculative framework.
 These rules implement the project-wide
 [durability and recovery requirements](../.cursor/rules/durability.mdc).
 
-## What is already native, and what is still open
+## Current implementation and remaining work
 
-The repository already contains Go owners for storage, auth, settings, identity,
-instructions, workspace files, conversations, chat context, LLM response parsing,
-MCP, process execution, playbook coordination/storage, media, audio transcription,
-lighting, sounds, calendar, agenda, todos, automations, automation events,
-Epicure and system telemetry. Reuse them rather than translating their algorithms
-again. Use `packages/storage` for shared filesystem operations.
+The application cutovers through M7.6 are integrated and verified. Go Core and
+its retained executor own the application; the React workspace, Node application
+host and TypeScript domain/worker facades are removed. Browser JavaScript,
+editable JavaScript workflows, build/test tooling and independent services retain
+their actual roles. The [current inventory](go-migration-inventory.md) lists them.
+M7.7 documentation closure is in progress; M7.8 final release closure remains
+separately tracked. See the evidence log and item claims below.
 
-Many package READMEs deliberately say “Core retains” callbacks, timers, streams,
-model requests, aborts or subscriptions. Those are migration work, not permanent
-TS exceptions. The completed tool-job lifecycle release at the baseline moved
-policy into Go; physical effects and host-wide leases still run in Node Core.
-
-The baseline has 119 API route modules and authenticated live, terminal and desktop
-WebSocket entry points. Route count is a coverage checklist, not a measure of how
-much business logic remains. Generated inventories must be refreshed as code changes.
+The following M0.1 section and completed milestone narratives retain their named
+historical observations. References there to Node hosts, temporary adapters,
+coexistence routes or future handoffs describe those releases, not the current
+architecture or instructions to restore retired paths.
 
 ### M0.1 baseline
 

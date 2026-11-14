@@ -30,15 +30,15 @@ npm run docs:generate
 npm run docs:check
 ```
 
-[scripts/docs.mjs](../scripts/docs.mjs) statically reads exported HTTP handlers,
-registry imports/categories, native tool declarations, contextual definitions,
+[scripts/docs.mjs](../scripts/docs.mjs) statically reads native route
+dispatch, registry categories, editable playbook schemas, contextual definitions,
 and model-facing description keys. It generates [api-routes.md](api-routes.md) and [tool-catalog.md](tool-catalog.md).
 It does not initialize Clara, open databases, connect MCPs, or call inference.
 
 The checker verifies generated inventory parity, local Markdown links/anchors,
 closed code fences, and navigation coverage for every Markdown document under
 `docs/`, plus root entry points, the Android product/README, the URL summarizer
-README and the shared-package README. The pre-commit hook runs it when relevant files change.
+README and browser-helper README. The pre-commit hook runs it when relevant files change.
 A new dynamically constructed tool shape must extend the extractor deliberately;
 missing categories/descriptions fail rather than silently becoming an invented schema.
 

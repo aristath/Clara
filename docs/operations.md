@@ -79,7 +79,7 @@ The [Go telemetry owner](../packages/system-telemetry) collects host CPU, RAM,
 GPU and temperature readings inside Go Core. It shares samples for 1.5 seconds
 and isolates unavailable sources. The execution host supplies its current private-
 inference activity; Go retains that fact for the native sample and serves the
-authenticated metrics API. Remaining Node callers use this same owner.
+authenticated metrics API. Browser clients read that same owner.
 
 The B60's device-wide engine counters require a root caller in Intel Sysman.
 The host [clara-intel-metrics.service](../systemd/clara-intel-metrics.service)
@@ -190,11 +190,8 @@ existing connection registry. Existing sessions keep running; wait for both
 counts to reach zero before stopping their owners. The retained execution server
 exposes the same control for its native terminal endpoint. Use `resume` on both
 owners if abandoning the handover. Do not terminate useful sessions to create an
-idle window. The first M5.8 cutover must pause the predecessor's actual Node
-upgrade router instead, retaining its original listeners and existing sessions
-until its live WebSocket inventory is empty; that predecessor has no native
-connection-control endpoint.
-For full releases from M5.1 onward, let accepted parents/effects settle while
+idle window.
+For full releases, let accepted parents/effects settle while
 queue dispatch remains available. The live-run `stop-admission` flag alone does
 not close public queue admission: a new queued request can be accepted and then
 wait for a run it is prevented from starting. Use the native playbook queue's existing
@@ -224,9 +221,10 @@ native observers and resumes accepted background chats through the unchanged
 execution owner; replacing that owner requires the full drain and observation
 handoff above.
 
-Distinguish idle supervisor handles from unsettled mutations. Require empty
-canonical work and physical receipt inventories before retiring old owners;
-preserve every accepted payload or pending result. Transfer the existing opaque
+Distinguish idle supervisor handles and terminal receipts from unsettled mutations.
+Require no active canonical work or unsettled physical effects before retiring
+old owners. Preserve every accepted payload, pending result and original terminal
+receipt; never clear or acknowledge them merely to manufacture idle. Transfer the existing opaque
 observations, including positive filesystem/calendar guards, to a replacement
 execution owner before starting Core. See the
 [first-cutover procedure](go-automation-runtime-handoff.md#first-production-cutover).
@@ -247,8 +245,9 @@ systemctl --user start clara.service
 The units start retained execution before Core; full shutdown stops Core before
 the executor after accepted work and publication have settled. Keep private
 callbacks alive during drain. Install both matching unit templates and reload
-the user daemon when changing their ordering. Remove the retired Node unit and
-any overrides that start it only during its coordinated first cutover.
+the user daemon when changing their ordering. Preserve independent services
+and existing customized overrides; the retired Node application unit is not part
+of the current release.
 
 For reversible execution admission, use `playbook-queue` command `drain` with the
 actual `executionHost`, then `resume` with that same owner if abandoning the

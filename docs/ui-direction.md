@@ -1,9 +1,8 @@
 # UI direction: self-contained HTML and Web Components
 
-This records the agreed direction for Clara's replacement UI. Its initial
-skeleton is in `apps/clara-ui`, served locally on port 3001.
-The visual design and page organization can change substantially; the existing
-UI is not the blueprint.
+This records the design used by Clara's native UI in `apps/clara-ui`, served
+by the Go application. See [interfaces](interfaces.md) and the
+[UI package](../apps/clara-ui/README.md) for current pages and behavior.
 
 ## Purpose
 
@@ -36,9 +35,9 @@ simple structure and controls.
 
 ## Pages and styles
 
-Start with a blank black chat page. Do not add menus, headers, footers,
-placeholder content, or other pages without discussing them first. Build the
-interface from scratch as directed. The font stack is `'IBM Plex Mono',
+The initial design started with a blank black chat page; the current interface
+includes its implemented navigation and feature pages. Keep changes focused on
+requested functionality. The font stack is `'IBM Plex Mono',
 ui-monospace, SFMono-Regular, Consolas, monospace`.
 
 Use separate HTML files for individual pages and components. Each file owns its
@@ -92,22 +91,15 @@ rather than creating an independent connection inside every component.
 
 Go owns persistent application state, permissions, and execution. The browser
 owns immediate interaction such as drafts, focus, scrolling, and playback.
-Organize backend communication so the same UI can initially use an explicit
-mock implementation and later connect to Go. Exact API contracts remain to be
-designed.
-
-Go serves the frontend assets. A separate production Node server is not part
-of this direction. The browser JavaScript client and composer helpers are bundled
-with `npm run ui:assets`; HTML components are served directly from disk. Further
-build tooling remains open;
-self-contained source and a single component entry point do not depend on that
-choice.
+Use the existing shared browser client and live connection described in
+[API](api.md) and [web live updates](web-live-updates.md). Go serves pages and
+assets; `npm run ui:assets` bundles browser JavaScript and required libraries.
+There is no separate production Node application server.
 
 ## Remaining choices
 
 - Whether native component APIs are sufficient or Lit earns its place.
 - Shadow DOM versus light DOM where appropriate.
-- Navigation, backend request/event contracts, and asset packaging.
 - Visual design, reusable component boundaries, and page composition.
 
 These choices should preserve the central requirement: readable HTML and

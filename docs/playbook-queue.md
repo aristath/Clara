@@ -44,5 +44,5 @@ path when a playbook needs the caller's personal library.
 Implementation: Go Core's [queue supervisor](../packages/core/domains/playbook_queue.go),
 [application admission](../packages/core/domains/playbook_application.go) and
 [HTTP handlers](../packages/core/domains/playbook_http.go), using the single
-[native runtime writer](../packages/playbook-runtime/operations.go). Remaining
-legacy shutdown callers use a data-only queue client.
+[native runtime writer](../packages/playbook-runtime/operations.go). Native
+lifecycle drain uses the same supervisor and retained execution owner.

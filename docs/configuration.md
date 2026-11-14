@@ -1,9 +1,10 @@
 # Configuration
 
 Base context wording and ordering use the [context template](context.md), with a shared optional `@/CONTEXT.md` override.
-Clara separates device settings from user preferences. The contract is
-[DeviceSettings/UserPreferences](../apps/clara-ui/src/browser/types.js); defaults
-and server-side policy are owned by the [Go settings package](../packages/settings/README.md).
+Clara separates device settings from user preferences. The [Go settings package](../packages/settings/README.md) owns defaults,
+normalization and persisted settings contracts.
+[Browser declarations](../apps/clara-ui/src/browser/types.d.ts) describe the API
+for current clients; they do not define authorization or save policy.
 [Go Core settings handlers](../packages/core/domains/settings.go) own the HTTP APIs and call that same owner directly.
 
 ## Settings ownership
@@ -88,13 +89,14 @@ See [chat](chat.md) for capacity checks and history retrieval.
 
 [Runtime settings](../data/runtime.json) hold the Core bind address, default profile,
 service addresses, native executable paths, and speech process settings.
-Go, legacy Core and the Python services read this JSON at startup. Public
-`server.hostname`/`port` stay unchanged. Private Go/Node IPC uses fixed
-mode-0600 sockets under `~/.clara`, with no separate legacy TCP port.
-`internalMediaBaseUrl` and the mobile proxy
-still target the public Go port. Edit the file and restart the affected owners;
-a full application release restarts both Go and legacy Core. There are no
-environment-variable overrides.
+Go Core, its retained executor and the relevant Python services read this JSON
+at startup. `server.hostname`/`port` configure the public Go listener. The private
+Core and executor transports use mode-0600 `core.sock` and `execution.sock`
+under `~/.clara`; neither is a Node application endpoint.
+`internalMediaBaseUrl` and the mobile proxy target the public Go port. Edit
+the file and restart the affected owners through the coordinated procedure in
+[operations](operations.md#restart-and-rollback). There are no environment-variable
+overrides.
 
 The Go host reads the existing supplied `~/.clara/shared/service-auth.json`
 credential through shared storage for private locality assertions. It never
@@ -140,9 +142,9 @@ shared `.clara` root, independently of `workspace`.
 
 ## Media, audio, and remote access
 
-- [Images](images.md): runtime service address and timeout, plus recipe model settings.
+- [Images](images.md): private Image Workbench client configuration; the image application owns models, presets and defaults.
 - [Voice](voice.md): speech settings, host devices, and wake detection; recognition uses [`data/audio.json`](../data/audio.json).
-- [Breathing](breathing.md): CPU models, presets, output mixing, and runtime variables.
+- [Breathing](breathing.md): saved recordings, presets, gain and output mixing.
 - [Subconscious model](subconcious.md): the router `subconcious` alias, OpenAI API settings, and shared GPU handoff.
 - [Android web access](android-replacement.md): the existing Cloudflare origin, loopback proxy, QR pairing and device cookies.
 

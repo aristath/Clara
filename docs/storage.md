@@ -21,7 +21,7 @@ manifests are stored in `users/<user-id>/sound-cache/`. See the
 - `shared/service-auth.json`: trusted service credential.
 - `agents/` and `skills/`: shared instruction overlays.
 - `scratchpad/<user-id>/`: persistent general-purpose thoughts, notes and drafts,
-  owned by [the native workspace/scratchpad worker](../packages/workspace-files/README.md#scratchpad).
+  owned by [the native workspace/scratchpad owner](../packages/workspace-files/README.md#scratchpad).
   Exact tool-result overflow lives in its owning conversation Markdown file.
 
 - `edge/cloudflare-proxy.json`: the existing tunnel origin service configuration.
@@ -83,7 +83,7 @@ config/binaries. ASR/TTS/image/breathing environments and models live outside
 
 ## Backup and recovery
 
-Back up device databases, every user database/assets, profile/service/edge
+Back up device and user canonical records/assets, profile/service/edge
 credentials, instruction overlays, workspace files, and the complete Songya store.
 Retain historical database backups if still needed; they are not current memory
 authority.

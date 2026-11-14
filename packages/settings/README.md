@@ -38,7 +38,7 @@ back its retained state before an offline edit is allowed. These commands preser
 unrelated settings and MCP fields; restart Clara to load the edited integration.
 
 Run `npm run settings:check` for native race tests and vet. The application links
-this package directly. Predecessor fixtures cover 1,341 parsing, normalization and
-validation cases and six persisted-output sequences. Recovery checks also cover
+this package directly. Current native checks cover parsing, normalization,
+validation and persisted records. Recovery checks also cover
 publication failures, replay, directory replacement, profile isolation, unknown
 fields, symlinks, permissions, special numbers and queued operator edits.

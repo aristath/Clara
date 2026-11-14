@@ -51,8 +51,8 @@ or runtime downloads.
 
 Go Core loads and shares one immutable model engine. Its application owner
 validates requests, enforces byte/concurrency safeguards, shapes tool results and
-passes cancellation to native queries. The Node tool registry retains only its
-schema definitions and a private-socket call until M3; it owns no model process.
+passes cancellation to native queries. Core's native registry supplies schemas
+and invokes this same application owner directly.
 
 Queries check cancellation in search, ranking and scoring loops. A cancelled
 caller does not cancel another caller or unload the shared models.

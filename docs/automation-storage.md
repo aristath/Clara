@@ -14,6 +14,6 @@ Automated todo creation reuses its run metadata after a lost reply. An incomplet
 
 [Storage tests](../packages/automations/durability_test.go) and [recovery tests](../packages/core/domains/automation_integration_test.go) exercise local fixtures.
 
-Go Core retains a prepared publication and its returned result before asking Go to commit it. A lost worker reply retries those exact envelopes rather than regenerating IDs or repeating effects. If Core restarts before the journal reaches disk, later requests restore retained pending publications before admitting new work. Completed canonical records are recognized without reintroducing a pending admission block.
+Go Core retains a prepared publication and its returned result before committing through the native automation owner. A lost publication reply retries those exact envelopes rather than regenerating IDs or repeating effects. If Core restarts before the journal reaches disk, later requests restore retained pending publications before admitting new work. Completed canonical records are recognized without reintroducing a pending admission block.
 
-The owner reuses the shared Go record codec and filesystem primitives. Its journal, writer ownership, indexes, and recovery remain specific to automations. Tests include captured TypeScript results and exact final file bytes, native interrupted-write recovery, and application-level lost replies and actual Core process loss.
+The owner reuses the shared Go record codec and filesystem primitives. Its journal, writer ownership, indexes, and recovery remain specific to automations. Current tests cover native interrupted-write recovery, canonical file contents, application-level lost replies and actual Core process loss.

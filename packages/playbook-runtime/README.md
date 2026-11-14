@@ -63,17 +63,11 @@ The standalone `.bin/playbook-runtime` remains an offline/library protocol entry
 the application uses the direct `Runtime` composition. Never start it as a second
 writer against the running application store.
 
-`testdata/predecessor.json` captures 1,104 observable operations from the original
-TypeScript implementation, including exact final record checksums and allocation
-state. Native tests also exercise interrupted initialization, partial publication,
-overlapping pending operations, idempotent retry, interrupted physical deletion,
-selective event reads, and active-queue polling. Native storage tests preserve retention and pagination assertions from the former
-TypeScript facade. Integration tests exercise the real native owner, lost replies,
-runner resumption, automatic recovery and controlled editable workflows.
-
-`testdata/definitions-predecessor.json` captures 17 folder-file operations from
-TypeScript at `fb03fbb8`, including the exact final file contents. The adapter
-comparison checks the exact metadata and file contents.
+Current native storage tests cover interrupted initialization, partial publication,
+overlapping pending operations, idempotent retry, physical deletion, pagination,
+selective event reads and active-queue polling. Core integration checks exercise
+lost replies, runner resumption and controlled editable workflows. Native
+definition tests verify exact metadata/content, overrides and deletion recovery.
 Numeric metadata accepts equivalent numeric strings and stores canonical numbers.
 
 Creation chooses an unused ID across files and folders in both definition roots.
@@ -99,11 +93,9 @@ and nested runs continue through their existing stable ids and result receipts.
 All checkpoint reads, publication, directory creation and deletion use shared
 storage. Cleanup retains useful or damaged checkpoints regardless of age.
 
-Frozen execution fixtures from `e716e6c8` cover 23 complete execution traces,
-7 complete runner-record traces, 12 queued-run outcomes and 11 nested-run outcomes.
-The integration checks use actual native records and controlled host capabilities.
-Recovery checks cover failed publication, lost replies, actual worker replacement,
-output storage repair, cancellation and safe restart boundaries.
+Current execution checks exercise native records and controlled host capabilities,
+including branches, loops, queue/nested admission, failed publication, lost replies,
+owner replacement, output repair, cancellation and safe restart boundaries.
 
 ## Validation and interpretation
 
@@ -133,11 +125,10 @@ for structured model output. Fenced and embedded JSON retain their
 existing candidate selection; lone surrogates are escaped before UTF-8 repair.
 Unrepairable input keeps the host's original SyntaxError diagnostics.
 
-`testdata/interpretation.json` freezes TypeScript results from `f7c316bf`, including
-all step kinds, invalid definitions, nested references, JSON recovery, Unicode,
-input serialization, execution ordering, hashing, and loop recovery decisions.
-Adapter tests compare these through production calls and exercise actual worker
-termination, lost replies, durable records, and shell/tool effects occurring once.
+Current validation/template/interpretation checks cover supported step kinds,
+invalid definitions, nested references, JSON recovery, Unicode, serialization,
+ordering, hashing and loop recovery decisions. Recovery checks retain actual
+records and ensure accepted shell/tool effects occur once.
 
 ## JavaScript execution
 
@@ -164,23 +155,22 @@ module process cleanup includes child sessions explicitly owned by that helper.
 Console output uses acknowledged pages for backpressure, without a total-event
 limit or another durable journal. The root VM retains the last helper output,
 including a structured finish result, until its original process receipt is
-acknowledged. M4.4 owns media provider orchestration and M4.5 the remaining queue
-supervisor.
+acknowledged. Core owns media-provider orchestration and the sole native queue supervisor.
 
 ## Bundled preparation helpers
 
-The `helpers` package supplies image/video preparation, Krea2 selected-definition
-snapshots, reference planning and identity selection. Editable JavaScript workflows
+The `helpers` package supplies video preparation, reference planning and identity
+selection. Image preparation only normalizes explicit inputs for the independent
+image app; models, presets and geometry resolve there. Editable JavaScript workflows
 call `run("native:image")`, `native:video`, `native:references` or `native:identity`.
 Core's `--playbook-helper` utility runs these operations through the same retained
 physical process and checkpoint boundary. It starts no application store, queue
 or service. Filesystem work uses shared storage; custom pipeline descendants use
-the existing process owner. Recipes, catalogs, templates, registry overrides and
-saved generation inputs retain their existing formats and authority.
+the existing process owner. Video recipes, templates, registry overrides and saved inputs retain their
+existing formats. Image catalogs and accepted image jobs belong to Image Workbench.
+See [images](../../docs/images.md).
 
-Native tests replay all 19 immutable Node helper captures, including customized
-image/video reference planning. Direct differential tests compare Krea preparation
-and snapshots, numeric-looking reference IDs and Unicode label whitespace with
-the pinned source. Retired helper sources and sibling bytes live only in
-`javascript/testdata/helpers-node-sources.json`; expectations retain their original
-provenance. Existing application tests exercise the Go utilities directly.
+Current helper tests use disposable definitions and explicit inputs. Core checks
+exercise the actual native utilities, retained publication and controlled provider
+replies. Retired Node helper sources and differential replay suites are not
+required or retained by the current implementation.

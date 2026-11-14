@@ -207,8 +207,10 @@ Android uses the existing Cloudflare origin for the actual website and its APIs.
 The [Rust URL summarizer](../apps/url-summarizer/README.md) owns fetching,
 extraction, summaries, and its `content.sqlite` cache. The retained Go executor sends `read_url` requests and retains responses across Core loss.
 The inference service owns chat models; Songya’s configured embedding and retrieval service
-serves semantic memory retrieval. Chat search reads Markdown directly. Images/TTS share a B60 gateway; CPU ASR has
-independent admission. Breathing generation is CPU-only. See [images](images.md),
+serves semantic memory retrieval. Chat search reads Markdown directly. The
+independent Image Workbench owns image backend execution; ASR and TTS use their
+CPU services. Breathing plays saved recordings without a generation model.
+See [images](images.md),
 [voice](voice.md) and [breathing](breathing.md).
 
 [Storage](storage.md) is the current persistence map. Older proposals and audits

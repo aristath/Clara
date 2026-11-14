@@ -36,14 +36,9 @@ mailbox is used. Returned effects are saved before a run advances; uncertain mod
 outcomes are not reissued.
 
 Build using `npm run calendar:build`; run native race tests and vet using
-`npm run automations:check`. `testdata/predecessor.json` was captured from the
-TypeScript implementation at `23549eb1` using synthetic data. It covers rule/run
-operations, filters, normalization, Unicode templates, outbox behavior, and the
-exact final canonical files. Native fault and Core integration tests exercise interruption, corruption, restart,
-and lost replies. Native tool tests also replace the actual Core process.
-
-`testdata/execution-predecessor.json` compares action calls and complete run results
-against captured TypeScript execution traces. Agenda schedule fixtures cover time,
-DST, calendar and todo reminders. Native runtime and Core integration tests cover
+`npm run automations:check`. Native fault and Core integration tests exercise
+canonical files, interruption, corruption, restart and lost replies. Native tool
+tests replace the actual disposable Core process. Agenda schedule checks cover
+time, DST, calendar and todo reminders. Native runtime and Core integration tests cover
 timers, overlapping wakeups, independent sources, acknowledgement recovery,
 returned and uncertain model results, and shutdown draining.

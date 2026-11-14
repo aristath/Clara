@@ -100,8 +100,8 @@ invent a mood from an empty or unavailable room.
 ## Storage (operator reference)
 
 The existing Go identity owner supplies presence storage and saved-state context.
-Core owns caller/tool integration and the shared legacy timestamp codec; the
-weather MCP adapter remains with the legacy services. All filesystem
+Core owns caller/tool integration and the shared timestamp codec. Native weather
+integration uses the retained MCP connection owner. All filesystem
 mechanics use the shared Go storage package. No new service or data layout is needed.
 
 Presence files live under `~/.clara/users/OWNER/presence/`. OWNER follows SOUL

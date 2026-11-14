@@ -6,9 +6,9 @@ checksums, ownership, edit conflicts, seeding, restoration and recovery decision
 
 The Go application binds the authenticated profile, configured main profile,
 users directory and seed file. It owns HTTP editing, versions, restoration,
-initialization, tool access and application-side proposal preparation. Remaining
-Node callers use the private owner connection for reads and awaited mutations;
-conflict and validation classes retain their existing public meaning. No extra
+initialization, tool access and application-side proposal preparation. Native
+HTTP/tool callers share that embedded owner; conflict and validation errors
+retain their existing public meaning. No extra
 configuration, backend, index or recovery files are introduced.
 
 USER revisions retain their numbered Markdown files and JSON metadata header.
@@ -73,8 +73,8 @@ original storage is restored. Preparation transfers only directory metadata.
 
 Go builds saved-presence context and tool results. Core resolves legacy timestamp
 spellings through the existing Go-hosted JavaScript date parser, native ICU
-comparator and calendar clock-overlap policy; remaining Node callers use that
-same codec. The weather MCP adapter remains with the legacy services. Existing
+comparator and calendar clock-overlap policy. The native weather integration
+uses the retained MCP connection owner. Existing
 context counts, zero-count behavior, weather caching and failure handling are
 preserved. Current UTC timestamps need no codec call. No custom date parser or
 collation table is maintained. No new

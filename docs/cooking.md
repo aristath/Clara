@@ -92,8 +92,8 @@ Summaries and addition suggestions cover the whole dish regardless of the page.
 
 [`packages/epicure`](../packages/epicure/README.md) is an independent Go package.
 Go Core owns tool execution, argument decoding and result shaping, and shares
-one immutable native model engine. The remaining Node registry supplies schemas
-and invokes the private Core socket; it starts no Epicure child. Cancellation
+one immutable native model engine. The native registry supplies schemas and
+invokes that same engine directly. Cancellation
 travels with the request and stops only that caller's query.
 
 [`data/cooking.json`](../data/cooking.json) selects the model bundle directory and

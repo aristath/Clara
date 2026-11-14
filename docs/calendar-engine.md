@@ -83,8 +83,8 @@ Core embeds `packages/agenda`: one event engine and one todo engine serve HTTP,
 tools, context readers, synchronization and automation/outbox consumers. Native
 Core owns calendar synchronization and automation scheduling; retained Go
 execution owns MCP connections and accepted remote effects. Operator/test
-TypeScript callers use the existing private Core socket and create no second
-writer or request-time fallback.
+clients use the authenticated APIs; the browser validation caller may use the
+stateless native calculator. Neither opens another application store.
 
 Original directory and known-record observations cross the existing opaque
 handoff boundary before private mutations/publication. Canonical redo operations
@@ -137,8 +137,7 @@ not replace the calculation dependency.
   and request/reply failures.
 - [Native event storage tests](../packages/calendar/store/files_test.go) cover
   interrupted publication, replay, deletion timestamps, secure files and strict
-  snapshots. Predecessor fixtures
-  compare TypeScript results; concurrency tests verify revision rechecks.
+  snapshots; concurrency tests verify revision rechecks.
 - [Agenda coordinator tests](../packages/agenda/coordinator_test.go) cover shared
   ownership, mixed paging, source recovery and cancellation during active
   calculation while reads and edits continue. Projection is tested directly in Go.

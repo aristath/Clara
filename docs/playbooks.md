@@ -112,7 +112,7 @@ Call it with:
 
 The `run_playbook` result reports the final status and summary in its text;
 structured summary data is under `data.output.summary`. This example uses
-`finish` so subsequent cleanup with ordinary Node file operations would not
+`finish` so subsequent ordinary filesystem cleanup would not
 replace the selected final result.
 
 ## Start, inspect, and stop a run
@@ -203,8 +203,10 @@ Canonical MCP tool names are accepted. A historical raw MCP child name is also
 accepted when it identifies exactly one connected tool; ambiguous names fail.
 Connected tools retain their own API names; the playbook ID does not rename them.
 
-Folder JavaScript runs in the real Node environment, with `require`, `fetch`,
-`Buffer`, and other normal Node facilities. Scripts and shell commands use the
+Folder JavaScript runs in the [native Goja runtime](../packages/playbook-runtime/README.md#javascript-execution).
+It provides the `require`, `fetch`, `Buffer`, filesystem/path, timer and process
+operations used by current workflows; it is not a full Node runtime or an
+unrestricted npm module loader. Scripts and shell commands use the
 Clara service owner's OS authority. The tool permission profile controls tool
 calls; it is not an OS sandbox for arbitrary JavaScript or child processes.
 
@@ -354,7 +356,7 @@ The final result is the **last completed helper's output**. `return` and
 concise result the caller needs. Console messages are visible in run logs and
 live output. Helpers called afterward replace the selected final output,
 including a later cleanup `run()`. Perform cleanup before the final helper or
-use ordinary Node cleanup after it. A playbook that calls no output-producing
+use ordinary filesystem cleanup after it. A playbook that calls no output-producing
 helper has no useful result.
 
 Use `finish(result)` to return a structured Clara tool result, including saved

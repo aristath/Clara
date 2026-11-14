@@ -26,8 +26,8 @@ isolated by user; devices retain their original user binding.
 ## Publication and recovery
 
 The [Go authentication package](../packages/auth/README.md) owns records and domain
-operations. Go Core also owns HTTP/cookies and trusted request context. Node
-performs identity initialization and push cleanup through private callbacks.
+operations. Go Core also owns HTTP/cookies, trusted request context, native
+identity initialization and push cleanup through those existing owners.
 Go uses shared storage to publish flushed, private
 (0600) security records in real directories. Profile updates publish complete
 files atomically, retaining existing permissions and authorized symlink targets.
@@ -71,15 +71,14 @@ record, including its PIN hashes and salts. Do not remove the guard to work arou
 the error. Existing authentication/device records and independently authenticated
 service requests are not regenerated or rewritten as part of that recovery.
 
-Core retains the shared directory identity across native worker restarts. A
+Core retains the shared directory identity across application replacement. A
 missing or replacement directory cannot become a fresh store during an outage;
 restore the original shared directory to resume retained work automatically.
 
-Remaining Node and native notification readers use the single Go owner through
-`~/.clara/core.sock`. They carry opaque observations, not another store or signer.
-Go restores surviving Node observations before public admission after restart,
-and mirrors changed guards before acknowledging public work. Replacing an IO
-worker does not replace the authentication owner or its pending publications.
+Native notification readers and public authentication share the same Go owner.
+The retained executor carries opaque observations across Core replacement, not
+another store or signer. Original guards are restored before public admission;
+changed guards are acknowledged through the existing handoff.
 Private Unix transport is independent of the supplied service credential; a
 missing `service-auth.json` disables service-token access without invalidating
 healthy browser/device authentication.

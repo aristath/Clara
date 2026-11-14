@@ -20,7 +20,7 @@ Release packaging uses the existing external signing properties file, `~/.config
 ./gradlew :app:assembleRelease
 ```
 
-Pairing and revocation changes are source changes only until a future authorized deployment activates them. This implementation task does not change the live tunnel or install onto a personal phone.
+Core's native pairing/proxy integration is recorded in the [phone/mobile handoff](../../docs/go-phone-mobile-handoff.md). That server release does not prove a particular APK is installed or accepted on a personal phone. Personal-device installation and tunnel changes remain separate operator actions.
 
 ## Local acceptance
 

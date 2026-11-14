@@ -38,8 +38,10 @@ inventories prevent destructive decisions.
 
 Go Core composes one shared `media.Owner` for the application APIs and native
 tool/playbook callers. It owns authentication/profile integration, streaming,
-ranges and catalogue application policy. Core also owns generation recipe/provider
-orchestration and publication. Native execution owns speech and breathing playback.
+ranges and catalogue application policy. Core owns video/speech orchestration
+and publication; the independent image app owns image resolution and execution.
+Clara retains authenticated image references and attachment publication as
+described in [images](../../docs/images.md). Native execution owns speech and breathing playback.
 Archived breathing media uses this same media owner for inventory, labels and
 deletion, retaining the existing WAV, generator JSON and label JSON files. Core's
 pending mutation retains the original label publication or file observations;
@@ -54,8 +56,8 @@ old imports from recreating deleted assets. A new explicit codec operation may
 still regenerate a deterministic derivative ID. These observations travel with
 the owner's existing recovery checkpoint; they add no persisted index or ledger.
 
-Run Go race tests and vet with `npm run media:check`. Core's private media query,
-framed upload and processing endpoints all use the same owner. Uploads require an
+Run Go race tests and vet with `npm run media:check`. Core's public
+upload/serving handlers and native processing callers use the same owner. Uploads require an
 explicit completion marker, and destination readiness precedes input consumption.
 Truncated or cancelled uploads cannot publish metadata. A killed owner may leave
 an uncommitted prefix; retained publication verifies every existing byte before
@@ -83,16 +85,13 @@ filename normalization; caller cancellation reaches the shared processing owner.
 No environment-variable configuration, model selection or new policy caps are
 introduced by this package.
 
-`testdata/predecessor.json` was captured from the original TypeScript code using
-synthetic private profiles, records and presets. It includes 477 full library
-results, 8 tag-query results, 1,520 MIME/dimension cases, and filename/ID cases.
-Go tests cover file publication failures, cache behavior, caller isolation,
-exclusive IDs, reuse and interrupted uploads/deletions. Native integration and retained browser tests exercise the public APIs and UI.
-
-`testdata/processing` contains disposable media and captured TypeScript processing
-results. Tests compare frame bytes, stitched output and metadata, mixed audio,
-and normalized model images. Real-process tests cover cancellation, owner loss,
-converter fallbacks, user isolation and publication recovery.
+Current native tests cover MIME/dimension handling, file publication failures,
+cache behavior, caller isolation, exclusive IDs, reuse and interrupted
+uploads/deletions. Core integration and retained browser checks exercise the
+public APIs and UI. `testdata/processing` contains disposable media for byte,
+stitching, metadata, mixing and model-image normalization checks. Real-process
+tests cover cancellation, owner loss, converter fallbacks,
+profile isolation and publication recovery.
 
 Pure image-conversion policy and video configuration are direct Go calls. The
 retired Node calculation selectors, catalogue-close/invalidation commands and

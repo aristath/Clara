@@ -2,9 +2,10 @@
 
 The Markdown codec, file operations and lexical conversation search run in the
 independent Go package [`packages/conversations`](../packages/conversations/README.md).
-TypeScript retains the existing synchronous interfaces, runtime caches, streamed
-output and application lifecycle hooks. The conversion preserves the file format
-and behavior described below.
+Go Core composes that package with native chat admission, live streams and
+lifecycle. The retained Go executor owns physical handles and accepted results
+until canonical publication. The browser renders these contracts without another
+conversation writer.
 
 Each conversation has one authoritative file:
 `~/.clara/users/<user-id>/chats/<conversation-id>.md` for active chats, or
@@ -179,10 +180,12 @@ assistant-row splitting, and completion each combine their related durable
 changes in one publication. Lost replies reconcile the existing run and message
 identities without appending output twice.
 
-Startup finalizes saved partial output, marks unfinished runs interrupted, and
-removes empty placeholders. Action-bearing placeholders retain their recovery
-information. Replacing the native worker leaves runs still executing in Core
-active. Ephemeral runs keep their content and replay state in memory.
+Startup reconciles saved partial output and run records with retained execution.
+A Core replacement reattaches to accepted physical work rather than starting it
+again. Interrupted work without a surviving execution owner is reconciled through
+its canonical run/action state; action-bearing placeholders retain recovery
+information. Ephemeral runs keep their content and replay state in memory.
+See [live runs](go-live-runs-handoff.md) and [result recovery](go-result-recovery-handoff.md).
 
 Accepted actions are committed before execution and outcomes are committed after
 completion. Pending external operations retain their handles. Interrupted actions
@@ -193,9 +196,10 @@ repeat-request detection.
 
 History truncation invalidates affected follow-ups, compaction, reading state and
 future conversation notes. Unfinished actions from removed messages retain only
-the cancellation state needed to stop/observe their work. Deleting a chat removes
-its conversation immediately; a hidden minimal deletion record can remain until
-its accepted actions finish cancellation, then its file is removed too.
+the cancellation state needed to stop/observe their work. Deleting a chat first
+cancels or settles its accepted work, then physically removes its canonical file.
+Late callbacks are rejected by the existing owner guards; there is no persisted
+deleted-chat file or separate deletion ledger. See [chat queue](chat-queue.md).
 
 A profile-level `.message-sequence` is the shared numeric ID allocator. It is not
 a per-chat companion file; its high-water mark prevents deleted IDs being reused.
