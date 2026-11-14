@@ -1,6 +1,6 @@
 # Native application coverage
 
-M7.5 is in progress.
+M7.5 is complete.
 Implementation baseline: `a9309f203e896dfe2fcb4d9883b18fd85bb09c78`.
 Source review references: TS bridge predecessor
 `938f8a3a8ae186e9b039732395dc30919614aa83` and Node lifecycle predecessor
@@ -94,6 +94,23 @@ or contact real integrations. Ordinary integration fixtures restrict program
 lookup; the mount-namespace acceptance additionally removes absolute Node/NVM
 access. Independent MCP and application services are never disabled.
 
-Deployment, final verification and cleanup
-remain pending. M7.6–M7.8 remain separately tracked; issues required to complete
+All four reviews are clear on unchanged integrated tree `875dd837a`.
+Normal commit hooks preserved that tree. Runtime release
+`b87564fe9137b13156c16e317eaf7dd796856a5a` is merged, pushed, built from exact
+committed source on Clara, deployed and verified. The single final check proved
+both running binaries, health, restored admission, native owner/media reads,
+the served paging template and all seven entry assets. Runtime probing stopped
+when it passed. No production tests or qualification workloads were run.
+
+The native lifecycle drained accepted work while both owners stayed available.
+Original storage/auth observations were restored before Core startup. Original accepted outcomes
+were preserved without replay, invented acknowledgement or repair.
+Settings/workflow files, independent services, installed updater templates
+and service overrides were preserved. No deployment backups, updater execution
+or host/container changes were made.
+
+The task worktree/branch and unused production build/operators were removed;
+other worktrees and unrelated edits were preserved. The documentation closure is
+separate from the verified runtime release and requires no extra restart or
+runtime probes. M7.6–M7.8 remain separately tracked; issues required to complete
 this boundary are fixed here.

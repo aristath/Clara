@@ -33,11 +33,13 @@ pass. Release `70557ee8a` is merged, pushed, deployed and verified; owned task
 artifacts are removed. Node remains browser/build/test tooling, with independent
 services retaining their own runtimes.
 
-The in-progress M7.5 [native coverage handoff](go-native-coverage-handoff.md)
+The completed M7.5 [native coverage handoff](go-native-coverage-handoff.md)
 maps current behavioral checks and removes Node-capable fixture environments
 from the ordinary application path. Browser/provider tooling retains its actual
 role; publication-fault injection remains narrowly scoped. Current native/browser
-checks and actual launcher acceptance pass; integration and release are pending.
+checks and actual launcher acceptance pass. Release `b87564fe9` is integrated,
+pushed, deployed and verified; task artifacts are removed. Original observations,
+accepted outcomes, customizations and independent services are preserved.
 
 ## M5.10 runtime ownership update
 

@@ -623,12 +623,24 @@ feature still starts Node.
       Task worktree/branch, production build/operators and temporary inventory
       are removed; independent services, overrides and unrelated work preserved.
       [Ownership, reviews, validation and release proof](go-production-build-handoff.md).
-- [ ] **M7.5** Transfer meaningful predecessor/recovery/integration coverage to the
+- [x] **M7.5** Transfer meaningful predecessor/recovery/integration coverage to the
       final implementation before removing TS tests. Exercise startup, auth/profile
       isolation, chat/tools/agents, playbooks, background work, notifications, devices
       and UI reconnect with Node unavailable to the Clara application in a controlled
       deployment environment. Do not disable unrelated external MCP services.
-      Implementation in progress; baseline `a9309f203e896dfe2fcb4d9883b18fd85bb09c78`.
+      Completed 2026-11-14. Runtime release
+      `b87564fe9137b13156c16e317eaf7dd796856a5a` is merged, pushed,
+      deployed and verified. Four reviews clear on unchanged integrated tree
+      `875dd837a`; baseline `a9309f203`. Full native filesystem/race/vet,
+      314 unit and 84 active browser cases pass across full/affected checks;
+      actual Node-unavailable launcher/reconnect/drain acceptance and normal
+      hooks pass. Completed playbook admissions no longer block replacement
+      drain; final transcript paging preserves reading position. One exact
+      binary/health/read-only capability/paging-template/seven-asset proof passes.
+      Original observations, accepted receipts and settings/workflow files preserved. Own worktree/branch
+      and production build/operators removed; independent services, overrides
+      and unrelated work preserved.
+      [Ownership, reviews, validation and release proof](go-native-coverage-handoff.md).
 - [ ] **M7.6** Review restart, damaged/unavailable storage, lost publication,
       cancellation, deletion and rollback behavior across the complete application.
       Confirm there is no second writer, dispatcher or resource-lease authority.
@@ -697,6 +709,6 @@ release record; this document should remain a usable checklist.
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
-| M7                   | Active: M7.1–M7.4 complete; M7.5–M7.8 pending                                   | `70557ee8a` (M7.4)                                         | Four reviews on `945b25b1`; eight build/update checks, full native filesystem/race/vet, 313 unit and 84 browser checks; normal hooks                                  | One exact artifact/health/read-only capability/seven-asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                |
+| M7                   | Active: M7.1–M7.5 complete; M7.6–M7.8 pending                                   | `b87564fe9` (M7.5)                                         | Four reviews on `875dd837a`; native filesystem/race/vet, 314 unit and 84 browser cases; Node-unavailable launcher/reconnect/drain; normal hooks                       | One binary/health/capability/paging-template/seven-asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                  |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).
