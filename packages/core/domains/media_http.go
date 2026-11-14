@@ -195,7 +195,7 @@ func (h *Handler) mediaHTTP(w http.ResponseWriter, r *http.Request, user string)
 				}
 			}, err
 		}
-		source, err := h.media.OpenSource(h.mediaScope(user), id)
+		source, err := h.media.OpenSource(r.Context(), h.mediaScope(user), id)
 		if os.IsNotExist(err) || (err == nil && source == nil) {
 			return nil, nil, failure{404, "Asset file not found"}
 		}
@@ -228,6 +228,10 @@ func (h *Handler) mediaHTTP(w http.ResponseWriter, r *http.Request, user string)
 	}
 	if err := h.rememberObservations(context.WithoutCancel(r.Context())); err != nil {
 		return 0, nil, failure{503, err.Error()}, false
+	}
+	if reference, ok := file["imageApp"].(media.Record); ok {
+		err = h.streamImageApp(w, r, reference, asset, query.Get("download") == "1")
+		return 0, nil, err, err == nil
 	}
 	if assets && asset["mimeType"] == "audio/vnd.clara.speech+json" && query.Get("stream") == "1" {
 		err = h.speechMedia(w, r, user, id)

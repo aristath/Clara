@@ -297,7 +297,7 @@ func (e *Engine) Asset(q Record) (any, error) {
 			if text(q["beforeOwner"]) != visible.Owner {
 				return nil, ErrMetadataChanged
 			}
-			for _, field := range []string{"id", "storageKey", "sha256", "createdAt"} {
+			for _, field := range []string{"id", "storageKey", "imageApp", "sha256", "createdAt"} {
 				same := reflect.DeepEqual(r[field], original[field])
 				if field == "createdAt" {
 					same = number(r[field]) == number(original[field])
@@ -325,7 +325,13 @@ func (e *Engine) Asset(q Record) (any, error) {
 		}
 	}
 	path := filepath.Join(directory, text(r["storageKey"]))
+	if validImageReference(r) {
+		path = ""
+	}
 	if op == "asset-path" {
+		if validImageReference(r) {
+			return text(r["id"]), nil
+		}
 		return path, nil
 	}
 	if op == "asset-provenance" {
@@ -336,7 +342,7 @@ func (e *Engine) Asset(q Record) (any, error) {
 	}
 	asset := AssetFromRecord(r, visible.Shared)
 	if op == "asset-file" {
-		return Record{"asset": asset, "path": path}, nil
+		return Record{"asset": asset, "path": path, "imageApp": cloneValue(r["imageApp"]), "sha256": r["sha256"]}, nil
 	}
 	if op == "asset-sha" {
 		asset["sha256"] = r["sha256"]

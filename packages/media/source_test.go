@@ -34,7 +34,7 @@ func TestOpenedSourcePreservesBytesAndLegacySymlinksThroughDirectoryMove(t *test
 				}
 			}
 			q := Record{"directory": directory}
-			source, err := owner.OpenSource(q, "source")
+			source, err := owner.OpenSource(t.Context(), q, "source")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,7 +52,7 @@ func TestOpenedSourcePreservesBytesAndLegacySymlinksThroughDirectoryMove(t *test
 			if err != nil || string(data) != "original" {
 				t.Fatalf("Accepted source was redirected: %q %v", data, err)
 			}
-			if _, err := owner.OpenSource(q, "source"); !errors.Is(err, syscall.ESTALE) {
+			if _, err := owner.OpenSource(t.Context(), q, "source"); !errors.Is(err, syscall.ESTALE) {
 				t.Fatalf("Replacement source was admitted: %v", err)
 			}
 		})

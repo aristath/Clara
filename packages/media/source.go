@@ -1,6 +1,7 @@
 package media
 
 import (
+	"context"
 	"errors"
 	"os"
 
@@ -15,11 +16,20 @@ type Source struct {
 	directory *os.File
 }
 
-func (s *Source) Close() error { return errors.Join(s.File.Close(), s.directory.Close()) }
+func (s *Source) Close() error {
+	var fileErr, dirErr error
+	if s.File != nil {
+		fileErr = s.File.Close()
+	}
+	if s.directory != nil {
+		dirErr = s.directory.Close()
+	}
+	return errors.Join(fileErr, dirErr)
+}
 func (s *Source) Path() string { return storage.DescriptorPath(s.File) }
 func (s *Source) Sync() error  { return syncFile(s.directory) }
 
-func (e *Engine) OpenSource(q Record, id string) (*Source, error) {
+func (e *Engine) source(q Record, id string) (*Source, error) {
 	rows, err := e.Visible(q, id)
 	if err != nil || len(rows) == 0 {
 		return nil, err
@@ -33,6 +43,13 @@ func (e *Engine) OpenSource(q Record, id string) (*Source, error) {
 	dir, err := c.openDirectory()
 	if err != nil {
 		return nil, err
+	}
+	if validImageReference(row.Record) {
+		if err := c.available(); err != nil {
+			dir.Close()
+			return nil, err
+		}
+		return &Source{Record: row.Record, directory: dir}, nil
 	}
 	file, err := storage.OpenInDirectory(dir, text(row.Record["storageKey"]))
 	if err == nil {
@@ -48,8 +65,33 @@ func (e *Engine) OpenSource(q Record, id string) (*Source, error) {
 	return &Source{Record: row.Record, File: file, directory: dir}, nil
 }
 
-func (o *Owner) OpenSource(q Record, id string) (*Source, error) {
+func (e *Engine) OpenSource(ctx context.Context, q Record, id string) (*Source, error) {
+	source, err := e.source(q, id)
+	if err == nil && source != nil && source.File == nil {
+		source.Close()
+		return nil, errors.New("An image reference requires the application's authenticated source resolver")
+	}
+	return source, err
+}
+
+func (o *Owner) OpenSource(ctx context.Context, q Record, id string) (*Source, error) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.engine.OpenSource(q, id)
+	source, err := o.engine.source(q, id)
+	o.mu.Unlock()
+	if err != nil || source == nil || source.File != nil {
+		return source, err
+	}
+	if o.ImageSource == nil {
+		source.Close()
+		return nil, errors.New("The image application source is unavailable")
+	}
+	source.File, err = o.ImageSource(ctx, cloneRecord(source.Record))
+	if err != nil || source.File == nil {
+		source.Close()
+		if err == nil {
+			err = errors.New("The image application returned no source")
+		}
+		return nil, err
+	}
+	return source, nil
 }

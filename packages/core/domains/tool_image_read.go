@@ -10,6 +10,7 @@ import (
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 	"io"
+	"os"
 	"path/filepath"
 )
 
@@ -48,15 +49,23 @@ func (h *Handler) viewImageWithoutImport(ctx context.Context, q *j.Object) *j.Ob
 			return h.retainToolReply(ctx, q, fileReply(nil, err))
 		}
 		file := objectValue(orderedMedia(value))
-		if file.Get("path") == nil {
+		if file.Get("asset") == nil {
 			return h.retainToolReply(ctx, q, j.New("error", "Image asset not found"))
 		}
 		mime := stringValue(objectValue(file.Get("asset")).Get("mimeType"))
 		if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
 			return h.retainToolReply(ctx, q, j.New("error", "view_image supports PNG, JPEG, and WebP"))
 		}
-		path = stringValue(file.Get("path"))
 		label = stringValue(objectValue(file.Get("asset")).Get("filename"))
+		source, err := h.media.OpenSource(ctx, h.mediaScope(stringValue(objectValue(q.Get("toolInvocation")).Get("user"))), id)
+		if err != nil {
+			return h.retainToolReply(ctx, q, fileReply(nil, err))
+		}
+		if source == nil {
+			return h.retainToolReply(ctx, q, j.New("error", "Image asset not found"))
+		}
+		// Keep the authorized source open while reading it; no library import.
+		return h.inspectOpenedImage(ctx, q, source.File, func() { source.Close() }, label)
 	}
 	info, err := storage.Stat(path)
 	if err != nil {
@@ -69,7 +78,15 @@ func (h *Handler) viewImageWithoutImport(ctx context.Context, q *j.Object) *j.Ob
 	if err != nil {
 		return h.retainToolReply(ctx, q, fileReply(nil, mediaSourceError(err, path, "open")))
 	}
-	defer file.Close()
+	return h.inspectOpenedImage(ctx, q, file, func() { file.Close() }, label)
+}
+
+func (h *Handler) inspectOpenedImage(ctx context.Context, q *j.Object, file *os.File, closeSource func(), label string) *j.Object {
+	defer closeSource()
+	info, err := file.Stat()
+	if err != nil {
+		return h.retainToolReply(ctx, q, fileReply(nil, err))
+	}
 	if !info.Mode().IsRegular() || info.Size() > imageReadLimit {
 		return h.retainToolReply(ctx, q, j.New("error", "Image must be a file at most 32 MiB"))
 	}
@@ -79,9 +96,6 @@ func (h *Handler) viewImageWithoutImport(ctx context.Context, q *j.Object) *j.Ob
 	}
 	observation, err := imageReadObservation(data, label)
 	if err != nil {
-		if len(data) <= imageReadLimit {
-			err = errors.New("view_image supports PNG, JPEG, and WebP")
-		}
 		return h.retainToolReply(ctx, q, fileReply(nil, err))
 	}
 	return h.retainToolReply(ctx, q, j.New("result", j.New("ok", true, "text", fmt.Sprintf("Image pixels loaded for visual inspection: %s.", label), "observations", []any{observation})))

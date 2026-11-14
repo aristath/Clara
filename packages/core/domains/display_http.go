@@ -166,7 +166,14 @@ func (h *Handler) displayGallery(w http.ResponseWriter, r *http.Request) (int, a
 		id := r.URL.Query().Get("asset_id")
 		for _, image := range images {
 			if image["id"] == id {
-				source, err := h.media.OpenSource(h.mediaScope(h.defaultUser), id)
+				if reference, ok := image["imageApp"].(media.Record); ok {
+					if err := h.rememberObservations(context.WithoutCancel(r.Context())); err != nil {
+						return 0, nil, failure{503, err.Error()}, false
+					}
+					err := h.streamImageApp(w, r, reference, media.Record{"filename": "display-image.png"}, false)
+					return 0, nil, err, err == nil
+				}
+				source, err := h.media.OpenSource(r.Context(), h.mediaScope(h.defaultUser), id)
 				if err != nil {
 					return 0, nil, err, false
 				}

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	media "github.com/aristath/go-media"
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
@@ -33,7 +34,26 @@ func (p *ExecutionProvider) displayRequest(ctx context.Context, user string, eff
 	defer cancel()
 	headers := make(http.Header)
 	var body io.Reader
-	if file := objectValue(effect.Get("file")); file != nil {
+	if image := objectValue(effect.Get("image")); image != nil {
+		provider, err := readImageProvider(filepath.Dir(p.templates))
+		if err != nil {
+			return physicalFailure(err)
+		}
+		record, _ := plainMedia(image).(media.Record)
+		stream, err := provider.openSource(requestCtx, record)
+		if err != nil {
+			return physicalFailure(err)
+		}
+		defer stream.Close()
+		info, err := stream.Stat()
+		if err != nil {
+			return physicalFailure(err)
+		}
+		body = stream
+		headers.Set("Content-Type", "image/png")
+		headers.Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+		headers.Set("X-Clara-Display", base64.StdEncoding.EncodeToString(j.Encode(effect.Get("imageMetadata"))))
+	} else if file := objectValue(effect.Get("file")); file != nil {
 		path := stringValue(file.Get("path"))
 		var directory storage.DirectoryIdentity
 		if err := decode(file.Get("directory"), &directory); err != nil {

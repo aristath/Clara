@@ -421,6 +421,9 @@ func (c *Catalog) FindReusable(hash string, size int64, mime, sourcePath string,
 		return collator.CompareString(text(a["id"]), text(b["id"])) < 0
 	})
 	for _, r := range candidates {
+		if validImageReference(r) && number(r["sizeBytes"]) == float64(size) {
+			return r, nil
+		}
 		info, e := storage.Stat(filepath.Join(c.Directory, text(r["storageKey"])))
 		if e == nil {
 			if info.Mode().IsRegular() && info.Size() == size {

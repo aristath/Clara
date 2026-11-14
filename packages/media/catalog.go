@@ -339,8 +339,10 @@ func (c *Catalog) finishDeletion(r Record) error {
 		return err
 	}
 	defer root.Close()
-	if e := removeFile(root, text(r["storageKey"])); e != nil && !os.IsNotExist(e) {
-		return e
+	if key := text(r["storageKey"]); key != "" {
+		if e := removeFile(root, key); e != nil && !os.IsNotExist(e) {
+			return e
+		}
 	}
 	if e := storage.FlushDirectoryInRoot(root, ".", syncFile); e != nil {
 		return e

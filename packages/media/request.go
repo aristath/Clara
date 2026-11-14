@@ -48,6 +48,8 @@ func (e *Engine) Run(q Record) (any, error) {
 	id := text(q["id"])
 	now := number(q["now"])
 	switch op {
+	case "register-image-reference":
+		return c.RegisterImageReference(object(q["record"]))
 	case "find-reusable":
 		return c.FindReusable(text(q["hash"]), int64(number(q["size"])), text(q["mimeType"]), text(q["sourcePath"]), now)
 	case "publication-record":

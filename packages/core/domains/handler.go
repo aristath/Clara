@@ -169,6 +169,7 @@ func (h *Handler) SetStreamEffect(effect func(context.Context, string, string, a
 func New(root, appRoot, defaultUser string, effect func(context.Context, string, string, any) (any, error)) *Handler {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Handler{definitions: playbooks.NewEngine(), started: time.Now(), telemetry: telemetry.NewServer(ctx), mediaOwner: fmt.Sprintf("media:%d:%s", time.Now().UnixNano(), rand.Text()), media: media.NewOwner(), agendaOwner: fmt.Sprintf("agenda:%d:%s", time.Now().UnixNano(), rand.Text()), agenda: agenda.NewEngine(filepath.Join(appRoot, ".bin/calendar")), root: root, appRoot: appRoot, defaultUser: defaultUser, effect: effect, done: ctx, cancel: cancel}
+	h.media.ImageSource = h.openImageAppSource
 	h.recallStopped = true
 	h.activity = newActivityBus()
 	h.chatOwner = "chat:" + rand.Text()

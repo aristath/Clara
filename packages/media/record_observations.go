@@ -26,6 +26,9 @@ func (c *Catalog) observedRecord(id string) (Record, error) {
 		}
 		return nil, nil
 	}
+	if validImageReference(row) {
+		return row, nil
+	}
 	root, err := c.openRoot()
 	if err != nil {
 		return nil, err

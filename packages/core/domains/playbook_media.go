@@ -80,12 +80,28 @@ func (h *Handler) imageSource(ctx context.Context, user, input string) (*j.Objec
 	}
 	path := stringValue(expanded.Get("result"))
 	if media.SafeName(input) {
-		value, err := h.mediaRun(ctx, user, "asset-path", media.Record{"id": input})
+		source, err := h.media.OpenSource(ctx, h.mediaScope(user), input)
 		if err != nil {
-			return nil, nil, conversations.JobStorageUnavailable(err.Error())
+			return nil, nil, err
 		}
-		if value != nil {
-			path = stringValue(value)
+		if source != nil {
+			defer source.Close()
+			data, err := io.ReadAll(io.LimitReader(source.File, 32*1024*1024+1))
+			if err != nil {
+				return nil, nil, err
+			}
+			if len(data) > 32*1024*1024 {
+				return nil, nil, errors.New("Source must be an image file at most 32 MiB")
+			}
+			mime := stringValue(media.Sniff(data))
+			if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
+				return nil, nil, errors.New("Source image must be PNG, JPEG, or WebP")
+			}
+			dimensions := wireObject(media.Dimensions(data, mime))
+			if !truthy(dimensions.Get("width")) || !truthy(dimensions.Get("height")) {
+				return nil, nil, errors.New("Cannot read source image dimensions")
+			}
+			return j.New("path", input, "width", dimensions.Get("width"), "height", dimensions.Get("height"), "nsfw", source.Record["nsfw"] == true, "sha256", fmt.Sprintf("%x", sha256.Sum256(data))), data, nil
 		}
 	}
 	if !filepath.IsAbs(path) {

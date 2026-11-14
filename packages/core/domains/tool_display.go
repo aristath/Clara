@@ -118,6 +118,12 @@ func (h *Handler) prepareDisplay(ctx context.Context, user string, q *j.Object) 
 		if asset == nil || !(strings.HasPrefix(mime, "image/") || strings.HasPrefix(mime, "video/")) {
 			return j.New("error", "Choose an accessible image or video asset")
 		}
+		if reference := objectValue(data.Get("imageApp")); reference != nil {
+			metadata := command.Copy().Merge(j.New("mime", mime, "nsfw", asset.Get("nsfw") == true, "asset_id", asset.Get("id")))
+			plan.Del("body")
+			plan.Merge(j.New("timeoutMs", float64(120000), "image", asset.Copy().Merge(j.New("imageApp", reference, "sha256", data.Get("sha256"))), "imageMetadata", metadata))
+			return j.New("result", plan)
+		}
 		path := stringValue(data.Get("path"))
 		info, err := storage.Stat(path)
 		if err != nil {

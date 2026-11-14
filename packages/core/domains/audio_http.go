@@ -86,7 +86,7 @@ func (h *Handler) readSpeech(ctx context.Context, user, id string, session any) 
 	if objectValue(file.Get("asset")).Get("mimeType") != speechRecipeMIME {
 		return nil, failure{415, "Attachment is not speech data"}
 	}
-	source, err := h.media.OpenSource(h.mediaScope(user), id)
+	source, err := h.media.OpenSource(ctx, h.mediaScope(user), id)
 	if err != nil {
 		return nil, err
 	}

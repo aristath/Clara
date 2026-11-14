@@ -23,7 +23,7 @@ func (h *Handler) assetDataURL(ctx context.Context, user string, scope media.Rec
 		return "", err
 	}
 	id := stringValue(scope["id"])
-	source, err := h.media.OpenSource(scope, id)
+	source, err := h.media.OpenSource(ctx, scope, id)
 	if err != nil {
 		return "", err
 	}

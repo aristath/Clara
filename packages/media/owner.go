@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"io"
+	"os"
 	"path/filepath"
 	"sync"
 
@@ -12,6 +13,9 @@ import (
 // Owner serializes catalogue operations. Codec work uses the same catalogue
 // only when resolving a source or publishing; running a codec never holds it.
 type Owner struct {
+	// Set once at construction. Network reads run after releasing catalogue
+	// ownership, so a slow image service cannot block healthy local media.
+	ImageSource  func(context.Context, Record) (*os.File, error)
 	mu           sync.Mutex
 	engine       *Engine
 	publications map[string]*publicationLock

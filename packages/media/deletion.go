@@ -48,7 +48,7 @@ func ParseDeletion(value any) (*Deletion, error) {
 	for _, item := range raw {
 		b := object(item)
 		kind, id := text(b["kind"]), text(b["id"])
-		if (kind != "image" && kind != "video") || !backendID.MatchString(id) {
+		if (kind != "image" && kind != "video" && kind != "image-reference") || !backendID.MatchString(id) {
 			return nil, errors.New("Invalid pending media deletion")
 		}
 		d.Backends = append(d.Backends, Backend{Kind: kind, ID: id})
@@ -57,6 +57,9 @@ func ParseDeletion(value any) (*Deletion, error) {
 }
 
 func backend(r Record) *Backend {
+	if validImageReference(r) {
+		return &Backend{"image-reference", text(object(r["imageApp"])["linkId"])}
+	}
 	p := object(r["provenance"])
 	id, ok := p["backend_job_id"].(string)
 	if !ok {

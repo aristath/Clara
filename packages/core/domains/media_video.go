@@ -63,6 +63,8 @@ func (h *Handler) videoReference(ctx context.Context, user, source, kind string)
 		return nil, err
 	}
 	path, mime := stringValue(expanded.Get("result")), ""
+	var sourceFile *os.File
+	var closeSource func()
 	if !filepath.IsAbs(path) {
 		value, err := h.mediaRun(ctx, user, "asset-file", media.Record{"id": source})
 		if err != nil {
@@ -73,13 +75,29 @@ func (h *Handler) videoReference(ctx context.Context, user, source, kind string)
 		if !strings.HasPrefix(mime, kind+"/") {
 			return nil, fmt.Errorf("Reference must be an owned %s asset", kind)
 		}
-		path = stringValue(asset.Get("path"))
+		source, err := h.media.OpenSource(ctx, h.mediaScope(user), source)
+		if err != nil {
+			return nil, err
+		}
+		if source == nil {
+			return nil, errors.New("Reference asset is unavailable")
+		}
+		sourceFile = source.File
+		closeSource = func() { source.Close() }
+	} else {
+		var err error
+		sourceFile, _, err = storage.OpenReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		closeSource = func() { sourceFile.Close() }
 	}
-	file, info, err := storage.OpenReadFile(path)
+	defer closeSource()
+	file := sourceFile
+	info, err := file.Stat()
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
 	if !info.Mode().IsRegular() || info.Size() > maxVideoRequestBytes {
 		return nil, errors.New("Reference must be a file within the backend transport limit")
 	}

@@ -31,7 +31,7 @@ func (e *Engine) Process(ctx context.Context, q Record, controls <-chan process.
 
 type processingStore interface {
 	Visible(Record, string) ([]VisibleRecord, error)
-	OpenSource(Record, string) (*Source, error)
+	OpenSource(context.Context, Record, string) (*Source, error)
 	Publish(string, io.Reader, Record, float64) (Record, error)
 }
 
@@ -176,7 +176,7 @@ func (p *processor) run(file string, args []string, timeout time.Duration, limit
 	return out.Stdout, nil
 }
 func (p *processor) source(id string) (Record, string, error) {
-	source, err := p.store.OpenSource(p.q, id)
+	source, err := p.store.OpenSource(p.ctx, p.q, id)
 	if err != nil || source == nil {
 		return nil, "", err
 	}
@@ -316,7 +316,7 @@ func (p *processor) frame() (any, error) {
 	return outputID, err
 }
 func (p *processor) existing(id, mime string) (Record, error) {
-	source, err := p.store.OpenSource(p.q, id)
+	source, err := p.store.OpenSource(p.ctx, p.q, id)
 	if err != nil || source == nil {
 		return nil, err
 	}

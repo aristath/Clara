@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -29,6 +30,20 @@ func deletionJob(user, id string) *j.Object {
 
 func (x *executionRuntime) deleteBackend(ctx context.Context, job *j.Object, backend media.Backend, observeOnly bool) error {
 	h := x.handler
+	if backend.Kind == "image-reference" {
+		if !videoJobID.MatchString(backend.ID) {
+			return errors.New("Invalid image retention link")
+		}
+		provider, err := h.imageProvider()
+		if err != nil {
+			return err
+		}
+		_, status, err := provider.json(ctx, http.MethodDelete, "/api/links/"+backend.ID, nil)
+		if status == 404 {
+			return nil
+		}
+		return err
+	}
 	operation := "cleanup:" + backend.Kind + ":" + backend.ID
 	if observeOnly {
 		reply, err := x.providerRequest(ctx, jobUser(job), j.New("command", "status", "id", x.providerID(job, operation)))
