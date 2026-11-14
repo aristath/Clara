@@ -41,12 +41,13 @@ checks and actual launcher acceptance pass. Release `b87564fe9` is integrated,
 pushed, deployed and verified; task artifacts are removed. Original observations,
 accepted outcomes, customizations and independent services are preserved.
 
-The in-progress M7.6 [application recovery audit](go-recovery-audit-handoff.md)
+The completed M7.6 [application recovery audit](go-recovery-audit-handoff.md)
 traces every owner boundary, including the current image app. Existing checkpoints,
 validation and deletion intents handle the identified source/publication gaps;
 local image paths retain their playbook contract and redundant helper validation
 is removed. Current thin-client tests replace retired image-resolver assertions.
-Validation, integration and release are tracked in the handoff.
+Release `ef4dc6b69` is integrated, pushed, deployed and verified; task artifacts
+are removed. The handoff records validation and preservation evidence.
 
 ## M5.10 runtime ownership update
 

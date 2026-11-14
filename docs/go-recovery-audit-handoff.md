@@ -1,6 +1,6 @@
 # Application recovery and ownership audit
 
-M7.6 is in progress.
+M7.6 is complete.
 Implementation baseline: `b5a7e7c17628382ee36a317b74185bb40ffb9a40`.
 The initial read-only production refresh matched that revision; Core, retained
 execution and the independent Image Workbench service were running.
@@ -102,6 +102,24 @@ Actual native boot/process-loss, publication/receipt, source-damage and lease te
 remain the current implementation's coverage; no separate qualification framework
 is added. No test suite or qualification workload runs on production.
 
-Integration, deployment, final verification and
-cleanup remain pending. M7.7 and M7.8 remain separately tracked; necessary M7.6
-fixes and integration are completed here.
+All four reviews are clear on unchanged integrated tree `c3dfb98ea`.
+Normal hooks preserved that tree. Runtime release
+`ef4dc6b693eecf291879115908068f00b248c606` is merged, pushed, built from exact
+committed source on Clara, deployed and verified. The single final check proved
+both running binaries, health, restored admission, native owner/media reads and
+all seven served entry assets. Runtime probing stopped when it passed.
+
+Accepted work drained through the original native owners. The original opaque
+storage/auth observations and accepted playbook receipts were preserved
+and restored before Core startup. No outcome was repaired, replayed or
+acknowledged to force idle. Protected settings/workflow files, including
+the private image-app client configuration, were preserved. Service templates,
+overrides, installed updater and independent services were unchanged,
+including Image Workbench, Songya, inference and the independent Pi terminal.
+The installer wrote no canonical data and created no deployment backups.
+
+Only the task's merged worktree/branch and unused production build/operators
+were removed; other worktrees and unrelated documentation edits were preserved.
+The documentation closure is separate from the verified runtime release and
+requires no further restart or runtime probes. M7.7 and M7.8 remain separately
+tracked; necessary M7.6 fixes and integration are completed here.

@@ -641,10 +641,23 @@ feature still starts Node.
       and production build/operators removed; independent services, overrides
       and unrelated work preserved.
       [Ownership, reviews, validation and release proof](go-native-coverage-handoff.md).
-- [ ] **M7.6** Review restart, damaged/unavailable storage, lost publication,
+- [x] **M7.6** Review restart, damaged/unavailable storage, lost publication,
       cancellation, deletion and rollback behavior across the complete application.
       Confirm there is no second writer, dispatcher or resource-lease authority.
-      Implementation in progress; baseline `b5a7e7c17628382ee36a317b74185bb40ffb9a40`.
+      Completed 2026-11-14. Runtime release
+      `ef4dc6b693eecf291879115908068f00b248c606` is merged, pushed,
+      deployed and verified. Four reviews clear on unchanged integrated tree
+      `c3dfb98ea`; baseline `b5a7e7c17`. The complete ownership/recovery map
+      includes the independent image app. Five source/publication/deletion gaps
+      are fixed using existing owners; duplicate source validation and obsolete
+      image-resolver tests are removed. Native filesystem/race/vet, 291 current
+      unit and 84 browser checks pass across full/affected runs, together with
+      eight build/update recovery checks and normal hooks. One exact binary,
+      health, admission, media-read and seven-asset verification passes.
+      Original observations, accepted receipts and settings/workflow files
+      preserved; independent services, overrides and user data retained.
+      Own worktree/branch and production build/operators removed.
+      [Ownership, reviews, validation and release proof](go-recovery-audit-handoff.md).
 - [ ] **M7.7** Update architecture, development, operations, configuration, API and
       feature docs to the actual Go owners. Remove stale Node instructions and record
       deliberate external/browser/build-tool exceptions.
@@ -710,6 +723,6 @@ release record; this document should remain a usable checklist.
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
-| M7                   | Active: M7.1–M7.5 complete; M7.6–M7.8 pending                                   | `b87564fe9` (M7.5)                                         | Four reviews on `875dd837a`; native filesystem/race/vet, 314 unit and 84 browser cases; Node-unavailable launcher/reconnect/drain; normal hooks                       | One binary/health/capability/paging-template/seven-asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                  |
+| M7                   | Active: M7.1–M7.6 complete; M7.7–M7.8 pending                                   | `ef4dc6b69` (M7.6)                                         | Four reviews on `c3dfb98ea`; native filesystem/race/vet, 291 unit/84 browser and eight build/recovery checks; normal hooks                                            | One binary/health/media/admission/seven-asset proof; original observations, accepted receipts and settings/workflows preserved; independent services preserved; task cleanup complete    |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).
