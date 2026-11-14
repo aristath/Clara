@@ -1404,8 +1404,7 @@
 				return
 			}
 			this.historyLoading = true
-			const firstLoad = !this.historyLoaded,
-				baseline = this.messages.slice(),
+			const baseline = this.messages.slice(),
 				sessionId = this.selectedId
 			try {
 				const messages = (await clara.sessions.messages(sessionId)).map(messageFromRow)
@@ -1415,7 +1414,7 @@
 				this.historyLoaded = true
 				this.historyError = ""
 				this.$nextTick(() => {
-					if (firstLoad || this.followLatest) this.scrollViewport.scrollTop = this.scrollViewport.scrollHeight
+					if (this.followLatest) this.scrollViewport.scrollTop = this.scrollViewport.scrollHeight
 					this.syncReadReceipts()
 				})
 			} catch (error) {

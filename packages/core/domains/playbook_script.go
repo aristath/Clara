@@ -575,14 +575,10 @@ func (s *playbookScript) run(ctx context.Context, frame, prepared *j.Object, fil
 	}
 	seconds := math.Max(0, math.Floor(contextNumber(input.Get("timeout"))))
 	request := j.New("file", "/bin/sh", "args", []any{"-c", input.Get("command")}, "cwd", input.Get("cwd"), "env", environment, "timeoutMs", seconds*1000)
-	if !strings.HasSuffix(strings.ToLower(file), ".py") && !strings.HasSuffix(strings.ToLower(file), ".sh") {
+	if path, nativeModule := input.Get("path").(string); nativeModule {
 		executable, err := os.Executable()
 		if err != nil {
 			return "", err
-		}
-		path := file
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(s.dir, path)
 		}
 		request.Set("file", executable)
 		request.Set("args", []any{"--javascript-module", path})

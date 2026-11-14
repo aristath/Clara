@@ -19,12 +19,11 @@ func scriptInput(value any, options, facts *Object) (*Object, error) {
 	if !strings.HasPrefix(file, "/") {
 		path = filepath.Join(text(facts.Get("playbookDir")), file)
 	}
-	parts := strings.Split(file, ".")
-	interpreter := "node"
-	switch strings.ToLower(parts[len(parts)-1]) {
-	case "py":
+	interpreter := ""
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".py":
 		interpreter = "python"
-	case "sh":
+	case ".sh":
 		interpreter = "sh"
 	}
 	cwd := text(facts.Get("workDir"))
@@ -39,7 +38,12 @@ func scriptInput(value any, options, facts *Object) (*Object, error) {
 	}
 	env := j.New().Merge(object(facts.Get("env"))).Merge(j.New("CLARA_USER_ID", facts.Get("userId"),
 		"CLARA_DATA_DIR", facts.Get("claraDir"), "CLARA_APP_ROOT", facts.Get("appRoot"))).Merge(object(options.Get("env")))
-	prepared := j.New("command", interpreter+" '"+strings.ReplaceAll(path, "'", "'\\''")+"'", "cwd", cwd, "env", env)
+	prepared := j.New("cwd", cwd, "env", env)
+	if interpreter == "" {
+		prepared.Set("path", path)
+	} else {
+		prepared.Set("command", interpreter+" '"+strings.ReplaceAll(path, "'", "'\\''")+"'")
+	}
 	if options.Has("timeoutSeconds") {
 		prepared.Set("timeout", options.Get("timeoutSeconds"))
 	}

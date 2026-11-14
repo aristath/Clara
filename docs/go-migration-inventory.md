@@ -126,3 +126,28 @@ unchanged. Only this task's merged worktree/branch and production build/operator
 were removed.
 This completion record is separate from the verified release and requires no
 additional restart or runtime probes. M7.8 remains open.
+
+## Final assembled application review
+
+M7.8 reviews the assembled native application against the existing API/caller,
+coverage and recovery maps above. Source baseline: `d3dee35be`. Relevant TS
+references remain `0a099f6d` (lifecycle), `938f8a3a` (facades), `1787dcc9`
+(chat/queue), `d81f4ea9` (result publication) and `7060c695` (playbooks).
+The TS UI predecessor `8992fa59` also retains paged reading-position behavior.
+Later intentional native UI and image-app ownership supersede their retired paths.
+
+The final script-helper cleanup removes construction of an unused Node command.
+The existing preparation owner resolves the helper path and selects Python/shell;
+Core passes that prepared path directly to its retained native JavaScript utility.
+Environment overrides, working directories, timeout, cancellation and receipts
+keep their existing owners and contracts. JavaScript helpers require no Node
+launcher, and no parallel execution route is added.
+
+Validation uses the existing full workstation gate and isolated production-launcher
+acceptance, with controlled providers and Node/npm hidden from the application.
+Release and completion evidence belong in the roadmap after verification.
+
+The final browser review also removes the initial-history callback's unconditional
+scroll override. The existing `followLatest` flag remains the sole scroll-follow
+decision, so a delayed first snapshot cannot override a reader who has loaded
+older messages. Paging, drafts and canonical history keep their existing contracts.
