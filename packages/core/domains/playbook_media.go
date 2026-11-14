@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -79,39 +80,35 @@ func (h *Handler) imageSource(ctx context.Context, user, input string) (*j.Objec
 		return nil, nil, err
 	}
 	path := stringValue(expanded.Get("result"))
+	var file *os.File
 	if media.SafeName(input) {
 		source, err := h.media.OpenSource(ctx, h.mediaScope(user), input)
 		if err != nil {
-			return nil, nil, err
+			if ctx.Err() != nil {
+				return nil, nil, context.Cause(ctx)
+			}
+			return nil, nil, conversations.JobStorageUnavailable(err.Error())
 		}
 		if source != nil {
 			defer source.Close()
-			data, err := io.ReadAll(io.LimitReader(source.File, 32*1024*1024+1))
-			if err != nil {
-				return nil, nil, err
-			}
-			if len(data) > 32*1024*1024 {
-				return nil, nil, errors.New("Source must be an image file at most 32 MiB")
-			}
-			mime := stringValue(media.Sniff(data))
-			if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
-				return nil, nil, errors.New("Source image must be PNG, JPEG, or WebP")
-			}
-			dimensions := wireObject(media.Dimensions(data, mime))
-			if !truthy(dimensions.Get("width")) || !truthy(dimensions.Get("height")) {
-				return nil, nil, errors.New("Cannot read source image dimensions")
-			}
-			return j.New("path", input, "width", dimensions.Get("width"), "height", dimensions.Get("height"), "nsfw", source.Record["nsfw"] == true, "sha256", fmt.Sprintf("%x", sha256.Sum256(data))), data, nil
+			file, path = source.File, source.Name
 		}
 	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(h.appRoot, path)
+	if file == nil {
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(h.appRoot, path)
+		}
+		var err error
+		file, _, err = storage.OpenReadFile(path)
+		if err != nil {
+			return nil, nil, mediaSourceError(err, path, "stat")
+		}
+		defer file.Close()
 	}
-	file, info, err := storage.OpenReadFile(path)
+	info, err := file.Stat()
 	if err != nil {
 		return nil, nil, mediaSourceError(err, path, "stat")
 	}
-	defer file.Close()
 	if !info.Mode().IsRegular() || info.Size() > 32*1024*1024 {
 		return nil, nil, errors.New("Source must be an image file at most 32 MiB")
 	}

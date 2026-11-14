@@ -83,7 +83,11 @@ func SafeName(s string) bool {
 	return s != "" && s != "." && s != ".." && filepath.Base(s) == s && !strings.Contains(s, "\\") && !strings.ContainsFunc(s, func(r rune) bool { return r < 32 || r == 127 })
 }
 func Validate(r Record, id string) error {
-	valid := r != nil && text(r["id"]) == id && SafeName(id) && (SafeName(text(r["storageKey"])) || validImageReference(r))
+	validLocation := SafeName(text(r["storageKey"]))
+	if r["imageApp"] != nil {
+		validLocation = validImageReference(r)
+	}
+	valid := r != nil && text(r["id"]) == id && SafeName(id) && validLocation
 	for _, k := range []string{"filename", "mimeType", "sha256", "description"} {
 		_, ok := r[k].(string)
 		valid = valid && ok

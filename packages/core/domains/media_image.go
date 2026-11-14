@@ -264,7 +264,7 @@ func (x *executionRuntime) submitImage(ctx context.Context, job, checkpoint *j.O
 	// Reusing this frozen request ID is idempotent at the app's durable admission
 	// boundary, including a lost response and cancellation before late admission.
 	receipt, status, err := provider.json(ctx, http.MethodPost, stringValue(checkpoint.Get("path")), checkpoint.Get("request"))
-	if err != nil && status >= 400 && status < 500 && status != 409 {
+	if err != nil && status == http.StatusBadRequest {
 		return nil, fmt.Errorf("Image request rejected: %w", err)
 	}
 	if err == nil && receipt.Get("id") != id {
@@ -273,7 +273,7 @@ func (x *executionRuntime) submitImage(ctx context.Context, job, checkpoint *j.O
 	return receipt, err
 }
 func imagePending(id string) *j.Object {
-	return j.New("ok", true, "text", "Image request accepted; the image application owns its execution.", "data", j.New("image_job_id", id, "pending", true))
+	return j.New("ok", true, "text", "Image request retained; waiting for the image application.", "data", j.New("image_job_id", id, "pending", true))
 }
 func (x *executionRuntime) renderImage(ctx context.Context, job *j.Object) (any, error) {
 	if err := ctx.Err(); err != nil {
@@ -371,6 +371,9 @@ func (x *executionRuntime) completeImage(ctx context.Context, job, checkpoint, r
 			message = "Image request " + stringValue(receipt.Get("status"))
 		}
 		return j.New("ok", false, "text", message, "data", j.New("image_job_id", id, "cancelled", receipt.Get("status") == "cancelled")), nil
+	}
+	if provider != nil && checkpoint.Get("service") != provider.baseURL {
+		return nil, conversations.JobStorageUnavailable("Restore the original image application address before publishing its retained output")
 	}
 	output := objectValue(receipt.Get("output"))
 	resolved := objectValue(receipt.Get("resolved"))

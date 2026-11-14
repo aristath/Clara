@@ -277,6 +277,14 @@ manager and start the services in their declared order. Restore code/config,
 not user data or inference tuning. Existing formats and receipts remain valid;
 there is no request-time TS fallback or new deployment backup scheme.
 
+Choose a rollback revision that understands the current canonical records and
+accepted checkpoints. In particular, a revision predating the standalone image
+cutover cannot own app-reference attachments or pending image-app requests.
+Preserve the original observation/auth handoff before starting the rollback Core,
+just as for a forward release. Never clear pending work, restore older user data,
+or run both dispatchers to make a rollback appear successful. If the target cannot
+preserve the accepted state, keep its current owner and repair forward instead.
+
 ## Backup and restoration
 
 [Storage](storage.md) enumerates independent owners. Stop writers while copying

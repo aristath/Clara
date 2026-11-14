@@ -31,6 +31,9 @@ func deletionJob(user, id string) *j.Object {
 func (x *executionRuntime) deleteBackend(ctx context.Context, job *j.Object, backend media.Backend, observeOnly bool) error {
 	h := x.handler
 	if backend.Kind == "image-reference" {
+		if observeOnly {
+			return errors.New("Image retention cleanup is waiting for repair; restore its canonical intent before retrying the original target")
+		}
 		if !videoJobID.MatchString(backend.ID) {
 			return errors.New("Invalid image retention link")
 		}

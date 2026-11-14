@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -112,5 +113,44 @@ func TestSlowImageSourceDoesNotBlockLocalMediaAndHonorsVisibility(t *testing.T) 
 	source, err := owner.OpenSource(t.Context(), Record{"directory": t.TempDir()}, "app-image")
 	if err != nil || source != nil {
 		t.Fatal("Another profile gained access to the referenced image")
+	}
+}
+
+func TestDamagedImageReferenceCannotBecomeALocalAsset(t *testing.T) {
+	directory := t.TempDir()
+	catalog := NewCatalog(directory)
+	original := imageReferenceRecord()
+	healthy := imageReferenceRecord()
+	healthy["id"] = "healthy-image"
+	for _, record := range []Record{original, healthy} {
+		if _, err := catalog.RegisterImageReference(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	damaged := cloneRecord(original)
+	damaged["storageKey"] = "unrelated.png"
+	damaged["imageApp"] = Record{"jobId": "accepted-image", "linkId": ""}
+	path := filepath.Join(directory, "app-image.meta.json")
+	raw, err := json.Marshal(damaged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := catalog.List(1000)
+	if err != nil || len(rows) != 1 || rows[0]["id"] != "healthy-image" {
+		t.Fatal("Damaged reference changed owners or blocked healthy media", rows, err)
+	}
+	raw, err = json.Marshal(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := catalog.Get("app-image")
+	if err != nil || recovered == nil || backend(recovered).Kind != "image-reference" {
+		t.Fatal("Repair lost original reference ownership", recovered, err)
 	}
 }

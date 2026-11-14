@@ -32,6 +32,7 @@ type imageRenderFixture struct {
 	resolvedAdapters                          []any
 	status, displayError                      string
 	loseReply                                 bool
+	rejectSubmission                          int
 	upstream                                  *httptest.Server
 }
 
@@ -68,6 +69,12 @@ func newImageRenderFixture(t *testing.T) *imageRenderFixture {
 		path := strings.TrimPrefix(r.URL.Path, "/api/jobs/")
 		parts := strings.Split(path, "/")
 		if r.Method == "POST" && r.URL.Path == "/api/jobs" {
+			if f.rejectSubmission != 0 {
+				status := f.rejectSubmission
+				f.rejectSubmission = 0
+				reply(status, j.New("error", "Controlled admission rejection"))
+				return
+			}
 			data, _ := io.ReadAll(r.Body)
 			raw, err := j.Decode(data)
 			if err != nil {
@@ -381,5 +388,32 @@ func TestImageAPIClientEditsAppOwnedOutputWithoutPixelTransfer(t *testing.T) {
 	}
 	if result := f.render(t); result.Get("ok") != true || f.referenceAliases != 1 || f.uploadCalls != 0 || f.imageReads != 0 {
 		t.Fatal("App-owned editing transferred pixels", result, f.referenceAliases, f.uploadCalls, f.imageReads)
+	}
+}
+
+func TestImageAdmissionRecoversTemporaryRejectionsWithOriginalRequest(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			f := newImageRenderFixture(t)
+			f.rejectSubmission = status
+			if result := f.render(t); objectValue(result.Get("data")).Get("pending") != true || f.submits != 0 {
+				t.Fatal("Recoverable admission rejection discarded the request", result, f.submits)
+			}
+			checkpoint, err := f.x.imageSubmission(f.job)
+			if err != nil || objectValue(checkpoint.Get("request")).Get("requestId") != f.job.Get("id") {
+				t.Fatal("Original accepted local request was lost", checkpoint, err)
+			}
+			if result, err := f.x.pollImage(t.Context(), f.job); err != nil || result.Get("ok") != true || f.submits != 1 || f.links != 1 {
+				t.Fatal("Original request did not recover exactly once", result, err, f.submits, f.links)
+			}
+		})
+	}
+}
+
+func TestImageAdmissionReportsDefiniteInvalidInput(t *testing.T) {
+	f := newImageRenderFixture(t)
+	f.rejectSubmission = http.StatusBadRequest
+	if _, err := f.x.renderImage(t.Context(), f.job); err == nil || !strings.HasPrefix(err.Error(), "Image request rejected:") || f.submits != 0 {
+		t.Fatal("Definite invalid input was not reported", err, f.submits)
 	}
 }

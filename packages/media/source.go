@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 
 	storage "github.com/aristath/go-storage"
 )
@@ -13,6 +14,7 @@ import (
 type Source struct {
 	Record    Record
 	File      *os.File
+	Name      string // Canonical local filename or app-owned asset ID.
 	directory *os.File
 }
 
@@ -49,7 +51,7 @@ func (e *Engine) source(q Record, id string) (*Source, error) {
 			dir.Close()
 			return nil, err
 		}
-		return &Source{Record: row.Record, directory: dir}, nil
+		return &Source{Record: row.Record, Name: text(row.Record["id"]), directory: dir}, nil
 	}
 	file, err := storage.OpenInDirectory(dir, text(row.Record["storageKey"]))
 	if err == nil {
@@ -62,7 +64,7 @@ func (e *Engine) source(q Record, id string) (*Source, error) {
 		}
 		return nil, err
 	}
-	return &Source{Record: row.Record, File: file, directory: dir}, nil
+	return &Source{Record: row.Record, File: file, Name: filepath.Join(directory, text(row.Record["storageKey"])), directory: dir}, nil
 }
 
 func (e *Engine) OpenSource(ctx context.Context, q Record, id string) (*Source, error) {
