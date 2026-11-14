@@ -644,6 +644,7 @@ feature still starts Node.
 - [ ] **M7.6** Review restart, damaged/unavailable storage, lost publication,
       cancellation, deletion and rollback behavior across the complete application.
       Confirm there is no second writer, dispatcher or resource-lease authority.
+      Implementation in progress; baseline `b5a7e7c17628382ee36a317b74185bb40ffb9a40`.
 - [ ] **M7.7** Update architecture, development, operations, configuration, API and
       feature docs to the actual Go owners. Remove stale Node instructions and record
       deliberate external/browser/build-tool exceptions.
