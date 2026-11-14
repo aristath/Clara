@@ -1,6 +1,6 @@
 # Application languages and ownership
 
-The TypeScript/Node application migration is integrated through M7.6. Go Core
+The application migration to Go is complete. Go Core
 owns Clara's application policy, authorization, persisted contracts, APIs,
 background services and canonical publication. Its retained Go executor owns
 physical handles and accepted results across Core replacement. Go serves the
@@ -112,7 +112,7 @@ fixture paths. This inventory replaces the retired-path census without duplicati
 it in another document. Architecture, configuration, API declarations, native
 JavaScript authoring, Android and media deletion guidance now describe the actual
 owners. Historical release observations remain dated. Review/check/release evidence
-is recorded in the roadmap; M7.8 retains its separate scope.
+is recorded in the roadmap; the final M7.8 closure is below.
 
 M7.7 is complete. Documentation release `3b9d05c6c` is integrated, pushed, deployed
 and verified. The unchanged candidate passed all four reviews, documentation
@@ -125,7 +125,8 @@ settings/workflow files were preserved; independent services and overrides were
 unchanged. Only this task's merged worktree/branch and production build/operators
 were removed.
 This completion record is separate from the verified release and requires no
-additional restart or runtime probes. M7.8 remains open.
+additional restart or runtime probes. At that release M7.8 remained open; its
+completed final review follows.
 
 ## Final assembled application review
 
@@ -151,3 +152,28 @@ The final browser review also removes the initial-history callback's uncondition
 scroll override. The existing `followLatest` flag remains the sole scroll-follow
 decision, so a delayed first snapshot cannot override a reader who has loaded
 older messages. Paging, drafts and canonical history keep their existing contracts.
+
+M7.8 and the migration are complete. Final runtime release `0fe4c7b2a` is
+integrated, pushed, deployed and verified. All four reviews are clear on unchanged
+integrated tree `8bd28334b`. Full native filesystem/race/vet and 281 unit checks
+pass; full/affected browser runs cover all 84 current cases. The original paging
+failure is retained alongside all 29 passing chat cases after repair; no assertions
+or deadlines changed. The existing optional Android case remains inactive.
+The refreshed coverage map has 83 groups and 315 current check paths; image-app
+checks replace the intentionally retired Clara catalog checks. Eight controlled
+build/update checks and normal hooks pass.
+
+The actual native launcher acceptance hides Node/npm and the operator home,
+exercises native tools, one playbook effect, Core loss, drafts/reconnect, uploads,
+profile isolation and shutdown with controlled providers. Production runs no
+test/qualification workloads. One final verification proves exact running artifacts,
+health, restored admission, native owner/documentation reads, the changed paging
+template and all seven served assets. Runtime probing stopped when it passed.
+
+Original storage/auth observations and accepted receipts were handed over
+before Core startup. Protected settings/workflow files, overrides, updater
+and independent services were preserved. The installer wrote no canonical data
+and created no deployment backups. Only the task's merged worktree/branch and
+unused production build/operators were removed. Unrelated edits remain untouched. This later completion record is metadata,
+separate from the verified running revision `0fe4c7b2a`; it requires no additional
+restart or runtime probes.

@@ -1,8 +1,13 @@
 # Full application migration to Go
 
-This is the ordered working checklist for moving Clara's application runtime from
-TypeScript/Node to Go while continuing to use and deploy Clara throughout the
-migration. It describes the target and remaining work, not the current architecture.
+Clara's application migration from TypeScript/Node to Go is complete. The final
+reviewed runtime release is `0fe4c7b2a8e72d20597a54d1a240089bfeb975ef`, deployed
+and verified on 2026-11-14. Go owns the application; browser JavaScript, editable
+native JavaScript workflows, build/test tooling and independent products retain
+their actual roles. See the [current inventory](go-migration-inventory.md).
+
+The ordered checklist and dated handoffs below preserve the migration evidence.
+They are not instructions to restore retired hosts or temporary adapters.
 
 Original planning baseline: `9fbe5b4fbb1c532625e6e1b7642c0377db728e08`.
 The M0.1 baseline below distinguishes the application runtime from remaining work.
@@ -71,15 +76,15 @@ platform, new durable ledger, migration database, or speculative framework.
 These rules implement the project-wide
 [durability and recovery requirements](../.cursor/rules/durability.mdc).
 
-## Current implementation and remaining work
+## Completed implementation
 
-The application cutovers through M7.6 are integrated and verified. Go Core and
+All application cutovers and the final M7.8 release are integrated and verified. Go Core and
 its retained executor own the application; the React workspace, Node application
 host and TypeScript domain/worker facades are removed. Browser JavaScript,
 editable JavaScript workflows, build/test tooling and independent services retain
 their actual roles. The [current inventory](go-migration-inventory.md) lists them.
-M7.7 documentation closure is complete; M7.8 final release closure remains
-separately tracked. See the evidence log and item claims below.
+M7.7 documentation and M7.8 final release closure are complete. See the evidence
+log and completed items below.
 
 The following M0.1 section and completed milestone narratives retain their named
 historical observations. References there to Node hosts, temporary adapters,
@@ -100,7 +105,28 @@ playbooks still execute through Node `vm`. Push provider execution is now native
 while Core retains HTTP/cookies, activity and the retained-state supervisor.
 The UI branch still proxies `/api/` to Core and imports old browser helpers.
 
-## Order and tracking
+Concurrent scopes confirmed directly with owners and inspected on 2026-11-05:
+
+| Lane                       | State at inspection                                                                                                                                                                                  | Handoff consequence                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversation hard deletion | Image pipeline owner; `7eba9a37` committed/pushed/deployed; API active/archive deletion and late-callback checks passed. Authorized purge removed 13 deleted files and preserved 237 others.         | Terminal; use physical deletion with in-memory retry guards, not retired persisted tombstones.                                                        |
+| Native push delivery       | GO migrations - 2; `8ae1ebbd` committed/pushed/deployed. Combined gate: 4,270 unit and 263 browser tests plus native/types/lint/docs/build. Native FCM validation-only accepted; no alert delivered. | Terminal verification/cleanup complete. Preserve the native provider, storage/auth observations and accepted outcomes when rehosting Core.            |
+| Native UI                  | UI refactor; `clara-ui`, `feat/ui-refactor`, HEAD `e74b2527`; seven local/unpushed menu commits through Media, Memory next.                                                                          | Separate lane, no main/index/production claim. Preserve ports 3000/3001. Branch-complete does not mean integrated or deployed.                        |
+| Memory UI                  | Standalone Songya UI `564bdb97`; production checkout/binary revision verified, service active on port 8664. Current record editing is independent.                                                   | No Clara code/release/M0/M1 claim. Does not complete Clara's Memory page or its integration.                                                          |
+| Media follow-up            | Image pipeline owner has new adapter-details, bulk-delete and per-style image work; source edits uncommitted, staging/release/GPU batch held for M0.1 handoff.                                       | Coordinate changed Media actions with UI owner before its future parity/integration sign-off. Preserve these edits; they are not M0.1 implementation. |
+
+**Release order:** completed deletion/purge → completed push verification → this
+scoped documentation release → the new media task's coordinated release. The
+main/index/production slot is transferred explicitly between these owners.
+An old table entry is not a lock: reconfirm ownership before each future cutover.
+
+**Next:** M0.2 can inventory the named revision, recording subsequent changes
+separately; UI and media preparation can continue in their agreed scopes. M0.4
+must use the verified deletion/push contracts, and the UI must reconcile newly
+landed Media actions before claiming parity. Complete M0.2–M0.4 before M1.
+Do not implement those items as part of this coordination goal.
+
+## Original migration order and tracking
 
 The critical path is **coordination → Go host → domain ownership → complete chat,
 agents and tools → complete playbook execution → remaining background/device
@@ -673,11 +699,32 @@ feature still starts Node.
       overrides and independent services were preserved. Own worktree/branch
       and production build/operators removed; unrelated edits preserved.
       [Current inventory and source review](go-migration-inventory.md#m77-documentation-closure).
-- [ ] **M7.8** Complete the review/release loop below, push and deploy the exact
+- [x] **M7.8** Complete the review/release loop below, push and deploy the exact
       final revision, verify revision/health/affected behavior/served assets once, and
       record the evidence. Remove only this task's authorized temporary artifacts.
-      Implementation in progress as of 2026-11-14.
-      Source baseline `d3dee35bead5229ce578ddce756b5ce522a1b2a8`.
+      Completed 2026-11-14. Final runtime release
+      `0fe4c7b2a8e72d20597a54d1a240089bfeb975ef` is integrated, pushed,
+      deployed and verified. Four reviews clear on unchanged integrated tree
+      `8bd28334b`; baseline `d3dee35be`. Removed an unused Node helper command,
+      duplicate path selection and the delayed initial-history scroll override.
+      Public APIs, persisted contracts and existing mutation/execution owners stay
+      unchanged. Current source review refreshes 83 coverage groups to 315 check
+      paths, accounting for the intentional independent image-app cutover.
+      Full native filesystem/race/vet and 281 unit checks pass; full/affected browser
+      runs cover all 84 cases, with the existing optional Android case inactive.
+      The original paging failure is retained; all 29 chat cases and its unchanged
+      paging assertion pass after repair. Actual production-launcher acceptance with
+      Node/npm and the operator home unavailable passes native tools, one playbook
+      effect, Core loss, draft/reconnect, uploads, profile isolation and shutdown
+      using controlled providers. Eight build/update checks and normal hooks pass.
+      One final proof verified exact artifacts, health, admission, native owner/docs
+      reads, the served paging template and seven assets. Runtime probing stopped.
+      Original observations, accepted receipts, settings/workflow files,
+      overrides and independent services were preserved. No production tests,
+      qualification workloads, deployment backups or unrelated upgrades were run.
+      Own merged worktree/branch and production build/operators removed; unrelated
+      work preserved.
+      [Final scope and evidence](go-migration-inventory.md#final-assembled-application-review).
 
 Exit: Clara's full production application works without a Node application
 runtime, with all supported features accounted for and no legacy fallback path.
@@ -737,6 +784,6 @@ release record; this document should remain a usable checklist.
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
-| M7                   | Active: M7.1–M7.7 complete; M7.8 pending                                        | `3b9d05c6c` (M7.7)                                         | Four reviews on `22e38aaa2`; docs generation/checks, changed links, native documentation-tool race check and normal hooks                                             | Exact artifacts/health/admission, seven native docs and seven served assets verified once; original observations, accepted receipts, settings/workflows and independent services preserved; task cleanup complete |
+| M7                   | Complete: M7.1–M7.8 integrated and verified                                     | `0fe4c7b2a` (final runtime)                                | Four reviews on `8bd28334b`; full native race/vet/filesystem,281 unit and full/affected84 browser checks; actual Node-unavailable launcher acceptance; eight build/update checks; normal hooks | Exact artifacts/health/admission, native docs/owner reads, served paging template and seven assets verified once; original observations, accepted receipts, settings/workflows and independent services preserved; owned cleanup complete |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).
