@@ -53,3 +53,18 @@ func TestGenerationArgumentsKeepUnavailableReferenceAsRecoveryFailure(t *testing
 		t.Fatal("Unavailable reference became missing or a new empty request", err)
 	}
 }
+
+func TestGenerationReferenceSelectsEditingToolAndPreservesSource(t *testing.T) {
+	_, catalog := generationInputFixture(t)
+	input := j.New("requestId", "00000000-0000-0000-0000-000000000003", "kind", "image", "model", "sketch", "prompt", "Make the vase blue", "parameters", j.New(), "references", j.New("images", []any{"source"}))
+	before := string(j.Encode(input))
+	name, args, err := generationArguments(input, catalog, func(id string) (*j.Object, error) {
+		if id != "source" {
+			t.Fatal(id)
+		}
+		return j.New("mimeType", "image/png"), nil
+	})
+	if err != nil || name != "edit_image" || args.Get("input_path") != "source" || args.Get("instruction") != "Make the vase blue" || args.Has("prompt") || string(j.Encode(input)) != before {
+		t.Fatal(name, args, err)
+	}
+}

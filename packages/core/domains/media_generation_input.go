@@ -218,7 +218,13 @@ func generationArguments(input, catalog *j.Object, asset func(string) (*j.Object
 	name := "generate_image"
 	if kind == "image" {
 		if truthy(refs.Get("startFrame")) || truthy(refs.Get("endFrame")) {
-			return "", nil, errors.New("Image generation uses text inputs only")
+			return "", nil, errors.New("Image editing uses a reference image, not video endpoints")
+		}
+		if len(images) > 0 {
+			name = "edit_image"
+			args.Del("prompt")
+			args.Set("instruction", prompt)
+			args.Set("input_path", images[0])
 		}
 	} else {
 		name = "generate_video"
