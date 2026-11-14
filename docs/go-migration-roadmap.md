@@ -676,6 +676,8 @@ feature still starts Node.
 - [ ] **M7.8** Complete the review/release loop below, push and deploy the exact
       final revision, verify revision/health/affected behavior/served assets once, and
       record the evidence. Remove only this task's authorized temporary artifacts.
+      Implementation in progress as of 2026-11-14.
+      Source baseline `d3dee35bead5229ce578ddce756b5ce522a1b2a8`.
 
 Exit: Clara's full production application works without a Node application
 runtime, with all supported features accounted for and no legacy fallback path.
