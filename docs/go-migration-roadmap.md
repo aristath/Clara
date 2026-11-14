@@ -661,6 +661,8 @@ feature still starts Node.
 - [ ] **M7.7** Update architecture, development, operations, configuration, API and
       feature docs to the actual Go owners. Remove stale Node instructions and record
       deliberate external/browser/build-tool exceptions.
+      Implementation in progress as of 2026-11-14.
+      Baseline `71c81a20b2c9976cf43da2196ff2eefc407c5a02`.
 - [ ] **M7.8** Complete the review/release loop below, push and deploy the exact
       final revision, verify revision/health/affected behavior/served assets once, and
       record the evidence. Remove only this task's authorized temporary artifacts.
