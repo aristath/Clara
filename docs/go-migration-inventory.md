@@ -113,3 +113,16 @@ it in another document. Architecture, configuration, API declarations, native
 JavaScript authoring, Android and media deletion guidance now describe the actual
 owners. Historical release observations remain dated. Review/check/release evidence
 is recorded in the roadmap; M7.8 retains its separate scope.
+
+M7.7 is complete. Documentation release `3b9d05c6c` is integrated, pushed, deployed
+and verified. The unchanged candidate passed all four reviews, documentation
+generation/checking, changed-link checks, the existing native documentation-tool
+race check and normal hooks. No runtime code, dependency or persisted contract
+changed. The single live proof read seven updated guides through `list_docs` and
+`read_doc`, and verified exact artifacts, health, restored admission and seven
+served assets. Original observations, accepted receipts and protected
+settings/workflow files were preserved; independent services and overrides were
+unchanged. Only this task's merged worktree/branch and production build/operators
+were removed.
+This completion record is separate from the verified release and requires no
+additional restart or runtime probes. M7.8 remains open.

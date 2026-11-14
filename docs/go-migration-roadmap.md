@@ -78,7 +78,7 @@ its retained executor own the application; the React workspace, Node application
 host and TypeScript domain/worker facades are removed. Browser JavaScript,
 editable JavaScript workflows, build/test tooling and independent services retain
 their actual roles. The [current inventory](go-migration-inventory.md) lists them.
-M7.7 documentation closure is in progress; M7.8 final release closure remains
+M7.7 documentation closure is complete; M7.8 final release closure remains
 separately tracked. See the evidence log and item claims below.
 
 The following M0.1 section and completed milestone narratives retain their named
@@ -655,11 +655,24 @@ feature still starts Node.
       preserved; independent services, overrides and user data retained.
       Own worktree/branch and production build/operators removed.
       [Ownership, reviews, validation and release proof](go-recovery-audit-handoff.md).
-- [ ] **M7.7** Update architecture, development, operations, configuration, API and
+- [x] **M7.7** Update architecture, development, operations, configuration, API and
       feature docs to the actual Go owners. Remove stale Node instructions and record
       deliberate external/browser/build-tool exceptions.
-      Implementation in progress as of 2026-11-14.
-      Baseline `71c81a20b2c9976cf43da2196ff2eefc407c5a02`.
+      Completed 2026-11-14. Documentation release
+      `3b9d05c6c19a85b43227ea2ba5b7fa9a91b9a6da` is integrated, pushed,
+      deployed and verified. Four reviews clear on unchanged integrated tree
+      `22e38aaa2`; baseline `71c81a20b`. Updated 46 guides/READMEs and
+      removed 1,025 net lines, including the retired-path census, obsolete fixture
+      references and Node/React/phone-sync instructions. Current APIs, native
+      JavaScript, browser/build tooling and independent service owners are explicit.
+      Documentation generation/checks cover 113 Markdown files, 126 routes and
+      111 tools; 587 changed-file link targets, the native documentation-tool race
+      check and normal hooks pass. One final proof verified exact artifacts, health,
+      admission, seven native documentation reads and seven served browser assets.
+      Original observations, accepted receipts, settings/workflow files,
+      overrides and independent services were preserved. Own worktree/branch
+      and production build/operators removed; unrelated edits preserved.
+      [Current inventory and source review](go-migration-inventory.md#m77-documentation-closure).
 - [ ] **M7.8** Complete the review/release loop below, push and deploy the exact
       final revision, verify revision/health/affected behavior/served assets once, and
       record the evidence. Remove only this task's authorized temporary artifacts.
@@ -722,6 +735,6 @@ release record; this document should remain a usable checklist.
 | M5.9                 | Complete: remaining domain clients and observability                            | `e5a0ccbbd`                                                | Four clean reviews on `5343a0e3`; native race/vet/filesystem, 2,550 application and 166 browser/API checks; normal hooks; Node-absent Core-loss recovery              | One artifact/health/admission/heartbeat/metrics/tools/diagnostics/asset proof; original observations, receipts and settings/workflows preserved; task cleanup complete  |
 | M5.10 / M5 exit      | Complete: native application lifecycle and supervision                          | `e923c7d4e`                                                | Four clean reviews on `8374e117`; native race/vet/filesystem, current application/browser full and affected checks, normal hooks; Node-absent launcher and drain      | Exact Go roles, zero Node application processes, health/admission/native queue/authorization/assets; original observations and accepted receipts preserved; task cleanup complete                |
 | M6                   | Complete: M6.1–M6.6                                                             | `58623c02b` (M6.5)                                         | Four reviews on `c4d4bd86`; native race/vet/filesystem, 2,473 unit, full/affected browser and disposable Android checks; normal hooks                                 | One artifact/health/native pages/mobile/push/asset proof; original observations, accepted receipts and settings/workflows preserved; task cleanup complete                                              |
-| M7                   | Active: M7.1–M7.6 complete; M7.7–M7.8 pending                                   | `ef4dc6b69` (M7.6)                                         | Four reviews on `c3dfb98ea`; native filesystem/race/vet, 291 unit/84 browser and eight build/recovery checks; normal hooks                                            | One binary/health/media/admission/seven-asset proof; original observations, accepted receipts and settings/workflows preserved; independent services preserved; task cleanup complete    |
+| M7                   | Active: M7.1–M7.7 complete; M7.8 pending                                        | `3b9d05c6c` (M7.7)                                         | Four reviews on `22e38aaa2`; docs generation/checks, changed links, native documentation-tool race check and normal hooks                                             | Exact artifacts/health/admission, seven native docs and seven served assets verified once; original observations, accepted receipts, settings/workflows and independent services preserved; task cleanup complete |
 
 Test policy: historical parity and migration qualification suites have been removed. Current testing requirements are in [development](development.md#test-isolation) and [AGENTS.md](../AGENTS.md).
