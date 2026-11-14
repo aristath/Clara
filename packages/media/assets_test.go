@@ -258,7 +258,7 @@ func TestRetainedPublicationResumesOnlyUncommittedMatchingPrefixes(t *testing.T)
 func TestLibraryDetailsExposeResolvedSettingsWithoutSnapshotsOrPrivateInputs(t *testing.T) {
 	adapter := Record{"filename": "selected.safetensors", "strength": 1, "description": "catalog prose", "source": Record{"sha256": "digest"}}
 	settings := Record{"prompt": "Expanded prompt", "model": "selected-model", "seed": -1, "width": 1024, "height": 1024, "adapters": []any{adapter}, "alt": "image", "operation": "generate"}
-	parameters := Record{"prompt": "Original prompt", "seed": 42, "private_path": "/private/reference.png", "image_generation": Record{"settings": settings, "pipeline": Record{"sources": "source code"}}, "weights": Record{"model": "digest"}, "image_recipe": Record{"models": "all models"}}
+	parameters := Record{"prompt": "Original prompt", "seed": 42, "private_path": "/private/reference.png", "model": settings["model"], "width": settings["width"], "height": settings["height"], "adapters": settings["adapters"], "weights": Record{"model": "digest"}, "image_recipe": Record{"models": "all models"}}
 	provenance := Record{"tool": "generate_image", "prompt": "Expanded prompt", "job_id": "internal", "parameters": parameters}
 	record := Record{"id": "image", "filename": "image.png", "mimeType": "image/png", "provenance": provenance}
 	request := object(LibraryDetails(record, false)["generationRequest"])

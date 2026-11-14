@@ -220,6 +220,9 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 		},
 		AcknowledgeDelivery: x.handler.acknowledgeToolDelivery,
 		Poll: func(ctx context.Context, job *j.Object) (*j.Object, error) {
+			if job.Get("name") == "image_render" {
+				return x.pollImage(ctx, job)
+			}
 			video := false
 			for _, value := range values(job.Get("external")) {
 				video = video || objectValue(value).Get("kind") == "video"
@@ -233,6 +236,9 @@ func (x *executionRuntime) effects() conversations.JobEffects {
 			return x.pollVideo(ctx, job)
 		},
 		Cancel: func(ctx context.Context, job *j.Object) error {
+			if job.Get("name") == "image_render" {
+				return x.cancelImages(ctx, job)
+			}
 			if workflowHandle(job) {
 				if err := x.cancelWorkflow(ctx, job); err != nil {
 					return err

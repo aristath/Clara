@@ -14,7 +14,6 @@
 	"media": {
 		"ffmpeg": "/var/home/aristath/.local/lib/clara-media/bin/ffmpeg",
 		"ffprobe": "ffprobe",
-		"imageTimeoutMs": 1800000,
 		"ttsTimeoutMs": 900000,
 		"imageStores": ["~/clara-media-cuda/image", "~/clara-media-cuda/krea", "~/qwen-image21-b60/int8-comfy"]
 	},

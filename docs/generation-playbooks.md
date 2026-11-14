@@ -7,14 +7,12 @@ User playbook overrides take precedence over bundled files.
 
 ## Images
 
-The editable `generate-clara-image/recipe.json` selects models and pipeline
-entrypoints. Krea2 definitions, controls and backend scripts live inside that
-playbook; Go owns request preparation and selected-definition snapshots.
-The generic orchestration freezes the selected files
-and settings for recovery and regeneration. Core executes the pipeline script,
-stores its returned image, and handles attachments and delivery. Tools and the
-media library derive choices from the same playbook definitions. See
-[image generation](images.md) for searchable adapter/style catalogs, ordered combinations, controls, and pipeline replacement.
+The `generate-clara-image` playbook is an API client of the standalone image
+application. It normalizes explicit inputs and delegates a durable Core job.
+The app owns model, preset, adapter and character catalogs, default resolution,
+reference editing, inference, accepted jobs, cancellation, recovery and files.
+Clara retains identity composition, permissions and delivery. The image tools
+and media UI read the app's public capabilities. See [image generation](images.md).
 
 ## Videos
 
@@ -40,7 +38,7 @@ and ordered image/video/audio reference controls. Its Ref2VA checkpoint does not
 anchor endpoints. See [video generation](videos.md) for every option and examples.
 
 Image and video tools pass only explicit overrides, so omitted
-values continue to follow editable playbook defaults.
+image values follow the image app defaults and video values follow the video recipe.
 
 User playbook files override bundled files. Edit the effective files when changing
 defaults or workflows, preserving unrelated customizations.

@@ -21,11 +21,11 @@ Only CPU-only GGUF models and aliases resolving to them can be selected. The
 fallback receives the full request, so its context and modality limits apply.
 There is no automatic truncation, retry or replay.
 
-Images execute their configured playbook scripts through a durable Core job;
-there is no image HTTP service. The registered `image` worker executes the
-playbook's frozen script through `scripts/clara-playbook-worker.py`. Krea2 owns
-its disposable ComfyUI child. Video retains its HTTP job service and existing
-polling and cancellation. Workers remain inside the router's process group.
+Images belong to the standalone Image Workbench service. Clara calls its API
+and keeps references to app-owned files. Its registered `image-workbench`
+worker runs the app's accepted job inside the router's process group. The app
+owns the disposable ComfyUI backend, accepted seed, output receipt and recovery.
+Video retains its HTTP job service and current polling and cancellation.
 Qwen speech runs in a separate CPU service with streaming playback; see
 [the speech runtime](qwen-tts-runtime.md).
 
@@ -40,48 +40,20 @@ waiting work. Requests are not retried or replayed automatically; live HTTP
 requests cannot survive a router restart. Clients need timeouts that include
 queue time, media generation and the Qwen reload.
 
-## Provisioning on clara.local
+## Configuration
 
-Keep `~/qwen38-27b-rtx3090/venv` unchanged. The separate media Python environment
-is `~/clara-media-cuda/.venv`. The qualified image ComfyUI source is copied from
-container image `29d8f9e66e0a553947b81a2656f8c8c3c673e75ac61463af62838a65cbf93db2`
-to `~/clara-media-cuda/ComfyUI`; do not run its Intel-only OmniXPU plugin on CUDA.
-Krea2 weights and custom nodes are provisioned from its verified bundle by the
-image playbook's `krea2-provision.py`. Weight selection and verification belong
-to that implementation. Historical image stores remain available for explicit saved-media deletion
-cleanup.
-Video reuses its existing ComfyUI checkout, GGUF models and reference inputs.
-Only its disposable worker uses the CUDA environment.
+Install and configure the standalone image app separately, including its private
+model root, ComfyUI command, input/output directories, observer Python environment,
+and router worker registration. It can reuse the existing CUDA model files and
+ComfyUI installation without copies. See [image integration](images.md).
 
-Inside the Clara toolbox, provision Python 3.12 with:
+Video uses its own ComfyUI checkout and provisioned Python environment.
+`python3 scripts/configure-single-gpu-media.py` configures its operator-owned
+router worker and service drop-in while preserving other registered app workers.
+It does not allocate GPU memory or restart services. Backend cleanup of existing
+saved media remains available through the media library.
 
-```sh
-uv venv --python 3.12 ~/clara-media-cuda/.venv
-uv pip install --python ~/clara-media-cuda/.venv/bin/python \
-  torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cu130
-uv pip install --python ~/clara-media-cuda/.venv/bin/python \
-  -r ~/minimax-h3-b60/comfy-xpu/ComfyUI/requirements.txt \
-  transformers==5.5.0 accelerate==1.12.0 soundfile==0.13.1 \
-  fastapi==0.142.2 uvicorn==0.54.0 httpx==0.28.1 websockets==15.0.1 gguf
-# Match the already qualified CUDA audio extension without downgrading Torch.
-uv pip install --python ~/clara-media-cuda/.venv/bin/python --no-deps \
-  torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-```
-
-Commit and push router changes from the workstation's `~/inference-router`
-first. Pull and build that revision on Clara. Deploy the Clara adapter revision
-before configuring workers. Run `python3 scripts/configure-single-gpu-media.py`
-on the host to write the operator-owned `~/.config/inference-router/media.json`
-and install service units. This step does not allocate GPU memory or restart
-services. Worker timeouts apply after GPU admission; queued inference remains
-in the router, with socket backpressure before buffering large prompt bodies.
-
-For cutover, stop/disable the old `clara-media-b60.service` and
-`qwen-image21-b60.service`, reload user systemd, restart inference-router, and
-enable/start `clara-video.service`. The retired `clara-image.service` must remain disabled;
-image generation now runs through the playbook. Speech uses
-`qwen3-tts-cpu.service`; the former `clara-media.service` is retired.
-The Core service drop-in removes the old idle-SYCL release call; GPU ownership
-now belongs entirely to the router. Restart Core after it finishes its active
-turn. Verify a real image/video output while another client sends an LLM request,
-then verify the LLM answers after restoration. CPU speech needs no GPU handoff.
+Update router worker configuration during a coordinated release, after accepted
+inference and media have settled. Restart the router to load registered workers;
+never restart it over useful accepted work. Core remains an API client and does
+not own image configuration or worker scripts. CPU speech needs no GPU handoff.

@@ -114,8 +114,9 @@ opaque observations; see [operations](operations.md) and the
 - [Epicure](../packages/epicure): the local cooking engine.
 - [media](../packages/media): Go asset storage, metadata, catalogue queries and deletion
   planning, shared codec publication, reference discovery and HTTP streaming in
-  Go Core. Generation recipes, provider orchestration, output publication,
-  reference discovery and cleanup timers run in Go. Native Core processes codecs
+  Go Core. Image execution and authoritative files belong to the standalone
+  image app; Core retains authenticated references and attachment delivery.
+  Video orchestration, reference discovery and cleanup timers run in Go. Native Core processes codecs
   through the shared media owner; the retained executor keeps original physical
   receipts and cancellation handles. Speech, preset editing/playback and playbook
   queue supervision are native. JavaScript playbooks execute in the retained Go VM.

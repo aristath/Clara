@@ -3,20 +3,17 @@ package domains
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
-	"log"
-	"os"
-	"path/filepath"
-	"slices"
-	"time"
-
 	conversations "github.com/aristath/go-conversations"
 	media "github.com/aristath/go-media"
-	"github.com/aristath/go-playbook-runtime/helpers"
-	process "github.com/aristath/go-process-runtime"
-	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
 )
 
 func (x *executionRuntime) authorizeGeneration(ctx context.Context, job *j.Object, tool string) error {
@@ -69,216 +66,373 @@ func (x *executionRuntime) generationOrigin(job *j.Object, names ...string) (*j.
 	return origin, nil
 }
 
-func (x *executionRuntime) renderImage(ctx context.Context, job *j.Object) (any, error) {
-	h, user := x.handler, jobUser(job)
-	args, owner := objectValue(job.Get("args")), objectValue(job.Get("owner"))
-	edit, tool := args.Get("operation") == "edit", "generate_image"
-	if edit {
-		tool = "edit_image"
-	} else if args.Get("operation") != "generate" {
-		return nil, errors.New("Unknown image operation")
-	}
-	if err := x.authorizeGeneration(ctx, job, tool); err != nil {
-		return nil, err
-	}
-	prompt, err := h.toolString(args, "prompt", true)
-	if err != nil {
-		return nil, err
-	}
-	renderHash, err := mediaFingerprint(args)
-	if err != nil {
-		return nil, err
-	}
-	directory := filepath.Join(h.root, "users", user, "image-renders", stringValue(job.Get("id")))
-	var identity *storage.DirectoryIdentity
-	cleanup := func() {
-		if _, err := storage.Stat(directory); os.IsNotExist(err) {
-			return
-		}
-		if identity == nil || identity.Check() != nil {
-			log.Printf("Image %s is saved; preserve unobserved or replaced execution files for repair", stringValue(job.Get("id")))
-			return
-		}
-		if err := storage.RemoveTree(directory); err != nil {
-			log.Printf("Image %s is saved; temporary cleanup needs repair: %v", stringValue(job.Get("id")), err)
-		}
-	}
-	visible, err := h.mediaRun(ctx, user, "visible", nil)
-	if err != nil {
-		return nil, conversations.JobStorageUnavailable(err.Error())
-	}
-	for _, value := range visible.([]media.VisibleRecord) {
-		provenance, _ := value.Record["provenance"].(media.Record)
-		if value.Shared || provenance["render_job_id"] != job.Get("id") || provenance["render_request_sha256"] != renderHash {
-			continue
-		}
-		// A malformed old checkpoint cannot discard an already published asset.
-		if raw, failure := x.jobCall(jobUser(job), "readCheckpoint", job.Get("id"), "image-submission.json"); failure == nil {
-			if data := objectValue(raw).Get("directory"); data != nil {
-				var observed storage.DirectoryIdentity
-				if decode(data, &observed) == nil && observed.Path == directory {
-					identity = &observed
-				}
-			}
-		}
-		cleanup()
-		backend := provenance["backend_job_id"]
-		if backend == nil {
-			backend = job.Get("id")
-		}
-		return x.finishImage(ctx, job, wireObject(media.AssetFromRecord(value.Record, false)), backend)
-	}
-	origin, err := x.generationOrigin(job, "generate_image", "edit_image")
-	if err != nil {
-		return nil, err
-	}
-	invocation := stringValue(owner.Get("runId")) + ":" + stringValue(job.Get("callId"))
-	originalArgs, originalJob, session := args.Get("parameters"), job.Get("id"), owner.Get("sessionId")
-	if origin != nil {
-		invocation = stringValue(objectValue(origin.Get("owner")).Get("runId")) + ":" + stringValue(origin.Get("callId"))
-		originalArgs, originalJob = origin.Get("args"), origin.Get("id")
-		if value := objectValue(origin.Get("owner")).Get("sessionId"); value != nil {
-			session = value
-		}
-	}
-	requestHash, err := mediaFingerprint(originalArgs)
-	if err != nil {
-		return nil, err
-	}
+func (x *executionRuntime) saveImageSubmission(job, checkpoint *j.Object) error {
+	_, err := x.jobCall(jobUser(job), "saveCheckpoint", job.Get("id"), j.New("image-submission.json", checkpoint))
+	return err
+}
+func (x *executionRuntime) imageSubmission(job *j.Object) (*j.Object, error) {
 	raw, err := x.jobCall(jobUser(job), "readCheckpoint", job.Get("id"), "image-submission.json")
 	if err != nil {
 		return nil, err
 	}
 	checkpoint := objectValue(raw)
-	unknown := func(message string) (any, error) {
-		return j.New("ok", false, "text", message, "data", j.New("outcomeUnknown", true, "image_job_id", job.Get("id"))), nil
+	if raw != nil && (checkpoint == nil || checkpoint.Get("request") == nil || checkpoint.Get("service") == nil) {
+		return nil, conversations.JobStorageUnavailable("The retained image request needs repair before observation can continue")
 	}
-	if raw != nil && checkpoint == nil {
-		return unknown("Image execution checkpoint is damaged; repair the retained job before retrying")
+	return checkpoint, nil
+}
+func (x *executionRuntime) newImageSubmission(ctx context.Context, job *j.Object, provider *imageProvider) (*j.Object, error) {
+	args := objectValue(job.Get("args"))
+	prompt, err := x.handler.toolString(args, "prompt", true)
+	if err != nil {
+		return nil, err
 	}
-	started := false
-	if checkpoint != nil {
-		var valid bool
-		started, valid = normalizeToolBoolean(checkpoint.Get("started")).(bool)
-		if !valid {
-			return unknown("Image execution checkpoint is damaged; repair the retained job before retrying")
-		}
-		if data := checkpoint.Get("directory"); data != nil {
-			var observed storage.DirectoryIdentity
-			if decode(data, &observed) != nil || observed.Path != directory {
-				return unknown("Image execution directory observation needs repair")
-			}
-			identity = &observed
-			if err := identity.Check(); err != nil {
-				return nil, conversations.JobStorageUnavailable(err.Error())
-			}
-		}
-		if started && checkpoint.Get("result") == nil {
-			if _, err := storage.Stat(directory); err != nil {
-				if os.IsNotExist(err) {
-					return unknown("Image execution files are unavailable; restore the retained job before retrying")
-				}
-				return nil, err
-			}
+	id := stringValue(job.Get("id"))
+	request := j.New("requestId", id, "prompt", prompt, "characterId", "none")
+	if provider.characterID != "" {
+		request.Set("characterId", provider.characterID)
+	}
+	for _, pair := range [][2]string{{"model", "modelId"}, {"orientation", "orientation"}, {"presets", "presets"}, {"adapters", "adapters"}} {
+		if args.Has(pair[0]) && args.Get(pair[0]) != nil {
+			request.Set(pair[1], args.Get(pair[0]))
 		}
 	}
-	result := objectValue(checkpoint.Get("result"))
-	if checkpoint.Get("result") != nil && result == nil {
-		return unknown("Image execution result is damaged; repair the retained job before retrying")
+	settings := j.New()
+	for _, key := range []string{"width", "height", "steps", "guidance", "seed", "sampler", "scheduler", "negative_prompt", "reid_strength"} {
+		if args.Has(key) {
+			settings.Set(key, args.Get(key))
+		}
 	}
-	if result == nil {
-		if !started {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			if err := storage.MkdirAllDurable(directory, 0777, (*os.File).Sync); err != nil {
-				return nil, err
-			}
-			identity, err = storage.SnapshotDirectory(directory)
-			if err != nil {
-				return nil, err
-			}
-		}
-		settings := objectValue(args.Get("settings")).Copy()
-		if truthy(args.Get("input_path")) && !started {
-			input, err := h.toolString(args, "input_path", true)
-			if err != nil {
-				return nil, err
-			}
-			source, data, err := h.imageSource(ctx, user, input)
-			if err != nil {
-				return nil, err
-			}
-			if args.Has("source_sha256") && args.Get("source_sha256") != source.Get("sha256") {
-				return nil, errors.New("The original source image has changed; restore its recorded bytes before regenerating")
-			}
-			extension := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}[stringValue(media.Sniff(data))]
-			path := filepath.Join(directory, "source"+extension)
-			if _, err := storage.ReplaceFile(path, data, 0666); err != nil {
-				return nil, err
-			}
-			settings.Set("input_path", path)
-		} else if truthy(args.Get("input_path")) {
-			previous := objectValue(checkpoint.Get("input"))
-			if previous == nil {
-				return nil, errors.New("Image execution inputs are damaged; restore the retained job before retrying")
-			}
-			settings.Merge(previous)
-		}
-		if !started {
-			checkpoint = j.New("started", true, "input", settings, "directory", wireObject(identity))
-			if _, err := x.jobCall(jobUser(job), "saveCheckpoint", job.Get("id"), j.New("image-submission.json", checkpoint)); err != nil {
-				return nil, err
-			}
-		}
-		config, err := h.mediaRuntime()
+	if len(settings.Keys()) > 0 {
+		request.Set("settings", settings)
+	}
+	checkpoint := j.New("service", provider.baseURL, "path", "/api/jobs", "request", request)
+	if original := stringValue(args.Get("image_app_job")); original != "" {
+		path, err := imageJobPath(original)
 		if err != nil {
 			return nil, err
 		}
-		timeout := time.Duration(contextNumber(objectValue(config.Get("media")).Get("imageTimeoutMs")) * float64(time.Millisecond))
-		result, err = helpers.RenderImage(ctx, objectValue(args.Get("pipeline")), settings, helpers.Options{CWD: directory, Env: map[string]string{"CLARA_APP_ROOT": h.appRoot, "CLARA_USER_ID": user}, Spawn: func(ctx context.Context, command process.Command) (process.Output, error) {
-			return x.generationProcess(ctx, job, "image-pipeline", command)
-		}}, timeout)
-		var uncertain interface{ OutcomeUnknown() bool }
-		if errors.As(err, &uncertain) && uncertain.OutcomeUnknown() {
-			return unknown(err.Error())
-		}
+		checkpoint.Set("path", path+"/variation")
+		checkpoint.Set("request", j.New("requestId", id))
+	} else if args.Get("operation") == "edit" {
+		input, err := x.handler.toolString(args, "input_path", true)
 		if err != nil {
 			return nil, err
 		}
-		checkpoint.Set("result", result)
-		if _, err := x.jobCall(jobUser(job), "saveCheckpoint", job.Get("id"), j.New("image-submission.json", checkpoint)); err != nil {
+		source, err := x.imageEditingSource(ctx, jobUser(job), input)
+		if err != nil {
 			return nil, err
 		}
+		request.Set("references", []any{source.Get("sha256")})
+		checkpoint.Set("source", source)
 	}
-	data, err := storage.ReadFile(stringValue(result.Get("path")))
+	origin, err := x.generationOrigin(job, "generate_image", "edit_image")
 	if err != nil {
-		return nil, conversations.JobStorageUnavailable("Image output needs repair before import: " + err.Error())
+		return nil, err
 	}
-	mime := stringValue(media.Sniff(data))
-	if mime == "" || mime != result.Get("mimeType") {
-		return nil, errors.New("Image pipeline returned invalid image bytes")
+	if origin == nil {
+		origin = job
 	}
-	dimensions := wireObject(media.Dimensions(data, mime))
-	if !truthy(dimensions.Get("width")) || !truthy(dimensions.Get("height")) {
-		return nil, errors.New("Image pipeline returned invalid image dimensions")
-	}
-	parameters := objectValue(args.Get("parameters")).Copy().Merge(dimensions).Merge(objectValue(result.Get("parameters")))
-	if generation := objectValue(parameters.Get("image_generation")); generation != nil {
-		parameters.Set("image_generation", generation.Copy().Merge(j.New("parameters", objectValue(generation.Get("parameters")).Copy().Merge(objectValue(result.Get("parameters"))))))
-	}
-	parameters.Merge(j.New("model_id", args.Get("model_id"), "pipeline_job_id", result.Get("job_id")))
-	provenance := j.New("tool", tool, "render_job_id", job.Get("id"), "render_request_sha256", renderHash, "invocation_id", invocation, "request_sha256", requestHash, "prompt", prompt, "job_id", originalJob, "session_id", session, "parameters", parameters)
-	options := media.Record{"id": job.Get("id"), "filename": args.Get("filename"), "mimeType": result.Get("mimeType"), "source": "tool", "provenance": plainMedia(provenance), "recover": true, "buffer": true}
-	asset, err := h.media.Publish(filepath.Join(h.root, "users", user, "assets"), bytes.NewReader(data), options, float64(time.Now().UnixMilli()))
+	owner := objectValue(origin.Get("owner"))
+	hash, err := mediaFingerprint(origin.Get("args"))
 	if err != nil {
-		return nil, conversations.JobStorageUnavailable(fmt.Sprintf("Image job %s completed; local publication needs repair: %v", stringValue(job.Get("id")), err))
+		return nil, err
 	}
-	if err := h.rememberObservations(x.host.ObservationContext()); err != nil {
+	renderHash, err := mediaFingerprint(job.Get("args"))
+	if err != nil {
+		return nil, err
+	}
+	tool := "generate_image"
+	if args.Get("operation") == "edit" {
+		tool = "edit_image"
+	}
+	checkpoint.Set("provenance", j.New("tool", tool, "render_job_id", id, "render_request_sha256", renderHash, "invocation_id", stringValue(owner.Get("runId"))+":"+stringValue(origin.Get("callId")), "request_sha256", hash, "job_id", origin.Get("id"), "session_id", owner.Get("sessionId")))
+	if err := x.handler.rememberObservations(x.host.ObservationContext()); err != nil {
+		return nil, err
+	}
+	return checkpoint, x.saveImageSubmission(job, checkpoint)
+}
+
+// An app-owned output becomes a reference inside the image app by hard link.
+// Clara can use its authorized metadata without downloading or copying pixels.
+func (x *executionRuntime) imageEditingSource(ctx context.Context, user, input string) (*j.Object, error) {
+	if media.SafeName(input) {
+		rows, err := x.handler.media.Visible(x.handler.mediaScope(user), input)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > 0 {
+			row := rows[0].Record
+			reference := objectValue(orderedMedia(row["imageApp"]))
+			if reference != nil {
+				return j.New("path", input, "sha256", row["sha256"], "width", orderedMedia(row["width"]), "height", orderedMedia(row["height"]), "appJob", reference.Get("jobId")), nil
+			}
+		}
+	}
+	source, _, err := x.handler.imageSource(ctx, user, input)
+	return source, err
+}
+func (x *executionRuntime) ensureImageReference(ctx context.Context, job, checkpoint *j.Object, provider *imageProvider) error {
+	source := objectValue(checkpoint.Get("source"))
+	if source == nil || checkpoint.Get("referenceSaved") == true {
+		return nil
+	}
+	hash := stringValue(source.Get("sha256"))
+	if source.Get("appJob") != nil {
+		path, err := imageJobPath(stringValue(source.Get("appJob")))
+		if err != nil {
+			return err
+		}
+		reference, _, err := provider.json(ctx, http.MethodPost, path+"/reference", j.New())
+		if err != nil {
+			return err
+		}
+		if reference.Get("id") != hash || reference.Get("sha256") != hash {
+			return errors.New("The app-owned editing source differs from its retained identity")
+		}
+		checkpoint.Set("referenceSaved", true)
+		return x.saveImageSubmission(job, checkpoint)
+	}
+	asset, status, err := provider.json(ctx, http.MethodGet, "/api/catalog/assets/"+hash, nil)
+	if err != nil && status != 404 {
+		return err
+	}
+	if asset == nil || asset.Get("sha256") != hash {
+		current, data, err := x.handler.imageSource(ctx, jobUser(job), stringValue(source.Get("path")))
+		if err != nil {
+			return err
+		}
+		if current.Get("sha256") != hash {
+			return errors.New("The original editing source changed; restore its recorded bytes")
+		}
+		if err := provider.uploadReference(ctx, data, hash); err != nil {
+			return err
+		}
+	}
+	checkpoint.Set("referenceSaved", true)
+	return x.saveImageSubmission(job, checkpoint)
+}
+func (p *imageProvider) uploadReference(ctx context.Context, data []byte, expected string) error {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	response, err := p.request(ctx, http.MethodPost, "/api/assets?name=reference.png", "application/octet-stream", bytes.NewReader(data), nil)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	value, err := j.Decode(raw)
+	if err != nil || response.StatusCode < 200 || response.StatusCode >= 300 || objectValue(value).Get("id") != expected {
+		return errors.New("The image application's reference upload is unconfirmed; the same source identity will be inspected on recovery")
+	}
+	return nil
+}
+func (x *executionRuntime) submitImage(ctx context.Context, job, checkpoint *j.Object, provider *imageProvider) (*j.Object, error) {
+	if checkpoint.Get("service") != provider.baseURL {
+		return nil, errors.New("This accepted image belongs to the previously configured image application; restore its client address before recovery")
+	}
+	id := stringValue(job.Get("id"))
+	existing, err := provider.status(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	metadata, err := x.jobCall(jobUser(job), "getMetadata", id)
+	if err != nil {
+		return nil, err
+	}
+	if objectValue(metadata).Get("cancelRequested") == true || job.Get("cancelRequested") == true {
+		path, _ := imageJobPath(id)
+		cancelled, _, err := provider.json(ctx, http.MethodPost, path+"/cancel", j.New())
+		return cancelled, err
+	}
+	if existing != nil {
+		if checkpoint.Get("path") == "/api/jobs" && existing.Get("requestHash") != "" && !j.DeepEqual(existing.Get("request"), checkpoint.Get("request")) {
+			return nil, errors.New("The image request ID refers to different inputs; it cannot publish another request's image")
+		}
+		return existing, nil
+	}
+	if err := x.ensureImageReference(ctx, job, checkpoint, provider); err != nil {
+		return nil, err
+	}
+	checkpoint.Set("started", true)
+	if err := x.saveImageSubmission(job, checkpoint); err != nil {
+		return nil, err
+	}
+	// Reusing this frozen request ID is idempotent at the app's durable admission
+	// boundary, including a lost response and cancellation before late admission.
+	receipt, status, err := provider.json(ctx, http.MethodPost, stringValue(checkpoint.Get("path")), checkpoint.Get("request"))
+	if err != nil && status >= 400 && status < 500 && status != 409 {
+		return nil, fmt.Errorf("Image request rejected: %w", err)
+	}
+	if err == nil && receipt.Get("id") != id {
+		return nil, errors.New("The image application returned another job's receipt")
+	}
+	return receipt, err
+}
+func imagePending(id string) *j.Object {
+	return j.New("ok", true, "text", "Image request accepted; the image application owns its execution.", "data", j.New("image_job_id", id, "pending", true))
+}
+func (x *executionRuntime) renderImage(ctx context.Context, job *j.Object) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	tool := "generate_image"
+	if objectValue(job.Get("args")).Get("operation") == "edit" {
+		tool = "edit_image"
+	}
+	if err := x.authorizeGeneration(ctx, job, tool); err != nil {
+		return nil, err
+	}
+	provider, err := x.handler.imageProvider()
+	if err != nil {
 		return nil, conversations.JobStorageUnavailable(err.Error())
 	}
-	cleanup()
-	return x.finishImage(ctx, job, wireObject(media.AssetFromRecord(asset, false)), job.Get("id"))
+	checkpoint, err := x.imageSubmission(job)
+	if err != nil {
+		return nil, err
+	}
+	if checkpoint == nil {
+		checkpoint, err = x.newImageSubmission(ctx, job, provider)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if receipt := objectValue(checkpoint.Get("receipt")); receipt != nil {
+		return x.completeImage(ctx, job, checkpoint, receipt, provider)
+	}
+	receipt, err := x.submitImage(ctx, job, checkpoint, provider)
+	if err != nil {
+		// Keep the accepted local request on the existing pending observer when a
+		// remote confirmation is uncertain. Only definite validation is final.
+		if strings.HasPrefix(err.Error(), "Image request rejected:") {
+			return nil, err
+		}
+		pending := imagePending(stringValue(job.Get("id")))
+		objectValue(pending.Get("data")).Set("observationError", err.Error())
+		return pending, nil
+	}
+	if receipt != nil && slices.Contains([]any{"succeeded", "failed", "rejected", "cancelled"}, receipt.Get("status")) {
+		return x.completeImage(ctx, job, checkpoint, receipt, provider)
+	}
+	return imagePending(stringValue(job.Get("id"))), nil
+}
+func (x *executionRuntime) pollImage(ctx context.Context, job *j.Object) (*j.Object, error) {
+	checkpoint, err := x.imageSubmission(job)
+	if err != nil {
+		return nil, err
+	}
+	if checkpoint == nil {
+		return nil, conversations.JobStorageUnavailable("The accepted image request is unavailable; restore its retained checkpoint")
+	}
+	provider, err := x.handler.imageProvider()
+	if err != nil && checkpoint.Get("receipt") == nil {
+		return nil, &conversations.JobOutcomeUnknown{Err: err}
+	}
+	receipt := objectValue(checkpoint.Get("receipt"))
+	if receipt == nil {
+		receipt, err = x.submitImage(ctx, job, checkpoint, provider)
+		if err != nil {
+			if strings.HasPrefix(err.Error(), "Image request rejected:") {
+				return j.New("ok", false, "text", err.Error()), nil
+			}
+			return nil, &conversations.JobOutcomeUnknown{Err: err}
+		}
+	}
+	if receipt == nil {
+		return nil, nil
+	}
+	if slices.Contains([]any{"queued", "running", "recovering", "unknown"}, receipt.Get("status")) {
+		progress := imagePending(stringValue(job.Get("id")))
+		if message := stringValue(receipt.Get("message")); message != "" {
+			progress.Set("text", message)
+		}
+		objectValue(progress.Get("data")).Merge(j.New("status", receipt.Get("status"), "progress", receipt.Get("progress"), "observationError", receipt.Get("error")))
+		if !j.DeepEqual(job.Get("result"), progress) {
+			if _, err := x.jobCall(jobUser(job), "progress", job.Get("id"), progress); err != nil {
+				return nil, err
+			}
+		}
+		return nil, nil
+	}
+	value, err := x.completeImage(ctx, job, checkpoint, receipt, provider)
+	return objectValue(value), err
+}
+func (x *executionRuntime) completeImage(ctx context.Context, job, checkpoint, receipt *j.Object, provider *imageProvider) (any, error) {
+	id := stringValue(job.Get("id"))
+	if receipt.Get("status") != "succeeded" {
+		if !slices.Contains([]any{"failed", "rejected", "cancelled"}, receipt.Get("status")) {
+			return nil, &conversations.JobOutcomeUnknown{Err: errors.New("The image application returned an unknown outcome")}
+		}
+		message := stringValue(receipt.Get("error"))
+		if message == "" {
+			message = "Image request " + stringValue(receipt.Get("status"))
+		}
+		return j.New("ok", false, "text", message, "data", j.New("image_job_id", id, "cancelled", receipt.Get("status") == "cancelled")), nil
+	}
+	output := objectValue(receipt.Get("output"))
+	resolved := objectValue(receipt.Get("resolved"))
+	settings := objectValue(resolved.Get("settings"))
+	if output.Get("sha256") == nil || contextNumber(output.Get("size")) <= 0 || settings.Get("width") == nil || settings.Get("height") == nil {
+		return nil, &conversations.JobOutcomeUnknown{Err: errors.New("The image application has not published a complete output identity")}
+	}
+	link := fmt.Sprintf("%x", sha256.Sum256([]byte("clara:"+jobUser(job)+":"+id)))
+	if checkpoint.Get("receipt") == nil {
+		path, _ := imageJobPath(id)
+		if _, _, err := provider.json(ctx, http.MethodPost, path+"/links", j.New("id", link, "name", "Clara attachment", "reference", jobUser(job)+":"+id)); err != nil {
+			return nil, conversations.JobStorageUnavailable("Image output is ready; its retention link needs recovery: " + err.Error())
+		}
+		checkpoint.Set("receipt", receipt)
+		if err := x.saveImageSubmission(job, checkpoint); err != nil {
+			return nil, err
+		}
+	}
+	provenance := objectValue(checkpoint.Get("provenance")).Copy()
+	parameters := settings.Copy().Merge(j.New("model", resolved.Get("model"), "model_id", resolved.Get("modelId"), "prompt", resolved.Get("prompt"), "adapters", resolved.Get("adapters"), "references", resolved.Get("references"), "image_app_job", id))
+	if objectValue(job.Get("args")).Has("input_path") {
+		parameters.Set("input_path", objectValue(job.Get("args")).Get("input_path"))
+	}
+	styles := []any{}
+	for _, raw := range values(resolved.Get("adapters")) {
+		adapter := objectValue(raw)
+		if adapter.Get("kind") == "style" && contextNumber(adapter.Get("strength")) > 0 {
+			styles = append(styles, adapter.Copy())
+		}
+	}
+	parameters.Set("styles", styles)
+	provenance.Merge(j.New("prompt", resolved.Get("prompt"), "backend_job_id", id, "parameters", parameters))
+	args := objectValue(job.Get("args"))
+	filename := stringValue(args.Get("filename"))
+	if filename == "" {
+		filename = "generated-" + id + ".png"
+	}
+	record := media.Record{"id": id, "filename": filename, "mimeType": "image/png", "sizeBytes": output.Get("size"), "sha256": output.Get("sha256"), "width": settings.Get("width"), "height": settings.Get("height"), "createdAt": float64(time.Now().UnixMilli()), "description": "", "people": []any{}, "tags": []any{}, "source": "tool", "provenance": plainMedia(provenance), "imageApp": media.Record{"jobId": id, "linkId": link}}
+	published, err := x.handler.mediaRun(ctx, jobUser(job), "register-image-reference", media.Record{"record": record})
+	if err != nil {
+		return nil, conversations.JobStorageUnavailable("Image is ready; its Clara attachment needs recovery: " + err.Error())
+	}
+	return x.finishImage(ctx, job, wireObject(media.AssetFromRecord(published.(media.Record), false)), id)
+}
+func (x *executionRuntime) cancelImages(ctx context.Context, job *j.Object) error {
+	provider, err := x.handler.imageProvider()
+	if err != nil {
+		return err
+	}
+	checkpoint, err := x.imageSubmission(job)
+	if err != nil {
+		return err
+	}
+	if checkpoint != nil && checkpoint.Get("service") != provider.baseURL {
+		return errors.New("Restore the accepted image application's address before cancelling this request")
+	}
+	path, err := imageJobPath(stringValue(job.Get("id")))
+	if err != nil {
+		return err
+	}
+	_, _, err = provider.json(ctx, http.MethodPost, path+"/cancel", j.New())
+	return err
 }
 
 func (x *executionRuntime) finishImage(ctx context.Context, job, asset *j.Object, backend any) (any, error) {
@@ -292,11 +446,15 @@ func (x *executionRuntime) finishImage(ctx context.Context, job, asset *j.Object
 	if args.Get("operation") == "edit" {
 		key = "tool_results.image.edited"
 	}
-	text, err := h.llmString(key, map[string]any{"alt": args.Get("alt"), "url": asset.Get("url"), "asset_id": asset.Get("id"), "job_id": backend, "warnings": warning})
+	alt := args.Get("alt")
+	if !truthy(alt) {
+		alt = asset.Get("filename")
+	}
+	text, err := h.llmString(key, map[string]any{"alt": alt, "url": asset.Get("url"), "asset_id": asset.Get("id"), "job_id": backend, "warnings": warning})
 	if err != nil {
 		return nil, err
 	}
-	return j.New("ok", true, "text", text, "attachments", []any{j.New("assetId", asset.Get("id"), "alt", args.Get("alt"))}, "data", j.New("asset_id", asset.Get("id"), "url", asset.Get("url"), "image_job_id", backend, "display", display)), nil
+	return j.New("ok", true, "text", text, "attachments", []any{j.New("assetId", asset.Get("id"), "alt", alt)}, "data", j.New("asset_id", asset.Get("id"), "url", asset.Get("url"), "image_job_id", backend, "display", display)), nil
 }
 
 func (x *executionRuntime) generatedDisplay(ctx context.Context, job, asset *j.Object) (*j.Object, string, error) {

@@ -19,7 +19,9 @@ import (
 // starting-image child, native helpers, submission and publication remain real.
 func TestBundledVideoPipelineKeepsStartingFramesStyleAndNumericInputs(t *testing.T) {
 	t.Parallel()
-	f, images := nativeGenerationPipeline(t)
+	f, imageService := nativeGenerationPipeline(t)
+	imageService.resolvedAdapters = []any{j.New("id", "ink", "kind", "style", "strength", 1, "filename", "ink.safetensors", "triggers", []any{"Recorded ink style"})}
+	imageCount := func() int { imageService.mu.Lock(); defer imageService.mu.Unlock(); return imageService.submits }
 	var mu sync.Mutex
 	model := "minimax-h3"
 	requests := []*j.Object{}
@@ -105,7 +107,7 @@ func TestBundledVideoPipelineKeepsStartingFramesStyleAndNumericInputs(t *testing
 		images      int
 	}{
 		{"minimax", "minimax-h3", j.New("prompt", "Clara waves", "model", "minimax-h3", "duration_seconds", "6", "width", "768", "height", 768, "include_audio", false, "steps", 8, "guidance", 1.5, "seed", "42", "sampler", "euler", "scheduler", "simple", "negative_prompt", "blurry", "reference_image_size", "max", "reference_images", []any{"best", "second"}), j.New("prompt", "Clara waves", "duration_seconds", float64(6), "width", float64(768), "height", float64(768), "include_audio", false, "steps", float64(8), "guidance", 1.5, "seed", float64(42), "sampler", "euler", "scheduler", "simple", "negative_prompt", "blurry", "reference_image_size", "max"), 0},
-		{"starting-image", "wan-remix", j.New("prompt", "She waves", "start_frame_prompt", "Standing by a window", "start_frame_options", j.New("adapters", []any{j.New("id", "retroanime"), j.New("id", "darkbrush", "strength", .3)}), "frames", 17, "fps", 12), j.New("prompt", "She waves\n\nPurple retro anime style\n\nmonochrome ink wash style", "frames", float64(17), "fps", float64(12), "duration_seconds", float64(17)/12), 1},
+		{"starting-image", "wan-remix", j.New("prompt", "She waves", "start_frame_prompt", "Standing by a window", "start_frame_options", j.New("adapters", []any{j.New("id", "retroanime"), j.New("id", "darkbrush", "strength", .3)}), "frames", 17, "fps", 12), j.New("prompt", "She waves\n\nRecorded ink style", "frames", float64(17), "fps", float64(12), "duration_seconds", float64(17)/12), 1},
 		{"saved-style", "wan-remix", j.New("prompt", "Saved woodland style\nShe walks.\n\nSaved woodland style", "start_frame", "fourth"), j.New("prompt", "She walks.\n\nSaved woodland style"), 0},
 		{"existing-endpoints", "wan-remix", j.New("prompt", "A boat drifts", "start_frame", "best", "end_frame", "second", "frames", 17, "fps", 12, "steps", 7, "switch_step", 3, "guidance_high", 2, "shift_low", 6, "sampler_low", "heun", "tiled_vae", false), j.New("prompt", "A boat drifts", "steps", float64(7), "switch_step", float64(3), "guidance_high", float64(2), "shift_low", float64(6), "sampler_low", "heun", "tiled_vae", false), 0},
 	} {
@@ -114,12 +116,12 @@ func TestBundledVideoPipelineKeepsStartingFramesStyleAndNumericInputs(t *testing
 			model = row.model
 			before := len(requests)
 			mu.Unlock()
-			imageBefore := len(images())
+			imageBefore := imageCount()
 			id, run, output := f.runBook(t, "user-1", "generate-clara-video", j.New("inputs", row.input))
 			decoded, err := j.Decode([]byte(output))
 			result := objectValue(objectValue(decoded).Get("result"))
-			if err != nil || run.Get("status") != "succeeded" || result.Get("ok") != true || len(values(result.Get("attachments"))) != 1 || len(images()) != imageBefore+row.images {
-				t.Fatal("Bundled video lost its saved result or repeated starting-image work", err, string(j.Encode(run)), output, len(images())-imageBefore)
+			if err != nil || run.Get("status") != "succeeded" || result.Get("ok") != true || len(values(result.Get("attachments"))) != 1 || imageCount() != imageBefore+row.images {
+				t.Fatal("Bundled video lost its saved result or repeated starting-image work", err, string(j.Encode(run)), output, imageCount()-imageBefore)
 			}
 			mu.Lock()
 			renders := append([]*j.Object{}, requests...)
@@ -128,7 +130,7 @@ func TestBundledVideoPipelineKeepsStartingFramesStyleAndNumericInputs(t *testing
 				t.Fatal("Bundled video repeated its provider submission", before, len(renders))
 			}
 			actual := renders[len(renders)-1]
-			requirePipelineFields(t, actual, row.want)
+			requireVideoFields(t, actual, row.want)
 			if row.name == "minimax" {
 				refs := values(actual.Get("reference_images"))
 				if len(refs) != 2 || objectValue(refs[0]).Get("mime") != "image/png" || objectValue(refs[0]).Get("base64") == objectValue(refs[1]).Get("base64") {
@@ -165,7 +167,7 @@ func TestBundledVideoPipelineKeepsStartingFramesStyleAndNumericInputs(t *testing
 	if err := os.WriteFile(filepath.Join(directory, stringValue(name)), j.Encode(j.New("call:1", string(j.Encode(saved)))), 0600); err != nil {
 		t.Fatal(err)
 	}
-	before := len(images())
+	before := imageCount()
 	accepted, err := f.h.callPlaybookApplication(t.Context(), "user-1", "start", j.New("playbookId", "generate-clara-video", "runId", id, "triggeringUserId", "user-1", "body", j.New("inputs", j.New("prompt", "Motion", "start_frame", "fourth"))))
 	if err != nil || accepted.Get("playbookRunId") != id {
 		t.Fatal("Cached video admission failed", err, string(j.Encode(accepted)))
@@ -177,12 +179,21 @@ func TestBundledVideoPipelineKeepsStartingFramesStyleAndNumericInputs(t *testing
 	mu.Lock()
 	last := requests[len(requests)-1]
 	mu.Unlock()
-	if last.Get("prompt") != "Motion\n\nSaved old paint" || len(images()) != before {
-		t.Fatal("Video replaced its cached style or repeated starting-image work", string(j.Encode(last)), len(images())-before)
+	if last.Get("prompt") != "Motion\n\nSaved old paint" || imageCount() != before {
+		t.Fatal("Video replaced its cached style or repeated starting-image work", string(j.Encode(last)), imageCount()-before)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.requests) != 0 {
 		t.Fatal("Video unexpectedly invoked an identity or appearance selector")
+	}
+}
+
+func requireVideoFields(t *testing.T, actual, expected *j.Object) {
+	t.Helper()
+	for _, key := range expected.Keys() {
+		if !j.DeepEqual(actual.Get(key), expected.Get(key)) {
+			t.Fatalf("Video field %s differs: got %s want %s", key, j.Encode(actual.Get(key)), j.Encode(expected.Get(key)))
+		}
 	}
 }

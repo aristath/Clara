@@ -397,8 +397,6 @@ func (h *Handler) privateDomainCall(ctx context.Context, input *j.Object) (reply
 		return h.automationToolStep(ctx, user, input)
 	case "media":
 		return h.mediaCall(ctx, input)
-	case "media-generation":
-		return h.mediaGenerationCall(input)
 	case "agenda-tool":
 		return h.agendaToolCall(ctx, input)
 	case "agenda":

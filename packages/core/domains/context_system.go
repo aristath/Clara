@@ -84,7 +84,7 @@ func (h *Handler) systemContext(ctx context.Context, user string, input *j.Objec
 	}
 	values := j.New("IS_CHAT", chat, "SONGYA_MEMORY", tools, "PRIVATE_WORKER", worker != nil && mode != "chat", "NEW_THOUGHT", chat && input.Get("newThought") == true, "FOLLOW_UP", chat && input.Get("newThought") == true && input.Get("followUp") == true, "RUNTIME_CONTEXT", true, "TODOS_AVAILABLE", todos, "EVENTS_AVAILABLE", chat, "WORKING_MEMORY_AVAILABLE", working, "TOOLS_ENABLED", tools, "SPEECH_AVAILABLE", tools && slices.Contains(available, any("generate_speech")), "WORKSPACE", text("workspace"), "ADDITIONAL_INSTRUCTIONS", j.Trim(text("additionalSystemPrompt")), "DISCOVERY_TOOL_NAMES", string(j.Encode(discovery)), "PLAYBOOK_ID", text("playbookId"), "PLAYBOOK_CWD", text("playbookCwd"), "WORKING_MEMORY", text("workingMemory"), "MCP_GUIDES", input.Get("mcpGuides"), "TOOL_SCHEMAS", strings.Join(schemas, "\n"), "REASONING_HIGH", input.Get("reasoningEffort") == "high" || input.Get("reasoningEffort") == "xhigh", "REASONING_LOW", input.Get("reasoningEffort") == "low")
 	if tools && template.UsesPrefix("IMAGE_") && (slices.Contains(visible, any("generate_image")) || slices.Contains(visible, any("edit_image"))) {
-		catalog, readErr := h.imageRecipe()
+		catalog, readErr := h.imageCatalog(ctx)
 		if readErr != nil {
 			log.Printf("image catalog context lookup skipped: %v", readErr)
 		} else {

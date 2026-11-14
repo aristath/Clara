@@ -13,7 +13,7 @@ func ImageCatalogValues(catalog *Object) *Object {
 	presets := []*preset{}
 	byChoice := map[string]*preset{}
 	models := []string{}
-	defaultModel := text(object(catalog.Get("recipe")).Get("default_model"))
+	defaultModel := text(catalog.Get("defaultModel"))
 	for _, entry := range array(catalog.Get("models")) {
 		model := object(entry)
 		if model.Get("available") == false {
@@ -23,15 +23,12 @@ func ImageCatalogValues(catalog *Object) *Object {
 		models = append(models, id+" | "+text(model.Get("name")))
 		if id == defaultModel {
 			result.Set("IMAGE_DEFAULT_MODEL", id)
-			if selections := array(object(model.Get("defaults")).Get("presets")); selections != nil {
+			if selections := array(model.Get("defaultPresets")); selections != nil {
 				result.Set("IMAGE_DEFAULT_PRESETS", js(selections))
 			}
 		}
-		for _, value := range array(object(catalog.Get("choices")).Get(id)) {
+		for _, value := range array(model.Get("presets")) {
 			choice := object(value)
-			if choice.Get("field") != "presets" {
-				continue
-			}
 			key := js(choice)
 			current := byChoice[key]
 			if current == nil {

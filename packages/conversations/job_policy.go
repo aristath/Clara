@@ -212,6 +212,9 @@ func normalizeJobOutcome(raw any) *Object {
 
 func externalJobHandles(job, result, facts *Object) []any {
 	name, data := job.Get("name"), obj(result.Get("data"))
+	if name == "image_render" && data.Get("pending") == true && isString(data.Get("image_job_id")) {
+		return []any{New("kind", "image", "id", data.Get("image_job_id"))}
+	}
 	if name == "video_render" && isString(data.Get("video_job_id")) {
 		return []any{New("kind", "video", "id", data.Get("video_job_id"))}
 	}

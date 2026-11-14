@@ -32,7 +32,7 @@ in the template. Empty categories can be hidden with conditional sections.
 
 Image data is supplied only when generation or editing is permitted. Visibility follows the shared exposed/discoverable setting. Shared presets appear once; raw
 adapters, keywords and weight metadata stay out of the context. Catalogue data
-counts toward the normal request budget. Descriptions are never silently shortened. See [images](images.md#image-presets).
+counts toward the normal request budget. Descriptions are never silently shortened. See [images](images.md#tools-and-selection).
 
 ## Token budgets
 

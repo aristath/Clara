@@ -262,3 +262,11 @@ func schemaNumber(value any) float64 {
 	}
 	return envNumber(j.String(value))
 }
+
+func envDefault(env map[string]string, key, value string) string {
+	if v, ok := env[key]; ok {
+		return v
+	}
+	return value
+}
+func isString(value any) bool { _, ok := value.(string); return ok }

@@ -2,14 +2,10 @@ package domains
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/aristath/go-playbook-runtime/helpers"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
@@ -87,79 +83,17 @@ func generationVideoFields(id string, schema *j.Object, samplers, schedulers, wa
 	return result
 }
 
-func (x *executionRuntime) imageAvailability(ctx context.Context, user string, input, catalog *j.Object) (*j.Object, error) {
-	h := x.handler
-	definition, err := h.toolPlaybook(input, "generate-clara-image")
-	if err != nil {
-		return nil, err
-	}
-	directory := stringValue(definition.Get("playbookDir"))
-	if directory == "" {
-		return nil, errors.New("Image playbook is unavailable")
-	}
-	if err := h.rememberObservations(x.host.ObservationContext()); err != nil {
-		return nil, err
-	}
-	job := j.New("id", "media-catalog:"+stringValue(input.Get("callId")), "direct", true, "owner", j.New("userId", user))
-	ready, warnings := j.New(), values(catalog.Get("warnings"))
-	for _, id := range objectValue(catalog.Get("pipelines")).Keys() {
-		pipeline := objectValue(objectValue(catalog.Get("pipelines")).Get(id))
-		if !truthy(pipeline.Get("describe")) {
-			continue
-		}
-		models := j.New()
-		for _, name := range objectValue(objectValue(catalog.Get("recipe")).Get("models")).Keys() {
-			model := objectValue(objectValue(objectValue(catalog.Get("recipe")).Get("models")).Get(name))
-			if model.Get("pipeline") == id {
-				models.Set(name, model)
-			}
-		}
-		command, failure := helpers.ScriptCommand(filepath.Join(directory, stringValue(pipeline.Get("describe"))))
-		if failure == nil {
-			command.Cwd, command.Timeout, command.Env = h.appRoot, 4*time.Second, map[string]any{"OPERATION": "describe", "IMAGE_MODELS": string(j.Encode(models))}
-			result, err := x.generationProcess(ctx, job, "availability:"+id, command)
-			failure = err
-			if failure == nil && (result.ExitCode == nil || *result.ExitCode != 0) {
-				message := string(result.Stderr)
-				if message == "" {
-					message = "Image pipeline readiness could not be checked"
-				}
-				failure = errors.New(message)
-			}
-			if failure == nil {
-				value, err := j.Decode(result.Stdout)
-				failure = err
-				if object := objectValue(value); failure == nil && object != nil {
-					ready.Merge(object)
-				}
-			}
-		}
-		if failure != nil {
-			warnings = append(warnings, fmt.Sprintf("Image pipeline %s availability could not be checked: %v", id, failure))
-		}
-	}
-	catalog.Set("warnings", warnings)
-	if err := x.acknowledgeProviders(x.host.ObservationContext(), job); err != nil {
-		return nil, err
-	}
-	return ready, nil
-}
-
-// Presentation consumes the same observed recipes and tool schema as execution.
-// Capability reads are supplied separately so predecessor comparisons never run
-// real providers or duplicate generation effects.
-func generationCatalog(image, video, schema, health, availability *j.Object, videoAvailable bool) *j.Object {
+// The image app supplies its public control metadata; video stays with its
+// current provider. Neither catalog read starts an inference process.
+func generationCatalog(image, video, schema, health *j.Object, videoAvailable bool) *j.Object {
 	models := []any{}
 	for _, value := range values(image.Get("models")) {
-		model := objectValue(value)
-		definition := objectValue(objectValue(objectValue(image.Get("recipe")).Get("models")).Get(stringValue(model.Get("id"))))
-		pipeline := objectValue(objectValue(image.Get("pipelines")).Get(stringValue(definition.Get("pipeline"))))
-		if pipeline != nil && !slices.Contains(values(objectValue(pipeline.Get("config")).Get("operations")), any("generate")) {
-			continue
+		model := objectValue(value).Copy().Merge(j.New("kind", "image"))
+		defaults := objectValue(model.Get("defaults")).Copy()
+		if presets := model.Get("defaultPresets"); presets != nil {
+			defaults.Set("presets", presets)
 		}
-		if model.Get("available") != false && availability.Has(stringValue(model.Get("id"))) && availability.Get(stringValue(model.Get("id"))) != nil {
-			model.Set("available", availability.Get(stringValue(model.Get("id"))))
-		}
+		model.Set("defaults", defaults)
 		models = append(models, model)
 	}
 	for _, id := range objectValue(video.Get("models")).Keys() {
@@ -194,13 +128,13 @@ func generationCatalog(image, video, schema, health, availability *j.Object, vid
 		}
 		models = append(models, j.New("id", id, "name", name, "kind", "video", "defaults", defaults, "fields", generationVideoFields(id, schema, values(samplers), values(schedulers), values(video.Get("options"))), "references", refs, "available", available))
 	}
-	return j.New("models", models, "defaults", j.New("image", objectValue(image.Get("recipe")).Get("default_model"), "video", objectValue(video.Get("recipe")).Get("default_model")), "warnings", image.Get("warnings"))
+	return j.New("models", models, "defaults", j.New("image", image.Get("defaultModel"), "video", objectValue(video.Get("recipe")).Get("default_model")), "warnings", image.Get("warnings"))
 }
 
 func (h *Handler) generationCatalog(ctx context.Context, user string, input *j.Object) (*j.Object, error) {
-	image, err := h.imageRecipe()
+	image, err := h.imageCatalog(ctx)
 	if err != nil {
-		return nil, err
+		image = j.New("models", []any{}, "warnings", []any{"Image application catalog is unavailable: " + err.Error()})
 	}
 	video, err := h.videoRecipe()
 	if err != nil {
@@ -227,13 +161,5 @@ func (h *Handler) generationCatalog(ctx context.Context, user string, input *j.O
 	if failure != nil {
 		image.Set("warnings", append(values(image.Get("warnings")), "Video service availability could not be checked."))
 	}
-	x, err := h.executionOwner(ctx, input)
-	availability := j.New()
-	if err == nil {
-		availability, err = x.imageAvailability(ctx, user, input, image)
-	}
-	if err != nil {
-		image.Set("warnings", append(values(image.Get("warnings")), "Image pipeline availability could not be checked."))
-	}
-	return generationCatalog(image, video, toolProperties(objectValue(definition)), health, availability, failure == nil), nil
+	return generationCatalog(image, video, toolProperties(objectValue(definition)), health, failure == nil), nil
 }

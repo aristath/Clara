@@ -48,7 +48,7 @@ do not start model inference or change Clara's server-side speech playback.
 ## Create images and videos
 
 Choose **Create media**, select Image or Video, then choose a model and enter a
-prompt. The dialog uses the same image/video tools, editable recipe defaults and
+prompt. The dialog uses the same image/video tools, image app or video recipe defaults and
 shared generation queue as Clara. Available image models are Krea, Krea-2 and
 Qwen Image 2.1; video models are WAN Remix and MiniMax H3.
 

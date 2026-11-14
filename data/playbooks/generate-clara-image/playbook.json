@@ -1,6 +1,6 @@
 {
   "name": "Generate an image",
-  "description": "Internal image backend for generate_image and edit_image. Use those native tools to create images. The available models and presets are supplied in context automatically. Editable JSON and scripts define the pipeline. Requests retain selected definitions for recovery and regeneration.",
+  "description": "Internal API client for generate_image and edit_image. Image jobs, settings, catalogs and files belong to the image application. Clara retains permissions and conversation attachment delivery.",
   "tags": [
     "REQUIRES-INPUT"
   ],
@@ -24,7 +24,8 @@
     "reid_strength",
     "operation",
     "adapters",
-    "image_generation",
-    "presets"
+    "presets",
+    "image_app_job",
+    "orientation"
   ]
 }

@@ -6,34 +6,27 @@ import (
 )
 
 func TestRegenerationKeepsFrozenImageSourceSettingsAndVideoReferences(t *testing.T) {
-	generation := Record{"pipeline": Record{"id": "frozen", "render": "render.py", "sources": Record{"render.py": "original"}}, "settings": Record{"model_id": "krea", "prompt": "Identity. Scene. Style.", "style": nil, "adapters": []any{}, "explicit": false}}
-	image := Record{"tool": "generate_image", "prompt": "Identity. Scene. Style.", "parameters": Record{"model_id": "krea", "model": "checkpoint", "prompt": "Original scene", "image_generation": generation}}
+	image := Record{"tool": "generate_image", "prompt": "Resolved prompt", "parameters": Record{"model_id": "sketch", "image_app_job": "saved-job"}}
 	before := cloneRecord(image)
 	result, err := RegenerationInput("image/png", image)
-	want := Record{"name": "generate_image", "args": Record{"model": "krea", "prompt": "Original scene", "image_generation": generation}}
+	want := Record{"name": "generate_image", "args": Record{"prompt": "Resolved prompt", "image_app_job": "saved-job"}}
 	if err != nil || !reflect.DeepEqual(result, want) || !reflect.DeepEqual(image, before) {
-		t.Fatal("frozen generation changed", result, err)
+		t.Fatal(result, err)
 	}
-	object(object(object(result["args"])["image_generation"])["settings"])["prompt"] = "Caller edit"
+	object(result["args"])["prompt"] = "Changed"
 	if !reflect.DeepEqual(image, before) {
-		t.Fatal("returned settings alias original source")
+		t.Fatal("Returned input aliases the retained request")
 	}
 	image["tool"] = "edit_image"
 	p := object(image["parameters"])
-	p["instruction"], p["input_path"] = "Make the sky blue", "/original.png"
+	p["input_path"] = "source-asset"
 	result, err = RegenerationInput("image/png", image)
-	if err != nil || result["name"] != "edit_image" || object(result["args"])["instruction"] != "Make the sky blue" || object(result["args"])["input_path"] != "/original.png" {
+	if err != nil || result["name"] != "edit_image" || object(result["args"])["image_app_job"] != "saved-job" {
 		t.Fatal(result, err)
 	}
 	delete(p, "input_path")
 	if _, err := RegenerationInput("image/png", image); err == nil {
-		t.Fatal("source-less edit regenerated")
-	}
-	image["tool"] = "generate_image"
-	delete(p, "model_id")
-	p["model"] = "qwen-image-2.1-UC-int8_convrot.safetensors"
-	if _, err := RegenerationInput("image/png", image); err == nil {
-		t.Fatal("checkpoint filename guessed as model ID")
+		t.Fatal("Source-less edit accepted")
 	}
 	video := Record{"tool": "generate_video", "parameters": Record{"model": "wan-remix", "prompt": "Saved identity\n\nWaving", "width": 544, "height": 736, "steps": 8, "guidance": 1, "seed": 123, "duration_seconds": float64(49) / 16, "frames": 49, "fps": 16, "start_frame": "start", "end_frame": "end", "references": []any{Record{}, Record{}}, "shift_high": 8, "switch_step": 4, "tiled_vae": true}}
 	before = cloneRecord(video)

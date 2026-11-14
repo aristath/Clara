@@ -42,19 +42,11 @@ def main():
             ],
             "timeout_secs": timeout,
         }
-    workers["image"] = {
-        "command": [str(python), str(repo / "scripts/clara-playbook-worker.py")],
-        "timeout_secs": 1800,
-    }
     config = home / ".config/inference-router/media.json"
     existing = json.loads(config.read_text()) if config.exists() else {}
-    previous_workers = existing.get("workers", {})
-    if "image" in previous_workers:
-        workers["image"]["command"][0] = previous_workers["image"]["command"][0]
-    workers = {
-        **workers,
-        **{key: value for key, value in previous_workers.items() if key != "image"},
-    }
+    # Image workers are owned and registered by the independent image app.
+    # Preserve all operator-registered workers while configuring video.
+    workers = {**workers, **existing.get("workers", {})}
     content = (
         json.dumps(
             {
@@ -79,7 +71,10 @@ def main():
         destination.parent.mkdir(parents=True, exist_ok=True)
         source = repo / "systemd" / name
         shutil.copy2(source, destination)
-    print("Configured image and video workers; services have not been restarted.")
+    print(
+        "Configured the video worker; existing app workers were preserved. "
+        "Services have not been restarted."
+    )
 
 
 if __name__ == "__main__":

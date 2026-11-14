@@ -42,17 +42,7 @@ func nativeReferencePipeline(t *testing.T) *referencePipelineFixture {
 			t.Fatal(err)
 		}
 	}
-	// Readiness must never load a real image provider, even while reference tools
-	// construct context or discover available generation models.
-	inert := `import json,os,sys
-if os.environ.get("OPERATION")=="describe":
- print(json.dumps({key:True for key in json.loads(os.environ["IMAGE_MODELS"])}))
-else:
- print(json.dumps({"error":"No renderer admitted by reference fixture"}));sys.exit(71)
-`
-	if err := os.WriteFile(filepath.Join(h.root, "playbooks/generate-clara-image/krea2.py"), []byte(inert), 0600); err != nil {
-		t.Fatal(err)
-	}
+	contextImageService(t, h.root)
 	connectNativePipeline(h, p)
 	model := httptest.NewServer(withTestTokenizer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

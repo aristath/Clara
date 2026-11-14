@@ -167,7 +167,7 @@ func TestPreparedContextImageGuidanceUsesNativePermissionsAndCurrentTemplate(t *
 	if err := os.Remove(filepath.Join(h.root, "CONTEXT.md")); err != nil {
 		t.Fatal(err)
 	}
-	contextImageRecipe(t, h.root)
+	contextImageService(t, h.root)
 	for _, profile := range []string{"chat", "inner_thought", "inner_autonomy"} {
 		user := "user-1"
 		if profile != "chat" {

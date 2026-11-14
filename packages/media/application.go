@@ -202,38 +202,26 @@ func libraryDetails(asset, p Record) Record {
 // parameters supply resolved values such as a randomly selected seed.
 func generationSettings(provenance Record) Record {
 	parameters := object(provenance["parameters"])
-	settings := object(object(parameters["image_generation"])["settings"])
-	var result Record
-	if settings != nil {
-		result = cloneRecord(settings)
-		for key := range result {
-			if key != "prompt" && parameters[key] != nil {
-				result[key] = cloneValue(parameters[key])
-			}
+	result := Record{}
+	for _, key := range []string{"prompt", "model", "width", "height", "steps", "guidance", "seed", "negative_prompt", "sampler", "scheduler", "reid_strength", "references", "fps", "frames", "duration_seconds", "include_audio", "include_reference_video_audio", "reference_image_size", "start_frame", "end_frame", "reference_images", "reference_videos", "reference_audios", "switch_step", "guidance_high", "guidance_low", "shift_high", "shift_low", "sampler_high", "sampler_low", "scheduler_high", "scheduler_low", "tile_size", "tile_overlap", "temporal_size", "temporal_overlap", "tiled_vae"} {
+		if value, present := parameters[key]; present {
+			result[key] = cloneValue(value)
 		}
-	} else {
-		result = cloneRecord(parameters)
-	}
-	if result == nil {
-		result = Record{}
 	}
 	if prompt, ok := provenance["prompt"].(string); ok {
 		result["prompt"] = prompt
 	}
-	for _, key := range []string{"image_generation", "image_recipe", "image_recipe_sha256", "recipe", "pipeline", "settings", "weights", "styles", "backend", "model_id", "pipeline_job_id", "filename", "alt", "operation", "orientation", "presets", "reid"} {
-		delete(result, key)
-	}
-	if adapters, ok := result["adapters"].([]any); ok {
-		selected := make([]any, 0, len(adapters))
+	if adapters, ok := parameters["adapters"].([]any); ok {
+		selected := []any{}
 		for _, value := range adapters {
 			adapter := object(value)
-			input := Record{}
+			row := Record{}
 			for _, key := range []string{"filename", "strength"} {
-				if v, exists := adapter[key]; exists {
-					input[key] = cloneValue(v)
+				if value, present := adapter[key]; present {
+					row[key] = cloneValue(value)
 				}
 			}
-			selected = append(selected, input)
+			selected = append(selected, row)
 		}
 		result["adapters"] = selected
 	}

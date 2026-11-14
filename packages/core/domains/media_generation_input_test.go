@@ -28,16 +28,16 @@ func generationInputFixture(t *testing.T) (*j.Object, *j.Object) {
 		t.Fatal(err)
 	}
 	health := j.New("models", j.New("minimax-h3", j.New("ready", true), "wan-remix", j.New("ready", true)))
-	catalog := generationCatalog(objectValue(j.Clone(fixture.Get("image"))), objectValue(j.Clone(fixture.Get("video"))), toolProperties(objectValue(definition)), health, j.New(), true)
+	catalog := generationCatalog(objectValue(j.Clone(fixture.Get("image"))), objectValue(j.Clone(fixture.Get("video"))), toolProperties(objectValue(definition)), health, true)
 	return fixture, catalog
 }
 
 func TestGenerationArgumentsNormalizeEquivalentSchemaValuesWithoutChangingInput(t *testing.T) {
 	_, catalog := generationInputFixture(t)
-	input := j.New("requestId", "00000000-0000-0000-0000-000000000001", "kind", "image", "model", "krea", "prompt", "Scene", "parameters", j.New("width", "128"))
+	input := j.New("requestId", "00000000-0000-0000-0000-000000000001", "kind", "image", "model", "sketch", "prompt", "Scene", "parameters", j.New("width", "128"))
 	before := string(j.Encode(input))
 	name, args, err := generationArguments(input, catalog, func(string) (*j.Object, error) { t.Fatal("Text-only image read an asset"); return nil, nil })
-	if err != nil || name != "generate_image" || !j.DeepEqual(args, j.New("model", "krea", "prompt", "Scene", "width", float64(128))) || string(j.Encode(input)) != before {
+	if err != nil || name != "generate_image" || !j.DeepEqual(args, j.New("model", "sketch", "prompt", "Scene", "width", float64(128))) || string(j.Encode(input)) != before {
 		t.Fatal(name, string(j.Encode(args)), err, string(j.Encode(input)))
 	}
 }

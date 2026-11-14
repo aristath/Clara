@@ -2,48 +2,197 @@ package domains
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
-	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
-	conversations "github.com/aristath/go-conversations"
 	media "github.com/aristath/go-media"
-	process "github.com/aristath/go-process-runtime"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-// Keep the original image-render.test.ts contracts while moving the controlled
-// capability below orchestration: files, checkpoints and publication are real.
-type imageRenderFixture struct {
-	x                   *executionRuntime
-	job                 *j.Object
-	processes, displays int
-	physical            map[string]*j.Object
-	run                 func(*j.Object) (*j.Object, error)
-	displayError        string
-}
-
 const imageRenderPixels = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII="
 
+type imageRenderFixture struct {
+	x                                         *executionRuntime
+	job                                       *j.Object
+	mu                                        sync.Mutex
+	rows                                      map[string]*j.Object
+	uploads                                   map[string][]byte
+	physical                                  map[string]*j.Object
+	submits, links, displays, cancels         int
+	referenceAliases, uploadCalls, imageReads int
+	resolvedAdapters                          []any
+	status, displayError                      string
+	loseReply                                 bool
+	upstream                                  *httptest.Server
+}
+
+func configureImageClient(t *testing.T, root, address string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(root, "shared"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "shared/image-app.json"), j.Encode(j.New("baseUrl", address, "token", "controlled-token")), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
 func newImageRenderFixture(t *testing.T) *imageRenderFixture {
 	t.Helper()
-	h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("image rendering invoked a model") })
-	f := &imageRenderFixture{physical: map[string]*j.Object{}}
+	h := nativeQueueFixture(t, func(http.ResponseWriter, *http.Request, *j.Object) { t.Error("Image API client invoked a model") })
+	f := &imageRenderFixture{rows: map[string]*j.Object{}, uploads: map[string][]byte{}, physical: map[string]*j.Object{}, status: "succeeded"}
+	f.upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer controlled-token" {
+			t.Error("Missing image API authorization")
+			w.WriteHeader(401)
+			return
+		}
+		reply := func(code int, value any) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(code)
+			w.Write(j.Encode(value))
+		}
+		if r.Method == "GET" && r.URL.Path == "/api/capabilities" {
+			reply(200, controlledImageCapabilities())
+			return
+		}
+		path := strings.TrimPrefix(r.URL.Path, "/api/jobs/")
+		parts := strings.Split(path, "/")
+		if r.Method == "POST" && r.URL.Path == "/api/jobs" {
+			data, _ := io.ReadAll(r.Body)
+			raw, err := j.Decode(data)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			request := objectValue(raw)
+			id := stringValue(request.Get("requestId"))
+			if f.rows[id] != nil {
+				reply(200, f.rows[id])
+				return
+			}
+			f.submits++
+			pixels, _ := base64.StdEncoding.DecodeString(imageRenderPixels)
+			row := j.New("id", id, "requestHash", "frozen", "request", request, "status", f.status, "resolved", j.New("prompt", "Resolved scene", "modelId", "drawing", "model", "drawing.safetensors", "settings", j.New("seed", 42, "width", 1, "height", 1, "steps", 8), "adapters", f.resolvedAdapters, "references", []any{}), "output", j.New("sha256", fmt.Sprintf("%x", sha256.Sum256(pixels)), "size", len(pixels)))
+			f.rows[id] = row
+			if f.loseReply {
+				f.loseReply = false
+				conn, _, _ := w.(http.Hijacker).Hijack()
+				conn.Close()
+				return
+			}
+			reply(202, row)
+			return
+		}
+		if r.Method == "POST" && len(parts) == 2 && parts[1] == "variation" {
+			data, _ := io.ReadAll(r.Body)
+			raw, _ := j.Decode(data)
+			id := stringValue(objectValue(raw).Get("requestId"))
+			if row := f.rows[id]; row != nil {
+				reply(200, row)
+				return
+			}
+			original := f.rows[parts[0]]
+			if original == nil {
+				reply(404, j.New("error", "Not found"))
+				return
+			}
+			row := objectValue(j.Clone(original))
+			row.Set("id", id)
+			objectValue(row.Get("resolved")).Ensure("settings").Set("seed", 43)
+			row.Set("status", f.status)
+			f.rows[id] = row
+			f.submits++
+			reply(202, row)
+			return
+		}
+		if r.Method == "GET" && len(parts) == 1 && strings.HasPrefix(r.URL.Path, "/api/jobs/") {
+			if row := f.rows[parts[0]]; row != nil {
+				reply(200, row)
+			} else {
+				reply(404, j.New("error", "Not found"))
+			}
+			return
+		}
+		if r.Method == "POST" && len(parts) == 2 && parts[1] == "reference" {
+			row := f.rows[parts[0]]
+			if row == nil {
+				reply(404, j.New("error", "Not found"))
+				return
+			}
+			f.referenceAliases++
+			hash := stringValue(objectValue(row.Get("output")).Get("sha256"))
+			data, _ := base64.StdEncoding.DecodeString(imageRenderPixels)
+			f.uploads[hash] = data
+			reply(201, j.New("id", hash, "sha256", hash))
+			return
+		}
+		if r.Method == "POST" && len(parts) == 2 && parts[1] == "links" {
+			f.links++
+			reply(201, j.New("id", "link"))
+			return
+		}
+		if r.Method == "POST" && len(parts) == 2 && parts[1] == "cancel" {
+			f.cancels++
+			row := f.rows[parts[0]]
+			if row == nil {
+				row = j.New("id", parts[0], "requestHash", "", "status", "cancelled")
+				f.rows[parts[0]] = row
+			}
+			if row.Get("status") != "succeeded" {
+				row.Set("status", "cancelled")
+			}
+			reply(200, row)
+			return
+		}
+		if r.Method == "GET" && len(parts) == 2 && parts[1] == "image" {
+			f.imageReads++
+			pixels, _ := base64.StdEncoding.DecodeString(imageRenderPixels)
+			w.Write(pixels)
+			return
+		}
+		if r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/catalog/assets/") {
+			hash := strings.TrimPrefix(r.URL.Path, "/api/catalog/assets/")
+			if f.uploads[hash] != nil {
+				reply(200, j.New("id", hash, "sha256", hash))
+			} else {
+				reply(404, j.New("error", "Not found"))
+			}
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == "/api/assets" {
+			f.uploadCalls++
+			data, _ := io.ReadAll(r.Body)
+			hash := fmt.Sprintf("%x", sha256.Sum256(data))
+			f.uploads[hash] = data
+			reply(201, j.New("id", hash, "sha256", hash))
+			return
+		}
+		t.Errorf("Unexpected image API request: %s %s", r.Method, r.URL.Path)
+		reply(500, j.New("error", "Unexpected request"))
+	}))
+	t.Cleanup(f.upstream.Close)
+	configureImageClient(t, h.root, f.upstream.URL)
 	original := h.effect
 	h.effect = func(ctx context.Context, action, user string, args any) (any, error) {
-		q := objectValue(args)
 		if action != "jobProvider" {
 			return original(ctx, action, user, args)
 		}
+		q := objectValue(args)
 		id := stringValue(q.Get("id"))
 		if q.Get("command") == "list" {
 			calls := []any{}
-			for id, value := range f.physical {
-				calls = append(calls, value.Copy().Merge(j.New("id", id)))
+			for id, row := range f.physical {
+				calls = append(calls, row.Copy().Merge(j.New("id", id)))
 			}
 			return j.New("host", "image-provider", "calls", calls), nil
 		}
@@ -56,18 +205,11 @@ func newImageRenderFixture(t *testing.T) *imageRenderFixture {
 			switch effect.Get("kind") {
 			case "playbook-record":
 				result = []any{[]any{}}
-			case "playbook-process":
-				f.processes++
-				var err error
-				result, err = f.run(objectValue(effect.Get("request")))
-				if err != nil {
-					return nil, err
-				}
 			case "display-request":
 				f.displays++
 				result = j.New()
 			default:
-				t.Fatalf("Unexpected physical capability: %s", j.Encode(effect))
+				t.Fatalf("Unexpected image client physical effect: %s", j.Encode(effect))
 			}
 			reply := j.New("host", "image-provider", "status", "done", "receipt", id, "input", q.Get("input"), "value", result)
 			if effect.Get("kind") == "display-request" && f.displayError != "" {
@@ -75,19 +217,10 @@ func newImageRenderFixture(t *testing.T) *imageRenderFixture {
 			}
 			f.physical[id] = reply
 		}
-		if saved := f.physical[id]; saved != nil {
-			return saved.Copy(), nil
+		if row := f.physical[id]; row != nil {
+			return row.Copy(), nil
 		}
 		return j.New("host", "image-provider", "status", "missing"), nil
-	}
-	f.run = func(request *j.Object) (*j.Object, error) {
-		path := filepath.Join(stringValue(request.Get("cwd")), "output.png")
-		pixels, _ := base64.StdEncoding.DecodeString(imageRenderPixels)
-		if err := os.WriteFile(path, pixels, 0600); err != nil {
-			return nil, err
-		}
-		code := 0
-		return wireObject(process.Result{ExitCode: &code, StdoutBytes: j.Encode(j.New("path", path, "mimeType", "image/png", "job_id", "backend-job", "parameters", j.New("seed", 9, "weights", j.New("models/checkpoint", j.New("sha256", "qualified", "size", 100)))))}), nil
 	}
 	var err error
 	f.x, err = h.executionOwner(t.Context(), j.New("executionHost", "image-provider"))
@@ -98,17 +231,12 @@ func newImageRenderFixture(t *testing.T) *imageRenderFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.job, err = profile.Enqueue(j.New("name", "image_render", "callId", "render", "owner", j.New("userId", "user-1", "runId", "playbook-run", "profile", "chat", "workspace", h.root), "resources", []any{}, "dependencies", []any{}, "args", j.New(
-		"operation", "generate", "prompt", "Frozen identity. Scene. Style.", "model_id", "krea", "filename", "generated.png", "alt", "Image",
-		"pipeline", j.New("id", "krea2", "render", "render.py", "sources", j.New("render.py", "controlled")),
-		"settings", j.New("model", "frozen-model", "adapters", []any{j.New("id", "recorded-adapter", "strength", .4)}),
-		"parameters", j.New("prompt", "Scene", "identities", []any{j.New("subject", "Clara", "description", "Frozen identity.")}, "image_generation", j.New("parameters", j.New("prompt", "Scene"))))))
+	f.job, err = profile.Enqueue(j.New("name", "image_render", "callId", "render", "owner", j.New("userId", "user-1", "runId", "image-request", "profile", "chat", "workspace", h.root), "resources", []any{}, "dependencies", []any{}, "args", j.New("operation", "generate", "prompt", "Original scene", "model", "drawing", "presets", []any{}, "filename", "drawing.png", "alt", "Drawing")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return f
 }
-
 func (f *imageRenderFixture) render(t *testing.T) *j.Object {
 	t.Helper()
 	value, err := f.x.renderImage(t.Context(), f.job)
@@ -117,259 +245,141 @@ func (f *imageRenderFixture) render(t *testing.T) *j.Object {
 	}
 	return objectValue(value)
 }
+func (f *imageRenderFixture) setStatus(status string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, row := range f.rows {
+		row.Set("status", status)
+	}
+}
 
-func TestNativeImageCancelledRecoveryObservesAcceptedProcessBeforePublication(t *testing.T) {
+func TestImageAPIClientPublishesReferenceAndResolvedSettingsWithoutImageCopy(t *testing.T) {
 	f := newImageRenderFixture(t)
-	actions := filepath.Join(f.x.handler.root, "users", "user-1", "actions")
-	held := actions + "-held"
-	render := f.run
-	f.run = func(request *j.Object) (*j.Object, error) {
-		result, err := render(request)
-		if err == nil {
-			err = os.Rename(actions, held)
-		}
-		return result, err
-	}
-	if _, err := f.x.renderImage(t.Context(), f.job); err == nil {
-		t.Fatal("Missing job storage did not defer accepted image publication")
-	}
-	retained := len(f.physical)
-	if err := f.x.acknowledgeProviders(t.Context(), f.job); err != nil || retained == 0 || len(f.physical) != retained {
-		t.Fatal("Requeue acknowledged an accepted process before local repair", err, retained, len(f.physical))
-	}
-	if err := os.Rename(held, actions); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	result, err := f.x.renderImage(ctx, f.job)
-	if err != nil || objectValue(result).Get("ok") != true || f.processes != 1 {
-		t.Fatal("Cancellation discarded an accepted process result or repeated it", result, err, f.processes)
+	result := f.render(t)
+	if result.Get("ok") != true || f.submits != 1 || f.links != 1 || f.displays != 1 {
+		t.Fatal(result, f.submits, f.links, f.displays)
 	}
 	rows, err := f.x.handler.mediaRun(t.Context(), "user-1", "visible", nil)
-	if err != nil || len(rows.([]media.VisibleRecord)) != 1 {
-		t.Fatal("Accepted image was not published after repair", rows, err)
-	}
-	if err := f.x.acknowledgeProviders(t.Context(), f.job.Copy().Merge(j.New("status", "succeeded"))); err != nil || len(f.physical) != 0 {
-		t.Fatal("Terminal media publication did not release its process receipts", err, len(f.physical))
-	}
-}
-
-func TestNativeImageRenderPublishesOriginalInvocationAndFrozenMetadata(t *testing.T) {
-	f := newImageRenderFixture(t)
-	if _, err := f.x.handler.conversationState("mutation", j.New("command", "create", "directory", filepath.Join(f.x.handler.root, "users", "user-1", "chats"), "sessionId", "chat", "userId", "user-1", "name", "Original", "now", float64(1000))); err != nil {
-		t.Fatal(err)
-	}
-	origin, err := f.x.jobCall("user-1", "create", j.New("name", "generate_image", "callId", "native-call", "args", j.New("prompt", "Scene"), "owner", j.New("userId", "user-1", "runId", "media-library:request", "sessionId", "chat", "workspace", f.x.handler.root), "resources", []any{}, "dependencies", []any{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	objectValue(f.job.Get("owner")).Set("runId", objectValue(origin).Get("id"))
-	result := f.render(t)
-	if result.Get("ok") != true || f.processes != 1 || f.displays != 1 {
-		t.Fatal(string(j.Encode(result)), f.processes, f.displays)
+	row := rows.([]media.VisibleRecord)[0].Record
+	p := objectValue(orderedMedia(row["provenance"]))
+	settings := objectValue(p.Get("parameters"))
+	if p.Get("prompt") != "Resolved scene" || settings.Get("seed") != float64(42) || settings.Get("model") != "drawing.safetensors" || row["storageKey"] != nil || row["imageApp"] == nil {
+		t.Fatal(row)
 	}
-	value, err := f.x.handler.mediaRun(t.Context(), "user-1", "visible", nil)
+	entries, err := os.ReadDir(filepath.Join(f.x.handler.root, "users/user-1/assets"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := value.([]media.VisibleRecord)
-	if len(rows) != 1 {
-		t.Fatal(rows)
-	}
-	p := objectValue(orderedMedia(rows[0].Record["provenance"]))
-	hash, _ := mediaFingerprint(j.New("prompt", "Scene"))
-	params := objectValue(p.Get("parameters"))
-	if p.Get("invocation_id") != "media-library:request:native-call" || p.Get("request_sha256") != hash || p.Get("job_id") != objectValue(origin).Get("id") || p.Get("session_id") != "chat" || params.Get("seed") != float64(9) || objectValue(objectValue(params.Get("image_generation")).Get("parameters")).Get("seed") != float64(9) {
-		t.Fatal("Lost original invocation or frozen generation metadata", string(j.Encode(p)))
-	}
-	weights := j.New("models/checkpoint", j.New("sha256", "qualified", "size", float64(100)))
-	if !j.DeepEqual(params.Get("weights"), weights) || !j.DeepEqual(objectValue(objectValue(params.Get("image_generation")).Get("parameters")).Get("weights"), weights) {
-		t.Fatal("Effective weights were lost from the saved regeneration snapshot", string(j.Encode(p)))
-	}
-	// Re-read canonical JSON rather than relying on the publication cache's
-	// in-memory Go map type. Recovery must also work after Core replacement.
-	checkpoint, records := f.x.handler.media.Checkpoint(), f.x.handler.media.RecordObservations()
-	f.x.handler.media = media.NewOwner()
-	f.x.handler.media.Observe(checkpoint)
-	f.x.handler.media.ObserveRecords(records)
-	second := f.render(t)
-	if second.Get("ok") != true || objectValue(second.Get("data")).Get("asset_id") != objectValue(result.Get("data")).Get("asset_id") || f.processes != 1 || f.displays != 1 {
-		t.Fatal("Saved publication was not reused", string(j.Encode(second)), f.processes, f.displays)
-	}
-}
-
-func TestNativeImageRenderKeepsSavedMediaSuccessfulWhenPhoneIsOffline(t *testing.T) {
-	f := newImageRenderFixture(t)
-	f.displayError = "Offline"
-	result := f.render(t)
-	if result.Get("ok") != true || objectValue(objectValue(result.Get("data")).Get("display")).Get("ok") != false || !strings.Contains(stringValue(result.Get("text")), "Offline") || f.processes != 1 {
-		t.Fatal(string(j.Encode(result)), f.processes)
-	}
-}
-
-func TestNativeImageRenderRecoversAcceptedEditWithoutReadingOriginalSource(t *testing.T) {
-	f := newImageRenderFixture(t)
-	args := objectValue(f.job.Get("args"))
-	args.Merge(j.New("operation", "edit", "input_path", "/removed-original.png"))
-	directory := filepath.Join(f.x.handler.root, "users", "user-1", "image-renders", stringValue(f.job.Get("id")))
-	if err := os.MkdirAll(directory, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.x.jobCall("user-1", "saveCheckpoint", f.job.Get("id"), j.New("image-submission.json", j.New("started", "true", "input", j.New("input_path", "/retained-source.png")))); err != nil {
-		t.Fatal(err)
-	}
-	original := f.run
-	f.run = func(request *j.Object) (*j.Object, error) {
-		data, err := os.ReadFile(filepath.Join(directory, "request.json"))
-		if err != nil {
-			return nil, err
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".png") {
+			t.Fatal("Clara copied an app-owned image", entry.Name())
 		}
-		value, err := j.Decode(data)
-		if err != nil || objectValue(value).Get("input_path") != "/retained-source.png" {
-			t.Fatal("Lost frozen edit source", string(data), err)
-		}
-		return original(request)
 	}
-	if result := f.render(t); result.Get("ok") != true || f.processes != 1 {
-		t.Fatal(string(j.Encode(result)), f.processes)
+	// Canonical receipt recovery must also work while the service is unreachable.
+	f.upstream.Close()
+	if result, err := f.x.pollImage(t.Context(), f.job); err != nil || result.Get("ok") != true || f.submits != 1 || f.displays != 1 {
+		t.Fatal(result, err)
 	}
 }
-
-func TestNativeImageRenderPreservesDamagedAndMissingStartedExecution(t *testing.T) {
-	for _, started := range []any{"damaged", true} {
-		t.Run(string(j.Encode(started)), func(t *testing.T) {
-			f := newImageRenderFixture(t)
-			if _, err := f.x.jobCall("user-1", "saveCheckpoint", f.job.Get("id"), j.New("image-submission.json", j.New("started", started))); err != nil {
-				t.Fatal(err)
-			}
-			result := f.render(t)
-			if result.Get("ok") != false || objectValue(result.Get("data")).Get("outcomeUnknown") != true || f.processes != 0 {
-				t.Fatal(string(j.Encode(result)), f.processes)
-			}
-		})
-	}
-}
-
-func TestNativeImageRenderRejectsChangedSourceBeforeProviderDispatch(t *testing.T) {
+func TestImageAPIClientRecoversLostAcceptanceWithoutResubmission(t *testing.T) {
 	f := newImageRenderFixture(t)
+	f.status = "running"
+	f.loseReply = true
+	if result := f.render(t); objectValue(result.Get("data")).Get("pending") != true {
+		t.Fatal(result)
+	}
+	f.setStatus("succeeded")
+	result, err := f.x.pollImage(t.Context(), f.job)
+	if err != nil || result.Get("ok") != true || f.submits != 1 {
+		t.Fatal(result, err, f.submits)
+	}
+}
+func TestImageAPIClientObservesAcceptedEditWithoutOriginalSource(t *testing.T) {
+	f := newImageRenderFixture(t)
+	f.status = "running"
 	source := filepath.Join(t.TempDir(), "source.png")
 	pixels, _ := base64.StdEncoding.DecodeString(imageRenderPixels)
 	if err := os.WriteFile(source, pixels, 0600); err != nil {
 		t.Fatal(err)
 	}
-	objectValue(f.job.Get("args")).Merge(j.New("operation", "edit", "input_path", source, "source_sha256", "original-hash"))
-	_, err := f.x.renderImage(t.Context(), f.job)
-	if err == nil || !strings.Contains(err.Error(), "original source image has changed") || f.processes != 0 {
-		t.Fatal(err, f.processes)
+	objectValue(f.job.Get("args")).Merge(j.New("operation", "edit", "input_path", source))
+	if result := f.render(t); objectValue(result.Get("data")).Get("pending") != true || len(f.uploads) != 1 {
+		t.Fatal(result, len(f.uploads))
+	}
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	f.setStatus("succeeded")
+	result, err := f.x.pollImage(t.Context(), f.job)
+	if err != nil || result.Get("ok") != true || f.submits != 1 {
+		t.Fatal(result, err, f.submits)
 	}
 }
-
-func TestNativeImageRenderRejectsOversizedEditBeforeProviderDispatch(t *testing.T) {
+func TestImageAPIClientRejectsMismatchedRemoteRequest(t *testing.T) {
 	f := newImageRenderFixture(t)
-	source := filepath.Join(t.TempDir(), "source.png")
+	f.status = "running"
+	f.render(t)
+	f.mu.Lock()
+	objectValue(f.rows[stringValue(f.job.Get("id"))].Get("request")).Set("prompt", "Different request")
+	f.mu.Unlock()
+	if result, err := f.x.pollImage(t.Context(), f.job); err == nil || result != nil || f.links != 0 {
+		t.Fatal("Wrong request image was published", result, err)
+	}
+}
+func TestImageAPIClientPreservesDamagedCheckpoint(t *testing.T) {
+	f := newImageRenderFixture(t)
+	if _, err := f.x.jobCall("user-1", "saveCheckpoint", f.job.Get("id"), j.New("image-submission.json", j.New("started", true))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.x.renderImage(t.Context(), f.job); err == nil || f.submits != 0 {
+		t.Fatal("Damaged accepted work was replaced", err, f.submits)
+	}
+}
+func TestImageAPIClientKeepsSuccessfulImageWhenPhoneOffline(t *testing.T) {
+	f := newImageRenderFixture(t)
+	f.displayError = "Offline"
+	result := f.render(t)
+	if result.Get("ok") != true || objectValue(objectValue(result.Get("data")).Get("display")).Get("ok") != false || !strings.Contains(stringValue(result.Get("text")), "Offline") {
+		t.Fatal(result)
+	}
+}
+func TestImageAPIClientRejectsOversizedEditBeforeSubmission(t *testing.T) {
+	f := newImageRenderFixture(t)
+	source := filepath.Join(t.TempDir(), "large.png")
 	file, err := os.Create(source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Truncate(33 * 1024 * 1024); err != nil {
+	if err := file.Truncate(33 << 20); err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Close(); err != nil {
-		t.Fatal(err)
-	}
+	file.Close()
 	objectValue(f.job.Get("args")).Merge(j.New("operation", "edit", "input_path", source))
-	if _, err := f.x.renderImage(t.Context(), f.job); err == nil || !strings.Contains(err.Error(), "32 MiB") || f.processes != 0 {
-		t.Fatal("Oversized source reached the provider", err, f.processes)
+	if _, err := f.x.renderImage(t.Context(), f.job); err == nil || !strings.Contains(err.Error(), "32 MiB") || f.submits != 0 {
+		t.Fatal(err, f.submits)
 	}
 }
 
-func TestNativeImageRenderFreezesExactlyOneEditSourceAndSettings(t *testing.T) {
+func TestImageAPIClientEditsAppOwnedOutputWithoutPixelTransfer(t *testing.T) {
 	f := newImageRenderFixture(t)
-	source := filepath.Join(t.TempDir(), "source.png")
-	pixels, _ := base64.StdEncoding.DecodeString(imageRenderPixels)
-	if err := os.WriteFile(source, pixels, 0600); err != nil {
-		t.Fatal(err)
-	}
-	objectValue(f.job.Get("args")).Merge(j.New("operation", "edit", "input_path", source))
-	original := f.run
-	f.run = func(request *j.Object) (*j.Object, error) {
-		data, err := os.ReadFile(filepath.Join(stringValue(request.Get("cwd")), "request.json"))
-		if err != nil {
-			return nil, err
-		}
-		value, err := j.Decode(data)
-		settings := objectValue(value)
-		frozen := stringValue(settings.Get("input_path"))
-		if err != nil || frozen == "" || frozen == source || settings.Has("input_paths") || !j.DeepEqual(settings.Get("adapters"), objectValue(objectValue(f.job.Get("args")).Get("settings")).Get("adapters")) {
-			t.Fatal("Edit lost its single frozen source or exact adapter settings", string(data), err)
-		}
-		copied, err := os.ReadFile(frozen)
-		if err != nil || string(copied) != string(pixels) {
-			t.Fatal("Frozen edit source differs from the observed original", err)
-		}
-		return original(request)
-	}
-	if result := f.render(t); result.Get("ok") != true || f.processes != 1 {
-		t.Fatal(result, f.processes)
-	}
-}
-
-func TestNativeImageRenderDoesNotDispatchFreshCancelledRequest(t *testing.T) {
-	f := newImageRenderFixture(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := f.x.renderImage(ctx, f.job); err == nil || f.processes != 0 {
-		t.Fatal("Fresh cancelled image dispatched a provider", err, f.processes)
-	}
-}
-
-func TestNativeImageRenderPreservesUncertainProviderReceipt(t *testing.T) {
-	f := newImageRenderFixture(t)
-	f.run = func(*j.Object) (*j.Object, error) {
-		code := 3
-		return wireObject(process.Result{ExitCode: &code, StderrBytes: []byte("Inspect existing job")}), nil
-	}
 	result := f.render(t)
-	if result.Get("ok") != false || objectValue(result.Get("data")).Get("outcomeUnknown") != true || f.processes != 1 || f.displays != 0 {
-		t.Fatal(string(j.Encode(result)), f.processes, f.displays)
-	}
-	_, err := f.x.handler.mediaRun(t.Context(), "user-1", "asset", media.Record{"id": f.job.Get("id")})
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	source := stringValue(objectValue(result.Get("data")).Get("asset_id"))
+	profile, err := f.x.profile("user-1")
+	if err != nil {
 		t.Fatal(err)
 	}
-}
-
-func TestNativeImageRenderRepairsPublicationWithoutRepeatingCompletedPipeline(t *testing.T) {
-	f := newImageRenderFixture(t)
-	h := f.x.handler
-	assets := filepath.Join(h.root, "users", "user-1", "assets")
-	pixels, _ := base64.StdEncoding.DecodeString(imageRenderPixels)
-	if _, err := h.media.Publish(assets, strings.NewReader(string(pixels)), media.Record{"id": "existing", "filename": "existing.png", "mimeType": "image/png"}, 1000); err != nil {
+	next := f.job.Copy()
+	next.Del("id")
+	next.Set("callId", "edit-owned")
+	next.Set("args", j.New("operation", "edit", "prompt", "Make the vase blue", "input_path", source))
+	f.job, err = profile.Enqueue(next)
+	if err != nil {
 		t.Fatal(err)
 	}
-	original := f.run
-	f.run = func(request *j.Object) (*j.Object, error) {
-		result, err := original(request)
-		if err == nil {
-			err = os.Rename(assets, assets+".offline")
-		}
-		return result, err
-	}
-	_, err := f.x.renderImage(t.Context(), f.job)
-	var unavailable *conversations.JobStorageError
-	if !errors.As(err, &unavailable) || f.processes != 1 || f.displays != 0 {
-		t.Fatal("Lost publication recovery or repeated provider", err, f.processes, f.displays)
-	}
-	checkpoint, err := f.x.jobCall("user-1", "readCheckpoint", f.job.Get("id"), "image-submission.json")
-	if err != nil || objectValue(checkpoint).Get("result") == nil {
-		t.Fatal("Provider result not durable before publication", checkpoint, err)
-	}
-	if err := os.Rename(assets+".offline", assets); err != nil {
-		t.Fatal(err)
-	}
-	result := f.render(t)
-	if result.Get("ok") != true || f.processes != 1 || f.displays != 1 {
-		t.Fatal("Publication repair repeated generation", string(j.Encode(result)), f.processes, f.displays)
+	if result := f.render(t); result.Get("ok") != true || f.referenceAliases != 1 || f.uploadCalls != 0 || f.imageReads != 0 {
+		t.Fatal("App-owned editing transferred pixels", result, f.referenceAliases, f.uploadCalls, f.imageReads)
 	}
 }

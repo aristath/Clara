@@ -27,29 +27,50 @@ func RegenerationInput(mime string, provenance Record) (Record, error) {
 	}
 	tool := text(provenance["tool"])
 	if strings.HasPrefix(mime, "image/") && (tool == "generate_image" || tool == "edit_image") {
-		if message, ok := p["image_generation_error"].(string); ok {
-			return nil, errors.New(message)
+		prompt := text(provenance["prompt"])
+		if prompt == "" {
+			prompt = text(p["prompt"])
 		}
-		generation := object(p["image_generation"])
-		settings := object(generation["settings"])
-		model, modelOK := p["model_id"].(string)
-		if !truth(generation["pipeline"]) || settings == nil || !modelOK || settings["model_id"] != model {
-			return nil, errors.New("Saved image pipeline or model is unavailable; migrate or repair its retained generation record")
+		if trim(prompt) == "" {
+			return nil, errors.New("The original image prompt is unavailable")
 		}
 		key := "prompt"
 		if tool == "edit_image" {
 			key = "instruction"
 		}
-		prompt, ok := p[key].(string)
-		if !ok || trim(prompt) == "" {
-			return nil, errors.New("The original generation prompt is unavailable")
+		args := Record{key: prompt}
+		if id := text(p["image_app_job"]); id != "" {
+			args["image_app_job"] = id
+		} else {
+			model := text(p["model_id"])
+			if model == "" {
+				return nil, errors.New("The saved image model is unavailable")
+			}
+			args["model"] = model
+			args["seed"] = -1
+			for _, key := range []string{"width", "height", "steps", "guidance", "negative_prompt", "sampler", "scheduler", "reid_strength"} {
+				if value, present := p[key]; present {
+					args[key] = cloneValue(value)
+				}
+			}
+			if raw, present := p["adapters"]; present {
+				choices := []any{}
+				for _, value := range list(raw) {
+					adapter := object(value)
+					if text(adapter["id"]) == "" {
+						return nil, errors.New("The saved image adapter selection needs repair")
+					}
+					choices = append(choices, Record{"id": adapter["id"], "strength": adapter["strength"]})
+				}
+				args["adapters"] = choices
+			}
 		}
-		if tool == "edit_image" && trim(text(p["input_path"])) == "" {
-			return nil, errors.New("The source image is unavailable")
-		}
-		args := Record{"model": model, key: prompt, "image_generation": cloneRecord(generation)}
 		if tool == "edit_image" {
-			args["input_path"] = p["input_path"]
+			source := text(p["input_path"])
+			if source == "" {
+				return nil, errors.New("The source image is unavailable")
+			}
+			args["input_path"] = source
 		}
 		return Record{"name": tool, "args": args}, nil
 	}

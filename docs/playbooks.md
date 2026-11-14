@@ -505,20 +505,12 @@ there is no further work.
 
 ### Image workflow helpers
 
-`imageSource(input_path)` resolves one owned asset or local image and returns its
-path and dimensions. The image playbook uses this
-to choose edit dimensions. Source bytes remain in Core.
-
-`renderImage(request)` is private to `generate-clara-image`. Its request contains
-`pipeline` (frozen script sources and the render entrypoint), `settings` (opaque
-pipeline inputs), operation, prompt, model ID, optional source path, filename,
-alt text, and provenance parameters. Core dispatches the existing
-durable render job, executes the configured script, verifies its returned image,
-stores the asset, and returns its structured tool result. Pipeline scripts own
-backend submission, receipts, and recovery; Core retains their result in the
-existing image-submission checkpoint. A pipeline may declare a `snapshot` entrypoint to keep only selected definitions before its prepared request is checkpointed; it receives `OPERATION=snapshot` and a `REQUEST_FILE` JSON path and returns its frozen sources. Completed output survives asset-storage
-failure without another generation. Both helpers enforce the caller's image
-permissions. See [image pipelines](images.md) for the script contract.
+`imageSource(input_path)` inspects an authorized owned image or local source.
+`renderImage(request)` is private to `generate-clara-image`: it accepts explicit
+tool arguments, delegates to the standalone image application's API, and returns
+the durable attachment result. The app owns resolution, execution, recovery,
+and authoritative files. Clara retains permissions and attachment delivery.
+See [image generation](images.md) for configuration, ownership and cancellation.
 
 ### `magi(file, options)`
 

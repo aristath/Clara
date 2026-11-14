@@ -61,7 +61,7 @@ func TestSystemContextGathersNativeSourcesAndOnlyRequestsVisibleProviders(t *tes
 	if _, err := h.soundQuery(t.Context(), "user-1", j.New("op", "publish", "plan", prepared)); err != nil {
 		t.Fatal(err)
 	}
-	contextImageRecipe(t, root)
+	contextImageService(t, root)
 	if err := os.WriteFile(filepath.Join(root, "CONTEXT.md"), []byte("{{IS_CHAT}} {{SPEECH_AVAILABLE}} {{SOUND_CATALOG}} {{IMAGE_MODELS}} {{IMAGE_STYLE_PRESETS}} {{#RUNTIME_CONTEXT}}{{ROOM}}{{/RUNTIME_CONTEXT}}{{CHAT_MESSAGES}}"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestBriefRuntimePresenceKeepsFiveLatestStates(t *testing.T) {
 	}
 }
 
-func TestDamagedImageRecipeDoesNotBlockContext(t *testing.T) {
+func TestUnavailableImageApplicationDoesNotBlockContext(t *testing.T) {
 	root := t.TempDir()
 	app, err := filepath.Abs("../../..")
 	if err != nil {
@@ -235,33 +235,11 @@ func TestDamagedImageRecipeDoesNotBlockContext(t *testing.T) {
 		return nil, nil
 	})
 	defer h.Close()
-	contextImageRecipe(t, root)
-	if err := os.WriteFile(filepath.Join(root, "playbooks/generate-clara-image/recipe.json"), []byte("damaged"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.WriteFile(filepath.Join(root, "CONTEXT.md"), []byte("Keep working. {{#IMAGE_MODELS}}{{IMAGE_MODELS}}{{/IMAGE_MODELS}}{{CHAT_MESSAGES}}"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := h.systemContext(context.Background(), "user-1", j.New("kind", "tool", "visibleTools", []any{"generate_image"}))
 	if err != nil || objectValue(snapshot.Get("values")).Get("IMAGE_MODELS") != nil {
 		t.Fatal(snapshot, err)
-	}
-}
-
-func contextImageRecipe(t *testing.T, root string) {
-	t.Helper()
-	directory := filepath.Join(root, "playbooks/generate-clara-image")
-	if err := os.MkdirAll(directory, 0700); err != nil {
-		t.Fatal(err)
-	}
-	for name, text := range map[string]string{
-		"playbook.js":  "// Controlled editable image recipe.",
-		"recipe.json":  `{"default_model":"fixture","models":{"fixture":{"name":"Fixture","pipeline":"drawing"}},"pipelines":{"drawing":{"config":"drawing.json","prepare":"prepare.sh","render":"render.sh","files":[]}}}`,
-		"drawing.json": `{"operations":["generate"],"defaults":{},"fields":[{"key":"presets","catalog":"presets.json"}],"properties":{"generate":{"presets":{"type":"array","items":{"type":"object"}}}}}`,
-		"presets.json": `[{"id":"watercolor","name":"Soft watercolor style","kind":"style"}]`,
-	} {
-		if err := os.WriteFile(filepath.Join(directory, name), []byte(text), 0600); err != nil {
-			t.Fatal(err)
-		}
 	}
 }

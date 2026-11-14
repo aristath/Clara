@@ -70,8 +70,8 @@ func TestNativeGenerationDeduplicationReusesPublishedOutputWithoutEnqueue(t *tes
 		t.Fatal(err)
 	}
 	view, err := f.x.dispatchGeneration(context.Background(), "user-1", "generate_image", args, "request")
-	if err != nil || view.Get("id") != "original-job" || !j.DeepEqual(view.Get("assetIds"), []any{"original-output"}) || f.processes != 0 {
-		t.Fatal(view, err, f.processes)
+	if err != nil || view.Get("id") != "original-job" || !j.DeepEqual(view.Get("assetIds"), []any{"original-output"}) || f.submits != 0 {
+		t.Fatal(view, err, f.submits)
 	}
 	args.Set("prompt", "Different prompt")
 	if _, err := f.x.dispatchGeneration(context.Background(), "user-1", "generate_image", args, "request"); err == nil || err.Error() != "Request ID already used for different generation options" {

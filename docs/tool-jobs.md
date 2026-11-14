@@ -98,7 +98,7 @@ preserves accepted output and newer edits without repeating the action. See the
 
 Use [storage](storage.md), [tools](tools.md), and [chat](chat.md) for ownership,
 discovery, and transcript contracts. Backend-specific cancellation and cleanup limits still apply; see
-[images](images.md#failures-and-cancellation) and [videos](videos.md#runtime-and-provenance).
+[images](images.md#acceptance-recovery-and-cancellation) and [videos](videos.md#runtime-and-provenance).
 
 ### Exact follow-up calls for Clara
 

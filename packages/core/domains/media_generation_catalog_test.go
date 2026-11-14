@@ -1,100 +1,55 @@
 package domains
 
 import (
+	j "github.com/aristath/go-storage/jsonvalue"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-
-	"strings"
 	"testing"
-
-	process "github.com/aristath/go-process-runtime"
-	j "github.com/aristath/go-storage/jsonvalue"
 )
 
-func TestNativeGenerationCatalogRunsObservedReadinessThroughExistingProcessOwner(t *testing.T) {
-	for _, available := range []bool{true, false} {
-		t.Run(map[bool]string{true: "ready", false: "missing-weights"}[available], func(t *testing.T) {
-			f := newVideoRenderFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("Catalog submitted video work") })
-			h := f.x.handler
-			books := filepath.Join(h.appRoot, "data/playbooks")
-			if err := os.Remove(books); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.CopyFS(books, os.DirFS(filepath.Join(contextApp(t), "data/playbooks"))); err != nil {
-				t.Fatal(err)
-			}
-			f.run = func(request *j.Object) (*j.Object, error) {
-				env := objectValue(request.Get("env"))
-				if env.Get("OPERATION") != "describe" || !strings.Contains(stringValue(env.Get("IMAGE_MODELS")), `"krea"`) || request.Get("timeoutMs") != float64(4000) {
-					t.Error("Readiness request lost frozen models or deadline", string(j.Encode(request)))
-				}
-				code := 0
-				result := process.Result{ExitCode: &code, StdoutBytes: []byte(`{"krea":true}`)}
-				if !available {
-					code = 1
-					result.StderrBytes = []byte("Missing weights")
-				}
-				return wireObject(result), nil
-			}
-
-			response := httptest.NewRecorder()
-			if !h.Serve(response, httptest.NewRequest("GET", "/api/media-generations?catalog=1", nil).WithContext(t.Context()), "user-1", false) || response.Code != 200 || f.processes != 1 || f.displays != 0 || len(f.physical) != 0 {
-				t.Fatal("Catalog bypassed native readiness or leaked its completed receipt", response.Code, response.Body.String(), f.processes, f.displays, len(f.physical))
-			}
-			value, err := j.Decode(response.Body.Bytes())
-			if err != nil {
-				t.Fatal(err)
-			}
-			catalog := objectValue(value)
-			if len(values(catalog.Get("models"))) != 8 {
-				t.Fatal("Missing healthy generation models", len(values(catalog.Get("models"))))
-			}
-			image := objectValue(values(catalog.Get("models"))[0])
-			if available && image.Get("available") != true || !available && image.Get("available") != nil {
-				t.Fatal("Readiness became an authoritative wrong availability", string(j.Encode(image)))
-			}
-			if !available && !strings.Contains(string(j.Encode(catalog.Get("warnings"))), "Missing weights") {
-				t.Fatal("Missing readiness repair warning", string(j.Encode(catalog)))
-			}
-		})
-	}
+func controlledImageCapabilities() *j.Object {
+	return j.New("defaultModel", "fixture", "models", []any{j.New("id", "fixture", "name", "Fixture", "available", true, "defaults", j.New("width", 1024), "defaultPresets", []any{}, "presets", []any{j.New("id", "watercolor", "name", "Soft watercolor style", "kind", "style")}, "fields", []any{j.New("key", "width", "label", "Width", "type", "integer", "min", 64, "max", 4096, "step", 32)}, "references", j.New("images", 1, "total", 1))}, "warnings", []any{})
 }
-
-func TestNativeImageAvailabilityIsolatesBrokenPipelineAndKeepsOthers(t *testing.T) {
-	f := newVideoRenderFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("Image readiness submitted video work") })
-	h := f.x.handler
-	books := filepath.Join(h.appRoot, "data/playbooks")
-	if err := os.Remove(books); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.CopyFS(books, os.DirFS(filepath.Join(contextApp(t), "data/playbooks"))); err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := h.imageRecipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	pipelines := objectValue(catalog.Get("pipelines"))
-	broken := objectValue(pipelines.Get("krea2"))
-	broken.Set("describe", "bad.sh")
-	pipelines.Set("healthy", broken.Copy().Merge(j.New("describe", "ready.sh")))
-	f.run = func(request *j.Object) (*j.Object, error) {
-		code := 0
-		result := process.Result{ExitCode: &code, StdoutBytes: []byte(`{"other":true}`)}
-		if f.processes == 1 {
-			code = 1
-			result.StderrBytes = []byte("Broken readiness script")
+func contextImageService(t *testing.T, root string) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/capabilities" || r.Header.Get("Authorization") != "Bearer controlled-token" {
+			t.Errorf("Unexpected image capability request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(400)
+			return
 		}
-		return wireObject(result), nil
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(j.Encode(controlledImageCapabilities()))
+	}))
+	t.Cleanup(server.Close)
+	configureImageClient(t, root, server.URL)
+}
+func TestGenerationCatalogUsesAppControlsAndKeepsVideoDuringImageOutage(t *testing.T) {
+	f := newVideoRenderFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health" || r.Method != "GET" {
+			t.Errorf("Catalog submitted work: %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"models":{"minimax-h3":{"ready":true},"wan-remix":{"ready":true}}}`))
+	})
+	h := f.x.handler
+	contextImageService(t, h.root)
+	catalog, err := h.generationCatalog(t.Context(), "user-1", j.New())
+	if err != nil || len(values(catalog.Get("models"))) != 3 || f.submits != 0 {
+		t.Fatal(catalog, err, f.submits)
 	}
-	ready, err := f.x.imageAvailability(t.Context(), "user-1", j.New("callId", "isolate-readiness"), catalog)
-	if err != nil || !j.DeepEqual(ready, j.New("other", true)) || f.processes != 2 || len(f.physical) != 0 {
-		t.Fatal("One failed pipeline hid healthy readiness", ready, err, f.processes, len(f.physical))
+	image := objectValue(values(catalog.Get("models"))[0])
+	if image.Get("id") != "fixture" || image.Get("available") != true || objectValue(values(image.Get("fields"))[0]).Get("key") != "width" {
+		t.Fatal(image)
 	}
-	warnings := values(catalog.Get("warnings"))
-	if len(warnings) != 1 || !strings.Contains(stringValue(warnings[0]), "krea2 availability could not be checked: Broken readiness script") {
-		t.Fatal(warnings)
+	configureImageClient(t, h.root, "http://127.0.0.1:1")
+	catalog, err = h.generationCatalog(t.Context(), "user-1", j.New())
+	if err != nil || len(values(catalog.Get("models"))) != 2 || len(values(catalog.Get("warnings"))) == 0 || f.submits != 0 {
+		t.Fatal("Image outage disabled video or started a renderer", catalog, err)
+	}
+	// Describing native tools must not depend on an available image service.
+	definition, err := toolInvocationResult(h.toolRegistry(j.New("op", "definition", "name", "generate_image", "user", "user-1")))
+	if err != nil || toolProperties(objectValue(definition)).Get("prompt") == nil {
+		t.Fatal(definition, err)
 	}
 }
