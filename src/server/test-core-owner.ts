@@ -54,7 +54,10 @@ export function fixtureEffect<T>(action: string, args?: unknown, user = "user-1"
 }
 
 /** The retained native process survives actual Core loss in browser tests. */
-export async function startCoreTestOwner(nativeRoot: string) {
+export async function startCoreTestOwner(
+	nativeRoot: string,
+	options: { cwd: string; env: NodeJS.ProcessEnv; observationRelay: boolean },
+) {
 	const directory = mkdtempSync(join(tmpdir(), "clara-core-owner-fixture-"))
 	const socketPath = join(nativeRoot, "execution.sock"),
 		effectSocket = join(directory, "effects.sock")
@@ -86,16 +89,22 @@ export async function startCoreTestOwner(nativeRoot: string) {
 	})
 	let diagnostic = ""
 	const child = spawn(
-		resolve(".bin/core-test-owner"),
-		["--socket", socketPath, "--leaves", effectSocket, "--root", nativeRoot],
-		{ stdio: ["pipe", "pipe", "pipe"] },
+		resolve(options.observationRelay ? ".bin/core-test-owner" : ".bin/core"),
+		options.observationRelay
+			? ["--socket", socketPath, "--leaves", effectSocket, "--root", nativeRoot]
+			: ["--execution-provider"],
+		{ cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] },
 	)
 	const fixture = {
+		get pid() {
+			return child.pid
+		},
 		effects<T>(this: void, action: string, args?: unknown, user = "user-1") {
 			return fixtureRequest<T>(socketPath, "/_clara/effects", { action, userId: user, args })
 		},
 		async observeCore(pid: number) {
-			await fixtureRequest(socketPath, "/_clara/effects", { op: "_test_observer", pid })
+			if (options.observationRelay)
+				await fixtureRequest(socketPath, "/_clara/effects", { op: "_test_observer", pid })
 		},
 		async close() {
 			if (child.exitCode === null && child.signalCode === null) {
@@ -103,10 +112,11 @@ export async function startCoreTestOwner(nativeRoot: string) {
 				child.kill("SIGTERM")
 				await exited
 			}
-			await new Promise<void>((resolve, reject) => {
-				effects.close((error) => (error ? reject(error) : resolve()))
-				effects.closeAllConnections()
-			})
+			if (effects.listening)
+				await new Promise<void>((resolve, reject) => {
+					effects.close((error) => (error ? reject(error) : resolve()))
+					effects.closeAllConnections()
+				})
 			if (current === fixture) current = undefined
 			rmSync(directory, { recursive: true, force: true })
 			if (child.exitCode !== 0) throw new Error(`Native fixture did not drain cleanly: ${diagnostic}`)
@@ -126,6 +136,10 @@ export async function startCoreTestOwner(nativeRoot: string) {
 			})
 			child.stderr.on("data", (data: Buffer) => {
 				diagnostic = (diagnostic + data.toString()).slice(-20000)
+				if (!options.observationRelay && diagnostic.includes("Clara native execution owner listening")) {
+					clearTimeout(timer)
+					resolve()
+				}
 			})
 			child.stdout.on("data", (data: Buffer) => {
 				output = (output + data.toString()).slice(-2000)
@@ -135,10 +149,11 @@ export async function startCoreTestOwner(nativeRoot: string) {
 				}
 			})
 		})
-		await new Promise<void>((resolve, reject) => {
-			effects.once("error", reject)
-			effects.listen(effectSocket, resolve)
-		})
+		if (options.observationRelay)
+			await new Promise<void>((resolve, reject) => {
+				effects.once("error", reject)
+				effects.listen(effectSocket, resolve)
+			})
 		current = fixture
 		return fixture
 	} catch (error) {

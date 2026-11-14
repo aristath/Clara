@@ -12,20 +12,19 @@ export async function openTestSockets(server: Server) {
 
 export function serve(
 	claraDirectory: string,
-	options: { port?: number; hostname?: string; wrapperFileFixture?: string },
+	options: { port?: number; hostname?: string; wrapperFileFixture?: string; observationRelay?: boolean },
 	listener?: (info: { address: string; family: string; port: number }) => void,
-	controlledClock = false,
 ): Server {
 	// The handle supplies familiar fixture cleanup/events; it opens no Node listener.
 	const server = createServer()
 	let front: Awaited<ReturnType<typeof startTestGoHost>> | undefined
 	const ready = (async () => {
 		front = await startTestGoHost(claraDirectory, {
-			controlledClock,
-			controlledSockets: true,
+			browserControls: true,
 			port: options.port,
 			defaultUserId: runtime.server.defaultUserId,
 			wrapperFileFixture: options.wrapperFileFixture,
+			observationRelay: options.observationRelay,
 		})
 		fronts.set(server, front)
 		listener?.({ address: "127.0.0.1", family: "IPv4", port: Number(new URL(front.url).port) })

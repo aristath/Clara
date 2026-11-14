@@ -12,7 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs"
 import { networkInterfaces, tmpdir } from "node:os"
-import { basename, dirname, join, resolve, relative, isAbsolute } from "node:path"
+import { basename, delimiter, dirname, join, resolve, relative, isAbsolute } from "node:path"
 import type runtimeConfig from "../../data/runtime.json"
 
 const appRoot = () => resolve(import.meta.dirname, "../..")
@@ -33,8 +33,8 @@ export async function startTestGoHost(
 	claraDirectory: string,
 	options: {
 		wrapperFileFixture?: string
-		controlledClock?: boolean
-		controlledSockets?: boolean
+		browserControls?: boolean
+		observationRelay?: boolean
 		port?: number
 		defaultUserId?: string
 		services?: { videoBaseUrl: string; inferenceGpuReleaseUrl?: string }
@@ -63,6 +63,18 @@ export async function startTestGoHost(
 	}
 	try {
 		const home = dirname(claraDirectory)
+		// Browser tooling keeps its own environment. Native roles and their
+		// children get only the programs these fixtures actually exercise.
+		const programs = join(directory, "programs")
+		mkdirSync(programs)
+		for (const name of ["bash", "sh", "cat", "grep", "readlink", "stty", "tty", "python3", "ffmpeg", "ffprobe"]) {
+			const path = process.env.PATH?.split(delimiter)
+				.map((directory) => join(directory, name))
+				.find(existsSync)
+			if (path) symlinkSync(realpathSync(path), join(programs, name))
+		}
+		const environment = { ...process.env, HOME: home, PATH: programs }
+		writeFileSync(join(home, ".bash_profile"), `export PATH='${programs.replaceAll("'", "'\\''")}'\n`)
 		mkdirSync(join(claraDirectory, "shared"), { recursive: true })
 		try {
 			writeFileSync(
@@ -112,10 +124,8 @@ export async function startTestGoHost(
 		writeFileSync(join(directory, "data/cooking.json"), JSON.stringify(cooking))
 		if (options.wrapperFileFixture)
 			writeFileSync(join(directory, "wrapper-file-fixture.html"), options.wrapperFileFixture)
-		const controlledClock = options.controlledClock === true || options.controlledSockets === true
+		const controlledClock = options.browserControls === true
 		let port = options.port ?? 0
-		execution = await startCoreTestOwner(claraDirectory)
-		const executor = execution
 		const remote = Object.values(networkInterfaces())
 			.flat()
 			.find((address) => address?.family === "IPv4" && !address.internal)?.address
@@ -133,13 +143,18 @@ export async function startTestGoHost(
 					},
 				}),
 			)
+			execution ??= await startCoreTestOwner(claraDirectory, {
+				cwd: directory,
+				env: environment,
+				observationRelay: options.observationRelay === true,
+			})
 			child = spawn(
 				resolve(controlledClock ? ".bin/core-test-host" : ".bin/core"),
 				controlledClock ? ["-test.run=^TestCoreClockHost$", "--", "--clock-host"] : [],
 				{
 					cwd: directory,
 					// Give only the fixture child its disposable home; the parent is unchanged.
-					env: { ...process.env, HOME: home },
+					env: environment,
 					stdio: ["ignore", "ignore", "pipe"],
 				},
 			)
@@ -163,18 +178,21 @@ export async function startTestGoHost(
 					}
 				})
 			})
-			await executor.observeCore(child.pid!)
+			await execution.observeCore(child.pid!)
 		}
 
 		await launch()
 		return {
-			effects: executor.effects,
+			effects: execution!.effects,
 			// Raw test inspection only. Public APIs own writes and their recovery.
 			domain<T>(input: Record<string, unknown>) {
 				return fixtureRequest<T>(join(claraDirectory, "core.sock"), "/_clara/domains", input)
 			},
 			get pid() {
 				return child.pid
+			},
+			get executionPid() {
+				return execution!.pid
 			},
 			get url() {
 				return `http://127.0.0.1:${port}`

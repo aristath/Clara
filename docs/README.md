@@ -59,6 +59,7 @@ current feature guide and inspect the actual operation's result.
 - [Native operational entry points](go-operations-handoff.md)
 - [Native bridge retirement](go-bridge-retirement-handoff.md)
 - [Native production build and startup](go-production-build-handoff.md)
+- [Native application coverage](go-native-coverage-handoff.md)
 - [Go migration inventory](go-migration-inventory.md) — remaining TS/Node files, execution entries, native owners and milestone assignments.
 - [Current test policy](development.md#test-isolation) — behavioral tests, controlled providers, and verification.
 - [Development](development.md) — builds, checks, tests, and Android workflow.

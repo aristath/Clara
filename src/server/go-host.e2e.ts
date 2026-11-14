@@ -58,7 +58,7 @@ beforeAll(async () => {
 		"file",
 		[{ id: "e2e-model", context: 262144 }],
 	)
-	front = await startTestGoHost(directory)
+	front = await startTestGoHost(directory, { observationRelay: true })
 	browser = await chromium.launch({ headless: true })
 	context = await browser.newContext({ baseURL: front.url, viewport: { width: 390, height: 844 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
@@ -95,7 +95,10 @@ it("serves the shipped browser, completes a real chat/tool loop, and reconnects 
 	const page = await context.newPage()
 	let sockets = 0
 	page.on("websocket", (socket) => {
-		if (socket.url().includes("/api/live/ws")) sockets++
+		if (socket.url().includes("/api/live/ws"))
+			socket.on("framereceived", ({ payload }) => {
+				if ((JSON.parse(String(payload)) as { type?: string }).type === "hello") sockets++
+			})
 	})
 	await page.goto(`/app/chat?session=${session.id}`)
 	const composer = page.getByLabel("Message", { exact: true })

@@ -21,7 +21,11 @@ export async function nativeFixture({ coreBaseUrl = "http://127.0.0.1:1" } = {})
 			coreBaseUrl,
 		}),
 	)
-	const server = spawn(join(dir, "ui"), [], { cwd: dir, stdio: "ignore" }),
+	const server = spawn(join(dir, "ui"), [], {
+			cwd: dir,
+			env: { ...process.env, HOME: dir, PATH: dir },
+			stdio: "ignore",
+		}),
 		browser = await chromium.launch({ headless: true })
 
 	for (let i = 0; i < 50; i++) {

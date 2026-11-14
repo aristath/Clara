@@ -96,7 +96,9 @@ beforeAll(async () => {
 	const { serve } = await import("./test-server")
 
 	const port = await new Promise<number>((resolve) => {
-		server = serve(claraDir, { port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+		server = serve(claraDir, { port: 0, hostname: "127.0.0.1", observationRelay: true }, (info) =>
+			resolve(info.port),
+		)
 	})
 	baseURL = `http://127.0.0.1:${port}`
 	browser = await chromium.launch({ headless: true })

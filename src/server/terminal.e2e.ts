@@ -139,10 +139,11 @@ it("keeps a real native PTY through page navigation, theme, hide, resize and ind
 		.toBe(true)
 	await expect.poll(() => resizedRows).toBeGreaterThan(3)
 	await command(
-		"export NATIVE_SESSION=kept; cd /tmp; test -t 0 && printf '\\nNATIVE_TTY_OK\\n'; tty; printf '\\nNATIVE_PID=%s\\n' \"$$\"; printf 'NATIVE_SIZE='; stty size",
+		"export NATIVE_SESSION=kept; cd /tmp; test -t 0 && printf '\\nNATIVE_TTY_OK\\n'; tty; printf '\\nNATIVE_PID=%s\\n' \"$$\"; printf 'NATIVE_SIZE='; stty size; nodeStatus=absent; if command -v node >/dev/null 2>&1 || command -v npm >/dev/null 2>&1; then nodeStatus=present; fi; printf '\\nNATIVE_NODE_STATUS=%s\\n' \"$nodeStatus\"",
 	)
 	await expect.poll(text).toMatch(/NATIVE_PID=\d+/)
 	await expect.poll(text).toMatch(/NATIVE_SIZE=\d+ \d+/)
+	await expect.poll(text).toContain("NATIVE_NODE_STATUS=absent")
 	let output = (await text())!
 	expect(output).toContain("NATIVE_TTY_OK")
 	expect(output).toContain("/dev/pts/")

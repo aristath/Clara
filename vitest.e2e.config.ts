@@ -1,7 +1,7 @@
 import { defineConfig, mergeConfig } from "vitest/config"
 import viteConfig from "./vite.config"
 
-// Real browser end-to-end tests (Playwright + in-process server). Kept out of the
+// Real browser end-to-end tests (Playwright + disposable Go processes). Kept out of the
 // default `vitest run` (which only picks up *.test.ts / *.spec.ts) because they boot
 // a browser and an HTTP server. Run with `npm run test:e2e`.
 export default mergeConfig(

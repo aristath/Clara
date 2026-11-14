@@ -29,6 +29,7 @@ func (f firebaseTestTransport) RoundTrip(q *http.Request) (*http.Response, error
 	return http.DefaultTransport.RoundTrip(request)
 }
 func TestFirebaseAuthenticatesCachesTokenAndRetriesUnavailable(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	for _, failure := range []string{"unavailable", "lost-reply"} {
 		t.Run(failure, func(t *testing.T) {
 			root := t.TempDir()

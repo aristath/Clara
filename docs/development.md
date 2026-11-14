@@ -152,6 +152,12 @@ SHAs; a historical passing suite is not a current release check.
 
 Tests use disposable data and controlled model/provider doubles. They never run live inference. Test cases must protect current behavior: meaningful results, permissions, data integrity, cancellation, recovery and user interactions. Historical implementation parity, migration replay, frozen old-source hashes and coverage-percentage gates are not release requirements.
 
+Ordinary API/browser integration uses the production Go executor and an isolated
+home/program path without Node/npm. The test driver retains its browser/provider
+tooling separately. Only explicit publication-fault cases use the finite native
+observation relay. Clock/socket control is test-host wiring, not a production
+application option. See [native coverage](go-native-coverage-handoff.md).
+
 Memory integration tests use a real `songya-web` process against a disposable
 store and a controlled embedding provider. `songya:build` builds the MCP, query
 CLI and HTTP executable from the same pinned revision. Recall policy belongs to

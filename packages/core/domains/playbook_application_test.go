@@ -10,8 +10,73 @@ import (
 	"testing"
 	"time"
 
+	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+func TestCompletedPlaybookAdmissionDoesNotBecomePendingAfterCoreReplacement(t *testing.T) {
+	h, provider, directory := nativeManualFixture(t, `require("node:fs").appendFileSync(playbook.dir+"/effect","x"); await finish({ok:true,text:"Original completion"});`)
+	if err := os.MkdirAll(filepath.Join(h.root, "users", "user-1"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	h.ConfigureExecution(func(context.Context) ([]any, error) { return []any{"user-1", "clara"}, nil })
+	request := j.New("domain", "playbook-application", "command", "start", "user", "user-1", "callId", "completed-admission",
+		"request", j.New("playbookId", "native-queue", "runId", "completed-run", "triggeringUserId", "user-1", "body", j.New()))
+	ctx := WithConsumer(t.Context(), storage.WriterIdentity(os.Getpid()))
+	reply := h.privateRequest(ctx, request)
+	if reply.Has("error") || objectValue(reply.Get("result")).Get("playbookRunId") != "completed-run" {
+		t.Fatal("original admission failed", string(j.Encode(reply)))
+	}
+	if work := waitManualWork(t, provider, "completed-run"); work.Get("status") != "done" {
+		t.Fatal("accepted work did not finish", string(j.Encode(work)))
+	}
+	lookup := func() any {
+		t.Helper()
+		observed, err := provider.Call(t.Context(), "domainObservations", "user-1", j.New("lookupCall", "completed-admission"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, value := range values(objectValue(observed).Get("active")) {
+			if objectValue(value).Get("callId") == "completed-admission" {
+				return j.Clone(value)
+			}
+		}
+		t.Fatal("original completion receipt disappeared")
+		return nil
+	}
+	original := lookup()
+	h.Close()
+	replacement := New(h.root, h.appRoot, "user-1", provider.Call)
+	defer replacement.Close()
+	if err := replacement.restoreObservations(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	replacement.pendingMu.Lock()
+	pending := len(replacement.pending)
+	replacement.pendingMu.Unlock()
+	if pending != 0 {
+		t.Fatal("completed admission was restored as unfinished work", pending)
+	}
+	if !j.DeepEqual(original, lookup()) {
+		t.Fatal("replacement acknowledged or changed the retained completion")
+	}
+	replacement.ConfigureExecution(func(context.Context) ([]any, error) { return []any{"user-1", "clara"}, nil })
+	replacement.ConfigureNotifications(filepath.Join(h.appRoot, "missing-credentials"), nil)
+	if replay := replacement.privateRequest(ctx, request); !j.DeepEqual(reply, replay) {
+		t.Fatal("retry lost its original completed reply", string(j.Encode(replay)))
+	}
+	drain, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := replacement.Drain(drain); err != nil {
+		t.Fatal("completed work blocked full drain", err)
+	}
+	if effect, err := os.ReadFile(filepath.Join(directory, "effect")); err != nil || string(effect) != "x" {
+		t.Fatal("completed effect repeated", string(effect), err)
+	}
+	if !j.DeepEqual(original, lookup()) {
+		t.Fatal("drain changed the original completion receipt")
+	}
+}
 
 func nativeManualFixture(t *testing.T, source string) (*Handler, *ExecutionProvider, string) {
 	t.Helper()

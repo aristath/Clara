@@ -1,7 +1,16 @@
 import { WebSocket } from "ws"
 import { LIVE_PROTOCOL } from "../../apps/clara-ui/src/browser/index.js"
 import { beforeAll, afterAll, expect, it } from "vitest"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, renameSync } from "node:fs"
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+	readFileSync,
+	existsSync,
+	renameSync,
+	realpathSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { startTestGoHost } from "./test-go-host"
@@ -43,6 +52,25 @@ const request: ProfileRequest = (path, headers = {}, body, peer = "192.0.2.10") 
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 	})
 }
+
+it("uses the production Go entries for both application roles with a disposable home and no Node tools", () => {
+	for (const pid of [front.pid, front.executionPid]) {
+		expect(pid).toBeGreaterThan(0)
+		expect(realpathSync(`/proc/${pid}/exe`)).toBe(realpathSync(".bin/core"))
+		const environment = new Map(
+			readFileSync(`/proc/${pid}/environ`, "utf8")
+				.split("\0")
+				.map((value) => {
+					const separator = value.indexOf("=")
+					return [value.slice(0, separator), value.slice(separator + 1)]
+				}),
+		)
+		expect(environment.get("HOME")).toBe(home)
+		const path = environment.get("PATH")!
+		for (const command of ["node", "npm", "npx"]) expect(existsSync(join(path, command))).toBe(false)
+		expect(existsSync(join(realpathSync(`/proc/${pid}/cwd`), "node_modules"))).toBe(false)
+	}
+})
 
 it("does not authenticate any WebSocket with a service or proxy token alone", async () => {
 	for (const path of ["/api/live/ws", "/api/terminal/ws", "/api/desktop/ws"]) {

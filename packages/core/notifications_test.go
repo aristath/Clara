@@ -15,6 +15,8 @@ import (
 
 func notificationApplication(t *testing.T) (*Application, string) {
 	t.Helper()
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	var mu sync.Mutex
 	observations := map[string]any{}
 	effects := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

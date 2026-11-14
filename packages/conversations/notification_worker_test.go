@@ -204,6 +204,8 @@ func startPushAuthOwner(t *testing.T, root, user string) string {
 
 func pushWorkerFixture(t *testing.T, users ...string) (*Object, map[string]string) {
 	t.Helper()
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	root := t.TempDir()
 	shared := filepath.Join(root, "shared")
 	if err := os.MkdirAll(shared, 0700); err != nil {

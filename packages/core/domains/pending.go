@@ -38,7 +38,8 @@ func retainedWrite(input *j.Object) bool {
 	case "display-application":
 		return input.Get("op") == "perform"
 	case "playbook-application":
-		return input.Get("command") == "start" || input.Get("command") == "enqueue" || input.Get("command") == "cancel"
+		// Completed admission remains a replayable receipt, not an unfinished write.
+		return objectValue(input.Get("completed")) == nil && (input.Get("command") == "start" || input.Get("command") == "enqueue" || input.Get("command") == "cancel")
 	case "chat-background":
 		return input.Get("command") == "title" || input.Get("command") == "recall" || input.Get("command") == "preview-context"
 	case "media-processing-step", "automation-tool", "memory-write", "audio-application", "voice-command", "voice-focus", "sound-catalog", "sound-media":

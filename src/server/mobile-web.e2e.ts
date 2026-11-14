@@ -216,7 +216,6 @@ beforeAll(async () => {
 				wrapperFileFixture,
 			},
 			(info) => resolve(info.port),
-			true,
 		)
 	})
 	coreUrl = `http://127.0.0.1:${corePort}`

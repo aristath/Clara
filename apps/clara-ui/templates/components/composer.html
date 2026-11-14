@@ -271,7 +271,9 @@
 		aria-label="Messages"
 	>
 		<div class="chat-message-stack">
-			<button class="chat-load-more" type="button" x-show="hasEarlier" @click="loadEarlier()">Load more</button>
+			<button class="chat-load-more" type="button" hidden :hidden="!hasEarlier" @click="loadEarlier()">
+				Load more
+			</button>
 			<template x-for="row in projectedMessages" :key="row.message.clientKey || row.message.id">
 				<article
 					class="chat-message"
