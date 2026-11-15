@@ -4,6 +4,7 @@ package host
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"math"
 	"os"
@@ -18,6 +19,12 @@ import (
 	storage "github.com/aristath/go-storage"
 	j "github.com/aristath/go-storage/jsonvalue"
 )
+
+//go:embed helpers/voice_detector.py
+var voiceDetectorScript string
+
+//go:embed helpers/breathing_player.py
+var breathingPlayerScript string
 
 type Runtime struct {
 	ctx                          context.Context
@@ -47,12 +54,15 @@ type Runtime struct {
 }
 
 type Config struct {
-	AudioConfigPath string `json:"audioConfigPath"`
-	AppRoot         string `json:"appRoot"`
-	WakeRoot        string `json:"wakeRoot"`
-	SpeechURL       string `json:"speechURL"`
-	SpeechTimeoutMS int64  `json:"speechTimeoutMs"`
-	FFmpeg          string `json:"ffmpeg"`
+	OwnerLockPath   string                    `json:"ownerLockPath,omitempty"`
+	VoiceDelivery   func(VoiceDelivery) error `json:"-"`
+	PlaybackStarted func(string) error        `json:"-"`
+	AudioConfigPath string                    `json:"audioConfigPath"`
+	AppRoot         string                    `json:"appRoot"`
+	WakeRoot        string                    `json:"wakeRoot"`
+	SpeechURL       string                    `json:"speechURL"`
+	SpeechTimeoutMS int64                     `json:"speechTimeoutMs"`
+	FFmpeg          string                    `json:"ffmpeg"`
 }
 
 func New(ctx context.Context, config Config) *Runtime {
@@ -81,7 +91,11 @@ func (r *Runtime) claimHost(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.owner, err = storage.LockFile(ctx, filepath.Join(root, "host.lock"))
+	lockPath := r.config.OwnerLockPath
+	if lockPath == "" {
+		lockPath = filepath.Join(root, "host.lock")
+	}
+	r.owner, err = storage.LockFile(ctx, lockPath)
 	if err == nil {
 		if cleanupErr := r.clearAbandonedRoutes(ctx); cleanupErr != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "Audio route cleanup needs repair:", cleanupErr)
@@ -218,3 +232,18 @@ func killProcessGroup(pid int) error {
 }
 
 func decode(data []byte) (any, error) { return j.Decode(data) }
+
+// Call exposes the native runtime without the legacy transport envelope.
+func (r *Runtime) Call(ctx context.Context, request *j.Object) (any, error) {
+	return r.dispatch(ctx, request)
+}
+
+// Close releases device routes only after their capture/playback processes exit.
+func (r *Runtime) Close() {
+	_ = r.ConfigureVoice(context.WithoutCancel(r.ctx), nil, nil)
+	r.closeCaptures()
+	r.ShutdownPlayback()
+	r.SetOutputUsers(nil)
+	r.ShutdownBreathing()
+	r.releaseHost()
+}

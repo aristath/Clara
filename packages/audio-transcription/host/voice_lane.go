@@ -45,7 +45,7 @@ func (l *voiceLane) run() {
 		}
 	}()
 	python := filepath.Join(l.v.r.config.WakeRoot, ".venv/bin/python")
-	cmd := l.v.r.command(l.ctx, python, filepath.Join(l.v.r.config.AppRoot, "scripts/clara-voice-detector.py"))
+	cmd := l.v.r.command(l.ctx, python, "-c", voiceDetectorScript)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return
@@ -75,7 +75,7 @@ func (l *voiceLane) run() {
 	}()
 	timer := time.AfterFunc(15*time.Second, l.cancel)
 	defer timer.Stop()
-	config, _ := json.Marshal(map[string]any{"phrase": l.v.target.Phrase, "threshold": l.v.target.Threshold, "mode": l.v.target.Mode})
+	config, _ := json.Marshal(map[string]any{"wakeRoot": l.v.r.config.WakeRoot, "phrase": l.v.target.Phrase, "threshold": l.v.target.Threshold, "mode": l.v.target.Mode})
 	if _, err = stdin.Write(append(config, '\n')); err != nil {
 		return
 	}

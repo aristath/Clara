@@ -119,3 +119,29 @@ func TestVoiceDrainWaitsForAcceptedRecognitionAndRetainsItsOriginalDelivery(t *t
 		t.Fatal("voice drain changed the accepted target or retained capture", deliveries)
 	}
 }
+
+func TestNativeListenerPersistsDeliveryThroughConfiguredSink(t *testing.T) {
+	backend := pairedBackend(t, "Assistant, retain this utterance")
+	defer backend.Close()
+	r, _ := setupVoice(t, backend.URL)
+	delivered := make(chan VoiceDelivery, 2)
+	r.config.VoiceDelivery = func(delivery VoiceDelivery) error { delivered <- delivery; return nil }
+	target := &VoiceTarget{UserID: "alice", SessionID: "opaque-target", ClientID: "consumer", Mode: "always-on", Phrase: "Clara", Threshold: .1, ExpiresAt: time.Now().Add(5 * time.Second).UnixMilli()}
+	if err := r.ConfigureVoice(context.Background(), target, []string{"missing", "jabra"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case delivery := <-delivered:
+		if delivery.Target.SessionID != "opaque-target" || delivery.Target.ClientID != "consumer" || delivery.Text == "" {
+			t.Fatal(delivery)
+		}
+		if len(r.VoiceDeliveries("alice")) != 0 {
+			t.Fatal("durably retained delivery was also queued for a second consumer")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("delivery sink did not receive recognition")
+	}
+	if err := r.ConfigureVoice(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}

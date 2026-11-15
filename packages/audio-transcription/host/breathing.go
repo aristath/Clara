@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"math"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,7 +204,7 @@ func (r *Runtime) StartBreathing(ctx context.Context, user string, preset any, p
 	if sequence {
 		kind = "--sequence"
 	}
-	cmd := r.command(root, "python3", filepath.Join(r.config.AppRoot, "scripts/clara-breathing-player.py"), kind, path, "--device", lease.ID, "--volume", strconv.FormatFloat(baseVolume*volume, 'f', -1, 64), "--user", user, "--fade-in-ms", strconv.FormatFloat(fadeMS, 'f', -1, 64))
+	cmd := r.command(root, "python3", "-c", breathingPlayerScript, kind, path, "--device", lease.ID, "--volume", strconv.FormatFloat(baseVolume*volume, 'f', -1, 64), "--user", user, "--fade-in-ms", strconv.FormatFloat(fadeMS, 'f', -1, 64))
 	control, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()

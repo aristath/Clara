@@ -579,9 +579,20 @@ func (v *voiceListener) run(selection []string) {
 					if len(records) == 1 && len(failures) == 0 {
 						records = nil
 					}
-					v.r.mu.Lock()
-					v.r.voiceDeliveries = append(v.r.voiceDeliveries, VoiceDelivery{Target: v.target, UtteranceID: result.utterance, Text: result.result.Text, Transcriptions: records})
-					v.r.mu.Unlock()
+					delivery := VoiceDelivery{Target: v.target, UtteranceID: result.utterance, Text: result.result.Text, Transcriptions: records}
+					retained := false
+					if v.r.config.VoiceDelivery != nil {
+						if err := v.r.config.VoiceDelivery(delivery); err == nil {
+							retained = true
+						} else {
+							v.state.Warning = "Transcript storage needs recovery: " + err.Error()
+						}
+					}
+					if !retained {
+						v.r.mu.Lock()
+						v.r.voiceDeliveries = append(v.r.voiceDeliveries, delivery)
+						v.r.mu.Unlock()
+					}
 				}
 				v.mu.Unlock()
 			}

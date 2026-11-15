@@ -39,7 +39,7 @@ func TestGenerationExposesThreeChoicesAndLeavesEditingUnchanged(t *testing.T) {
 	}
 	edit := objectValue(reply.Get("result"))
 	editProperties := toolProperties(edit)
-	if len(editProperties.Keys()) != 15 || !editProperties.Has("model") || !editProperties.Has("width") || !editProperties.Has("height") || editProperties.Has("orientation") {
+	if len(editProperties.Keys()) != 16 || !editProperties.Has("model") || !editProperties.Has("width") || !editProperties.Has("height") || editProperties.Has("orientation") {
 		t.Fatal(editProperties)
 	}
 }

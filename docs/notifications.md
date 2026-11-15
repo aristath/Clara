@@ -39,7 +39,7 @@ repair does not stop healthy profiles. Damaged subscription entries are preserve
 and skipped while healthy entries continue. Missing previously observed storage
 requires restoration; it is never treated as an empty registry.
 
-Copy `.env.example` to a root `.env` and fill in your own Firebase project's values. Core reads this file directly. Web builds generate `data/firebase.json`; Android's Google Services tasks generate `apps/clara-app/app/google-services.json`. Run `npm run firebase:configure` before using the Firebase CLI to generate `.firebaserc`. These generated files and `.env` are gitignored. Android builds also need Node 24 or newer. Rebuild the web app or APK after changing its Firebase values. Without web configuration, Clara remains usable with browser push disabled.
+Copy `.env.example` to a root `.env` and fill in your own Firebase project's values. Build scripts read `.env` directly; Core reads the generated `data/firebase.json`. Web builds generate `data/firebase.json`; Android's Google Services tasks generate `apps/clara-app/app/google-services.json`. Run `npm run firebase:configure` before using the Firebase CLI to generate `.firebaserc`. These generated files and `.env` are gitignored. Android builds also need Node 24 or newer. Rebuild the web app or APK after changing its Firebase values. Without web configuration, Clara remains usable with browser push disabled.
 
 The FCM sending credential stays outside Git at `~/.config/clara/firebase-service-account.json`, on each Core host, with private file permissions. Its project must match `.env`. Only client configuration is embedded in the browser build and APK; the service-account private key is never included. No Analytics SDK or database is required.
 

@@ -44,7 +44,8 @@ def popen(command,*args,**kwargs):
  if command[0]=='pacat':command[0]=str(root/'pacat')
  return original(command,*args,**kwargs)
 subprocess.Popen=popen
-script=sys.argv.pop(1);sys.argv[0]=script;runpy.run_path(script,run_name='__main__')
+assert sys.argv.pop(1)=='-c'
+code=sys.argv.pop(1);sys.argv[0]='-c';exec(compile(code,'<embedded-loop-player>','exec'),{'__name__':'__main__'})
 `
 	player := `#!/usr/bin/python3
 import pathlib,os

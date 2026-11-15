@@ -33,3 +33,10 @@ printf '%s\n' '{"path":"/absolute/path/recording.m4a","options":{"language":"Gre
 ```
 
 The configured recognition model must match the resident service. To select another installed Qwen-compatible model, edit `model`, `modelPath` and `revision` in `data/audio.json`, then restart ASR. The service's read-only `/models` mount uses the host's `~/qwen3-asr-cpu` directory; `/models/asr-model` refers to the installed weights within that mount.
+
+The native `host.Runtime` can also be used directly with `Call`, streaming
+`Speech`, and `Close`. Its CPU detector and sample-loop player are embedded in
+the library; applications supply the wake-model directory, resident service
+configuration and optional shared ownership-lock path. Optional delivery and
+playback-start callbacks let a standalone owner persist its own receipts without
+coupling the engine to chat storage or an application protocol.

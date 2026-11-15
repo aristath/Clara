@@ -118,12 +118,7 @@ func (s *Server) Close() {
 	r := s.r
 	s.mu.Unlock()
 	if r != nil {
-		_ = r.ConfigureVoice(context.WithoutCancel(s.ctx), nil, nil)
-		r.closeCaptures()
-		r.ShutdownPlayback()
-		r.SetOutputUsers(nil)
-		r.ShutdownBreathing()
-		r.releaseHost()
+		r.Close()
 	}
 }
 func (s *Server) Accept(data []byte) func() []byte {

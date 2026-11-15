@@ -207,6 +207,13 @@ func (r *Runtime) play(p *foreground, path string, devices []string, volume floa
 	r.mu.Lock()
 	p.pid = cmd.Process.Pid
 	r.mu.Unlock()
+	if r.config.PlaybackStarted != nil {
+		if err := r.config.PlaybackStarted(p.id); err != nil {
+			cancel()
+			_ = cmd.Wait()
+			return result, err
+		}
+	}
 	var pcm *pcmBuffer
 	copied := make(chan error, 1)
 	if stream {
