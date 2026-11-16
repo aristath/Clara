@@ -72,11 +72,11 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
       if (!config.admin) {
         for (const path of Object.values(settings.modularSoul?.souls ?? {})) await files.path(path, true);
         const paths = [settings.songya?.store, settings.songya?.config, ...Object.values(settings.songya?.roots ?? {}),
-          settings.presence?.directory, settings.imageWorkbench?.outputDir, settings.claraSubconscious?.dataDir];
+          settings.presence?.directory, settings.presence?.root, settings.imageWorkbench?.outputDir, settings.claraSubconscious?.dataDir, settings.todos?.storeDirectory];
         for (const path of paths) if (path) await files.path(path, true);
       }
       settingsManager.applyOverrides({ sessionDir: config.sessionRoot,
-        ...(!config.admin ? { packages: config.regularPackages } : {}),
+        ...(!config.admin ? { packages: config.regularPackages, ...(settings.imageWorkbench ? { imageWorkbench: { ...settings.imageWorkbench, allowedRoot: config.workspace } } : {}) } : {}),
         claraSubconscious: { ...settings.claraSubconscious, configPath: join(config.workspace, '.pi/settings.json'),
           sessionFactoryModule: fileURLToPath(import.meta.url), agentDir: config.agentDir },
       });
