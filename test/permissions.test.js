@@ -17,12 +17,17 @@ async function fixture(t) {
 }
 
 test('filesystem tools read and edit own files while rejecting traversal and symlink escapes', async t => {
-  const { profile, other } = await fixture(t), tools = restrictedTools(profile);
+  const { profile, other } = await fixture(t);
+  const guide = join(other, 'task-guide.md');
+  await writeFile(guide, 'Generic task-writing documentation');
+  const tools = restrictedTools(profile, [guide]);
   const call = (name, args) => tools.find(tool => tool.name === name).execute('controlled-call', args, new AbortController().signal, undefined, {});
   await call('write', { path: 'notes/own.md', content: 'Original note' });
   await call('edit', { path: 'notes/own.md', edits: [{ oldText: 'Original', newText: 'Updated' }] });
   assert.equal(await readFile(join(profile, 'notes/own.md'), 'utf8'), 'Updated note');
   assert.match((await call('read', { path: 'notes/own.md' })).content[0].text, /Updated note/);
+  assert.match((await call('read', { path: guide })).content[0].text, /task-writing documentation/);
+  await assert.rejects(call('write', { path: guide, content: 'Unapproved source edit' }));
   await symlink(other, join(profile, 'shortcut'));
   for (const path of ['../other/private.txt', join(other, 'private.txt'), 'shortcut/private.txt']) {
     await assert.rejects(call('read', { path }));

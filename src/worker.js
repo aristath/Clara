@@ -1,5 +1,5 @@
 import { readFile, mkdir, access } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pi, piInternal } from './pi.js';
 import { Files } from './files.js';
@@ -11,9 +11,11 @@ const { SettingsManager, DefaultResourceLoader, ModelRuntime, SessionManager, cr
   createAgentSessionRuntime, createReadToolDefinition, createWriteToolDefinition, createEditToolDefinition,
   createLsToolDefinition } = pi;
 
-export function restrictedTools(root) {
+export function restrictedTools(root, documentation = []) {
   const files = new Files(root);
-  const readOperations = { readFile: path => files.read(path), access: async path => { await files.path(path); } };
+  const documents = new Map(documentation.map(path => [resolve(path), new Files(dirname(path))]));
+  const reader = path => documents.get(resolve(root, path)) ?? files;
+  const readOperations = { readFile: path => reader(path).read(path), access: async path => { await reader(path).path(path); } };
   return [
     createReadToolDefinition(root, { operations: readOperations }),
     createWriteToolDefinition(root, { operations: {
@@ -133,7 +135,9 @@ export async function runtimeFactory(config, { privateExtension } = {}) {
     const modelRuntime = await ModelRuntime.create({ authPath: join(config.agentDir, 'auth.json'), modelsPath: join(config.agentDir, 'models.json') });
     const created = await createAgentSession({ cwd: config.workspace, agentDir: config.agentDir, settingsManager, resourceLoader: loader, modelRuntime,
       sessionManager, sessionStartEvent,
-      ...(config.admin ? {} : { customTools: restrictedTools(config.workspace), excludeTools: ['bash', 'powershell', 'find', 'grep', 'codemode', 'tool_search'] }),
+      ...(config.admin ? {} : { customTools: restrictedTools(config.workspace,
+        loader.getSkills().skills.filter(skill => skill.name === 'scheduled-tasks').map(skill => skill.filePath)),
+        excludeTools: ['bash', 'powershell', 'find', 'grep', 'codemode', 'tool_search'] }),
     });
     if (!config.admin) created.session.executeBash = async () => { throw new Error('Shell access is disabled for this account.'); };
     return { ...created, services: { cwd: config.workspace, agentDir: config.agentDir, settingsManager, resourceLoader: loader, modelRuntime, diagnostics: [] }, diagnostics: [] };
